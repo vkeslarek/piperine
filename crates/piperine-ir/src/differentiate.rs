@@ -83,13 +83,23 @@ pub struct Differentiation<'b> {
     variable: Variable,
     /// `Some` while a function body is differentiated: its locals are readable then.
     frame: Option<DifferentiateFrame>,
+    /// The expression whose derivative stands for the derivative of a `limit` node: the argument of the `limit` written
+    /// where no local is readable (a `limit` is transparent to the derivative). A node not listed uses its own argument.
+    limit_arguments: BTreeMap<ExpressionId, ExpressionId>,
 }
 
 impl<'b> Differentiation<'b> {
     /// A differentiation against `variable` using the supplied builder. The body id is currently
     /// unused; body locals are not readable in a standalone derivative (§14 rule 9).
     pub fn new(builder: &'b mut IrBuilder, _body: BodyId, variable: Variable) -> Self {
-        Differentiation { builder, variable, frame: None }
+        Differentiation { builder, variable, frame: None, limit_arguments: BTreeMap::new() }
+    }
+
+    /// This differentiation, differentiating `arguments[node]` where it meets the `limit` node `node`: the argument of a
+    /// `limit` that reads a local is written again where no local is readable.
+    pub fn with_limit_arguments(mut self, arguments: BTreeMap<ExpressionId, ExpressionId>) -> Self {
+        self.limit_arguments = arguments;
+        self
     }
 
     /// `∂expression/∂variable`, an `f64` expression of the same builder.
@@ -109,8 +119,13 @@ impl<'b> Differentiation<'b> {
                 Variable::Flow { branch: wanted } if wanted == branch => self.one(&origin),
                 _ => self.zero(&origin),
             }),
-            Expression::Limit { unlimited: x, .. } => self.of(x),
+            Expression::Limit { unlimited: x, .. } => self.of(self.limit_arguments.get(&expression).copied().unwrap_or(x)),
             Expression::Local(local) => self.local(local, &origin),
+            // an element of an array written out, at a constant index, is the part it names: the derivative of that part
+            Expression::Index { expression: base, index } => match (self.builder.expression_data(base).map(|d| d.kind.clone()), self.builder.expression_data(index).map(|d| d.kind.clone())) {
+                (Some(Expression::Array(parts)), Some(Expression::Integer(position))) if (0..parts.len() as i128).contains(&position) => self.of(parts[position as usize]),
+                _ => Err(NotDifferentiable { form: "an element of an array that is not written out", origin }),
+            },
             Expression::Unary { operator: UnaryOp::Neg, expression } => {
                 let inner = self.of(expression)?;
                 Ok(self.negate(inner, &origin))
@@ -398,7 +413,7 @@ impl<'b> Differentiation<'b> {
             return Err(NotDifferentiable { form: "a function that returns no `f64`", origin: original.origin });
         }
         let frame = DifferentiateFrame { derivative_of: BTreeMap::new(), locals: original.locals.clone() };
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: Variable::Argument(argument), frame: Some(frame) };
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: Variable::Argument(argument), frame: Some(frame), limit_arguments: BTreeMap::new() };
         let result = inner.of(original.body);
         let locals = inner.frame.take().map(|f| f.locals).unwrap_or_default();
         let body = match result {

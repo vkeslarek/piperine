@@ -228,3 +228,35 @@ fn ddx_through_a_method_of_a_struct_reads_the_field_of_its_receiver() {
     assert!(Partial::within(7.0, read("o"), 1e-12));
     assert!(Partial::within(9.0, read("p"), 1e-12));
 }
+
+#[test]
+fn ddx_reads_a_let_as_it_was_assigned() {
+    // §14.2.3: `let y = v(a); y = y * 3.0` holds `3 v(a)`, so `ddx(y, v(a))` is 3; `y += y` holds `6 v(a)`, so 6.
+    let mut running = Partial::project().compile("ReassignedLetBench").unwrap_or_else(|r| panic!("{r}"));
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+    let read = |name: &str| solved.get_node(&NodeIdentifier::Anonymous(running.ir.node_at(&format!("ReassignedLetBench.{name}")).expect("a node").id().index())).expect("a value");
+    assert!(Partial::within(3.0, read("o"), 1e-12), "o = {}", read("o"));
+    assert!(Partial::within(6.0, read("p"), 1e-12), "p = {}", read("p"));
+}
+
+#[test]
+fn ddx_reads_a_limit_result_as_it_was_assigned() {
+    // the same with the `let` bound to `limit(v(a), ..)`: at the solution the limit is its argument, so 3
+    assert!(Partial::within(3.0, Partial::output("ReassignedLimitBench"), 1e-12));
+}
+
+#[test]
+fn ddx_of_a_limit_whose_argument_reads_a_let_is_the_derivative_of_its_argument() {
+    // `z = limit(2 v(a), ..)`: `ddx(z * z, v(a))` is `2 z * 2` = 8 * 0.7
+    assert!(Partial::within(5.6, Partial::output("LimitOfLocalBench"), 1e-12));
+}
+
+#[test]
+fn ddx_reads_a_let_assigned_in_an_unrolled_loop_and_through_a_field() {
+    // §14.2.3: three iterations of `y = y * 2.0` hold `8 v(a)`, so 8; `t.0 = t.0 * 3.0` holds `3 v(a)` in the first field, so 3
+    let mut running = Partial::project().compile("AssignedInLoopAndFieldBench").unwrap_or_else(|r| panic!("{r}"));
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+    let read = |name: &str| solved.get_node(&NodeIdentifier::Anonymous(running.ir.node_at(&format!("AssignedInLoopAndFieldBench.{name}")).expect("a node").id().index())).expect("a value");
+    assert!(Partial::within(8.0, read("o"), 1e-12), "o = {}", read("o"));
+    assert!(Partial::within(3.0, read("p"), 1e-12), "p = {}", read("p"));
+}

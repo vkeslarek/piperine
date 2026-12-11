@@ -2908,7 +2908,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] compat/phase-1.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] compat/phase-1.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: the compatibility ledger's guard: `crates/piperine-language/tests/spec_structure/compatibility.rs`
 **Gate**: Build; Run lang-spec
@@ -2918,7 +2918,7 @@ T461 -> T462
 
 #### T48: SM-02: a result is a named value in the IR
 
-**What**: Remove the check that a `limit` or `ac_stim` site is used by one expression (`model/check/code.rs:221`); `Ir::check` accepts a body that reads one result from two expressions.
+**What**: Remove the check that a `limit` or `ac_stim` site is used by one expression (`model/check/code.rs:221`); `Ir::check` accepts a body that reads one result from two expressions. (Corrected by the phase 1a verification, V-3: the check counted distinct nodes of one site, never parents, so it stays as "a site is one expression"; one node with many parents checks clean.)
 **Where**: `crates/piperine-ir/src/model/check/code.rs`
 **Depends on**: T47
 **Requirement**: SM-02

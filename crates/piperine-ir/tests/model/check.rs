@@ -263,18 +263,31 @@ fn an_instance_with_wrong_arity_is_named() {
     assert_eq!(hits[0].item, "instance Divider.r2");
 }
 
-/// A result is a named value: one `ac_stim` site read by two expressions checks clean.
+/// A result is a named value: one `ac_stim` node read by two parent expressions is one site, and the whole check is clean.
 #[test]
 fn a_result_read_by_two_expressions_checks() {
+    let clean = Json::broken(Corpus::value());
+    assert_eq!(clean, Vec::new(), "the corpus itself checks clean");
     let mut v = Corpus::value();
+    let stimulus = Json::expressions(&v, "Stimulus")[0];
     let reals = Json::expressions(&v, "Real");
-    Json::set_kind(&mut v, reals[0], json!({"Stimulus": {"site": 0, "magnitude": reals[1], "phase": null}}));
+    // a second parent of the one `ac_stim` node: a negation of it stands where a real did
+    Json::set_kind(&mut v, reals[0], json!({"Unary": {"operator": "Neg", "expression": stimulus}}));
     let broken = Json::broken(v);
-    assert_eq!(Entries::with(&broken, "ac_stim site").len(), 0, "{broken:?}");
+    assert_eq!(broken, Vec::new(), "{broken:?}");
 }
 
 #[test]
 fn a_misplaced_or_duplicated_site_is_named() {
+    // Two distinct nodes claim one site: the first real of `Everything` becomes a second `ac_stim` of site 0.
+    let mut v = Corpus::value();
+    let reals = Json::expressions(&v, "Real");
+    Json::set_kind(&mut v, reals[0], json!({"Stimulus": {"site": 0, "magnitude": reals[1], "phase": null}}));
+    let broken = Json::broken(v);
+    let hits = Entries::with(&broken, "ac_stim site 0 is claimed by 2 distinct expressions");
+    assert_eq!(hits.len(), 1, "{broken:?}");
+    assert_eq!(hits[0].item, "body Everything");
+
     // A site under an `if`.
     let mut v = Corpus::value();
     let reals = Json::expressions(&v, "Real");
@@ -283,8 +296,9 @@ fn a_misplaced_or_duplicated_site_is_named() {
     Json::set_kind(&mut v, then, json!({"Stimulus": {"site": 0, "magnitude": reals[1], "phase": null}}));
     let broken = Json::broken(v);
     // An `ac_stim` under an `if` is placed correctly (analog-structure, AS-06): the entry this test
-    // used to read is gone.
+    // used to read is gone. What remains is the second node of site 0.
     assert_eq!(Entries::with(&broken, "under an `if`").len(), 0, "{broken:?}");
+    assert_eq!(Entries::with(&broken, "ac_stim site 0 is claimed by 2 distinct expressions").len(), 1, "{broken:?}");
 
     // A site in a closure.
     let mut v = Corpus::value();
@@ -320,6 +334,40 @@ fn a_misplaced_or_duplicated_site_is_named() {
     // fault here, the capacitor's flow addend on a branch of another kind.
     assert_eq!(Entries::with(&broken, "contribution outside").len(), 0, "{broken:?}");
     assert_eq!(Entries::with(&broken, "does not match the kind of branch 0").len(), 1, "{broken:?}");
+}
+
+/// The observables table of the body `Everything`, written as the elaborator writes it, with `entries` appended.
+struct Observables;
+
+impl Observables {
+    /// The IR with `entries` (name, scope, expression) listed on the body `Everything`.
+    fn with(entries: &[(&str, &str, usize)]) -> Vec<Broken> {
+        let mut v = Corpus::value();
+        let body = Json::body_index(&v, "Everything");
+        let origin = v["expressions"][0]["origin"].clone();
+        v["bodies"][body]["observables"] = json!([]);
+        for (name, scope, expression) in entries {
+            let entry = json!({"name": name, "scope": scope, "expression": expression, "origin": origin});
+            v["bodies"][body]["observables"].as_array_mut().expect("the table").push(entry);
+        }
+        Json::broken(v)
+    }
+}
+
+#[test]
+fn the_observables_table_is_checked() {
+    let reals = Json::expressions(&Corpus::value(), "Real");
+    // a table that is well formed checks clean: a body `let` that is a real
+    assert_eq!(Observables::with(&[("gain", "Body", reals[0])]), Vec::new());
+    // a name listed twice
+    let broken = Observables::with(&[("gain", "Body", reals[0]), ("gain", "Body", reals[1])]);
+    assert_eq!(Entries::with(&broken, "observable `gain` is listed twice").len(), 1, "{broken:?}");
+    // an expression that is not in the arena
+    let broken = Observables::with(&[("gain", "Body", 1_000_000)]);
+    assert_eq!(Entries::with(&broken, "expr id 1000000 out of range").len(), 1, "{broken:?}");
+    // an `analog` observable that is no read of a local of the body
+    let broken = Observables::with(&[("gain", "Analog", reals[0])]);
+    assert_eq!(Entries::with(&broken, "an `analog` observable reads a local of the body").len(), 1, "{broken:?}");
 }
 
 #[test]

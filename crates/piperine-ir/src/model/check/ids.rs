@@ -42,6 +42,17 @@ impl IdCheck<'_> {
         }
     }
 
+    /// The observables table of `body`: each name is listed once, and each expression is in the arena.
+    fn observable_references(&mut self, item: &str, body: &BodyData) {
+        let mut names = BTreeSet::new();
+        for observable in &body.observables {
+            if !names.insert(observable.name.as_str()) {
+                self.findings.report(item.to_string(), observable.origin.clone(), format!("observable `{}` is listed twice", observable.name));
+            }
+            self.expression_id(item, &observable.origin, observable.expression);
+        }
+    }
+
     /// Every id of every arena is in range: the top instance, each body's own records, the generic
     /// instance names, the functions, the expression and statement arenas, and the design's
     /// instances, nets and nodes.
@@ -111,6 +122,7 @@ impl IdCheck<'_> {
         for &statement in body.analog.iter().flatten() {
             self.statement_id(&item, &origin, statement);
         }
+        self.observable_references(&item, body);
         self.site_references(&item, body);
         self.carrier_arrays(&item, body);
         self.drive_and_event_references(&item, body);

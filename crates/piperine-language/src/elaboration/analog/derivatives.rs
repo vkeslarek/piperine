@@ -136,9 +136,13 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.differentiated = scope.analog.differentiated;
         standalone.values.keys = scope.values.keys.clone();
         standalone.values.let_sources = scope.values.let_sources.clone();
+        standalone.values.assigned_values = scope.values.assigned_values.clone();
+        standalone.values.unreadable = scope.values.unreadable.clone();
         // the names of a `fn` being expanded are read in a value nested in it
         standalone.analog.values = scope.analog.values.clone();
         standalone.analog.limit_results = scope.analog.limit_results.clone();
+        standalone.analog.limit_calls = scope.analog.limit_calls.clone();
+        standalone.analog.read_limit_sites = scope.analog.read_limit_sites;
         standalone.analog.option_values = scope.analog.option_values.clone();
         standalone.digital.texts = scope.digital.texts.clone();
         standalone.digital.handles = scope.digital.handles.clone();

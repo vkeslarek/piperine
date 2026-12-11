@@ -9,6 +9,10 @@ body Diode
   node k: Electrical port
   branch b0 (a, k) flow
   limit L0 "vd"
+  observable "nvt" Analog = nvt
+  observable "vcrit" Analog = vcrit
+  observable "vd" Analog = vd
+  observable "id" Analog = id
   local id: f64
   local new: f64
   local nvt: f64

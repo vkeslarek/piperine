@@ -282,6 +282,23 @@ module Top() { signal s: Electrical; let m = M { }(s, gnd); }";
     assert_eq!(Block::contributions(&text, "M"), ["b0.flow +> direct (probe(p, n) / r)"], "{text}");
 }
 
+/// The `observable` lines of a structural print, which the hand-built goldens (written before the IR listed named `let`s) do
+/// not have: the print without them, and them.
+struct ObservableLines;
+
+impl ObservableLines {
+    /// The print with its `observable` lines taken out, and those lines in order.
+    fn split(text: &str) -> (String, Vec<String>) {
+        let (observables, rest): (Vec<&str>, Vec<&str>) = text.lines().partition(|line| line.trim_start().starts_with("observable "));
+        (rest.join("\n") + "\n", observables.into_iter().map(str::to_string).collect())
+    }
+
+    /// The `let`s of the `analog` block of the diode of `devices.msl`, listed once each, in source order.
+    fn diode() -> Vec<String> {
+        ["nvt", "vcrit", "vd", "id"].iter().map(|name| format!("  observable \"{name}\" Analog = {name}")).collect()
+    }
+}
+
 #[test]
 fn the_device_bodies_equal_the_structural_goldens() {
     // The five devices of the M1 library, placed once each, printed in structural form: each
@@ -293,7 +310,8 @@ fn the_device_bodies_equal_the_structural_goldens() {
     assert!(design.diagnostics().is_empty(), "{:?}", SourceElaboration::codes(design.diagnostics()));
     let ir = piperine_language::elaboration::Elaborator::new(&design).run("Top").unwrap_or_else(|d| panic!("{d:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
-    let text = ir.print_structural();
+    let (text, observables) = ObservableLines::split(&ir.print_structural());
+    assert_eq!(observables, ObservableLines::diode(), "the named `let`s of the diode");
     for (file, heads) in [
         ("resistor.txt", &["nature Electrical", "body Resistor"][..]),
         ("capacitor.txt", &["body Capacitor"][..]),

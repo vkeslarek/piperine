@@ -44,13 +44,16 @@ pub(super) enum UnrollHeld {
     Delay,
     /// A `convolve` (§14.14): each call is a site of its own.
     Convolve,
+    /// An assignment to a `let` that a `ddx`, a `ddt`, a `delay`, a `noise`, a `convolve` or a `limit` reads: those read the value
+    /// the `let` holds where code stands alone, which is the value of each iteration (`value/assignments.rs`).
+    Assignment,
 }
 
 impl UnrollHeld {
     /// The code of a trip count that does not fold.
     fn code(self) -> &'static str {
         match self {
-            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay | UnrollHeld::Convolve => "E0416",
+            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay | UnrollHeld::Convolve | UnrollHeld::Assignment => "E0416",
             UnrollHeld::Placement => "E0351",
         }
     }
@@ -63,6 +66,7 @@ impl UnrollHeld {
             UnrollHeld::NodeElement => "an element of an array of nodes",
             UnrollHeld::Delay => "a `delay`",
             UnrollHeld::Convolve => "a `convolve`",
+            UnrollHeld::Assignment => "an assignment to a `let` that a primitive reads",
         }
     }
 }
@@ -118,7 +122,7 @@ impl AnalogLowering<'_, '_, '_> {
             BodyExpressionKind::For { body, .. } | BodyExpressionKind::While { body, .. } | BodyExpressionKind::Loop { body } => body.clone(),
             _ => return None,
         };
-        let held = self.held_by_loop(&body)?;
+        let held = self.held_by_loop(scope, &body)?;
         let BodyExpressionKind::For { pattern: pat, iter, .. } = &node.kind else {
             self.not_constant(scope, node.span, held, "a `while` or a `loop` has no trip count");
             return Some(false);
@@ -141,7 +145,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// What `body` holds that unrolls the loop around it: a contribution first, else a placement.
-    fn held_by_loop(&self, body: &BlockNode) -> Option<UnrollHeld> {
+    fn held_by_loop(&self, scope: &ElaboratorScope, body: &BlockNode) -> Option<UnrollHeld> {
         if crate::pom::BodyWalk::new(self.state.design).nested_statements(&body.statements).iter().any(|s| matches!(self.state.design.statement_node(*s).kind, BodyStatementKind::Contribution { .. })) {
             return Some(UnrollHeld::Contribution);
         }
@@ -163,7 +167,92 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(UnrollHeld::Delay);
         }
         let convolve = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Convolve)));
-        self.body_expressions(body).iter().any(convolve).then_some(UnrollHeld::Convolve)
+        if self.body_expressions(body).iter().any(convolve) {
+            return Some(UnrollHeld::Convolve);
+        }
+        self.assigns_a_let_a_primitive_reads(scope, body).then_some(UnrollHeld::Assignment)
+    }
+
+    /// Whether `body` assigns a `let` that a primitive of the module (`ddx`, `ddt`, `delay`, `noise`, `convolve`, `limit`)
+    /// reads, directly or through the initializer of another `let`.
+    fn assigns_a_let_a_primitive_reads(&self, scope: &ElaboratorScope, body: &BlockNode) -> bool {
+        let assigned: BTreeSet<DeclarationId> = self.body_expressions(body).into_iter().filter_map(|expr| self.assigned_root(expr)).collect();
+        if assigned.is_empty() {
+            return false;
+        }
+        let module = self.state.structure.frames[scope.values.frame].module;
+        let read = self.bindings_read_where_code_stands_alone(module);
+        assigned.iter().any(|binding| read.contains(binding))
+    }
+
+    /// The `let` an assignment expression `expr` is rooted at; `None` for any other expression.
+    fn assigned_root(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Assign { left, .. } = &self.state.design.expression_node(expr).kind else { return None };
+        let mut at = self.peel_parentheses(*left);
+        loop {
+            match &self.state.design.expression_node(at).kind {
+                BodyExpressionKind::Field { expression: base, .. } | BodyExpressionKind::Index { expression: base, .. } => at = self.peel_parentheses(*base),
+                BodyExpressionKind::Path(path) => {
+                    return match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution)? {
+                        PomResolution::Declaration(binding) => Some(binding),
+                        _ => None,
+                    };
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    /// The bindings read inside the arguments of a primitive of `module` that evaluates them where code stands alone, and
+    /// inside the initializer of every `let` among them.
+    fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
+        let mut read = BTreeSet::new();
+        for expr in self.module_expressions(module) {
+            let reads_alone = matches!(self.state.types.callee(expr), Some(Callee::CoreModule(LanguageItem::Limit | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Noise | LanguageItem::Convolve) | Callee::CoreFunction(LanguageItem::Ddx)));
+            if let (true, BodyExpressionKind::Call { arguments, .. }) = (reads_alone, &self.state.design.expression_node(expr).kind) {
+                arguments.iter().for_each(|argument| self.collect_bindings_read(argument.value, &mut read));
+            }
+        }
+        let lets = self.initializers_of_lets(module);
+        loop {
+            let known = read.len();
+            for (binding, initializer) in &lets {
+                if read.contains(binding) {
+                    self.collect_bindings_read(*initializer, &mut read);
+                }
+            }
+            if read.len() == known {
+                return read;
+            }
+        }
+    }
+
+    /// Adds to `out` every binding read inside `expr`.
+    fn collect_bindings_read(&self, expr: BodyExpressionId, out: &mut BTreeSet<DeclarationId>) {
+        let mut inside = vec![expr];
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
+        for node in inside {
+            let BodyExpressionKind::Path(path) = &self.state.design.expression_node(node).kind else { continue };
+            if let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                out.insert(binding);
+            }
+        }
+    }
+
+    /// The `let`s written in the behaviors of `module` that bind a name, each with its initializer.
+    fn initializers_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
+        let mut lets = Vec::new();
+        for block in &data.behaviors {
+            let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(*block).kind else { continue };
+            for statement in crate::pom::BodyWalk::new(self.state.design).nested_statements(&behavior.body) {
+                let BodyStatementKind::Let { pattern, initial_value: Some(initializer), .. } = &self.state.design.statement_node(statement).kind else { continue };
+                if let BodyPatternKind::Identifier { binding, sub: None, .. } = &self.state.design.pattern_node(*pattern).kind {
+                    lets.push((*binding, *initializer));
+                }
+            }
+        }
+        lets
     }
 
     /// The placements of hoisted modules inside `body`.

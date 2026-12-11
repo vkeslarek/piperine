@@ -1395,7 +1395,7 @@ An edge of a discrete carrier (`a.rise()`, `a.changed()`, `a.prev()`) is written
 Every probe call (`v(a, b)`, `i(p, n)`, `temp(t)`) is written as today and reads the same value.
 An `in` port given a discrete expression makes the anonymous definition it makes today.
 A design with no `impl` of `InstanceMultiplicity` runs as today, and `multiplicity()` still reads the run's value.
-The IR check that a `limit` or `ac_stim` site is used by one expression is removed (SM-02); it is an internal IR invariant and no program accepted or refused today changes.
+The IR check of a `limit` or `ac_stim` site stays "a site is one expression" (SM-02): a result is one node read by many parents, and two distinct nodes of one site are refused by name; it is an internal IR invariant and no program accepted or refused today changes.
 
 ---
 

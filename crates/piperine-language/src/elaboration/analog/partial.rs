@@ -35,7 +35,8 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         // the body of the derivative is the one being lowered: it has no id yet and the pass reads none of it
-        let derivative = match Differentiation::new(&mut self.state.builder, BodyId(0), unknown).of(expr) {
+        let limit_arguments = self.state.analog.limit_tangents.clone();
+        let derivative = match Differentiation::new(&mut self.state.builder, BodyId(0), unknown).with_limit_arguments(limit_arguments).of(expr) {
             Ok(derivative) => derivative,
             Err(refused) => {
                 self.refuse_with(scope.values.file, span, AnalogForm::FormWithNoDerivativeRule, [refused.form.to_string()]);

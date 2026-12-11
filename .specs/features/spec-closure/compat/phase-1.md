@@ -29,3 +29,14 @@ accepted or refused today changes. T48's commit adds a not-a-change row for it t
 `crates/piperine-ir/tests/model/check.rs::a_misplaced_or_duplicated_site_is_named`: every assertion about a misplaced or
 duplicated site stays; only the single-use assertion that SM-02 retires is removed (the new test
 `a_result_read_by_two_expressions_checks` pins the new rule). The table above is therefore resolved.
+
+## Correction (orchestrator, phase 1a verification V-3)
+
+The ruling above removed the whole of `site_uses`. That was wrong: the check counted the distinct expression ids that name
+one site, so one node read by many parents never tripped it, and what it refused (two distinct nodes claiming one site)
+is still ill-formed, because the transpiler prints one value per site and drops a second node's operands. `Ir::check`
+keeps the rule "a site is one expression" (finding: "`<kind>` site N is claimed by K distinct expressions, one is
+allowed"). `a_result_read_by_two_expressions_checks` shares one node between two parents and asserts the whole check is
+empty; `a_misplaced_or_duplicated_site_is_named` asserts the duplicated-site finding again. The row in the ledger and the
+sentence of `spec.md` say the same. The orchestrator decided this under delegation; COMPAT-01 AC 3 gives the ruling to the
+user, who should review it.

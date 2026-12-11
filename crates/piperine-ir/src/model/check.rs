@@ -6,7 +6,7 @@
 //! `analog` block (under an `if`, in a nested block) but in a closure, a function or a
 //! reaction; a flow or potential branch takes its one quantity, a switch branch both.
 //! Every id is in range, instances agree with their bodies, paths are unique, `limit` and
-//! `ac_stim` sites sit unconditionally at the top of the `analog` block and are used once, and
+//! `ac_stim` sites sit unconditionally at the top of the `analog` block and are one expression each (many parents may read it), and
 //! every expression has the type its position requires, every local is bound before it is read,
 //! no function reaches itself through calls, and no expression reaches itself. It lists what is
 //! broken and never panics.

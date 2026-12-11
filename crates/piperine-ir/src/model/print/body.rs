@@ -17,6 +17,7 @@ impl<'a> IrPrinter<'a> {
         self.signals(body);
         self.branches(scope, body);
         self.sites(scope, body);
+        self.observables(scope, body);
         self.structure(scope, body);
         self.locals(1, &body.locals);
         self.children(scope, body);
@@ -86,6 +87,15 @@ impl<'a> IrPrinter<'a> {
             let plus = IrPrinter::terminal(scope, branch.plus);
             let minus = IrPrinter::terminal(scope, branch.minus);
             self.line(1, &format!("branch b{i} ({plus}, {minus}) {kind}"));
+        }
+    }
+
+    /// The `observable` lines: the named `let`s of the body the host reads by path, none for a body that lists none.
+    fn observables(&mut self, scope: PrintScope<'_>, body: &BodyData) {
+        for observable in &body.observables {
+            let at = self.at(&observable.origin);
+            let value = self.render(scope, PrintPiece::Expression(observable.expression));
+            self.line(1, &format!("observable {:?} {:?} = {value}{at}", observable.name, observable.scope));
         }
     }
 

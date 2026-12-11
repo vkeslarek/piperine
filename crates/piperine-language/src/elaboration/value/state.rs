@@ -55,6 +55,12 @@ pub(in crate::elaboration) struct ValueScope {
     /// The source expression of each plain `let` met so far: a standalone scope (`derivatives.rs`)
     /// reads a block-local `let` as this expression.
     pub(in crate::elaboration) let_sources: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The value each assigned `let` holds after the assignments written straight-line before the code being lowered,
+    /// lowered where a standalone scope reads it (`assignments.rs`): the source expression no longer stands for it.
+    pub(in crate::elaboration) assigned_values: BTreeMap<DeclarationId, LoweredExpr>,
+    /// The `let`s whose assigned value cannot be named where code stands alone (an assignment in a loop that stays a loop),
+    /// each with the diagnostics a read of it is refused by.
+    pub(in crate::elaboration) unreadable: BTreeMap<DeclarationId, Vec<crate::pom::DesignDiagnostic>>,
     /// The initializer of each local a plain `let` bound: a condition that reads the local reads
     /// what it holds (`selectors.rs`).
     pub(in crate::elaboration) local_initializers: BTreeMap<u32, LoweredExpr>,
@@ -85,6 +91,8 @@ impl ValueScope {
             keys: Bindings::new(),
             unrolled: Bindings::new(),
             let_sources: BTreeMap::new(),
+            assigned_values: BTreeMap::new(),
+            unreadable: BTreeMap::new(),
             local_initializers: BTreeMap::new(),
             loops: Vec::new(),
             result: None,

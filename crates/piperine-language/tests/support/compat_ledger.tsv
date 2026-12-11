@@ -63,7 +63,7 @@ not-a-change	6b		No `Option<T>` in `std`, the Book, the tests or `std::spice` ha
 not-a-change	6b		A `delay` with a `max` and a varying `td` stays legal.
 not-a-change	6b		A param that alone selects a branch kind is structural and stays so.
 not-a-change	6b		Which params are structural stays as today, with the one relaxation listed above.
-not-a-change	1a		The IR check that a `limit` or `ac_stim` site is used by one expression is removed (SM-02); it is an internal IR invariant and no program accepted or refused today changes.
+not-a-change	1a		The IR check of a `limit` or `ac_stim` site stays "a site is one expression" (SM-02): a result is one node read by many parents, and two distinct nodes of one site are refused by name; it is an internal IR invariant and no program accepted or refused today changes.
 # amendment A4 (decided 2026-12-11); the tests are filled by the tasks of the phases named
 removed	4c		The prelude constants `Q`, `K_B`, `EPS0` and `E` (now `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT`, `EULER_NUMBER`); `std::spice::constants::{PI, EULER_NUMBER, ROOT_TWO, LOG10_E, LOG2_E, SPEED_OF_LIGHT, CELSIUS_TO_KELVIN}` (read from `std`)
 removed	4c;4e		A `nature` declared with fields (`potential:`, `flow:`, `value:`) and the quantity keys `access:`, `units:`, `abstol:`; the author writes `nature N;` and the impls of `Discrete<V>`, `Potential<Q>`, `Flow<Q>`, and a function for a probe name `std` does not declare
