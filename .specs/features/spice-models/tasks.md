@@ -1870,10 +1870,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every settable ngspice parameter of these devices is a row or a named exclusion, in the page of its family (`spice::interface` reads `interface/<family>.md` and a row `| \`param\` |` per param)
-- [ ] every `unresolved` and `given-ness read` row of the map has a decided declaration
-- [ ] every row has a unit, or `—` for a pure number
-- [ ] a point design §3 does not decide is decided here by the phase's planner, written under "Decisions taken" with its reason, and listed in the phase's report to the user (the user is informed, not asked)
+- [x] every settable ngspice parameter of these devices is a row or a named exclusion, in the page of its family (`spice::interface` reads `interface/<family>.md` and a row `| \`param\` |` per param)
+- [x] every `unresolved` and `given-ness read` row of the map has a decided declaration
+- [x] every row has a unit, or `—` for a pure number
+- [x] a point design §3 does not decide is decided here by the phase's planner, written under "Decisions taken" with its reason, and listed in the phase's report to the user (the user is informed, not asked)
+
+**Done (T62)**: interface/bipolar.md (Bjt); subs is Option<i32> defaulting by polarity; decisions listed in the page.
 
 **Tests**: none (document)
 **Gate**: Build
