@@ -338,7 +338,7 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 | a leading `::` in a path or a `use` (`::a::b`) | `E0900` | a path from a name in scope |
 | inner attributes (`#![..]`) | `E0900` | an outer attribute on the item |
 | the never type (`!`) | `E0900` | a unit return type |
-| raw-pointer types (`*const T`, `*mut T`) | `E0900` (the `E0101` row of §1 says so, [A.6](appendix_a_lexical.md#a6-errors)) | a value or an array |
+| raw-pointer types (`*const T`, `*mut T`) | `E0900` | a value or an array |
 | named function-pointer parameters (`fn(x: f64) -> f64`) | `E0900` | the types only: `fn(f64) -> f64` |
 | attributes and doc comments on a parameter, a generic parameter or a struct-literal field (`fn f(#[a] x: f64)`) | `E0900` | the attribute or comment on the item |
 | `union` items | `E0900` | a `struct` or an `enum` |
