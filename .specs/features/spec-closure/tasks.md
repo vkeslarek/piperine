@@ -3307,7 +3307,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C21 (SM-10 AC 1): `flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavioralvoltagesource` passes (`parity-behavior`)
+- [x] C21 (SM-10 AC 1): `flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavior_voltage_source` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/flow_inputs.rs`
 **Gate**: Build; Run parity-behavior
@@ -11994,7 +11994,7 @@ Proof: run lang-elab-digital | test initial_values::sm09_ac1_initial_value_carri
 Proof: run lang-elab-structure | test generation::sm09_ac2_initial_value_written_generation_reads_both_loop ... ok
 
 **C21** - WHEN an operand of a module with a result reads a flow probe of a branch of the placer (`ddt(l * i(p, n))`, a user operator `scaled(2000.0 * i(vin, mid))`) THEN the system SHALL check, elaborate and run it, and `op`, `dc` and a transient SHALL give the closed-form values the test states. (SM-10, AC 1)
-Proof: run parity-behavior | test flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavioralvoltagesource ... ok
+Proof: run parity-behavior | test flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavior_voltage_source ... ok
 
 **C22** - WHEN `ac` runs such a design THEN the expression SHALL be linearized in the sensed flow, its small-signal gain equal to the closed form. (SM-10, AC 2)
 Proof: run parity-behavior | test flow_inputs::sm10_ac2_ac_runs_such_design_source_linearized_sensed ... ok

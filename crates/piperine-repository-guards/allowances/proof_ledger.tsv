@@ -152,7 +152,6 @@ spec-closure	C206	run lang-types-analog names no test positions::pos01_ac6_modul
 spec-closure	C207	run lang-types-analog names no test positions::pos02_ac1_bound_param_value_placement_s_block_alias
 spec-closure	C208	run lang-types-analog names no test positions::pos02_ac2_where_param_reads_later_param_carrier_probe
 spec-closure	C209	run lang-types-modules names no test modules::pos02_ac3_module_where_reads_const_generics_params_check
-spec-closure	C21	run parity-behavior names no test flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavioralvoltagesource
 spec-closure	C210	run lang-types-analog names no test positions::pos02_ac4_initial_value_signal_port_bundle_field_node
 spec-closure	C211	run lang-types-carriers names no test signal_where::pos02_ac5_where_signal_reads_anything_but_committed_value
 spec-closure	C212	run lang-types-analog names no test positions::pos03_ac1_definition_anonymous_definition_delay_after_later_than
