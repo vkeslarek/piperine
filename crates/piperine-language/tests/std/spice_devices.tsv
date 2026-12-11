@@ -1,6 +1,6 @@
 device	family	phase	modules
 res	passive	1	
-cap	passive	1	
+cap	passive	1	Capacitor,SemiconductorCapacitor
 ind	passive	2	
 vsrc	source	1	
 isrc	source	1	

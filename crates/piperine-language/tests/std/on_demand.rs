@@ -218,3 +218,12 @@ fn the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound() {
     assert!(empty_ratio <= ElaborationTiming::BOUND, "the empty design: {empty_ratio:.3} of the eager elaboration, over {}", ElaborationTiming::BOUND);
     assert!(rc_ratio <= ElaborationTiming::BOUND, "`rc`: {rc_ratio:.3} of the eager elaboration, over {}", ElaborationTiming::BOUND);
 }
+
+#[test]
+fn a_design_that_names_a_spice_capacitor_reads_the_passive_files_and_no_file_of_another_family() {
+    let design = Design::builder().source("top.msl", "use std::spice::passive::Capacitor;\nmodule Bench() { signal a: Electrical; let c1 = Capacitor { c: 1n }(a, gnd); }\n").build();
+    assert_eq!(SmallLibrary::codes(&design), Vec::<String>::new());
+    let mut spice: Vec<String> = SmallLibrary::read(&design).into_iter().filter(|path| path.starts_with("std/spice/")).collect();
+    spice.sort();
+    assert_eq!(spice, ["std/spice/constants.msl", "std/spice/mod.msl", "std/spice/passive/capacitor.msl", "std/spice/passive/mod.msl", "std/spice/temperature.msl"], "the shared namespaces and the passive files only");
+}

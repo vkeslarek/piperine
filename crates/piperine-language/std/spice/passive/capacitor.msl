@@ -1,0 +1,127 @@
+// Derived from ngspice-47: src/spicelib/devices/cap/capload.c, src/spicelib/devices/cap/capparam.c, src/spicelib/devices/cap/capsetup.c, src/spicelib/devices/cap/capsoachk.c, src/spicelib/devices/cap/captemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The capacitors of ngspice (`C`): a capacitor by its value and a capacitor by its geometry.
+
+use std::spice::constants::{CELSIUS_TO_KELVIN, SILICON_DIOXIDE_RELATIVE_PERMITTIVITY, VACUUM_PERMITTIVITY};
+use std::spice::temperature::device_kelvin;
+
+/// The factor of the capacitance at the device's temperature: `1 + tc1 ΔT + tc2 ΔT²`, with `ΔT` the device's temperature
+/// (kelvin) less `tnom` (degrees Celsius).
+fn capacitance_temperature_factor(temp: Option<f64>, dtemp: f64, tnom: f64, tc1: f64, tc2: f64) -> f64 {
+    let difference = device_kelvin(temp, dtemp) - (tnom + CELSIUS_TO_KELVIN);
+    1.0 + tc1 * difference + tc2 * difference * difference
+}
+
+/// A capacitor by its value: the branch current is the derivative of `m` times the capacitance times the voltage.
+/// Given `ic`, the branch is held at it in the operating point of a transient and released at the first step (§16 H7).
+/// From ngspice-47 `src/spicelib/devices/cap/capload.c, src/spicelib/devices/cap/capparam.c, src/spicelib/devices/cap/capsetup.c, src/spicelib/devices/cap/capsoachk.c, src/spicelib/devices/cap/captemp.c`; see `std/spice/NOTICE`.
+pub module Capacitor(p: Electrical, n: Electrical) {
+    /// Capacitance at `tnom` [F] (ngspice: `capacitance`, `cap`, `c`).
+    c: f64;
+    /// Initial voltage [V]: given, the branch is held at it in the operating point of a transient.
+    ic: Option<f64>;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Multiplies the capacitance.
+    scale: f64 = 1.0;
+    /// First-order temperature coefficient [1/K].
+    tc1: f64 = 0.0;
+    /// Second-order temperature coefficient [1/K²].
+    tc2: f64 = 0.0;
+    /// Temperature at which `c` holds [°C].
+    tnom: f64 = 27.0;
+    /// Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written.
+    bv_max: Option<f64>;
+}
+
+analog for Capacitor {
+    let capacitance = c * capacitance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+        v(p, n) +> ic.unwrap();
+    } else {
+        i(p, n) +> multiplier * ddt(capacitance * v(p, n));
+    }
+}
+
+digital for Capacitor {
+    on settle() {
+        if bv_max.is_some() && v(p, n).abs() > bv_max.unwrap() {
+            emit("capacitor_over_voltage", voltage: v(p, n), limit: bv_max.unwrap());
+        }
+    }
+}
+
+/// A capacitor by its geometry: `c`, when given, is the capacitance; else it is `cj` over the area plus `cjsw` over the
+/// perimeter, each with the width and the length corrected by `narrow` and `short` (`del` gives both, doubled, when they
+/// are not given). `cj`, left out, is the permittivity of the insulator (`di` times that of vacuum, or the oxide's) over `thick`.
+/// From ngspice-47 `src/spicelib/devices/cap/capload.c, src/spicelib/devices/cap/capparam.c, src/spicelib/devices/cap/capsetup.c, src/spicelib/devices/cap/capsoachk.c, src/spicelib/devices/cap/captemp.c`; see `std/spice/NOTICE`.
+pub module SemiconductorCapacitor(p: Electrical, n: Electrical) {
+    /// Capacitance at `tnom` [F]; given, the geometry is not used (ngspice: `capacitance`, `cap`, `c`).
+    c: Option<f64>;
+    /// Bottom capacitance per area [F/m²] (ngspice: `cj`, `cox`); left out, from `di` and `thick`, else 0.
+    cj: Option<f64>;
+    /// Sidewall capacitance per length [F/m] (ngspice: `cjsw`, `capsw`).
+    cjsw: f64 = 0.0;
+    /// Drawn length [m] (ngspice: instance `l`, model `defl`).
+    l: f64 = 0.0;
+    /// Drawn width [m] (ngspice: instance `w`, model `defw`).
+    w: f64 = 10u;
+    /// Width correction [m]: the effective width is `w - narrow`; left out it is `2 del`.
+    narrow: Option<f64>;
+    /// Length correction [m]: the effective length is `l - short`; left out it is `2 del`.
+    short: Option<f64>;
+    /// Length and width correction [m]: the default of `narrow` and `short` is twice it.
+    del: f64 = 0.0;
+    /// Relative dielectric constant of the insulator, with `thick`.
+    di: Option<f64>;
+    /// Insulator thickness [m].
+    thick: f64 = 0.0;
+    /// Initial voltage [V]: given, the branch is held at it in the operating point of a transient.
+    ic: Option<f64>;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Multiplies the capacitance.
+    scale: f64 = 1.0;
+    /// First-order temperature coefficient [1/K].
+    tc1: f64 = 0.0;
+    /// Second-order temperature coefficient [1/K²].
+    tc2: f64 = 0.0;
+    /// Temperature at which the capacitance holds [°C].
+    tnom: f64 = 27.0;
+    /// Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written.
+    bv_max: Option<f64>;
+}
+
+analog for SemiconductorCapacitor {
+    let width_correction = narrow.unwrap_or(2.0 * del);
+    let length_correction = short.unwrap_or(2.0 * del);
+    let insulator_permittivity = di.unwrap_or(SILICON_DIOXIDE_RELATIVE_PERMITTIVITY) * VACUUM_PERMITTIVITY;
+    let area_capacitance = cj.unwrap_or(if thick > 0.0 { insulator_permittivity / thick } else { 0.0 });
+    let geometric = area_capacitance * (w - width_correction) * (l - length_correction)
+        + cjsw * 2.0 * ((l - length_correction) + (w - width_correction));
+    let capacitance = c.unwrap_or(geometric) * capacitance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+        v(p, n) +> ic.unwrap();
+    } else {
+        i(p, n) +> multiplier * ddt(capacitance * v(p, n));
+    }
+}
+
+digital for SemiconductorCapacitor {
+    on settle() {
+        if bv_max.is_some() && v(p, n).abs() > bv_max.unwrap() {
+            emit("capacitor_over_voltage", voltage: v(p, n), limit: bv_max.unwrap());
+        }
+    }
+}

@@ -1,0 +1,22 @@
+# The parity matrix of the capacitors (design §6.2): the library's Capacitor and SemiconductorCapacitor against ngspice-47.
+
+[[cell]]
+condition = "capacitance by value"
+analysis = "ac"
+case = "value"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capacitance by geometry"
+analysis = "ac"
+case = "geometry"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a capacitor charged from 0.4 V"
+analysis = "tran"
+case = "charge"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"

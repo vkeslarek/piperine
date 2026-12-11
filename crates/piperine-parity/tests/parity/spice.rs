@@ -2,4 +2,5 @@
 //! first model on, one module per family that walks its matrices.
 
 mod gates;
+mod passive;
 mod scaffold;

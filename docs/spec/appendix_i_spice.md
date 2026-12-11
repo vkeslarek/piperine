@@ -44,53 +44,110 @@ The instance temperature of a device of `std::spice`, by ngspice's rule (§22.13
 
 ## I.4 `std::spice::passive`
 
-The SPICE passive: resistors, capacitors, inductors and the mutual inductor (ngspice R, C, L, K). No module is delivered yet.
+The SPICE passive: resistors, capacitors, inductors and the mutual inductor (ngspice R, C, L, K). The capacitors are delivered.
 
-## I.5 `std::spice::source`
+## I.5 `std::spice::passive::capacitor`
+
+The capacitors of ngspice (`C`): a capacitor by its value and a capacitor by its geometry.
+
+### `Capacitor`
+
+A capacitor by its value: the branch current is the derivative of `m` times the capacitance times the voltage. Given `ic`, the branch is held at it in the operating point of a transient and released at the first step (§16 H7). From ngspice-47 `src/spicelib/devices/cap/capload.c, src/spicelib/devices/cap/capparam.c, src/spicelib/devices/cap/capsetup.c, src/spicelib/devices/cap/capsoachk.c, src/spicelib/devices/cap/captemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `c` | `f64` | required | — | Capacitance at `tnom` [F] (ngspice: `capacitance`, `cap`, `c`). |
+| `ic` | `Option<f64>` | required | — | Initial voltage [V]: given, the branch is held at it in the operating point of a transient. |
+| `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
+| `m` | `Option<f64>` | required | — | Parallel multiplier. |
+| `scale` | `f64` | `1.0` | — | Multiplies the capacitance. |
+| `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
+| `tc2` | `f64` | `0.0` | — | Second-order temperature coefficient [1/K²]. |
+| `tnom` | `f64` | `27.0` | — | Temperature at which `c` holds [°C]. |
+| `bv_max` | `Option<f64>` | required | — | Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written. |
+
+### `SemiconductorCapacitor`
+
+A capacitor by its geometry: `c`, when given, is the capacitance; else it is `cj` over the area plus `cjsw` over the perimeter, each with the width and the length corrected by `narrow` and `short` (`del` gives both, doubled, when they are not given). `cj`, left out, is the permittivity of the insulator (`di` times that of vacuum, or the oxide's) over `thick`. From ngspice-47 `src/spicelib/devices/cap/capload.c, src/spicelib/devices/cap/capparam.c, src/spicelib/devices/cap/capsetup.c, src/spicelib/devices/cap/capsoachk.c, src/spicelib/devices/cap/captemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `c` | `Option<f64>` | required | — | Capacitance at `tnom` [F]; given, the geometry is not used (ngspice: `capacitance`, `cap`, `c`). |
+| `cj` | `Option<f64>` | required | — | Bottom capacitance per area [F/m²] (ngspice: `cj`, `cox`); left out, from `di` and `thick`, else 0. |
+| `cjsw` | `f64` | `0.0` | — | Sidewall capacitance per length [F/m] (ngspice: `cjsw`, `capsw`). |
+| `l` | `f64` | `0.0` | — | Drawn length [m] (ngspice: instance `l`, model `defl`). |
+| `w` | `f64` | `10u` | — | Drawn width [m] (ngspice: instance `w`, model `defw`). |
+| `narrow` | `Option<f64>` | required | — | Width correction [m]: the effective width is `w - narrow`; left out it is `2 del`. |
+| `short` | `Option<f64>` | required | — | Length correction [m]: the effective length is `l - short`; left out it is `2 del`. |
+| `del` | `f64` | `0.0` | — | Length and width correction [m]: the default of `narrow` and `short` is twice it. |
+| `di` | `Option<f64>` | required | — | Relative dielectric constant of the insulator, with `thick`. |
+| `thick` | `f64` | `0.0` | — | Insulator thickness [m]. |
+| `ic` | `Option<f64>` | required | — | Initial voltage [V]: given, the branch is held at it in the operating point of a transient. |
+| `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
+| `m` | `Option<f64>` | required | — | Parallel multiplier. |
+| `scale` | `f64` | `1.0` | — | Multiplies the capacitance. |
+| `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
+| `tc2` | `f64` | `0.0` | — | Second-order temperature coefficient [1/K²]. |
+| `tnom` | `f64` | `27.0` | — | Temperature at which the capacitance holds [°C]. |
+| `bv_max` | `Option<f64>` | required | — | Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written. |
+
+## I.6 `std::spice::source`
 
 The SPICE source: independent and behavioural sources and their waveforms (V, I, B). No module is delivered yet.
 
-## I.6 `std::spice::controlled`
+## I.7 `std::spice::controlled`
 
 The SPICE controlled: the linear controlled sources (E, G, F, H). No module is delivered yet.
 
-## I.7 `std::spice::switch`
+## I.8 `std::spice::switch`
 
 The SPICE switch: the voltage- and current-controlled switches (S, W). No module is delivered yet.
 
-## I.8 `std::spice::line`
+## I.9 `std::spice::line`
 
 The SPICE line: the transmission lines (T, O, Y, P, U). No module is delivered yet.
 
-## I.9 `std::spice::diode`
+## I.10 `std::spice::diode`
 
 The SPICE diode: the diodes (D). No module is delivered yet.
 
-## I.10 `std::spice::bipolar`
+## I.11 `std::spice::bipolar`
 
 The SPICE bipolar: the bipolar transistors (Q). No module is delivered yet.
 
-## I.11 `std::spice::jfet`
+## I.12 `std::spice::jfet`
 
 The SPICE jfet: the junction field-effect transistors (J). No module is delivered yet.
 
-## I.12 `std::spice::mesfet`
+## I.13 `std::spice::mesfet`
 
 The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
-## I.13 `std::spice::mosfet`
+## I.14 `std::spice::mosfet`
 
 The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
 
-## I.14 `std::spice::bsim`
+## I.15 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.15 `std::spice::soi`
+## I.16 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.16 `std::spice::hisim`
+## I.17 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
 

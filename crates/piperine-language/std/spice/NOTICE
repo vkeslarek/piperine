@@ -36,4 +36,9 @@ POSSIBILITY OF SUCH DAMAGE.
 Files this library derives from:
 - src/include/ngspice/const.h
 - src/main.c
+- src/spicelib/devices/cap/capload.c
+- src/spicelib/devices/cap/capparam.c
+- src/spicelib/devices/cap/capsetup.c
+- src/spicelib/devices/cap/capsoachk.c
+- src/spicelib/devices/cap/captemp.c
 - src/spicelib/devices/res/restemp.c

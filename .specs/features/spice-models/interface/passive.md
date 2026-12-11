@@ -77,10 +77,10 @@ A capacitor by its geometry. It has every param of `Capacitor` except that `c` i
 | `cjsw` | `cjsw`, `capsw` | `f64 = 0.0` | F/m | Sidewall capacitance per length. | default | none |
 | `l` | `l`, `defl` | `f64 = 0.0` | m | Drawn length (ngspice: instance `l`, default the model's `defl`). | default | none |
 | `w` | `w`, `defw` | `f64 = 10u` | m | Drawn width (ngspice: instance `w`, default the model's `defw`). | default | none |
-| `narrow` | `narrow` | `f64 = 0.0` | m | Width correction: effective width `w − narrow`. | option (read where `del` is) | none |
-| `short` | `short` | `f64 = 0.0` | m | Length correction: effective length `l − short`. | option | none |
-| `del` | `del` | `f64 = 0.0` | m | Length and width correction. | option | none |
-| `di` | `di` | `f64 = 0.0` | — | Relative dielectric constant, with `thick`. | option | none |
+| `narrow` | `narrow` | `Option<f64>` | m | Width correction: effective width `w − narrow`; left out it is `2·del` (`capsetup.c`). | option | none |
+| `short` | `short` | `Option<f64>` | m | Length correction: effective length `l − short`; left out it is `2·del`. | option | none |
+| `del` | `del` | `f64 = 0.0` | m | Default of `narrow` and `short`, twice it. | default | none |
+| `di` | `di` | `Option<f64>` | — | Relative dielectric constant, with `thick`; left out the insulator is the oxide. | option | none |
 | `thick` | `thick` | `f64 = 0.0` | m | Insulator thickness. | option | none |
 
 and, with the same rows as `Capacitor`: `ic`, `temp`, `dtemp`, `m`, `scale`, `tc1`, `tc2`, `tnom`, `bv_max` (the rows of the table above).
@@ -101,3 +101,4 @@ and, with the same rows as `Capacitor`: `ic`, `temp`, `dtemp`, `m`, `scale`, `tc
 4. **`bv_max` is `Option<f64>`**: ngspice's default is 1e99, which is "no limit"; absent is `None` (interface-review §2.3). The warning is a record placed only when it is given.
 5. **`SemiconductorResistor::l` is required**, as the review decided; ngspice's model default length of 10u is not carried: a geometric resistor with no length is a refusal, not a guess.
 6. **A resistance of 0 to 1 pΩ** is taken as 1 pΩ by the body (the review's rule 2.4); ngspice-47's `RESupdate_conduct` has no such floor and falls back to 1 mΩ only when no resistance can be formed. T21 reads `resparam.c` and `resload.c` and writes the floor of the file the task reads; the page keeps the review's sentence until then.
+7. **`narrow`, `short` and `di` of `SemiconductorCapacitor` are `Option<f64>`** (T23): `capsetup.c` gives `narrow` and `short` the value `2·del` only when they are not given, and `captemp.c`/`capsetup.c` read whether `di` was given; a default of 0.0 cannot tell given-0 from absent. `del` stays `f64 = 0.0` (given 0 and absent give the same result).

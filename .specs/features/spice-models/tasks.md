@@ -1000,16 +1000,18 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] the geometric capacitance equals `captemp.c`'s for each given-ness case
-- [ ] `ic` holds the branch only in a transient's operating point
-- [ ] a design that names `std::spice::passive::Capacitor` reads `spice/mod.msl` and the files of `passive/`, and no file of another family (a test of `on_demand`)
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] the geometric capacitance equals `captemp.c`'s for each given-ness case
+- [x] `ic` holds the branch only in a transient's operating point
+- [x] a design that names `std::spice::passive::Capacitor` reads `spice/mod.msl` and the files of `passive/`, and no file of another family (a test of `on_demand`)
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/passive/`
 **Gate**: Build; Run parity-passive; Run stdlib
 **Commit**: `feat(std): spice Capacitor and SemiconductorCapacitor`
+
+**Done (T23)**: `passive/capacitor.msl` (Capacitor, SemiconductorCapacitor), its `EMBEDDED` row, `passive/mod.msl`, NOTICE, the `modules` column of `spice_devices.tsv`, Appendix I regenerated, `on_demand` test (the passive files and the shared namespaces only), smoke twins (value, geometry, charge with `ic`) in `tests/spice/passive/capacitor/`, walked by `spice::passive` against ngspice-47. Decisions: `narrow`, `short` and `di` are `Option<f64>` (interface page, decision 7); the multiplier sits outside `ddt` (`m * ddt(c v)`, equal as `m` is constant) and the lets are in the analog block, because a module-level let that calls a function, or reads an `Option`, inside a `ddt` state under `if` is refused (P0001 'a closure or an Option binding inside a ddt state') or fails in rustc ('cannot find function'): reported to the user as a finding in the same family as SC1. The hold of `ic` is the §16 H7 if/else (a top-level `ddt` beside the `v` contribution is E0418). `bv_max` is a `digital` `on settle` record.
 
 #### T24: Parity matrix: the capacitors
 
