@@ -360,7 +360,7 @@ none is analog.
 **Purpose.** No strength and no `Logic`: the `impl` says that a driver that is missing reads
 high, which is the pull-up.
 
-```rust
+```rust,complete
 pub nature AndWire {
     value: bool,
 }
@@ -400,7 +400,7 @@ module Board(in a: Bit, in b: Bit) {
 
 **Purpose.** The pull-up is a module, and the line shows Z when it is missing.
 
-```rust
+```rust,complete
 pub nature Sda {
     value: Driven,
 }
@@ -445,7 +445,7 @@ module I2cBus(in m: Bit, in s: Bit) {
 
 **Purpose.** Two buffers share one line, and a keeper remembers the last level that was driven.
 
-```rust
+```rust,complete
 pub nature TriBus {
     value: Driven,
 }

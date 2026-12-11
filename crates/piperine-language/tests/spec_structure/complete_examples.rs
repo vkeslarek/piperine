@@ -1,0 +1,62 @@
+//! Scope: the complete examples of `docs/spec/`. A fence marked ```` ```rust,complete ```` is a whole program: the guard checks each with
+//! the front end of the branch, as `piperine check` does a library (parse, resolve, then the type check of every item of every crate but
+//! `std`), and a marked fence that does not check fails naming its file and line.
+
+use piperine_language::pom::Design;
+use piperine_language::types::Types;
+use piperine_language_fixtures::spec_corpus::{BlockClass, SpecBlock, SpecCorpus};
+
+/// The check of one example by the front end.
+struct ExampleCheck;
+
+impl ExampleCheck {
+    /// The diagnostics of a program as `code: message` lines: those of the design, or when it has none, those of the type check.
+    fn diagnostics(text: &str) -> Vec<String> {
+        let design = Design::builder().source("example.msl", text).build();
+        if !design.diagnostics().is_empty() {
+            return design.diagnostics().iter().map(|found| format!("{}: {}", found.diagnostic.code, found.diagnostic.message)).collect();
+        }
+        match Types::check_model(&design) {
+            Ok(()) => Vec::new(),
+            Err(found) => found.iter().map(|found| format!("{}: {}", found.diagnostic.code, found.diagnostic.message)).collect(),
+        }
+    }
+
+    /// The marked examples of the specification.
+    fn marked() -> Vec<SpecBlock> {
+        SpecCorpus::corpus().into_iter().filter(|block| block.complete).collect()
+    }
+
+    /// The marked examples that do not check, each as `file:line: diagnostics`.
+    fn failures(blocks: &[SpecBlock]) -> Vec<String> {
+        blocks
+            .iter()
+            .filter(|block| block.class == BlockClass::Valid)
+            .filter_map(|block| {
+                let found = Self::diagnostics(&block.text);
+                (!found.is_empty()).then(|| format!("{}:{}: {}", block.file, block.line, found.join("; ")))
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn every_marked_example_checks() {
+    let marked = ExampleCheck::marked();
+    assert_eq!(ExampleCheck::failures(&marked), Vec::<String>::new(), "every ```rust,complete fence of docs/spec checks");
+}
+
+#[test]
+fn text01_ac2_run_piperine_check_over_example_spec_marked() {
+    let marked = ExampleCheck::marked();
+    assert!(marked.len() >= 38, "the specification marks its complete programs: {} found", marked.len());
+    assert_eq!(ExampleCheck::failures(&marked), Vec::<String>::new(), "each marked example parses, resolves and type-checks");
+    let broken = SpecCorpus::extract("demo.md", "```rust,complete\nmodule M() { let x: f64 = NoSuchName; }\n```\n```rust,complete\nmodule N() { }\n```\n");
+    assert_eq!(broken.len(), 2);
+    assert!(broken.iter().all(|block| block.complete));
+    let failures = ExampleCheck::failures(&broken);
+    assert_eq!(failures.len(), 1, "a marked example that does not check is reported: {failures:?}");
+    assert!(failures[0].starts_with("demo.md:1: "), "{failures:?}");
+    let unmarked = SpecCorpus::extract("demo.md", "```rust\nmodule M() { let x: f64 = NoSuchName; }\n```\n");
+    assert!(unmarked.iter().all(|block| !block.complete), "a plain fence is not marked");
+}

@@ -336,7 +336,7 @@ It is exact, unlike a window function. With `v` and `i` of a branch, it is the i
 
 **Examples**
 
-```rust
+```rust,complete
 module Bounded(p: Electrical, n: Electrical) {
     hi: f64 = 1.0;
     signal xs: State = 0.0;                 // stdlib nature, order one: pos and rate (§22.2)
@@ -467,7 +467,7 @@ later microstep.
 
 **Examples**
 
-```rust
+```rust,complete
 module Counter(in clk: Bit, out count: Bit<u8> = 0, out full: Bit = false) {}
 digital for Counter {
     on clk.rise() {
@@ -483,7 +483,7 @@ analog for SampleHold { v(vout) +> held; }
 A doc comment or an attribute goes before a reaction, as before any other item of a `digital`
 block:
 
-```rust
+```rust,complete
 module Latch(in d: Bit, in en: Bit, out q: Bit = false) {}
 digital for Latch {
     /// Copies `d` to `q` when `en` rises.
@@ -511,7 +511,7 @@ This section adds no rule.
 
 **Examples**
 
-```rust
+```rust,complete
 /// Sends one byte, MSB first, SPI mode 0.
 module SpiMaster(out sclk: Bit = false, out mosi: Bit = false, out cs_n: Bit = true, in miso: Bit) {
     half: f64 = 50n;
@@ -671,7 +671,7 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 
 **Examples**
 
-```rust
+```rust,complete
 /// Comparator, right from the operating point: the event says which way it went.
 module Comparator(inp: Electrical, inn: Electrical, out q: Bit = false) {
     ttol: f64 = 1p;
@@ -696,7 +696,7 @@ digital for Pfd3 {
 }
 ```
 
-```rust
+```rust,complete
 /// Water heated through a thermal port boils at 100 °C: the event changes the state,
 /// the state changes the contribution.
 #[derive(Repr, PartialEq)]

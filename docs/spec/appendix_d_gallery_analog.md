@@ -30,7 +30,7 @@ marked "(guarded instant)".
 **Purpose.** A potential source that follows straight segments through `N` points. Each corner
 is a carrier change that `analog` reads, so the solver lands on it (§17.3).
 
-```rust
+```rust,complete
 module Pwl<const N: usize>(p: Electrical, n: Electrical) where N >= 1 {
     points: [(f64, f64); N]; // (time, value), times strictly increasing
     signal seg: Bit<u32> = 0;
@@ -83,7 +83,7 @@ analog<N> for Pwl<N> {
 **Purpose.** A free-running clock whose half periods carry Gaussian jitter. It is digital only;
 its cost to the solver depends on who reads `clk`.
 
-```rust
+```rust,complete
 module ClockGen(out clk: Bit = false) {
     period: f64 where period > 0.0;
     jitter: f64 = 0.0 where jitter < period / 10.0; // keeps every half period positive in practice
@@ -123,7 +123,7 @@ digital for ClockGen {
 **Purpose.** A VCO whose phase is an integral wrapped to one cycle. The edges are two rising
 crossings half a cycle apart, never the wrap itself.
 
-```rust
+```rust,complete
 module Vco(vctl: Electrical, out clk: Bit = false) {
     f0: f64 = 1G;
     kvco: f64 = 100M;
@@ -180,7 +180,7 @@ for both directions.
 (§22.2) ramps a piecewise-constant value; a code change in mid-ramp starts from the current
 output.
 
-```rust
+```rust,complete
 module DacRamp(in code: Bit<u8>, vout: Electrical) {
     vref: f64 = 1.0;
     tedge: f64 = 100p;
@@ -219,7 +219,7 @@ analog for DacRamp {
 **Purpose.** A first-order modulator: a continuous-time integrator, a one-bit quantizer sampled
 by a reaction, and feedback through a discrete carrier.
 
-```rust
+```rust,complete
 module DeltaSigma1(vin: Electrical, in clk: Bit, out bit: Bit = false) {
     r: f64 = 100k;
     c: f64 = 1p;

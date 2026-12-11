@@ -89,7 +89,7 @@ The eight constants are `pub const` items of `std::constants` ([§22](part_vii_s
 | `AMBIENT_TEMPERATURE` | `f64` | `300.15` | 27 °C in kelvin, ngspice's default temperature: the recommended fallback, `temperature().unwrap_or(AMBIENT_TEMPERATURE)` ([§8.5](part_iii_structure.md#85-run-settings-and-extern-modules)) |
 | `DEFAULT_MULTIPLICITY` | `f64` | `1.0` | ngspice's default multiplicity `m`: the recommended fallback, `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)` ([§8.5](part_iii_structure.md#85-run-settings-and-extern-modules)) |
 
-```rust
+```rust,complete
 pub const Q: f64 = 1.602176634e-19;
 pub const K_B: f64 = 1.380649e-23;
 pub const EPS0: f64 = 8.8541878128e-12;
@@ -334,7 +334,7 @@ struct_expr    ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
 
 **Examples**
 
-```rust
+```rust,complete
 #[derive(PartialEq)]
 struct Point { x: f64, y: f64 }
 
@@ -808,7 +808,7 @@ for_expr       ::= 'for' pat1 'in' expr block                                  /
 
 **Examples**
 
-```rust
+```rust,complete
 fn classify(x: f64) -> i32 {
     if x < 0.0 { -1 } else if x == 0.0 { 0 } else { 1 }
 }
@@ -897,7 +897,7 @@ pub trait Repr {
 
 **Examples**
 
-```rust
+```rust,complete
 #[derive(Repr, PartialEq)]
 enum Tx { Idle, Start, Data { n: u3 }, Stop }      // 2-level tag + 3-level payload
 
@@ -1133,7 +1133,7 @@ only reference a function holds, and it is not a value.
 
 **Examples**
 
-```rust
+```rust,complete
 impl Thermal {
     pub fn celsius(self) -> f64 { temp(self) - 273.15 }
 }
@@ -1679,7 +1679,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 
 **Examples**
 
-```rust
+```rust,complete
 trait Area {
     const SIDES: u32;
     fn area(self) -> f64;
@@ -1762,7 +1762,7 @@ generic_arg    ::= type | literal | '-' literal | block
 
 **Examples**
 
-```rust
+```rust,complete
 struct Pair<T> { a: T, b: T }
 
 fn swap<T>(p: Pair<T>) -> Pair<T> { Pair { a: p.b, b: p.a } }
@@ -1824,7 +1824,7 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 
 **Examples**
 
-```rust
+```rust,complete
 const N_TAPS: usize = 4;
 const GAIN: f64 = 2.0 * PI;
 const fn square(x: f64) -> f64 { x * x }

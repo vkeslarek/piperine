@@ -86,7 +86,7 @@ nature** declares `potential`.
   ([§3](part_i_values.md#3-functions)). A nature may implement `Resolve` for several `X`; a
   drive picks the `impl` by the type it drives ([§5.2.15](#52-drives)).
 
-  ```rust
+  ```rust,complete
   pub nature AndWire { value: bool }
   impl Resolve<bool> for AndWire {
       fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) }
@@ -605,7 +605,7 @@ A **view** is the way one module sees a bundle: which of its one-driver fields i
 
 **Examples**
 
-```rust
+```rust,complete
 struct Stream<T: Repr> { out valid: Bit, in ready: Bit, out data: Bit<T> }
 struct Diff { p: Electrical, n: Electrical }
 struct Cell { in wl: Bit, bl: Electrical }

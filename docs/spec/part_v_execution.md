@@ -444,7 +444,7 @@ every round of it (§11.1).
 - **H7.** An initial condition on a branch is model text: the switch-branch pattern below.
   By the small-signal rule (§11.1) it is gone in a sweep.
 
-```rust
+```rust,complete
 /// A capacitor that starts charged.
 module CapIc(p: Electrical, n: Electrical) { c: f64; ic: f64; }
 analog for CapIc {
@@ -804,7 +804,7 @@ an equation, so it is not model text. It is read only as Newton's starting point
 
 **Examples**
 
-```rust
+```rust,complete
 /// Junction diode with optional series resistance.
 module Diode(a: Electrical, k: Electrical) {
     is: f64 = 1e-14 where is > 0.0;

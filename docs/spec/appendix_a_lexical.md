@@ -83,7 +83,7 @@ constructs. The value keywords are the keywords of the value language ([Part I](
 > `after`, `flip`, `signal`, `module` and `nature`. `r#in` and `r#extern` stay errors: they are
 > value keywords, and no value keyword has a raw form.
 
-```rust
+```rust,complete
 nature Bit { value: bool }
 module Gate() {
     signal r#out: Bit = false;

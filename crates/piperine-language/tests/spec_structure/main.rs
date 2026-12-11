@@ -3,6 +3,7 @@
 
 mod book;
 mod codes;
+mod complete_examples;
 mod compatibility;
 mod structure;
 mod text_decisions;

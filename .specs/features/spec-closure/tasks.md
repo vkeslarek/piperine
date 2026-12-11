@@ -2656,7 +2656,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C356 (TEXT-01 AC 2): `complete_examples::text01_ac2_run_piperine_check_over_example_spec_marked` passes (`lang-spec`)
+- [x] C356 (TEXT-01 AC 2): `complete_examples::text01_ac2_run_piperine_check_over_example_spec_marked` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/spec_structure/complete_examples.rs`
 **Gate**: Build; Run lang-spec

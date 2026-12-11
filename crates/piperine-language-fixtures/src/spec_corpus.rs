@@ -26,6 +26,8 @@ pub struct SpecBlock {
     pub class: BlockClass,
     /// The text inside the fence.
     pub text: String,
+    /// Whether the fence is marked ```` ```rust,complete ````: a whole program that `piperine check` accepts.
+    pub complete: bool,
 }
 
 /// The fenced blocks of the specification's markdown, read from `docs/spec`.
@@ -54,17 +56,18 @@ impl SpecCorpus {
         blocks
     }
 
-    /// The ```` ```rust* ```` fences of one markdown text, in order.
+    /// The ```` ```rust* ```` fences of one markdown text, in order (`rust`, `rust,complete`, `rust,compile_fail`, `rust,fragment`).
     pub fn extract(name: &str, text: &str) -> Vec<SpecBlock> {
         let mut blocks = Vec::new();
-        let mut open: Option<(usize, BlockClass, String)> = None;
+        let mut open: Option<(usize, BlockClass, bool, String)> = None;
         for (i, line) in text.lines().enumerate() {
             let trimmed = line.trim_start();
             match &mut open {
                 None => {
                     if let Some(info) = trimmed.strip_prefix("```") {
+                        let complete = info.trim() == "rust,complete";
                         let class = match info.trim() {
-                            "rust" => Some(BlockClass::Valid),
+                            "rust" | "rust,complete" => Some(BlockClass::Valid),
                             "rust,compile_fail" => Some(BlockClass::CompileFail),
                             "rust,fragment" => Some(BlockClass::Fragment),
                             other if other.starts_with("rust") => {
@@ -74,13 +77,13 @@ impl SpecCorpus {
                         };
                         // A fence of another language or none is not the corpus,
                         // but its closing fence must still be consumed.
-                        open = Some((i + 1, class.unwrap_or(BlockClass::Valid), String::new()));
+                        open = Some((i + 1, class.unwrap_or(BlockClass::Valid), complete, String::new()));
                         if class.is_none() {
-                            open.as_mut().unwrap().2.push('\u{0}');
+                            open.as_mut().unwrap().3.push('\u{0}');
                         }
                     }
                 }
-                Some((start, class, body)) => {
+                Some((start, class, complete, body)) => {
                     if trimmed.starts_with("```") {
                         if !body.starts_with('\u{0}') {
                             blocks.push(SpecBlock {
@@ -88,6 +91,7 @@ impl SpecCorpus {
                                 line: *start,
                                 class: *class,
                                 text: std::mem::take(body),
+                                complete: *complete,
                             });
                         }
                         open = None;

@@ -124,7 +124,7 @@ so a reduction reports the value it computed, not the one it stored.
 
 **Example**
 
-```rust
+```rust,complete
 module Dut(p: Electrical, n: Electrical, vo: Electrical, vi: Electrical, tj: Thermal) {
     hi: f64 = 1.2;
     lo: f64 = 0.0;
@@ -195,7 +195,7 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 
 **Example**
 
-```rust
+```rust,complete
 const IV:  [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));   // whitespace columns
 const ROM: [u32; 1024]      = parse_hex(include_str("boot.hex"));         // $readmemh format
 

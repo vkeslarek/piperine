@@ -85,7 +85,7 @@ alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? (
 
 **Examples**
 
-```rust
+```rust,complete
 /// Ideal resistor.
 module Resistor(p: Electrical, n: Electrical) {
     /// Resistance, in ohms.
@@ -620,7 +620,7 @@ In `Pi`, the placement makes one `idt` instance with `x` naming `v(inp)` of `Pi`
 the instance's row reads `v(inp)` and gets its derivative. The result is the instance's unknown
 `potential(y)`, so the contribution to `v(outp)` has the entry `k2` in that column.
 
-```rust
+```rust,complete
 fn windup(u: f64, lo: f64, hi: f64) -> f64 { u.clamp(lo, hi) - u }
 
 /// PI with output limits and back-calculation anti-windup: the integral reads its own result.
@@ -1020,7 +1020,7 @@ A named expression and a value input are not quantities: they are expressions ov
 
 Four ways to vary a resistance, one per row of the table and one for time:
 
-```rust
+```rust,complete
 // A. Set from outside: a Bit input given by the parent or the host (no `= ..` on an `in` port,
 // §8.1.7); each change is a jump.
 module DigiPot(p: Electrical, n: Electrical, in r: Bit<f64>) { }

@@ -334,14 +334,14 @@ fn the_gate_builds_20_fences() {
 fn a_dirty_gallery_is_reported_by_fence() {
     let g = Gallery {
         section: "D.1".to_string(),
-        block: SpecBlock { file: "appendix_x.md".to_string(), line: 42, class: BlockClass::Valid, text: "module M(p: Electrical) {}\nconst X: f64 = NoSuchName;\n".to_string() },
+        block: SpecBlock { file: "appendix_x.md".to_string(), line: 42, class: BlockClass::Valid, text: "module M(p: Electrical) {}\nconst X: f64 = NoSuchName;\n".to_string(), complete: false },
     };
     let design = GalleryDesign::build(&g.block.text);
     let lines = GalleryDesign::diagnostic_lines(&design, &g);
     assert!(lines.iter().any(|l| l.starts_with("appendix_x.md:42: E0161 `NoSuchName`")), "{lines:?}");
     let g2 = Gallery {
         section: "D.1".to_string(),
-        block: SpecBlock { file: "appendix_y.md".to_string(), line: 7, class: BlockClass::Valid, text: "module M(in c: Bit) { }\ndigital for M { on c.nosuchmethod() { } }\n".to_string() },
+        block: SpecBlock { file: "appendix_y.md".to_string(), line: 7, class: BlockClass::Valid, text: "module M(in c: Bit) { }\ndigital for M { on c.nosuchmethod() { } }\n".to_string(), complete: false },
     };
     let unresolved = GalleryDesign::unresolved_members(&GalleryDesign::build(&g2.block.text), &g2);
     assert!(unresolved.iter().any(|l| l.starts_with("appendix_y.md:7: unresolved member") && l.contains("nosuchmethod")), "{unresolved:?}");

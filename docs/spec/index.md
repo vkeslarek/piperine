@@ -252,7 +252,7 @@ with a result, core or stdlib ([§8.3](part_iii_structure.md#83-instances-inside
 
 ### 0.7 How a model reads
 
-```rust
+```rust,complete
 /// A comparator with hysteresis that drives a flip-flop.
 module Front(vin: Electrical, in clk: Bit, out q: Bit = false) {
     vth: f64 = 0.6;

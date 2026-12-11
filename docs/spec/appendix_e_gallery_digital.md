@@ -22,7 +22,7 @@ Types referenced: `Tx` (§2), `Stream<T>` (§7), `Logic` (§22.1), `Driven`, `Pu
 
 **Purpose.** A register of any `Repr` type with an active-low asynchronous reset. The model needs no `Default`.
 
-```rust
+```rust,complete
 module Dff<T: Repr>(in clk: Bit, in rst_n: Bit, in d: Bit<T>, out q: Bit<T> = reset) {
     reset: T;
 }
@@ -57,7 +57,7 @@ digital<T> for Dff<T> {
 **Purpose.** A level-sensitive latch of any `Repr` type that has a `Default`, as a reaction, and a set-reset latch as two delayed
 definitions with no reaction.
 
-```rust
+```rust,complete
 module DLatch<T: Repr + Default>(in en: Bit, in d: Bit<T>, out q: Bit<T>) {}
 
 digital<T> for DLatch<T> {
@@ -103,7 +103,7 @@ module SrLatch(in s: Bit, in r: Bit, out q: Bit = false, out qn: Bit = true) {
 **Purpose.** Reads see the past (§12.1.1), so one reaction describes a whole pipeline, in any
 statement order.
 
-```rust
+```rust,complete
 module MacPipe(
     in clk: Bit,
     in a: Bit<i16>,
@@ -239,7 +239,7 @@ digital for UartTx {
 
 **Purpose.** A synchronous RAM as an array of carriers, with read-before-write.
 
-```rust
+```rust,complete
 module Ram(
     in clk: Bit,
     in we: Bit,
@@ -316,7 +316,7 @@ digital<T> for Slice<T> {
 **Purpose.** Several sources share one active-low line through a resolved nature the model
 declares. No module knows how many drivers there are.
 
-```rust
+```rust,complete
 pub nature IrqLine {
     value: Driven,
 }

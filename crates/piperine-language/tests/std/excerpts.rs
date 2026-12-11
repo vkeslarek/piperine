@@ -372,7 +372,7 @@ fn the_reverse_guard_counts_only_valid_fences_by_whole_line() {
     // F5 (C71/C72): an item listed only in a `rust,fragment` fence is not listed, and a fence line
     // that merely ends with the item's line does not contain it.
     let files = vec![("a.msl".to_string(), "pub fn idt() {}\n".to_string())];
-    let block = |class, text: &str| SpecBlock { file: "x.md".to_string(), line: 1, class, text: text.to_string() };
+    let block = |class, text: &str| SpecBlock { file: "x.md".to_string(), line: 1, class, text: text.to_string(), complete: false };
     let fragment = SpecFences::fences_of(vec![block(BlockClass::Fragment, "pub fn idt() {}\n")]);
     assert_eq!(StdItems::item_failures(&files, &fragment, false).len(), 1, "a fragment fence lists nothing");
     let valid = SpecFences::fences_of(vec![block(BlockClass::Valid, "pub fn idt() {}\n")]);
