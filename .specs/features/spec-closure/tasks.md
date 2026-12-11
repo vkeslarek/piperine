@@ -392,6 +392,7 @@ T52 -> T53
 T53 -> T54
 T47 -> T55
 T47 -> T56
+T52 -> T56
 T56 -> T57
 ```
 
@@ -2883,12 +2884,12 @@ T461 -> T462
 
 #### T56: SM-11: an instance with a value input keeps its path when fused
 
-**What**: `FusionPlan` keeps the path and the branch currents of an instance with a value input in the metadata whatever it fuses (D-20); no `E0801` for them.
-**Where**: `crates/piperine-plan/src/fusion/metadata.rs`
-**Depends on**: T47
+**What**: A placement of a module with a value input gets an instance with its own path in the IR (today elaboration hoists it with no body and no instance, `elaboration/structure/hoist.rs`, so `i(v1)` is `E0801`), and `FusionPlan` keeps that path and the instance's branch currents in the metadata whatever it fuses (D-20); no `E0801` for them. (Amended 2026-12-11 by the orchestrator: T56 as first written assumed the instance existed at fusion; lane Y's probe showed it is hoisted away, so the elaboration change is part of this task. Phase 7's hoisting rules build on it.)
+**Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`, `crates/piperine-plan/src/fusion/` (the metadata the plan keeps)
+**Depends on**: T47, T52
 **Requirement**: SM-11
 **Touches**: plan
-**Executor**: Sonnet
+**Executor**: Opus
 
 **Done when**:
 
