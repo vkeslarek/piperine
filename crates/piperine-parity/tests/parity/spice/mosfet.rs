@@ -47,7 +47,7 @@ impl MosfetMatrix {
 }
 
 #[test]
-fn a_gate_charged_through_a_resistor_follows_ngspice_with_the_meyer_capacitances() {
+fn the_gate_of_the_meyer_parts_solves_its_operating_point_as_ngspice_does() {
     let (cells, comparisons) = MosfetMatrix::walk("gate_charging");
-    assert!(cells >= 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells == 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

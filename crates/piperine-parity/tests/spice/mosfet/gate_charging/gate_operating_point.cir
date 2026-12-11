@@ -1,0 +1,7 @@
+* the gate of a level-1 MOS transistor at 1 V with its drain, source and bulk at ground: the operating point, where the capacitances carry no current
+V1 vin 0 DC 1.0
+R1 vin g 100
+M1 0 g 0 0 nm w=1m l=100u
+.model nm NMOS (level=1 vto=0.7 tox=1e-7 cgso=3e-9 cgdo=2e-9 cgbo=1e-9 phi=0.6)
+.op
+.end
