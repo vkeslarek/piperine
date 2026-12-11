@@ -1541,7 +1541,7 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `Run workspace` prints `WORKSPACE PASS`
+- [x] `Run workspace` prints `WORKSPACE PASS`
 - [ ] `check_proofs.py front-end-scaling` writes `proofs.md` with every proof green at `HEAD`
 - [ ] Gate check passes: final
 
@@ -1549,6 +1549,8 @@ T39 → T40 → T41 → T42
 **Gate**: final
 
 **Commit**: `docs(specs): front-end-scaling final verification`
+
+**Ran (T42)**: the gate once (`verification.md` § Gate evidence): the Build line and the five `--no-run` lines clean; `check_proofs.py` at `bb23d8987`, 64 pass and 8 fail (`Run compileheavy`, `Run bench` and `Run compilemillion` exited 101 under the other lane's load of 16; C47 `chain100000` no test ran, no Verilator twin within 13 GiB); the three failed targets re-run on a quiet machine, each exit 0 with every cited roll-up `PASS`; C31's expected line corrected (it pinned the figure `= 1.06`); the buck stage, four lines, every target passed; the Python host's pytest 154 passed and 2 failed (`host_surface.tsv` lacked `CompileStage::ALL` and `Params::with_plan`), fixed in `2343777b6` and re-run. The second item of `Done when` stands open: `proofs.md` is not all green at `HEAD`. The verdict is the Verifier's.
 
 ---
 
@@ -1647,7 +1649,8 @@ Proof: run compileheavy | GATE FS-P4.6 all worst of 6 PASS
 Proof: run fusion | test every_design_runs_the_same_fused_and_unfused ... ok
 
 **C31** - The gates of `digital_bench` that passed in its run of record pass (the line is replaced by T28 with the line its run prints). (FS-16, FS-P4 AC 8)
-Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 1.06 <= 1.5 PASS
+Proof: run bench | GATE DP-P5.11 flops10000 ratio(N)/ratio(100) <= 1.5 PASS
+Corrected 2026-12-11 (T42): the expected line pinned the figure of one run (`= 1.06`), which moves from run to run (T28's note); the proof is the rule and its verdict, every word of the line the bench prints, the figure between them.
 
 **C32** - A cold and a warm open add at most 1.5 times more per element in the upper decade, for every series. (FS-17, FS-P5 AC 1)
 Proof: run compileheavy | GATE FS-P5.1 all worst of 12 PASS
@@ -1765,9 +1768,9 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - The rows of the spike were V17 to V20 on `feature/spice-models` and collided with `main`'s: the merge of that branch into this one renumbered them V27 to V30 (spec and design say V27 to V30).
 - The environment rule above was written for 7.5 GB; Phase 7's sized runs are measured on the 24 GB machine without the memory wrapper.
 
-**Dispatched:** nothing.
+**Dispatched:** nothing. The independent Verifier is next (dispatched by the orchestrator, not by the author).
 
-**Done:** nothing.
+**Done:** T1 to T41 and T43 to T54, each committed and pushed; T42 ran (see its note): the gate once, its failed targets re-run, `verification.md` holds the evidence without a verdict. Not merged.
 
 **Next:** the user's review of A1 to A5 and the two approvals; then T1.
 
