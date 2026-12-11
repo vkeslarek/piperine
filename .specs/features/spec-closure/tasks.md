@@ -3227,7 +3227,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C10 (SM-04 AC 2): `bound_values::sm04_ac2_bound_param_value_reads_anything_later_than` passes (`lang-types-modules`)
+- [x] C10 (SM-04 AC 2): `bound_values::sm04_ac2_bound_param_value_reads_anything_later_than` passes (`lang-types-modules`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_modules/bound_values.rs`
 **Gate**: Build; Run lang-types-modules

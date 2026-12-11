@@ -186,7 +186,8 @@ argument, a generation range or condition, an array length, a param default and 
   call rule of §3.2: a left-out `Option` param is `None`, and a `T` given for `Option<T>` is `Some`.
   A name **MUST** be a param of the module and **MUST NOT** repeat.
 - **§8.1.19** A bound value is an expression over the parent's params, constants and const
-  generics. It **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result.
+  generics (stage `param`). A value later than `param` is `E0321`, and `E0323` when what it reads is
+  an `analysis`-stage function. It **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result.
 - **§8.1.20** Params **MUST** be declared at the top level of the body, never inside generation.
 - **§8.1.21** The environment functions of §14.4 **MUST NOT** appear in a const context.
 

@@ -720,6 +720,7 @@ impl ModuleTyping<'_, '_> {
     pub(super) fn param_block(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>) {
         for field in fields {
             self.no_placement_in(field.value);
+            self.require_param_stage(field.value);
             let param = match field.resolution {
                 PomResolution::Declaration(d) => match &self.state.design.declaration_data(d).kind {
                     DeclarationKind::Param(p) => Some(p.value_type),
@@ -741,6 +742,33 @@ impl ModuleTyping<'_, '_> {
                     self.expressions().infer(field.value);
                 }
             }
+        }
+    }
+}
+
+impl ModuleTyping<'_, '_> {
+    /// A bound param value is fixed at stage `param` (§8.1.19, SM-04): it reads the parent's params, constants and const generics.
+    /// What it reads that is later is `E0321` (a port, a signal or a probe), and an `analysis`-stage function is `E0323`.
+    fn require_param_stage(&mut self, value: BodyExpressionId) {
+        if let Some(read) = self.runtime_read(value) {
+            let (file, span) = (self.file_of_expression(value), self.state.design.expression_node(value).span);
+            let message = format!("a bound param value is fixed at stage `param` and this one reads {read}, which is later (§8.1.19)");
+            self.coded(file, "E0321", span, message, "later than `param`");
+            return;
+        }
+        let mut all = Vec::new();
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut all);
+        for expr in all {
+            let node = self.state.design.expression_node(expr).clone();
+            let BodyExpressionKind::Call { callee, .. } = &node.kind else { continue };
+            let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind else { continue };
+            let Some(PomResolution::Declaration(function)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { continue };
+            if !matches!(self.state.design.core_function_class(function), Some(crate::pom::CoreFunctionClass::Constant | crate::pom::CoreFunctionClass::Solve)) {
+                continue;
+            }
+            let name = self.state.design.declaration_data(function).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
+            let file = self.file_of_expression(expr);
+            self.coded(file, "E0323", node.span, format!("`{name}` is an environment function and a bound param value is fixed at stage `param` (§8.1.19)"), "environment function in a bound param value");
         }
     }
 }
