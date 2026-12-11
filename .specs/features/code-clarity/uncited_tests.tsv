@@ -565,3 +565,6 @@ piperine-parity	(unit tests) spice/harmonics.rs	a_steep_band_has_the_error_of_it
 piperine-parity	parity	a_correlated_run_holds_its_mean_by_its_zero_frequency_density_and_a_shifted_one_fails	kept: asserts the mean of a correlated run is held by its zero-frequency density and a shifted mean fails.
 piperine-language	std	a_current_source_is_stepped_in_a_transient_operating_point_and_its_dc_elsewhere	kept: asserts the current source steps its DC value outside a transient and its waveform under the guard of MODETRANOP.
 piperine-parity	parity	the_sources_step_in_a_transient_operating_point_and_their_dc_elsewhere	kept: asserts each source's value in a DC and a transient operating point solved at a forced source scale.
+piperine-parity	parity	every_junction_function_equals_the_reference_program_on_the_grid	kept: asserts each function of the junction module equals the program written from ngspice's lines on a committed grid; no other test runs these functions.
+piperine-parity	parity	the_logarithmic_limit_leaves_a_value_that_has_not_moved_where_it_is	kept: asserts limitlog(x, x) is x exactly, the condition of §18 rule 8 that the grid comparison alone does not name.
+piperine-parity	parity	the_grid_has_every_function_of_the_junction_module	kept: asserts every function of the junction module has rows in the grid, so a new function cannot be added unproven.

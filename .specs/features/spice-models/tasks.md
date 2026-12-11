@@ -1552,15 +1552,17 @@ The first nonlinear device, and the functions every junction of every later mode
 **Executor**: Opus
 
 **Done when**:
-- [ ] each function equals its C original on a grid of inputs to 1e-12 relative (a test holds the grid, computed once from ngspice's code and committed with its provenance)
-- [ ] `limitlog` satisfies `f(x, x) == x`
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] each function equals its C original on a grid of inputs to 1e-12 relative (a test holds the grid, computed once from ngspice's code and committed with its provenance)
+- [x] `limitlog` satisfies `f(x, x) == x`
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/diode/`
 **Gate**: Build; Run parity-diode; Run stdlib
 **Commit**: `feat(std): spice std::spice::junction`
+
+**Done (T47)**: `std/spice/junction.msl`: `thermal_voltage`, `band_gap_energy`, `built_in_potential_shift`, `reference_potential`, `potential_at_temperature`, `capacitance_at_temperature`, `linear_potential`, `linear_capacitance`, `saturation_factor_linear`, `saturation_factor_band_gap`, `critical_voltage`, `depletion_charge`, `depletion_capacitance`, `matched_breakdown_voltage`, `limitlog`. The grid is `tests/spice/diode/functions/grid.tsv` (1373 rows), the output of `reference.c`, which holds ngspice-47's lines (`diotemp.c`, `dioload.c`, `devsup.c`) copied with their variable names and is built by `gcc -O0 -ffp-contract=off` (the command and the provenance are in its header); `tests/parity/spice/diode.rs` runs the compiled functions over it and holds each to 1e-12 relative (the criterion's own bound; no `ToleranceContract` is edited): all rows pass at the first run, and a perturbed constant (1.5 to 1.6 in `pbfact`) fails 403 rows. `pnjlim` is `std`'s (its text equals `DEVpnjlim`'s, checked against `devsup.c`). F1 did not trigger: the module with its 1373 uses opens, compiles and solves in 2.8 s. The "smoke twin per polarity or variant" has no object here (pure functions, no polarity): the grid is the twin.
 
 #### T48: `Diode`: currents and temperature
 

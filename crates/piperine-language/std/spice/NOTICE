@@ -43,6 +43,7 @@ Files this library derives from:
 - src/spicelib/devices/asrc/asrcload.c
 - src/spicelib/devices/asrc/asrcpar.c
 - src/spicelib/devices/asrc/asrctemp.c
+- src/spicelib/devices/bjt/bjttemp.c
 - src/spicelib/devices/cap/capload.c
 - src/spicelib/devices/cap/capparam.c
 - src/spicelib/devices/cap/capsetup.c
@@ -56,6 +57,9 @@ Files this library derives from:
 - src/spicelib/devices/ccvs/ccvspar.c
 - src/spicelib/devices/ccvs/ccvssacl.c
 - src/spicelib/devices/ccvs/ccvsset.c
+- src/spicelib/devices/devsup.c
+- src/spicelib/devices/dio/dioload.c
+- src/spicelib/devices/dio/diotemp.c
 - src/spicelib/devices/ind/indload.c
 - src/spicelib/devices/ind/indparam.c
 - src/spicelib/devices/ind/indsetup.c

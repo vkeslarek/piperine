@@ -2,6 +2,7 @@
 //! first model on, one module per family that walks its matrices.
 
 mod controlled;
+mod diode;
 mod gates;
 mod line;
 mod passive;
