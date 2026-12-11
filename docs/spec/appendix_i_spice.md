@@ -556,33 +556,90 @@ A lossless line by the method of characteristics: the wave that leaves each end,
 
 ## I.21 `std::spice::diode`
 
-The SPICE diode: the diodes (D). No module is delivered yet.
+The SPICE diode: the diodes (D). The DC current of the junction diode with its temperature update is delivered.
 
-## I.22 `std::spice::bipolar`
+## I.22 `std::spice::diode::diode`
+
+The junction diodes of ngspice (`D`): the DC current of a diode by its area and perimeter, with the temperature update of its quantities. The functions of this file restate `dioload.c` region by region; the temperature laws are those of `std::spice::junction`.
+
+### `Diode`
+
+A junction diode by its area and perimeter (ngspice level 1): the DC current of the bottom junction and of the sidewall, with recombination, tunnelling, the high-injection knees, breakdown matched to `ibv`, the series resistances with their internal nodes, and the temperature update of `diotemp.c`. `rs` above zero gives an internal anode node; `rsw` given gives the sidewall its own junction behind a second node. From ngspice-47 `src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `a` | `Electrical` |
+| `k` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `off` | `bool` | `false` | — | Initially off: the first iterate of the junction is 0 V and not the critical voltage. |
+| `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
+| `ic` | `Option<f64>` | required | — | Initial voltage of the junction [V]: given, the junction is held at it in the operating point of a transient. |
+| `m` | `Option<f64>` | required | — | Parallel multiplier. |
+| `area` | `f64` | `1.0` | `area > 0.0` | Area factor. |
+| `pj` | `f64` | `0.0` | — | Perimeter factor, with `jsw`, `ikp`. |
+| `is` | `f64` | `1e-14` | — | Saturation current of the bottom junction [A] (ngspice: `is`, `js`); floored at 1e-28. |
+| `jsw` | `f64` | `0.0` | — | Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term. |
+| `tnom` | `f64` | `27.0` | — | Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`). |
+| `rs` | `f64` | `0.0` | `rs >= 0.0` | Ohmic resistance of the bottom junction [Ω]; zero is no internal node. |
+| `rsw` | `Option<f64>` | required | `rsw.is_none() \|\| (rsw.unwrap_or(1.0) >= 0.0 && jsw > 0.0)` | Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node. |
+| `trs` | `f64` | `0.0` | — | First-order temperature coefficient of `rs` and `rsw` [1/K] (ngspice: `trs`, `trs1`). |
+| `trs2` | `f64` | `0.0` | — | Second-order temperature coefficient of `rs` and `rsw` [1/K²]. |
+| `n` | `f64` | `1.0` | `n > 0.0` | Emission coefficient of the bottom junction. |
+| `ns` | `Option<f64>` | required | `ns.is_none() \|\| ns.unwrap_or(1.0) > 0.0` | Emission coefficient of the sidewall: given, the sidewall has a characteristic of its own. |
+| `vj` | `f64` | `1.0` | — | Junction potential of the bottom junction [V] (ngspice: `vj`, `pb`). |
+| `mj` | `f64` | `0.5` | — | Grading coefficient of the bottom junction (ngspice: model `m`, `mj`). |
+| `tm1` | `f64` | `0.0` | — | First-order temperature coefficient of `mj` [1/K]. |
+| `tm2` | `f64` | `0.0` | — | Second-order temperature coefficient of `mj` [1/K²]. |
+| `ikf` | `Option<f64>` | required | — | Forward knee current of the bottom junction per unit of `area` [A] (ngspice: `ikf`, `ik`); below 1e-28 no knee. |
+| `ikr` | `Option<f64>` | required | — | Reverse knee current of the bottom junction per unit of `area` [A]; below 1e-28 no knee. |
+| `ikp` | `Option<f64>` | required | — | Forward knee current of the sidewall per unit of `pj` [A]; below 1e-28 no knee. |
+| `nbv` | `Option<f64>` | required | `nbv.is_none() \|\| nbv.unwrap_or(1.0) > 0.0` | Emission coefficient in breakdown; left out, `n`. |
+| `tlev` | `i32` | `0` | `tlev >= 0 && tlev <= 2` | Temperature law of the currents: 0 and 1 the SPICE law, 2 the band-gap law with `eg`, `gap1`, `gap2`; also the form of the breakdown coefficient `tcv`. |
+| `tlevc` | `i32` | `0` | `tlevc >= 0 && tlevc <= 1` | Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `tpb`. |
+| `eg` | `Option<f64>` | required | — | Activation energy [eV]; left out, 1.11 eV, or 1.16 eV when `tlev` is 2. |
+| `gap1` | `f64` | `7.02e-4` | — | First band-gap correction factor [eV/K] (`tlev` 2). |
+| `gap2` | `f64` | `1108.0` | — | Second band-gap correction factor [K] (`tlev` 2). |
+| `xti` | `f64` | `3.0` | — | Exponent of the saturation current with temperature. |
+| `tpb` | `f64` | `0.0` | — | Temperature coefficient of `vj` [V/K] (ngspice: `tpb`, `tvj`; `tlevc` 1). |
+| `jtun` | `f64` | `0.0` | — | Tunnelling saturation current of the bottom junction per unit of `area` [A]; zero is no tunnelling. |
+| `jtunsw` | `f64` | `0.0` | — | Tunnelling saturation current of the sidewall per unit of `pj` [A]. |
+| `ntun` | `f64` | `30.0` | `ntun > 0.0` | Tunnelling emission coefficient (ngspice: `ntun`, `nz`). |
+| `xtitun` | `f64` | `3.0` | — | Exponent of the tunnelling current with temperature. |
+| `keg` | `f64` | `1.0` | — | Correction of the activation energy for the tunnelling current. |
+| `bv` | `Option<f64>` | required | — | Reverse breakdown voltage [V] (ngspice: `bv`, `vb`, `vrb`, `var`); left out, no breakdown. |
+| `ibv` | `f64` | `1e-3` | — | Current at the breakdown voltage [A] (ngspice: `ibv`, `ib`). |
+| `tcv` | `f64` | `0.0` | — | Temperature coefficient of `bv` [1/K] (ngspice: `tcv`, `tbv1`). |
+| `isr` | `f64` | `0.0` | — | Saturation current of the recombination current per unit of `area` [A]; zero is no recombination current. |
+| `nr` | `f64` | `2.0` | `nr > 0.0` | Emission coefficient of the recombination current. |
+
+## I.23 `std::spice::bipolar`
 
 The SPICE bipolar: the bipolar transistors (Q). No module is delivered yet.
 
-## I.23 `std::spice::jfet`
+## I.24 `std::spice::jfet`
 
 The SPICE jfet: the junction field-effect transistors (J). No module is delivered yet.
 
-## I.24 `std::spice::mesfet`
+## I.25 `std::spice::mesfet`
 
 The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
-## I.25 `std::spice::mosfet`
+## I.26 `std::spice::mosfet`
 
 The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
 
-## I.26 `std::spice::bsim`
+## I.27 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.27 `std::spice::soi`
+## I.28 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.28 `std::spice::hisim`
+## I.29 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
 

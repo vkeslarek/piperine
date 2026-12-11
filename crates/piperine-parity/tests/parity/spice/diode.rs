@@ -4,7 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
+use piperine_parity::ngspice::Ngspice;
 use piperine_parity::project::ParityProject;
+use piperine_parity::spice::walker::MatrixWalker;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 
 /// One row of `tests/spice/diode/functions/grid.tsv`: a function of `std::spice::junction`, its arguments and the value
@@ -126,4 +128,49 @@ fn the_logarithmic_limit_leaves_a_value_that_has_not_moved_where_it_is() {
     for (argument, value) in unmoved {
         assert_eq!(argument, value, "limitlog(x, x) must be x, as `limit` asks (§18 rule 8)");
     }
+}
+
+/// The diode's matrices: `tests/spice/diode/<matrix>`.
+struct DiodeMatrix;
+
+impl DiodeMatrix {
+    /// The directory of the matrix `name`.
+    fn directory(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/diode").join(name)
+    }
+
+    /// Walks the matrix `name` against ngspice-47 and returns the number of cells and of comparisons.
+    fn walk(name: &str) -> (usize, usize) {
+        let walker = MatrixWalker::new(&Self::directory(name), Ngspice::from_environment()).expect("the matrix is complete");
+        let walked = walker.walk().unwrap_or_else(|failure| panic!("{failure}"));
+        (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())
+    }
+}
+
+#[test]
+fn the_diode_currents_match_ngspice_in_every_cell_of_their_matrix() {
+    let (cells, comparisons) = DiodeMatrix::walk("currents");
+    assert!(cells >= 13 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+/// The count of nodes of a design that places one `Diode` with the given params between a node and ground.
+struct DiodeNodes;
+
+impl DiodeNodes {
+    /// The nodes of `Top` with `Diode { params }(x, gnd)` in it.
+    fn count(params: &str) -> usize {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let path = scratch.path().join("nodes.msl");
+        let text = format!("use std::spice::diode::Diode;\nmodule Top() {{ signal x: Electrical; let d1 = Diode {{ {params} }}(x, gnd); }}\n");
+        std::fs::write(&path, text).expect("the design is written");
+        ParityProject::new(&path).elaborate("Top").unwrap_or_else(|refused| panic!("{refused}")).nodes().count()
+    }
+}
+
+#[test]
+fn a_diode_has_an_internal_node_for_each_series_resistance_that_is_positive() {
+    let none = DiodeNodes::count("rs: 0.0");
+    assert_eq!(DiodeNodes::count("rs: 10.0"), none + 1, "rs above zero adds the anode node");
+    assert_eq!(DiodeNodes::count("rs: 10.0, jsw: 1e-14, rsw: Some(3.0)"), none + 2, "rsw given adds the sidewall node");
+    assert_eq!(DiodeNodes::count("rs: 0.0, jsw: 1e-14"), none, "no sidewall resistance given: the sidewall shares the junction");
 }

@@ -1,0 +1,7 @@
+* reverse between -3 vte and the breakdown, with the knee and recombination
+V1 vin 0 DC -2.0
+R1 vin out 1000
+D1 out 0 dm
+.model dm D is=1e-6 n=1.2 ikr=1e-5 isr=1e-7 nr=1.6
+.op
+.end

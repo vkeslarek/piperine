@@ -1,0 +1,527 @@
+// Derived from ngspice-47: src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diotemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The junction diodes of ngspice (`D`): the DC current of a diode by its area and perimeter, with the temperature update of
+//! its quantities. The functions of this file restate `dioload.c` region by region; the temperature laws are those of
+//! `std::spice::junction`.
+
+use std::spice::constants::{CELSIUS_TO_KELVIN, EULER_NUMBER};
+
+use std::spice::junction::{band_gap_energy, critical_voltage, linear_potential, matched_breakdown_voltage, potential_at_temperature, saturation_factor_band_gap, saturation_factor_linear, thermal_voltage};
+
+use std::spice::temperature::device_kelvin;
+
+/// The least saturation current and the least knee current ngspice takes (`CKTepsmin`, 1e-28).
+const MINIMUM_CURRENT: f64 = 1e-28;
+
+/// A saturation current at the device's temperature: the value at `tnom` times its area factor times the factor of the law
+/// `tlev` selects, with `activation` and `emission`. From ngspice-47 `src/spicelib/devices/dio/diotemp.c`.
+fn temperature_saturation(
+    value: f64,
+    scale: f64,
+    kelvin: f64,
+    nominal: f64,
+    tlev: i32,
+    activation: f64,
+    nominal_gap: f64,
+    gap: f64,
+    emission: f64,
+    exponent: f64,
+) -> f64 {
+    if tlev < 2 {
+        value * scale * saturation_factor_linear(kelvin, nominal, activation, emission, exponent)
+    } else {
+        value * scale * saturation_factor_band_gap(kelvin, nominal, nominal_gap, gap, emission, exponent)
+    }
+}
+
+/// The forward current of a junction, `is (exp(v / vte) - 1)`. From ngspice-47 `dioload.c`.
+fn forward_current(voltage: f64, saturation: f64, emission_voltage: f64) -> f64 {
+    saturation * ((voltage / emission_voltage).exp() - 1.0)
+}
+
+/// The reverse current of a junction between `-3 vte` and the breakdown, `-is (1 + (3 vte / (v e))^3)`. From ngspice-47 `dioload.c`.
+fn reverse_current(voltage: f64, saturation: f64, emission_voltage: f64) -> f64 {
+    let arg = 3.0 * emission_voltage / (voltage * EULER_NUMBER);
+    -saturation * (1.0 + arg * arg * arg)
+}
+
+/// The current of a junction in breakdown, `-is exp(-(bv + v) / vtebrk)`. From ngspice-47 `dioload.c`.
+fn breakdown_current(
+    voltage: f64,
+    saturation: f64,
+    breakdown_voltage: f64,
+    breakdown_emission_voltage: f64,
+) -> f64 {
+    -saturation * (-(breakdown_voltage + voltage) / breakdown_emission_voltage).exp()
+}
+
+/// The recombination current in forward bias: its own exponential, scaled by the generation factor
+/// `((1 - v / pb)^2 + 0.005)^(m / 2)`. From ngspice-47 `dioload.c`.
+fn recombination_forward(
+    voltage: f64,
+    saturation: f64,
+    emission_voltage: f64,
+    potential: f64,
+    grading: f64,
+) -> f64 {
+    let current = saturation * ((voltage / emission_voltage).exp() - 1.0);
+    let factor = (1.0 - voltage / potential).powi(2) + 0.005;
+    current * factor.powf(grading / 2.0)
+}
+
+/// The recombination current outside forward bias: its value at `-3 vte`, which ngspice adds as a constant to the
+/// reverse and the breakdown currents. From ngspice-47 `dioload.c`.
+fn recombination_edge(
+    saturation: f64,
+    emission_voltage: f64,
+    recombination_voltage: f64,
+    potential: f64,
+    grading: f64,
+) -> f64 {
+    let current = saturation * ((-3.0 * emission_voltage / recombination_voltage).exp() - 1.0);
+    let factor = (1.0 - (-3.0 * emission_voltage) / potential).powi(2) + 0.005;
+    factor.powf(grading / 2.0) * current
+}
+
+/// The tunnelling current, `-is_tun (exp(-v / vtun) - 1)`. From ngspice-47 `dioload.c`.
+fn tunnel_current(voltage: f64, saturation: f64, tunnel_voltage: f64) -> f64 {
+    -saturation * ((-voltage / tunnel_voltage).exp() - 1.0)
+}
+
+/// The forward high-injection roll-off: above 1e-18 A and with a knee current, `i / (1 + sqrt(i / ikf))`. A knee of zero is
+/// no knee. From ngspice-47 `dioload.c`.
+fn forward_knee(current: f64, knee: f64) -> f64 {
+    if knee > 0.0 && current > 1.0e-18 {
+        current / (1.0 + (current / knee).sqrt())
+    } else {
+        current
+    }
+}
+
+/// The reverse roll-off: below -1e-18 A and with a knee current, `i / (1 + sqrt(i / -ikr))`. From ngspice-47 `dioload.c`.
+fn reverse_knee(current: f64, knee: f64) -> f64 {
+    if knee > 0.0 && current < -1.0e-18 {
+        current / (1.0 + (current / (-knee)).sqrt())
+    } else {
+        current
+    }
+}
+
+/// The sidewall current. With its own characteristic (`ns` given) it follows `sidewall_voltage` through the regions
+/// of its own emission voltage; without, ngspice evaluates it inside the regions of the bottom junction, from `voltage` and
+/// the bottom's emission voltage. In breakdown it is `-is_sw exp(-bv / vtebrk)` when the sidewall shares the junction (ngspice
+/// reads the sidewall voltage there, which is 0 in that branch) and zero when it has its own series resistance.
+/// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
+fn sidewall_current(
+    voltage: f64,
+    sidewall_voltage: f64,
+    saturation: f64,
+    emission_voltage: f64,
+    sidewall_emission_voltage: f64,
+    breakdown_emission_voltage: f64,
+    own: bool,
+    separate: bool,
+    has_breakdown: bool,
+    breakdown_voltage: f64,
+) -> f64 {
+    let driving = if own {
+        sidewall_voltage
+    } else {
+        voltage
+    };
+    let emission = if own {
+        sidewall_emission_voltage
+    } else {
+        emission_voltage
+    };
+    if driving >= -3.0 * emission {
+        forward_current(driving, saturation, emission)
+    } else if !has_breakdown || driving >= -breakdown_voltage {
+        reverse_current(driving, saturation, emission)
+    } else if separate {
+        0.0
+    } else if own {
+        breakdown_current(driving, saturation, breakdown_voltage, breakdown_emission_voltage)
+    } else {
+        breakdown_current(0.0, saturation, breakdown_voltage, breakdown_emission_voltage)
+    }
+}
+
+/// The limiting of a junction voltage: `pnjlim` with the critical voltage, and, below the breakdown knee, `pnjlim` of the
+/// reflected voltage about the breakdown voltage. From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
+fn junction_limit(
+    new: f64,
+    old: f64,
+    emission_voltage: f64,
+    breakdown_emission_voltage: f64,
+    critical: f64,
+    has_breakdown: bool,
+    breakdown_voltage: f64,
+) -> f64 {
+    let knee = -breakdown_voltage + 10.0 * breakdown_emission_voltage;
+    let bound = if knee < 0.0 {
+        knee
+    } else {
+        0.0
+    };
+    if has_breakdown && new < bound {
+        let reflected = -(new + breakdown_voltage);
+        let limited = pnjlim(reflected, -(old + breakdown_voltage), breakdown_emission_voltage, critical);
+        -(limited + breakdown_voltage)
+    } else {
+        pnjlim(new, old, emission_voltage, critical)
+    }
+}
+
+/// A junction diode by its area and perimeter (ngspice level 1): the DC current of the bottom junction and of the
+/// sidewall, with recombination, tunnelling, the high-injection knees, breakdown matched to `ibv`, the series resistances
+/// with their internal nodes, and the temperature update of `diotemp.c`. `rs` above zero gives an internal anode node; `rsw`
+/// given gives the sidewall its own junction behind a second node.
+/// From ngspice-47 `src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub module Diode(a: Electrical, k: Electrical) {
+    /// Initially off: the first iterate of the junction is 0 V and not the critical voltage.
+    off: bool = false;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Initial voltage of the junction [V]: given, the junction is held at it in the operating point of a transient.
+    ic: Option<f64>;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Area factor.
+    area: f64 = 1.0 where area > 0.0;
+    /// Perimeter factor, with `jsw`, `ikp`.
+    pj: f64 = 0.0;
+    /// Saturation current of the bottom junction [A] (ngspice: `is`, `js`); floored at 1e-28.
+    is: f64 = 1e-14;
+    /// Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term.
+    jsw: f64 = 0.0;
+    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`).
+    tnom: f64 = 27.0;
+    /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
+    rs: f64 = 0.0 where rs >= 0.0;
+    /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
+    rsw: Option<f64> where rsw.is_none() || (rsw.unwrap_or(1.0) >= 0.0 && jsw > 0.0);
+    /// First-order temperature coefficient of `rs` and `rsw` [1/K] (ngspice: `trs`, `trs1`).
+    trs: f64 = 0.0;
+    /// Second-order temperature coefficient of `rs` and `rsw` [1/K²].
+    trs2: f64 = 0.0;
+    /// Emission coefficient of the bottom junction.
+    n: f64 = 1.0 where n > 0.0;
+    /// Emission coefficient of the sidewall: given, the sidewall has a characteristic of its own.
+    ns: Option<f64> where ns.is_none() || ns.unwrap_or(1.0) > 0.0;
+    /// Junction potential of the bottom junction [V] (ngspice: `vj`, `pb`).
+    vj: f64 = 1.0;
+    /// Grading coefficient of the bottom junction (ngspice: model `m`, `mj`).
+    mj: f64 = 0.5;
+    /// First-order temperature coefficient of `mj` [1/K].
+    tm1: f64 = 0.0;
+    /// Second-order temperature coefficient of `mj` [1/K²].
+    tm2: f64 = 0.0;
+    /// Forward knee current of the bottom junction per unit of `area` [A] (ngspice: `ikf`, `ik`); below 1e-28 no knee.
+    ikf: Option<f64>;
+    /// Reverse knee current of the bottom junction per unit of `area` [A]; below 1e-28 no knee.
+    ikr: Option<f64>;
+    /// Forward knee current of the sidewall per unit of `pj` [A]; below 1e-28 no knee.
+    ikp: Option<f64>;
+    /// Emission coefficient in breakdown; left out, `n`.
+    nbv: Option<f64> where nbv.is_none() || nbv.unwrap_or(1.0) > 0.0;
+    /// Temperature law of the currents: 0 and 1 the SPICE law, 2 the band-gap law with `eg`, `gap1`, `gap2`; also the form of
+    /// the breakdown coefficient `tcv`.
+    tlev: i32 = 0 where tlev >= 0 && tlev <= 2;
+    /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `tpb`.
+    tlevc: i32 = 0 where tlevc >= 0 && tlevc <= 1;
+    /// Activation energy [eV]; left out, 1.11 eV, or 1.16 eV when `tlev` is 2.
+    eg: Option<f64>;
+    /// First band-gap correction factor [eV/K] (`tlev` 2).
+    gap1: f64 = 7.02e-4;
+    /// Second band-gap correction factor [K] (`tlev` 2).
+    gap2: f64 = 1108.0;
+    /// Exponent of the saturation current with temperature.
+    xti: f64 = 3.0;
+    /// Temperature coefficient of `vj` [V/K] (ngspice: `tpb`, `tvj`; `tlevc` 1).
+    tpb: f64 = 0.0;
+    /// Tunnelling saturation current of the bottom junction per unit of `area` [A]; zero is no tunnelling.
+    jtun: f64 = 0.0;
+    /// Tunnelling saturation current of the sidewall per unit of `pj` [A].
+    jtunsw: f64 = 0.0;
+    /// Tunnelling emission coefficient (ngspice: `ntun`, `nz`).
+    ntun: f64 = 30.0 where ntun > 0.0;
+    /// Exponent of the tunnelling current with temperature.
+    xtitun: f64 = 3.0;
+    /// Correction of the activation energy for the tunnelling current.
+    keg: f64 = 1.0;
+    /// Reverse breakdown voltage [V] (ngspice: `bv`, `vb`, `vrb`, `var`); left out, no breakdown.
+    bv: Option<f64>;
+    /// Current at the breakdown voltage [A] (ngspice: `ibv`, `ib`).
+    ibv: f64 = 1e-3;
+    /// Temperature coefficient of `bv` [1/K] (ngspice: `tcv`, `tbv1`).
+    tcv: f64 = 0.0;
+    /// Saturation current of the recombination current per unit of `area` [A]; zero is no recombination current.
+    isr: f64 = 0.0;
+    /// Emission coefficient of the recombination current.
+    nr: f64 = 2.0 where nr > 0.0;
+    /// The anode behind the series resistance of the bottom junction.
+    signal ai: Electrical;
+    /// The anode behind the series resistance of the sidewall.
+    signal asw: Electrical;
+}
+
+analog for Diode {
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let scale = area * multiplier;
+    let sidewall_scale = pj * multiplier;
+    let kelvin = device_kelvin(temp, dtemp);
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let delta = kelvin - nominal;
+    let thermal = thermal_voltage(kelvin);
+    let sidewall_emission = ns.unwrap_or(1.0);
+    let vte = n * thermal;
+    let vtesw = sidewall_emission * thermal;
+    let vtebrk = nbv.unwrap_or(n) * thermal;
+    let vterec = nr * thermal;
+    let vtetun = ntun * thermal;
+    let activation = eg.unwrap_or(
+        if tlev == 2 {
+            1.16
+        } else {
+            1.11
+        },
+    );
+    let gap_nominal = if tlev < 2 {
+        band_gap_energy(1.16, 7.02e-4, 1108.0, nominal)
+    } else {
+        band_gap_energy(activation, gap1, gap2, nominal)
+    };
+    let gap = if tlev < 2 {
+        band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin)
+    } else {
+        band_gap_energy(activation, gap1, gap2, kelvin)
+    };
+    let junction_potential = if tlevc == 0 {
+        potential_at_temperature(vj, nominal, kelvin, gap_nominal, gap)
+    } else {
+        linear_potential(vj, tpb, kelvin)
+    };
+    let grading = mj * (1.0 + tm1 * delta + tm2 * delta * delta);
+    let csat = temperature_saturation(
+        is.max(MINIMUM_CURRENT),
+        scale,
+        kelvin,
+        nominal,
+        tlev,
+        activation,
+        gap_nominal,
+        gap,
+        n,
+        xti,
+    );
+    let csatsw = temperature_saturation(
+        jsw,
+        sidewall_scale,
+        kelvin,
+        nominal,
+        tlev,
+        activation,
+        gap_nominal,
+        gap,
+        sidewall_emission,
+        xti,
+    );
+    let csatrec = temperature_saturation(isr, scale, kelvin, nominal, tlev, activation, gap_nominal, gap, nr, xti);
+    let csattun = temperature_saturation(
+        jtun,
+        scale,
+        kelvin,
+        nominal,
+        tlev,
+        keg * activation,
+        keg * gap_nominal,
+        keg * gap,
+        ntun,
+        xtitun,
+    );
+    let csattunsw = temperature_saturation(
+        jtunsw,
+        sidewall_scale,
+        kelvin,
+        nominal,
+        tlev,
+        keg * activation,
+        keg * gap_nominal,
+        keg * gap,
+        ntun,
+        xtitun,
+    );
+    let separate = rsw.is_some();
+    let has_breakdown = bv.is_some();
+    let critical = critical_voltage(
+        vte,
+        if separate {
+            csat
+        } else {
+            csat + csatsw
+        },
+    );
+    let critical_sidewall = critical_voltage(vtesw, csatsw);
+    let breakdown_temperature = if tlev == 0 {
+        bv.unwrap_or(0.0) - tcv * delta
+    } else {
+        bv.unwrap_or(0.0) * (1.0 - tcv * delta)
+    };
+    let breakdown = if has_breakdown {
+        matched_breakdown_voltage(
+            breakdown_temperature,
+            ibv * multiplier,
+            csat + csatsw,
+            thermal,
+            nbv.unwrap_or(n),
+        )
+    } else {
+        0.0
+    };
+    let resistance_factor = 1.0 + trs * delta + trs2 * delta * delta;
+    let conductance = if rs > 0.0 {
+        (1.0 / rs) * scale / resistance_factor
+    } else {
+        0.0
+    };
+    let conductance_sidewall = if separate && rsw.unwrap_or(0.0) > 0.0 {
+        (1.0 / rsw.unwrap_or(1.0)) * sidewall_scale / resistance_factor
+    } else {
+        0.0
+    };
+    let forward_knee_current = if ikf.unwrap_or(0.0) >= MINIMUM_CURRENT {
+        ikf.unwrap_or(0.0) * scale
+    } else {
+        0.0
+    };
+    let reverse_knee_current = if ikr.unwrap_or(0.0) >= MINIMUM_CURRENT {
+        ikr.unwrap_or(0.0) * scale
+    } else {
+        0.0
+    };
+    let sidewall_knee_current = if ikp.unwrap_or(0.0) >= MINIMUM_CURRENT {
+        ikp.unwrap_or(0.0) * sidewall_scale
+    } else {
+        0.0
+    };
+    let seed = if off {
+        0.0
+    } else {
+        critical
+    };
+    let seed_sidewall = if off {
+        0.0
+    } else {
+        critical_sidewall
+    };
+
+    if rs > 0.0 {
+        i(a, ai) +> v(a, ai) * conductance;
+    } else {
+        v(a, ai) +> 0.0;
+    }
+
+    let vd = limit(
+        v(ai, k),
+        |new, old| junction_limit(new, old, vte, vtebrk, critical, has_breakdown, breakdown),
+        seed,
+    );
+    let edge = if isr != 0.0 {
+        recombination_edge(csatrec, vte, vterec, junction_potential, grading)
+    } else {
+        0.0
+    };
+    let bottom_base = if vd >= -3.0 * vte {
+        forward_current(vd, csat, vte) + if isr != 0.0 {
+            recombination_forward(vd, csatrec, vterec, junction_potential, grading)
+        } else {
+            0.0
+        }
+    } else if !has_breakdown || vd >= -breakdown {
+        reverse_current(vd, csat, vte) + edge
+    } else {
+        breakdown_current(vd, csat, breakdown, vtebrk) + edge
+    };
+    let bottom_tunnel = if jtun != 0.0 {
+        bottom_base + tunnel_current(vd, csattun, vtetun)
+    } else {
+        bottom_base
+    };
+    let bottom = if vd >= -3.0 * vte {
+        forward_knee(bottom_tunnel, forward_knee_current)
+    } else {
+        reverse_knee(bottom_tunnel, reverse_knee_current)
+    };
+
+    if rsw.is_some() {
+        i(a, asw) +> v(a, asw) * conductance_sidewall;
+        let vdsw = limit(
+            v(asw, k),
+            |new, old| junction_limit(new, old, vtesw, vtebrk, critical_sidewall, has_breakdown, breakdown),
+            seed_sidewall,
+        );
+        let sidewall_base = if jsw != 0.0 {
+            sidewall_current(
+                vd,
+                vdsw,
+                csatsw,
+                vte,
+                vtesw,
+                vtebrk,
+                ns.is_some(),
+                true,
+                has_breakdown,
+                breakdown,
+            )
+        } else {
+            0.0
+        };
+        let sidewall_tunnel = if jtunsw != 0.0 {
+            sidewall_base + tunnel_current(vd, csattunsw, vtetun)
+        } else {
+            sidewall_base
+        };
+        let sidewall = forward_knee(sidewall_tunnel, sidewall_knee_current);
+        i(asw, k) +> sidewall + gmin() * vdsw;
+        let current = bottom + gmin() * vd;
+        if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+            v(ai, k) +> ic.unwrap();
+        } else {
+            i(ai, k) +> current;
+        }
+    } else {
+        v(a, asw) +> 0.0;
+        let sidewall_base = if jsw != 0.0 {
+            sidewall_current(
+                vd,
+                0.0,
+                csatsw,
+                vte,
+                vtesw,
+                vtebrk,
+                ns.is_some(),
+                false,
+                has_breakdown,
+                breakdown,
+            )
+        } else {
+            0.0
+        };
+        let sidewall_tunnel = if jtunsw != 0.0 {
+            sidewall_base + tunnel_current(vd, csattunsw, vtetun)
+        } else {
+            sidewall_base
+        };
+        let sidewall = forward_knee(sidewall_tunnel, sidewall_knee_current);
+        let current = bottom + sidewall + gmin() * vd;
+        if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+            v(ai, k) +> ic.unwrap();
+        } else {
+            i(ai, k) +> current;
+        }
+    }
+}

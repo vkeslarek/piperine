@@ -1,0 +1,7 @@
+* a sidewall in the regions of the bottom junction, with its knee
+V1 vin 0 DC 1.5
+R1 vin out 1000
+D1 out 0 dm pj=3 m=2
+.model dm D is=1e-14 jsw=2e-14 ikp=1e-3
+.op
+.end

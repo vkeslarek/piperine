@@ -1,0 +1,7 @@
+* tunnelling of the bottom junction and of the sidewall in reverse
+V1 vin 0 DC -1.0
+R1 vin out 1000
+D1 out 0 dm pj=2
+.model dm D is=1e-9 jsw=1e-9 jtun=1e-9 jtunsw=1e-9 ntun=5
+.op
+.end

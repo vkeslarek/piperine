@@ -162,7 +162,6 @@ The forms of the language and of the core the models need and `main` does not ha
 | **SC15** | A `let`, an `if` or a `match` in the argument of `at(...)` | `P0001` "a `let` in the argument of an event is not supported yet" | the corners of `pulse`, `piecewise_linear` (T33, T34): the next time is a signal the reaction re-arms | T33 | none |
 | **SC16** | The `%` operator on `f64` | `P0001` "operator `%` is not supported yet" | the repeat of `piecewise_linear` (T34): `floor` is written | T34 | none |
 | **SC17** | A function of the library that calls a method (`.sin()`, `.ln()`), evaluated in the param value of a placed module, or a method in a `const` expression of a twin | `P0001` "this method in a const expression in a param value of a placed module is not supported yet" | the density of the bank of 1/f sections is read by an analog block of a twin (the twin `FlickerRun::density_source` of `tests/parity/spice/source.rs` writes) and its values are literals | T35 | none |
-| **SC18** | An `Option` param read inside the closure of a `limit`, directly or through a body `let` the closure reads (`temp` through `device_kelvin`, `bv`, `ns`, `m`) | `rustc` refuses the generated source (a transpiler defect, no code): `E0308` "expected `Option<RealDual<2>>`, found `Option<f64>`" at the call of the generated `..._limit_block`, which takes its `Option` captures as `Option<R>` and is called with `Option<f64>`. Minimal: `module D(a: Electrical, k: Electrical) { is: f64 = 1e-14; bv: Option<f64>; }` with `let cap = bv.unwrap_or(10.0); let vd = limit(v(a, k), \|new, old\| pnjlim(new, old, 0.0259 + 0.0 * cap, vcrit), vcrit);`; the same module without `cap` in the closure runs | every model that limits a junction voltage and reads `temp` (every one: the closure reads `vte`, which reads `device_kelvin(temp, dtemp)`): `dio`, `bjt`, `vbic`, `hicum2`, `jfet`, `jfet2`, `mes`, `mos*`, `vdmos`, every BSIM, SOI and HiSIM model | T48 | none |
 | **SC19** | **A way for a model to tell the equilibrium solve from a transient step** (or a `steady` that may differ from the gain the transient step uses) | the `RC` case of `ltra` (and its RG limit) has, at constant signals, the degenerate steady gains `h1' = 0`, `h2 = 1`, `h3' = 0` of `ltratemp.c`: `i1 = -i2` and no voltage relation; `ltraload.c` loads a different set of equations in DC (`v1 - v2 = r len i1`, `i1 + i2 = 0`) and the transient starts from that point. `convolve` gives `steady * x` to the equilibrium solve and the same `steady` to the memory of the run, so one number cannot be both; no form of core or `std::core` reads the kind of solve | `LossyTransmissionLine` (T92), `SingleLossyTransmissionLine` and `CoupledTransmissionLines` if their DC is a series resistance too |
 | **SC20** | The second integral of a kernel with no closed form: the `h2` and `h3'` of the RLC case | `ltramisc.c` has closed forms for the twice-integral of `h1'` and the single integral of `h3'` only; for `h2` and the second integral of `h3'` it integrates, per step, a linear interpolation of the kernel between the accepted time points (`twiceintlinfunc`, `intlinfunc`), so the number depends on ngspice's own step grid and is not a function of the lag; `convolve`'s `second_integral` is a function of the lag alone | the RLC case of `LossyTransmissionLine` (T92), and its parity with ngspice |
 
@@ -1577,19 +1576,18 @@ The first nonlinear device, and the functions every junction of every later mode
 **Executor**: Opus
 
 **Done when**:
-- [ ] each region's current equals ngspice's in a single-point twin
-- [ ] the breakdown voltage after matching equals `diotemp.c`'s
-- [ ] with `rs` zero there is no internal node
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] each region's current equals ngspice's in a single-point twin
+- [x] the breakdown voltage after matching equals `diotemp.c`'s
+- [x] with `rs` zero there is no internal node
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/diode/`
 **Gate**: Build; Run parity-diode; Run stdlib
 **Commit**: `feat(std): spice Diode: currents and temperature`
 
-**Blocked (T48)**: stopped at the first open of the module, on need SC18 (`## Needs from spec-closure`): a `limit` whose closure reads an `Option` param, which `temp`, `bv`, `ns`, `nbv`, `m` and `eg` of the `Diode` do, is refused by `rustc` (a transpiler defect). Nothing is written around it and nothing is committed. The module as designed (the equations of `dioload.c` by region, the temperature update through `std::spice::junction`, the series resistances with their nodes, the separate sidewall diode, `ic` by §16 H7) was run, in a copy whose `Option` params are plain `f64` (the only change), against ngspice-47 in four operating points (forward with `rs`, `ikf`, `isr`; breakdown with `ikr`, `isr`; a separate sidewall with `ns`, `rsw`, `rs`, `jtun` and `area`; hot with `tlev` 2, `bv`, `tcv`) and agrees to 3e-6 at worst; the draft and its four benches are kept in `/var/tmp/spice-models-drafts/` for the task to resume from when SC18 is on `main`.
-
+**Done (T48)**: `std/spice/diode/diode.msl` (`Diode`; the equations of `dioload.c` by region as functions, the temperature update through `std::spice::junction`, the series resistances with their nodes, the separate sidewall, `ic` by §16 H7). SC18 (an `Option` param read in the closure of a `limit` was refused by `rustc`) was a transpiler defect, fixed in this lane at `3e2606f19` (the `limit` and `cross` sites lift a param that holds a real as the terms function does); its row is gone from `## Needs from spec-closure`. The matrix `tests/spice/diode/currents` has 13 cells against ngspice-47 (forward with knees and recombination, forward plain, reverse, breakdown matched to `ibv` with and without `nbv`, separate and shared sidewall, tunnelling in reverse and by the band-gap law, hot, cold and `dtemp` instances, recombination with its grading, `off` and `ic`), all under `DC_VOLTAGE`; the matched breakdown voltage is held by the two breakdown cells, whose `v(out)` sits on it. `a_diode_has_an_internal_node_for_each_series_resistance_that_is_positive` counts the nodes. A given `rsw` of zero keeps its node with no conductance, as `diosetup.c` does.
 
 #### T49: `Diode`: charge, noise, reported quantities
 
