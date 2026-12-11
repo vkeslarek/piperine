@@ -57,3 +57,25 @@ fn a_density_that_calls_a_fn_equals_the_inline_density() {
     DensityBenches::assert_matches_the_inline_density("InlineBench");
     DensityBenches::assert_matches_the_inline_density("CallBench");
 }
+
+#[test]
+fn sm01_ac1_psd_noise_calls_fn_reads_let_calls() {
+    // SM-01 AC 1: a `let` that calls a `fn`, an `Option` bound by `if let` and `multiplicity()` in the `psd` of a
+    // `noise` each give the density the inline expression gives.
+    for top in ["LetBench", "OptionBench", "MultiplicityBench"] {
+        DensityBenches::assert_matches_the_inline_density(top);
+    }
+}
+
+#[test]
+fn sm01_ac2_compile_design_ac_1_without_rustc_error() {
+    // SM-01 AC 2: every design of AC 1 compiles with no `rustc` error and no `P0001`: a failure of the run would
+    // name either.
+    for top in ["CallBench", "LetBench", "OptionBench", "MultiplicityBench"] {
+        if let Err(failure) = DensityBenches::density(top) {
+            let message = failure.to_string();
+            assert!(!message.contains("rustc") && !message.contains("P0001"), "{top}: {message}");
+            panic!("{top}: the run failed: {message}");
+        }
+    }
+}

@@ -3146,8 +3146,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C1 (SM-01 AC 1): `noise_density::sm01_ac1_psd_noise_calls_fn_reads_let_calls` passes (`parity-behavior`)
-- [ ] C2 (SM-01 AC 2): `noise_density::sm01_ac2_compile_design_ac_1_without_rustc_error` passes (`parity-behavior`)
+- [x] C1 (SM-01 AC 1): `noise_density::sm01_ac1_psd_noise_calls_fn_reads_let_calls` passes (`parity-behavior`)
+- [x] C2 (SM-01 AC 2): `noise_density::sm01_ac2_compile_design_ac_1_without_rustc_error` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/noise_density.rs`
 **Gate**: Build; Run parity-behavior

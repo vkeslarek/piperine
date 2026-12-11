@@ -377,6 +377,10 @@ impl ValueLowering<'_, '_, '_> {
             }
             let local = self.bind_local(scope, *decl)?;
             scope.values.locals[local as usize].value_type = self.type_of(*value);
+            // a name whose value reads no local is read as that value where a scope holds no locals (a `noise` density)
+            if !self.state.types.is_assigned(*decl) && self.analog().reads_no_local(*value) {
+                scope.values.pattern_values.insert(*decl, *value);
+            }
             names.push((local, *value));
         }
         Some(names)

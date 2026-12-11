@@ -55,6 +55,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The source expression of each plain `let` met so far: a standalone scope (`derivatives.rs`)
     /// reads a block-local `let` as this expression.
     pub(in crate::elaboration) let_sources: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The value of each name a pattern bound (`if let`, `match`) that reads no local: a standalone scope
+    /// (`derivatives.rs`) reads the name as this expression, as it reads a block-local `let` as its source.
+    pub(in crate::elaboration) pattern_values: BTreeMap<DeclarationId, LoweredExpr>,
     /// The initializer of each local a plain `let` bound: a condition that reads the local reads
     /// what it holds (`selectors.rs`).
     pub(in crate::elaboration) local_initializers: BTreeMap<u32, LoweredExpr>,
@@ -85,6 +88,7 @@ impl ValueScope {
             keys: Bindings::new(),
             unrolled: Bindings::new(),
             let_sources: BTreeMap::new(),
+            pattern_values: BTreeMap::new(),
             local_initializers: BTreeMap::new(),
             loops: Vec::new(),
             result: None,

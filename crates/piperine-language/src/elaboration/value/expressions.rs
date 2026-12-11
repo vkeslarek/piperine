@@ -472,6 +472,7 @@ impl ValueLowering<'_, '_, '_> {
             // (SM-02). Code evaluated on its own at a solution (a `noise` density, a `delay` input) reads the source, whose
             // `limit` is its argument there (§14.7.4): the site itself stands only in the `analog` block.
             None if scope.digital.no_locals && scope.analog.differentiated && scope.analog.limit_results.contains_key(&decl) => scope.analog.limit_results.get(&decl).copied(),
+            None if scope.digital.no_locals && scope.values.pattern_values.contains_key(&decl) => scope.values.pattern_values.get(&decl).copied(),
             None if scope.digital.no_locals && scope.values.let_sources.contains_key(&decl) => {
                 let source = scope.values.let_sources[&decl];
                 self.lower_expression(scope, source)

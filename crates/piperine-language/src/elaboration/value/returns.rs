@@ -255,6 +255,11 @@ impl ValueLowering<'_, '_, '_> {
             scope.values.inline_exits.pop()
         });
         let (inner, pair) = lowered?;
+        // where the code holds no locals (a `noise` density) a body that is its tail alone is that tail's pair: it reads the
+        // same wherever it is read, so it needs no temporary
+        if frame.is_none() && stmts.is_empty() && inner.is_empty() && scope.digital.no_locals {
+            return Some(pair);
+        }
         let (is_local, val_local) = match &frame {
             Some(frame) => {
                 let mut body = inner;
