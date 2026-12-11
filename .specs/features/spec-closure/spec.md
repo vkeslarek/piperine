@@ -1,6 +1,6 @@
 # Spec Closure Specification
 
-**Status: Approved by the user on 2026-12-11** ("Ok, estou de acordo e aprovo. Assim que terminar, pode pausar o spice models, começar essa e tocar ela", after the review doc "spec-closure — o que muda na linguagem" and this task breakdown; the answers to the 27 questions and the amendments of 2026-12-11 are applied). Implementation in progress on `feature/spec-closure`.
+**Status: Approved by the user on 2026-12-11** ("Ok, estou de acordo e aprovo. Assim que terminar, pode pausar o spice models, começar essa e tocar ela", after the review doc "spec-closure — o que muda na linguagem" and this task breakdown; the answers to the 27 questions and the amendments of 2026-12-11 are applied). **Amendment A4** (devices, operands, constants, instance multiplicity, natures by capability) was decided on 2026-12-11 by the orchestrator under the user's delegation ("Tu está no comando") and is applied here; it is recorded under "The user's amendments of 2026-12-11". Implementation in progress on `feature/spec-closure`.
 
 This text **replaces** the spec of this feature approved on 2026-11-18 (four questions Q1 to Q4, thirteen requirements
 SC-01 to SC-13). What that approval covered and what becomes of each item is in "The spec this one replaces", below.
@@ -23,7 +23,7 @@ them. `spice-models` is blocked on eighteen of these forms today.
 
 ## Goals
 
-- [ ] The language is stated by five principles, three tables and thirteen listed exceptions; the 96 spec and 68 code special cases of the census are each subsumed, kept as grammar or a definition, listed as one of the thirteen, or outside (design, "Exceptions").
+- [ ] The language is stated by five principles, three tables and twelve listed exceptions; the 96 spec and 68 code special cases of the census are each subsumed, kept as grammar or a definition, listed as one of the thirteen, or outside (design, "Exceptions").
 - [ ] Each of the 179 decisions is implemented as decided, made a spec error with a code, or removed from the language by amendment; none is deferred (Coverage).
 - [ ] The 48 `GAPS.md` rows in scope are closed; the 35 outside rows each carry the roadmap feature that owns them.
 - [ ] `refusal/forms.rs` ends with no `Unswept` row and no row owned by this feature; four rows stay, owned by `foreign-models`; `unswept_count.txt` reads 0.
@@ -157,6 +157,29 @@ a abstração correta". Each amendment removes rules the compiler stated for one
 | A2 | "O açúcar do option com ? no final vai entrar aqui?" | The `?` operator is the call of the `std` trait `Try`, which `Option` implements in MSL; "`?` needs a function that returns an `Option`" is no longer a definition of the language | NAME-12 |
 | A3 | "Option como tipo normal, que é Repr com 1 bit a mais do elemento embedado … ele viraria de novo exceção no caso de usar um Type? dentro do solver", then "tudo seja types … types e capabilities é a abstração correta" | `Option<T>` is an ordinary `std` enum the compiler knows nothing about; `T?` is type syntax for it, valid in every type position; leaving a parameter out is the capability `Omittable` of the parameter's type, and passing `x` for an `Option<T>` parameter is the capability `Lift<T>` of `Option<T>`. The `Option` sugar is no longer an exception (exception 2 of the earlier draft) | NAME-13, CALL-01, OWN-02 |
 
+### Amendment A4, decided under the user's delegation on 2026-12-11
+
+The draft of record is `amendment/a4-devices-and-instances.md`; its sections 8 and 9.9 hold each decision with its
+reasoning. The user was away and had delegated ("Tu está no comando"), so **every decision below was taken by the
+orchestrator on 2026-12-11 and is for the user to review**. The user's sentences that started it:
+
+- "Eu não consigo pensar que ele seja um f64 … tudo é tipo e x + v(a, b) não é um número afinal das contas!"
+- "É mais fácil a entrada não permitir o f64 e sim permitir uma Fn(a, b, c) -> f64 … apenas natures podem entrar na lista de ports e o closure vira um param".
+- "Pq não ter o tipo Electrical e poder aplicar apenas em impl AnalogNature ou algo assim?"
+- "Aí eu passo o Electrical para dentro do closure, ele usa o ddt(a). A mesma coisa para as funções, não pode usar ddt no f64 mas pode em natures".
+- "Se for elegante o suficiente, englobe em todos os lugares ok? Eliminar casos de exceção é maravilhoso."
+
+| # | Decision | Requirements |
+| - | -------- | ------------ |
+| A4.1 | A module with no result is placed and its port list names carriers only; a value type there is `E0324`. A module with a result is called and takes operands after its carrier ports, typed and staged as a function's parameters. "Value input" is now "operand" | CALL-06, CALL-07, CALL-04, SM-10, SM-11 |
+| A4.2 | An expression enters a device as a param of closure type; the closure takes carriers and probes them inside (a read through a parameter is not content). The behavioural sources take this form; the independent sources take a waveform template | ELAB-12, ELAB-13, ELAB-09, SM-19, SM-20 |
+| A4.3 | The constants of `std` have full-word names and CODATA 2018 digits; the math constants are associated constants of the float types; `std::spice::constants` keeps ngspice's digits only. `Q`, `K_B`, `EPS0` and `E` are removed at once | NAME-14, SM-21 |
+| A4.4 | Multiplicity is the `std` trait `InstanceMultiplicity` a module implements; the simulator applies it. No trait for temperature, and no trait gives a module params | INST-01, SM-22 |
+| A4.5 | A nature is declared `nature N;` and its capabilities are impls of `Discrete<V>`, `Potential<Q>` and `Flow<Q>`; `v`, `i`, `temp`, `pwr` are bounded `std` functions and `access:` is gone; `potential` and `flow` carry bounds | NAME-16, NAME-15, NAME-03, NAME-04, EXC-01 |
+| A4.6 | **CD-2 is reversed.** A generic over a nature is checked in its definition, by its bounds; exception 10 is deleted and twelve remain. The user's sentence of 2026-12-11 ("aplicar apenas em impl AnalogNature") is later than CD-2 and explicit, so it wins | NAME-04, NAME-15, EXC-01 |
+| A4.7 | **Not adopted, and the one point for the user to review on return, against their literal sentence:** `ddt`, `idt` and the other operators keep a value operand. A `ddt` on natures only costs one unknown per nonlinear charge and removes no rule. `std::analog` gains `rate<N: Continuous>(a, b)` for "the derivative of this net" | CALL-07 |
+| A4.8 | Not adopted: a type `Analog<T>`, the trait form `impl Analog<Output = T>`, `analog for M` as `impl Analog for M`, a struct as a carrier type | none |
+
 ---
 
 ## The spec this one replaces
@@ -252,17 +275,17 @@ before the redesign of the front end, and their tests are final: a later phase m
 1. WHEN the initial value of a carrier is a `match` over an enum param THEN the carrier SHALL start at the value of the arm the param selects.
 2. WHEN an initial value written in generation reads both the loop variable and a param THEN each element SHALL start at its own value.
 
-**SM-10. A flow probe read as a value in a value input (SM-SC10; P5.4, P3.9).**
+**SM-10. A flow probe read as a value in an operand (SM-SC10; P5.4, P3.9; amendment A4).**
 
 **Acceptance Criteria**:
-1. WHEN a value input of a placement reads a flow probe (`BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`) THEN the system SHALL check, elaborate and run it, and `op`, `dc` and a transient SHALL give the closed-form values the test states.
-2. WHEN `ac` runs such a design THEN the source SHALL be linearized in the sensed flow, its small-signal gain equal to the closed form.
+1. WHEN an operand of a module with a result reads a flow probe of a branch of the placer (`ddt(l * i(p, n))`, a user operator `scaled(2000.0 * i(vin, mid))`) THEN the system SHALL check, elaborate and run it, and `op`, `dc` and a transient SHALL give the closed-form values the test states.
+2. WHEN `ac` runs such a design THEN the expression SHALL be linearized in the sensed flow, its small-signal gain equal to the closed form.
 
-**SM-11. A module with a value input is an instance the host reads (SM-SC11; P5.3).**
+**SM-11. An independent source and an operator bound by a `let` are instances the host reads (SM-SC11; P5.3; amendment A4).**
 
 **Acceptance Criteria**:
-1. WHEN `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);` is placed THEN the host SHALL read `i(v1)`, sweep `v1.dc` in a `dc` analysis and name `v1` as the input of a transfer, as for a module with no value input.
-2. The system SHALL keep the path and the branch currents of an instance with a value input in the metadata whatever the plan fuses, and SHALL NOT report `E0801` for them.
+1. WHEN `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);` is placed THEN the host SHALL read `i(v1)`, sweep `v1.dc` in a `dc` analysis and name `v1` as the input of a transfer, as for any other module (SM-20 AC 2 restates this for the source's final signature).
+2. The system SHALL keep the path and the branch currents of an operator bound by a `let`, and of a device that still lists a value type before CALL-06 lands, in the metadata whatever the plan fuses, and SHALL NOT report `E0801` for them.
 
 **SM-12. An array carrier read in `analog`, and an element assignment (SM-SC12; P3.6).**
 
@@ -308,6 +331,35 @@ before the redesign of the front end, and their tests are final: a later phase m
 7. IF the input of `last_accepted` is `linearized` THEN the system SHALL report `E0450`, and IF it is placed in a reaction body or a `fn` THEN `E0350`.
 8. WHEN `Mos1`'s Meyer charge is written `q = q₋ + (v − v₋)(c + c₋)/2` with `last_accepted`, starting at `c · v` when it is `None` THEN the `gate_charging` cell of T68 SHALL match ngspice (`mos1load.c` 778-822) within `ToleranceContract`.
 
+**SM-19. The behavioural sources take a closure over their control nets (amendment A4).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `BehavioralVoltageSource` and `BehavioralCurrentSource` with the ports `p`, `n`, `controls: [Electrical; V]` and the param `value: F`, `F: Fn([Electrical; V], BehavioralEnvironment) -> f64`, and `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `controls`, `sense_p`, `sense_n` and `F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64`, each sensing branch a short the device owns.
+2. WHEN `SensingBehavioralVoltageSource(y, gnd, [], [s], [t]) { value: |[], [sp], [sn], _| 2000.0 * i(sp, sn) }` is placed THEN `op`, `dc` and a transient SHALL give the closed-form values of SM-10's test, and `ac` its small-signal gain.
+3. WHEN `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) }` is placed THEN the system SHALL infer `V = 2`, type the closure's parameters from the bound, and force `2 (v(a) − v(b))`.
+4. WHEN a twin of the `B` family runs THEN it SHALL match ngspice within `ToleranceContract`, `tc1`, `tc2`, `reciproctc`, `m` and `reciprocm` included.
+
+**SM-20. The independent sources take a waveform template (amendment A4).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `VoltageSource` and `CurrentSource` with two ports and the template param `waveform`, left out meaning none.
+2. WHEN `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };` is placed THEN the host SHALL read `i(v1)`, sweep `v1.dc` and name `v1` as the input of a transfer.
+3. WHEN `VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } }` runs a transient THEN the result SHALL equal, sample for sample, the result of `VoltageSource {}(a, gnd, pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n }())` on `main`.
+
+**SM-21. `std::spice::constants` holds ngspice's digits only (amendment A4).**
+
+**Acceptance Criteria**:
+1. The system SHALL keep in `std::spice::constants` exactly `CHARGE`, `BOLTZMANN`, `PLANCK`, `VACUUM_PERMEABILITY`, `VACUUM_PERMITTIVITY`, `SILICON_DIOXIDE_RELATIVE_PERMITTIVITY`, `SILICON_DIOXIDE_PERMITTIVITY`, `REFERENCE_TEMPERATURE`, `BOLTZMANN_OVER_CHARGE` and `VT0`.
+2. WHEN a constant that left `std::spice::constants` (`PI`, `EULER_NUMBER`, `ROOT_TWO`, `LOG10_E`, `LOG2_E`, `SPEED_OF_LIGHT`, `CELSIUS_TO_KELVIN`) is compared with ngspice-47's literal for it THEN the `std` value SHALL equal it bit for bit as `f64`.
+3. WHEN the parity suite runs after the move THEN no number SHALL move.
+
+**SM-22. The devices of `std::spice` adopt `InstanceMultiplicity` where ngspice's rule is the parallel rule (amendment A4).**
+
+**Acceptance Criteria**:
+1. WHEN `Bjt`, `Capacitor`, `SemiconductorCapacitor`, `VoltageControlledCurrentSource`, `CurrentSource` or a resistor is run at `m = 3` THEN its twin SHALL match ngspice within `ToleranceContract`.
+2. The system SHALL hold, for every device of `std::spice` that does not implement `InstanceMultiplicity`, a row of §22.13 rule 11 with the reason.
+3. WHEN the parity suite runs at `m = 1` after the adoption THEN no number SHALL move.
+
 **Independent Test**: one test from source per AC in the crate it exercises; the eighteen forms also run as the
 `spice-models` fixtures that asked for them.
 
@@ -340,18 +392,18 @@ other four principles are stated over.
 
 **Acceptance Criteria**:
 1. IF a crate other than `std` writes an `impl` of an intrinsic trait (`Nature`, `Fn`, `Integer`, `RecordValue`, `TableRow`, `As`, `Changes`, `Shared`, `Conserved`) THEN the system SHALL report `E0187`.
-2. The system SHALL give an engine impl for exactly six traits: `Fn`, `RecordFields`, `Probe`, and `Nature`, `Discrete<V>`, `Conservative` as consequences of a `nature` declaration.
+2. The system SHALL give an engine impl for exactly four traits: `Fn`, `RecordFields`, `Probe`, and `Nature` as the consequence of a `nature` declaration; `Discrete<V>`, `Potential<Q>` and `Flow<Q>` SHALL be impls written as MSL text, and `Continuous` and `Conservative` blanket impls of `std` (amendment A4).
 3. WHEN a tuple, an array, a struct or an enum has every part implementing `RecordValue` THEN the system SHALL accept it as a record field with no `#[derive]` (`(u8, str)`, `[str; 2]`, `Option<str>`, a struct with a text field).
 4. IF a generic parameter list repeats a name THEN the system SHALL report `E0162`.
-5. WHEN a probe call is checked against a `P: Probe` bound THEN the system SHALL take it as the reference to its branch, and anywhere else as its `f64` value, so that `let x = v(a); ddx(e, x)` is `E0451`.
+5. WHEN a probe call (a call of `potential`, of `flow`, or of a function whose body is one such call, as `v` and `i` are) is checked against a `P: Probe` bound THEN the system SHALL take it as the reference to its branch, and anywhere else as its `f64` value, so that `let x = v(a); ddx(e, x)` is `E0451`.
 
-**NAME-04. The carrier methods are trait functions (P1.5; CD-2, CD-66).**
+**NAME-04. The carrier methods are trait functions (P1.5; CD-66; CD-2 reversed by amendment A4).**
 
 **Acceptance Criteria**:
 1. The system SHALL declare `changed`, `prev` in `Changes<V>`, `others` in `Shared<V>` and `inflow` in `Conserved`, implemented in `std` for `N: Discrete<V>`, `N: Resolve<X, V>` and `N: Conservative`.
 2. WHEN `changed()` or `prev()` is called on a field or an element of a discrete carrier, or on a param name THEN the system SHALL accept the call and give the change or the previous value of that part.
 3. IF a carrier method is called on a receiver with no impl THEN the system SHALL report `E0230` (`changed`, `prev` on a node), `E0224` (`others` on a one-driver carrier), `E0243` (`inflow` on what is no port or has no flow) or `E0211` (an array of carriers or a bundle).
-4. WHEN a probe or a carrier method is applied to a value of type `N: Nature` inside a generic module THEN the system SHALL check it at each instantiation, and SHALL report `E0206`, `E0413` or `E0243` at an instantiation whose nature lacks what the use needs.
+4. WHEN a probe or a carrier method is applied to a value whose type is a parameter `N` inside a generic module THEN the system SHALL check it in the definition against the bounds of `N` (`Continuous`, `Conservative`, `Potential<Q>`, `Flow<Q>`, `Discrete<V>`), and SHALL report `E0187` there when `N` has no bound that gives the use (amendment A4 reverses CD-2).
 5. WHEN a nature has several `impl Resolve<X, V>` THEN a drive SHALL pick its impl by the type it drives, two driven types on one carrier SHALL be `E0225`, and a literal several impls accept SHALL be `E0181`.
 
 **NAME-05. `gnd` is a contextual keyword (P1.6; SC-9, CD-56, CD-60).**
@@ -436,6 +488,30 @@ other four principles are stated over.
 3. WHEN `T?` is written in a type position (the type of a `let`, a field, a result, a parameter, a param, a generic argument, an `analog` `let`) THEN the system SHALL read it as `Option<T>`, and the POM SHALL keep it as written.
 4. WHEN `x as T?` is written THEN the system SHALL read the `?` as the operator applied to `x as T`.
 
+**NAME-14. The constants of `std` (amendment A4).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `PI`, `TAU`, `E`, `SQRT_2`, `LN_2`, `LN_10`, `LOG2_E`, `LOG10_E` and `FRAC_1_SQRT_2` as associated constants of every float type, each the correctly rounded value of its width.
+2. The system SHALL declare in `std::constants` `PI`, `EULER_NUMBER`, `ELEMENTARY_CHARGE` (1.602176634e-19), `BOLTZMANN_CONSTANT` (1.380649e-23), `PLANCK_CONSTANT` (6.62607015e-34), `SPEED_OF_LIGHT` (299792458.0), `ELECTRIC_CONSTANT` (8.8541878128e-12), `MAGNETIC_CONSTANT` (1.25663706212e-6), `CELSIUS_TO_KELVIN` (273.15), `AMBIENT_TEMPERATURE` (300.15), `DEFAULT_MULTIPLICITY` (1.0) and `inf`.
+3. IF a model names `Q`, `K_B`, `EPS0` or `E` as a constant of the prelude THEN the system SHALL report the unresolved name, and the help SHALL name `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT` or `EULER_NUMBER`.
+4. The system SHALL hold no constant name in both the prelude and `std::spice::constants`.
+
+**NAME-15. A probe is a function with a bound (amendment A4).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `v`, `i`, `temp` and `pwr` as functions of `std::carriers` bounded by `Potential<Voltage>`, `Flow<Current>`, `Potential<Temperature>` and `Flow<Power>`, and SHALL take no name from an attribute of a nature.
+2. IF `v(a)` is written with `a` of a nature that does not implement `Potential<Voltage>` THEN the system SHALL report `E0187`, at a use and in a generic definition alike.
+3. WHEN a generic module declares `N: Continuous` and calls `potential` on an `N` THEN the system SHALL check the module once, in its definition, and SHALL instantiate it for every continuous nature; `flow` SHALL ask `N: Conservative`.
+4. WHEN a user writes `fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a, None) }` THEN the one definition SHALL read `Electrical`, `VSignal` and a voltage nature the user declares.
+
+**NAME-16. The capabilities of a nature are impls (amendment A4; amends NAME-03 and NAME-04; NAME-14a in the draft).**
+
+**Acceptance Criteria**:
+1. WHEN `nature N;` is written, with or without generics THEN the system SHALL accept it as a carrier type that implements `Nature`, and IF a nature is written with a body THEN the system SHALL refuse it at the parse, the help naming the `impl` that replaces each field.
+2. IF a nature implements both `Discrete<V>` and `Potential<Q>`, neither of them, `Potential` for two `Q`, `Flow` for two `Q`, or `Flow` without `Potential` THEN the system SHALL report `E0201`.
+3. WHEN two continuous natures that implement `Potential<Q>` for one `Q` (and `Flow` for one `Q` where both implement it) are connected THEN the system SHALL accept the connection, and IF their `Q` are two declared types of the same spelling THEN the system SHALL refuse it as it refuses two different natures.
+4. WHEN a design is elaborated with its natures written as impls THEN the quantity name, the units and the `abstol` of every unknown in the IR SHALL equal, bit for bit, those of the same design with its natures written with fields on `main`.
+
 **Independent Test**: `piperine check` over `std` alone passes with `BUILTINS`, `CORE_NAMES` and
 `CARRIER_METHOD_NAMES` deleted, and with no rule of the compiler that names `Option`; one test from source per AC.
 
@@ -512,12 +588,12 @@ half of the evaluator.
 2. WHEN a text chosen at run time is a field of an `emit` (`if m > 3 { "pass" } else { "fail" }`, `fn verdict(m: u8) -> str`) THEN the record SHALL carry the text of the leaf the selector names.
 3. WHEN a record field is an enum without `Repr` (`enum R { T(str), N(u8) }`) THEN the record SHALL carry its tag and the leaves of the variant.
 
-**ELAB-09. A param or a value input of an elaboration-value type (P2.10; L87, L93).**
+**ELAB-09. A param of an elaboration-value type (P2.10; L87, L93; amendment A4).**
 
 **Acceptance Criteria**:
-1. WHEN a param has type `str`, a template type or a closure type, or a module has a value input of module type (`module Top(cell: Cell)`) THEN the system SHALL accept it and elaborate the placement through it.
-2. IF the value bound to such a param has a content stage later than `param` (a closure that probes, a reference) THEN the system SHALL report `E0321`.
-3. The system SHALL fix a param of an elaboration-value type at elaboration, and the metadata SHALL list it as not settable by the host.
+1. WHEN a param has type `str`, a template type, a closure type or a module type (`cell: Cell` in the param block of `Top`) THEN the system SHALL accept it and elaborate the placement through it.
+2. IF the value bound to such a param has a content stage later than `param` (a closure that probes a node it captured, a reference) THEN the system SHALL report `E0321`.
+3. The system SHALL fix the leaf of a param of an elaboration-value type at elaboration, and the metadata SHALL list that param as not settable by the host (the environment of a bound closure is ELAB-12 AC 3).
 
 **ELAB-10. A function pointer is a run-time value (P2.11; L84, L85, §4.7-a, CD-81 item 4).**
 
@@ -531,6 +607,27 @@ half of the evaluator.
 **Acceptance Criteria**:
 1. IF `None` or `Some(n)` is written for a parameter of type `Option<H>` with `H` a reference type THEN the system SHALL report `E0180`.
 2. WHEN such a parameter is bound by a reference (lifted by `Lift`, CALL-01) or left out (`Omittable`) THEN the system SHALL accept the call.
+
+**ELAB-12. A closure param is called in `analog` (amendment A4; extends ELAB-09).**
+
+**Acceptance Criteria**:
+1. WHEN a module calls a param of closure type in its `analog` block with its ports, or with probes of its ports, as arguments THEN the system SHALL check, elaborate and run it, and each contribution SHALL get the partial of the closure's body against each probe it reads (EVAL-08 AC 3).
+2. WHEN `ddx(f(v(a)), v(a))` is written with `f` a closure param THEN the system SHALL give the partial of the body of `f` against its first argument.
+3. WHEN the closure captured a param of the placer and the host `set`s that param THEN the system SHALL recompute the environment, the captured param SHALL stay settable (`structural false`), and the leaf SHALL stay fixed.
+4. IF the closure bound to a param probes a node it captured, reads a carrier it captured, or reads `now()` or `temperature()` THEN the system SHALL report `E0321`, or `E0323` for an `analysis`-stage read.
+5. IF a module is placed in the body of the closure THEN the system SHALL report `E0350`.
+
+**ELAB-13. A read through a parameter is not content (P2.6; amendment A4).**
+
+P2.6 gains the sentence: "A read through a parameter is not content. A probe or a carrier read whose handle is a
+parameter of the closure has the stage of that parameter, so it is `const` in the content stage and takes the stage of
+the argument at each call."
+
+**Acceptance Criteria**:
+1. WHEN a closure whose body probes only its own parameters and otherwise reads only params and constants (`|a: Electrical, b: Electrical| k * v(a, b)`) is bound to a param THEN the system SHALL accept it, and a call of it in `analog` with nodes SHALL have stage `continuous`.
+2. IF such a closure probes a node it captured THEN the system SHALL report `E0321`, and IF it reads `now()` THEN `E0323`.
+3. WHEN a module with a result is bound where a param of type `F: Fn(..) -> R` is asked THEN the device's call of the param SHALL be a placement, and a `ddt` in the placed module SHALL integrate as it does placed by hand.
+4. WHEN a closure over a discrete carrier parameter (`|d: Bit, en: Bit| d && en`) is bound to a param and called in a `digital` block THEN the system SHALL accept it, its content stage `const` and the call's stage `discrete`.
 
 **Independent Test**: each probe of the model (`m4`, `q1c`, `e1`, `mem`, `c1`, `c2`, `c2b`, `q3`, `r1`, `l1` to `l3`,
 `t1`, `o1`) is a test from source with the result the model states.
@@ -617,7 +714,7 @@ definition, a guard, a reaction, `analog` and under `ddx`, so that no position h
 6. WHEN the flow of a branch with no potential contribution is read THEN the system SHALL give the sum of the module's flow contributions to that branch, and under `ddx` it SHALL be a leaf that contributes 1 against itself.
 7. WHEN `i(b, a)` reads the flow of a potential branch declared `(a, b)` THEN the system SHALL give the negated flow.
 8. The system SHALL give every `f64` method of Appendix H a derivative in a column of H, `a % b` and `a.rem_euclid(b)` included, and SHALL NOT yield a silent 0 for a form it cannot differentiate.
-9. WHEN a value input is differentiated THEN the system SHALL differentiate the placer's expression (`G(v(a) * 5.0, a)` with `ddx(x, v(p))` in `G` is 5).
+9. WHEN an operand is differentiated THEN the system SHALL differentiate the placer's expression (`G(v(a) * 5.0, a)` with `ddx(x, v(p))` in `G` is 5).
 
 **EVAL-09. Elaboration equals the run, bit for bit (P3.10; CD-72).**
 
@@ -652,7 +749,7 @@ what each position admits, so that "may I write this here" has one answer and on
 **STAGE-03. One position, one code (P4.3, P4.4).**
 
 **Acceptance Criteria**:
-1. WHEN an expression exceeds the stage its position admits THEN the system SHALL report the code of the position (POS-01 to POS-04), whether the expression is written there or reached through a function, a `let` or a value input, and the message SHALL name the chain.
+1. WHEN an expression exceeds the stage its position admits THEN the system SHALL report the code of the position (POS-01 to POS-04), whether the expression is written there or reached through a function, a `let` or an operand, and the message SHALL name the chain.
 2. The system SHALL NOT raise `E0122`; each of its cases SHALL carry the code of its position.
 3. WHEN a function of an `impl` on a module is called THEN the system SHALL judge what it reads at the call site, like any function.
 
@@ -672,7 +769,7 @@ what each position admits, so that "may I write this here" has one answer and on
 **STAGE-06. `linearized` only as written in `analog` (P4.7; CD-64).**
 
 **Acceptance Criteria**:
-1. IF `ddx`, `ac_stim` or `bound_step` is written in a body `let`, a value input, a definition, a reaction or the body of a `fn` THEN the system SHALL report `E0450`.
+1. IF `ddx`, `ac_stim` or `bound_step` is written in a body `let`, an operand, a definition, a reaction or the body of a `fn` THEN the system SHALL report `E0450`.
 2. WHEN `ddx`, `ac_stim` or `bound_step` is written in a statement of an `analog` block THEN the system SHALL accept it.
 
 **POS-01. The `const` rows of T1.**
@@ -699,14 +796,14 @@ what each position admits, so that "may I write this here" has one answer and on
 **Acceptance Criteria**:
 1. IF a definition, an anonymous definition or the delay of its `after` is later than `discrete` (`y = ddt(1.0) > 0.5 after 1n;`, a read of `gmin()`) THEN the system SHALL report `E0336`.
 2. IF the argument of an `in` port is later than `discrete` THEN the system SHALL report `E0316`.
-3. IF the argument of `at` is later than `discrete`, written there or through a value input THEN the system SHALL report `E0442`.
+3. IF the argument of `at` is later than `discrete`, written there or through an operand THEN the system SHALL report `E0442`.
 4. IF the `td` of a `delay` whose `max` is left out is later than `analysis` THEN the system SHALL report `E0452`, and WHEN `max` is given THEN a varying `td` SHALL be legal.
 5. IF the selector of a contribution to a branch that has a potential contribution is later than `solve` THEN the system SHALL report `E0414`; two kinds enabled together SHALL be `E0415` at elaboration when every selector is at most `param`, else `E0418` in the run.
 
 **POS-04. The `continuous`, `linearized` and `fn` rows of T1 (CD-37, SC-13).**
 
 **Acceptance Criteria**:
-1. IF a body `let`, the argument of a value input, a result expression, the event head of an `on` or an input of a core module is `linearized` THEN the system SHALL report `E0450`.
+1. IF a body `let`, an operand of a module with a result, a result expression, the event head of an `on` or an input of a core module is `linearized` THEN the system SHALL report `E0450`.
 2. IF a module is placed in a reaction body or in the body of a `fn`, a method or a closure, an event source included THEN the system SHALL report `E0350`.
 3. IF an expression stands at an `out` port THEN the system SHALL report `E0314`, and at a carrier port that is no `in` port `E0315`.
 4. IF a site reached from `analog` writes `sim` or `checks` THEN the system SHALL report `E0603`.
@@ -750,10 +847,10 @@ bind their arguments the same way, and every placement to be an instance with a 
 1. WHEN `M(conns) { block }` is written as a statement, bound by a `let` or inside an expression, and elaborated THEN the system SHALL create one instance of `M` with its own path, params and items, and its records SHALL carry its path.
 2. The system SHALL NOT refuse or change the meaning of a placement because of how an implementation fuses it into its placer.
 
-**CALL-04. A value input is a connection; a result is a named value (P5.4).**
+**CALL-04. An operand is a connection; a result is a named value (P5.4; amendment A4).**
 
 **Acceptance Criteria**:
-1. WHEN an instance has a value input THEN it SHALL read the argument expression in the placer, at the stage T1 gives it.
+1. WHEN an instance has an operand THEN it SHALL read the argument expression in the placer, at the stage T1 gives it.
 2. WHEN the placer reads the result of an instance several times THEN every read SHALL be the same value.
 3. IF feedback through an instance has a result that depends on its input within one solve or one microstep THEN the system SHALL report `E0353`.
 
@@ -766,6 +863,31 @@ bind their arguments the same way, and every placement to be an instance with a 
 4. WHEN an alias is declared THEN the system SHALL check its block where it is declared, under the alias's own generics, whether or not a placement uses it.
 5. IF the target of an alias is an intrinsic module, a function, a type or a nature THEN the system SHALL report `E0380`.
 6. The system SHALL store in the POM only the bindings an alias wrote; the chain to its module SHALL be a derived walk.
+
+**CALL-06. A device's port list holds carriers (amendment A4).**
+
+**Acceptance Criteria**:
+1. IF a module declared without `-> T` has a parameter of a value type in its port list THEN the system SHALL report `E0324`, naming the parameter and the two forms that replace it (a param; a result).
+2. WHEN a module declared with `-> T` lists parameters of value types after its carrier ports THEN the system SHALL accept them as operands and bind them by the one argument rule (CALL-01).
+3. WHEN `in a: Bit<T>` is connected to a discrete expression THEN the system SHALL make the anonymous definition it makes today.
+
+**CALL-07. An operand is the placer's expression (amendment A4).**
+
+**Acceptance Criteria**:
+1. WHEN an operator is placed THEN the system SHALL elaborate each operand in the placer, a placement inside the operand being an instance of the placer.
+2. WHEN an operand reads a param of the placer and the host `set`s that param THEN the next solve SHALL read the new value, and the param SHALL stay settable.
+3. WHEN an operator's body places a `ddt` or an `idt` of an operand THEN the history SHALL belong to the operator's instance, under its path, one per instance.
+4. WHEN `ddt(e)` or `idt(e)` is called with `e` any `f64` expression at most `continuous` THEN the system SHALL accept it and SHALL add no unknown for `e`, and `rate(p, n)` of `std::analog` SHALL equal `ddt(potential(p, n))`.
+
+**INST-01. Multiplicity is applied by the simulator (amendment A4).**
+
+**Acceptance Criteria**:
+1. WHEN a module implements `InstanceMultiplicity` THEN the system SHALL multiply by `M`, the product of `count` over the instance and its ancestors that implement it, every flow contribution and every noise density of the instance and of everything under it.
+2. WHEN such an instance probes the flow of its own potential branch THEN the system SHALL give the flow of one copy.
+3. WHEN the host reads the flow at a port of such an instance THEN it SHALL read the total.
+4. WHEN a design is run with an instance of count `M` and again with `M` instances of count 1 on the same nodes THEN the node potentials, the port flows and the output noise SHALL agree within `ToleranceContract`.
+5. WHEN `count` reads a param and the host `set`s it THEN the next analysis SHALL use the new value.
+6. IF `count` is not finite or not positive in a run THEN the analysis SHALL fail with `E0105` naming the instance.
 
 **Independent Test**: `s.o(2.0)` with an omitted `Option` parameter; an anonymous `idt(x)` whose signals the host
 reads under its own path; `impl` on an alias.
@@ -797,7 +919,7 @@ generated items to be what the tool does.
 4. IF an initial value is given by a module that does not hold the drive, or twice THEN the system SHALL report `E0223`.
 5. WHEN an `in` port has `= value` and an instance connects it THEN the connection SHALL give the value, the `= value` SHALL be discarded, and the system SHALL raise the warning `W0301` naming the port.
 6. WHEN the top module has an `in` port THEN it SHALL start at its `= value`, else the value the host gave, else `Default`, and IF none exists THEN the analysis SHALL be refused with `E0187` naming the port.
-7. IF `= value` is written on a port of a continuous nature or on a value input THEN the system SHALL report `E0311`, and on a bundle port `E0264`.
+7. IF `= value` is written on a port of a continuous nature or on an operand THEN the system SHALL report `E0311`, and on a bundle port `E0264`.
 8. IF a node declared in a body has an initial value that a loop of potential sources contradicts THEN the system SHALL report `E0503`.
 9. IF a param has no default and nothing binds it THEN the system SHALL report `E0319`, except a param whose type implements `Omittable`, which SHALL be `Omittable::omitted()` (`None` for `T?` and `Option<T>`).
 10. The system SHALL give a param the last value that bound it, in the order default, alias, placement, host.
@@ -909,12 +1031,12 @@ generated items to be what the tool does.
 3. The system SHALL raise from a source every code the spec lists, except `E0123`, `E0124`, `E0371` to `E0374` (owner `foreign-models`) and `E0807` to `E0809` (owner `gradients`), each a row of `code_owners.tsv` naming that feature.
 4. The spec SHALL reword the rows `E0125`, `E0126`, `E0133`, `E0162`, `E0185`, `E0188`, `E0210`, `E0304`, `E0318`, `E0380`, `E0382`, `E0441`, `E0450`, `E0457`, `E0601` and `E0611` as the design's code map states.
 
-**EXC-01. Thirteen exceptions, listed (§4 of the model, with the amendments of 2026-12-11).**
+**EXC-01. Twelve exceptions, listed (§4 of the model, with the amendments of 2026-12-11, A4 included).**
 
 **Acceptance Criteria**:
-1. The spec SHALL state each of the thirteen exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces.
+1. The spec SHALL state each of the twelve exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces.
 2. The spec SHALL state no rule of its own for `||`, `&&`, `?`, `Option` or an event position: each SHALL be the call of a `std` trait (NAME-11 to NAME-13, CALL-01) or a type rule.
-3. The system SHALL connect discrete natures by name and continuous natures by quantity names.
+3. The system SHALL connect two natures that are one type, and two continuous natures that implement `Potential<Q>` for one `Q` and, where both implement `Flow`, `Flow<Q>` for one `Q`.
 
 **Independent Test**: a test per AC; the code guard of `piperine-repository-guards` lists no retired code and every
 new one.
@@ -1149,6 +1271,8 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | `const fn` (the keyword); `Option::expect`; order on `bool` and `Option<bool>` | CD-26, CD-92, CD-16 | EVAL-04, CHK-01, NAME-07 |
 | Uppercase radix prefixes, digit-less prefixed literals, long `\u{}`, `(,)`, `1..=`, `S { a, .., }`, `flip flip`, a trailing expression in `analog`, non-canonical tuple indexes | CD-39 to CD-43, CD-111 | DIAG-01 |
 | `None`, `[]` and float literals typed from later uses; sparse or negative discriminants without `#[repr(uN)]` | CD-49, CD-48 | CALL-02, EVAL-04 |
+| The prelude constants `Q`, `K_B`, `EPS0` and `E` (now `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT`, `EULER_NUMBER`); `std::spice::constants::{PI, EULER_NUMBER, ROOT_TWO, LOG10_E, LOG2_E, SPEED_OF_LIGHT, CELSIUS_TO_KELVIN}` (read from `std`) | amendment A4 | NAME-14, SM-21 |
+| A `nature` declared with fields (`potential:`, `flow:`, `value:`) and the quantity keys `access:`, `units:`, `abstol:`; the author writes `nature N;` and the impls of `Discrete<V>`, `Potential<Q>`, `Flow<Q>`, and a function for a probe name `std` does not declare | amendment A4 | NAME-16, NAME-15 |
 
 ### Accepted today, refused after
 
@@ -1172,6 +1296,10 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | Two sites anywhere in the design that write one stream with a same-named field of different types (`emit("log", msg: 3u8)` beside `std`'s `log(severity, msg: str)`, probe `s1`, legal today because streams are per instance) | CD-22, `E0605` | STRM-01 |
 | A host `set` that fails a param's `where`, in every path | CD-13, CD-86, `E0802` | CHK-01 |
 | Hand-written devices: `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of a facet, a wrong `size`, an invalid default shape | CD-24, CD-45, CD-99, CD-101 | CORE-04 |
+| A value type in the port list of a module with no result (`module Amp(p: Electrical, gain: f64)`); the author writes a param, or gives the module a result | amendment A4, `E0324` | CALL-06 |
+| The placements of the sources of `std::spice` as written on `main`: `VoltageSource {}(a, gnd, None)`, `CurrentSource {}(a, gnd, pulse { .. }())`, `BehavioralVoltageSource {}(y, gnd, 2.0 * v(a))`; the waveform is a template param and the expression a closure param | amendment A4 | SM-19, SM-20 |
+| A probe or a carrier method on a value of type `N: Nature` in a generic module (`Short<N: Nature>` with `potential(a, b)`); the author writes the bound `Continuous`, `Conservative`, `Potential<Q>`, `Flow<Q>` or `Discrete<V>` | amendment A4 (CD-2 reversed), `E0187` | NAME-04, NAME-15 |
+| Two natures connected because their quantity names are spelt alike while each declares its own quantity; a quantity is a declared type and the two natures name one | amendment A4 | NAME-16 |
 
 ### Runs today, behaves otherwise after
 
@@ -1187,10 +1315,11 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | Results that move because a defect is fixed: commit-site numbering (CD-4), definitions settled before the first solve (CD-5), the discrete side per sweep (CD-6), landing on the tick (CD-8), no `at` in a timeless analysis (CD-9), verdicts by kind (CD-10), `clamp` of NaN (CD-12), the default `etol` (CD-104), stop time rounding (CD-89) | each entry | CORE-01, CORE-02, CORE-05 |
 | The code of a diagnostic, for a program refused before and after: `E0122` becomes the code of the position; `E0443` for a `cross` or `at` placed in a reaction body becomes `E0350` (probe `cr`); `E0210` for an `analysis`-stage read in an initial value becomes `E0323`; `!` on an `Event`, or a `bool` on the left of `&&` with an `Event` on the right, outside a guard and a reaction body: `E0440` becomes `E0180`; `?` in a function whose result type is not an `Option`: `E0185` becomes `E0180` | P4.4, P2.7, SC-12, amendments A1 and A2 | STAGE-03, ELAB-06, POS-02, NAME-11, NAME-12 |
 | A single root file named by a keyword (`module.msl`): `E0171` today, the crate `module_` after | H18; open question 21 | CORE-03 |
+| A device of `std::spice` that implements `InstanceMultiplicity` reports its named `let`s per copy where it reported totals, at `m` other than 1; node potentials and port flows do not move | amendment A4 | INST-01, SM-22 |
 
 ### Refused today, legal after, with no decision behind it
 
-Each of the first six removes an exception (open question 14); the last row is the user's amendments of 2026-12-11.
+Each of the first six removes an exception (open question 14); the seventh row is the user's amendments of 2026-12-11 and the last is amendment A4.
 
 | Change | Required by | Requirement |
 | --- | --- | --- |
@@ -1201,14 +1330,15 @@ Each of the first six removes an exception (open question 14); the last row is t
 | A `cross` or an `at` placed in an `analog` block (`E0443` today, probe `ca`) | P2.7, T1 | ELAB-06 |
 | A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today) | P1.9, P1.10 | NAME-06 |
 | `T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift` | amendments A1 to A3 | NAME-11 to NAME-13, CALL-01 |
+| A closure that takes carriers and probes them (a parameter `a: Electrical` and the body `v(a)`), in an `analog` block and as the value of a param; a param of closure type called in `analog`; a model's own impl of `Potential<Q>`, `Flow<Q>`, `Discrete<V>` or `InstanceMultiplicity`, and its own probe function | amendment A4 | ELAB-12, ELAB-13, NAME-16, NAME-15, INST-01 |
 
 ### Not a change
 
-`ddx`, `ac_stim` and `bound_step` in a body `let`, a value input or a `fn` are refused today and stay refused (CD-64).
+`ddx`, `ac_stim` and `bound_step` in a body `let`, an operand or a `fn` are refused today and stay refused (CD-64).
 A field or a variant named `gnd` is legal and stays legal; an item named `gnd`, a `mod` included, is `E0457` and stays
 so. `Sink(if p > 0.0 { a } else { b })` with `p` a param is legal and stays legal, `p` structural. A commit to an
-element chosen at run time (`mem.msl`), an emitted struct or enum with `#[derive(Repr)]` (`rv.msl`), `ddx` of a value
-input (`vi.msl`, 5), `ddx` through `as f32` (`f32.msl`, 0), an inherent function beside a trait function on a nature
+element chosen at run time (`mem.msl`), an emitted struct or enum with `#[derive(Repr)]` (`rv.msl`), `ddx` of an
+operand (`vi.msl`, 5), `ddx` through `as f32` (`f32.msl`, 0), an inherent function beside a trait function on a nature
 (`am.msl`), a nature with several `impl Resolve` (`rs1.msl`), a `u8` carrier an undelayed definition drives with no
 initial value (`t1.msl`) and an unbound `Option<u8>` param (`t3.msl`) run today and run the same after.
 `emit("log", ..)` is legal and stays legal, and so is a stream name with a dot (`mylib.trace`), now one flat name
@@ -1219,7 +1349,11 @@ function that returns one, every call that leaves out a trailing `Option<T>` par
 run as today, because `bool`, `Event` and `Option` implement the traits that now state them. No `Option<T>` in
 `std`, the Book, the tests or `std::spice` has to be rewritten as `T?`; the two spellings are one type. `delay(x, td, max: m)` with a varying `td` stays legal. A param that alone
 selects a branch kind is structural and stays so. Which params are structural stays as today, with the one relaxation
-listed above. The IR check that a `limit` or `ac_stim` site is used by one expression is removed (SM-02); it is an internal IR invariant and no program accepted or refused today changes.
+listed above. Amendment A4 changes no call of an operator: `ddt(x)`, `idt(x, 0.0)` and `slew(v(a), 1M, 1M)` are written and run as today.
+Every probe call (`v(a, b)`, `i(p, n)`, `temp(t)`) is written as today and reads the same value.
+An `in` port given a discrete expression makes the anonymous definition it makes today.
+A design with no `impl` of `InstanceMultiplicity` runs as today, and `multiplicity()` still reads the run's value.
+The IR check that a `limit` or `ac_stim` site is used by one expression is removed (SM-02); it is an internal IR invariant and no program accepted or refused today changes.
 
 ---
 
@@ -1373,7 +1507,7 @@ to a task: `tasks.md` is not written before approval.
 | SM-07 | P1: The device library is unblocked | 1 | Pending |
 | SM-08 | P1: The device library is unblocked | 1, then 6 | Pending |
 | SM-09 | P1: The device library is unblocked | 1, then 6 | Pending |
-| SM-10 | P1: The device library is unblocked | 1, then 6 | Pending |
+| SM-10 | P1: The device library is unblocked | 1, then 6 and 7 | Pending |
 | SM-11 | P1: The device library is unblocked | 1, then 7 | Pending |
 | SM-12 | P1: The device library is unblocked | 1 | Pending |
 | SM-13 | P1: The device library is unblocked | 1, then 6 | Pending |
@@ -1382,6 +1516,10 @@ to a task: `tasks.md` is not written before approval.
 | SM-16 | P1: The device library is unblocked | 2 | Pending |
 | SM-17 | P1: The device library is unblocked | 3, then 6 | Pending |
 | SM-18 | P1: The device library is unblocked | 2 | Pending |
+| SM-19 | P1: The device library is unblocked | 7 | Pending |
+| SM-20 | P1: The device library is unblocked | 7 | Pending |
+| SM-21 | P1: The device library is unblocked | 4 | Pending |
+| SM-22 | P1: The device library is unblocked | 7 | Pending |
 | NAME-01 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-02 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-03 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
@@ -1395,6 +1533,9 @@ to a task: `tasks.md` is not written before approval.
 | NAME-11 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-12 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-13 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-14 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-15 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-16 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | ELAB-01 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-02 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-03 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
@@ -1406,6 +1547,8 @@ to a task: `tasks.md` is not written before approval.
 | ELAB-09 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-10 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-11 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-12 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-13 | P1: A value with no run-time form is a choice among known leaves (P2) | 6, then 7 | Pending |
 | EVAL-01 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
 | EVAL-02 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
 | EVAL-03 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
@@ -1430,6 +1573,9 @@ to a task: `tasks.md` is not written before approval.
 | CALL-03 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
 | CALL-04 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
 | CALL-05 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
+| CALL-06 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
+| CALL-07 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
+| INST-01 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
 | OWN-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 8 | Pending |
 | OWN-02 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 8 | Pending |
 | CHK-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 8 | Pending |
@@ -1473,21 +1619,21 @@ to a task: `tasks.md` is not written before approval.
 | COMPAT-01 | P1: Changes to programs accepted today | every phase | Pending |
 | COMPAT-02 | P1: Changes to programs accepted today | every phase | Pending |
 
-**Coverage:** 108 requirements, 376 acceptance criteria; 0 mapped to tasks (spec and design only).
+**Coverage:** 120 requirements, 423 acceptance criteria (amendment A4 added 12 requirements and 47 criteria); 0 mapped to tasks (spec and design only).
 
 ---
 ## Dependencies and size
 
 - **Depends on:** nothing in flight. `main` at c4cb78069 already holds `spice-models` phases 0 and 9 (`alias`,
   `convolve`). ngspice on `PATH` for the parity targets of the final gate.
-- **Unblocks:** `spice-models` phases 10 to 16 after phase 3 of the design's plan (SM-01 to SM-18); `conformance`,
+- **Unblocks:** `spice-models` phases 10 to 16 after phase 3 of the design's plan (SM-01 to SM-18; SM-19 to SM-22 of amendment A4 land in phases 4 and 7); `conformance`,
   whose rows U1 to U9 this feature closes or re-owns.
 - **Touches:** `docs/spec/` (every Part and Appendices A, B, C, G, H), `docs/abi/` (Parts I and II for the text leaf,
   §2.5, §5.3, §7.1, §9.2, §10, §13), `crates/piperine-language` (`msl`, `pom`, `types`, `elaboration`, `refusal`,
   `std`), `piperine-ir`, `piperine-plan`, `piperine-transpile`, `piperine-abi`, the three solver crates,
   `piperine-api`, `piperine-cli`, the guards, the Book, `GAPS.md`, `ROADMAP.md`, `.specs/STATE.md`.
 - **Size:** twelve phases (0 to 11): two XL, four L, the rest S or M (design, "Phase plan"). The design estimates 270 to
-  530 tasks, 40 to 65 of them work written and later replaced (design, "Rework"); `tasks.md` has 462 tasks in
+  530 tasks, 40 to 65 of them work written and later replaced (design, "Rework"); `tasks.md` has 484 tasks in
   phases 0 to 14 (the design's twelve, then two Fable reviews and the final verification).
 
 ## Sources

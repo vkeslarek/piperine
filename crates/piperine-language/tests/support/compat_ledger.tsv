@@ -37,13 +37,13 @@ legal-after	6f		A reference to a discrete carrier bound, passed or returned wher
 legal-after	6f		A `cross` or an `at` placed in an `analog` block (`E0443` today, probe `ca`)
 legal-after	4e		A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today)
 legal-after	4g		`T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift`
-not-a-change	6b		`ddx`, `ac_stim` and `bound_step` in a body `let`, a value input or a `fn` are refused today and stay refused (CD-64).
+not-a-change	6b		`ddx`, `ac_stim` and `bound_step` in a body `let`, an operand or a `fn` are refused today and stay refused (CD-64).
 not-a-change	6b		A field or a variant named `gnd` is legal and stays legal;
 not-a-change	6b		an item named `gnd`, a `mod` included, is `E0457` and stays so.
 not-a-change	6b		`Sink(if p > 0.0 { a } else { b })` with `p` a param is legal and stays legal, `p` structural.
 not-a-change	6b		A commit to an element chosen at run time (`mem.msl`)
 not-a-change	6b		an emitted struct or enum with `#[derive(Repr)]` (`rv.msl`)
-not-a-change	6b		`ddx` of a value input (`vi.msl`, 5)
+not-a-change	6b		`ddx` of an operand (`vi.msl`, 5)
 not-a-change	6b		`ddx` through `as f32` (`f32.msl`, 0)
 not-a-change	6b		an inherent function beside a trait function on a nature (`am.msl`)
 not-a-change	6b		a nature with several `impl Resolve` (`rs1.msl`)
@@ -64,3 +64,16 @@ not-a-change	6b		`delay(x, td, max: m)` with a varying `td` stays legal.
 not-a-change	6b		A param that alone selects a branch kind is structural and stays so.
 not-a-change	6b		Which params are structural stays as today, with the one relaxation listed above.
 not-a-change	1a		The IR check that a `limit` or `ac_stim` site is used by one expression is removed (SM-02); it is an internal IR invariant and no program accepted or refused today changes.
+# amendment A4 (decided 2026-12-11); the tests are filled by the tasks of the phases named
+removed	4c		The prelude constants `Q`, `K_B`, `EPS0` and `E` (now `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT`, `EULER_NUMBER`); `std::spice::constants::{PI, EULER_NUMBER, ROOT_TWO, LOG10_E, LOG2_E, SPEED_OF_LIGHT, CELSIUS_TO_KELVIN}` (read from `std`)
+removed	4c;4e		A `nature` declared with fields (`potential:`, `flow:`, `value:`) and the quantity keys `access:`, `units:`, `abstol:`; the author writes `nature N;` and the impls of `Discrete<V>`, `Potential<Q>`, `Flow<Q>`, and a function for a probe name `std` does not declare
+refused-after	7a		A value type in the port list of a module with no result (`module Amp(p: Electrical, gain: f64)`); the author writes a param, or gives the module a result
+refused-after	7c		The placements of the sources of `std::spice` as written on `main`: `VoltageSource {}(a, gnd, None)`, `CurrentSource {}(a, gnd, pulse { .. }())`, `BehavioralVoltageSource {}(y, gnd, 2.0 * v(a))`; the waveform is a template param and the expression a closure param
+refused-after	4e		A probe or a carrier method on a value of type `N: Nature` in a generic module (`Short<N: Nature>` with `potential(a, b)`); the author writes the bound `Continuous`, `Conservative`, `Potential<Q>`, `Flow<Q>` or `Discrete<V>`
+refused-after	4e		Two natures connected because their quantity names are spelt alike while each declares its own quantity; a quantity is a declared type and the two natures name one
+behaves-otherwise	7c		A device of `std::spice` that implements `InstanceMultiplicity` reports its named `let`s per copy where it reported totals, at `m` other than 1; node potentials and port flows do not move
+legal-after	4c;6f;7a		A closure that takes carriers and probes them (a parameter `a: Electrical` and the body `v(a)`), in an `analog` block and as the value of a param; a param of closure type called in `analog`; a model's own impl of `Potential<Q>`, `Flow<Q>`, `Discrete<V>` or `InstanceMultiplicity`, and its own probe function
+not-a-change	7a		Amendment A4 changes no call of an operator: `ddt(x)`, `idt(x, 0.0)` and `slew(v(a), 1M, 1M)` are written and run as today.
+not-a-change	4c		Every probe call (`v(a, b)`, `i(p, n)`, `temp(t)`) is written as today and reads the same value.
+not-a-change	7a		An `in` port given a discrete expression makes the anonymous definition it makes today.
+not-a-change	7a		A design with no `impl` of `InstanceMultiplicity` runs as today, and `multiplicity()` still reads the run's value.
