@@ -1,0 +1,30 @@
+//! The sources of `std::spice::source`, each on a node of its own, whose operating points
+//! `the_sources_step_in_a_transient_operating_point_and_their_dc_elsewhere` solves at a forced source scale.
+use std::spice::source::{BehavioralCurrentSource, BehavioralVoltageSource, CurrentSource, VoltageSource, pulse};
+
+/// An ideal resistor.
+pub module Load(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Load {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Scaled() {
+    signal dc_voltage: Electrical;
+    let v1 = VoltageSource { dc: Some(2.0) }(dc_voltage, gnd);
+    signal wave_voltage: Electrical;
+    let v2 = VoltageSource { }(wave_voltage, gnd, Some(pulse { v1: 3.0, v2: 0.0, td: 1u, tr: 1u, tf: 1u }()));
+    signal dc_current: Electrical;
+    let i1 = CurrentSource { dc: Some(1m) }(gnd, dc_current);
+    let r1 = Load { r: 1000.0 }(dc_current, gnd);
+    signal wave_current: Electrical;
+    let i2 = CurrentSource { }(gnd, wave_current, Some(pulse { v1: 5m, v2: 0.0, td: 1u, tr: 1u, tf: 1u }()));
+    let r2 = Load { r: 1000.0 }(wave_current, gnd);
+    signal expression_voltage: Electrical;
+    let b1 = BehavioralVoltageSource { }(expression_voltage, gnd, 4.0);
+    signal expression_current: Electrical;
+    let b2 = BehavioralCurrentSource { }(gnd, expression_current, 6m);
+    let r3 = Load { r: 1000.0 }(expression_current, gnd);
+}

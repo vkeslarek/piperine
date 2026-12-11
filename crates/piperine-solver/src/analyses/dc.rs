@@ -149,7 +149,9 @@ impl DcSystem<'_> {
 
 /// Solves circuit operating points using Newton iteration and convergence strategies.
 pub struct DcSolver<'a> {
+    /// The Newton system of the operating point: the circuit, its context and the homotopy scales.
     pub system: DcSystem<'a>,
+    /// The Newton iteration that solves the system.
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
     /// Convergence tunables for this analysis (MD-04). Defaults on
     /// construction; hosts override before [`solve`](Self::solve).

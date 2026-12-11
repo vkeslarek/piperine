@@ -4,7 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+use piperine_abi::shape::specification::LinkageKind;
+use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_solver::prelude::{AnalysisContext, DcSolver, HomotopyDriver};
 use piperine_parity::ngspice::Ngspice;
 use piperine_parity::spice::harmonics::RandomStatistics;
 use piperine_parity::spice::walker::MatrixWalker;
@@ -235,4 +238,42 @@ fn the_flicker_noise_has_the_closed_form_spectrum() {
     FlickerRun::assert_spectrum("stat_flicker_shallow", 0.6);
     FlickerRun::assert_spectrum("stat_flicker", 1.0);
     FlickerRun::assert_spectrum("stat_flicker_steep", 1.5);
+}
+
+/// The operating points of `tests/spice/source/stepping/scaled.msl` at a source scale the solver forces (its source-stepping
+/// setter): what each source gives in the operating point of a DC analysis and in that of a transient.
+struct SteppedSources;
+
+impl SteppedSources {
+    /// The nodes of the twin, one per source.
+    const NODES: [&'static str; 6] = ["dc_voltage", "wave_voltage", "dc_current", "wave_current", "expression_voltage", "expression_current"];
+
+    /// The node values of the operating point `analysis` takes at the source scale `scale`.
+    fn solve(analysis: LinkageKind, scale: f64) -> Vec<f64> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/source/stepping/scaled.msl");
+        let mut bench = Bench::load_file("stepping-scaled", path);
+        let nodes: Vec<_> = Self::NODES.iter().map(|node| bench.node(node)).collect();
+        let mut solver = DcSolver::under(bench.circuit(), AnalysisContext::default(), analysis).expect("an operating point");
+        solver.set_source_scale(scale);
+        let result = solver.solve().expect("the operating point solves");
+        nodes.iter().map(|node| result.get_node(node).expect("the node has a value")).collect()
+    }
+}
+
+#[test]
+fn the_sources_step_in_a_transient_operating_point_and_their_dc_elsewhere() {
+    let full = [2.0, 3.0, 1.0, 5.0, 4.0, 6.0];
+    // ngspice-47: a given DC steps in the operating point (`vsrcload.c` line 82, `isrcload.c`), a waveform's value at 0 and an
+    // expression only in a transient's (`MODETRANOP`: `vsrcload.c` line 469, `asrcload.c` line 58)
+    let cases = [
+        (LinkageKind::AnalysisDc, 1.0, full),
+        (LinkageKind::AnalysisTransient, 1.0, full),
+        (LinkageKind::AnalysisDc, 0.5, [1.0, 3.0, 0.5, 5.0, 4.0, 6.0]),
+        (LinkageKind::AnalysisTransient, 0.5, [1.0, 1.5, 0.5, 2.5, 2.0, 3.0]),
+    ];
+    for (analysis, scale, wanted) in cases {
+        for ((node, expected), found) in SteppedSources::NODES.iter().zip(wanted).zip(SteppedSources::solve(analysis, scale)) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(&format!("stepping at {scale} in {analysis:?}"), node, Coordinate::OperatingPoint), expected, found);
+        }
+    }
 }

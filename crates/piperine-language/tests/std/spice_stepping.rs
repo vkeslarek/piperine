@@ -1,6 +1,8 @@
 //! Scope: where the library's sources apply the factor of source stepping (`source_scale()`): ngspice-47 multiplies by
 //! `CKTsrcFact` in a transient's operating point only (`asrcload.c` line 58 and `vsrcload.c` line 469, `MODETRANOP`), and
-//! the DC value of an independent source in the operating point and the sweep (`vsrcload.c` line 82).
+//! the DC value of an independent source in the operating point and the sweep (`vsrcload.c` line 82). The scan is the
+//! guard; the behaviour is held by `the_sources_step_in_a_transient_operating_point_and_their_dc_elsewhere` of the parity,
+//! which solves both operating points at a forced source scale.
 
 /// The texts of the library files whose use of the stepping factor is held.
 struct SteppingSources;
@@ -11,6 +13,17 @@ impl SteppingSources {
 
     /// The independent voltage source.
     const VOLTAGE: &'static str = include_str!("../../std/spice/source/voltage_source.msl");
+
+    /// The independent current source.
+    const CURRENT: &'static str = include_str!("../../std/spice/source/current_source.msl");
+
+    /// Holds an independent source: its DC value steps outside a transient and its waveform under the guard.
+    fn assert_independent(text: &str) {
+        let calls = Self::calls(text);
+        assert_eq!(calls.len(), 2, "the DC value of the operating point and the guarded waveform: {calls:?}");
+        assert!(calls.iter().any(|line| line.contains(Self::GUARD)), "the waveform of a transient steps under the guard: {calls:?}");
+        assert!(calls.iter().any(|line| line.contains("dc.unwrap_or(0.0) * source_scale()")), "the DC value steps outside a transient: {calls:?}");
+    }
 
     /// The lines of `text` that call `source_scale()`, code only.
     fn calls(text: &str) -> Vec<&str> {
@@ -30,8 +43,10 @@ fn a_behavioral_source_is_stepped_in_a_transient_operating_point_only() {
 
 #[test]
 fn a_voltage_source_is_stepped_in_a_transient_operating_point_and_its_dc_elsewhere() {
-    let calls = SteppingSources::calls(SteppingSources::VOLTAGE);
-    assert_eq!(calls.len(), 2, "the DC value of the operating point and the guarded waveform: {calls:?}");
-    assert!(calls.iter().any(|line| line.contains(SteppingSources::GUARD)), "the waveform of a transient steps under the guard: {calls:?}");
-    assert!(calls.iter().any(|line| line.contains("dc.unwrap_or(0.0) * source_scale()")), "the DC value steps outside a transient: {calls:?}");
+    SteppingSources::assert_independent(SteppingSources::VOLTAGE);
+}
+
+#[test]
+fn a_current_source_is_stepped_in_a_transient_operating_point_and_its_dc_elsewhere() {
+    SteppingSources::assert_independent(SteppingSources::CURRENT);
 }
