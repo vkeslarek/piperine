@@ -123,6 +123,11 @@ impl<'a> IrPrinter<'a> {
             text.push_str(&self.at(&site.origin));
             self.line(1, &text);
         }
+        for observable in &body.observables {
+            let at = self.at(&observable.origin);
+            let value = self.render(scope, PrintPiece::Expression(observable.expression));
+            self.line(1, &format!("observable {:?} {:?} = {value}{at}", observable.name, observable.scope));
+        }
         for (i, partial) in body.partial_derivatives.iter().enumerate() {
             let at = self.at(&partial.origin);
             self.line(1, &format!("ddx{i} {:?}{at}", partial.name));

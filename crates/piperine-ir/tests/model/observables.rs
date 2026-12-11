@@ -1,0 +1,76 @@
+//! Scope: the named `let`s of a body in the IR (SM-03): one entry per name with its last
+//! binding, and an `analog` `let` that shadows a param, a port, a signal or a body `let`
+//! is not listed (D-14). Each test builds a body by hand and reads its table.
+
+use piperine_ir::{BodyId, BodySpec, BodyNode, BodyParam, Ir, IrBuilder, IrOrigin, Expression, Observable, ObservableScope, NodeRole, ValueType};
+use piperine_ir_fixtures::devices::Devices;
+
+/// One body `Shape(p)` with a param `gain`, a port `p`, and the means to list `let`s.
+struct Shape {
+    builder: IrBuilder,
+    body: BodyId,
+}
+
+impl Shape {
+    const FILE: &'static str = "observables.msl";
+
+    fn origin() -> IrOrigin {
+        IrOrigin { file: Self::FILE.into(), line: 1, column: 1 }
+    }
+
+    /// A body with a param `gain` and a port `p`.
+    fn new() -> Shape {
+        let mut builder = IrBuilder::new();
+        let electrical = Devices::electrical(&mut builder);
+        let params = vec![BodyParam { name: "gain".into(), value_type: ValueType::F64, default: None, check: None, structural: false, origin: Self::origin() }];
+        let nodes = vec![BodyNode { name: "p".into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: Self::origin() }];
+        let body = builder.body(BodySpec { name: "Shape".into(), origin: Self::origin(), params, nodes, branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
+        Shape { builder, body }
+    }
+
+    /// A real constant expression of `value`.
+    fn real(&mut self, value: f64) -> piperine_ir::ExpressionId {
+        self.builder.expression(Expression::Real(piperine_ir::IrReal::new(value)), ValueType::F64, Self::origin())
+    }
+
+    /// Lists the `let` `name` of `scope` holding `value`; whether it was listed.
+    fn list(&mut self, name: &str, scope: ObservableScope, value: f64) -> bool {
+        let expression = self.real(value);
+        self.builder.observable(self.body, Observable { name: name.into(), scope, expression, origin: Self::origin() }).expect("body in range")
+    }
+
+    /// The names listed, in order, each with the real its expression holds.
+    fn listed(mut self) -> Vec<(String, f64)> {
+        let top = Devices::alone(&mut self.builder, self.body, "Shape", 1, vec![]);
+        let ir: Ir = self.builder.finish(top);
+        ir.bodies().next().expect("body").observables().iter().map(|o| (o.name.clone(), Self::value_of(&ir, o.expression))).collect()
+    }
+
+    /// The real constant `expression` holds.
+    fn value_of(ir: &Ir, expression: piperine_ir::ExpressionId) -> f64 {
+        match ir.expression(expression) {
+            Expression::Real(value) => value.get(),
+            other => panic!("not a real: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn sm03_ac3_analog_let_has_name_param_port_signal() {
+    let mut shape = Shape::new();
+    assert!(shape.list("id", ObservableScope::Analog, 1.0), "a name no item has is listed");
+    assert!(!shape.list("gain", ObservableScope::Analog, 2.0), "a param's name is not listed");
+    assert!(!shape.list("p", ObservableScope::Analog, 3.0), "a port's name is not listed");
+    assert!(shape.list("rs", ObservableScope::Body, 4.0), "a body let is listed");
+    assert!(!shape.list("rs", ObservableScope::Analog, 5.0), "a body let's name is not listed by an analog let");
+    assert_eq!(shape.listed(), vec![("id".to_string(), 1.0), ("rs".to_string(), 4.0)]);
+}
+
+#[test]
+fn sm03_ac4_one_block_binds_name_twice_metadata_list() {
+    let mut shape = Shape::new();
+    assert!(shape.list("id", ObservableScope::Analog, 1.0));
+    assert!(shape.list("other", ObservableScope::Analog, 9.0));
+    assert!(shape.list("id", ObservableScope::Analog, 2.0), "the second binding is listed in place of the first");
+    assert_eq!(shape.listed(), vec![("id".to_string(), 2.0), ("other".to_string(), 9.0)]);
+}

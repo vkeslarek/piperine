@@ -2795,8 +2795,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C7 (SM-03 AC 3): `observables::sm03_ac3_analog_let_has_name_param_port_signal` passes (`ir-model`)
-- [ ] C8 (SM-03 AC 4): `observables::sm03_ac4_one_block_binds_name_twice_metadata_list` passes (`ir-model`)
+- [x] C7 (SM-03 AC 3): `observables::sm03_ac3_analog_let_has_name_param_port_signal` passes (`ir-model`)
+- [x] C8 (SM-03 AC 4): `observables::sm03_ac4_one_block_binds_name_twice_metadata_list` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/observables.rs`
 **Gate**: Build; Run ir-model
