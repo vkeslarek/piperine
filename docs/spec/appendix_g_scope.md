@@ -17,6 +17,15 @@ Item numbers are stable. Numbers missing from the sequence belong to closed item
 | **Resolved provisionally** | a `Resolution` note narrows or extends what the design states; the note is normative, and the item asks for confirmation |
 | **Closed** | decided; the entry cites the deciding section |
 
+## The Verilog-AMS edition
+
+A citation of the Verilog-AMS reference manual names its edition. `VAMS x.y` in this specification means **the Verilog-AMS
+Language Reference Manual, version 2.4, section x.y** (Accellera, version 2.4.0, 30 May 2014), the edition that Part VII
+already names for `$driver_strength` (§22.3). The citations that gave only a section number are written in full where they
+stand: Part IV §11.1 and §14.3 (the AC stimulus, §4.6.3) and §14.6 (`absdelay`, §4.5.7), and Part VII §22.2.3, §22.2.8,
+§22.2.10 to §22.2.15 (§4.6.4.3, §4.5.4, §4.5.9, §4.5.8, §4.5.12, §4.5.11, §9.21). A mention of the form "Verilog-AMS
+`I(<p>)`" (Part II §6 and G.59) names a construct of the language, not a section, and needs no edition.
+
 ## G.0 Out of scope
 
 These are excluded by design. Each has no construct in the language (Appendix B.1).
@@ -84,8 +93,8 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.64 | Implementation-defined numerics: spline end conditions; `normal` is fixed | Resolved provisionally |
 | G.65 | The `"cosim"` interface | Closed |
 | G.66 | Session parameter names of `simparam` | Open |
-| G.67 | Two blanket traits with one method name | Closed |
-| G.68 | `Tran` passed to `analysis` names a module | Closed |
+| G.67 | Two blanket traits with one method name | Open |
+| G.68 | `Tran` passed to `analysis` names a module | Open |
 | G.69 | Implementation-defined float results: the bits of a NaN, the last place of the elementary functions | Resolved provisionally |
 | G.70 | The rules of the value language that were formerly taken from Rust | Resolved provisionally |
 | G.71 | Value semantics: no reference, no move, no `mut` | Closed |
@@ -280,7 +289,6 @@ A traced example is wanted so that the definition is exercised. `SampleHold` (§
 
 **Status: Closed.**
 The standard library is source: `crates/piperine-language/std/*.msl` compile with zero diagnostics, and Part VII's fences are excerpts of them (§22). Two guards keep that true. `std_excerpts` ties each Part VII fence to its `std` file and each `std` item to a fence. `std_galleries` builds the 20 gallery fences of Appendices D, E and F against the embedded library and requires no diagnostic, a sound design and no unresolved member.
-**Per item, what runs.** The conformance set of Appendix C.2.3 says for each of its five items whether it runs and names the test that holds it: `transition` (the buck's gate driver and switch, `buck_power`), `zi_nd` (`source_stdlib`, the transient form), `inertial` (`source_stdlib`), `Tran` on nets of a `Resolve<Driven>` nature (`source_carriers`) and the trace of §15.1 (`trace_15_1` of `piperine-solver`). The ledger `per_item.tsv` carries the same rows and a guard checks that each test exists.
 
 ### G.39 Size of the addition
 
@@ -332,6 +340,18 @@ In force: the contract of §8.5, and §8.5.16 (a step receives and commits the b
 
 **Status: Open.**
 `simparam(name)` (§14.4) reads a session parameter as an `Option<f64>`. This specification names none, so no name is portable between hosts.
+
+### G.67 Two blanket traits with one method name
+
+**Status: Open.**
+A method call on a carrier links a trait method through a blanket `impl<T: Repr> Tr for T` of a trait in scope at the call (§22, STD-06). No section gives a code for two traits in scope that both have the method name.
+In force: the first in declaration order links, with no diagnostic. For review: report an ambiguity.
+
+### G.68 `Tran` passed to `analysis` names a module
+
+**Status: Open.**
+`Transient` is the analysis kind (§22.3.7); `Tran` is the module that places a transmission gate in `std::nets`. Name resolution links `Tran` written as the argument of `analysis` to that module without a diagnostic, because the POM has no type checking: an argument of `analysis` is not required to be an `Analysis` value.
+In force: the specification spells the kind `Transient` everywhere. A later type pass (msl-typeck) should reject a module as the argument of `analysis`.
 
 ### G.69 Implementation-defined float results
 
@@ -394,7 +414,7 @@ This revision removes these special cases of earlier ones:
 
 Four codes are retired: `E0150`, `E0151` (§3.3), `E0906` and `E0908` (A.3). `E0134` is narrowed to a bundle, `E0187` gains the three `Default` conditions, `E0220` names the nature and `Resolve`, and `E0225` and `E0511` are new. Items G.28, G.29, G.45, G.46, G.55 and G.57 closed with the model they concerned.
 
-The reference implementation meets this item in every layer: it carries no known byte in its IR, its plan, its layouts, its generated code or its device contract (the contract is major 1, minor 0, edited in place), runs no merge, writes no `maybe`, and stops a loop that does not settle with `E0511`. `Logic<N>`, `logic`, `matches_bits` and the operator traits that write them are library source (`std/logic.msl`). The edges of `Bit<Logic>` (§22.1.5) are `impl Bit<Logic>` in `std/values.msl`. The `Resolve` trait and the library nets run (C.2.3). The reference implementation meets this item in every layer.
+The reference implementation meets this item in every layer: it carries no known byte in its IR, its plan, its layouts, its generated code or its device contract (the contract is major 1, minor 0, edited in place), runs no merge, writes no `maybe`, and stops a loop that does not settle with `E0511`. `Logic<N>`, `logic`, `matches_bits` and the operator traits that write them are library source (`std/logic.msl`). The edges of `Bit<Logic>` (§22.1.5) are `impl Bit<Logic>` in `std/values.msl`. The `Resolve` trait and the library nets run (C.2.3).
 For review: that no primitive numeric type implements `Default`, which differs from Rust on purpose (§3.3.4); and that a rise is a change that ends at true, so a carrier that starts high has not risen (§22.1.5).
 
 ### G.73 Aliases
@@ -414,8 +434,6 @@ The keyword is `alias`, not `template`: a template is already a value, complete 
 | G.42 | How the solve tables read in a periodic analysis | the small-signal column is taken at each point of the trajectory, with `now()` its time. `zi_nd` is in its `delay` form there, on purpose. | §16.2, §16.3 |
 | G.43 | A hold that agrees with a potential contribution on the same node | always an error: a hold is a potential source, and a loop of potential contributions is singular whether or not the values agree | §16 |
 | G.44 | Host actions between two runs of a continued transient; the old stop time | a host `set` or drive is a commit collected at the resume instant. The old stop time remains a time point. | §16.4.1 |
-| G.67 | Two blanket traits in scope with one method name | method lookup is two ranks (the inherent `impl`s of the receiver's type, then the traits implemented for it, the trait in scope or not); two candidates in one rank are `E0164` naming both, and the call is written by path (`Tr::f(x)`), which chooses the nature's impl first and the value's after. The first-in-declaration-order rule and the "report an ambiguity" review note are gone | §3.7.8, §3.1.7, `E0164` |
-| G.68 | `Tran` passed to `analysis` names a module | `analysis` takes an `Analysis` value (§11.1.1); `Tran`, a module of `std::nets`, written as its argument is a type error, `E0180`, naming the expected type `Analysis` and the module found. The kind stays spelled `Transient` (S3) | §14.4, §11.1.1, §1.4.4 (expected types), `E0180` |
 | D1 | Which forms a reader of Rust would expect are not in the language | Appendix B.3.6 is the complete list of what is removed: type aliases, associated types, `static` items, trait-bound `where`, `impl Trait`, qualified paths, restricted `pub(..)`, loop labels, pattern parameters, references and the markers `mut`, `ref` and `move` (V1, V2). In: function-pointer types `fn(T) -> U` and a negative literal as a const generic argument. | B.3.6, §1 rule 2, A.1 |
 | D2 | Which library names exist | a closed catalogue, every item of it declared in the standard library (§22.7 to §22.12): numeric methods of floats and integers, `Option` combinators, arrays, ranges, ten iterator adaptors, derivable traits. Everything else is `E0161`. (Superseded as "without a declaration" by S4 to S6, index.md §0.11: the names are `std` declarations since the method catalogue was declared.) | Appendix H, §3.4.2 |
 | D3 | `gnd`, `Nature` and `str` | core names, in the built-in table, that no declaration can define. | §6 rule 11, §3.4.2, A.1 rule 7 |

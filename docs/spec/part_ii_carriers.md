@@ -403,7 +403,7 @@ the flow of a branch.
 | `potential(a, b)`, `flow(a, b)` | the generic probes, for code generic over a nature |
 | `v(a, b)`, `v(a)` | the nature's alias of `potential`; `b` is an `Option`, `gnd` when left out |
 | `i(a, b)`, `i(a)` | the alias of `flow`, from `a` to `b` through the module |
-| `p.inflow()` | flow entering the module at its port `p` (VAMS `I(<p>)`) |
+| `p.inflow()` | flow entering the module at its port `p` (Verilog-AMS `I(<p>)`) |
 
 **Static semantics**
 
@@ -448,7 +448,7 @@ the flow of a branch.
 
 > **Resolution.** "This module's branches" in rule 5 includes the branches of the module's
 > instances that end on `p`. This makes `p.inflow()` the flow entering the module, as the
-> table and VAMS `I(<p>)` state ([G.59](appendix_g_scope.md)).
+> table and Verilog-AMS `I(<p>)` state ([G.59](appendix_g_scope.md)).
 
 **Dynamic semantics**
 

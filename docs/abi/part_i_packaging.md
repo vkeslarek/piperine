@@ -106,12 +106,8 @@ points the entry at code that returns `FAULT`.
 **2.4** `data` is the producer's own and is not interpreted by the solver.
 
 **2.5** A `ParameterValue` gives initial bytes to one parameter. `discrete_pin` is the index of that
-parameter in `discrete_pins` of the *default shape*. Its bytes MUST have the size of that pin's layout, which is **the short form**; for an
-array parameter the bytes have one of two sizes. **The short form** is the size of one element: every element
-starts with those bytes. **The long form** is the size of one element times `element_count`: element *e* starts
-with the bytes from `e · size` to `(e + 1) · size`, in the order of the elements. Any other size is refused at
-`create`, and the refusal names the parameter and the two sizes it would accept (the name of V7(d)). The thunk of
-`piperine-abi` accepts both forms and hands the device the bytes the shape's elements start with. A parameter's identity is its name
+parameter in `discrete_pins` of the *default shape*. Its bytes MUST have the size of that pin's layout;
+for an array parameter, the size of one element or of every element. A parameter's identity is its name
 (3.3); `create` takes an index because both parties hold the default shape, where each name has one
 index, and no string need be compared per call.
 

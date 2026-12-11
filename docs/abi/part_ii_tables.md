@@ -128,11 +128,7 @@ layout of the pin MUST be one into which the owner can encode the net's value, a
   follows the rule of the `ANALYSIS_*` nets: true when the run set its temperature;
 - for `SESSION_PARAMETER`, the value the session gave, in the first field, of the type the pin's layout gives it.
 
-The layout of a `SESSION_PARAMETER` pin is `{ v, known }`: `v` is the value, and the second field, named `known`
-and of leaf `BOOL`, is set to 1 by the owner when the session gave the value, and left at 0 otherwise. The owner
-recognises that field **for a pin of linkage `SESSION_PARAMETER` alone**: a field named `known` of a pin of
-another kind is an ordinary field. A `SESSION_PARAMETER` that the session does not provide is an error at bind,
-unless the pin is `OPTIONAL` (5.4).
+A `SESSION_PARAMETER` that the session does not provide is an error at bind.
 
 **5.4 `OPTIONAL`.** The flag says what happens when nothing provides the net: the pin is then
 **absent**, and reads as zero bytes, in place of the outcome above (a net of its own for an unconnected

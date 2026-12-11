@@ -240,7 +240,7 @@ longer has: what a type may hold is what its declaration says
 
 The nesting bound protects the parser; it is not a promise to the user. It counts the links of a whole statement, so the practical limit of an `else if` chain is about 2048 arms with one comparison each.
 
-A raw-pointer type (`*const T`, `*mut T`) is `E0900`, as [B.3.6](appendix_b_grammar.md#b36-forms-that-are-not-part-of-the-language) says. The `E0101` row of [§1](part_i_values.md#1-value-types) carries the matching words, and it names `await` among the reserved words of the Resolution of A.1.
+A raw-pointer type (`*const T`, `*mut T`) is `E0900`, as [B.3.6](appendix_b_grammar.md#b36-forms-that-are-not-part-of-the-language) says.
 
 > **Resolution.** `E0906` is retired and `E0908` is retired (§0.2: numbers are not reused). They reported the literal that the language no longer has ([Appendix G.72](appendix_g_scope.md)); a word that names nothing is `E0161`.
 

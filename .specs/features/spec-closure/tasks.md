@@ -64,7 +64,7 @@ Rules every task follows (repeated so a worker needs no other file):
 
 - **Environment.** Before any cargo command, in the same command: `CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-<lane> TMPDIR=/var/tmp/piperine-tmp-closure-<lane> CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. A heavy run (`cargo test --workspace`, a first open of a large design, `rustc` on a generated source of 1 MB or more) goes inside `systemd-run --user --scope --quiet -p MemoryMax=14G -p MemorySwapMax=0`. If `df /home` or `df /var/tmp` passes 90 %, stop and report.
 - Never `git stash`, never `git reset --hard`, never `git checkout -- .`, never a forced push, never `cargo clean`; stop only a process the task started.
-- **Gate policy (CLAUDE.md).** Per task: the `**Build**` line, `cargo test -p <crate>` for each crate it touched, and its `Gate`. The full gate runs once, in phase 14, in its three stages; a rerun is of the failed targets only. No other feature's proofs are run.
+- **Gate policy (CLAUDE.md).** Per task: the `**Build**` line, `cargo test -p <crate>` for each crate it touched, and its `Gate`. A task that touches piperine-repository-guards or a shared ledger runs every target of piperine-repository-guards. The full gate runs once, in phase 14, in its three stages; a rerun is of the failed targets only. No other feature's proofs are run.
 - **No tolerance moves.** `ToleranceContract` is not edited; a parity number that leaves it is a defect to fix (R-9).
 - **The spec first.** Each phase's first tasks move its sections from `.specs/features/spec-closure/amendment/` into `docs/spec/` (and `docs/abi/`); `docs/spec/` is never ahead of the code by more than the phase in progress, except the text-only entries phase 0 lands as the design says. A code written before its source is a row of `code_owners.tsv` owned by `spec-closure` until the task that raises it removes the row.
 - **COMPAT-01.** Each phase opens with its census and closes with its check; a program of `main` that changes outcome and is in no row of spec.md's "Changes to programs accepted today" stops the phase until the user rules on it.
@@ -1854,7 +1854,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in The principles and the tables has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in The principles and the tables has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -1873,7 +1873,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Part I has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Part I has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -1892,7 +1892,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Part II has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Part II has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -1911,7 +1911,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Part III has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Part III has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -1930,7 +1930,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Part IV has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Part IV has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -1949,7 +1949,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Part V has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Part V has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -1968,7 +1968,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Part VI has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Part VI has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -1987,7 +1987,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Part VII has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Part VII has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2006,7 +2006,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Part VIII has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Part VIII has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2025,7 +2025,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Appendix A has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Appendix A has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2044,7 +2044,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Appendix B has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Appendix B has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2063,7 +2063,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Appendix C has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Appendix C has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2082,7 +2082,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Appendix G has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Appendix G has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2101,7 +2101,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Appendix H has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Appendix H has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2120,7 +2120,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in Appendices D, E, F and I has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in Appendices D, E, F and I has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2139,7 +2139,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in The index has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in The index has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2158,7 +2158,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every section of the design's amendment plan that falls in The ABI document has its text in the draft (the review, T21, lists none missing)
+- [x] every section of the design's amendment plan that falls in The ABI document has its text in the draft (the review, T21, lists none missing)
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2177,7 +2177,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] review.md lists every finding with the edit that closed it and no finding open
+- [x] review.md lists every finding with the edit that closed it and no finding open
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T21 judges the text against the design
 **Gate**: Build
@@ -2198,8 +2198,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_owned_code_names_its_owner_and_construct` passes
-- [ ] `codes::no_owned_code_is_raised` passes
+- [x] `codes::every_owned_code_names_its_owner_and_construct` passes
+- [x] `codes::no_owned_code_is_raised` passes
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2218,9 +2218,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2239,9 +2239,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2260,9 +2260,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2281,9 +2281,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2302,9 +2302,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2323,9 +2323,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2344,9 +2344,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2365,9 +2365,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2386,9 +2386,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2407,9 +2407,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2428,9 +2428,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2449,9 +2449,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2470,9 +2470,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2491,9 +2491,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2512,9 +2512,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2533,9 +2533,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2554,9 +2554,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `structure::every_internal_link_of_the_specification_names_a_heading_that_exists` passes (`lang-spec`)
 
 **Tests**: the specification's guards: `crates/piperine-language/tests/spec_structure/` (`codes`, `structure`)
 **Gate**: Build; Run lang-spec
@@ -2747,7 +2747,7 @@ T461 -> T462
 
 #### T49: SM-02: two reads of one instance's result
 
-**What**: Elaboration binds the result of an instance once and every read of it in the placer names that binding.
+**What**: Elaboration binds the result of an instance once and every read of it in the placer names that binding. Lands the text of §0.5 row 7 of `index.md` (`let`, every read the same value, P5.4; draft `amendment/index.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/elaboration/analog/results.rs`
 **Depends on**: T48
 **Requirement**: SM-02
@@ -4131,7 +4131,7 @@ T461 -> T462
 
 #### T119: Phase 4's sections of `part_i_values.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_i_values.md` the sections phase 4 implements: §1.1 resolution, §1.3.7, §1.4.5, §1.5.1 to §1.5.5, §1.5.23, §1.8.14, §3 rule 10, §3.1.3, §3.1.7, §3.4.2, §3.7.7, §3.7.8, §3.2.2 to §3.2.16, §1.2.12, §1.4.4, §3.3.4's list; rows `E0131`, `E0162`, `E0164`, `E0182`, `E0185`, `E0189`, `E0125`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/part_i_values.md` the sections phase 4 implements: §1.1 resolution, §1.3.7, §1.4.5, §1.5.1 to §1.5.5, §1.5.23, §1.8.14, §3 rule 10, §3.1.3, §3.1.7, §3.4.2, §3.7.7, §3.7.8, §3.2.2 to §3.2.16, §1.2.12, §1.4.4, §3.3.4's list; rows `E0131`, `E0162`, `E0164`, `E0182`, `E0185`, `E0189`, `E0125`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of the sentence of §0.4 rule 3 of `index.md` (NAME-01, CD-74) and of the rows 1 and 10 of its §0.5 (draft `amendment/index.md`), held back from phase 0.
 **Where**: `docs/spec/part_i_values.md`
 **Depends on**: T118
 **Requirement**: TEXT-01
@@ -4194,7 +4194,7 @@ T461 -> T462
 
 #### T122: Phase 4's sections of `part_iv_behavior.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_iv_behavior.md` the sections phase 4 implements: §13 rules 1, 2, 9, 14 and the definition of an event position as the impls of `LogicalOr` and `LogicalAnd` (A1), §14 rule 1; row `E0440` retired. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/part_iv_behavior.md` the sections phase 4 implements: §13 rules 1, 2, 9, 14 and the definition of an event position as the impls of `LogicalOr` and `LogicalAnd` (A1), §14 rule 1; row `E0440` retired. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of the glossary change of `index.md` that drops "event position" (the row reads "guard"; draft `amendment/index.md`), held back from phase 0.
 **Where**: `docs/spec/part_iv_behavior.md`
 **Depends on**: T118
 **Requirement**: TEXT-01
@@ -4830,7 +4830,7 @@ T461 -> T462
 
 #### T154: `E0164`: two candidates of one rank
 
-**What**: Two candidates of one rank are `E0164` naming both; `Tr::f(x)` selects one; G.67 is closed. Its row leaves `code_owners.tsv`.
+**What**: Two candidates of one rank are `E0164` naming both; `Tr::f(x)` selects one; G.67 is closed. Its row leaves `code_owners.tsv`. Lands the text of `index.md` §0.10 row 28 (method lookup in ranks, `E0164`; draft `amendment/index.md`) and Appendix G.67 closed (draft `amendment/appendix_g_scope.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/types/traits/ambiguity.rs`
 **Depends on**: T152
 **Requirement**: NAME-06, CODE-01
@@ -4908,7 +4908,7 @@ T461 -> T462
 
 #### T158: `E0187`: intrinsic traits take impls in `std` alone
 
-**What**: An impl of an intrinsic trait (`Nature`, `Fn`, `Integer`, `RecordValue`, `TableRow`, `As`, `Changes`, `Shared`, `Conserved`) outside `std` is `E0187`.
+**What**: An impl of an intrinsic trait (`Nature`, `Fn`, `Integer`, `RecordValue`, `TableRow`, `As`, `Changes`, `Shared`, `Conserved`) outside `std` is `E0187`. Lands the text of Part I §3.1.9 (the `impl` on a nature or a bundle), its two Resolutions and the retirement of `E0132` and `E0134` (the `E0132` row leaves the error table, `E0134` becomes a row of Appendix G; draft `amendment/part_i_values.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/types/traits/intrinsic_impls.rs`
 **Depends on**: T132, T133
 **Requirement**: NAME-03
@@ -5801,7 +5801,7 @@ T461 -> T462
 
 #### T203: Phase 5's sections of `part_i_values.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_i_values.md` the sections phase 5 implements: §3 rule 0, the class table, rule 6, §3.1.4. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/part_i_values.md` the sections phase 5 implements: §3 rule 0, the class table, rule 6, §3.1.4. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of the glossary row "stage, position" of `index.md` (draft `amendment/index.md`), held back from phase 0.
 **Where**: `docs/spec/part_i_values.md`
 **Depends on**: T202
 **Requirement**: TEXT-01
@@ -5822,7 +5822,7 @@ T461 -> T462
 
 #### T204: Phase 5's sections of `part_iii_structure.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_iii_structure.md` the sections phase 5 implements: §8.2.5 and its four restatements, §8.3.4's table, §8.1.2 (structural params by T1); rows `E0304`, `E0318`, `E0336`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/part_iii_structure.md` the sections phase 5 implements: §8.2.5 and its four restatements, §8.3.4's table, §8.1.2 (structural params by T1); rows `E0304`, `E0318`, `E0336`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of the stage words of Part III §8.1.7, §8.1.19 and §8.3.5 to §8.3.6 (stage `param`, `E0210`, `E0321`, `E0323`, content stage, the stage of `last_accepted`; draft `amendment/part_iii_structure.md`), held back from phase 0.
 **Where**: `docs/spec/part_iii_structure.md`
 **Depends on**: T202
 **Requirement**: TEXT-01
@@ -5843,7 +5843,7 @@ T461 -> T462
 
 #### T205: Phase 5's sections of `part_iv_behavior.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_iv_behavior.md` the sections phase 5 implements: §14's "Allowed in" column, rules 3 to 5, §14.2.1, the `cross` tolerance row (D-3); rows `E0122`, `E0450`, `E0442`, `E0452`, `E0458`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/part_iv_behavior.md` the sections phase 5 implements: §14's "Allowed in" column, rules 3 to 5, §14.2.1, the `cross` tolerance row (D-3); rows `E0122`, `E0450`, `E0442`, `E0452`, `E0458`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of the stage words and the Appendix B.2.1 row citations of Part IV: §13 rule 11 and its Resolution, the rows `E0442`, `E0452`, `E0458`, §14.2.3's leaf stage, §14.6.1 to §14.6.2, §14.8.1, §14.14.1 to §14.14.2, §14.15's intro and §14.15.1 and the `last_accepted` row of the core table (draft `amendment/part_iv_behavior.md`), held back from phase 0.
 **Where**: `docs/spec/part_iv_behavior.md`
 **Depends on**: T202
 **Requirement**: TEXT-01
@@ -5864,7 +5864,7 @@ T461 -> T462
 
 #### T206: Phase 5's sections of `appendix_b_grammar.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/appendix_b_grammar.md` the sections phase 5 implements: B.2.1 to B.2.3 as the print of T1. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/appendix_b_grammar.md` the sections phase 5 implements: B.2.1 to B.2.3 as the print of T1. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of the table T1 as B.2.1 with its row numbers, which the citations "Appendix B.2.1, row n" of T204 and T205 name (draft `amendment/appendix_b_grammar.md`), held back from phase 0.
 **Where**: `docs/spec/appendix_b_grammar.md`
 **Depends on**: T202
 **Requirement**: TEXT-01
@@ -6390,7 +6390,7 @@ T461 -> T462
 
 #### T232: Phase 6's sections of `part_i_values.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_i_values.md` the sections phase 6 implements: §1.2.9, §1.4.7, §1.5.11, §3 rule 7, §3.1.5, §3.1.6, §3.9.3, §3.9.4 (`const fn` leaves). A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/part_i_values.md` the sections phase 6 implements: §1.2.9, §1.4.7, §1.5.11, §3 rule 7, §3.1.5, §3.1.6, §3.9.3, §3.9.4 (`const fn` leaves). A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of the glossary row "reference" of `index.md` (§3 rule 7, P2.8; draft `amendment/index.md`), held back from phase 0.
 **Where**: `docs/spec/part_i_values.md`
 **Depends on**: T231
 **Requirement**: TEXT-01
@@ -6835,7 +6835,7 @@ T461 -> T462
 
 #### T254: `const fn` is a parse error
 
-**What**: The keyword `const` before `fn` is `E0900`; the grammar, the printer, the reflection and the formatter drop it.
+**What**: The keyword `const` before `fn` is `E0900`; the grammar, the printer, the reflection and the formatter drop it. Lands the text of `index.md` §0.10 row 30 (a const expression is the whole value language, `const fn` leaves; draft `amendment/index.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/msl/parser/functions.rs`
 **Depends on**: T253
 **Requirement**: EVAL-04
@@ -7817,7 +7817,7 @@ T461 -> T462
 
 #### T303: The `Analog` family
 
-**What**: Empty the `Analog` rows: functions under `ddx`, inputs that bind a local, event forms, node and probe arguments (misuse `E0180`, `E0206`, `E0413`; out of reach `E0244`; no probe `E0410`, `E0451`), `str` readers (`E0188`, `E0702`, `E0703`, `E0706`), loops (`E0416`, `E0351`), `E0459`, and the four unnamed rows of D-1.
+**What**: Empty the `Analog` rows: functions under `ddx`, inputs that bind a local, event forms, node and probe arguments (misuse `E0180`, `E0206`, `E0413`; out of reach `E0244`; no probe `E0410`, `E0451`), `str` readers (`E0188`, `E0702`, `E0703`, `E0706`), loops (`E0416`, `E0351`), `E0459`, and the four unnamed rows of D-1. Lands the text of Appendix G.68 closed (`Tran` as the argument of `analysis` is `E0180`; draft `amendment/appendix_g_scope.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/refusal/analog_forms.rs`
 **Depends on**: T302
 **Requirement**: REF-05
@@ -9053,7 +9053,7 @@ T461 -> T462
 
 #### T364: A severity on every diagnostic
 
-**What**: `Diagnostic` gains a `Severity`; a warning has a code `Wppnn`, is listed in the spec's tables and changes no result and no exit status.
+**What**: `Diagnostic` gains a `Severity`; a warning has a code `Wppnn`, is listed in the spec's tables and changes no result and no exit status. Lands the text of the "Warning codes" paragraph of `index.md` §0.2 (`Wppnn`, `W0101`, `W0301`, `W0501`, `--deny-warnings`; draft `amendment/index.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/msl/diagnostic.rs`
 **Depends on**: T360, T361, T362, T363
 **Requirement**: DIAG-03
@@ -9091,7 +9091,7 @@ T461 -> T462
 
 #### T366: A warning in a run is a `sim` record
 
-**What**: The owner writes a run-time warning as a record on `sim`.
+**What**: The owner writes a run-time warning as a record on `sim`. Lands the text of Part VI §19 rule 15's warning record on `sim` and the intro sentence of §19 (draft `amendment/part_vi_io.md`), held back from phase 0.
 **Where**: `crates/piperine-solver/src/records/warnings.rs`
 **Depends on**: T364
 **Requirement**: DIAG-03
@@ -9426,7 +9426,7 @@ T461 -> T462
 
 #### T383: The simulator's own records on `sim`
 
-**What**: A `force` record and a run-time warning are written on `sim`.
+**What**: A `force` record and a run-time warning are written on `sim`. Lands the text of Part VI §19 rules 2, 4, 14 and 15 (the simulator's own records, a warning and `force`/`release`, go to `sim`; draft `amendment/part_vi_io.md`), held back from phase 0.
 **Where**: `crates/piperine-api/src/records/sim.rs`
 **Depends on**: T379, T366
 **Requirement**: STRM-01
@@ -9708,7 +9708,7 @@ T461 -> T462
 
 #### T397: Phase 10's sections of `part_iii_code.md`
 
-**What**: Move from the reviewed amendment into `docs/abi/part_iii_code.md` the sections phase 10 implements: ABI §2.5, §5.3, §7.1, §9.2, §10, §13 (and the `Pod` row of `annex_f_previous_contract.md`, CD-116). A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/abi/part_iii_code.md` the sections phase 10 implements: ABI §2.5, §5.3, §7.1, §9.2, §10, §13 (and the `Pod` row of `annex_f_previous_contract.md`, CD-116). A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of ABI §2.5 (the long form of an array parameter, CD-79), §5.3's `known` field (CD-98), §7.5 and §9.2 (commit sites in source order, CD-4), §7.1's `WHOLE_ARRAY` sentence on `DISCRETE_PIN_CHANGED` and the check list of Part III (V1 to V4, CD-24; draft `amendment/abi.md`, Entries 2, 3, 5, 7, 9), and CD-113, CD-115, CD-116, held back from phase 0.
 **Where**: `docs/abi/part_iii_code.md`
 **Depends on**: T394
 **Requirement**: TEXT-02
@@ -9904,7 +9904,7 @@ T461 -> T462
 
 #### T407: Run keys `ttol` and `dt_min`
 
-**What**: The run keys set the session's crossing time tolerance and the transient's minimum step (H3, H16).
+**What**: The run keys set the session's crossing time tolerance and the transient's minimum step (H3, H16). Lands the text of Appendix C.2 and C.2.1: `ttol` and `dt_min` in the list of run keys, the `ttol` and minimum-step rows (draft `amendment/appendix_c_implementation.md`), held back from phase 0.
 **Where**: `crates/piperine-api/src/run_keys.rs`
 **Depends on**: T394
 **Requirement**: CORE-03
@@ -9923,7 +9923,7 @@ T461 -> T462
 
 #### T408: A root file named by a keyword
 
-**What**: A single root file whose stem is a keyword or `std` names its crate `<stem>_`; no `E0171` (H18).
+**What**: A single root file whose stem is a keyword or `std` names its crate `<stem>_`; no `E0171` (H18). Lands the text of Part I §3.6.4 and the `E0171` row (a root file whose stem is a keyword or `std`; draft `amendment/part_i_values.md`), held back from phase 0.
 **Where**: `crates/piperine-project/src/manifest.rs`
 **Depends on**: T394
 **Requirement**: CORE-03
@@ -10557,7 +10557,7 @@ T461 -> T462
 
 #### T441: Phase 11's sections of `appendix_c_implementation.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/appendix_c_implementation.md` the sections phase 11 implements: C.2.3 per item what runs, naming the test. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/appendix_c_implementation.md` the sections phase 11 implements: C.2.3 per item what runs, naming the test. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of Appendix C.2.3 per item what runs, with its ledger `per_item.tsv` and its guard (draft `amendment/appendix_c_implementation.md`), held back from phase 0.
 **Where**: `docs/spec/appendix_c_implementation.md`
 **Depends on**: T417
 **Requirement**: TEXT-01
@@ -10578,7 +10578,7 @@ T461 -> T462
 
 #### T442: Phase 11's sections of `appendix_g_scope.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/appendix_g_scope.md` the sections phase 11 implements: G.38 per item, the twelve `VAMS x.y` citations naming the LRM edition, G1 and G2. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/appendix_g_scope.md` the sections phase 11 implements: G.38 per item, the twelve `VAMS x.y` citations naming the LRM edition, G1 and G2. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete. Lands the text of Appendix G.38's "Per item, what runs" paragraph (draft `amendment/appendix_g_scope.md`); the twelve Verilog-AMS citations and G.67, G.68 are not here: the citations landed in phase 0 and the two closures with T154 and T303, held back from phase 0.
 **Where**: `docs/spec/appendix_g_scope.md`
 **Depends on**: T417
 **Requirement**: TEXT-01
@@ -11015,7 +11015,7 @@ Each row with the outcome design item D-1 expects and the task that empties it; 
 | Analog | `GeneratedNodeOutsideGenerationThatDeclaresIt` | implemented (F7.1) | T303 |
 | Analog | `IndexOfValueThatIsNoArray` | `E0180` | T303 |
 | Analog | `MethodOnThisReceiver` | `E0230` | T303 |
-| Analog | `ThatIsNotConstantOrParam` | the code of D-3 | T228 |
+| Analog | `ThatIsNotConstantOrParam` | `E0444` (the code of D-3) | T228 |
 | Digital | `TargetThatIsNotCarrierOfThis` | `E0222` | T343 |
 
 ---

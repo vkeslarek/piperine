@@ -27,8 +27,8 @@ and G.6 now lists only what `GAPS.md` lists (SC-8, below). The sentence that ope
 > ## C.2 Reference implementation
 >
 > How the Piperine solver meets Part V. Every number is a default; **the host may change those that have a run key** (the run keys of
-> §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`), and a transient
-> request's `max_step`; the other
+> §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`, and a transient
+> request's `max_step`, which is a run key too); the other
 > numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise. [CD-119]
 
 (The old sentence read "Every number is a default the host may change", which the Book's two immutable numbers contradicted.)
@@ -111,7 +111,7 @@ Seven rows are added, and the existing rows stay.
 | instance depth | 1 024; the next nesting is `E0341` | §8.2, P3.8 |
 | iterations of Newton's method in one solve | 500; the run key is none. The next iteration ends the solve with `E0505` at an operating point and `E0508` in a step | §16 step 4, §17.1 |
 | minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
-| maximum time step | the stop time divided by 100; a transient request's `max_step` changes it (no run key) | §17.2 |
+| maximum time step | the stop time divided by 100; the run key is `max_step`, read by a transient request | §17.2 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
 
 The row "default `ttol` of `cross`" gains its run key (`ttol`). The four rows from "Newton" to "budget" are the numbers the Book

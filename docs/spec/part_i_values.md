@@ -1094,15 +1094,12 @@ only reference a function holds, and it is not a value.
   (trait `impl`s included, rule 9), then the methods of the value it reads.
 - **§3.1.8** An `impl` on a nature with a defaulted type argument and no argument list is the
   `impl` of the default: `impl Bit` is `impl Bit<bool>`.
-- **§3.1.9** `impl Trait for Type` is accepted for a value type, a nature and a bundle, and
-  for a module type ([§3.7.4](#37-traits)): the three statements say the same. For a nature,
-  `self`, where a function has one, is a reference (rule 1), and the `impl` holds exactly the
-  items of the trait. A trait that a nature implements is a **capability** of every carrier of
-  that nature ([§3.7.13](#37-traits)): `Resolve` is the capability of taking several drives
-  ([§4](part_ii_carriers.md#4-natures) rule 8). `impl Trait for` a bundle is an `impl` like
-  any; the codes that refused an item of an `impl` on a nature or a bundle, and `impl Trait for` a
-  bundle, are retired ([Appendix G](appendix_g_scope.md)). An `impl` holds any item its trait or its type allows,
-  so an associated `const` of a nature is legal.
+- **§3.1.9** `impl Trait for Type` is accepted for a value type and for a nature. For a
+  nature, `self`, where a function has one, is a handle (rule 1), and the `impl` holds exactly
+  the items of the trait. A trait that a nature implements is a **capability** of every
+  carrier of that nature ([§3.7.13](#37-traits)): `Resolve` is the capability of taking
+  several drives ([§4](part_ii_carriers.md#4-natures) rule 8). `impl Trait for` a bundle is
+  `E0134`.
 - **§3.1.10** On a value type, `self` is a copy of the receiver
   ([§1.4.6](#14-typing-inference-and-conversion)) and, like every parameter, not a place
   ([§1.5.12](#15-expressions)). A method that changes a value returns the new one, and the
@@ -1115,8 +1112,19 @@ only reference a function holds, and it is not a value.
 > user crate although `Thermal` is a `std` nature (§3.1's own example). A trait `impl` on a nature
 > keeps the orphan rule of [§3.7.7](#37-traits): the trait or the nature is the crate's.
 
+> **Resolution.** An `impl` on a value type may hold associated `const` items
+> ([§3.9](#39-constants)), read as `Type::NAME` (`Logic::Z`,
+> [§22.1](part_vii_stdlib.md#221-values-and-bit)). On a nature or bundle an `impl` holds
+> functions only (`E0132`).
+
 > **Resolution.** Rules 5–9 define the handle and the lookup order, which the design uses
 > (`clk.rise()`, `ipk.max(x)`, `w.s`) without stating.
+
+> **Resolution.** An earlier revision refused every trait `impl` on a nature (`E0134`) because a
+> trait function's `self` was taken to be a copy of a value and a bound to stand for a value
+> type. A handle (rule 1) answers the first, and a parameter bound by `Nature`
+> ([§3.8.2](#38-generics-and-bounds)) may carry a further bound, `W: Nature + Resolve<Driven>`,
+> that the nature's `impl`s satisfy. Only a bundle, which is not a carrier, keeps the refusal.
 
 > **Resolution.** Rule 10 gives a method no way to change its receiver in place. A parameter
 > that could be assigned would make `fn bump(self) { self.count += 1; }` legal and silent: the
@@ -1128,8 +1136,9 @@ only reference a function holds, and it is not a value.
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0131` | a method named `changed`, `prev`, `others` or `inflow` | elaboration |
+| `E0132` | an item other than a function in an `impl` on a nature or bundle | elaboration |
 | `E0133` | a handle returned, stored in a value, or written through; an `if`, `match` or block whose result is a node chosen by what the run computes (§1.4.7) | elaboration |
-| `E0134` | retired by §3.1.9: `impl Trait for` a bundle is accepted; kept until Appendix G lists it as retired | elaboration |
+| `E0134` | `impl Trait for` a bundle | elaboration |
 
 **Examples**
 
@@ -1520,8 +1529,8 @@ A **package** is a directory with a manifest. It holds one crate.
 - **§3.6.4** A package name and a dependency name are identifiers (A.1) that are no keyword of
   the language and not `std`. The package name is the crate's name. A single root file that is no package names its crate
   by its file stem, each character that is no letter, digit or `_` replaced by `_` and a `_`
-  before a leading digit; a stem that is then a keyword or `std` names the crate `<stem>_`
-  (`module.msl` is the crate `module_`), with no error.
+  before a leading digit; a stem that is then a keyword or `std` is `E0171`, and the crate is
+  named with a `_` appended.
 - **§3.6.5** A version is `MAJOR.MINOR.PATCH`, three decimal integers.
 - **§3.6.6** A **dependency** is an entry of `[dependencies]`; its key is the dependency name.
   It has exactly one source: `path` or `git`.
@@ -1587,7 +1596,7 @@ Requirement table (a requirement admits the versions that keep its leftmost non-
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0170` | a package directory without `Piperine.toml`, or a manifest that is not UTF-8 or not valid TOML | package |
-| `E0171` | a manifest entry rules 3 to 9 do not allow: an unknown table or key, a missing `name` or `version`, a value of the wrong type, a name that breaks rule 4, a version or requirement of another form, a dependency without exactly one source, a `branch`, `tag` or `rev` beside another or beside `path`, a `rev` that is not 7 to 40 hexadecimal digits | package |
+| `E0171` | a manifest entry rules 3 to 9 do not allow: an unknown table or key, a missing `name` or `version`, a value of the wrong type, a name that breaks rule 4, a version or requirement of another form, a dependency without exactly one source, a `branch`, `tag` or `rev` beside another or beside `path`, a `rev` that is not 7 to 40 hexadecimal digits, a root file stem that rule 4 forbids | package |
 | `E0172` | a dependency that cannot be located: a `path` with no manifest, a repository that cannot be fetched, a reference the repository does not hold | package |
 | `E0173` | a located package that is not the one asked for: another name, or a version that does not satisfy `version` | package |
 | `E0174` | a cycle among the dependencies | package |
@@ -1675,6 +1684,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4) | elaboration |
+| [§3.1](#31-impl) | `impl Tr for` a bundle (`E0134`) | elaboration |
 | `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8) | elaboration |
 
 **Examples**

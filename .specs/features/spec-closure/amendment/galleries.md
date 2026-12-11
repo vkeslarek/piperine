@@ -71,7 +71,7 @@ and one line is added under each model's table:
 
 | Aspect | Trace |
 | --- | --- |
-| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `Z`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
+| A `u8`, a `bool` | `bool`, the integers and the floats have no `Default` (§3.3.4), so `T = u8` is `E0187` here (the bound is not satisfied). A model that needs one has a type with a `Default`: `Option<u8>` (starting at `None`) or `Logic<8>` (starting at `X`). The register of a plain `u8` or `bool` is `Dff` (E.1), which takes its first value as a param. |
 
 [TEXT-01; SC-25]
 
