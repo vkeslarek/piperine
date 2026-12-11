@@ -217,7 +217,6 @@ spec-closure	C266	run api-records names no test streams::strm01_ac1_identify_str
 spec-closure	C267	run lang-types-values names no test streams::strm01_ac2_two_sites_anywhere_design_write_one_stream
 spec-closure	C268	run lang-types-values names no test streams::strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept
 spec-closure	C269	run cli-commands names no test run::strm01_ac4_stream_name_names_stream_also_name_signal
-spec-closure	C27	run parity-behavior names no test derivative::sm13_ac1_input_ddt_under_whose_condition_arms_read
 spec-closure	C270	run api-records names no test streams::strm01_ac5_simulator_writes_record_own_force_record_run
 spec-closure	C271	run api-records names no test streams::strm01_ac6_model_writes_emit_log_accept_log_not
 spec-closure	C272	run api-records names no test records::strm02_ac1_write_record_time_t_time_point_microstep

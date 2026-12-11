@@ -117,3 +117,42 @@ module BoundedBench() {
     let drive = Square(a);
     let b = Bounded { hi: 1.0 }(a, gnd);
 }
+
+// -- SM-13 AC 1: the input of a `ddt` under an `if` over a body `let` that calls a `fn` or binds an `Option`
+
+/// A gain of `factor` millis, with a local of its own.
+fn gain_of(factor: f64) -> f64 {
+    let milli = 1m;
+    factor * milli
+}
+
+/// `ddt(3m * v(a))` written inline, into `o`.
+module InlineIfMixer(a: Electrical, o: Electrical) {}
+analog for InlineIfMixer { i(gnd, o) +> ddt(if true { 3m * v(a) } else { v(a) }); }
+
+/// The same through a `let` that calls a `fn`, read by the condition and an arm of an `if`.
+module FnIfMixer(a: Electrical, o: Electrical) {}
+analog for FnIfMixer {
+    let gain = gain_of(3.0);
+    i(gnd, o) +> ddt(if gain > 0.0 { gain * v(a) } else { v(a) });
+}
+
+/// The same through a `let` that binds an `Option`, read by the condition and an arm of an `if`.
+module OptionIfMixer(a: Electrical, o: Electrical) { factor: Option<f64> = Some(3.0); }
+analog for OptionIfMixer {
+    let gain = factor.unwrap_or(1.0) * 1m;
+    i(gnd, o) +> ddt(if factor.is_some() { gain * v(a) } else { v(a) });
+}
+
+module InlineIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = InlineIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
+module FnIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = FnIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
+module OptionIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = OptionIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
+
+/// The same through a `let` that binds an `Option` read by a `match` under the `if`.
+module HeldIfMixer(a: Electrical, o: Electrical) { factor: Option<f64> = Some(3.0); }
+analog for HeldIfMixer {
+    let held = factor;
+    i(gnd, o) +> ddt(if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) });
+}
+
+module HeldIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = HeldIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }

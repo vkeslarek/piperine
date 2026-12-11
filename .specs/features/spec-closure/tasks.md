@@ -3404,7 +3404,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C27 (SM-13 AC 1): `derivative::sm13_ac1_input_ddt_under_whose_condition_arms_read` passes (`parity-behavior`)
+- [x] C27 (SM-13 AC 1): `derivative::sm13_ac1_input_ddt_under_whose_condition_arms_read` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run parity-behavior
