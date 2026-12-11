@@ -38,7 +38,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "a shorted end"
 analysis = "tran"
-reason = "with the end shorted by 1 milliohm the node a moves by about 1e-4 V and ngspice-47 is 3 to 10 percent off the exact value there (-1.538e-4 against the exact -1.379e-4 at 0.2 ns, checked against the analytic half of the source's change), so the contract's floor of 1e-6 V cannot hold a comparison; the 20 ohm cell holds the reflection of a low load instead"
+reason = "with the end shorted by 1 milliohm the node a moves by about 1e-4 V and ngspice-47 is 3 to 10 percent off the exact value there (-1.538e-4 against the exact -1.379e-4 at 0.2 ns), so the contract floor of 1e-6 V cannot hold a comparison; the twin is held to the exact Thevenin swing by `the_line_step_and_short_equal_their_exact_answers` (tests/parity/spice/line.rs); the 20 ohm cell holds the reflection of a low load against ngspice"
 
 [[cell]]
 condition = "AC magnitude and phase of a matched line (the transfer is exp(-j w td))"
@@ -71,12 +71,14 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "initial conditions that differ from the operating point (the delay_tline netlist)"
 analysis = "tran"
-reason = "ngspice reads `ic` only with `uic`, which starts from the given values without solving; MSL has no `uic` (§16 H6: a held start is a solved, consistent one), so the twin's start would be a different circuit state; the consistent case is the cell above, and the seeded wave is held by the language-level test of the module"
+case = "uic_start"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a step into the line"
 analysis = "tran"
-reason = "ngspice-47 interpolates the history of a corner by a quadratic, so it is 2.4 mV off the exact delayed step at a 10 ns rise and 0.2 ns early at the start of a 100 ns one (checked against the exact delay), above TRAN_VOLTAGE; the cosine drive of the cells above has no corner"
+reason = "ngspice-47 interpolates the history of a corner by a quadratic, so it is 2.4 mV off the exact delayed step at a 10 ns rise (checked against the exact delay), above TRAN_VOLTAGE; the twin is held to the exact answer by `the_line_step_and_short_equal_their_exact_answers` (tests/parity/spice/line.rs), and the cosine drive of the cells above has no corner"
 
 [[cell]]
 condition = "three temperatures and a nominal temperature other than 27 C"

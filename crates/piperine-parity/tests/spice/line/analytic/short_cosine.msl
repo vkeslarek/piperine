@@ -1,0 +1,16 @@
+//! A cosine into a line shorted by 1 milliohm, held against its exact answer before the first reflection returns:
+//! ngspice-47 is 3 to 10 percent off the exact value of the 1e-4 V swing there.
+mod devices;
+use devices::*;
+use std::spice::line::LosslessTransmissionLine;
+use std::spice::source::{VoltageSource, sine};
+
+module ShortCosine() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource { }(s, gnd, Some(sine { vo: 0.0, va: 1.0, freq: 20M, phase: 90.0 }()));
+    let rs = Resistor { r: 50.0 }(s, a);
+    let t1 = LosslessTransmissionLine { z0: 50.0, td: Some(10.07n) }(a, gnd, b, gnd);
+    let rl = Resistor { r: 0.001 }(b, gnd);
+}

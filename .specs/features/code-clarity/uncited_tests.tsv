@@ -546,3 +546,4 @@ piperine-parity	parity	every_matrix_of_the_tree_sets_the_params_of_its_modules_u
 piperine-language	std	a_list_of_one_corner_is_refused_by_the_where_on_its_length	kept: asserts the length where of piecewise_linear.
 piperine-language	std	a_where_of_the_library_refuses_its_value_and_allows_another	kept: asserts each value-refusing where of the library is E0317 on the forbidden value and elaborates on an allowed one.
 piperine-language	std	the_noise_params_not_made_yet_are_refused	kept: asserts the refusal by name of nalpha and namp.
+piperine-parity	parity	the_line_step_and_short_equal_their_exact_answers	kept: asserts the twin of the line against exact answers where ngspice-47 is inaccurate.

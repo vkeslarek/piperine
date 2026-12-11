@@ -8,4 +8,5 @@ pub mod harmonics;
 pub mod matrix;
 pub mod oracle;
 pub mod run;
+pub mod twin_trace;
 pub mod walker;

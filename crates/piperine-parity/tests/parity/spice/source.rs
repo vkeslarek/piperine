@@ -3,10 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_parity::bench::Bench;
 use piperine_parity::ngspice::Ngspice;
 use piperine_parity::spice::walker::MatrixWalker;
-use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
+use piperine_parity::spice::twin_trace::TwinTrace;
 
 /// The matrices of the independent sources: `tests/spice/source/<device>`.
 struct SourceMatrix;
@@ -44,15 +43,8 @@ impl RandomRun {
     /// The samples read at `offset` of each of `count` steps of `step` seconds.
     fn samples(case: &str, step: f64, count: usize, offset: f64) -> Vec<f64> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/source/random").join(format!("{case}.msl"));
-        let mut bench = Bench::load_file(case, path);
-        let mut options = TransientAnalysisOptions::new(step * count as f64, step / 4.0);
-        options.max_time_step = step / 2.0;
-        let result = bench.circuit().transient(options, AnalysisContext::default()).expect("transient").solve().expect("the transient solves");
-        let times: Vec<f64> = result.iter().map(|moment| moment.time()).collect();
-        let node = bench.node("out");
-        let values: Vec<f64> = result.iter().map(|moment| moment.get_node(&node).expect("the node has a value in every step")).collect();
-        let waveform = piperine_parity::waveform::Waveform::new(times, values);
-        (0..count).map(|index| waveform.at((index as f64 + offset) * step).expect("inside the run")).collect()
+        let waveform = TwinTrace::load(case, path).waveform("out", step * count as f64, step);
+        TwinTrace::samples(&waveform, step, count, offset)
     }
 
     /// The mean and the variance of `samples`.

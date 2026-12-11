@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::Ngspice;
+use piperine_parity::spice::twin_trace::TwinTrace;
 use piperine_parity::spice::walker::MatrixWalker;
 
 /// The matrices of the lines: `tests/spice/line/<device>`.
@@ -27,4 +29,45 @@ impl LineMatrix {
 fn the_lossless_line_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = LineMatrix::walk("lossless");
     assert!(cells >= 3 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+/// The exact answers the twin is held to where ngspice-47 is inaccurate: a ramp of the source and the Thevenin swing of a shorted end.
+struct ExactLine;
+
+impl ExactLine {
+    /// The delay of the twins, seconds.
+    const DELAY: f64 = 10.07e-9;
+
+    /// The twin `case` of `tests/spice/line/analytic`.
+    fn twin(case: &str) -> TwinTrace {
+        TwinTrace::load(case, Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic").join(format!("{case}.msl")))
+    }
+
+    /// The ramp of the source of `step_matched`: 0 until 5 ns, 1 from 15 ns, linear between.
+    fn ramp(time: f64) -> f64 {
+        ((time - 5e-9) / 10e-9).clamp(0.0, 1.0)
+    }
+
+    /// Holds `actual` to `wanted` at `time` under the contract of transients.
+    fn hold(case: &str, quantity: &str, time: f64, wanted: f64, actual: f64) {
+        ToleranceContract::TRAN_VOLTAGE.assert(&Point::new(case, quantity, Coordinate::Time(time)), wanted, actual);
+    }
+}
+
+#[test]
+fn the_line_step_and_short_equal_their_exact_answers() {
+    let step = ExactLine::twin("step_matched").waveform("b", 40e-9, 0.2e-9);
+    let near = ExactLine::twin("step_matched").waveform("a", 40e-9, 0.2e-9);
+    for index in 1..200 {
+        let time = index as f64 * 0.2e-9;
+        ExactLine::hold("step_matched", "v(a)", time, 0.5 * ExactLine::ramp(time), near.at(time).expect("inside"));
+        ExactLine::hold("step_matched", "v(b)", time, 0.5 * ExactLine::ramp(time - ExactLine::DELAY), step.at(time).expect("inside"));
+    }
+    let short = ExactLine::twin("short_cosine").waveform("a", 2.0 * ExactLine::DELAY, 0.02e-9);
+    let rest = 0.001 / 50.001;
+    for index in 1..100 {
+        let time = index as f64 * 0.2e-9;
+        let source = (2.0 * std::f64::consts::PI * 20e6 * time).cos();
+        ExactLine::hold("short_cosine", "v(a)", time, rest + (source - 1.0) / 2.0, short.at(time).expect("inside"));
+    }
 }
