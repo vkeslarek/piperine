@@ -40,7 +40,7 @@ A **value type** is one of the kinds below. Only a type that implements `Repr`
 - **§1 rule 2.** These are left out, because a model is fixed at elaboration and its data are
   values ([§1.4.6](#14-typing-inference-and-conversion)): references and pointers of every
   kind (`&T`, `&mut T`, `&x`, `*x`, a `&p` pattern, `&self`), lifetimes, the markers `mut`,
-  `ref` and `move`, heap types, `unsafe`, threads, `async`, `dyn`. `&` is the bitwise operator
+  `ref` and `move`, heap types, `unsafe`, threads, `async`, `await`, `dyn`. `&` is the bitwise operator
   only ([§1.5.3](#15-expressions)) and `*` the multiplication only: no type, expression or
   pattern makes a reference or reads through one.
 - **§1 rule 3.** Constants are `const` items. The prelude has `Q`, `K_B`, `EPS0`, `PI`, `E`,
@@ -137,7 +137,7 @@ pub const DEFAULT_MULTIPLICITY: f64 = 1.0;
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0101` | a syntactic form left out by rule 2: a reference or a pointer in a type, an expression or a pattern (`&T`, `&mut T`, `&x`, `*x`, `&p`, `&self`), `unsafe`, `async`, `dyn`. The markers `mut`, `ref` and `move` are reserved words (`E0903`, [A.1](appendix_a_lexical.md#a1-source-text-and-tokens)) and a lifetime is a token of a dropped class (`E0905`, [A.6](appendix_a_lexical.md)). A heap type or a thread API is a path that does not resolve (`E0161`) | parse |
+| `E0101` | a syntactic form left out by rule 2: a reference or a pointer in a type, an expression or a pattern (`&T`, `&mut T`, `&x`, `*x`, `&p`, `&self`), `unsafe`, `async`, `await`, `dyn`. The markers `mut`, `ref` and `move` are reserved words (`E0903`, [A.1](appendix_a_lexical.md#a1-source-text-and-tokens)) and a lifetime is a token of a dropped class (`E0905`, [A.6](appendix_a_lexical.md)). A heap type or a thread API is a path that does not resolve (`E0161`) | parse |
 | `E0103` | an integer width that is not a const expression `>= 1`, an integer width past 2^32 - 1 ([C.2](appendix_c_implementation.md#c2-reference-implementation)), or a float width outside {16, 32, 64, 128} | elaboration |
 | `E0104` | a panic while evaluating a const expression, a param default, a `where` or generation | elaboration |
 | `E0105` | a panic during a run | run |
