@@ -265,3 +265,11 @@ transform	the Fourier transform of a sample sequence
 peaks	is largest
 spectrum	the power of a signal by frequency
 flicker	the 1/f noise, power falling with frequency
+statistical	of independent random runs compared by standard errors
+stepping	the ramp of source values used to find an operating point
+defaulted	set to its default value
+gaussian	normally distributed
+poisson	of the Poisson distribution
+telegraph	a random two-level signal
+steps	scales by the source-stepping factor
+stepped	scaled by the source-stepping factor

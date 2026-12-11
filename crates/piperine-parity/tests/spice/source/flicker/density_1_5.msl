@@ -1,0 +1,31 @@
+//! The density of the bank of 24 first-order sections of the 1/f noise at exponent 1.5, read from the library's own
+//! deviations and poles at five angles, one source each: `the_flicker_bank_has_the_closed_form_density` holds it to Kasdin's
+//! `1 / |2 sin(w/2)|^exponent`.
+use std::spice::source::waveform::flicker_density;
+
+/// The lowest width: the angle of 30 Hz at a step of 1 microsecond, `2 pi 30e-6`.
+const LOWEST: f64 = 0.0001884955592153876;
+/// The step of the widths in the logarithm: `ln(400 / LOWEST) / 23`.
+const STEP: f64 = 0.6333869850869894;
+
+/// A node held at the density the bank has at one angle.
+pub module Reading(r#out: Electrical) {
+    angle: f64;
+}
+
+analog for Reading {
+    v(r#out, gnd) +> flicker_density(angle, LOWEST, STEP, 1.5, 1.0);
+}
+
+module Density1_5() {
+    signal n0: Electrical;
+    let r0 = Reading { angle: 0.1 }(n0);
+    signal n1: Electrical;
+    let r1 = Reading { angle: 0.5 }(n1);
+    signal n2: Electrical;
+    let r2 = Reading { angle: 1.0 }(n2);
+    signal n3: Electrical;
+    let r3 = Reading { angle: 2.0 }(n3);
+    signal n4: Electrical;
+    let r4 = Reading { angle: 3.141592653589793 }(n4);
+}

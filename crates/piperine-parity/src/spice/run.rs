@@ -23,7 +23,7 @@ pub enum Quantity {
     Current(String),
     /// `statistics(<quantity>)`: the mean, the variance and the spectrum of the quantity's waveform, for a random source.
     Statistics(Box<Quantity>),
-    /// The spectrum alone of the samples of a correlated random source: its lowest octave bands, with no mean or variance,
+    /// The spectrum alone of the samples of a correlated random source: its octave bands, with no mean or variance,
     /// whose error is not that of independent samples.
     Spectrum(Box<Quantity>),
 }
@@ -111,6 +111,22 @@ impl CellRun {
             Some(found) => Err(format!("{}: `statistics({})` compares a random source's waveform and belongs to a transient", self.label, found.vector())),
             None => Ok(quantities),
         }
+    }
+
+    /// Whether the cell compares statistics, which read samples at print points and need no finer step than half of one.
+    pub fn is_statistical(&self) -> bool {
+        self.contract.is_statistical()
+    }
+
+    /// Refuses a cell that compares a statistic under another class than `STATISTICAL`, or a point under it.
+    pub fn require_contract_class(&self, quantities: &[Quantity]) -> Result<(), String> {
+        for quantity in quantities {
+            let statistical = matches!(quantity, Quantity::Statistics(_) | Quantity::Spectrum(_));
+            if statistical != self.contract.is_statistical() {
+                return Err(format!("{}: `{}` is compared under the class STATISTICAL if and only if it is a `statistics(...)` or `spectrum(...)` quantity", self.label, quantity.vector()));
+            }
+        }
+        Ok(())
     }
 
     /// The parsed quantities of a transient cell, `statistics(...)` among them.
@@ -372,40 +388,45 @@ pub struct TransientComparison<'a> {
 
 impl TransientComparison<'_> {
     /// The options the card writes: the stop time and a step cap of a tenth of the print step, which keeps the
-    /// interpolation error a decade under the contract.
+    /// interpolation error a decade under the contract (half of it for a statistical cell, which has no point contract).
     fn options(&self) -> Result<TransientAnalysisOptions, String> {
         let print_step = AnalysisCard::number(self.run.card.argument(0)?)?;
         let stop = AnalysisCard::number(self.run.card.argument(1)?)?;
-        let mut options = TransientAnalysisOptions::new(stop, print_step / 10.0);
-        options.max_time_step = print_step / 10.0;
+        let cap = if self.run.is_statistical() { print_step / 2.0 } else { print_step / 10.0 };
+        let mut options = TransientAnalysisOptions::new(stop, cap);
+        options.max_time_step = cap;
         Ok(options)
     }
 
-    /// The twin's transient, solved with the card's options.
-    pub fn solve(&mut self) -> Result<Vec<(f64, piperine_solver::prelude::TransientStep)>, String> {
+    /// The twin's transient, solved with the card's options, read as one waveform per quantity: the steps are read once and not
+    /// kept, so a long run holds the values asked for and not every node of every step.
+    pub fn solve(&mut self, quantities: &[Quantity]) -> Result<Vec<Waveform>, String> {
         let options = self.options()?;
         let context = self.run.context();
         let result = self.run.bench.circuit().transient(options, context).expect("transient").solve().map_err(|error| format!("{}: the transient does not solve: {error}", self.run.label))?;
-        Ok(result.iter().map(|step| (step.time(), step.clone())).collect())
+        quantities.iter().map(|quantity| self.waveform(quantity, &result)).collect()
     }
 
     /// The waveform of `quantity` over the steps of a solved transient.
-    pub fn waveform(&self, quantity: &Quantity, steps: &[(f64, piperine_solver::prelude::TransientStep)]) -> Result<Waveform, String> {
-        let values: Result<Vec<f64>, String> = steps
-            .iter()
-            .map(|(_, step)| quantity.read(|node| step.get_node(&self.run.bench.node(node)), |source| step.get_branch(self.run.bench.source(source))).ok_or_else(|| format!("{}: no `{}` in a step", self.run.label, quantity.vector())))
-            .collect();
-        Ok(Waveform::new(steps.iter().map(|(time, _)| *time).collect(), values?))
+    fn waveform(&self, quantity: &Quantity, result: &piperine_solver::prelude::TransientAnalysisResult) -> Result<Waveform, String> {
+        let mut times = Vec::new();
+        let mut values = Vec::new();
+        for step in result.iter() {
+            let value = quantity.read(|node| step.get_node(&self.run.bench.node(node)), |source| step.get_branch(self.run.bench.source(source))).ok_or_else(|| format!("{}: no `{}` in a step", self.run.label, quantity.vector()))?;
+            times.push(step.time());
+            values.push(value);
+        }
+        Ok(Waveform::new(times, values))
     }
 
     /// Compares every quantity at every print point; the number of comparisons made.
     pub fn compare(&mut self) -> Result<usize, String> {
         let quantities = self.run.parsed_with_statistics()?;
-        let steps = self.solve()?;
+        self.run.require_contract_class(&quantities)?;
+        let waveforms = self.solve(&quantities)?;
         let Some(golden) = self.run.golden() else { return Ok(0) };
         let mut comparisons = 0;
-        for (index, quantity) in quantities.iter().enumerate() {
-            let waveform = self.waveform(quantity, &steps)?;
+        for (index, (quantity, waveform)) in quantities.iter().zip(waveforms).enumerate() {
             let rows = golden.real(&self.run.export(index));
             comparisons += match quantity {
                 Quantity::Statistics(_) => self.compare_statistics(quantity, &waveform, &rows, false)?,
@@ -433,7 +454,7 @@ impl TransientComparison<'_> {
         let actual = RandomStatistics::of(&twin?)?;
         let name = format!("statistics of {}", quantity.vector());
         let fixture = format!("{} / {name}", self.run.label);
-        Ok(if spectrum_only { wanted.assert_lowest_bands_consistent(&actual, &fixture) } else { wanted.assert_consistent(&actual, &fixture) })
+        Ok(if spectrum_only { wanted.assert_spectrum_consistent(&actual, &fixture) } else { wanted.assert_consistent(&actual, &fixture) })
     }
 }
 
@@ -459,8 +480,7 @@ impl DistortionComparison<'_> {
         let count = harmonics?.into_iter().max().ok_or_else(|| format!("{}: a distortion cell lists no harmonic", self.run.label))? + 1;
         let quantity = Quantity::parse(&self.vector)?;
         let mut transient = TransientComparison { run: &mut *self.run };
-        let steps = transient.solve()?;
-        let waveform = transient.waveform(&quantity, &steps)?;
+        let waveform = transient.solve(std::slice::from_ref(&quantity))?.remove(0);
         let actual = HarmonicTable::measure(&waveform, self.fundamental, count)?;
         let Some(golden) = self.run.golden() else { return Ok(0) };
         let wanted = HarmonicTable::printed(golden.stdout(), &quantity.vector())?;

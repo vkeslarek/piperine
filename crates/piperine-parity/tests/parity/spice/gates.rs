@@ -25,6 +25,39 @@ impl Coverage {
         self.params.iter().map(String::as_str).filter(|param| !self.cards.iter().any(|text| text.contains(&format!("{param}:")) || text.contains(&format!("{param} :")))).collect()
     }
 
+    /// The params with a default that every twin sets to that default: a twin must set one to another value (design §6.4); the
+    /// sentence naming them, or none.
+    fn defaulted_only(&self, defaults: &[(String, String)]) -> Option<String> {
+        let only: Vec<&str> = defaults.iter().filter(|(name, default)| self.sets_only(name, default)).map(|(name, _)| name.as_str()).collect();
+        (!only.is_empty()).then(|| format!("{}: params every twin sets to their default: {}", self.model, only.join(", ")))
+    }
+
+    /// Whether some twin sets `name`, and every setting is the text `default`.
+    fn sets_only(&self, name: &str, default: &str) -> bool {
+        let values: Vec<String> = self.cards.iter().flat_map(|text| Self::values_of(text, name)).collect();
+        !values.is_empty() && values.iter().all(|value| value == default)
+    }
+
+    /// The values `name:` is given in `text`, each up to the next `,` or `}` at its own depth.
+    fn values_of(text: &str, name: &str) -> Vec<String> {
+        let mut values = Vec::new();
+        let mut rest = text;
+        while let Some(at) = rest.find(&format!("{name}:")) {
+            let value = &rest[at + name.len() + 1..];
+            let mut depth = 0i32;
+            let end = value.find(|c: char| match c {
+                '(' | '[' | '{' => { depth += 1; false }
+                ')' | ']' => { depth -= 1; false }
+                '}' => { depth -= 1; depth < 0 }
+                ',' => depth == 0,
+                _ => false,
+            }).unwrap_or(value.len());
+            values.push(value[..end].trim().to_string());
+            rest = &value[end..];
+        }
+        values
+    }
+
     /// The sentence a model whose MSL twins leave more params unset than its ceiling is refused with.
     fn exceeds_in_msl(&self, ceiling: usize) -> Option<String> {
         let uncovered = self.uncovered_in_msl();
@@ -122,7 +155,7 @@ impl CoverageCeilings {
     }
 
     /// The params of the library module `module` of `family`, as the POM of the embedded library holds them.
-    fn params(family: &str, module: &str) -> Vec<String> {
+    fn params(family: &str, module: &str) -> Vec<(String, Option<String>)> {
         let top = format!("use std::spice::{family}::{module};\n");
         let design = piperine_language::pom::Design::builder().source("top.msl", top).build();
         let spice = design.std_crate().find("spice").and_then(|found| found.as_namespace()).expect("std declares `spice`");
@@ -135,7 +168,12 @@ impl CoverageCeilings {
             .filter_map(piperine_language::pom::Declaration::as_module)
             .find(|declared| declared.name().map(|name| name.to_string()).as_deref() == Some(module))
             .unwrap_or_else(|| panic!("`{family}::{module}` is a module"));
-        declared.params().into_iter().filter_map(|param| param.name().map(|name| name.to_string())).collect()
+        declared.params().into_iter().filter_map(|param| param.name().map(|name| (name.to_string(), param.default().map(|default| default.text().trim().to_string())))).collect()
+    }
+
+    /// `text` without its `//` comments: a `name:` written in one sets nothing.
+    fn without_comments(text: &str) -> String {
+        text.lines().map(|line| line.split("//").next().unwrap_or("")).collect::<Vec<_>>().join("\n")
     }
 
     /// The text of the MSL twins of a matrix directory, `devices.msl` aside: the places a param is set.
@@ -160,9 +198,13 @@ fn every_matrix_of_the_tree_sets_the_params_of_its_modules_up_to_its_ceiling() {
         named.push(matrix.clone());
         let directory = MatrixTree::root().join(&matrix);
         let family = matrix.split('/').next().expect("a family").to_string();
-        let params: Vec<String> = modules.iter().flat_map(|module| CoverageCeilings::params(&family, module)).collect();
+        let params: Vec<(String, Option<String>)> = modules.iter().flat_map(|module| CoverageCeilings::params(&family, module)).collect();
         let cards = CoverageCeilings::twins(&directory);
-        let coverage = Coverage { model: matrix.clone(), params, cards };
+        let coverage = Coverage { model: matrix.clone(), params: params.iter().map(|(name, _)| name.clone()).collect(), cards: cards.iter().map(|card| CoverageCeilings::without_comments(card)).collect() };
+        let defaulted: Vec<(String, String)> = params.iter().filter_map(|(name, default)| default.clone().map(|text| (name.clone(), text))).collect();
+        if let Some(sentence) = coverage.defaulted_only(&defaulted) {
+            found.push(sentence);
+        }
         if let Some(sentence) = coverage.exceeds_in_msl(ceiling) {
             found.push(sentence);
         }

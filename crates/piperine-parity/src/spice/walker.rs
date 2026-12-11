@@ -55,6 +55,22 @@ impl MatrixWalker {
         Ok(walked)
     }
 
+    /// Runs the twins of the cells whose case is `case` only, the others untouched: a test that holds one cell of a large
+    /// matrix, so its memory is that cell's alone.
+    pub fn walk_case(&self, case: &str) -> Result<Vec<WalkedCell>, String> {
+        SpiceOracle::gate(&self.oracle)?;
+        let mut walked = Vec::new();
+        for cell in self.matrix.cells() {
+            if matches!(&cell.body, CellBody::Twin { case: named, .. } if named == case) {
+                walked.push(self.twin(cell)?);
+            }
+        }
+        if walked.is_empty() {
+            return Err(format!("no cell of the matrix has the case `{case}`"));
+        }
+        Ok(walked)
+    }
+
     /// The name a cell's run is reported under: the model's directory and the case.
     fn label(&self, case: &str) -> String {
         format!("{}-{case}", self.directory.file_name().and_then(|name| name.to_str()).unwrap_or("model"))

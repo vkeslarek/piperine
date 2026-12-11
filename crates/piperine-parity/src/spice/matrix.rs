@@ -35,7 +35,7 @@ pub struct ContractName {
 
 impl ContractName {
     /// Every contract of `contract.rs`, by the name of its constant.
-    const ALL: [ContractName; 9] = [
+    const ALL: [ContractName; 11] = [
         ContractName { name: "DC_VOLTAGE", contract: ToleranceContract::DC_VOLTAGE },
         ContractName { name: "DC_CURRENT", contract: ToleranceContract::DC_CURRENT },
         ContractName { name: "AC_MAGNITUDE", contract: ToleranceContract::AC_MAGNITUDE },
@@ -45,6 +45,8 @@ impl ContractName {
         ContractName { name: "PZ_ROOT", contract: ToleranceContract::PZ_ROOT },
         ContractName { name: "SENSITIVITY", contract: ToleranceContract::SENSITIVITY },
         ContractName { name: "NOISE", contract: ToleranceContract::NOISE },
+        ContractName { name: "STATISTICAL", contract: ToleranceContract::STATISTICAL },
+        ContractName { name: "FLICKER_BANK", contract: ToleranceContract::FLICKER_BANK },
     ];
 
     /// The contract whose constant is called `name`; a name that is no constant is refused, listing the constants.

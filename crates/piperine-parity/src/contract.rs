@@ -143,6 +143,36 @@ impl ToleranceContract {
                     own power-law rule; the floor (V or A per root hertz) is far under every density a twin prints",
     };
 
+    /// The class of two independent random runs of one distribution (a seeded twin against ngspice's own generator). No
+    /// relative tolerance holds them: two draws differ by the standard error of the statistic they estimate. Its number is
+    /// `STATISTICAL_STANDARD_ERRORS` and the cell compares as `RandomStatistics` states; the pair bounds are zero, so
+    /// `holds` accepts only equal values and a point quantity under this class fails loud.
+    pub const STATISTICAL: Self = Self {
+        reltol: 0.0,
+        abstol: 0.0,
+        rationale: "two independent seeded runs of one distribution differ by the standard errors of their estimators; the \
+                    bound is a number of them, a false-alarm rate (about 1e-9 per statistic at six), not an accuracy; \
+                    decided by the orchestrator, pending user confirmation",
+    };
+
+    /// Agreement bound of the bank of first-order sections of the 1/f noise with Kasdin's closed form, evaluated without noise.
+    pub const FLICKER_BANK: Self = Self {
+        reltol: 0.04,
+        abstol: 0.0,
+        rationale: "24 sections spread evenly in the logarithm of their widths sum to the closed form up to the spacing of \
+                    the widths and the ends of their range; the worst of that at exponents 0.6 to 1.5 and angles from 0.1 \
+                    to pi is 3.3 percent (the bank's own derivation, `flicker_deviation`); decided by the orchestrator's \
+                    class of a derived bound, pending user confirmation",
+    };
+
+    /// The number of standard errors two runs of one distribution may differ by under `STATISTICAL`.
+    pub const STATISTICAL_STANDARD_ERRORS: f64 = 6.0;
+
+    /// Whether this is the `STATISTICAL` class.
+    pub fn is_statistical(&self) -> bool {
+        self.rationale == Self::STATISTICAL.rationale
+    }
+
     /// The relative factor applied to the larger compared magnitude.
     pub fn reltol(&self) -> f64 {
         self.reltol

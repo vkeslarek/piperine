@@ -3,12 +3,24 @@
 
 use std::path::{Path, PathBuf};
 
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::Ngspice;
+use piperine_parity::spice::harmonics::RandomStatistics;
 use piperine_parity::spice::walker::MatrixWalker;
 use piperine_parity::spice::twin_trace::TwinTrace;
 
 /// The matrices of the independent sources: `tests/spice/source/<device>`.
 struct SourceMatrix;
+
+impl SourceMatrix {
+    /// Walks the one cell of the matrix `statistics` whose case is `case`: a run of 32768 samples, in a test of its own, so
+    /// the memory of a test is that of one run.
+    fn statistics(case: &str) -> usize {
+        let walker = MatrixWalker::new(&Self::directory("statistics"), Ngspice::from_environment()).expect("the matrix is complete");
+        let walked = walker.walk_case(case).unwrap_or_else(|failure| panic!("{failure}"));
+        walked.iter().map(|cell| cell.comparisons).sum()
+    }
+}
 
 impl SourceMatrix {
     /// The directory of the matrix of `device`.
@@ -84,4 +96,82 @@ fn a_random_waveform_has_the_moments_of_its_distribution_and_the_same_seed_gives
 fn the_behavioral_sources_match_ngspice_in_every_cell_of_their_matrix() {
     let (cells, comparisons) = SourceMatrix::walk("behavioral");
     assert!(cells >= 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_gaussian_samples_have_the_statistics_of_ngspice() {
+    assert!(SourceMatrix::statistics("stat_gaussian") > 0);
+}
+
+#[test]
+fn the_uniform_samples_have_the_statistics_of_ngspice() {
+    assert!(SourceMatrix::statistics("stat_uniform") > 0);
+}
+
+#[test]
+fn the_exponential_samples_have_the_statistics_of_ngspice() {
+    assert!(SourceMatrix::statistics("stat_exponential") > 0);
+}
+
+#[test]
+fn the_poisson_samples_have_the_statistics_of_ngspice() {
+    assert!(SourceMatrix::statistics("stat_poisson") > 0);
+}
+
+#[test]
+fn the_white_noise_samples_have_the_statistics_of_ngspice() {
+    assert!(SourceMatrix::statistics("stat_white_noise") > 0);
+}
+
+#[test]
+fn the_telegraph_samples_have_the_statistics_of_ngspice() {
+    assert!(SourceMatrix::statistics("stat_telegraph") > 0);
+}
+
+/// The bank of 24 sections of the 1/f noise against Kasdin's closed form: its density read at five angles from the library's own
+/// deviations and poles, and the spectrum of a run of 2^15 samples.
+struct FlickerRun;
+
+impl FlickerRun {
+    /// The angles `tests/spice/source/flicker/density_*.msl` reads the density at.
+    const ANGLES: [f64; 5] = [0.1, 0.5, 1.0, 2.0, std::f64::consts::PI];
+
+    /// The density of the twin of exponent `exponent` (the file suffix `name`), the five values.
+    fn density(name: &str) -> Vec<f64> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/source/flicker").join(format!("density_{name}.msl"));
+        let mut trace = TwinTrace::load(name, path);
+        (0..Self::ANGLES.len()).map(|index| trace.waveform(&format!("n{index}"), 2e-9, 1e-9).at(1e-9).expect("inside the run")).collect()
+    }
+
+    /// Holds the density to the closed form at every angle under `FLICKER_BANK`.
+    fn assert_density(name: &str, exponent: f64) {
+        for (angle, found) in Self::ANGLES.iter().zip(Self::density(name)) {
+            let wanted = (2.0 * (angle / 2.0).sin()).powf(-exponent);
+            ToleranceContract::FLICKER_BANK.assert(&Point::new(&format!("flicker_density_{name}"), "density", Coordinate::Frequency(*angle)), wanted, found);
+        }
+    }
+
+    /// Holds the six bands of the run of a twin of the statistics matrix to the closed form.
+    fn assert_spectrum(case: &str, exponent: f64) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/source/statistics").join(format!("{case}.msl"));
+        let step = 1e-6;
+        let count = 1 << 15;
+        let waveform = TwinTrace::load(case, path).waveform("out", step * count as f64, step);
+        let statistics = RandomStatistics::of(&TwinTrace::samples(&waveform, step, count, 0.0)).expect("statistics");
+        assert!(statistics.assert_closed_form(1e-3, exponent, case) > 0);
+    }
+}
+
+#[test]
+fn the_flicker_bank_has_the_closed_form_density() {
+    FlickerRun::assert_density("0_6", 0.6);
+    FlickerRun::assert_density("1_0", 1.0);
+    FlickerRun::assert_density("1_5", 1.5);
+}
+
+#[test]
+fn the_flicker_noise_has_the_closed_form_spectrum() {
+    FlickerRun::assert_spectrum("stat_flicker_shallow", 0.6);
+    FlickerRun::assert_spectrum("stat_flicker", 1.0);
+    FlickerRun::assert_spectrum("stat_flicker_steep", 1.5);
 }

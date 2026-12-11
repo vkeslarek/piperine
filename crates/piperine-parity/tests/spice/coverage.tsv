@@ -2,7 +2,8 @@ matrix	modules	ceiling
 passive/capacitor	Capacitor,SemiconductorCapacitor	0
 passive/inductor	Inductor,GeometricInductor,MutualInductor	0
 source/independent	VoltageSource,CurrentSource	0
-source/waveform	pulse,sine,exponential,piecewise_linear,frequency_modulated,amplitude_modulated,transient_noise,transient_random	3
+source/waveform	pulse,sine,exponential,piecewise_linear,frequency_modulated,amplitude_modulated	0
+source/statistics	transient_noise,transient_random	0
 source/behavioral	BehavioralVoltageSource,BehavioralCurrentSource	0
 controlled/linear	VoltageControlledVoltageSource,VoltageControlledCurrentSource,CurrentControlledCurrentSource,CurrentControlledVoltageSource	0
 line/lossless	LosslessTransmissionLine	0

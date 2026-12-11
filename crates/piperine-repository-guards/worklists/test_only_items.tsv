@@ -117,3 +117,5 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-parity/src/bench.rs::Bench::load_into	kept: the bench test that must see a build (`the_rust_bench_runs_loaded_modules`) hands the settings of a cache that holds no design (test-suite-speed T4)
+crates/piperine-parity/src/spice/harmonics.rs::RandomStatistics::assert_closed_form	kept: the 1/f tests of `tests/parity/spice/source.rs` hold a run to the closed form; no other target does
+crates/piperine-parity/src/spice/walker.rs::MatrixWalker::walk_case	kept: the statistics tests of `tests/parity/spice/source.rs` run one cell of a matrix each, so a test holds one run in memory

@@ -37,3 +37,17 @@ No quantity passes on one release and fails on the other. No tolerance was touch
     ln -s ~/.local/opt/ngspice-47/bin/ngspice ~/.local/bin/ngspice
 
 Until then every 47 run sets `PIPERINE_NGSPICE=$HOME/.local/opt/ngspice-47/bin/ngspice`. To undo: remove the link; delete `~/.local/opt/ngspice-47`.
+
+
+## A defect of ngspice-47: its 1/f noise (`trnoise`, `TRNOISE(.. NALPHA NAMP ..)`)
+
+For the user, recorded 2026-12-11 (verification round 2, R2-1). `src/frontend/trannoise/1-f-code.c`, `f_alpha`, lines 77-78 (the FFTW build, the one this oracle takes: its log says "32778 1/f noise values", not a power of two) multiply the two in-place real-to-complex transforms as
+
+    out[i][0] = hfa[i]*wfa[i] - hfa[i+1]*wfa[i+1];
+    out[i][1] = hfa[i]*wfa[i+1] + hfa[i+1]*wfa[i];
+
+but the transform of a real sequence stored in place keeps complex bin `i` at `[2i]` and `[2i+1]`, so neighbouring bins' real and imaginary parts are mixed. Kasdin's method (the paper cited in the file) filters white noise by `h_k` with `h_0 = 1`, `h_k = h_{k-1} (nalpha/2 + k - 1) / k`; the result has the density `namp^2 / |2 sin(w/2)|^nalpha` per sample.
+
+Measured against that closed form (band power of a run of 32768 samples over the closed form): ngspice-47 gives 1.5, 1.9 and 2.3 at `nalpha` 0.6, 1 and 1.5, its top bands lower (a numpy replica of the two lines gives 1.47-1.49, 1.9-2.0 and 2.0-2.4); the correct product gives 1.00. The non-FFTW build (Green's FFT, a power-of-two length) would give another number.
+
+The library follows the closed form (`flicker_deviation` in `std/spice/source/waveform.msl`), not the defect. The twin is held to the closed form by `the_flicker_bank_has_the_closed_form_density` (the bank, deterministic, under `FLICKER_BANK`) and `the_flicker_noise_has_the_closed_form_spectrum` (the output, six bands, under `STATISTICAL`); the three ngspice cells of `tests/spice/source/statistics` are recorded deviations citing these lines.

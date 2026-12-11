@@ -96,10 +96,6 @@ impl RandomStatistics {
     /// Octave bands of the spectrum, from the lowest bin up.
     pub const BANDS: usize = 6;
 
-    /// The octave bands, from the lowest, a sum of first-order sections follows a 1/f spectrum in: the angles below an eighth of
-    /// the sampling angle; above them the shape of the sections differs from the filter of ngspice by 10 to 30 percent.
-    pub const LOWEST_BANDS: usize = 4;
-
     /// The statistics of `samples`, taken at equal steps; at least `2^BANDS` samples are needed for the bands.
     pub fn of(samples: &[f64]) -> Result<RandomStatistics, String> {
         let length = 1usize << (usize::BITS - 1 - samples.len().max(1).leading_zeros());
@@ -179,10 +175,6 @@ impl RandomStatistics {
         }
     }
 
-    /// How many standard errors two runs of one distribution may differ by: a run of 2^20 samples and a bound of six standard
-    /// errors leave a false failure about once in 10^9 per statistic.
-    pub const STANDARD_ERRORS: f64 = 6.0;
-
     /// Holds each band of `actual` to `self` as two runs of one correlated process: the mean and the variance of such a process
     /// have no error of independent samples, the bands (independent bins of a periodogram) do. The number compared.
     pub fn assert_spectrum_consistent(&self, actual: &RandomStatistics, fixture: &str) -> usize {
@@ -192,28 +184,43 @@ impl RandomStatistics {
         self.bands.len()
     }
 
-    /// Holds the lowest `Self::LOWEST_BANDS` bands only, as `assert_spectrum_consistent` does for all: the number compared.
-    pub fn assert_lowest_bands_consistent(&self, actual: &RandomStatistics, fixture: &str) -> usize {
-        for (band, (wanted, got)) in self.bands.iter().zip(&actual.bands).enumerate().take(Self::LOWEST_BANDS) {
-            self.hold_band(band, *wanted, *got, fixture);
-        }
-        Self::LOWEST_BANDS
-    }
-
     /// Holds one band of `actual` to `self` within the standard errors of a periodogram of the bins the band has.
     fn hold_band(&self, band: usize, wanted: f64, got: f64, fixture: &str) {
         let bins = (self.length / 2 >> (Self::BANDS - band)).max(1) as f64;
-        let bound = Self::STANDARD_ERRORS * wanted.max(got) * (2.0 / bins).sqrt();
+        let bound = ToleranceContract::STATISTICAL_STANDARD_ERRORS * wanted.max(got) * (2.0 / bins).sqrt();
         assert!((wanted - got).abs() <= bound, "parity failure: {fixture} / spectrum band {band}: {wanted} against {got}, difference over {bound}");
     }
 
+    /// The power of each octave band Kasdin's closed form `amplitude^2 / |2 sin(w/2)|^exponent` gives a run of `length` samples:
+    /// the sum over the bins of the band of the density at the bin's angle.
+    pub fn closed_form_bands(amplitude: f64, exponent: f64, length: usize) -> Vec<f64> {
+        let density = |bin: usize| amplitude * amplitude * (2.0 * (std::f64::consts::PI * bin as f64 / length as f64).sin()).powf(-exponent);
+        (0..Self::BANDS)
+            .map(|band| {
+                let upper = length / 2 >> (Self::BANDS - 1 - band);
+                let lower = if band == 0 { 0 } else { upper / 2 };
+                (lower + 1..=upper).map(density).sum::<f64>()
+            })
+            .collect()
+    }
+
+    /// Holds every band of `self` to the closed form of a 1/f noise of `amplitude` and `exponent` within the standard errors of a
+    /// periodogram of the bins of the band. The number compared.
+    pub fn assert_closed_form(&self, amplitude: f64, exponent: f64, fixture: &str) -> usize {
+        let wanted = Self::closed_form_bands(amplitude, exponent, self.length);
+        for (band, (expected, got)) in wanted.iter().zip(&self.bands).enumerate() {
+            self.hold_band(band, *expected, *got, fixture);
+        }
+        self.bands.len()
+    }
+
     /// Holds the mean, the variance and each band of `actual` to `self` as two runs of one distribution: each may differ by
-    /// `STANDARD_ERRORS` standard errors of the difference, the errors the estimators have at the length of the runs (the
+    /// `ToleranceContract::STATISTICAL_STANDARD_ERRORS` standard errors of the difference, the errors the estimators have at the length of the runs (the
     /// periodogram of a band of `m` bins has a relative error of `1/sqrt(m)`). The number compared.
     pub fn assert_consistent(&self, actual: &RandomStatistics, fixture: &str) -> usize {
         let count = self.count.min(actual.count) as f64;
         let held = |name: &str, wanted: f64, got: f64, error: f64| {
-            let bound = Self::STANDARD_ERRORS * error;
+            let bound = ToleranceContract::STATISTICAL_STANDARD_ERRORS * error;
             assert!((wanted - got).abs() <= bound, "parity failure: {fixture} / {name}: {wanted} against {got}, difference over {bound}");
         };
         held("mean", self.mean, actual.mean, (self.variance.max(actual.variance) * 2.0 / count).sqrt());

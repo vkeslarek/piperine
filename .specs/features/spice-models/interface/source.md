@@ -122,7 +122,7 @@ ngspice `TRNOISE(NA NT NALPHA NAMP RTSAM RTSCAPT RTSEMT)`: a white noise of rms 
 | `nt` | `nt` | `f64`, required | s | Time step of the noise samples. | required | `nt > 0.0` |
 | `nalpha` | `nalpha` | `Option<f64>` | — | Exponent of the 1/f noise; with `namp`, makes the 1/f part. | option | `nalpha.is_none() \|\| (nalpha.unwrap_or(1.0) > 0.0 && nalpha.unwrap_or(1.0) < 2.0)` |
 | `namp` | `namp` | `Option<f64>` | V or A | Amplitude of the 1/f noise, the deviation of the white sequence it filters. | option | `namp.is_none() \|\| namp.unwrap_or(1.0) > 0.0` |
-| `nfmin` | — | `Option<f64>` | Hz | The lowest frequency the 1/f part follows: the lowest pole of its 20 first-order sections (ngspice's noise has only the length of the run); left out, 1/(10^4 nt). | option | `nfmin.is_none() \|\| nfmin.unwrap_or(1.0) > 0.0` |
+| `nfmin` | — | `Option<f64>` | Hz | The lowest frequency the 1/f part follows: the lowest width of its 24 first-order sections (ngspice's noise has only the length of the run); left out, 1/(10^4 nt). | option | `nfmin.is_none() \|\| nfmin.unwrap_or(1.0) > 0.0` |
 | `rtsam` | `rtsam` | `Option<f64>` | V or A | Amplitude of the random telegraph signal. | option | none |
 | `rtscapt` | `rtscapt` | `f64 = 0.0` | s | Mean capture time. | default | none |
 | `rtsemt` | `rtsemt` | `f64 = 0.0` | s | Mean emission time. | default | none |

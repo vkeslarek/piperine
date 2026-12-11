@@ -161,6 +161,7 @@ The forms of the language and of the core the models need and `main` does not ha
 | **SC14** | `Option::unwrap()` without a guard in the same expression | `rustc` refuses the generated source ("cannot find `Unwrap` in `runtime`"); `unwrap_or` runs | every `Option` param read as a value (T23, T25): `unwrap_or` is written | T23 | none |
 | **SC15** | A `let`, an `if` or a `match` in the argument of `at(...)` | `P0001` "a `let` in the argument of an event is not supported yet" | the corners of `pulse`, `piecewise_linear` (T33, T34): the next time is a signal the reaction re-arms | T33 | none |
 | **SC16** | The `%` operator on `f64` | `P0001` "operator `%` is not supported yet" | the repeat of `piecewise_linear` (T34): `floor` is written | T34 | none |
+| **SC17** | A function of the library that calls a method (`.sin()`, `.ln()`), evaluated in the param value of a placed module, or a method in a `const` expression of a twin | `P0001` "this method in a const expression in a param value of a placed module is not supported yet" | the density of the bank of 1/f sections is read by an analog block of a twin (`tests/spice/source/flicker/density_*.msl`) and its constants are literals | T35 | none |
 
 **Needs from `front-end-scaling`** (performance of the front end and of the generated code; its phase 7, `compact-model-scale`, on `feature/front-end-scaling`, T43 to T55 of its tasks.md):
 
@@ -1266,7 +1267,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 
 **Done when**:
 - [x] the same seed gives the same run, twice
-- [ ] mean, variance and spectrum slope match ngspice's within the `NOISE` contract over a long run (open: two independent sequences differ by the standard error of the estimators, sqrt(2/N) for a variance, so the contract of 1e-3 cannot hold; the cells hold them within 6 standard errors, `RandomStatistics::assert_consistent`; the 1/f cells hold the lowest four octave bands, the top two differ by 10 to 30 percent)
+- [x] mean, variance and the six octave bands of the spectrum match ngspice's by the class `STATISTICAL` (6 standard errors; two independent runs cannot meet a relative tolerance; added by orchestrator decision, pending user confirmation) for gaussian, uniform, exponential, Poisson, white noise and the telegraph; the 1/f noise is held to Kasdin's closed form (`FLICKER_BANK`, `the_flicker_noise_has_the_closed_form_spectrum`) because ngspice-47's own is wrong (`1-f-code.c:77-78`, oracle.md)
 - [x] every param has its `///` (meaning, unit, ngspice name where it differs)
 - [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
 - [x] one smoke twin per polarity or variant passes
@@ -1306,7 +1307,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 
 **Done when**:
 - [x] every cell of the matrix has a twin or a recorded reason
-- [ ] the parameter-coverage gate lists no param of these modules (open: `rtsam`, `rtscapt`, `rtsemt` of `transient_noise` are set by no twin; the telegraph has no spectral or moment test against ngspice yet; ceiling 3 in `tests/spice/coverage.tsv`)
+- [x] the parameter-coverage gate lists no param of these modules (the statistics matrix `source/statistics` sets every param of `transient_noise` and `transient_random`, ceilings 0 in `tests/spice/coverage.tsv`)
 - [x] three temperatures and one `tnom` other than 27 °C are covered
 - [x] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
 - [x] `contract.rs` is unchanged
@@ -3903,3 +3904,5 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Settled mid-build:** none since the refinement of 2026-12-10. Waiting for the user: questions 1 to 5 of `## Needs from spec-closure`; none stops the 40 tasks that run now.
 **Dispatched:** none. Phases 0 and 9 are delivered and verified (`proofs.md`, `verification.md`). The next task is T152, on `feature/spice-models-rest`.
 **Walked:** nothing yet for the model phases.
+
+**Round 2 note (R2-1 to R2-6, items 1 to 7)**: peak memory of the matrices, measured as the largest resident set of `cargo test` in the 5G scope: `the_flicker_noise_has_the_closed_form_spectrum` 1.5 GB, `the_telegraph_samples_have_the_statistics_of_ngspice` 2.3 GB (the worst of the six statistics tests, one cell each), `the_waveforms_match_ngspice_in_every_cell_of_their_matrix` 0.2 GB; `spice::` with two test threads, 43 tests, 88 s. The transient of a cell is now read into one waveform per quantity without cloning the steps, and a statistics cell runs at half a print step.

@@ -1,5 +1,5 @@
 * statistics of uniform: a random source of ngspice and its twin have the same mean, variance and spectrum
-V1 out 0 TRRANDOM(1 1u 0 3 0.5)
+V1 out 0 DC 0.25 TRRANDOM(1 1u 0 3 0.5)
 R1 out 0 1000
 .options interp
 .tran 1u 32.768m

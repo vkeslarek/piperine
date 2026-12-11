@@ -187,7 +187,7 @@ An independent voltage source. In the operating point and a DC sweep it forces `
 
 | Param | Type | Default | Where | Meaning |
 | --- | --- | --- | --- | --- |
-| `dc` | `Option<f64>` | required | — | DC value [V] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0. |
+| `dc` | `Option<f64>` | required | — | DC value [V] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0. In a transient the waveform replaces it: the `DC` an ngspice card writes beside `TRNOISE` or `TRRANDOM` is added to those waveforms, so a translation gives it as the `dc` of `transient_noise` or `transient_random`, not as this param, which a transient drops. |
 | `acmag` | `Option<f64>` | required | — | Small-signal magnitude [V] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0. |
 | `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
 
@@ -207,7 +207,7 @@ An independent current source; the current flows from `p` through the source to 
 
 | Param | Type | Default | Where | Meaning |
 | --- | --- | --- | --- | --- |
-| `dc` | `Option<f64>` | required | — | DC value [A] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0. |
+| `dc` | `Option<f64>` | required | — | DC value [A] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0. In a transient the waveform replaces it: the `DC` an ngspice card writes beside `TRNOISE` or `TRRANDOM` is added to those waveforms, so a translation gives it as the `dc` of `transient_noise` or `transient_random`, not as this param, which a transient drops. |
 | `acmag` | `Option<f64>` | required | — | Small-signal magnitude [A] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0. |
 | `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
@@ -215,6 +215,17 @@ An independent current source; the current flows from `p` through the source to 
 ## I.10 `std::spice::source::waveform`
 
 The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL`, `SFFM`, `AM`, `TRNOISE`, `TRRANDOM`): each a result module whose value is the third connection of a `VoltageSource` or a `CurrentSource`.
+
+| Constant | Type | Value | Meaning |
+| --- | --- | --- | --- |
+| `FLICKER_SECTIONS` | `usize` | `24` | The number of first-order sections the 1/f noise of `transient_noise` is a sum of. |
+
+| Function | Meaning |
+| --- | --- |
+| `fn flicker_width(section: f64, lowest: f64, log_step: f64) -> f64` | The width of the Lorentzian of section `section` of the 1/f noise, in the variable `x = 2 sin(w/2)` of the angle `w` per sample: `lowest` times the section number steps of `log_step` in the logarithm. A first-order section of pole `p` has the density `s^2 / (1 - 2 p cos(w) + p^2) = (s^2 / p) / (x^2 + b^2)` with `b = (1 - p) / sqrt(p) = 2 sinh(-ln(p) / 2)`. |
+| `fn flicker_pole(width: f64) -> f64` | The pole of the section of width `width`: `p = exp(-w)` where `2 sinh(w / 2) = width`. |
+| `fn flicker_deviation(width: f64, exponent: f64, amplitude: f64, log_step: f64) -> f64` | The deviation of the white sequence that drives the section of width `width`. The target is Kasdin's discrete density `amplitude^2 / \|2 sin(w/2)\|^exponent = amplitude^2 x^-exponent`; sections of the weights `c = K b^(2 - exponent) log_step` in the Lorentzians `c / (x^2 + b^2)` sum to it, `K = amplitude^2 / I` with `I = pi / (2 sin(pi exponent / 2))` the integral of `u^(1 - exponent) / (1 + u^2)` over `u`, so the sum is the integral over the logarithm of the width, exact where the widths reach from far under `x` to far over it, and `s^2 = c p` of the section. No fitting: the only approximations are the spacing of the widths and the ends of their range. |
+| `fn flicker_density(angle: f64, lowest: f64, log_step: f64, exponent: f64, amplitude: f64) -> f64` | The density of the sum of the sections at the angle `angle` per sample, from the sections' own poles and deviations: what a long run of `transient_noise` has as its periodogram, per sample. |
 
 ### `pulse`
 
@@ -334,7 +345,7 @@ A value held for `ts` and redrawn from a distribution at each step of `ts`, afte
 
 ### `transient_noise`
 
-A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by straight lines, and a random telegraph signal of amplitude `rtsam`, high from a capture to an emission, the waiting times exponential of mean `rtscapt` and `rtsemt`. The value at time 0 is 0. The 1/f part (`nalpha`, `namp`) has the spectrum of ngspice's, `1 + nalpha` times the power `namp^2 w^-nalpha` per sample at the angle `w` (measured, see `flicker_deviation`), but is made by 20 first-order sections whose poles are spread evenly in the logarithm between `nfmin` and a pole at 8 radians per sample, each section drawn from its stationary state at time 0 (ngspice makes it by a Fourier transform of the whole run, which a waveform of this language cannot hold); below `nfmin` the spectrum is flat. A run is reproducible: the generator starts from `seed`. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by straight lines, and a random telegraph signal of amplitude `rtsam`, high from a capture to an emission, the waiting times exponential of mean `rtscapt` and `rtsemt`. The value at time 0 is 0. The 1/f part (`nalpha`, `namp`) has Kasdin's density `namp^2 / |2 sin(w/2)|^nalpha` per sample at the angle `w` (ngspice-47's FFTW build mixes real and imaginary parts in the product, `1-f-code.c` lines 77-78, and has more), made by 24 first-order sections whose Lorentzian widths are spread evenly in the logarithm from the angle of `nfmin` to 400 (`flicker_deviation`), each section drawn from its stationary state at time 0; below `nfmin` the density is flat. A run is reproducible: the generator starts from `seed`. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
