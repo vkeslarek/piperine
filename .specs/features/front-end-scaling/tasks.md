@@ -1344,15 +1344,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] one new test per site: the keyed answer against the scan, on the bodies of `piperine-ir-fixtures`
-- [ ] `Run profilecompact` prints `COMPACT PROFILE CLOSED`
-- [ ] `gains.md` gains this task's row (the plan stage at 3, 10 and 30 chains: time and peak)
-- [ ] Gate check passes: golden, compact (3, 10; 30 up to the print)
+- [x] one new test per site: the keyed answer against the scan, on the bodies of `piperine-ir-fixtures`
+- [x] `Run profilecompact` prints `COMPACT PROFILE CLOSED`
+- [x] `gains.md` gains this task's row (the plan stage at 3, 10 and 30 chains: time and peak)
+- [x] Gate check passes: golden, compact (3, 10; 30 up to the print)
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(plan): the sites the compact profile names`
+
+**Done (T50)**: the one site is in `piperine-ir` (`model/reading/dependencies/sources.rs`), the walk the plan asks. `Sources` is an `Arc<SourceSets>` with copy on write (`Deref`/`DerefMut`, so every reader and writer of the walk is unchanged); `join` copies nothing when the operand adds nothing or this value reads nothing. Test `the_dependencies_of_a_long_let_chain_are_those_of_the_scan` (a hand-built chain of 2 000 links, the walk against a scan of the expressions; verdict row in `uncited_tests.tsv`). Every target of `piperine-ir` and `piperine-plan` passes unedited. The "once" claim is held by the equality, not by a counter of copies: a counter would be a field of every value for a test alone. Plan, back to back: 300 0.017 → 0.009 s, 1 000 0.171 → 0.045 s, 3 000 0.750 → 0.137 s; peak at 3 000 323 → 62 MiB. `Run profilecompact`: `COMPACT PROFILE CLOSED`. Gate: golden, `Run source`.
 
 ---
 

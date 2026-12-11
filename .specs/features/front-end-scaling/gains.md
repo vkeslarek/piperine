@@ -908,3 +908,6 @@ the 24 GB machine alone; processor seconds (`rustc`'s for the compile) and peaks
 | T48 | 300 | compile, `rustc` processor (s) / peak (MiB), two rounds back to back, mean | 8.3 / 410 | 7.0 / 358 | T48 |
 | T48 | 1 000 | compile, `rustc` processor (s) / peak (MiB) | 89.9 / 2 831 | 71.7 / 1 889 | T48 |
 | T48 | 300 / 1 000 | longest function (lines) | 759 / 2 998 | 757 / 2 307 | T48 |
+| T50 | 300 | plan (s) / peak (MiB), back to back | 0.017 / 34 | 0.009 / 30 | T50 |
+| T50 | 1 000 | plan (s) / peak (MiB), back to back | 0.171 / 96 | 0.045 / 43 | T50 |
+| T50 | 3 000 | plan (s) / peak (MiB), back to back | 0.750 / 323 | 0.137 / 62 | T50 |

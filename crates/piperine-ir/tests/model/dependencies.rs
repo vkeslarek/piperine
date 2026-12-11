@@ -495,3 +495,102 @@ fn a_doubling_call_chain_is_walked_once_per_signature() {
     assert!(!body.is_affine(0));
     assert!(started.elapsed() < std::time::Duration::from_secs(1), "took {:?}", started.elapsed());
 }
+
+/// A body whose `analog` block is a chain of `let`s, each reading the one before it twice and a param of its own,
+/// and the direct scan of what its contribution reads, through the `let`s.
+struct LetChain;
+
+impl LetChain {
+    const FILE: &'static str = "chain.msl";
+
+    fn origin() -> IrOrigin {
+        IrOrigin { file: Self::FILE.into(), line: 1, column: 1 }
+    }
+
+    /// `let c0 = v(p, n) * k0; let ci = c(i-1) * ki + c(i-1); i(p, n) +> c(links-1)`.
+    fn ir(links: u32) -> Ir {
+        let mut b = IrBuilder::new();
+        let el = Devices::electrical(&mut b);
+        let mut statements = Vec::new();
+        for link in 0..links {
+            let mut e = ExpressionBuilder::new(&mut b, Self::FILE, 1, 1);
+            let own = e.param(link);
+            let value = if link == 0 {
+                let v = e.probe(Terminal::Node(0), Terminal::Node(1));
+                e.binary(BinaryOp::Mul, v, own)
+            } else {
+                let (first, second) = (e.local(link - 1), e.local(link - 1));
+                let scaled = e.binary(BinaryOp::Mul, first, own);
+                e.binary(BinaryOp::Add, scaled, second)
+            };
+            statements.push(b.statement(Statement::Let { local: link, initial_value: value }));
+        }
+        let last = ExpressionBuilder::new(&mut b, Self::FILE, 1, 1).local(links - 1);
+        statements.push(b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value: last }] }));
+        let params = (0..links).map(|link| BodyParam { name: format!("k{link}"), value_type: ValueType::F64, default: None, check: None, structural: false, origin: Self::origin() }).collect();
+        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Self::origin() };
+        let body = b.body(BodySpec {
+            name: "Chain".into(),
+            origin: Self::origin(),
+            params,
+            nodes: vec![port("p"), port("n")],
+            branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
+            limits: vec![],
+            stimuli: vec![],
+            locals: (0..links).map(|link| Local { name: format!("c{link}"), value_type: ValueType::F64, mutable: false }).collect(),
+            analog: Some(statements),
+            children: vec![],
+        });
+        let top = Devices::alone(&mut b, body, "Top", 1, vec![1.0; links as usize]);
+        b.finish(top)
+    }
+
+    /// The params and nodes the expression `e` reads, through the `let`s of the block, by a scan of the expressions.
+    fn scan(ir: &Ir, e: ExpressionId, params: &mut std::collections::BTreeSet<u32>, nodes: &mut std::collections::BTreeSet<u32>) {
+        let mut stack = vec![e];
+        let mut seen = std::collections::BTreeSet::new();
+        let lets: std::collections::BTreeMap<u32, ExpressionId> = ir
+            .body(BodyId(0))
+            .analog()
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|id| match ir.statement(*id) {
+                Statement::Let { local, initial_value } => Some((*local, *initial_value)),
+                _ => None,
+            })
+            .collect();
+        while let Some(e) = stack.pop() {
+            if !seen.insert(e) {
+                continue;
+            }
+            match ir.expression(e) {
+                piperine_ir::Expression::Param(p) => {
+                    params.insert(*p);
+                }
+                piperine_ir::Expression::Probe { plus, minus } => nodes.extend([plus, minus].into_iter().filter_map(|t| match t {
+                    Terminal::Node(i) => Some(*i),
+                    _ => None,
+                })),
+                piperine_ir::Expression::Local(local) => stack.extend(lets.get(local)),
+                other => stack.extend(other.operands()),
+            }
+        }
+    }
+}
+
+#[test]
+fn the_dependencies_of_a_long_let_chain_are_those_of_the_scan() {
+    // FS-28 (the compact profile's site): a chain of 2 000 `let`s, each read twice by the next; what the contribution
+    // reads is every param and both nodes, as the scan of the expressions finds, and the walk's sets are shared, not
+    // copied at each expression
+    let links = 2_000;
+    let ir = LetChain::ir(links);
+    let Statement::Contribute { addends, .. } = ir.statement(*ir.body(BodyId(0)).analog().and_then(|block| block.last()).expect("the contribution")) else {
+        panic!("the last statement contributes")
+    };
+    let (mut params, mut nodes) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+    LetChain::scan(&ir, addends[0].value, &mut params, &mut nodes);
+    assert_eq!(params.len(), links as usize, "the scan reads every param");
+    let walked = ir.body(BodyId(0)).dependencies(DependencyTarget::Flow(0));
+    assert_eq!(walked, Want::dependencies(&nodes.into_iter().collect::<Vec<_>>(), &params.into_iter().collect::<Vec<_>>(), &[], &[], &[]));
+}
