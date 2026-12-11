@@ -110,10 +110,12 @@ fn a_place_is_found_by_one_lookup_whatever_the_unit_size() {
 #[test]
 fn a_design_printed_twice_is_the_same_bytes() {
     for design in FusedDesign::bench_cases() {
-        let first = design.transpiler.source().unwrap_or_else(|e| panic!("{}: {e}", design.name));
-        let again = design.transpiler.source().unwrap_or_else(|e| panic!("{}: {e}", design.name));
-        let other = FusedDesign::bench(&design.name).transpiler.source().unwrap_or_else(|e| panic!("{}: {e}", design.name));
-        assert!(first == again && first == other, "{}: the source of one design is one text", design.name);
+        // two transpilers of one design, each printing for the first time: one transpiler memoizes its print, so the
+        // same instance read twice would compare a text with itself
+        let first = design.transpiler.printed().unwrap_or_else(|e| panic!("{}: {e}", design.name));
+        let other = FusedDesign::bench(&design.name).transpiler.printed().unwrap_or_else(|e| panic!("{}: {e}", design.name));
+        assert!(first.source == other.source, "{}: the source of one design is one text", design.name);
+        assert!(first.tables == other.tables, "{}: the tables of one design are one byte string", design.name);
     }
 }
 
