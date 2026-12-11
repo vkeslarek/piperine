@@ -550,14 +550,11 @@ module ShareCharge(in close: Bit) {
 | First step | The holds are removed; `1p · v(a)` and `3p · v(b)` are the states. Nothing moves until the switch closes. |
 | `close` rises at `(t, 0)` | The commit applies after the step to `t` is solved; the first step after `t` reads `close`: a jump (§15.2). |
 
-At that instant the step that arrives at `t` reads `close` (§15.2). It is a TR-BDF2 step
-(Appendix C.2). With `i` the switch flow at the end of its trapezoidal stage and `k > 0` that
-stage's weight on the new charge, its node rows are below; nothing moved before `t`, so no
-previous derivative enters them:
+At that instant the step that arrives at `t` is an ordinary step on the left value: nothing has moved and it reads no change. **The first step after `t` reads `close`** (§15.2). It is a restart, so its trapezoidal stage runs as backward Euler with no previous derivative (§15.2.6, Appendix C.2). Its stage equations start from the charges at `t`, 1 pC on `a` and 0 on `b`. With `i` the switch flow at the end of the stage and `k > 0` that stage's weight on the new charge, its node rows are:
 
 | Row | Equation | Source |
 | --- | --- | --- |
-| node `a` | `k · 1p · (v(a) − 1) + i = 0` | `ddt` as the trapezoidal stage discretizes it |
+| node `a` | `k · 1p · (v(a) − 1) + i = 0` | `ddt` as the stage discretizes it, from the charge at `t` |
 | node `b` | `k · 3p · (v(b) − 0) − i = 0` | the same |
 | switch | `v(a) − v(b) = 0` | the constraint that forces the jump |
 
@@ -565,7 +562,7 @@ previous derivative enters them:
 | --- | --- |
 | The step | Adding the node rows removes `i` and `k`: `1p · (v − 1) + 3p · v = 0`, so the stage ends at 0.25 V. The second stage, backward Euler over the whole step from the charges of `t − h` (§15.2.6), has the same form and conserves the same sum. So `v(a) = v(b) = 0.25 V`: the right values are those of the first step that reads the jump. |
 | Conservation | The cut that the switch closes holds 1 pC before and `4p · 0.25 = 1 pC` after (§15.2.2). |
-| No solve of its own | The change has no solve at an unchanged `t`; the step to `t` is the solve that reads it (§15.2). |
+| No solve of its own | The change has no solve at an unchanged `t`; **the first step after `t` is the solve that reads it** (§15.2). |
 | Restart | The step to `t` is an ordinary step, tested for truncation error; the step after it reads the change, is tested with the first-order estimate, drops the previous derivative and runs its trapezoidal stage as backward Euler (§15.2.6). |
 | Afterwards | `a` and `b` float together at 0.25 V. The transient is determined by the states (§15.2.1). |
 | `Dc` | Singular with the switch open or closed: no node has a DC path. Nothing is held outside a transient's operating point (§16). |
