@@ -349,8 +349,8 @@ over the bound is partitioned the same way and its runs are called inside the ar
 
 - **Under the bound, nothing changes** (spec A13): a block of at most `BOUND` statements is one run and prints
   the text it prints today. No golden moves, no existing device's code moves.
-- **`BOUND` is one constant of `BlockChunks`**, set by T43 from a measurement of three values on the spike's
-  printed source, and read by a test through `Settings` so the split and unsplit forms of one body can be
+- **`BOUND` is one constant of `BlockChunks`**, 200 statements, set by T43 from a measurement of three values (50, 200,
+  800) on the spike's printed source (`compact-ground.md` § The split experiment), and read by a test through `Settings` so the split and unsplit forms of one body can be
   compared (FS-P7 AC 6). It is not a user setting.
 - **Same arithmetic.** A run holds the statements of today in their order; a field is read and written where
   a `let` was. No expression is reordered, so the records are equal bit for bit.
@@ -369,12 +369,16 @@ rule below; every later read in that function reads the local. A `let` its funct
 place, as today, so the IR of every design without a repeated read is unchanged. Binding is per function: the
 `analog` block, each drive, each event guard and each `where` bind for themselves.
 
-**Where the binding goes.** Immediately before the statement that holds the first read, in the innermost block
-that holds every read of the function. This evaluates the expression where no read runs in one case alone:
-reads in sibling conditional blocks. For that case an expression that holds an operation able to fault (T43
-lists them from the runtime: `E0418` and what the number types raise) is bound in each reading block instead.
-An expression that cannot fault writes nothing and has no events (§8.2), so evaluating it unread is not
-observable.
+**Where the binding goes** (corrected by T43, `compact-ground.md` § The fault rule). At the top of the function,
+immediately before the top-level statement that holds the first read. Only an expression that cannot fault is bound:
+one built of constants, params, probes, the environment, carriers, flows, operators (not an integer `/`, `%`, `<<`,
+`>>`), `if`, the math functions, a cast to `f64`, the methods but `clamp`, `rem_euclid`, `pow` and the integer `abs`,
+aggregates and the locals bound before it, with no site (`ddt`, `delay`, `limit`, noise, a stimulus), no statement of
+its own and no continuous value. Such an expression writes nothing, raises nothing and has no events (§8.2), so
+evaluating it where no read runs is not observable. Every other `let` is lowered at each read, as before, so a
+faulting expression is evaluated exactly where a read is (FS-P7 AC 10). The reads are counted on the source before
+the function is lowered (a read under a loop or in a closure counts twice). The function that binds is the `analog`
+block; a drive, an event guard and a `where` are lowered in scopes with no local of their own and keep the inlining.
 
 **The semantics do not move.** §8.2: "Wherever the name is read, the expression is evaluated there." Within one
 evaluation of a function every read sees the same params, probes and carriers, so one evaluation gives every

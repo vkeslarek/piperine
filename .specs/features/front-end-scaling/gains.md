@@ -873,3 +873,23 @@ goes to the user as a flat-series edge of FS-P5.1.
 | T38 | grid1000000 | resident (bytes per element) | - | 4 227 | T38 |
 | T38 | flops1000000 | cold (s), 14 GiB scope (`profile-1m.md`) | - | 86.086 | T38 |
 | T38 | genflops1000000 | cold (s), 14 GiB scope (`profile-1m.md`) | - | 35.261 | T38 |
+
+## The compact model (Phase 7)
+
+The scale spike (`source_execution`, `scale.rs`) in release, one run of the model through every stage per size, on
+the 24 GB machine alone; processor seconds (`rustc`'s for the compile) and peaks in MiB. Sizes are chains of 100
+`let`s: 3, 10 and 30 chains are 300, 1 000 and 3 000 `let`s. A size whose compile cannot finish runs in a scope
+(`MemoryMax=12G`, `MemorySwapMax=0`; from 2026-12-10 23:00 every heavy run is capped, at most 14 GiB, one at a time).
+
+### The baseline (T43, `25d6ab5da`)
+
+| Size | elaborate | plan | print | compile | compile peak | plan peak |
+| ---- | --------- | ---- | ----- | ------- | ------------ | --------- |
+| 300 | 0.122 | 0.040 | 0.045 | 50.4 | 1 418 | 72 |
+| 1 000 | 0.368 | 0.443 | 1.289 | killed at 12 GiB (4 min 43 s) | above 12 288 | 312 |
+| 3 000 | 1.108 | 1.840 | 6.000 | killed at 12 GiB (26 s) | above 12 288 | 1 185 |
+
+### Rows
+
+| Task | Size | Stage | Before | After | Commit |
+| ---- | ---- | ----- | ------ | ----- | ------ |

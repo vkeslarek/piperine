@@ -47,7 +47,7 @@ Note on `Run compactmodel`: opt-in and heavy: the scale spike at 300, 1 000 and 
 
 **Decisions A1 to A5** (spec.md, "Assumptions & Open Questions"): the marginal-cost rule, the budgets, the three shapes at 1 000 000, the tables through `include_bytes!`, one form for the pins. Each is an AFK decision of 2026-12-10, approved by the orchestrator, for the user's review. If the user changes one: A2 changes the bounds of T6; A3 removes a case from T36 and T38; A4 (b) replaces T24 by a loader task and leaves T23, T25 to T27 as written; A5 (b) adds a bound to T25 and removes its re-pin.
 
-Executors: Sonnet, except the tasks marked **Opus** (T8, T11, T12, T19, T23, T24, T25, T26, T27, T29, T33, T36): the index over the POM and its freeze rule, the loop search, the three profiles and the memory measurement (they decide what the next tasks are), the layout index, the table format, the cache, and the three moves of generated data into the table. In Phase 7, **Opus**: T43, T47, T48, T49, T50, T51, T52, T53 (the elaborator's lowering of a `let`, the analog printer, the plan and the measurements that decide them); Sonnet: T44, T45, T46, T54. The verifier is Opus; after three verifier failures of a Sonnet task, Opus takes it.
+Executors: Sonnet, except the tasks marked **Opus** (T8, T11, T12, T19, T23, T24, T25, T26, T27, T29, T33, T36): the index over the POM and its freeze rule, the loop search, the three profiles and the memory measurement (they decide what the next tasks are), the layout index, the table format, the cache, and the three moves of generated data into the table. In Phase 7, **Opus**: T43, T47, T48, T49, T50, T51, T52, T53 (the elaborator's lowering of a `let`, the analog printer, the plan and the measurements that decide them); Sonnet: T44, T45, T46, T54, T55 (added by T43). The verifier is Opus; after three verifier failures of a Sonnet task, Opus takes it.
 
 **One lane.** One worker at a time, one worktree, phases in order. (The machine has 24 GB and no memory caps since 2026-12-10: the 7.5 GB rule and the `piperine-lowmem.sh` wrapper of the rules below are obsolete; every cargo command runs under `nice -n 10 taskset -c 0,1,3-11`, core 2 reserved for pinned timing.)
 
@@ -165,7 +165,7 @@ T33 → T34 → T35 → T36 → T37 → T38
 The work named `compact-model-scale` (user, 2026-12-10). After Phase 6: it stands on `LineTable` (T9, row V29) and on the printer and the cache as Phase 4 leaves them. Before the close: T41 closes its rows and T42 runs its gate. The cheap passes first, then the `let`s, then the plan, then the split of the `analog` function, which is measured last because every earlier task shrinks what `rustc` is given. T43, T49 and T54 are heavy runs, alone, on the 24 GB machine.
 
 ```
-T43 → T44 → T45 → T46 → T47 → T48 → T49 → T50 → T51 → T52 → T53 → T54
+T43 → T44 → T45 → T46 → T55 → T47 → T48 → T49 → T50 → T51 → T52 → T53 → T54
 ```
 
 ### Phase 8: Close
@@ -1139,22 +1139,25 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `compact-ground.md` holds the stage table, the three profiles, the split experiment and the three lists
-- [ ] T44 to T54 hold what this task read; `BOUND` is a number
-- [ ] `gains.md` holds the baseline rows of the compact model
-- [ ] `validate_tasks.py front-end-scaling` exits 0 on the corrected file
-- [ ] Gate check passes: compact (1, 3, 10 chains; 30 up to the print)
+- [x] `compact-ground.md` holds the stage table, the three profiles, the split experiment and the three lists
+- [x] T44 to T54 hold what this task read; `BOUND` is a number
+- [x] `gains.md` holds the baseline rows of the compact model
+- [x] `validate_tasks.py front-end-scaling` exits 0 on the corrected file
+- [x] Gate check passes: compact (1, 3, 10 chains; 30 up to the print)
 
 **Tests**: none
 **Gate**: compact
 
 **Commit**: `docs(specs): the compact model re-taken on the tree`
 
+**Done (T43)**: `compact-ground.md`. The spike's paths stand. Release, alone: the front end is linear since Phase 2 (3 000 `let`s: elaborate 1.1 s, plan 1.8 s, print 6.0 s; marginal ratios 1.0, 1.23, 1.32) but the plan peaks at 1 185 MiB; `rustc` builds 300 `let`s in 50 s and 1.4 GiB and is killed at 12 GiB at 1 000 and 3 000. Profiles (gdb, few samples: 5, 11, 34): elaborate is `Ir::check`; plan is `body_dependencies`; print is 65 % `AnalogPrinter::lifted` (new task **T55**) and 30 % `names` (T45). 94 % of the generic function is body `let` chains inlined at each read (V28). The split experiment on the source as T47 and T48 leave it: `BOUND = 200` (30 chains 34 s and 829 MiB split, against an unsplit build past 4.7 GiB whose run froze the machine), `codegen-units` left at its default; `-Ztime-passes` puts 97 % of `rustc` in LLVM's code generation of the one function. The fault rule of T47 is "bind only what cannot fault, at the function's top level; inline the rest as today" (design §12.2 corrected). No pinned text reads a body `let` twice: T47 re-pins nothing. Corrections are the "Corrected by T43" notes of T44, T45, T46, T47, T48 and T51. Decision (AFK): the faulting case is kept inlined rather than bound per reading block, the cheapest option that holds AC 10.
+
 ---
 
 #### T44: The scale spike prints its gates
 
 **What**: `PIPERINE_SCALE_SPIKE_CHAINS` takes a list of sizes. After the stage table of each size the test prints the gates of FS-P7: `GATE FS-P7.1 <stage>` (the marginal rule over the three sizes, floor 1 s), `FS-P7.2` (`rustc` peak and processor time at the largest size), `FS-P7.3` (elaborate, plan and print: processor time and process peak, release), `FS-P7.4` (each analysis), `FS-P7.5` (the longest function of the printed source), each ending in `PASS` or `FAIL`, the figures on a `FIGURE` line before it. A compiler killed for memory is a `FAIL` naming the size. `PIPERINE_SCALE_SPIKE_GATE=1` makes a `FAIL` fail the test. Without the sizes the test prints `SKIP`, as today. `MarginalCost` moves from the bench's files to `piperine-parity`'s library; `compile_bench` reads it there. The kept test stays at one chain with its bounds.
+**Corrected by T43**: each size is one run of the model through every stage (`SizedRun`, the pass ledger alone, no rounds and no reference device): the gates read processor time and peaks of that pass. A compile that does not finish (the scope or the kernel kills `rustc`, or it refuses) ends that size's run after the compile and every gate that needs a later figure prints `FAIL` naming the size. The `GATE` lines are the ones the checks C48 to C52 read: `FS-P7.1 <stage>` and the roll-up `FS-P7.1 all stage`, `FS-P7.2 rustc(<lets>)`, `FS-P7.3 front(<lets>)`, `FS-P7.4 <analysis>` and the roll-up `FS-P7.4 all`, `FS-P7.5 longest`. The longest function is read from the printed source (`FunctionLengths`). `MarginalCost` gains `holds_over_floor` (FS-P7's floor is 1 s; the bench's stays 0.1 s).
 **Where**: `crates/piperine-parity/src/marginal_cost.rs`, `crates/piperine-parity/tests/source_execution/scale.rs`, `crates/piperine-api/tests/compile_bench/{gate.rs,marginal.rs}`
 **Depends on**: T43
 **Requirement**: FS-29
@@ -1178,6 +1181,7 @@ T39 → T40 → T41 → T42
 #### T45: The names of the locals from one count
 
 **What**: `ExpressionPrinter::names` spells each local once, counts the printed names in a `BTreeMap` and reads `reserved` as a `BTreeSet`; a local gets the generated `<name>_<index>_` when its count is over one or `reserved` holds it. The three callers are unchanged.
+**Corrected by T43**: the print at 3 000 `let`s is 6.0 s (release); `names` holds 30 % of its samples, `AnalogPrinter::lifted` 65 % (new task T55).
 **Where**: `crates/piperine-transpile/src/print/expression.rs`, `crates/piperine-transpile/tests/**`
 **Depends on**: T44
 **Requirement**: FS-27
@@ -1200,6 +1204,7 @@ T39 → T40 → T41 → T42
 #### T46: A design is printed once per open
 
 **What**: `Transpiler` keeps the text it prints to key the cache and hands it to the build; the second print before `rustc` goes. `Transpiler` counts its prints.
+**Corrected by T43**: the second print is the compile's: `Session::open` and the spike call `Transpiler::source`, then `compile_announced` calls `printed()` again. The transpiler keeps the first `PrintedDesign` (a `OnceLock`) and `Transpiler::prints` counts the prints.
 **Where**: `crates/piperine-transpile/src/{transpiler.rs,cache.rs}`, `crates/piperine-transpile/tests/**`
 **Depends on**: T45
 **Requirement**: FS-27
@@ -1219,11 +1224,35 @@ T39 → T40 → T41 → T42
 
 ---
 
+#### T55: A real param is read without the type items
+
+**What**: `AnalogPrinter::lifted` builds `TypeItems::new(ir)` (every type of the arena and every expression type of the IR) for each param the `terms` function reads, twice per function, before it asks whether the param is composite: 900 params times the IR at 3 000 `let`s, 65 % of the print (T43, `compact-ground.md`). The printer asks whether the param's type is composite first and builds the type items once per printer, only for a composite param that holds a real. `AnalogPrinter` counts the type item tables it builds.
+**Where**: `crates/piperine-transpile/src/print/analog.rs`, `crates/piperine-transpile/tests/**`
+**Depends on**: T46
+**Requirement**: FS-27
+**Executor**: Sonnet
+**Note**: Added by T43 (a site of the print no task named; the rule "a profile task decides the next tasks").
+
+**Done when**:
+
+- [ ] new test: `a_body_of_real_params_prints_without_the_type_items` (a body of 200 `f64` params: no table built; a body with a composite param that holds a real: one)
+- [ ] every existing target of `piperine-transpile` passes unedited
+- [ ] `gains.md` gains this task's row (the print stage at 3, 10 and 30 chains)
+- [ ] Gate check passes: golden, compact (3, 10; 30 up to the print)
+
+**Tests**: integration
+**Gate**: golden
+
+**Commit**: `perf(transpile): a real param is read without the type items`
+
+---
+
 #### T47: `NamedValues`: a body `let` is bound once per function
 
 **What**: Add `NamedValues`, the elaborator's table for the function being lowered: body `let` (under its instance path) to the local that holds it. A `let` its function reads once is lowered in place, as today. On a second read the expression is lowered once into a local, bound immediately before the statement of the first read in the innermost block that holds every read of the function; later reads read the local. Reads in sibling conditional blocks of an expression that can fault (T43's list) bind in each reading block. Binding is per function. Placements in a `let` (§8.2.15), `E0183` and the self-read rule are untouched; the POM is not written. Amend the two informative rows of `docs/spec/appendix_c_implementation.md` (C.1.1, C.1.2) to say what the implementation does (spec A14). Re-pin exactly the IR texts T43 listed.
+**Corrected by T43** (`compact-ground.md`, § The fault rule): the reads of each body `let` are counted on the source of the function before it is lowered (`ReadCount`: a read under a loop or in a closure counts twice; the value of a `let` is counted once, where it is lowered). A `let` read twice or more is lowered at its first read; it is bound when its lowered expression is built only of forms that cannot fault and hold no site, reads no continuous value and needs no statement of its own; the binding is placed at the top of the function, immediately before the top-level statement that holds the first read (a non-faulting expression gives the same value wherever it is evaluated). Any other `let` is lowered at each read, as today, which holds AC 10 by construction. The function that binds is the `analog` block; a drive, an event guard and a `where` are lowered in a scope of their own with no local (`sub_scope`, `no_locals`) and keep the inlining, as a standalone scope (`ddt`, `noise`) and a closure do. The diagnostics are raised once today and stay so (`report` keeps one by file and text). Re-pins: none (no pinned text reads a body `let` twice in one function).
 **Where**: `crates/piperine-language/src/elaboration/{named_values.rs,expressions/**}`, `crates/piperine-language/tests/**`, `crates/piperine-parity/tests/source_execution/**`, `docs/spec/appendix_c_implementation.md`
-**Depends on**: T46
+**Depends on**: T55
 **Requirement**: FS-25
 **Executor**: Opus
 **Note**: Spec A14 is a decision for the user's review: if it is not accepted when this task starts, stop and report.
@@ -1248,6 +1277,7 @@ T39 → T40 → T41 → T42
 #### T48: A param-only `let` is computed in `f64`, once per load
 
 **What**: `AnalogPrinter` prints the bindings whose backward slice reads params and constants alone in `terms` itself (not generic): in `f64`, once per load, before the first evaluation of `terms_block`, handed to it as `f64` reads and lifted where a real is asked. The generic function holds no arithmetic of such a `let`. Re-pin exactly the Rust texts T43 listed.
+**Corrected by T43**: "once per load" is once per call of `terms` (one SPICE load: the evaluation at the iterate and the one at 0 share it). A param-only binding is a top-level `let` that T47 bound and whose backward slice reads params (`f64`, integer or `bool`) and constants alone (no probe, environment, carrier, flow or site). It is printed in `terms` with the plain printer before the first call of `terms_block` and handed to it as a read of type `R`, made as a param is (`RealDual::constant`), so the generic function reads a name.
 **Where**: `crates/piperine-transpile/src/print/analog.rs`, `crates/piperine-transpile/tests/**`, `crates/piperine-parity/tests/source_execution/**`
 **Depends on**: T47
 **Requirement**: FS-26
@@ -1314,6 +1344,7 @@ T39 → T40 → T41 → T42
 #### T51: `BlockChunks`: a large `analog` function in bounded functions
 
 **What**: Add `BlockChunks`: the lines `terms_block` prints (the states of the `ddt` and delay sites, the slice's top-level statements, the outputs) in runs of at most `BOUND` statements, in order, each with the locals it reads from an earlier run and the locals a later run reads from it. For the form without sums (`shadowed_lines`): a block over the bound prints a struct `TermsFrame<R>` of those locals, one `#[inline(never)] fn terms_block_<k><R: RuntimeReal>(frame_: &mut TermsFrame<R>, ...)` per run, and a `terms_block` that calls them in order. A block of at most `BOUND` statements prints the text it prints today. `BOUND` is the constant T43 measured, read through `Settings` by the tests alone.
+**Corrected by T43** (`compact-ground.md`, § The split experiment): `BOUND = 200` statements. On the source as T47 and T48 leave it, 200 builds 30 chains in a fifth of the unsplit processor time and memory; 50 is a little cheaper again but puts devices of 50 to 200 statements (the `std::spice` models) over the bound and so moves their code, which A13 forbids; 800 is three times the time of 200. `-C codegen-units` is left at its default: see the experiment's table. The flags do not change (`-C opt-level=2 -C debuginfo=1`).
 **Where**: `crates/piperine-transpile/src/print/{analog.rs,analog/chunks.rs}`, `crates/piperine-transpile/tests/**`, `crates/piperine-parity/tests/source_execution/**`
 **Depends on**: T50
 **Requirement**: FS-24
@@ -1682,6 +1713,9 @@ Proof: run source | test without_the_variable_the_sized_run_is_skipped ... ok
 
 **C63** - The four rows found by the scale spike are closed. (FS-23, FS-NN AC 5)
 Proof: run gapscompact | COMPACT ROWS CLOSED
+
+**C64** - A body of real params prints without building the type items. (FS-27)
+Proof: run transpile | test a_body_of_real_params_prints_without_the_type_items ... ok
 
 ## Handoff
 
