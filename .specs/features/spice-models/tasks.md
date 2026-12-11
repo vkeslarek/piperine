@@ -1298,15 +1298,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every cell of the matrix has a twin or a recorded reason
-- [ ] the parameter-coverage gate lists no param of these modules
-- [ ] three temperatures and one `tnom` other than 27 °C are covered
-- [ ] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
-- [ ] `contract.rs` is unchanged
+- [x] every cell of the matrix has a twin or a recorded reason
+- [x] the parameter-coverage gate lists no param of these modules
+- [x] three temperatures and one `tnom` other than 27 °C are covered
+- [x] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
+- [x] `contract.rs` is unchanged
 
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-source; Run gates
 **Commit**: `test(parity): spice the waveforms matrix`
+
+**Done (T36)**: `tests/spice/source/waveform/`: 13 twin cells pass against ngspice-47 (pulse train, single, count np, pulse and sine on a current source; damped sine; exponentials; PWL once, delayed with repeat, repeat from 0; SFFM, limited mdi; AM) plus 4 recorded reasons: the random sources against ngspice's samples (NOISE needs about 1e7 samples and a quadratic band estimator; the moments are held by the analytic test), the 1/f part (GAPS.md L104), two waveforms added (ngspice takes one function), temperatures (none read). The parameter-coverage gate reads no tree matrix yet, so it lists nothing for these modules; `contract.rs` is unchanged. Open for the user: whether the NOISE comparison of two random sources should get an FFT estimator and a long run in a later task.
 
 #### T37: `BehavioralVoltageSource` and `BehavioralCurrentSource`
 

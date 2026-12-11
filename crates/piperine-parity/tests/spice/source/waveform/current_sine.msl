@@ -1,0 +1,10 @@
+//! Twin of `current_sine.cir`: a sine on a current source.
+mod devices;
+use devices::*;
+use std::spice::source::{CurrentSource, VoltageSource, pulse, sine};
+
+module CurrentSine() {
+    signal r#out: Electrical;
+    let i1 = CurrentSource { }(gnd, r#out, Some(sine { vo: 0.5m, va: 1m, freq: 100k, phase: 45.0 }()));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

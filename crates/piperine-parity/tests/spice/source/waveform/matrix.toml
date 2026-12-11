@@ -69,3 +69,44 @@ analysis = "tran"
 case = "amplitude_modulated"
 quantities = ["v(out)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a pulse on a current source"
+analysis = "tran"
+case = "current_pulse"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a sine on a current source"
+analysis = "tran"
+case = "current_sine"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a pulse train of two pulses: after them the value is v1"
+analysis = "tran"
+case = "pulse_count"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "transient_noise and transient_random against ngspice's samples"
+analysis = "tran"
+reason = "two independent random sequences agree on their mean, variance and spectrum under NOISE (1e-3) only past about 1e7 samples (the standard error of a variance is sqrt(2/N)), and the harness's band estimator is a direct sum, quadratic in the samples; the moments, the seed and the telegraph are held against their analytic values by `a_random_waveform_has_the_moments_of_its_distribution_and_the_same_seed_gives_the_same_run`"
+
+[[cell]]
+condition = "the 1/f part of transient_noise"
+analysis = "tran"
+reason = "refused by a `where` (GAPS.md L104): ngspice makes it by a Fourier transform of the whole run"
+
+[[cell]]
+condition = "two waveforms added"
+analysis = "tran"
+reason = "an ngspice source takes one function; the sum of two is two sources in series, which the matrix of the sources already holds"
+
+[[cell]]
+condition = "three temperatures and a nominal temperature other than 27 C"
+analysis = "tran"
+reason = "no waveform reads the temperature (design T36: not applicable to sources)"
