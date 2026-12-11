@@ -1022,15 +1022,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every cell of the matrix has a twin or a recorded reason
-- [ ] the parameter-coverage gate lists no param of these modules
-- [ ] three temperatures and one `tnom` other than 27 °C are covered
-- [ ] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
-- [ ] `contract.rs` is unchanged
+- [x] every cell of the matrix has a twin or a recorded reason
+- [x] the parameter-coverage gate lists no param of these modules
+- [x] three temperatures and one `tnom` other than 27 °C are covered
+- [x] every twin passes on the compiled design against ngspice-47 (`Run oracle` prints it)
+- [x] `contract.rs` is unchanged
 
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-passive; Run gates
 **Commit**: `test(parity): spice the capacitors matrix`
+
+**Done (T24)**: `tests/spice/passive/capacitor/`: 13 cells, all passing against ngspice-47 (`spice::passive`): value; geometry (with narrow and short); default width; `del`; `di` and `thick`; `thick` alone (oxide); a model value with `tnom` 30 and coefficients; instance `temp` 60; `dtemp` over `.options temp=50`; `m` and `scale`; `ic` charge and discharge (a `uic` transient); a `bv_max` that is not exceeded. Temperatures 27, 50+10 and 60, and `tnom` 30. A changed `m` fails the walk naming `arg v(out)` at 1 kHz (checked). Decision: the discharge stops at 4 us (2.5 time constants): past it the tail is under the relative band of `TRAN_VOLTAGE` and the two integrators differ by their own truncation error (3.09e-5 against 3.06e-5 at 5.6 us); the circuit is shortened, the contract is not touched. `contract.rs` unchanged.
 
 #### T25: `VoltageSource` and `CurrentSource`
 
