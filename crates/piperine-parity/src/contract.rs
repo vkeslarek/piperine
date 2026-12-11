@@ -172,7 +172,7 @@ impl ToleranceContract {
         class: ContractClass::Statistical,
         rationale: "two independent seeded runs of one distribution differ by the standard errors of their estimators; the \
                     bound is a number of them, a false-alarm rate (about 1e-9 per statistic at six), not an accuracy; \
-                    decided by the orchestrator, pending user confirmation",
+                    decided by the orchestrator, approved 2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
     };
 
     /// Agreement bound of the bank of first-order sections of the 1/f noise with Kasdin's closed form, evaluated without noise,
@@ -188,8 +188,8 @@ impl ToleranceContract {
                     3.4e-4 at the widest step h = 1.05 the `where` of nfmin allows (nfmin nt >= 1e-7); the mass under the \
                     lowest width, lumped into it, at most FLICKER_MARGIN^-(4-a) <= 50^-2 = 4e-4; the mass over the highest, \
                     lumped into it, at most (2/FLICKER_TOP)^(2+a) <= 2.5e-5; together at most 7.7e-4 for every exponent a \
-                    in (0, 2), rounded up to 1e-3; decided by the orchestrator's class of a derived bound, pending user \
-                    confirmation",
+                    in (0, 2), rounded up to 1e-3; decided by the orchestrator's class of a derived bound, approved \
+                    2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
     };
 
     /// Agreement bound of a function of the library with its C original in ngspice, compared on the same arguments.
@@ -198,7 +198,7 @@ impl ToleranceContract {
         abstol: 0.0,
         class: ContractClass::Point,
         rationale: "a transcription compared with its C original on the same inputs: the same operations in MSL, so only the \
-                    order of floating-point operations differs; decided by the orchestrator, pending user confirmation",
+                    order of floating-point operations differs; decided by the orchestrator, approved 2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
     };
 
     /// The number of standard errors two runs of one distribution may differ by under `STATISTICAL`.
