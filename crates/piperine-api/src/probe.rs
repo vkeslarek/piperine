@@ -66,6 +66,16 @@ pub enum Probe {
         /// Name of its flow contribution.
         term: String,
     },
+    /// The operating-point variable `name` of the instance `instance` (§21 rule 6): the value of its observable `let`
+    /// at each accepted solution.
+    Variable {
+        /// Full path: the instance's and the `let`'s name.
+        path: String,
+        /// Full path of the instance.
+        instance: String,
+        /// Name of the `let`.
+        name: String,
+    },
     /// An array declared with no element (`signal none: [Bit<u8>; 0]`): no net holds it, and it reads `[]` at every
     /// row.
     Empty {
@@ -125,6 +135,13 @@ pub enum Column {
     },
     /// The array of no element: the same empty array at every step.
     Empty,
+    /// An operating-point variable, read from the analog side at each accepted step.
+    Variable {
+        /// Full path of the instance.
+        instance: String,
+        /// Name of the variable.
+        name: String,
+    },
 }
 
 impl Probe {
@@ -183,6 +200,9 @@ impl Probe {
             };
             return Ok(found.written_as(written));
         }
+        if let Some(found) = crate::session::observables::ObservablePath::resolve(ir, top, entry) {
+            return found;
+        }
         if let Some((instance, param)) = entry.rsplit_once('.') {
             for path in full(instance) {
                 let Some(found) = ir.instance_at(&path) else { continue };
@@ -191,7 +211,7 @@ impl Probe {
                 }
             }
         }
-        Err(Probe::nothing(entry, "no node, net, param or `i(<instance>)` of that path"))
+        Err(Probe::nothing(entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
     }
 
     /// The struct-of-arrays name of `entry` when it names a field of an element of an array of bundles: the subscripts of the
@@ -324,7 +344,7 @@ impl Probe {
     /// The column's name: the full path, `i(<full instance path>)` for a flow.
     pub fn label(&self) -> String {
         match self {
-            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => path.clone(),
+            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Variable { path, .. } => path.clone(),
             Probe::Shaped { written: Some(written), .. } => written.clone(),
             Probe::Shaped { path, leaf: None, .. } => path.clone(),
             Probe::Shaped { path, leaf: Some(leaf), .. } => if leaf.starts_with('[') { format!("{path}{leaf}") } else { format!("{path}.{leaf}") },
@@ -346,6 +366,7 @@ impl Probe {
                 message: format!("`i({instance})` is a flow term: only an `op` or a `dc` run prints it, at each solution; a step of a transient does not carry it"),
             }),
             Probe::Empty { .. } => Ok(Column::Empty),
+            Probe::Variable { instance, name, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
                 let bound = circuit.bound();
                 let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;

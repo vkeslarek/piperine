@@ -36,7 +36,8 @@ impl<'s> DcSweepRunner<'s> {
             let held = session.held_params(&circuit, &[]);
             let net = |path: &str| Session::discrete(&circuit, path).or_else(|| Session::held_bytes(&held, path));
             let term = |instance: &str, name: &str| circuit.bound().analog.term_value(instance, name);
-            points.push((value, Table::point(&session.probes, &result, &net, &term)?));
+            let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
+            points.push((value, Table::point(&session.probes, &result, &net, &term, &variable)?));
         }
         Ok(Table::sweep(&swept.label(), &session.probes, points))
     }

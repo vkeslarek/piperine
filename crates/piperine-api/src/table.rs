@@ -13,6 +13,7 @@ use crate::noise::NoiseReport;
 use crate::probe::Probe;
 use crate::held::ApiHeld;
 use crate::session::ParamPath;
+use crate::session::observables::ObservablePath;
 
 /// One value of a table.
 #[derive(Debug, Clone, PartialEq)]
@@ -183,18 +184,19 @@ impl Table {
 
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
     /// gives the bytes of a discrete net by its path.
-    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>) -> Result<Table, Failure> {
+    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
         let rows = probes
             .iter()
-            .zip(Table::point(probes, result, net, term)?)
+            .zip(Table::point(probes, result, net, term, variable)?)
             .map(|(probe, value)| vec![TableCell::Text(probe.label()), value])
             .collect();
         Ok(Table { columns: vec!["signal".into(), "value".into()], rows })
     }
 
     /// The value of every probe at one operating point, in order; `term` gives the value of a
-    /// flow term of an instance at the solution just taken.
-    pub fn point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>) -> Result<Vec<TableCell>, Failure> {
+    /// flow term of an instance at the solution just taken, and `variable` the bytes of an operating-point variable of
+    /// an instance at it.
+    pub fn point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Vec<TableCell>, Failure> {
         probes
             .iter()
             .map(|probe| {
@@ -206,6 +208,7 @@ impl Table {
                     Probe::Shaped { path, shape, leaf, .. } => net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
                     Probe::Term { instance, term: name } => term(instance, name).map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
+                    Probe::Variable { path, instance, name } => variable(instance, name).map(|bytes| ObservablePath::cell(path, &bytes)).transpose()?,
                 };
                 value.ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{}`", probe.label())))
             })
@@ -278,8 +281,8 @@ impl Table {
     pub fn frequency(probes: &[Probe], result: &AcAnalysisResult) -> Result<Table, Failure> {
         let mut columns = vec!["freq".to_string()];
         for probe in probes {
-            if let Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Shaped { path, .. } | Probe::Empty { path } = probe {
-                let message = format!("`{path}` is a discrete net or a param: an `ac` run prints nodes and flows, which have a phasor");
+            if let Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Shaped { path, .. } | Probe::Empty { path } | Probe::Variable { path, .. } = probe {
+                let message = format!("`{path}` is a discrete net, a param or an operating-point variable: an `ac` run prints nodes and flows, which have a phasor");
                 return Err(Failure::Host { code: "E0801", message });
             }
             if let Probe::Term { instance, .. } = probe {
@@ -297,7 +300,7 @@ impl Table {
                     let phasor = match probe {
                         Probe::Node { id, .. } => step.get_node(id),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()),
-                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Term { .. } | Probe::Empty { .. } => None,
+                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Term { .. } | Probe::Empty { .. } | Probe::Variable { .. } => None,
                     };
                     let phasor = phasor.ok_or_else(|| Failure::Backend(format!("the step at {} Hz holds no value for `{}`", step.frequency, probe.label())))?;
                     row.push(TableCell::Real(phasor.norm()));
@@ -367,6 +370,7 @@ impl Table {
                         },
                         Probe::Term { instance, .. } => return Err(Failure::Host { code: "E0801", message: format!("`i({instance})` is a flow term: a transient prints the flow of a potential branch") }),
                         Probe::Empty { .. } => Some(Probe::empty_array()),
+                        Probe::Variable { path, .. } => return Err(Failure::Backend(format!("`{path}` is an operating-point variable: a kept step of a periodic orbit holds none"))),
                     };
                     let missing = || Failure::Backend(format!("the step at {} holds no value for `{}`", step.time(), probe.label()));
                     row.push(value.ok_or_else(missing)?);
