@@ -1,0 +1,6 @@
+* a sine alone: the operating point is vo + va sin(phase)
+V1 vin 0 SIN(0.5 1 1k 0 0 30)
+R1 vin out 1000
+R2 out 0 1000
+.op
+.end

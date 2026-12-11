@@ -365,6 +365,8 @@ pub module transient_random() -> f64 {
     param2: f64 = 0.0;
     /// Seed of the generator (not an ngspice parameter: ngspice seeds from the clock).
     seed: u64 = 1;
+    /// A value added to the waveform: the `DC` of the card of ngspice, which adds it to `TRRANDOM` (`vsrcload.c`).
+    dc: f64 = 0.0;
     signal generator: Bit<u64> = first_state(seed);
     signal due: Bit<f64> = td;
     signal held: Bit<f64> = param2;
@@ -390,7 +392,7 @@ digital for transient_random {
 }
 
 analog for transient_random {
-    potential(y) +> held;
+    potential(y) +> held + dc;
 }
 
 /// A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by straight lines, and a random telegraph
@@ -415,6 +417,8 @@ pub module transient_noise() -> f64 {
     rtsemt: f64 = 0.0;
     /// Seed of the generator (not an ngspice parameter: ngspice seeds from the clock).
     seed: u64 = 1;
+    /// A value added to the waveform: the `DC` of the card of ngspice, which adds it to `TRNOISE` (`vsrcload.c`).
+    dc: f64 = 0.0;
     signal generator: Bit<u64> = first_state(seed);
     signal due: Bit<f64> = 0.0;
     signal low: Bit<f64> = 0.0;
@@ -447,5 +451,5 @@ digital for transient_noise {
 
 analog for transient_noise {
     let fraction = ((now() - edge) / nt).clamp(0.0, 1.0);
-    potential(y) +> low + (high - low) * fraction + if captured { rtsam.unwrap_or(0.0) } else { 0.0 };
+    potential(y) +> low + (high - low) * fraction + if captured { rtsam.unwrap_or(0.0) } else { 0.0 } + dc;
 }

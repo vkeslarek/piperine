@@ -110,3 +110,66 @@ reason = "an ngspice source takes one function; the sum of two is two sources in
 condition = "three temperatures and a nominal temperature other than 27 C"
 analysis = "tran"
 reason = "no waveform reads the temperature (design T36: not applicable to sources)"
+
+[[cell]]
+condition = "a DC value beside TRNOISE"
+analysis = "tran"
+case = "noise_dc"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a DC value beside TRRANDOM"
+analysis = "tran"
+case = "random_dc"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a DC value beside a pulse: the transient follows the waveform"
+analysis = "tran"
+case = "dc_and_pulse_tran"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a DC value beside a pulse: the operating point is the DC value"
+analysis = "op"
+case = "dc_and_pulse_op"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a pulse alone: the operating point is its value at time 0"
+analysis = "op"
+case = "pulse_op_time_zero"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a sine alone: the operating point is vo + va sin(phase)"
+analysis = "op"
+case = "sine_op_time_zero"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a PWL alone: the operating point is its first value"
+analysis = "op"
+case = "pwl_op_time_zero"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a DC value beside a sine: the operating point is the DC value"
+analysis = "op"
+case = "dc_and_sine_op"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a DC value beside a pulse on a current source: the operating point is the DC value"
+analysis = "op"
+case = "current_dc_and_pulse_op"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"

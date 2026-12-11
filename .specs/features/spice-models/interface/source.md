@@ -126,6 +126,7 @@ ngspice `TRNOISE(NA NT NALPHA NAMP RTSAM RTSCAPT RTSEMT)`: a white noise of rms 
 | `rtscapt` | `rtscapt` | `Option<f64>` | s | Mean capture time. | option | none |
 | `rtsemt` | `rtsemt` | `Option<f64>` | s | Mean emission time. | option | none |
 | `seed` | — | `u64 = 1` | — | Seed of the generator: a run is reproducible (ngspice seeds from the clock). | default | none |
+| `dc` | the source's `DC` | `f64 = 0.0` | V or A | Added to the waveform, as `vsrcload.c` adds the `DC` of the card to `TRNOISE`. | default | none |
 
 ### `transient_random() -> f64`
 
@@ -139,6 +140,7 @@ ngspice `TRRANDOM(TYPE TS TD PARAM1 PARAM2)`: a value held for `ts` and redrawn 
 | `param1` | `param1` | `f64 = 1.0` | — | First parameter of the distribution (range, standard deviation, mean or lambda). | default | none |
 | `param2` | `param2` | `f64 = 0.0` | — | Second parameter (offset or mean). | default | none |
 | `seed` | — | `u64 = 1` | — | Seed of the generator. | default | none |
+| `dc` | the source's `DC` | `f64 = 0.0` | V or A | Added to the waveform, as `vsrcload.c` adds the `DC` of the card to `TRRANDOM`. | default | none |
 
 ## `BehavioralVoltageSource(p, n, value: f64)` and `BehavioralCurrentSource(p, n, value: f64)`
 

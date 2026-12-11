@@ -330,6 +330,7 @@ A value held for `ts` and redrawn from a distribution at each step of `ts`, afte
 | `param1` | `f64` | `1.0` | — | First parameter: the range, the deviation, the mean or the mean count (ngspice: `param1`). |
 | `param2` | `f64` | `0.0` | — | Second parameter: the offset, or the mean of the normal (ngspice: `param2`). |
 | `seed` | `u64` | `1` | — | Seed of the generator (not an ngspice parameter: ngspice seeds from the clock). |
+| `dc` | `f64` | `0.0` | — | A value added to the waveform: the `DC` of the card of ngspice, which adds it to `TRRANDOM` (`vsrcload.c`). |
 
 ### `transient_noise`
 
@@ -348,6 +349,7 @@ A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by
 | `rtscapt` | `f64` | `0.0` | — | Mean capture time [s] (ngspice: `rtscapt`). |
 | `rtsemt` | `f64` | `0.0` | — | Mean emission time [s] (ngspice: `rtsemt`). |
 | `seed` | `u64` | `1` | — | Seed of the generator (not an ngspice parameter: ngspice seeds from the clock). |
+| `dc` | `f64` | `0.0` | — | A value added to the waveform: the `DC` of the card of ngspice, which adds it to `TRNOISE` (`vsrcload.c`). |
 
 ## I.11 `std::spice::source::behavioral`
 
