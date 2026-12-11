@@ -40,3 +40,25 @@ analog for DelayKernelBench {
     v(o, gnd) +> convolve(v(src, gnd), |lag| (lag - late).max(0.0), 1.0, |f| { let wt = 2.0 * PI * f * late; (wt.cos(), -wt.sin()) });
     v(d, gnd) +> delay(v(src, gnd), late);
 }
+
+/// The low-pass of §14.14 with a gain of its own: the steady gain is `gain²`, so the output at a constant input
+/// `x` is `gain² x` and its derivative against `gain` is `2 gain x`.
+module GainedLowpass(a: Electrical, b: Electrical) {
+    gain: f64 = 1.0;
+    tau: f64 = 1u;
+    let y = convolve(v(a),
+        |lag| gain * gain * (lag - tau * (1.0 - (-lag / tau).exp())),
+        gain * gain,
+        |f| { let wt = 2.0 * PI * f * tau; (gain * gain / (1.0 + wt * wt), -gain * gain * wt / (1.0 + wt * wt)) });
+}
+analog for GainedLowpass { v(b) +> y; }
+
+/// A constant 3 V through the gained low-pass: `v(o) = 3 gain²` at the operating point.
+module GainBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+    let low = GainedLowpass { gain: 2.0, tau: 1m }(src, o);
+}
+analog for GainBench {
+    v(src, gnd) +> 3.0;
+}

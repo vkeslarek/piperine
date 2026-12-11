@@ -5,7 +5,7 @@
 //! than its tolerance and keeps the history of a constant signal to two samples; a kernel value
 //! that is not finite fails the solve with `E0507` naming the term; a kernel function that reads a
 //! discrete slot outside the parameter cone is refused at bind, naming the function; a parameter's
-//! derivative through a convolution is refused naming the term (GAPS.md L102).
+//! derivative through a convolution is computed (a steady gain that reads no listed pin adds none).
 
 use std::f64::consts::PI;
 
@@ -154,14 +154,12 @@ fn a_kernel_function_that_reads_a_slot_outside_the_parameter_cone_is_refused_nam
 }
 
 #[test]
-fn a_parameter_derivative_through_a_convolution_is_refused_naming_the_term() {
+fn a_parameter_derivative_through_a_convolution_is_computed_not_refused() {
     let circuit = ConvolutionCircuits::build([0.0, 0.0], 1.0);
     let mut assembly = circuit.assembly;
     let x = vec![0.0; AssemblySolves::size(&circuit.net)];
-    let text = assembly.param_stamps(5, &[], &x, AssemblySolves::at_rest()).expect_err("the steady gain's derivative is not known").to_string();
-    for part in ["first", "term `y`", "L102"] {
-        assert!(text.contains(part), "`{text}` does not name {part}");
-    }
+    let stamps = assembly.param_stamps(5, &[], &x, AssemblySolves::at_rest()).expect("the derivative through a convolution is computed");
+    assert!(stamps.is_empty(), "no listed pin reaches the steady gain or the value: {stamps:?}");
     assembly.param_stamps(1, &[], &x, AssemblySolves::at_rest()).expect("a resistor's derivative is computed");
 }
 

@@ -753,7 +753,8 @@ impl Assembly {
     /// param (1 for the param's own pin, the chained product through discrete
     /// functions for a derived pin). Partials against a param are seeded only
     /// here (never in a Newton solve); a `DDT` or `DELAY` term adds nothing at
-    /// an equilibrium. A term with no declared path yields no stamp.
+    /// an equilibrium; a `CONVOLUTION` term adds `g·∂x/∂p + ∂g/∂p·x` of its
+    /// steady gain `g` and its value `x`. A term with no declared path yields no stamp.
     pub fn param_stamps(
         &mut self,
         instance: usize,
@@ -763,10 +764,6 @@ impl Assembly {
     ) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let inst = &self.plan.instances[instance];
         let st = &self.state[instance];
-        if let Some(t) = inst.terms.iter().find(|t| t.operator == TermOperator::Convolution) {
-            let detail = "a parameter's derivative through a CONVOLUTION term is not computed yet (GAPS.md L102)".to_string();
-            return Err(AnalogError::device_entry(&inst.path, "term", &t.name, &t.origin, detail));
-        }
         let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
         let pins = ParamPins { listed: wrt };
         let mut d = vec![0.0; inst.terms.len()];
@@ -775,8 +772,13 @@ impl Assembly {
             pins.add_derivatives(inst, f, &ctx, &mut scratch, &mut d)?;
         }
         let mut out = Vec::new();
-        for (t, g) in inst.terms.iter().zip(d) {
-            if g == 0.0 || t.operator != TermOperator::Direct {
+        for (ti, t) in inst.terms.iter().enumerate() {
+            let g = match t.operator {
+                TermOperator::Direct => d[ti],
+                TermOperator::Convolution => pins.convolution_derivative(inst, ti, d[ti], &ctx, &mut scratch)?,
+                _ => continue,
+            };
+            if g == 0.0 {
                 continue;
             }
             if let Some(p) = &t.plus {
@@ -788,7 +790,6 @@ impl Assembly {
         }
         Ok(out)
     }
-
 
     /// The term histories and limit states, to restore when a step is rejected.
     pub fn snapshot(&self) -> AssemblySnapshot {
@@ -826,6 +827,85 @@ impl ParamPins<'_> {
     fn derivative(&self, read: Option<DiscretePinIndex>) -> Option<&(DiscretePinIndex, f64)> {
         let pin = read?;
         self.listed.iter().find(|(q, _)| *q == pin)
+    }
+
+    /// The derivative against the param of what a `CONVOLUTION` term `ti` adds at an equilibrium, `gain · x`:
+    /// `gain · dx + dgain · x`, where `dx` is the derivative of its value the declared partials gave. The kernel
+    /// functions declare no partial (ABI §7.3, condition 4), so `dgain` is the central difference of the steady
+    /// gain function along the listed pins, the same step as the sensitivity's own fallback.
+    fn convolution_derivative(&self, inst: &DeviceInstancePlan, ti: usize, value_derivative: f64, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<f64, AnalogError> {
+        let t = &inst.terms[ti];
+        let (Some((gain_function, gain_write)), Some((value_function, value_write))) = (t.kernel.steady_gain, t.value) else {
+            return Err(AnalogError::device_entry(&inst.path, "term", &t.name, &t.origin, "no function writes its steady gain or its value (ABI §7.3, condition 5)".into()));
+        };
+        let gain_plan = &inst.functions[gain_function];
+        let gain = self.written_real(inst, gain_plan, gain_write, ctx, scratch, &[])?;
+        let value = self.written_real(inst, &inst.functions[value_function], value_write, ctx, scratch, &[])?;
+        let mut shifts = self.listed_reads(gain_plan, ctx, scratch);
+        let largest = shifts.iter().map(|(_, _, change)| change.abs()).fold(0.0, f64::max);
+        let mut gain_derivative = 0.0;
+        if largest > 0.0 {
+            let size = shifts.iter().map(|(_, at, _)| at.abs()).fold(1e-12, f64::max);
+            let step = Self::RELATIVE_STEP * size / largest;
+            for shift in &mut shifts {
+                shift.2 *= step;
+            }
+            let plus = self.written_real(inst, gain_plan, gain_write, ctx, scratch, &shifts)?;
+            for shift in &mut shifts {
+                shift.2 = -shift.2;
+            }
+            let minus = self.written_real(inst, gain_plan, gain_write, ctx, scratch, &shifts)?;
+            gain_derivative = (plus - minus) / (2.0 * step);
+        }
+        Ok(gain * value_derivative + gain_derivative * value)
+    }
+
+    /// The relative step of the central difference of a kernel function along the listed pins.
+    const RELATIVE_STEP: f64 = 1e-6;
+
+    /// For each read of `f` that is a listed pin: `(read position, its present value, the derivative of that pin)`.
+    fn listed_reads(&self, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Vec<(usize, f64, f64)> {
+        let mut at = 0;
+        scratch.clear();
+        for (source, len) in &f.reads {
+            ctx.push(*source, *len, scratch);
+        }
+        let mut found = Vec::new();
+        for (position, (_, len)) in f.reads.iter().enumerate() {
+            let cell = &scratch[at..at + len];
+            at += len;
+            let listed = f.discrete_reads.get(position).copied().flatten().and_then(|pin| self.derivative(Some(pin)));
+            if let (Some((_, change)), true) = (listed, *len == RealCell::WIDTH) {
+                found.push((position, RealCell::read(cell), *change));
+            }
+        }
+        found
+    }
+
+    /// The real that write `write` of function `f` holds when `f` reads what `ctx` gives, each read of `shifts`
+    /// moved by the amount it names: a fresh evaluation, seeding no partial.
+    fn written_real(&self, inst: &DeviceInstancePlan, f: &FnPlan, write: usize, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>, shifts: &[(usize, f64, f64)]) -> Result<f64, AnalogError> {
+        scratch.clear();
+        for (source, len) in &f.reads {
+            ctx.push(*source, *len, scratch);
+        }
+        let mut cells: Vec<Vec<u8>> = Vec::with_capacity(f.reads.len());
+        let mut at = 0;
+        for (_, len) in &f.reads {
+            cells.push(scratch[at..at + len].to_vec());
+            at += len;
+        }
+        for (position, present, change) in shifts {
+            cells[*position][..RealCell::WIDTH].copy_from_slice(&(present + change).to_le_bytes());
+        }
+        let input: Vec<&[u8]> = cells.iter().map(Vec::as_slice).collect();
+        let mut out: Vec<Vec<u8>> = f.write_lengths.iter().map(|n| vec![0; *n]).collect();
+        let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
+        let (seed, mut jac) = (vec![0u8; f.seed.len()], vec![0.0; f.seed.len()]);
+        inst.handle.evaluate(f.function_index, &input, &mut output, &seed, &mut jac).map_err(|e| {
+            AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
+        })?;
+        Ok(RealCell::read(&out[write]))
     }
 
     /// Adds to `d`, per term, `g·d` for every partial `g` of function `f` that a pin of `listed` reaches:
