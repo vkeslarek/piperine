@@ -1443,14 +1443,16 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `GATE FS-P7.1` to `FS-P7.5` print `PASS` in the run
-- [ ] `gains.md` holds the run's lines and the commit
-- [ ] Gate check passes: compact (`Run compactmodel`)
+- [x] `GATE FS-P7.1` to `FS-P7.5` print `PASS` in the run
+- [x] `gains.md` holds the run's lines and the commit
+- [x] Gate check passes: compact (`Run compactmodel`)
 
 **Tests**: none
 **Gate**: compact
 
 **Commit**: `docs(specs): the compact model compiles, measured`
+
+**Done (T54)**: every `GATE` of FS-P7.1 to FS-P7.5 prints `PASS` (lines in `gains.md` § The gates of the compact model). At 3 000 `let`s: `rustc` 39.3 s processor and 840 MiB peak; front end 0.98 s and 98 MiB; each analysis under 0.07 s; longest function 1 196 lines. The marginal ratios are elaborate 1.10, plan 0.98, print 1.02 and compile 0.38. No new site, no fallback.
 
 ---
 

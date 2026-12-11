@@ -917,3 +917,36 @@ the 24 GB machine alone; processor seconds (`rustc`'s for the compile) and peaks
 | T53 | 300 | compile, `rustc` processor (s) / peak (MiB) / longest function (lines) | 4.0 / 261 / 757 (T51) | 3.9 / 259 / 757 | T53 |
 | T53 | 1 000 | compile, `rustc` processor (s) / peak (MiB) / longest function (lines) | 20.0 / 457 / 2 307 (T51) | 11.7 / 427 / 1 192 | T53 |
 | T53 | 3 000 | compile, `rustc` processor (s) / peak (MiB) / longest function (lines), back to back | 27.3 / 603 / 2 475 (T51 binary) | 27.1 / 604 / 1 196 | T53 |
+
+## The gates of the compact model (T54)
+
+`Run compactmodel` (`PIPERINE_SCALE_SPIKE_GATE=1 PIPERINE_SCALE_SPIKE_CHAINS=3,10,30`, the release `source_execution` of the T53 tree; the binary was built before two renames of names alone). It ran alone, not pinned, in a `systemd-run --user --scope -p MemoryMax=14G -p MemorySwapMax=0`, at 2026-12-11 01:55 (load 1.6), and passed in 62.26 s. Unpinned, `rustc` runs on several cores: the compile figures are processor seconds, above the pinned runs of T53. Its lines:
+
+```
+FIGURE FS-P7.1 elaborate T(300)=0.120 T(1000)=0.252 T(3000)=0.668 marginal_lower=1.885e-4 marginal_upper=2.080e-4 ratio=1.10
+GATE FS-P7.1 elaborate marginal(1000,3000) <= 1.5 * marginal(300,1000) PASS
+FIGURE FS-P7.1 plan T(300)=0.007 T(1000)=0.068 T(3000)=0.237 marginal_lower=8.654e-5 marginal_upper=8.475e-5 ratio=0.98
+GATE FS-P7.1 plan marginal(1000,3000) <= 1.5 * marginal(300,1000) PASS
+FIGURE FS-P7.1 print T(300)=0.004 T(1000)=0.021 T(3000)=0.072 marginal_lower=2.494e-5 marginal_upper=2.551e-5 ratio=1.02
+GATE FS-P7.1 print marginal(1000,3000) <= 1.5 * marginal(300,1000) PASS
+FIGURE FS-P7.1 compile T(300)=4.550 T(1000)=21.141 T(3000)=39.295 marginal_lower=2.370e-2 marginal_upper=9.077e-3 ratio=0.38
+GATE FS-P7.1 compile marginal(1000,3000) <= 1.5 * marginal(300,1000) PASS
+FIGURE FS-P7.1 all stage failed=[]
+GATE FS-P7.1 all stage marginal(1000,3000) <= 1.5 * marginal(300,1000) PASS
+FIGURE FS-P7.2 rustc(3000) compiler_peak_mib=840 compiler_processor_s=39.270
+GATE FS-P7.2 rustc(3000) peak <= 6 GiB and processor <= 600 s PASS
+FIGURE FS-P7.3 front(3000) front_end_processor_s=0.978 front_end_peak_mib=98
+GATE FS-P7.3 front(3000) processor <= 15 s and peak <= 512 MiB PASS
+FIGURE FS-P7.4 operating point lets=3000 seconds=0.001
+GATE FS-P7.4 operating point analysis(3000) <= 5 s PASS
+FIGURE FS-P7.4 dc sweep lets=3000 seconds=0.012
+GATE FS-P7.4 dc sweep analysis(3000) <= 5 s PASS
+FIGURE FS-P7.4 ac sweep lets=3000 seconds=0.001
+GATE FS-P7.4 ac sweep analysis(3000) <= 5 s PASS
+FIGURE FS-P7.4 transient lets=3000 seconds=0.068
+GATE FS-P7.4 transient analysis(3000) <= 5 s PASS
+FIGURE FS-P7.4 all failed=[]
+GATE FS-P7.4 all analysis(3000) <= 5 s PASS
+FIGURE FS-P7.5 longest longest_function=1196
+GATE FS-P7.5 longest function(3000) <= 2000 lines PASS
+```
