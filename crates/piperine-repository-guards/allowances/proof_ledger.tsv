@@ -199,7 +199,6 @@ spec-closure	C246	run lang-types-carriers names no test drives::own01_ac2_one_ca
 spec-closure	C247	run lang-elab-digital names no test drives::own01_ac3_nature_has_resolve_instantiation_generic_nature_included
 spec-closure	C248	run lang-types-carriers names no test drives::own01_ac4_direction_written_port_no_one_driver_port
 spec-closure	C249	run lang-elab-digital names no test carrier_arrays::own01_ac5_initial_value_definition_commit_connection_written_array
-spec-closure	C25	run transpile-analog names no test carrier_elements::sm12_ac1_signal_history_bit_f64_4_read_history
 spec-closure	C250	run lang-elab-digital names no test initial_values::own02_ac1_drive_has_no_initial_value_start_default
 spec-closure	C251	run lang-elab-digital names no test initial_values::own02_ac2_carrier_driven_undelayed_definition_need_no_initial
 spec-closure	C252	run lang-elab-digital names no test drives::own02_ac3_module_holds_no_drive_resolved_carrier_give
@@ -232,7 +231,6 @@ spec-closure	C276	run lang-msl names no test errors::diag01_ac4_q_0_1_written_am
 spec-closure	C277	run lang-refusals names no test diag02_ac1_define_pnnnn_codes_0_3_p0001_means
 spec-closure	C278	run lang-types-values names no test diagnostics::diag02_ac2_form_spec_forbids_written_report_spec_s
 spec-closure	C279	run lang-types-values names no test diagnostics::diag02_ac3_call_names_something_no_function_module_struct
-spec-closure	C28	run transpile-analog names no test option_unwrap::sm14_ac1_p_unwrap_called_option_param_local_no
 spec-closure	C280	run lang-types-values names no test diagnostics::diag02_ac4_trait_used_type_report_e0189
 spec-closure	C281	run lang-elab-values names no test diagnostics::diag02_ac5_check_design_fails_elaboration_not_run
 spec-closure	C282	run lang-msl names no test errors::diag03_ac1_give_diagnostic_severity_warning_have_code_wppnn
@@ -243,7 +241,6 @@ spec-closure	C286	run lang-msl names no test errors::diag04_ac1_primary_span_dia
 spec-closure	C287	run lang-types-values names no test diagnostics::diag04_ac2_method_does_not_exist_receiver_str_tuple
 spec-closure	C288	run lang-types-carriers names no test natures::diag04_ac3_quantity_key_nature_access_units_abstol_written
 spec-closure	C289	run lang-pom names no test resolve::diag04_ac4_extern_declaration_has_wrong_abi_string_signature
-spec-closure	C29	run transpile-analog names no test option_unwrap::sm14_ac2_value_none_run_run_fail_e0105_naming
 spec-closure	C290	run api-session names no test project::diag04_ac5_e0705_reported_input_file_message_carry_file
 spec-closure	C291	run lang-types-values names no test visibility::vis01_ac1_private_field_read_written_struct_expression_named
 spec-closure	C292	run lang-types-generics names no test traits::vis02_ac1_inherent_impl_written_outside_crate_declares_type

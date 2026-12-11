@@ -36,6 +36,7 @@ use piperine_ir::{ValueAnalysisKind,
 };
 
 use crate::TranspileError;
+use crate::print::analog::carriers::CarrierLift;
 use crate::print::expression::carrier_array::{CarrierFacts, ElementRead};
 use crate::print::expression::widths::NumberTypes;
 use crate::print::{ContributionSums, RecordPrinter, StatementPrinter, Text, TypeItems};
@@ -341,7 +342,10 @@ impl<'a> ExpressionPrinter<'a> {
     /// The read `variable` of a carrier or its previous value, as the code's own real when the
     /// carrier holds one: the pin decodes at `f64`.
     pub(super) fn carrier_value(&self, e: ExpressionId, variable: String) -> ExpressionPiece {
-        if *self.ir.expression_type(e) == ValueType::F64 && !self.plain {
+        if let Some(lifted) = Some(self.ir.expression_type(e)).filter(|_| !self.plain).and_then(|ty| CarrierLift::new(self.ir).expression(ty, &variable)) {
+            // a composite that holds reals (an array carrier of `f64`): each real is lifted to `R`
+            ExpressionPiece::new(lifted, Precedence::Atom)
+        } else if *self.ir.expression_type(e) == ValueType::F64 && !self.plain {
             ExpressionPiece::new(format!("R::constant({variable})"), Precedence::Atom)
         } else if matches!(self.ir.expression_type(e), ValueType::Option(inner) if **inner == ValueType::F64) && !self.plain {
             // an `Option<f64>` carrier (`idtmod`'s `base`): its pin decodes at `f64`, the payload is lifted
