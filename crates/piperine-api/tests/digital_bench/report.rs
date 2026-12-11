@@ -164,6 +164,16 @@ mod tests {
     }
 
     #[test]
+    fn a_roll_up_line_speaks_for_every_gate_of_the_run() {
+        let pass = Fixture::gate(BenchVerdict::Pass);
+        let skip = Fixture::gate(BenchVerdict::Skipped("flops100 not selected".into()));
+        let fail = Fixture::gate(BenchVerdict::Fail);
+        assert_eq!(BenchGate::roll_up(&[pass.clone(), pass.clone()]).line(), "GATE DP all worst of 2 PASS");
+        assert_eq!(BenchGate::roll_up(&[pass.clone(), skip.clone()]).line(), "GATE DP all worst of 2 SKIPPED (flops100 not selected)");
+        assert_eq!(BenchGate::roll_up(&[skip, fail, pass]).line(), "GATE DP all worst of 3 FAIL");
+    }
+
+    #[test]
     fn the_mode_gate_holds_the_chosen_mode_to_the_faster_forced_one() {
         let mut results = BenchResults::default();
         // fsm: chosen 10000 ns/cycle, the faster forced 9500: inside 1.1; pipeline100: chosen 10000, tracked 5000: outside
