@@ -210,25 +210,25 @@ The operating point and the instant an analysis ends are always time points (§1
 
 ### 15.1 An instant, traced
 
-`Front` (§0) with `vin` crossing the upper threshold at `t = 10 ns`, exactly when `clk` rises.
-10 ns is a time point: a crossing is located there (§17.2.2).
+`Front` (§0) with `vin` crossing the upper threshold at `t = 10 ns`, exactly when `clk` rises. 10 ns is a time point: a crossing is located there
+(§17.2.2). The order is the rule's: the solve at `t` comes first (step 1), the located crossing fires at microstep 0 together with every other
+event due at `(t, 0)`, and a change a reaction makes is read by the step that follows (§15.2).
 
 | Step | Instant | Applied (3.1) | Definitions (3.2) | Events fired | Reactions commit (3.3) |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 10 ns | — | — | — | the solver lands on the located crossing and solves `t` on the left value |
 | 2 | 10 ns | — | — | — | collected: the commit of `clk` |
-| 3 | (10 ns, 0) | `clk ← H`, from its clock source | `d` unchanged | `clk.rise()` | `q <- d` reads the old `d` |
-| 3 | (10 ns, 1) | `q` | — | `q.changed()` | none listens to `q` |
-| 3 | (10 ns, 2) | — | — | the crossing | `above_th <- true` |
-| 3 | (10 ns, 3) | `above_th` | `d ← H` | `d.changed()` | none listens to `d` |
+| 3 | (10 ns, 0) | `clk ← H`, from its clock source | `d` unchanged | `clk.rise()` and the crossing, both at microstep 0 | `q <- d` reads the old `d`; `above_th <- true` |
+| 3 | (10 ns, 1) | `q` (unchanged: it takes the old `d`, which is false), `above_th` | `d ← H` | `above_th.changed()`, `d.changed()` | none listens to them |
 | 4 | 10 ns | — | — | `settle` | no reaction on `settle` |
 | 5 | — | — | — | — | time advances |
 
-No jump: `Front` has no `analog` block, so no step reads a change made at 10 ns. At
-`(10 ns, 3)` nothing is pending at microstep 4, so the loop exits.
+No jump: `Front` has no `analog` block, so no step reads a change made at 10 ns. At `(10 ns, 1)` nothing is pending at microstep 2, so the loop
+exits. The two events of microstep 0 are simultaneous (§13 rule 18): the crossing was located by the solve of step 1, which precedes
+every reaction, so it fires at microstep 0 and not after the commit of `q`.
 
-The flip-flop took the value from before the edge, as hardware does. The comparator's new
-output reaches `q` at the next clock edge.
+The flip-flop took the value from before the edge, as hardware does: `q` stays false and `d` becomes true. The comparator's new output reaches
+`q` at the next clock edge.
 
 ### 15.2 The jump
 

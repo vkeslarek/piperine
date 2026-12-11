@@ -170,7 +170,7 @@ Codes owned by this part. Conditions that are instances of another part's rule a
 | `E0702` | pattern of `logic` or `matches_bits`, or of a host write of a `Logic<N>` (§23.1 rule 13): a character outside `0 1 x z`, or a length other than `N` | elaboration, host |
 | `E0703` | `table_model` control string not of the form in §22.2.15 | elaboration |
 | `E0704` | `table_model` table: abscissae not strictly increasing, or fewer points than the interpolation degree needs | elaboration |
-| `E0705` | `table_model` input outside the table under extrapolation `E`: a panic (§1 rule 11) with its own code | run |
+| `E0705` | `table_model` input outside the table under extrapolation `E`: a panic (§1 rule 11) with its own code, naming the instance and the `file:line:column` of the call | run |
 | `E0706` | `parse_table` or `parse_hex`: text not in the format of §22.6.4 | elaboration |
 
 ---
@@ -256,7 +256,7 @@ impl<const N: usize> Logic<N> {
 
 1. Level `k` of a `Logic<N>` is the pair of bit `k` of `binary` and of `value`, read by the table above. `Logic<N>` has the `Repr` width `2 * N`: levels `0..N` are the plane `binary`, levels `N..2 * N` the plane `value` (§2).
 2. An all-zero value is X on every level, so the bytes of `Logic::default()` are all zero and `Logic<N>` implements `Default` with that value (Appendix H.8). `Logic::X`, `Logic::Z`, `Logic::L` and `Logic::H` are constants of the one-level `Logic`; a wider all-X value is `Logic::default()` and a wider all-binary one `Logic::from(b)`. A carrier of type `Bit<Logic<4>>` with no initial value starts at `xxxx` (§3.3.4).
-3. `x.at(k)` gives the `LogicState` of level `k`, which a `match` covers with four arms. An out-of-range `k` is a panic (§1 rule 11).
+3. `x.at(k)` gives the `LogicState` of level `k`, which a `match` covers with four arms. A `k` outside `0..N` gives `LogicState::X`, as the definition above does: no level is there, so none is determined.
 4. `x.is_high()`, `x.is_low()`, `x.is_z()` and `x.is_x()` are true exactly when every level is 1, 0, Z or X respectively. They return a `bool`, so they decide control (§3.3.5).
 5. `x.to_bits()` gives `Some` of the `UInt<N>` when every level is 0 or 1, and `None` when any level is X or Z. On a `Logic<1>`, `x.to_bit()` gives the `Option<bool>` by the same rule, and `x.to_volts(vdd)` gives `vdd` for 1, `0.0` for 0 and `vdd / 2.0` for X and for Z: a function that returns an `f64`, so `analog` accepts it as a read of the carrier (§3.3.6).
 6. `Logic::from(b)` is total. A `UInt<N>` or a `bool` gives the `Logic` whose every level is the 0 or 1 of `b` (Appendix H.8 rule 8).
@@ -502,14 +502,14 @@ pub extern "intrinsic" fn logic<const N: usize>(pattern: str) -> Logic<N>;
 | Function | Result |
 | --- | --- |
 | `same(a, b)` | `true` when every level of `a` and `b` holds the same one of its states. On a `Logic`, X equals X and Z equals Z but X is not Z. |
-| `matches_bits(s, p)` | `true` when every level of `s` is the state the corresponding character of `p` names |
+| `matches_bits(s, p)` | `true` when every level of `s` matches the corresponding character of `p`: `x` matches any state, and `0`, `1`, `z` match that state |
 | `logic(p)` | the `Logic<N>` whose levels are the states the characters of `p` name |
 
 1. `same` differs from `==` on a `Logic` (§22.1.2 rule 4): `==` is a `Logic` and X when a compared level is X or Z; `same` is a `bool` and is true for two Z levels.
-2. A pattern has one character per level, highest level first, each of `0`, `1`, `x`, `z`. Any other character, or a length other than `N`, is `E0702`.
+2. A pattern has one character per level, highest level first, each of `0`, `1`, `x`, `z`. Any other character, or a length other than `N`, is `E0702`. In `matches_bits` the character `x` is a wildcard that matches any state (the "don't care" of Verilog's `casex`); in `logic` it names the state X. A pattern that requires exactly X on a level is therefore written with `same(s, logic("..."))`, which compares the four states literally (rule 1).
 3. `logic("10xz")` is the `Logic<4>` with levels 3 to 0 equal to 1, 0, X, Z.
 
-> **Resolution.** `same` is its definition. `matches_bits` and `logic` read the characters of a `str`, which no definition in the language can do: they are `extern "intrinsic"` and the contract of rules 2 and 3 is normative. The leftmost pattern character is the highest level (`N − 1`), as in a Verilog literal.
+> **Resolution.** `same` is its definition. `matches_bits` and `logic` read the characters of a `str`, which no definition in the language can do: they are `extern "intrinsic"`, their pattern argument is a `str` known at elaboration, and the contract of rules 2 and 3 is normative. The leftmost pattern character is the highest level (`N − 1`), as in a Verilog literal.
 
 #### 22.1.5 `impl Bit`
 
@@ -607,7 +607,9 @@ Consequences of §13 rule 4, stated for reference:
 | `t0 == 0` | the first firing is at `(0, 1)` |
 | `t0 < 0` | the first time is past; the instance never fires |
 | `period < 0` | fires once at `t0`, then never |
-| `period == 0` | re-arms at the current time each microstep; the instant never goes quiet, which is the error of §15 |
+| `period == 0` | fires once at `t0`, then never, as `period < 0` does |
+
+The rule of `at` (§13 rule 4) arms the next time only when it lies after the current time; a time equal to the current one is not armed again, so no microstep repeats and `E0501` is not raised. A model that wants the error of §15 writes a commit that re-arms itself with no delay.
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
@@ -1158,7 +1160,7 @@ Dynamic semantics:
 4. A change of `x` reaches `xd` after `td`, by transport delay (§12.1.4).
 5. Each change of `xd` starts an edge from the current output to the new value.
 6. A change that arrives mid-ramp starts from the current output.
-7. `xd` starts at `0.0`, so the first value of `x` arrives `td` later, with a ramp from `0.0`.
+7. `xd` starts at `0.0` and takes the first value of `x` after `td`. The output is already at the value of `x` there (rule 10: an equilibrium solve gives the input), so no ramp starts at the first value; the first change of `xd` after it starts an edge from the current output, as rule 5 says.
 8. The state carriers `y0`, `y1`, `t0` and `dt` start at `0.0`: the output is at rest at `0.0`.
 9. Both corners of every edge are changes of carriers that `analog` reads. The solver lands on them (§17.2).
 10. In an equilibrium solve the result is the input (VAMS 4.5.8). The first edge leaves from there with no ramp.
@@ -1463,7 +1465,7 @@ pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64)
 3. One extrapolation character applies to both ends. Two apply to the low end, then the high end. None is `L` at both.
 4. Any other control string is `E0703`.
 5. The function is pure. Inside `analog` it is differentiated through (§3 rule 1); its derivative is that of the interpolant.
-6. `E0705` is a panic (§1 rule 11): it fails the analysis. The diagnostic **MUST** name the instance and the call.
+6. `E0705` is a panic (§1 rule 11): it fails the analysis. The diagnostic **MUST** name the instance and the call, and the call is named by its position, `file:line:column` of the call in the source.
 7. A table is usually a `const` read from a file (§20, §22.6.4).
 8. The end conditions of the splines `2` and `3` are implementation-defined and **MUST** be documented (G.64).
 
@@ -1890,7 +1892,7 @@ A **monitor** is a module that watches carriers and reports a temporal property 
 2. Each check is a record on the `checks` stream (§22.6.3), written from a reaction (§19 rule 4).
 3. A condition is a `bool`, so a check is a pass or a failure (§19 rule 1).
 4. A model that turns a violation into X reads the monitor's output: `q <- if viol { Logic::X } else { Logic::from(d) };`. The injection is opt-in and visible in the netlist.
-5. No monitor fires at `(0, 0)`. Each reads its history there before the first commit is recorded; `since` is still `inf`.
+5. No monitor reports a violation at `(0, 0)`. Each reads its history there before the first commit is recorded; `since` is still `inf`, so the check passes: the reaction runs and the `require` writes a passing record on `checks` (§22.6.3), and nothing fails.
 6. From then on `Setup` and `MinPulse` measure from that first commit, as IEEE 1364 timing checks do.
 7. Where time does not advance, a monitor runs at the microsteps of `(0, ·)` and of each sweep point. In a small-signal sweep it does not run.
 
@@ -2184,9 +2186,9 @@ pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str)
 
 > **Resolution.** The signatures are schematic: the design gives only "from text to an array whose length is the `const`'s type". The element type is taken from the `const` as well.
 
-> **Resolution.** In `parse_table`, blank lines are skipped and `#` starts a comment that runs to the end of the line. Numbers are the language's real literals, SI suffixes included.
+> **Resolution.** In `parse_table`, blank lines are skipped and `#` starts a comment that runs to the end of the line. A number is an optional sign followed by a decimal integer, or by a real literal with no type suffix, with an SI suffix when it has one; `.5` and `1.` are accepted. So `1`, `-1`, `+1.0`, `.5` and `1.` are numbers, as a table exported from a spreadsheet or from ngspice writes them.
 
-> **Resolution.** In `parse_hex`, `_` inside a word, `//` and `/* */` comments and `@address` records are accepted as in `$readmemh`. A digit `x` or `z` is `E0706`: the elements are integers, which hold no X or Z. An index the text does not write is a misfit under rule 5.
+> **Resolution.** In `parse_hex`, `_` inside a word, `//` and `/* */` comments and `@address` records are accepted as in `$readmemh`. A digit `x` or `z` is `E0706`: the elements are integers, which hold no X or Z. A word that does not fit the element type (`1FF` in a `[u8; 4]`) is `E0706`: the text is a format error of the element, not a misfit of the `const`'s length (rule 5). An index the text does not write is a misfit under rule 5.
 
 ```rust,fragment
 const IV:  [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));   // whitespace columns
