@@ -219,3 +219,125 @@ Two smaller points in the same ledger:
 
 1. Design line 85 against the phase 0 row. These items are not text-only, yet the design's phase 0 row lands them before their code: G.67 and G.68 closed, §3.1.9 with the retirement of `E0132` and `E0134`, H18 (§3.6.4 and `E0171`), and the D-12 warning records. The user must rule: either the phase 0 row is cut back, or line 85 is amended to name these exceptions.
 2. V-2f: either the stage words and the B.2.1 row citations wait for phase 5, or T1 lands as B.2.1 in phase 0.
+
+---
+
+## Round 2
+
+**Verifier**: Opus, independent; it wrote none of phase 0 nor of its fix.
+**Head verified**: `1278f7dc5` on `sc-0-fix` (the fixes `3db944f42`, `f6cb10236`, `819665fe8`, `1278f7dc5`), in a detached worktree; base `c4cb78069`.
+**Rulings applied**: (1) the spec is never ahead of the code: text that landed early is restored and moved to the task that changes the code; (2) the stage words and the B.2.1 row citations of Parts III and IV wait for phase 5.
+
+**Verdict: FAIL.** Round 1's findings are closed, and the targets are green. Three new findings block the phase (R2-1 to R2-3), all of the class of V-2: the spec states a rule or a code that the code does not have.
+
+### Runs
+
+`CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify0b`, one at a time, each in `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`.
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | exit 0, 0 `warning`/`error` lines |
+| `piperine-repository-guards`, every target, `--no-fail-fast` | all green: lib 93, repoint 0, authoring 2, boundaries 27, documentation 29, naming 5, ownership 5, proof_ledger 4, structure 5, suite 41, worklists 9 |
+| `piperine-language --test spec_structure` | ok, 38 |
+| `piperine-language --test msl` / `std` / `refusals` / `pom` | ok, 120 / 93 / 10 / 300 |
+| `piperine check` of `note(1.0, a: 2.0, q)` (scratch file, R2-2) | `E0142` at parse, "a positional argument after a named one" |
+
+### Mutations
+
+Each was applied, its target binary run, and the file restored; the tree was clean after the last.
+
+| # | Guard | Mutation | Result |
+| --- | --- | --- | --- |
+| N1 | `codes::every_code_a_source_raises_is_a_code_of_the_spec` | a `src` line spells `"E0999"` (`piperine-cli/src/main.rs`) | FAIL (bites) |
+| N2 | same | delete the `E0132` row of Part I | FAIL (bites) |
+| N3 | same | `// E0998` in a comment line | passes, as the counting rule of GAPS §10 says |
+| N4 | `text01_ac1_…` (held rows) | write the held G.68 sentence into Appendix G | FAIL, "states … before T303" (bites) |
+| N5 | same | held cell `T303` set to `T99999` | FAIL, "names no task" (bites) |
+| N6 | same | drop the held cell of the G.68 row (unhold it) | FAIL, sentence not found (bites) |
+| N7 | same | held cell `T335` set to `T348`, another task that exists | **passes** (the guard does not check that the task lands the text; R2-8) |
+| N8 | `refusals::ref10_ac4_…` (C327) | outcome of `ComparisonOf…` `E0180` set to `E0999` (round 1's M3) | FAIL (bites) |
+| N9 | same | `WhereThatIsNotBool` made a named row, `ArrayOf` an unnamed one (round 1's M3b) | FAIL (bites) |
+| N10 | same | phase of `ThatIsNotConstantOrParam` 5 set to 6 | FAIL (bites) |
+| N11 | same | its task `T228` set to `T229` | FAIL (bites) |
+
+The 21 tuples of the test equal the table "The twenty-one refusal rows no sub-family names" of tasks.md (row for row; the test's order is the ledger's), and each phase is the phase of its task (T302, T303 in 6h; T192 in 4g; T228 in 5c; T343 in 8a). The fifth ledger column now holds only phases and `outside`, which its header defines.
+
+### The held cell of the text-decision ledger: not a weakening
+
+A held row (sixth cell, a task id) fails when its sentence stands **anywhere** in the page, which is stricter than the heading-scoped search of an ordinary row, and fails when the task heading `#### Tnnn:` does not exist (N4 to N6). Before the fix these rows demanded sentences that ruling 1 now forbids, so inverting them follows the ruling. The four held rows (G.68 `T303`, G.38 per item `T442`, CD-105 `E0802` `T335`) are each absent from `docs/spec` at the head. The one gap is fit (N7, R2-8).
+
+### Closed
+
+| Finding | Closed by | Judgement |
+| --- | --- | --- |
+| V-1.1 naming | `f6cb10236` | closed: four dictionary words and the glossary row `cd`; the comment at `refusals.rs:263` names no type path (`819665fe8`); `naming` green |
+| V-1.2 worklists | `f6cb10236` | closed: two `kept:` rows; `worklists` green |
+| V-1.3 proof_ledger | `f6cb10236` | closed: 382 rows under a header of the same form as front-end-scaling's; `proof_ledger` green |
+| V-2a, b, c | `3db944f42` | closed: rows 28 and 30, the warning paragraph and the three glossary rows equal `c4cb78069`; receivers T154, T254, T364, T203, T232, T122 |
+| V-2d | `3db944f42` + `f6cb10236` | closed: §3.1.9, the `E0132` row and the `E0134` row equal `c4cb78069`; the code-to-spec guard exists and bites (N1, N2). Receiver fit is wrong: R2-3 |
+| V-2e | `3db944f42` | closed: §3.6.4 and `E0171` equal `c4cb78069`; receiver T408 (H18) fits |
+| V-2f | `3db944f42` | closed under ruling 2: no "stage at most", "content stage" or "B.2.1, row" in Parts III and IV; receivers T204, T205, T206 |
+| V-2g | `3db944f42` | closed: §19 rules 2, 4, 14, 15 equal `c4cb78069`; receivers T366 and T383 overlap on rule 15 (R2-7) |
+| V-2h | `3db944f42` | closed: the `E0802` row and the composite-leaf sentence equal `c4cb78069`; receiver T335 (R2-7) |
+| V-2i, j, k | `3db944f42` | closed: no `per_item`, `ttol` or `dt_min` in C.2/C.2.1/C.2.3; the run-key list equals `RUN_KEYS` of `request.rs` for the keys it names; G.38 has no "Per item" paragraph; receivers T441, T407, T442 |
+| V-2l | `3db944f42` | closed: G.67 and G.68 are Open with their `c4cb78069` text; receivers T154 and T303 fit (T303 empties `AnalysisOfSomethingOtherThanAnAnalysisVariant`, phase 6) |
+| V-2m, n, o, p, q | `3db944f42` | closed: ABI §2.5, §5.3 `known`, §7.5, §9.2 and the `WHOLE_ARRAY` sentence equal `c4cb78069`; design.md line 557 and abi.md agree on CD-113/115/116/98 in T397 |
+| V-2r | — | note kept: `TEXT` 12 and `LAST_ACCEPTED` 5 are ahead of `raw/constants.rs`, sanctioned as phase 1 to 3 text (see R2-9) |
+| V-3a | `3db944f42` | closed: "The Verilog-AMS edition" in G; no bare `VAMS x.y` left outside it; `:901` reads "§4.6.3 (AC stimulus)" |
+| V-3b | `3db944f42` | closed: the Resolution is gone; `idt`, `transition`, `inertial` cells as asked |
+| V-3c | `3db944f42` | closed: the `E0511` paragraph matches `part_iii_structure.md:450` and `part_v_execution.md:209` |
+| V-3d | `3db944f42` | **partly**: the raw-pointer sentence is right; A.6 still says `await` is a form of §1 rule 2 under `E0101`, which neither §1 rule 2 nor Part I's `E0101` row names (R2-6) |
+| V-3e | `3db944f42` | closed: C.2.1 says the run key is `max_step`; review.md's finding 33 and R-18 corrected |
+| V-3f | `3db944f42` | closed: §0.4 rule 3 and §0.5 rows 1, 10 in T119; row 7 in T49 |
+| V-4a, b, c, d | `3db944f42` | closed: `X` everywhere (no "starting at `Z`" in spec or drafts); F.5 "at `t`"; G.72 states its sentence once; §14.14.12 is last |
+| V-5 | `819665fe8` | closed: tuples pinned, N8 to N11 bite; D-3 row names `E0444` |
+| V-6a | `3db944f42` | closed: T4 to T39 ticked; their named guards pass |
+| V-6b | — | accepted in round 1 |
+| V-6c | `1278f7dc5` | closed: baseline.md records the guard targets and why the red target went unseen |
+| 0d separator | `3db944f42` | closed: phase cells use `;` (`parse; elaboration`, `elaboration; host`); no `, ` separator left |
+
+### Findings of round 2
+
+**R2-1 (major). The `E0164` row is ahead of the code and contradicts the restored text.** Part I's table (`part_i_values.md:1688`) defines `E0164`, "two candidates of one rank in the lookup of a method on a value (§3.7.8)". No source raises it. §3.7.8 defines no rank and sends two traits that give one method to G.67, whose "In force" line says that the first in declaration order links **with no diagnostic**. The repository's pattern for a spec code not raised yet (`code_owners.tsv` plus GAPS §10, as `E0123`, `E0371` to `E0374` and `E0807` to `E0809`) covers a code whose rule is stated and in force in the spec. Here the rule text was held back (row 28, G.67, §3.7.8 ranks to T154) and only its code stayed. So the row is the one piece of NAME-06 that is ahead, and it contradicts G.67. `E0459` is different: its rule, §14.2.3's "one refusal", stands beside it as phase 1 to 3 text (R2-9).
+Fix: delete the `E0164` row from Part I, its row from `code_owners.tsv` and from GAPS §10 (then "10 of 194"). Land all three with T154, which raises it; delete "`E0164`" from T119's row list, or make T119 depend on T154.
+
+**R2-2 (major). §3.2.12 and the `E0145` row name a code that the code does not raise.** §3.2.12 now says that `log(1.0, a: 2.0, q)` is `E0145`, and the `E0145` row adds "or a bare identifier after a named field". Open question 12 was answered "(a) … as the parser has it (text only)". The parser refuses it with **`E0142`** at parse (`msl/parser/check.rs:114`, `argument_order`), which my `piperine check` confirms. No task changes this.
+Fix: §3.2.12 reads "`log(1.0, a: 2.0, q)` is `E0142` (§3.2.4)". Revert the `E0145` row to its `c4cb78069` text. Correct the draft (`amendment/part_i_values.md:330`) to match.
+
+**R2-3 (major for the plan). The receiver of §3.1.9 and of the retirement of `E0132` and `E0134` is the wrong task.** T158 (intrinsic traits, `types/traits/intrinsic_impls.rs`) now "lands" the text that retires `E0132` and `E0134`. The task that retires them in code is T166 ("`E0131`, `E0132`, `E0134` are retired", `inherent_coherence.rs`). T158 does not depend on T166, and both are in phase 4e. If T158 lands first, `coherence.rs:46` still raises `E0132` while the spec no longer defines it, so the new guard `every_code_a_source_raises_is_a_code_of_the_spec` turns red. T121's "rows `E0132`, `E0134` retired" (phase 4a) carries the same order risk.
+Fix: move the "Lands the text of Part I §3.1.9 … retirement of `E0132` and `E0134`" sentence from T158 to T166. Make T121's retirement wait for T166, by a dependency or by moving that clause to T166.
+
+**R2-4 (minor). Ticked tasks still claim text that was held back.** Their What lines still list:
+- T24: §3.6.4 with the `E0171` row, and §3.1.9.
+- T29: rules 2, 4 and 15.
+- T35: G.67 and G.68 closed.
+- T40 and T41: "CD-112 to CD-117", which includes CD-113, CD-115 and CD-116.
+
+T442's What says both that it lands the twelve citations and that they are not there. T444 still lists "the twelve citations name the edition".
+Fix: rewrite each What to what landed, and name the held items with their receivers.
+
+**R2-5 (minor). GAPS §10's denominator is stale.** The error tables now hold one more code than at `a8239ec85`: `E0132`, restored. The only change in the set is `+E0132`. The count should read "11 of 195", or "10 of 194" once R2-1 is applied. No guard holds the denominator.
+
+**R2-6 (minor; the rest of V-3d).** `appendix_a_lexical.md:70` says that `unsafe`, `async`, `await` and `dyn` are forms of §1 rule 2 under `E0101`. §1 rule 2 (`part_i_values.md:40-43`) and the `E0101` row (`:140`) do not name `await`. The parser raises `E0101` for `await` (`parser/diagnostics.rs:70-73`).
+Fix: add `await` beside `async` in §1 rule 2 and in the `E0101` row. This is text only.
+
+**R2-7 (minor). Receivers are not one per item, and some precede their code.**
+- T366 and T383 both land §19 rule 15.
+- The `E0802` text goes to T335, the phase 8 text task, not to T348, which changes the code.
+- In the same way, the ABI text goes to T397 ahead of the phase 10 code tasks, and C.2.3 and G.38 per item go to T441 and T442. T444 writes `per_item.tsv` and its guard only after them.
+
+Design line 85 allows this inside the phase in progress, but ruling 1 reads "the task that changes the code".
+Fix: give each item one receiver, the code task (T348, the phase 10 code tasks, T444), or record that a phase's opening text task may precede its code within the phase.
+
+**R2-8 (minor). The held-row guard checks that the task exists, not that it fits** (N7).
+Fix: also require that the named task's What contains "held back from phase 0". Every receiver written by `3db944f42` already says so.
+
+**R2-9 (for a ruling). Phase 1 to 3 text is ahead of the code at the head.**
+- Part III: §8.3 (an instance with a value input is named), §8.3.2 and §8.3.5 to §8.3.6 (`last_accepted`).
+- Part IV: §14.2.3 (the tangent rule, `E0459`), §14.7.2a, §14.8.1, §14.14.12 and §14.15 (`last_accepted`, which no source or `std` file declares).
+- Part I: §1.2.3 lengths, §1.5.12 and §3.9.5.
+- Part VI: rule 5 (named `let`s).
+- The ABI: `LAST_ACCEPTED`.
+
+design.md line 622 sanctions this ("phase 0 itself lands … the sections of phases 1 to 3"; `main` is consistent at the merge point after phase 3). Line 85 ("by more than the phase in progress") and ruling 1 ("never ahead") do not. Round 1 did not raise it, and the fix did not create it.
+Fix: the orchestrator confirms the phases 1 to 3 exception and amends line 85 to name it, or holds this text back to its phase tasks as well.
