@@ -1,7 +1,7 @@
 # The receiver of every section of the amendment drafts
 
 Written by the phase 0 fix, round 3 (R3-2), from a sweep of every entry of every draft of `amendment/` but
-`a4-devices-and-instances.md` (amendment A4, in draft and not phase 0's) and `review.md` (the review of T21, no text of its own).
+`a4-devices-and-instances.md` (amendment A4, decided after phase 0 closed; its rows are the last table below, added when A4 was applied on 2026-12-11) and `review.md` (the review of T21, no text of its own).
 Each row names a section, or one sentence or row of it, and either **landed** (in `docs/` today, backed by the code on the
 branch, with the task that landed it) or the **one** task whose What lands it, held back from phase 0. A section split
 between tasks names each part once. This table is the one list; the design's "Spec amendment plan" summarises it by phase,
@@ -11,7 +11,7 @@ and each draft's "Lands in" line points here. "landed (no change)" is an entry t
 of its own: each statement lands through the section its *Lands in* names, which is a row below. T1 lands as B.2.1 (T206).
 `d3-cross-tolerances.md` settles D-3; its rows are below.
 
-Counts: part_i_values.md 84, part_ii_carriers.md 30, part_iii_structure.md 45, part_iv_behavior.md 89, part_v_execution.md 27, part_vi_io.md 49, d3-cross-tolerances.md 4, part_vii_stdlib.md 26, part_viii_host.md 10, appendix_a_lexical.md 20, appendix_b_grammar.md 39, appendix_c_implementation.md 13, appendix_g_scope.md 29, appendix_h_library.md 24, abi.md 21, index.md 22, galleries.md 6; 538 rows.
+Counts (a4-devices-and-instances.md 40, in its own table at the end): part_i_values.md 84, part_ii_carriers.md 30, part_iii_structure.md 45, part_iv_behavior.md 89, part_v_execution.md 27, part_vi_io.md 49, d3-cross-tolerances.md 4, part_vii_stdlib.md 26, part_viii_host.md 10, appendix_a_lexical.md 20, appendix_b_grammar.md 39, appendix_c_implementation.md 13, appendix_g_scope.md 29, appendix_h_library.md 24, abi.md 21, index.md 22, galleries.md 6; 538 rows.
 
 ## `part_i_values.md`
 
@@ -635,3 +635,50 @@ Counts: part_i_values.md 84, part_ii_carriers.md 30, part_iii_structure.md 45, p
 | F.3 DRAM array: the analog block of Dram1T1C and its Resolution | T435 |
 | F.5 Charge sharing: the paragraph, node-row table, row "No solve of its own" | landed (T39) |
 | I.17 Not provided (new): D6 devices, D7 code models | T443 |
+
+## `a4-devices-and-instances.md`
+
+Amendment A4, decided on 2026-12-11 after phase 0 closed. "§4" and "§9.6" are the two change tables of the draft; T463 writes each row out as the section will read (the draft's section 11) and T464 reviews it. Each code task below says in its What that it lands the text, "held back from phase 0".
+
+| Section | Receiver |
+| --- | --- |
+| §4 Part III §8 syntax: the comment of the `port` production ("a value type: an operand, in a module with a result") | T484 |
+| §4 §8.1 intro and table: the row "operand" | T484 |
+| §4 §8.1.4 (placed or called, the sentence of M3); §9.6 §8.1.4 (a port whose type implements `Nature` is a carrier port) | T484 |
+| §4 §8.1.5, §8.1.7, §8.1.8, §8.1.9, §8.1.13, §8.1.25 ("operand"); §9.6 §8.1.5 (direction on a `Discrete<V>` nature) | T484 |
+| §4 §8.1.14 (`E0811` said of an operator placed as the top) | T484 |
+| §4 §8.1.19 (the environment of a bound closure at a host `set`) | T477 |
+| §4 §8.1 errors: the row `E0324` | T484 |
+| §4 §8.3 intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13, §8.3.18 ("operand"; the expression is elaborated in the placer) | T313 |
+| §4 §8.4: the example of a device that takes an expression (a closure param over control ports) | T476 |
+| §4 §8.4: the example of a device that takes a thing with memory (a module bound to the `Fn` param) | T481 |
+| §4 §8.5.3 (a module that implements `InstanceMultiplicity` is scaled), §8.5.5 | T479 |
+| §4 Part I §1 constants table | T466 |
+| §4 Part I §3 rule 13, §3.3 ("operand") | T484 |
+| §4 Part II §6 rule 17 (the two probe rows of the multiplicity table) | T479 |
+| §4 Part IV §11 rules 3, 5, 13 ("operands") | T484 |
+| §4 §14 table and rule 5, §14.4.6, §14.8 ("operands") | T484 |
+| §4 §14.1.6 and the noise rule of Part VII: the citation of §8.5 for the scaling | T479 |
+| §4 Part VI §21 rule 8 (the settings are no params) | T479 |
+| §4 Part VII §22 constants; §22.2.2 (`vt`) | T466 |
+| §4 §22.8: the trait `InstanceMultiplicity` | T479 |
+| §4 §22.13 rule 5 (what `std::spice::constants` keeps) | T467 |
+| §4 §22.13 rules 10 and 11 (the adoption table) | T483 |
+| §4 §22.13 new rule: an expression as a closure param over the control ports, with a sensing module | T481 |
+| §4 §22.13 new rule: a waveform as a template param | T482 |
+| §4 Appendix B.2.1 (T1): row 20 renamed "operand of a module with a result" | T484 |
+| §4 Appendix G: the line of 2026-12-11 in G.54 | T479 |
+| §4 Appendix G: the new entry on why no type for a continuous value and no trait form were added | T484 |
+| §4 Appendix H.2: the math constants | T465 |
+| §4 Appendix H.8: the trait `InstanceMultiplicity` | T479 |
+| §4 Appendix I.2 (regenerated: the constants) | T467 |
+| §4 Appendix I: `std::spice::multiplicity` (regenerated) | T483 |
+| §4 Appendix I.5: the behavioural sources (regenerated) | T481 |
+| §4 Appendix I.5: the independent sources (regenerated) | T482 |
+| §9.6 Part II §4 rewritten (the declaration, the capability traits, one kind per nature, quantities as types, connection by `Q`; rules 3, 6, 7, 9, 10 deleted; rule 13 reworded); rows `E0201`, `E0204` (reworded), `E0205` (retired) | T474 |
+| §9.6 Part II §4 rule 11 (the bounds); §6 probe table, rules 4 and 10; row `E0206` (retired) | T475 |
+| §9.6 Part I §3 rule 7 (a closure parameter likewise); the sentence of P2.6 on a read through a parameter | T478 |
+| §9.6 Part IV §11: `Short<N: Continuous>` | T472 |
+| §9.6 Part VII §22: `std::carriers` by capability; the row of `rate` | T472 |
+| §9.6 Appendix A.4 (the quantity keys leave); B.1 (`nature_decl`, `nature_field` deleted) | T474 |
+| §4 `amendment/principles.md` and `design.md`; §9.6 design (P1.4, P1.5, P2.6, the exceptions) | applied 2026-12-11 to `design.md` and `spec.md`; `principles.md` carries a note at its head and states no text of its own |
