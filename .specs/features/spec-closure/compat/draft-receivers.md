@@ -356,11 +356,11 @@ Counts (a4-devices-and-instances.md 40, in its own table at the end): part_i_val
 | §21 rule 1 (placement with no let anonymous) | T309 |
 | §21 rule 2 (generated array; gap E0342) | T309 |
 | §21 rule 3 (<module>#[<k>] and its five bullets) | T309 |
-| §21 rule 5 (named let the host observes; E0801) | T53 |
-| §21 table row operating-point variables | T53 |
+| §21 rule 5 (named let the host observes; E0801) | landed (T53) |
+| §21 table row operating-point variables | landed (T53) |
 | §21 table row streams and checks (one for the design) | T360 |
 | §21 Resolution (amended: #[<k>]) | T309 |
-| §21 Errors paragraph (E0801 anonymous, pruned, let) | T309 (anonymous, pruned); T53 (`let`) |
+| §21 Errors paragraph (E0801 anonymous, pruned, let) | landed (T53: the `let`); T309 (anonymous, pruned) |
 | §22.9 intro (emit declaration gains #[stage(const)]) | T360 |
 | §22.9.1 rule 1 (RecordValue structural) | T123 |
 | §22.9.1 rule 3 (intrinsic trait; E0187; E0904; text leaf) | T123; T285 (the text leaf) |
