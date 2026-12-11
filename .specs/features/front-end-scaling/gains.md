@@ -1258,3 +1258,447 @@ pinned: Verilator 285 s (`elab=3.35 cvt=52.4 bld=223.7`), 1 543 MB allocated, 19
 pinned, NOT a judgement (the machine was loaded by a concurrent build; the protocol of A7 and F3 judges):
 `chain100` 89.5 ns/cycle, `chain100000` 86 188.8 ns/cycle (5 000 cycles). `run.sh` now times best of 5 under `taskset -c 2`
 and takes `TWIN_BUILD_MEMORY` and `TWIN_BUILD_SWAP` for the build scope (defaults 4500M and 4G).
+
+## T42: the lines of the three re-runs (verification finding F10)
+
+Copied from `/var/tmp/piperine-tmp-fes/rerun-*.log` (outside the repository). These re-runs were not under the quiet protocol of F3 (not pinned for `compileheavy` and `bench`); the figures of record come from the quiet `check_proofs.py` re-run.
+
+### rerun-bench
+
+```
+START bench 10:18:08 load 1.58
+GATE DP-P1.1 counter64 20000000 cycles under ulimit -v 2 GiB completes SKIPPED (judged by the capped run (DIGITAL_BENCH_LONG=1))
+GATE DP-P1.2 counter64 peak(20M) - peak(2M) <= 16 MiB SKIPPED (judged by digital_bench_heap)
+GATE DP-P1.3 flops1000 peak(10000) - peak(1000) <= 16 MiB SKIPPED (judged by digital_bench_heap)
+GATE DP-P2.1 flops10000 ns/flop <= 1.5 * flops100 PASS
+GATE DP-P2.2 pipeline1000 ns/stage <= 1.5 * pipeline100 PASS
+GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 SKIPPED (flops100000 not selected)
+GATE DP-P3.3 counter64,dpwm allocations per device call < 0.01 SKIPPED (judged by digital_bench_heap)
+GATE DP-P4.1 sparse10000 ns/cycle <= 1.2 * counter64 PASS
+GATE DP-P5.11 flops1000 ratio(N)/ratio(100) = 0.76 <= 1.5 PASS
+GATE DP-P5.11 flops10000 ratio(N)/ratio(100) = 0.81 <= 1.5 PASS
+GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (flops100000 not selected)
+GATE DP-P5.11 pipeline1000 ratio(N)/ratio(100) = 0.79 <= 1.5 PASS
+GATE DP-P5.11 pipeline10000 ratio(N)/ratio(100) = 1.10 <= 1.5 PASS
+GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (pipeline100000 not selected)
+GATE DP-P5.11 chain1000 ratio(N)/ratio(100) = 0.20 <= 1.5 PASS
+GATE DP-P5.11 chain10000 ratio(N)/ratio(100) = 0.13 <= 1.5 PASS
+GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 SKIPPED (chain100000 not selected)
+GATE DP-P5.14 dpwm fused Dpwm, Never PASS
+GATE DP-P5.14 pipeline100_require fused 100/100 PASS
+GATE DP-P6.4 fsm chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+GATE DP-P6.4 pipeline100 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+GATE DP-P6.4 flops1000 chosen ns/cycle <= 1.1 * min(full, tracked) PASS
+END 10:19:04 exit=0
+```
+
+### rerun-compileheavy
+
+```
+START compileheavy 10:16:22 load 3.83
+COMPILE flops1000 n=1000 cold_s=1.037 warm_s=0.102 load_s=0.055 check_s=0.010 elaborate_s=0.010 plan_s=0.002 print_s=0.003 build_s=0.944 library_s=0.008 bind_s=0.005 source_bytes=31062 table_bytes=146780 peak_kb=47504 resident_kb=37648 probe=10
+COMPILE flops10000 n=10000 cold_s=1.561 warm_s=0.626 load_s=0.285 check_s=0.098 elaborate_s=0.111 plan_s=0.025 print_s=0.029 build_s=0.938 library_s=0.022 bind_s=0.054 source_bytes=31077 table_bytes=1466920 peak_kb=134664 resident_kb=120932 probe=10
+COMPILE flops100000 n=100000 cold_s=8.457 warm_s=6.931 load_s=2.910 check_s=1.292 elaborate_s=1.465 plan_s=0.361 print_s=0.369 build_s=1.072 library_s=0.201 bind_s=0.788 source_bytes=31092 table_bytes=14848184 peak_kb=1113508 resident_kb=695716 probe=10
+COMPILE pipeline1000 n=1000 cold_s=1.056 warm_s=0.117 load_s=0.061 check_s=0.012 elaborate_s=0.013 plan_s=0.004 print_s=0.003 build_s=0.948 library_s=0.008 bind_s=0.007 source_bytes=37629 table_bytes=185892 peak_kb=49612 resident_kb=42020 probe=10
+COMPILE pipeline10000 n=10000 cold_s=1.789 warm_s=0.868 load_s=0.372 check_s=0.121 elaborate_s=0.156 plan_s=0.054 print_s=0.029 build_s=0.949 library_s=0.025 bind_s=0.082 source_bytes=37652 table_bytes=1852048 peak_kb=177224 resident_kb=145916 probe=10
+COMPILE pipeline100000 n=100000 cold_s=10.870 warm_s=9.547 load_s=3.804 check_s=1.558 elaborate_s=1.931 plan_s=0.749 print_s=0.384 build_s=1.094 library_s=0.225 bind_s=1.126 source_bytes=37675 table_bytes=18693328 peak_kb=1360200 resident_kb=882632 probe=10
+COMPILE chain1000 n=1000 cold_s=1.008 warm_s=0.105 load_s=0.056 check_s=0.010 elaborate_s=0.011 plan_s=0.003 print_s=0.003 build_s=0.912 library_s=0.008 bind_s=0.005 source_bytes=32755 table_bytes=105536 peak_kb=48476 resident_kb=40552 probe=10
+COMPILE chain10000 n=10000 cold_s=1.653 warm_s=0.743 load_s=0.324 check_s=0.103 elaborate_s=0.129 plan_s=0.031 print_s=0.030 build_s=0.946 library_s=0.023 bind_s=0.067 source_bytes=32767 table_bytes=1050560 peak_kb=148884 resident_kb=130168 probe=10
+COMPILE chain100000 n=100000 cold_s=9.482 warm_s=7.959 load_s=3.381 check_s=1.352 elaborate_s=1.668 plan_s=0.488 print_s=0.411 build_s=1.056 library_s=0.207 bind_s=0.920 source_bytes=32779 table_bytes=10680584 peak_kb=1199480 resident_kb=713876 probe=10
+COMPILE grid1000 n=1000 cold_s=1.090 warm_s=0.104 load_s=0.053 check_s=0.010 elaborate_s=0.011 plan_s=0.003 print_s=0.003 build_s=0.997 library_s=0.008 bind_s=0.005 source_bytes=32953 table_bytes=146964 peak_kb=47832 resident_kb=37912 probe=10
+COMPILE grid10000 n=10000 cold_s=1.141 warm_s=0.173 load_s=0.059 check_s=0.010 elaborate_s=0.026 plan_s=0.024 print_s=0.003 build_s=0.962 library_s=0.009 bind_s=0.048 source_bytes=32966 table_bytes=769088 peak_kb=72300 resident_kb=63416 probe=10
+COMPILE grid100000 n=100000 cold_s=2.118 warm_s=0.976 load_s=0.055 check_s=0.011 elaborate_s=0.170 plan_s=0.270 print_s=0.006 build_s=1.052 library_s=0.017 bind_s=0.537 source_bytes=32979 table_bytes=6990340 peak_kb=468256 resident_kb=433108 probe=10
+COMPILE genflops1000 n=1000 cold_s=0.972 warm_s=0.076 load_s=0.031 check_s=0.002 elaborate_s=0.004 plan_s=0.001 print_s=0.000 build_s=0.906 library_s=0.006 bind_s=0.022 source_bytes=29232 table_bytes=2300 peak_kb=39552 resident_kb=33184 probe=10
+COMPILE genflops10000 n=10000 cold_s=1.241 warm_s=0.333 load_s=0.031 check_s=0.002 elaborate_s=0.034 plan_s=0.005 print_s=0.000 build_s=0.895 library_s=0.006 bind_s=0.266 source_bytes=29232 table_bytes=2300 peak_kb=161464 resident_kb=133932 probe=10
+COMPILE genflops100000 n=100000 cold_s=4.165 warm_s=3.180 load_s=0.030 check_s=0.002 elaborate_s=0.314 plan_s=0.075 print_s=0.007 build_s=0.905 library_s=0.005 bind_s=2.826 source_bytes=29232 table_bytes=2300 peak_kb=1375012 resident_kb=1125316 probe=10
+COMPILE aliasflops1000 n=1000 cold_s=1.067 warm_s=0.115 load_s=0.055 check_s=0.010 elaborate_s=0.011 plan_s=0.003 print_s=0.003 build_s=0.972 library_s=0.009 bind_s=0.005 source_bytes=31062 table_bytes=146784 peak_kb=47728 resident_kb=37788 probe=10
+COMPILE aliasflops10000 n=10000 cold_s=1.697 warm_s=0.676 load_s=0.293 check_s=0.104 elaborate_s=0.116 plan_s=0.027 print_s=0.029 build_s=1.041 library_s=0.026 bind_s=0.061 source_bytes=31077 table_bytes=1466924 peak_kb=134688 resident_kb=122920 probe=10
+COMPILE aliasflops100000 n=100000 cold_s=8.733 warm_s=7.237 load_s=2.854 check_s=1.307 elaborate_s=1.515 plan_s=0.365 print_s=0.376 build_s=1.209 library_s=0.232 bind_s=0.874 source_bytes=31092 table_bytes=14848188 peak_kb=1123788 resident_kb=682608 probe=10
+FIGURE FS-P2.1 flops load T(1000)=0.055 T(10000)=0.285 T(100000)=2.910 marginal_lower=2.556e-5 marginal_upper=2.917e-5 ratio=1.14
+GATE FS-P2.1 flops load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 flops check T(1000)=0.010 T(10000)=0.098 T(100000)=1.292 marginal_lower=9.778e-6 marginal_upper=1.327e-5 ratio=1.36
+GATE FS-P2.1 flops check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 flops elaborate T(1000)=0.010 T(10000)=0.111 T(100000)=1.465 marginal_lower=1.122e-5 marginal_upper=1.504e-5 ratio=1.34
+GATE FS-P2.1 flops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 pipeline load T(1000)=0.061 T(10000)=0.372 T(100000)=3.804 marginal_lower=3.456e-5 marginal_upper=3.813e-5 ratio=1.10
+GATE FS-P2.1 pipeline load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 pipeline check T(1000)=0.012 T(10000)=0.121 T(100000)=1.558 marginal_lower=1.211e-5 marginal_upper=1.597e-5 ratio=1.32
+GATE FS-P2.1 pipeline check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 pipeline elaborate T(1000)=0.013 T(10000)=0.156 T(100000)=1.931 marginal_lower=1.589e-5 marginal_upper=1.972e-5 ratio=1.24
+GATE FS-P2.1 pipeline elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 chain load T(1000)=0.056 T(10000)=0.324 T(100000)=3.381 marginal_lower=2.978e-5 marginal_upper=3.397e-5 ratio=1.14
+GATE FS-P2.1 chain load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 chain check T(1000)=0.010 T(10000)=0.103 T(100000)=1.352 marginal_lower=1.033e-5 marginal_upper=1.388e-5 ratio=1.34
+GATE FS-P2.1 chain check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 chain elaborate T(1000)=0.011 T(10000)=0.129 T(100000)=1.668 marginal_lower=1.311e-5 marginal_upper=1.710e-5 ratio=1.30
+GATE FS-P2.1 chain elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 grid load T(1000)=0.053 T(10000)=0.059 T(100000)=0.055 marginal_lower=6.667e-7 marginal_upper=-4.444e-8 ratio=0.00
+GATE FS-P2.1 grid load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 grid check T(1000)=0.010 T(10000)=0.010 T(100000)=0.011 marginal_lower=0.000e0 marginal_upper=1.111e-8 base=1.111e-13 (the lower decade added 0.000e0 s, under the resolution of 1.000e-9 s) ratio=100000.00
+GATE FS-P2.1 grid check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 grid elaborate T(1000)=0.011 T(10000)=0.026 T(100000)=0.170 marginal_lower=1.667e-6 marginal_upper=1.600e-6 ratio=0.96
+GATE FS-P2.1 grid elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 genflops load T(1000)=0.031 T(10000)=0.031 T(100000)=0.030 marginal_lower=0.000e0 marginal_upper=-1.111e-8 base=1.111e-13 (the lower decade added 0.000e0 s, under the resolution of 1.000e-9 s) ratio=0.00
+GATE FS-P2.1 genflops load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 genflops check T(1000)=0.002 T(10000)=0.002 T(100000)=0.002 marginal_lower=0.000e0 marginal_upper=0.000e0 base=1.111e-13 (the lower decade added 0.000e0 s, under the resolution of 1.000e-9 s) ratio=0.00
+GATE FS-P2.1 genflops check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 genflops elaborate T(1000)=0.004 T(10000)=0.034 T(100000)=0.314 marginal_lower=3.333e-6 marginal_upper=3.111e-6 ratio=0.93
+GATE FS-P2.1 genflops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 aliasflops load T(1000)=0.055 T(10000)=0.293 T(100000)=2.854 marginal_lower=2.644e-5 marginal_upper=2.846e-5 ratio=1.08
+GATE FS-P2.1 aliasflops load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 aliasflops check T(1000)=0.010 T(10000)=0.104 T(100000)=1.307 marginal_lower=1.044e-5 marginal_upper=1.337e-5 ratio=1.28
+GATE FS-P2.1 aliasflops check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 aliasflops elaborate T(1000)=0.011 T(10000)=0.116 T(100000)=1.515 marginal_lower=1.167e-5 marginal_upper=1.554e-5 ratio=1.33
+GATE FS-P2.1 aliasflops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+GATE FS-P2.1 all worst of 18 PASS
+FIGURE FS-P3.1 flops plan T(1000)=0.002 T(10000)=0.025 T(100000)=0.361 marginal_lower=2.556e-6 marginal_upper=3.733e-6 ratio=1.46
+GATE FS-P3.1 flops plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 flops print T(1000)=0.003 T(10000)=0.029 T(100000)=0.369 marginal_lower=2.889e-6 marginal_upper=3.778e-6 ratio=1.31
+GATE FS-P3.1 flops print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 flops bind T(1000)=0.005 T(10000)=0.054 T(100000)=0.788 marginal_lower=5.444e-6 marginal_upper=8.156e-6 ratio=1.50
+GATE FS-P3.1 flops bind marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 pipeline plan T(1000)=0.004 T(10000)=0.054 T(100000)=0.749 marginal_lower=5.556e-6 marginal_upper=7.722e-6 ratio=1.39
+GATE FS-P3.1 pipeline plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 pipeline print T(1000)=0.003 T(10000)=0.029 T(100000)=0.384 marginal_lower=2.889e-6 marginal_upper=3.944e-6 ratio=1.37
+GATE FS-P3.1 pipeline print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 pipeline bind T(1000)=0.007 T(10000)=0.082 T(100000)=1.126 marginal_lower=8.333e-6 marginal_upper=1.160e-5 ratio=1.39
+GATE FS-P3.1 pipeline bind marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 chain plan T(1000)=0.003 T(10000)=0.031 T(100000)=0.488 marginal_lower=3.111e-6 marginal_upper=5.078e-6 ratio=1.63
+GATE FS-P3.1 chain plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 chain print T(1000)=0.003 T(10000)=0.030 T(100000)=0.411 marginal_lower=3.000e-6 marginal_upper=4.233e-6 ratio=1.41
+GATE FS-P3.1 chain print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 chain bind T(1000)=0.005 T(10000)=0.067 T(100000)=0.920 marginal_lower=6.889e-6 marginal_upper=9.478e-6 ratio=1.38
+GATE FS-P3.1 chain bind marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 grid plan T(1000)=0.003 T(10000)=0.024 T(100000)=0.270 marginal_lower=2.333e-6 marginal_upper=2.733e-6 ratio=1.17
+GATE FS-P3.1 grid plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 grid print T(1000)=0.003 T(10000)=0.003 T(100000)=0.006 marginal_lower=0.000e0 marginal_upper=3.333e-8 base=1.111e-13 (the lower decade added 0.000e0 s, under the resolution of 1.000e-9 s) ratio=300000.00
+GATE FS-P3.1 grid print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 grid bind T(1000)=0.005 T(10000)=0.048 T(100000)=0.537 marginal_lower=4.778e-6 marginal_upper=5.433e-6 ratio=1.14
+GATE FS-P3.1 grid bind marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 genflops plan T(1000)=0.001 T(10000)=0.005 T(100000)=0.075 marginal_lower=4.444e-7 marginal_upper=7.778e-7 ratio=1.75
+GATE FS-P3.1 genflops plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 genflops print T(1000)=0.000 T(10000)=0.000 T(100000)=0.007 marginal_lower=0.000e0 marginal_upper=7.778e-8 base=1.111e-13 (the lower decade added 0.000e0 s, under the resolution of 1.000e-9 s) ratio=700000.00
+GATE FS-P3.1 genflops print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 genflops bind T(1000)=0.022 T(10000)=0.266 T(100000)=2.826 marginal_lower=2.711e-5 marginal_upper=2.844e-5 ratio=1.05
+GATE FS-P3.1 genflops bind marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 aliasflops plan T(1000)=0.003 T(10000)=0.027 T(100000)=0.365 marginal_lower=2.667e-6 marginal_upper=3.756e-6 ratio=1.41
+GATE FS-P3.1 aliasflops plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 aliasflops print T(1000)=0.003 T(10000)=0.029 T(100000)=0.376 marginal_lower=2.889e-6 marginal_upper=3.856e-6 ratio=1.33
+GATE FS-P3.1 aliasflops print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 aliasflops bind T(1000)=0.005 T(10000)=0.061 T(100000)=0.874 marginal_lower=6.222e-6 marginal_upper=9.033e-6 ratio=1.45
+GATE FS-P3.1 aliasflops bind marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+GATE FS-P3.1 all worst of 18 PASS
+FIGURE FS-P4.6 flops build seconds=1.072
+GATE FS-P4.6 flops build <= 8 s PASS
+FIGURE FS-P4.6 pipeline build seconds=1.094
+GATE FS-P4.6 pipeline build <= 8 s PASS
+FIGURE FS-P4.6 chain build seconds=1.056
+GATE FS-P4.6 chain build <= 8 s PASS
+FIGURE FS-P4.6 grid build seconds=1.052
+GATE FS-P4.6 grid build <= 8 s PASS
+FIGURE FS-P4.6 genflops build seconds=0.905
+GATE FS-P4.6 genflops build <= 8 s PASS
+FIGURE FS-P4.6 aliasflops build seconds=1.209
+GATE FS-P4.6 aliasflops build <= 8 s PASS
+GATE FS-P4.6 all worst of 6 PASS
+FIGURE FS-P5.1 flops cold T(1000)=1.037 T(10000)=1.561 T(100000)=8.457 marginal_lower=5.822e-5 marginal_upper=7.662e-5 ratio=1.32
+GATE FS-P5.1 flops cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 flops warm T(1000)=0.102 T(10000)=0.626 T(100000)=6.931 marginal_lower=5.822e-5 marginal_upper=7.006e-5 ratio=1.20
+GATE FS-P5.1 flops warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 pipeline cold T(1000)=1.056 T(10000)=1.789 T(100000)=10.870 marginal_lower=8.144e-5 marginal_upper=1.009e-4 ratio=1.24
+GATE FS-P5.1 pipeline cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 pipeline warm T(1000)=0.117 T(10000)=0.868 T(100000)=9.547 marginal_lower=8.344e-5 marginal_upper=9.643e-5 ratio=1.16
+GATE FS-P5.1 pipeline warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 chain cold T(1000)=1.008 T(10000)=1.653 T(100000)=9.482 marginal_lower=7.167e-5 marginal_upper=8.699e-5 ratio=1.21
+GATE FS-P5.1 chain cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 chain warm T(1000)=0.105 T(10000)=0.743 T(100000)=7.959 marginal_lower=7.089e-5 marginal_upper=8.018e-5 ratio=1.13
+GATE FS-P5.1 chain warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 grid cold T(1000)=1.090 T(10000)=1.141 T(100000)=2.118 marginal_lower=5.667e-6 marginal_upper=1.086e-5 base=1.902e-5 (the lower decade added 5.100e-2 s, under the resolution of 1.711e-1 s) ratio=0.57
+GATE FS-P5.1 grid cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 grid warm T(1000)=0.104 T(10000)=0.173 T(100000)=0.976 marginal_lower=7.667e-6 marginal_upper=8.922e-6 ratio=1.16
+GATE FS-P5.1 grid warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 genflops cold T(1000)=0.972 T(10000)=1.241 T(100000)=4.165 marginal_lower=2.989e-5 marginal_upper=3.249e-5 ratio=1.09
+GATE FS-P5.1 genflops cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 genflops warm T(1000)=0.076 T(10000)=0.333 T(100000)=3.180 marginal_lower=2.856e-5 marginal_upper=3.163e-5 ratio=1.11
+GATE FS-P5.1 genflops warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 aliasflops cold T(1000)=1.067 T(10000)=1.697 T(100000)=8.733 marginal_lower=7.000e-5 marginal_upper=7.818e-5 ratio=1.12
+GATE FS-P5.1 aliasflops cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 aliasflops warm T(1000)=0.115 T(10000)=0.676 T(100000)=7.237 marginal_lower=6.233e-5 marginal_upper=7.290e-5 ratio=1.17
+GATE FS-P5.1 aliasflops warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+GATE FS-P5.1 all worst of 12 PASS
+FIGURE FS-P5.2 flops10000 cold seconds=1.561
+GATE FS-P5.2 flops10000 cold <= 5 s PASS
+FIGURE FS-P5.2 pipeline10000 cold seconds=1.789
+GATE FS-P5.2 pipeline10000 cold <= 5 s PASS
+FIGURE FS-P5.2 chain10000 cold seconds=1.653
+GATE FS-P5.2 chain10000 cold <= 5 s PASS
+FIGURE FS-P5.2 grid10000 cold seconds=1.141
+GATE FS-P5.2 grid10000 cold <= 5 s PASS
+FIGURE FS-P5.2 genflops10000 cold seconds=1.241
+GATE FS-P5.2 genflops10000 cold <= 5 s PASS
+FIGURE FS-P5.2 aliasflops10000 cold seconds=1.697
+GATE FS-P5.2 aliasflops10000 cold <= 5 s PASS
+GATE FS-P5.2 all worst of 6 PASS
+FIGURE FS-P5.3 flops100000 cold seconds=8.457
+GATE FS-P5.3 flops100000 cold <= 30 s PASS
+FIGURE FS-P5.3 flops100000 warm seconds=6.931
+GATE FS-P5.3 flops100000 warm <= 20 s PASS
+FIGURE FS-P5.3 pipeline100000 cold seconds=10.870
+GATE FS-P5.3 pipeline100000 cold <= 30 s PASS
+FIGURE FS-P5.3 pipeline100000 warm seconds=9.547
+GATE FS-P5.3 pipeline100000 warm <= 20 s PASS
+FIGURE FS-P5.3 chain100000 cold seconds=9.482
+GATE FS-P5.3 chain100000 cold <= 30 s PASS
+FIGURE FS-P5.3 chain100000 warm seconds=7.959
+GATE FS-P5.3 chain100000 warm <= 20 s PASS
+FIGURE FS-P5.3 grid100000 cold seconds=2.118
+GATE FS-P5.3 grid100000 cold <= 30 s PASS
+FIGURE FS-P5.3 grid100000 warm seconds=0.976
+GATE FS-P5.3 grid100000 warm <= 20 s PASS
+FIGURE FS-P5.3 genflops100000 cold seconds=4.165
+GATE FS-P5.3 genflops100000 cold <= 30 s PASS
+FIGURE FS-P5.3 genflops100000 warm seconds=3.180
+GATE FS-P5.3 genflops100000 warm <= 20 s PASS
+FIGURE FS-P5.3 aliasflops100000 cold seconds=8.733
+GATE FS-P5.3 aliasflops100000 cold <= 30 s PASS
+FIGURE FS-P5.3 aliasflops100000 warm seconds=7.237
+GATE FS-P5.3 aliasflops100000 warm <= 20 s PASS
+GATE FS-P5.3 all worst of 12 PASS
+FIGURE FS-P6.1 flops1000000 cold no flops1000000 in this run
+GATE FS-P6.1 flops1000000 cold <= 300 s SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.1 flops1000000 warm no flops1000000 in this run
+GATE FS-P6.1 flops1000000 warm <= 200 s SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.1 grid1000000 cold no grid1000000 in this run
+GATE FS-P6.1 grid1000000 cold <= 300 s SKIPPED (no grid1000000 in this run)
+FIGURE FS-P6.1 grid1000000 warm no grid1000000 in this run
+GATE FS-P6.1 grid1000000 warm <= 200 s SKIPPED (no grid1000000 in this run)
+GATE FS-P6.1 all worst of 4 SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.2 flops1000000 limit_bytes=13958643712 peak_bytes=2162982912
+GATE FS-P6.2 flops1000000 completes within a memory limit of 16 GiB SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.2 grid1000000 limit_bytes=13958643712 peak_bytes=2162982912
+GATE FS-P6.2 grid1000000 completes within a memory limit of 16 GiB SKIPPED (no grid1000000 in this run)
+GATE FS-P6.2 all worst of 2 SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.3 flops cold no flops1000000 in this run
+GATE FS-P6.3 flops cold marginal(100000,1000000) <= 1.5 * marginal(10000,100000) SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.3 flops warm no flops1000000 in this run
+GATE FS-P6.3 flops warm marginal(100000,1000000) <= 1.5 * marginal(10000,100000) SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.3 grid cold no grid1000000 in this run
+GATE FS-P6.3 grid cold marginal(100000,1000000) <= 1.5 * marginal(10000,100000) SKIPPED (no grid1000000 in this run)
+FIGURE FS-P6.3 grid warm no grid1000000 in this run
+GATE FS-P6.3 grid warm marginal(100000,1000000) <= 1.5 * marginal(10000,100000) SKIPPED (no grid1000000 in this run)
+GATE FS-P6.3 all worst of 4 SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.4 flops1000000 no flops1000000 in this run
+GATE FS-P6.4 flops1000000 probe = 10 after 10 cycles SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.4 grid1000000 no grid1000000 in this run
+GATE FS-P6.4 grid1000000 probe = 10 after 10 cycles SKIPPED (no grid1000000 in this run)
+GATE FS-P6.4 all worst of 2 SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.5 flops1000000 no flops1000000 in this run
+GATE FS-P6.5 flops1000000 resident bytes per element <= 7168 SKIPPED (no flops1000000 in this run)
+FIGURE FS-P6.5 grid1000000 no grid1000000 in this run
+GATE FS-P6.5 grid1000000 resident bytes per element <= 7168 SKIPPED (no grid1000000 in this run)
+GATE FS-P6.5 all worst of 2 SKIPPED (no flops1000000 in this run)
+FIGURE FS-NN.3 aliasflops aliasflops=5.737e-5 flops=5.748e-5
+GATE FS-NN.3 aliasflops front_end_marginal(10000,100000) <= 1.5 * flops PASS
+GATE FS-NN.3 all worst of 1 PASS
+END 10:18:08 exit=0
+```
+
+### rerun-million
+
+```
+START compilemillion 10:19:04 load 2.33
+COMPILE flops10000 n=10000 cold_s=2.493 warm_s=0.622 load_s=0.282 check_s=0.095 elaborate_s=0.110 plan_s=0.025 print_s=0.028 build_s=1.874 library_s=0.023 bind_s=0.056 source_bytes=31077 table_bytes=1466920 peak_kb=134828 resident_kb=123068 probe=10
+COMPILE flops100000 n=100000 cold_s=10.138 warm_s=8.260 load_s=3.026 check_s=1.371 elaborate_s=1.618 plan_s=0.390 print_s=0.427 build_s=2.303 library_s=0.201 bind_s=0.803 source_bytes=31092 table_bytes=14848184 peak_kb=1136128 resident_kb=692532 probe=10
+COMPILE flops1000000 n=1000000 cold_s=93.896 warm_s=85.618 load_s=31.476 check_s=14.779 elaborate_s=17.259 plan_s=4.654 print_s=4.786 build_s=8.678 library_s=2.310 bind_s=9.953 source_bytes=31107 table_bytes=150460700 peak_kb=9991404 resident_kb=6688500 probe=10
+COMPILE grid1000 n=1000 cold_s=1.981 warm_s=0.101 load_s=0.053 check_s=0.010 elaborate_s=0.011 plan_s=0.002 print_s=0.003 build_s=1.889 library_s=0.008 bind_s=0.005 source_bytes=32953 table_bytes=146964 peak_kb=47780 resident_kb=37712 probe=10
+COMPILE grid10000 n=10000 cold_s=2.072 warm_s=0.166 load_s=0.054 check_s=0.010 elaborate_s=0.026 plan_s=0.024 print_s=0.003 build_s=1.896 library_s=0.009 bind_s=0.049 source_bytes=32966 table_bytes=769088 peak_kb=72160 resident_kb=63200 probe=10
+COMPILE grid100000 n=100000 cold_s=3.184 warm_s=0.973 load_s=0.055 check_s=0.011 elaborate_s=0.178 plan_s=0.290 print_s=0.006 build_s=2.086 library_s=0.017 bind_s=0.543 source_bytes=32979 table_bytes=6990340 peak_kb=468076 resident_kb=432940 probe=10
+COMPILE grid1000000 n=1000000 cold_s=14.929 warm_s=10.189 load_s=0.070 check_s=0.019 elaborate_s=1.589 plan_s=2.938 print_s=0.030 build_s=4.049 library_s=0.100 bind_s=6.134 source_bytes=32992 table_bytes=69202840 peak_kb=4554456 resident_kb=4127708 probe=10
+FIGURE FS-P2.1 flops load T(1000)=0.053 T(10000)=0.282 T(100000)=3.026 marginal_lower=2.544e-5 marginal_upper=3.049e-5 ratio=1.20
+GATE FS-P2.1 flops load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 flops check T(1000)=0.010 T(10000)=0.095 T(100000)=1.371 marginal_lower=9.444e-6 marginal_upper=1.418e-5 ratio=1.50
+GATE FS-P2.1 flops check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 flops elaborate T(1000)=0.011 T(10000)=0.110 T(100000)=1.618 marginal_lower=1.100e-5 marginal_upper=1.676e-5 ratio=1.52
+GATE FS-P2.1 flops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 pipeline load no pipeline1000 in this run
+GATE FS-P2.1 pipeline load marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P2.1 pipeline check no pipeline1000 in this run
+GATE FS-P2.1 pipeline check marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P2.1 pipeline elaborate no pipeline1000 in this run
+GATE FS-P2.1 pipeline elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P2.1 chain load no chain1000 in this run
+GATE FS-P2.1 chain load marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no chain1000 in this run)
+FIGURE FS-P2.1 chain check no chain1000 in this run
+GATE FS-P2.1 chain check marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no chain1000 in this run)
+FIGURE FS-P2.1 chain elaborate no chain1000 in this run
+GATE FS-P2.1 chain elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no chain1000 in this run)
+FIGURE FS-P2.1 grid load T(1000)=0.053 T(10000)=0.054 T(100000)=0.055 marginal_lower=1.111e-7 marginal_upper=1.111e-8 ratio=0.10
+GATE FS-P2.1 grid load marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 grid check T(1000)=0.010 T(10000)=0.010 T(100000)=0.011 marginal_lower=0.000e0 marginal_upper=1.111e-8 base=1.111e-13 (the lower decade added 0.000e0 s, under the resolution of 1.000e-9 s) ratio=100000.00
+GATE FS-P2.1 grid check marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 grid elaborate T(1000)=0.011 T(10000)=0.026 T(100000)=0.178 marginal_lower=1.667e-6 marginal_upper=1.689e-6 ratio=1.01
+GATE FS-P2.1 grid elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P2.1 genflops load no genflops1000 in this run
+GATE FS-P2.1 genflops load marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no genflops1000 in this run)
+FIGURE FS-P2.1 genflops check no genflops1000 in this run
+GATE FS-P2.1 genflops check marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no genflops1000 in this run)
+FIGURE FS-P2.1 genflops elaborate no genflops1000 in this run
+GATE FS-P2.1 genflops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no genflops1000 in this run)
+FIGURE FS-P2.1 aliasflops load no aliasflops1000 in this run
+GATE FS-P2.1 aliasflops load marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no aliasflops1000 in this run)
+FIGURE FS-P2.1 aliasflops check no aliasflops1000 in this run
+GATE FS-P2.1 aliasflops check marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no aliasflops1000 in this run)
+FIGURE FS-P2.1 aliasflops elaborate no aliasflops1000 in this run
+GATE FS-P2.1 aliasflops elaborate marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no aliasflops1000 in this run)
+GATE FS-P2.1 all worst of 18 SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P3.1 flops plan T(1000)=0.003 T(10000)=0.025 T(100000)=0.390 marginal_lower=2.444e-6 marginal_upper=4.056e-6 ratio=1.66
+GATE FS-P3.1 flops plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 flops print T(1000)=0.003 T(10000)=0.028 T(100000)=0.427 marginal_lower=2.778e-6 marginal_upper=4.433e-6 ratio=1.60
+GATE FS-P3.1 flops print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 flops bind T(1000)=0.005 T(10000)=0.056 T(100000)=0.803 marginal_lower=5.667e-6 marginal_upper=8.300e-6 ratio=1.46
+GATE FS-P3.1 flops bind marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 pipeline plan no pipeline1000 in this run
+GATE FS-P3.1 pipeline plan marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P3.1 pipeline print no pipeline1000 in this run
+GATE FS-P3.1 pipeline print marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P3.1 pipeline bind no pipeline1000 in this run
+GATE FS-P3.1 pipeline bind marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P3.1 chain plan no chain1000 in this run
+GATE FS-P3.1 chain plan marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no chain1000 in this run)
+FIGURE FS-P3.1 chain print no chain1000 in this run
+GATE FS-P3.1 chain print marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no chain1000 in this run)
+FIGURE FS-P3.1 chain bind no chain1000 in this run
+GATE FS-P3.1 chain bind marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no chain1000 in this run)
+FIGURE FS-P3.1 grid plan T(1000)=0.002 T(10000)=0.024 T(100000)=0.290 marginal_lower=2.444e-6 marginal_upper=2.956e-6 ratio=1.21
+GATE FS-P3.1 grid plan marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 grid print T(1000)=0.003 T(10000)=0.003 T(100000)=0.006 marginal_lower=0.000e0 marginal_upper=3.333e-8 base=1.111e-13 (the lower decade added 0.000e0 s, under the resolution of 1.000e-9 s) ratio=300000.00
+GATE FS-P3.1 grid print marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 grid bind T(1000)=0.005 T(10000)=0.049 T(100000)=0.543 marginal_lower=4.889e-6 marginal_upper=5.489e-6 ratio=1.12
+GATE FS-P3.1 grid bind marginal(10000,100000) <= 2 * marginal(1000,10000) PASS
+FIGURE FS-P3.1 genflops plan no genflops1000 in this run
+GATE FS-P3.1 genflops plan marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no genflops1000 in this run)
+FIGURE FS-P3.1 genflops print no genflops1000 in this run
+GATE FS-P3.1 genflops print marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no genflops1000 in this run)
+FIGURE FS-P3.1 genflops bind no genflops1000 in this run
+GATE FS-P3.1 genflops bind marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no genflops1000 in this run)
+FIGURE FS-P3.1 aliasflops plan no aliasflops1000 in this run
+GATE FS-P3.1 aliasflops plan marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no aliasflops1000 in this run)
+FIGURE FS-P3.1 aliasflops print no aliasflops1000 in this run
+GATE FS-P3.1 aliasflops print marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no aliasflops1000 in this run)
+FIGURE FS-P3.1 aliasflops bind no aliasflops1000 in this run
+GATE FS-P3.1 aliasflops bind marginal(10000,100000) <= 2 * marginal(1000,10000) SKIPPED (no aliasflops1000 in this run)
+GATE FS-P3.1 all worst of 18 SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P4.6 flops build seconds=2.303
+GATE FS-P4.6 flops build <= 8 s PASS
+FIGURE FS-P4.6 pipeline build no pipeline100000 in this run
+GATE FS-P4.6 pipeline build <= 8 s SKIPPED (no pipeline100000 in this run)
+FIGURE FS-P4.6 chain build no chain100000 in this run
+GATE FS-P4.6 chain build <= 8 s SKIPPED (no chain100000 in this run)
+FIGURE FS-P4.6 grid build seconds=2.086
+GATE FS-P4.6 grid build <= 8 s PASS
+FIGURE FS-P4.6 genflops build no genflops100000 in this run
+GATE FS-P4.6 genflops build <= 8 s SKIPPED (no genflops100000 in this run)
+FIGURE FS-P4.6 aliasflops build no aliasflops100000 in this run
+GATE FS-P4.6 aliasflops build <= 8 s SKIPPED (no aliasflops100000 in this run)
+GATE FS-P4.6 all worst of 6 SKIPPED (no pipeline100000 in this run)
+FIGURE FS-P5.1 flops cold T(1000)=1.928 T(10000)=2.493 T(100000)=10.138 marginal_lower=6.278e-5 marginal_upper=8.494e-5 ratio=1.35
+GATE FS-P5.1 flops cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 flops warm T(1000)=0.095 T(10000)=0.622 T(100000)=8.260 marginal_lower=5.856e-5 marginal_upper=8.487e-5 ratio=1.45
+GATE FS-P5.1 flops warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 pipeline cold no pipeline1000 in this run
+GATE FS-P5.1 pipeline cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P5.1 pipeline warm no pipeline1000 in this run
+GATE FS-P5.1 pipeline warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P5.1 chain cold no chain1000 in this run
+GATE FS-P5.1 chain cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) SKIPPED (no chain1000 in this run)
+FIGURE FS-P5.1 chain warm no chain1000 in this run
+GATE FS-P5.1 chain warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) SKIPPED (no chain1000 in this run)
+FIGURE FS-P5.1 grid cold T(1000)=1.981 T(10000)=2.072 T(100000)=3.184 marginal_lower=1.011e-5 marginal_upper=1.236e-5 base=3.453e-5 (the lower decade added 9.100e-2 s, under the resolution of 3.108e-1 s) ratio=0.36
+GATE FS-P5.1 grid cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 grid warm T(1000)=0.101 T(10000)=0.166 T(100000)=0.973 marginal_lower=7.222e-6 marginal_upper=8.967e-6 ratio=1.24
+GATE FS-P5.1 grid warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) PASS
+FIGURE FS-P5.1 genflops cold no genflops1000 in this run
+GATE FS-P5.1 genflops cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) SKIPPED (no genflops1000 in this run)
+FIGURE FS-P5.1 genflops warm no genflops1000 in this run
+GATE FS-P5.1 genflops warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) SKIPPED (no genflops1000 in this run)
+FIGURE FS-P5.1 aliasflops cold no aliasflops1000 in this run
+GATE FS-P5.1 aliasflops cold marginal(10000,100000) <= 1.5 * marginal(1000,10000) SKIPPED (no aliasflops1000 in this run)
+FIGURE FS-P5.1 aliasflops warm no aliasflops1000 in this run
+GATE FS-P5.1 aliasflops warm marginal(10000,100000) <= 1.5 * marginal(1000,10000) SKIPPED (no aliasflops1000 in this run)
+GATE FS-P5.1 all worst of 12 SKIPPED (no pipeline1000 in this run)
+FIGURE FS-P5.2 flops10000 cold seconds=2.493
+GATE FS-P5.2 flops10000 cold <= 5 s PASS
+FIGURE FS-P5.2 pipeline10000 cold no pipeline10000 in this run
+GATE FS-P5.2 pipeline10000 cold <= 5 s SKIPPED (no pipeline10000 in this run)
+FIGURE FS-P5.2 chain10000 cold no chain10000 in this run
+GATE FS-P5.2 chain10000 cold <= 5 s SKIPPED (no chain10000 in this run)
+FIGURE FS-P5.2 grid10000 cold seconds=2.072
+GATE FS-P5.2 grid10000 cold <= 5 s PASS
+FIGURE FS-P5.2 genflops10000 cold no genflops10000 in this run
+GATE FS-P5.2 genflops10000 cold <= 5 s SKIPPED (no genflops10000 in this run)
+FIGURE FS-P5.2 aliasflops10000 cold no aliasflops10000 in this run
+GATE FS-P5.2 aliasflops10000 cold <= 5 s SKIPPED (no aliasflops10000 in this run)
+GATE FS-P5.2 all worst of 6 SKIPPED (no pipeline10000 in this run)
+FIGURE FS-P5.3 flops100000 cold seconds=10.138
+GATE FS-P5.3 flops100000 cold <= 30 s PASS
+FIGURE FS-P5.3 flops100000 warm seconds=8.260
+GATE FS-P5.3 flops100000 warm <= 20 s PASS
+FIGURE FS-P5.3 pipeline100000 cold no pipeline100000 in this run
+GATE FS-P5.3 pipeline100000 cold <= 30 s SKIPPED (no pipeline100000 in this run)
+FIGURE FS-P5.3 pipeline100000 warm no pipeline100000 in this run
+GATE FS-P5.3 pipeline100000 warm <= 20 s SKIPPED (no pipeline100000 in this run)
+FIGURE FS-P5.3 chain100000 cold no chain100000 in this run
+GATE FS-P5.3 chain100000 cold <= 30 s SKIPPED (no chain100000 in this run)
+FIGURE FS-P5.3 chain100000 warm no chain100000 in this run
+GATE FS-P5.3 chain100000 warm <= 20 s SKIPPED (no chain100000 in this run)
+FIGURE FS-P5.3 grid100000 cold seconds=3.184
+GATE FS-P5.3 grid100000 cold <= 30 s PASS
+FIGURE FS-P5.3 grid100000 warm seconds=0.973
+GATE FS-P5.3 grid100000 warm <= 20 s PASS
+FIGURE FS-P5.3 genflops100000 cold no genflops100000 in this run
+GATE FS-P5.3 genflops100000 cold <= 30 s SKIPPED (no genflops100000 in this run)
+FIGURE FS-P5.3 genflops100000 warm no genflops100000 in this run
+GATE FS-P5.3 genflops100000 warm <= 20 s SKIPPED (no genflops100000 in this run)
+FIGURE FS-P5.3 aliasflops100000 cold no aliasflops100000 in this run
+GATE FS-P5.3 aliasflops100000 cold <= 30 s SKIPPED (no aliasflops100000 in this run)
+FIGURE FS-P5.3 aliasflops100000 warm no aliasflops100000 in this run
+GATE FS-P5.3 aliasflops100000 warm <= 20 s SKIPPED (no aliasflops100000 in this run)
+GATE FS-P5.3 all worst of 12 SKIPPED (no pipeline100000 in this run)
+FIGURE FS-P6.1 flops1000000 cold seconds=93.896
+GATE FS-P6.1 flops1000000 cold <= 300 s PASS
+FIGURE FS-P6.1 flops1000000 warm seconds=85.618
+GATE FS-P6.1 flops1000000 warm <= 200 s PASS
+FIGURE FS-P6.1 grid1000000 cold seconds=14.929
+GATE FS-P6.1 grid1000000 cold <= 300 s PASS
+FIGURE FS-P6.1 grid1000000 warm seconds=10.189
+GATE FS-P6.1 grid1000000 warm <= 200 s PASS
+GATE FS-P6.1 all worst of 4 PASS
+FIGURE FS-P6.2 flops1000000 limit_bytes=13958643712 peak_bytes=10582450176
+GATE FS-P6.2 flops1000000 completes within a memory limit of 16 GiB PASS
+FIGURE FS-P6.2 grid1000000 limit_bytes=13958643712 peak_bytes=10582450176
+GATE FS-P6.2 grid1000000 completes within a memory limit of 16 GiB PASS
+GATE FS-P6.2 all worst of 2 PASS
+FIGURE FS-P6.3 flops cold T(10000)=2.493 T(100000)=10.138 T(1000000)=93.896 marginal_lower=8.494e-5 marginal_upper=9.306e-5 ratio=1.10
+GATE FS-P6.3 flops cold marginal(100000,1000000) <= 1.5 * marginal(10000,100000) PASS
+FIGURE FS-P6.3 flops warm T(10000)=0.622 T(100000)=8.260 T(1000000)=85.618 marginal_lower=8.487e-5 marginal_upper=8.595e-5 ratio=1.01
+GATE FS-P6.3 flops warm marginal(100000,1000000) <= 1.5 * marginal(10000,100000) PASS
+FIGURE FS-P6.3 grid cold T(10000)=2.072 T(100000)=3.184 T(1000000)=14.929 marginal_lower=1.236e-5 marginal_upper=1.305e-5 ratio=1.06
+GATE FS-P6.3 grid cold marginal(100000,1000000) <= 1.5 * marginal(10000,100000) PASS
+FIGURE FS-P6.3 grid warm T(10000)=0.166 T(100000)=0.973 T(1000000)=10.189 marginal_lower=8.967e-6 marginal_upper=1.024e-5 ratio=1.14
+GATE FS-P6.3 grid warm marginal(100000,1000000) <= 1.5 * marginal(10000,100000) PASS
+GATE FS-P6.3 all worst of 4 PASS
+FIGURE FS-P6.4 flops1000000 probe=10
+GATE FS-P6.4 flops1000000 probe = 10 after 10 cycles PASS
+FIGURE FS-P6.4 grid1000000 probe=10
+GATE FS-P6.4 grid1000000 probe = 10 after 10 cycles PASS
+GATE FS-P6.4 all worst of 2 PASS
+FIGURE FS-P6.5 flops1000000 bytes_per_element=6849
+GATE FS-P6.5 flops1000000 resident bytes per element <= 7168 PASS
+FIGURE FS-P6.5 grid1000000 bytes_per_element=4227
+GATE FS-P6.5 grid1000000 resident bytes per element <= 7168 PASS
+GATE FS-P6.5 all worst of 2 PASS
+FIGURE FS-NN.3 aliasflops no aliasflops10000 in this run
+GATE FS-NN.3 aliasflops front_end_marginal(10000,100000) <= 1.5 * flops SKIPPED (no aliasflops10000 in this run)
+GATE FS-NN.3 all worst of 1 SKIPPED (no aliasflops10000 in this run)
+END 10:23:12 exit=0
+```
