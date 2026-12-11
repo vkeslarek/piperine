@@ -18,6 +18,7 @@ section was ("Was") and what it will read ("Reads"). A section that is not named
 | 5 | §23.1 rule 7 and a new rule: a param of an elaboration-value type | ELAB-09, D-15 |
 | 6 | The Resolution of a composite param | CD-86, SC-4 |
 | 7 | The Errors table | CD-105, SC-4, D-15 |
+| 8 | §23's option table: the default temperature | SC-28 |
 
 ---
 
@@ -79,8 +80,7 @@ instance connects it, which is the case of the top alone, and a connection at a 
 has no connection. A digital `in` port of the top that the host never wrote reads no value the language lacks: it is `E0187`
 (Part VII, G.72), not an unknown. [D-11, CD-126; OWN-02]
 
-(Note for T21: the first clause of the order, `= value` before the host's value, is the one T2 and the old rule 9 share; no
-draft reverses it. If the user wants a host value to override a declared `= value`, both T2 and this rule change together.)
+(T21: confirmed. Part II's draft had reversed the order in §5.2.3; it now cites this rule.)
 
 ---
 
@@ -114,7 +114,7 @@ param of an elaboration-value type (§8.1.17), at any time: such a param is fixe
 settable, and the host that wants another value elaborates again. A `set` that would change the structure of an extern module
 (§8.5.10) is refused the same way, with `E0803`; in a `Dc` sweep that point re-elaborates the instance. [ELAB-09 AC 3; D-15]
 
-(Reasoning, for T21: `E0801` is the code of a path that is *not in* the metadata, and this path is in it, listed as not
+(T21: `E0803` confirmed, and the code map's row of `E0803` now says so. Reasoning: `E0801` is the code of a path that is *not in* the metadata, and this path is in it, listed as not
 settable; `E0802` is a wrong type or a false `where`, and the type is right. `E0803` is the one code about a param whose value
 the elaboration consumed. The cheapest consistent choice is `E0803`; the user's word on D-15 would override it. `E0803` is not
 touched in the code map beyond this: reaching it from a run-time `set` of a structural param stays L61, outside this
@@ -128,8 +128,8 @@ feature.)
 param is set by the path of one leaf (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; the `where` of the param is
 checked on the whole value after the write and a false one is `E0317`, a path that names no leaf `E0801`."
 
-*Reads*: "A composite param is set by the path of one leaf (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run or at a
-scheduled time (a scheduled write of a leaf is a host action like any, rule 4); the `where` of the param is checked on the
+*Reads*: "A composite param is set by the path of one leaf (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled
+write of a leaf is refused with `E0806` (CD-105); the `where` of the param is checked on the
 whole value after the write and a false one is `E0802`, as a `set` of a scalar is (rule 6); a path that names no leaf is
 `E0801`." `E0317` is the code of a `where` false at elaboration alone. [CD-86, SC-4, CHK-01 AC 4, AC 5]
 
@@ -153,3 +153,13 @@ option 1: one code per condition and the header; CD-86]
 (Note for T21: CD-105's third situation is "a time after the end of the analysis", and its fourth the scheduled write of a leaf of a
 composite param; both are stated in the `E0806` row as decided, and `E0802`'s "param derived by the instantiation" is the
 decision's second widening.)
+
+---
+
+## Entry 8. §23's option table: the default temperature (SC-28; moved here from the index draft by T21)
+
+The row `temperature` of the table "Session options this specification refers to" reads, in its Default cell: "none: the model
+reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C),
+`temperature().unwrap_or(AMBIENT_TEMPERATURE)`" in place of "300.15 K". Appendix C.2 and C.2.1 say the same (Appendix C draft).
+The Book follows (`:7645`, and the default cell of `:12042`: "none; models fall back to 27 degrees C"), under its review gate.
+Text only; lands in phase 0. [TEXT-01; SC-28, §14.4]

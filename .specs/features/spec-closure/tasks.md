@@ -1845,7 +1845,7 @@ T461 -> T462
 
 #### T4: Draft the amendment: The principles and the tables
 
-**What**: Write the amendment of The principles and the tables as the sections will read in `docs/spec/` (or `docs/abi/`): P1 to P5 (52 statements, P1.16 to P1.18 included), T1 (23 rows, the D-3 row), T2 (7 rows), T3, the thirteen exceptions each with the section that will state it, the eleven grammar items and fourteen definitions, the code map; the one-line settlements of D-6 (`Out` inferred, `E0181`), D-9, D-10 (an operator is the path form `Add::add(a, b)`), D-16 to D-18. Each changed sentence cites the requirement or decision it states.
+**What**: Write the amendment of The principles and the tables as the sections will read in `docs/spec/` (or `docs/abi/`): P1 to P5 (52 statements, P1.16 to P1.18 included), T1 (24 rows, the D-3 row included), T2 (7 rows), T3, the thirteen exceptions each with the section that will state it, the eleven grammar items and fourteen definitions, the code map; the one-line settlements of D-6 (`Out` inferred, `E0181`), D-9, D-10 (an operator is the path form `Add::add(a, b)`), D-16 to D-18. Each changed sentence cites the requirement or decision it states.
 **Where**: `.specs/features/spec-closure/amendment/principles.md`
 **Depends on**: T3
 **Requirement**: 
@@ -2209,7 +2209,7 @@ T461 -> T462
 
 #### T23: Land phase 0's share of `index.md`
 
-**What**: Move from the reviewed draft into `docs/spec/index.md`: §0.3 `Pnnnn` (DIAG-02 AC 1), SC-6, §0.5 row 11 (SC-1), SC-28 to SC-30. Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
+**What**: Move from the reviewed draft into `docs/spec/index.md`: §0.3 `Pnnnn` (DIAG-02 AC 1), SC-6, §0.5 row 11 (SC-1). (SC-28 to SC-30 moved by T21 to the drafts of Parts IV, V, VIII and Appendix C, which T27, T28, T31 and T34 land.) Codes a section introduces before their code get a row of `code_owners.tsv` (T22).
 **Where**: `docs/spec/index.md`
 **Depends on**: T21, T22
 **Requirement**: TEXT-01
@@ -3717,7 +3717,7 @@ T461 -> T462
 
 #### T98: The term kind in the ABI
 
-**What**: `piperine-abi` gains the term kind of T42: one `f64` slot and a presence flag per instance, beside the delay and convolution histories.
+**What**: `piperine-abi` gains the term kind of T42: one `f64` slot per instance (no presence flag: `None` is read from `ANALYSIS_TRANSIENT` and `EQUILIBRIUM`, ABI §6.1.2), beside the delay and convolution histories.
 **Where**: `crates/piperine-abi/src/raw.rs`
 **Depends on**: T76
 **Requirement**: SM-18
@@ -5985,7 +5985,7 @@ T461 -> T462
 
 #### T212: T1 as data
 
-**What**: `POSITIONS`: the 23 rows of T1 as `PositionRow`s (no macro); a guard compares them with the spec's table.
+**What**: `POSITIONS`: the 24 rows of T1 as `PositionRow`s (no macro); a guard compares them with the spec's table.
 **Where**: `crates/piperine-language/src/types/stage/positions.rs`
 **Depends on**: T208
 **Requirement**: STAGE-03
@@ -9708,7 +9708,7 @@ T461 -> T462
 
 #### T397: Phase 10's sections of `part_iii_code.md`
 
-**What**: Move from the reviewed amendment into `docs/abi/part_iii_code.md` the sections phase 10 implements: ABI §2.5, §5.3, §7.1, §9.2, §10, §13. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/abi/part_iii_code.md` the sections phase 10 implements: ABI §2.5, §5.3, §7.1, §9.2, §10, §13 (and the `Pod` row of `annex_f_previous_contract.md`, CD-116). A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
 **Where**: `docs/abi/part_iii_code.md`
 **Depends on**: T394
 **Requirement**: TEXT-02
@@ -10599,7 +10599,7 @@ T461 -> T462
 
 #### T443: Phase 11's sections of `appendix_i_spice.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/appendix_i_spice.md` the sections phase 11 implements: the rows of D6 and D7 as scope. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/appendix_i_spice.md` the sections phase 11 implements: the rows of D6 and D7 as scope. Appendix I is generated: change `AppendixI::render` (`crates/piperine-language/tests/std/spice.rs`) to write I.17 from `.specs/features/spice-models/models/excluded.md`, regenerate once with `PIPERINE_WRITE_APPENDIX_I=1`, and keep `spice::skeleton::appendix_i_is_fresh` passing (Run lang-std). A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
 **Where**: `docs/spec/appendix_i_spice.md`
 **Depends on**: T417
 **Requirement**: TEXT-01

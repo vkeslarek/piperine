@@ -53,8 +53,7 @@ The terms-defined line of Part IV drops "event position" and keeps "guard". [A1]
   its own for `||` and `&&`: each is a call of a `std` trait (EXC-01 AC 2). [NAME-11; A1, D-16]
   *Replaces*: the sentence "`!` applies to `bool` only", and the code `E0440`.
 - **§13 rule 2** Inside a reaction body or a guard an `Event` is a reference-like elaboration value that **reads** as a `bool`: it says
-  whether it fired in this microstep. The read takes the second rank of the method lookup of §3.1.7 (an inherent function of
-  `Event` first, then the traits implemented for `bool`), so `!en.changed()` and `a.rise() || busy` have their `bool`
+  whether it fired in this microstep. The read takes the second rank of the method lookup of §3.7.8 (the candidates of `Event` first, then those of `bool`), so `!en.changed()` and `a.rise() || busy` have their `bool`
   meaning there (§13 rule 9). Where an `Event` is read as a `bool` outside a guard and a reaction body the code is `E0441`.
   [ELAB-07; P2.8, A1]
   *Replaces*: "Inside a reaction, an event used as a `bool` says whether it fired in this microstep."
@@ -103,7 +102,7 @@ The terms-defined line of Part IV drops "event position" and keeps "guard". [A1]
   a function of them). A carrier, a probe or an `analysis`-stage read (`temperature()`, `simparam(..)`) is `E0444`, written
   there or reached through a function, a `let` or a value input. A `None` (a left-out argument) uses the default (§17.3). A value
   that is not finite and positive and is known at elaboration is `E0510` at elaboration; a param the host set to such a value
-  is `E0510` in the run. The values are read once, when the instance is bound. [POS-03; D-3, T1 row 17, P4.5]
+  is `E0510` in the run. They are `param` values like any: a host `set` of a param they read takes effect as every `set` does (§23.1). [POS-03; D-3, T1 row 17, P4.5]
 
 > **Resolution.** §13 rule 9 extends "an event used as a `bool`" from reaction bodies to guards. The stdlib monitor `Stable` (§22.5)
 > is written this way.
@@ -177,7 +176,7 @@ digital for Window { on up { hit <- true; } }
 | `delay(x, td, max: f64?)` | module | `x` as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out | 14.6 |
 | `limit(x, f, seed: f64?)` | module | Newton step limiting (§18) | `continuous` | 14.7 |
 | `noise(psd, name: str?)` | module | noise source | `continuous` | 14.8 |
-| `convolve(x, second_integral, steady, response, reltol: f64?, abstol: f64?)` | module | `x` convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` | 14.14 |
+| `convolve(x, second_integral, steady, response, reltol: f64?, abstol: f64?)` | module | `x` convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (T1 row 19) | 14.14 |
 | `last_accepted(x)` | module, result `f64?` | `x` at the last accepted time point | `solve`; `x` at most `continuous` | 14.15 |
 | `cross`, `at` | module, result `Event` | located and scheduled events (§13) | `cross`: `ttol` and `etol` at most `param`; `at`: its argument at most `discrete` | 14.9 |
 | `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | `discrete` | 14.9 |
@@ -241,11 +240,11 @@ whose contract is this section. The prelude re-exports them. Examples of the dec
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`, T1 row 17) | run, or elaboration for a known value |
-| `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param` (§13 rule 21) | elaboration |
+| §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
-| `E0458` | a `second_integral`, `steady` or `response` of `convolve` whose content stage is later than `analysis` (§14.14.1; P2.6) | elaboration |
+| `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; T1 row 19; P2.6) | elaboration |
 | `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |
-| `E0350` | a core module placed in a `fn`, a closure or a reaction body (an event source included) | elaboration |
+| §8.3 | a core module placed in a `fn`, a closure or a reaction body, an event source included (`E0350`) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 
@@ -293,6 +292,12 @@ whose contract is this section. The prelude re-exports them. Examples of the dec
 > **Resolution.** §14.2.3 defines the derivative over probe leaves. `ddx(v(g) - v(s), v(g, s))` is therefore 0: the two single-node probes
 > are other branches. (unchanged)
 
+### 14.4.6 `simparam` (SC-30; moved here from the index draft by T21; text only, phase 0)
+
+The rule reads: "This specification names one session parameter of `simparam`, `multiplicity` (§8.5.2); the other names are the host's
+(G.66)." The citation of `multiplicity` reads §22.2.2 (`vt` and `multiplicity`), not §22.2.3. The rest of the rule (the result is a
+`f64?` with no default argument; `tnom` is no session parameter) stays. [TEXT-01; SC-30]
+
 ### 14.6 `delay`
 
 `module delay(x: f64, td: f64, max: f64?) -> f64` is `x` as it was `td` ago.
@@ -307,7 +312,7 @@ whose contract is this section. The prelude re-exports them. Examples of the dec
   stage at most `continuous`, and its value is limited to `max`. [POS-03 AC 4; CD-21, P4.4]
 - §14.6.3 to §14.6.5 unchanged.
 
-> **Resolution.** §14.6.2 and §14.6.4 complete "with `max`, `td` may vary up to it" in the way VAMS 4.5.7 does for `absdelay`. (unchanged)
+> **Resolution.** §14.6.2 and §14.6.4 complete "with `max`, `td` may vary up to it" in the way Verilog-AMS LRM 2.4 §4.5.7 does for `absdelay`. (the citation as Appendix G names it)
 
 ### 14.7 `limit`
 
@@ -354,7 +359,7 @@ analysis goes on (the warning table of Part VI §19). [DIAG-03 AC 4; CD-100]
 
 ### 14.14 `convolve`
 
-The signature is `module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x: f64, #[stage(analysis)] second_integral: K, #[stage(analysis)] steady: f64, #[stage(analysis)] response: R, reltol: f64?, abstol: f64?) -> f64`. [STAGE-04; P4.5]
+The signature is `module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x: f64, #[stage(analysis)] second_integral: K, #[stage(analysis)] steady: f64, #[stage(analysis)] response: R, #[stage(analysis)] reltol: f64?, #[stage(analysis)] abstol: f64?) -> f64`. [STAGE-04; P4.5]
 
 **Static semantics** (replaces §14.14.1 and §14.14.2)
 
@@ -366,7 +371,7 @@ The signature is `module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x
   condition 4). A `steady` or a closure whose content stage is later (a probe, a carrier, a core result or the environment of the solve),
   reached through a function or a `let` as well, is `E0458` at the argument (T1 row 19). A probe written in a closure is refused first
   by `E0450` where it is `linearized`, and by `E0458` otherwise. [SM-08, POS-03; P2.6, CD-67, CD-21]
-- **§14.14.2** `reltol` and `abstol`, when given, have stage at most `analysis`, as `max` of `delay` is (§14.6.2); a later stage is `E0458`.
+- **§14.14.2** `reltol` and `abstol`, when given, have stage at most `analysis` (T1 row 19); a later stage is `E0458`, which this rule had no code for. [POS-03; T21]
 - §14.14.3 and §14.14.4 unchanged. *(new)* **§14.14.12** The input `x` and the `steady` may call a closure or bind an `Option`; the result is the
   value the same expression gives written inline. A param's derivative through a convolution is the finite difference within
   `ToleranceContract` (`sens`; SM-07, F9). [SM-07, SM-08]
@@ -400,6 +405,7 @@ Dynamic semantics (§14.14.5 to §14.14.11) unchanged.
 - **§14.15.8** Along a trajectory, the sensitivity of `last_accepted(x)` to a param is that of `x` at the previous accepted point, as for the history of a
   `delay` term (§23.3).
 - **§14.15.9** Read in a reaction or an event argument, the result is the value read in the solution `t` (§14 rule 7).
+- **§14.15.10** A jump solve lies inside the instant of its time point and accepts nothing, so it reads what the step of that point reads. [SM-18; T21]
 
 ```rust
 /// The Meyer gate charge as ngspice's `mos1load.c` steps it: the charge moves by the average capacitance times the voltage step.
@@ -427,6 +433,7 @@ analog for GateCharge { i(g, s) +> ddt(q); }
 - §8.3.6 (Part III draft, T7) lists `last_accepted` among the core modules and states that the result of each has a direct dependence on
   its value inputs *except* `last_accepted` (§14.15.3).
 - Part V draft (T9): §17 loses the Resolution that lets a tolerance be a carrier (D-3); the row `E0510` keeps its text and phase.
+- Appendix G (T16) states the edition of every VAMS citation; §14.3's Resolution reads "Radians, as in Verilog-AMS LRM 2.4 §4.6.3" (T21 checked the manual).
 - Appendix B draft (T14): B.2.1 to B.2.3 become a derived print of T1; `Option<T>` is `T?` in the primitives table of Appendix B.
 - Part VII draft (T11): §22.8 declares `last_accepted`, and writes `cross`, `at`, `ddt`, `delay`, `limit`, `noise` and `convolve` with the `#[stage]` of the
   table above; the signature of `simparam` returns `f64?`.

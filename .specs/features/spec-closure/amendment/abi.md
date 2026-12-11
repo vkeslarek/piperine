@@ -7,6 +7,10 @@
 log of the review (`/var/tmp/spec-closure/decisions.md`) for CD-112 to CD-117 and CD-140; the ABI text is not language text:
 a sentence that changes the contract of a device is marked **(contract)**, one that corrects the wording only **(wording)**.
 
+**Lands in** (added by T21): phase 0, T40 (Part I), T41 (Parts II and III) and T42 (the term kind of `last_accepted`, Annex C);
+the code of the term kind in T98; the text leaf of a record in T285; phase 10, T397 (ABI §2.5, §5.3, §7.1, §9.2, §10, §13, CD-24,
+CD-45, CD-79, CD-98, CD-99, CD-101, the CD-116 citations and its Annex F row).
+
 **How to read a citation.** The tag at the end of a statement names the requirement or the decision it states (`CD-n`, `D-19`,
 `ELAB-08`, ...). Each entry gives the section, what it was ("Was") and what it will read ("Reads"). A section not named here is
 unchanged. The contract version does not move: the contract is major 1, minor 0, edited in place (Part IV §11, before the
@@ -155,8 +159,10 @@ the call environment tells (below). **(contract)**
    D-19, R-17]
 2. *Where it is `None`.* The term has a kept value in a transient step and nowhere else: an equilibrium solve, an operating
    point, an `ac`, `noise` or `sens` analysis and the operating point of a transient contribute `0`. The language's
-   `last_accepted(x)` is `None` exactly when the function reads `EQUILIBRIUM` (the aspect of `is_static()`) equal to 1, and
-   `Some` of the term's value otherwise; the front end writes that choice, and the solver keeps no flag. [SM-18 AC 2]
+   `last_accepted(x)` is `Some` of the term's value exactly in a transient step or jump solve, which the function reads as the
+   session net `ANALYSIS_TRANSIENT` (5.3) true and `EQUILIBRIUM` (the aspect of `is_static()`) 0, and `None` otherwise: an
+   equilibrium solve, and every solve of an `ac`, `noise` or `sens` analysis, where `is_static()` is false in the small-signal
+   sweep. The front end writes that choice, and the solver keeps no flag. [SM-18 AC 2; T21]
 3. *No dependence.* The contribution is a constant of the solve, so it has no partial against any pin of that solve, and the
    solver ignores a partial the function declares for the value it writes to this term. [SM-18 AC 5]
 4. *Sensitivity.* A sensitivity analysis along the trajectory (language specification §23.3) carries the kept value's
@@ -311,6 +317,7 @@ each is a citation". The six comments of `piperine-abi` that cite a section that
 the code, and the guard of `ABI §n.m` citations reads the two forms above; a citation of an existing but wrong section has no
 automatic guard and is kept by review. **(wording)** [CD-116; TEXT-02 AC 1]
 
-(Not settled here: the decision names one line of Annex F that uses names the crate lacks, without saying which line. The
-drafting could not identify it from the texts; the phase-10 task that fixes the citations reads Annex F row by row against
-`piperine-abi`'s public names and states the line. See the report of T20.)
+**The line of Annex F** (identified by T21, checking every name of the "Now" column against `piperine-abi`): the row
+"`Pod`, `pod_ref`, `pod_mut`, `pod_bytes` | `PlainData`, `plain_data_reference`, `plain_data_mutable`, `plain_data_bytes`" reads
+"`Pod`, `pod_ref`, `pod_mut`, `pod_bytes` | `PlainOldData`, with `from_bytes`, `from_bytes_mut` and `as_bytes`", the names of
+`raw/views.rs`. **(wording)** [CD-116]

@@ -106,10 +106,12 @@ The flip-flop took the value from before the edge, as hardware does: `q` stays f
 
 The trace is run from source by a test whose records list the instants, the applied values and the reactions in this order. [PROOF-03 AC 3; SC-1]
 
-### `index.md` §0.5, row 11 *(text-only; lands in phase 0)*
+### `index.md` §0.5, row 11
 
-| # | Concept | Rule | Covers | § |
-| --- | --- | --- | --- | --- |
+Stated once, in the draft of `index.md` (T19), which the review (T21) aligned with this section: `analog` solved once before the
+first microstep, a change read by the step that follows, and only the operating point solving again in rounds (§16 step 4). [SC-1]
+
+--- | --- | --- | --- | --- |
 | 11 | instant | `(t, n)`: at one time, `analog` is solved once before the first microstep; microsteps then run until nothing is pending; a change they make is read by the step that follows | the operating point, the jump, time points, what a `settle` commit is | [15](part_v_execution.md#15-time-and-the-instant), [16](part_v_execution.md#16-the-operating-point), [17](part_v_execution.md#17-transient) |
 
 *Replaces*: "`analog` is solved before the first, and again after each one that changes what it reads" (the operating point alone re-solves; §16
@@ -149,6 +151,9 @@ host changed). [CORE-01 AC 3; CD-6]
 The tables of §16.2 keep their rows. The row of `cross` in the second table says the crossing is compared **after the definitions settled** at the
 first point of an analysis (step 2 above). [CD-5]
 
+**§16.3, the first sentence** (SC-29; moved here from the index draft by T21; text only, phase 0) reads: "`Analysis` has four variants (§11.1); the
+equilibrium solve is `is_static()`. Every other analysis is a host procedure over them and adds no column to §16.2." [TEXT-01; SC-29]
+
 ---
 
 ## 17. Transient
@@ -183,7 +188,8 @@ Rules 1 and 3 to 7 are unchanged.
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0510` | `cross` with a `ttol` or `etol` that is not finite and positive. A value known at elaboration is reported there; a param the host set to such a value, at the run. | elaboration, or run |
-| `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param` (§13 rule 21) | elaboration |
+| §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
+| `W0501` | warning: the expression of a `cross` is not finite at a solution; the crossing does not fire and the analysis goes on | run |
 
 [D-3; the code map]
 
@@ -191,6 +197,6 @@ Rules 1 and 3 to 7 are unchanged.
 
 ## Notes for the other drafts (not text of Part V)
 
-- Part VIII (T12): §23 gives the run keys `ttol` and `dt_min`; the state of a `set` of a param read by `cross`'s tolerance is a re-elaboration of the instance (it is a `param` read once at bind).
+- Part VIII (T12): §23 gives the run keys `ttol` and `dt_min`. A `set` of a param that `cross`'s tolerance reads takes effect as any `set` does (§13 rule 21).
 - Part VI (T10): the warning table carries `W0501`.
 - ABI (T20): §9.2 states the commit order over the body (CD-4); the tick range error carries the instance, the statement and the instant (CD-90).

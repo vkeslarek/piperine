@@ -35,9 +35,10 @@ entries change, and one count moves:
 ## B.2 Where each thing is allowed (replaced by the print of T1)
 
 B.2.1 to B.2.3 are replaced. The three tables they held (items and statements, expressions, loops and instances) were three
-descriptions of one fact, the position of an expression, and they disagreed in places. The one description is table T1 of
-`principles.md` (`POSITIONS` in `piperine-language`, as Rust data); **B.2 is its derived print**, and a guard compares the
-print with the data, so the two cannot differ. [POS-01 to POS-04; P4.3]
+descriptions of one fact, the position of an expression, and they disagreed in places. The one description is table T1
+(P4.3), and **B.2.1 is T1**: the normative table of positions, cited across the specification as "T1 row n". `POSITIONS` in
+`piperine-language` is the same table as Rust data, and a guard compares it with B.2.1, so the two cannot differ. [POS-01 to POS-04;
+P4.3]
 
 ### B.2.1 Positions
 
@@ -66,7 +67,7 @@ param read there is structural (§8.1.2).
 | 16 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural (exception 11) and two kinds enabled together are `E0415`; else `E0418` in the run |
 | 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes (P2.5) (dagger) | `const` | no | n/a | `E0351` (places), `E0416` (contributes) |
-| 19 | `second_integral`, `steady`, `response` of `convolve` | `analysis` | no | no | `E0458` |
+| 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
 | 20 | body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` (reworded: "an expression of stage `linearized` outside `analog`, written there or reached through a function") |
 | 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
 | 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |

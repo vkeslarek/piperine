@@ -207,7 +207,7 @@ a shell.
 - **Data** (new):
   - `Stage`: `Const < Param < Analysis < Discrete < Solve < Continuous < Linearized`, ordered.
   - `PositionRow { position, admits: Stage, emits: bool, places: Option<Code>, code: Code, structural: bool }` and
-    `POSITIONS`, a data table of 23 rows: T1 as Rust data (no macro). A guard compares it with the spec's table.
+    `POSITIONS`, a data table of 24 rows (the D-3 row included): T1 as Rust data (no macro). A guard compares it with the spec's table.
   - `Contract`: what `#[stage]` gives an intrinsic (result stage, per-parameter limit).
   - The effect "emits" stays one flag (today's `FunctionClass::emitting`).
 - **Deleted**: `FunctionClass` (`src/types/value/class.rs:10`; `solve_reading` becomes the stage);
@@ -458,7 +458,7 @@ itself; at `(0, 0)` the first commit is a change but `rise()`/`fall()` do not fi
 `ddx` (§14.2.3); `x as T` with `x: T` is `x`.
 
 Size, plainly: five principles with 52 numbered statements (18, 12, 10, 7, 5: P1 gains P1.16 `||` and `&&`, P1.17
-`?`, P1.18 `Option` an ordinary enum with `T?`; P5.1 is restated over `Omittable` and `Lift`), T1 with 23 rows, T2 with
+`?`, P1.18 `Option` an ordinary enum with `T?`; P5.1 is restated over `Omittable` and `Lift`), T1 with 24 rows (the D-3 row included), T2 with
 7, ten groups of decided fixes (F9 alone is about 30 unrelated fixes), 13 exceptions, 11 grammar items, 14
 definitions. Against today: five placement matrices, four function classes, five inliners, two evaluators, 18 builtin
 rows, 522 refusal rows.

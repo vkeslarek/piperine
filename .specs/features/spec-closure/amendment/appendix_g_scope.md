@@ -26,7 +26,7 @@ changed. [PROOF-03 AC 4; TEXT-01]
 | Where | Now reads |
 | --- | --- |
 | Part IV §11.1 (`zi_nd` in `Ac` and `Noise`), the clause "`H(1)` in `Dc` (VAMS 4.5.12)" | (Verilog-AMS LRM 2.4 §4.5.12) |
-| Part IV §14.3 Resolution ("Radians, as in VAMS 4.5.13") | as in Verilog-AMS LRM 2.4 §4.5.13 |
+| Part IV §14.3 Resolution ("Radians, as in VAMS 4.5.13", a wrong section: 4.5.13 is the limited exponential) | as in Verilog-AMS LRM 2.4 §4.6.3 (AC stimulus) |
 | Part IV §14.6 (`absdelay`, "VAMS 4.5.7 does for `absdelay`") | Verilog-AMS LRM 2.4 §4.5.7 |
 | Part VII §22.2.3 Resolution (`noise_table` ends held outside the table, "VAMS 4.6.4.3") | (Verilog-AMS LRM 2.4 §4.6.4.3) |
 | Part VII §22.2.8 rule 9 (`idt`, "VAMS 4.5.4") | Verilog-AMS LRM 2.4 §4.5.4 |
@@ -39,11 +39,11 @@ changed. [PROOF-03 AC 4; TEXT-01]
 | Part VII §22.2.15 Resolution (control-string table, "that of VAMS 9.21") | that of Verilog-AMS LRM 2.4 §9.21 |
 
 The two mentions of the form "VAMS `I(<p>)`" (Part II, §6 table and G.59) name a construct of the language and not a section;
-they read "Verilog-AMS `I(<p>)`" and need no edition. The section numbers are carried from the text as it stands: the manual is
-not in the repository, so T21 checks them against the manual's own numbering. [PROOF-03 AC 4]
+they read "Verilog-AMS `I(<p>)`" and need no edition. T21 checked the twelve against the table of contents of the
+manual (Accellera, version 2.4.0, 30 May 2014): eleven are right, and §14.3's 4.5.13 is corrected to 4.6.3 above. [PROOF-03 AC 4]
 
-(The edits of Part IV and Part VII are listed here because the requirement belongs to Appendix G's task; the drafts of those
-Parts (T8, T11) carry the same twelve lines and T21 reads that they agree.)
+(The edits of Part IV and Part VII are stated here once, because the requirement belongs to Appendix G's task; the tasks that land
+Parts IV and VII apply them. The one Resolution the Part IV draft reproduces, §14.6's, reads the same.)
 
 ---
 
@@ -88,6 +88,13 @@ Also corrected in the same pass, because they cite a section that moved: the Whe
 note 3", and D13 reads "B.2.3" for "B.2" (Appendix B's draft, T14, moved the notes). [SC-5; TEXT-01]
 
 ---
+
+## The codes this amendment retires (index §0.2)
+
+"Closed in this specification" gains one sentence, the one place they are listed: "This amendment retires nine codes: `E0122`
+(§3, P4.4), `E0131`, `E0132` and `E0134` (§3.1), `E0361` (§8.4), `E0440` and `E0443` (§13), `E0610` (§20). `E0185` is narrowed;
+`E0106`, `E0164`, `E0189`, `E0231`, `E0444`, `E0459`, `E0607`, `W0101`, `W0301` and `W0501` are new." The earlier retirements keep
+their sentences (`E0102`, `E0331`; `E0150`, `E0151`, `E0906`, `E0908`; `E0456` in Part IV). [CODE-01, TEXT-01; SC-6; T21]
 
 ## G.67 and G.68, closed
 

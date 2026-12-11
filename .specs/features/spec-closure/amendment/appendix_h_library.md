@@ -4,7 +4,7 @@
 **Sources**: `principles.md` (T4: P1.10 to P1.18, P2.1, P2.7, P3.9, P5.1, the code map), `design.md` (components "Appendix H",
 D-6, D-10, D-16, D-17, D-18; the amendment plan rows "0", "4", "6" and "8"), `spec.md` (NAME-07 to NAME-13, EVAL-08, SM-14,
 SM-16, SM-17, CHK-01 AC 6) and the decisions CD-15 (the Rust survey), CD-70, CD-92, CD-95. The open question 11, answered
-2026-12-11 with option (a) "all", fixes the sixteen surveyed methods.
+2026-12-11 with option (a) "all", fixes the eighteen surveyed methods (ten of the integers, eight of the floats).
 **How to read it**: each block names the section of `docs/spec/appendix_h_library.md` it rewrites and gives the text as it will
 read. A tag at the end of a sentence names the requirement or decision it states. `Option<T>` is written `T?` in every
 signature and example (P1.18); the type keeps the name `Option<T>` where H names it (H.4, H.9).
@@ -191,7 +191,8 @@ The introduction reads:
 > position (P1.18). `?` (§1.8.14) is the function of the trait `Try` that `Option` implements, a left-out trailing parameter
 > (§3.2.2) is `Omittable::omitted()`, which is `None` for `T?`, and an argument that is a `T` where a `T?` is wanted is
 > `Lift::lift(x)`, `Some(x)` (§3.2.3); all three are in H.10. Its methods are declared there too, written in MSL, with no
-> intrinsic body; one that takes a closure is generic with an `Fn` bound. [NAME-13; A3, CD-92]
+> intrinsic body; one that takes a closure is generic with an `Fn` bound. `unwrap` is `match self { Some(v) => v, None =>
+> panic("unwrap on None") }`, `panic` being the `std::core` function of §1 rule 11. [NAME-13; A3, CD-92]
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -237,9 +238,10 @@ Rules 1, 3, 4 and 5 are as they are, the signatures reading `T?` where they read
 ## H.6 Ranges
 
 `Range<T>` implements `IntoIterator<T>` and, over an integer type, `Reversible<T>`. The two methods and rules 1 to 3 are as they
-are. The sentence "an integer range with both bounds also has those of `Iterator<T>` (rule 3)" reads "an integer range with both
-bounds implements `IntoIterator<T>`, so it is an iterator wherever one is taken, and its `Iterator<T>` methods are called on
-it". [NAME-09; P1.14]
+are. The sentence "an integer range with both
+bounds also has those of `Iterator<T>` (rule 3)" reads "an integer range with both bounds implements `IntoIterator<T>`, and its inherent
+`impl` in `std` declares the methods of `Iterator<T>`, each written as `self.into_iter().f(..)`, so they are found in rank 1 of the
+lookup (§3.7.8) like any inherent function; a range has no `Repr` and is an elaboration value (§1.5.11)". [NAME-09; P1.14]
 
 ---
 
@@ -369,15 +371,11 @@ Self; }`, and so on for `Int` and `Float`, with `Rem` for the four float widths)
 
 1. An operator on operands is the function of the one `impl` whose type is the left operand's and whose `Rhs` is the right operand's;
    with none it is `E0180`, naming the missing impl and, in a generic body, the missing bound. [NAME-07]
-2. For one operator trait, one type and one `Rhs`, at most one `impl` exists (`E0187`). **`Out` is inferred like any generic
-   argument (D-6): two impls that differ only in `Out` make `a * b` with no expected type `E0181`, as §5.2.15 rules for `Resolve`.**
+2. For one operator trait, one type and one `Rhs`, at most one `impl` exists (`E0187`). `Out` is inferred as §1.5.1 to §1.5.5 say (D-6).
    [D-6; NAME-07 AC 8]
 3. The built-in types implement these traits with the meaning §1.5 gives; §1.5 is unchanged.
 4. A compound assignment `a &= b` is `a = a & b`.
-5. **An operator is typed as the path form `Add::add(a, b)`, never as the dot form `a.add(b)` (D-10).** The path form chooses the
-   nature's impl first and the value's after (P1.9), so for operands that are carriers it agrees with "an operand of an operator
-   reads" (P2.8), and a user nature with `impl Add for MyNature` is added as that impl says. Every program accepted today is
-   unchanged, because no `std` nature implements an operator. [D-10; NAME-07]
+5. An operator is typed as the path form `Add::add(a, b)` (§1.5.1 to §1.5.5 state it, D-10). [D-10; NAME-07]
 
 `||` and `&&` are the functions of `LogicalOr` and `LogicalAnd`: `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is
 `LogicalAnd::logical_and(a, || b)`. The `bool` impls are MSL (`if self { true } else { rhs() }`), so short-circuit is the body of

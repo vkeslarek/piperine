@@ -34,8 +34,9 @@ structural param is fixed at elaboration; a host `set` of it during a run is ref
 readers. [STAGE-05, POS-01; CD-65, exception 11]
 
 **§8.1.7** (replaces) `= expr` on a port is the first commit of this module's drive of that port (§5.2, T2). It is allowed on an
-`out` port and on a port of a resolved nature, and it is an expression of stage `param` (T1 row 10): `E0210` when it reads a carrier
-or a probe, `E0323` when it reads an `analysis`-stage function. On an `in` port it is the value used when no instance connects it,
+`out` port and on a port of a resolved nature, and it is an expression of stage `param` (T1 row 10) over constants, const generics and the module's params wherever the body
+declares them, as the `where` of a module reads them (§8.1.1): `out q: Bit<T> = reset` with `reset: T;` in the body is legal (E.1).
+`E0210` when it reads a carrier or a probe, `E0323` when it reads an `analysis`-stage function. On an `in` port it is the value used when no instance connects it,
 which is the top; where an instance connects it, the connection gives the value and the `= value` is discarded, with the warning
 `W0301`. `= expr` on a port of a continuous nature or on a value input is `E0311`; on a bundle port, `E0264`. [OWN-02; T2, CD-126, SC-2]
 
@@ -52,8 +53,7 @@ with its param's type and has a `Lift` is lifted (`Some` for a `T` given for a `
 **§8.1.19** (replaces) A bound value is an expression over the parent's params, constants and const generics (T1 row 8, stage
 `param`). A value later than `param` is `E0321`, and `E0323` when what it reads is an `analysis`-stage function. A bound value of an
 elaboration-value type is legal when its content stage is at most `param`: a text, a template, a closure over params and constants; a
-closure that probes and a reference are no param values (`E0321`), a reference being passed by a port (P2.10). The host cannot `set` a
-param of such a type: the metadata lists it as not settable and a `set` of it is refused with the code of Part VIII's table (D-15).
+closure that probes and a reference are no param values (`E0321`), a reference being passed by a port (P2.10). The host cannot `set` a param of such a type: the metadata lists it as not settable and a `set` of it is `E0803` (§23.1 rule 7; D-15).
 [POS-02, ELAB-09; SM-04, L87, L93, D-15]
 
 **§8.1.21** (replaces) The environment functions of §14.4 whose stage is `analysis` or later **MUST NOT** appear in a position T1
@@ -61,8 +61,7 @@ bounds at `const` or `param`: the code is the position's (`E0188`, `E0321`, `E03
 
 **Errors** (rows) `E0304`: the `where` after the port list is false, or is not a `bool` expression over const generics and params
 (reworded). `E0311`: `= expr` on a port of a continuous nature or on a value input (§8.1.7); the row says "n/a" for the node. `E0318`:
-a `where` that is not `bool`, or reads later than `param`; **gains the `where` of a signal**. `E0321`/`E0323` as above. `W0301` (new
-warning) and `E0802` as above. [CODE-01]
+a `where` that is not `bool`, or reads later than `param`; **gains the `where` of a signal**. `E0321`/`E0323` as above. `W0301` (new, a warning): an `in` port with `= value` that an instance connects; the connection gives the value, the `= value` is discarded, and the report names the port (T2) | elaboration. §23.1 rule 6: a host `set` that makes a `where` false (`E0802`). [CODE-01]
 
 ## §8.2 The body
 
@@ -107,10 +106,8 @@ CD-7, CD-32, CD-58]
 
 **§8.2.12** (replaces the second sentence) A body `let` names an expression of the module: **a named value**, evaluated once in each
 context that reads it, whose every read in that context is the same value (§8.2.27). It is not a local and not a place (§1.5.12):
-assigning it is `E0183`. A local is declared by a `let` inside a block or a function. The host reads a `let` at the top level of the
-body or of the `analog` block by path, of a type with `Repr`; a `let` of a nested block or of an elaboration-value type is `E0801`;
-a name bound twice in one block is listed once, with the value of its last binding; a `let` that shadows a param, a port, a signal or
-a body `let` of its module keeps the path of the item of the body and is not listed ([§21](part_vi_io.md#21-metadata)). [SM-03, ELAB-06;
+assigning it is `E0183`. A local is declared by a `let` inside a block or a function. Which body and `analog` `let`s the host reads by path, and how a shadowing `let` is listed, is
+[§21](part_vi_io.md#21-metadata) rule 5. [SM-03, ELAB-06;
 H4, D-14]
 
 **§8.2.14** (replaces) A `let` whose expression is the placement of a module **names the instance**, whether the module has a result
@@ -143,11 +140,8 @@ SM-02]
 
 **§8.3.3** (replaces) **Every placement is one instance**, per elaborated copy of the enclosing module and per unrolled iteration. A
 body **MAY** name one, `let acc = idt(v(a));`; then `acc` reads its result in every block, and every read is the same instance. A
-placement not bound by a `let` is **anonymous**: its path component is `<module>#[<k>]`, `<module>` being the name of the module, alias
-or template-holding name at its head (the module its one leaf resolves to when the head is no path, `mk()(x)`), and `k` its 0-based
-position as written among the anonymous placements of that name, the module body first, then the behavior blocks in file order; an
-enclosing loop that is unrolled appends its index, outermost first (`idt#[0][1]`); a placement pruned by P3.7 leaves its `k` a gap. The
-host reads it under that path; a model that wants to name it binds it by a `let`. Two placements with equal arguments are two
+placement not bound by a `let` is **anonymous**: its path component is `<module>#[<k>]`, spelled and numbered as
+[§21](part_vi_io.md#21-metadata) rule 3 says. The host reads it under that path; a model that wants to name it binds it by a `let`. Two placements with equal arguments are two
 instances. [CALL-03, GEN-03; CD-11, CD-120, D-4]
 
 **§8.3.4** (replaces the table; the table is T1) **Where.** A placement is a call of a module and is checked where it is written, by
@@ -205,6 +199,9 @@ the definition of the form, and the POM keeps each as written. [CALL-05; CD-62]
 **§8.4.1** (replaces the second sentence) A template is an elaboration value (P2.1) whose leaves are the template expressions of the
 source; it goes wherever a value of its type goes (P2.7) and has no `Repr`, so it is never carried (§1). A module's bare name used as a
 value is the template `Cell {}` (the amendment of 2026-11-24 stays). [ELAB-01, ELAB-06; CD-61]
+
+**§8.4, the `Dram1T1C` declaration** (adds one sentence after it; SC-23, phase 11) "Its behavior is the `analog for Dram1T1C` block of
+[F.3](appendix_f_gallery_mixed.md)." The block is written once, in F.3 (`galleries.md`). [SC-23, PROOF-02 AC 2]
 
 **§8.4.4** (replaces) A placement whose head is a template value, an alias or a module takes connections and a param block:
 `cell(connections) { params }` is `cell { params }(connections)`. A template value is not complete in the sense of "closed to
@@ -267,6 +264,11 @@ each param's value comes from (§21 rule 11). [CALL-05]
 ---
 
 ## What this draft could not settle (for the review, T21)
+
+Rulings of the review (T21): 1, confirmed (an object-file `extern` module is a target, `extern "intrinsic"` is not); 2, confirmed
+(P5.5); 3, `E0105` stands (P2.3: an index known only in the run is checked in the run); 4, §8.2.12 now cites §21 rule 5, which states
+it once; 5, §8.1.19 stays and lands in phase 0 with the T1 row 8 sections (its D-15 sentence lands in phase 6 with ELAB-09), §8.1.21
+lands in phase 5 with P4; 6, accepted. See `review.md`.
 
 1. **§8.6.2, "extern module that is not `extern "intrinsic"`".** The design's row says "the target is not a module with a body, an
    `extern` module or an alias" and the exception says "cannot target an intrinsic module"; the draft reads the first as an `extern`

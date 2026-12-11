@@ -26,8 +26,9 @@ and G.6 now lists only what `GAPS.md` lists (SC-8, below). The sentence that ope
 
 > ## C.2 Reference implementation
 >
-> How the Piperine solver meets Part V. Every number is a default; **the host may change those that have a run key** (`reltol`,
-> `abstol`, `vntol`, `trtol`, `ttol`, `dt_min`, `max_step`, `max_steps`, `maxrounds`, `maxmicro`, the resolution); the other
+> How the Piperine solver meets Part V. Every number is a default; **the host may change those that have a run key** (the run keys of
+> §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`), and a transient
+> request's `max_step`; the other
 > numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise. [CD-119]
 
 (The old sentence read "Every number is a default the host may change", which the Book's two immutable numbers contradicted.)
@@ -93,6 +94,12 @@ step. [SC-8]
 
 [EVAL-07 AC 1 to 3; P3.8, CODE-01]
 
+### The temperature rows (SC-28; moved here from the index draft by T21)
+
+The row "temperature" of C.2 and the row "`temperature`" of C.2.1 read, in their default cell: "none: the model reads `None` and
+chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)`"
+in place of "300.15 K", as §23's option table does (Part VIII draft, entry 8). Text only; lands in phase 0. [TEXT-01; SC-28]
+
 ### C.2.1 Defaults in one place
 
 Seven rows are added, and the existing rows stay.
@@ -104,28 +111,11 @@ Seven rows are added, and the existing rows stay.
 | instance depth | 1 024; the next nesting is `E0341` | §8.2, P3.8 |
 | iterations of Newton's method in one solve | 500; the run key is none. The next iteration ends the solve with `E0505` at an operating point and `E0508` in a step | §16 step 4, §17.1 |
 | minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
-| maximum time step | the stop time divided by 100; the run key is `max_step` | §17.2 |
+| maximum time step | the stop time divided by 100; a transient request's `max_step` changes it (no run key) | §17.2 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
 
 The row "default `ttol` of `cross`" gains its run key (`ttol`). The four rows from "Newton" to "budget" are the numbers the Book
 gives as defaults and the code uses, which the table did not list (CD-119); the Book is no longer the only source of them. [CD-119, H16]
-
-### C.2.4 Where elaboration and a run may differ in the last bit (new)
-
-A result at elaboration must equal the result of the same expression in a run, bit for bit (P3.10). `f64` goes through the
-`float_row` path of the other float formats, which calls the platform's routines, the same ones the generated code calls, so on
-one machine equality is the expected case. Only `f16` and `f128` are correctly rounded. A known `f64` is never substituted
-outside a required evaluation, so a mismatch can touch only const contexts. Three exposures remain, named here:
-
-1. **`powi`**: the specification gives its result within one unit in the last place (H.2 rule 6), and the precision of the
-   routine is unspecified, so two builds of the platform library may differ.
-2. **A cached device library reused under another `libm`**: the cache of C.2 is keyed by the hash of the generated source, the
-   runtime, the ABI and the compiler, not by the system's math library, so a library built under one `libm` and loaded under
-   another gives the run the other's last bit, while a const context computed now gives this one's.
-3. **The compiler folding a literal argument**: `rustc` may compute `x.sin()` of a literal at compile time with its own routine,
-   which can differ from the platform's.
-
-[EVAL-09; CD-72]
 
 ### C.2.3 Conformance set, per item what runs
 
@@ -147,3 +137,20 @@ module is type-checked, elaborated or run (Appendix G.38)" is replaced by:
 The row for `zi_nd` states what the test holds and no more: the small-signal `delay` form is held by the periodic
 small-signal row of "analyses the host builds" (C.2), which `GAPS.md` lists as not implemented (G.6, G.37), so it is not a
 claim of this table. [PROOF-03, SC-8, X2]
+
+### C.2.4 Where elaboration and a run may differ in the last bit (new)
+
+A result at elaboration must equal the result of the same expression in a run, bit for bit (P3.10). `f64` goes through the
+`float_row` path of the other float formats, which calls the platform's routines, the same ones the generated code calls, so on
+one machine equality is the expected case. Only `f16` and `f128` are correctly rounded. A known `f64` is never substituted
+outside a required evaluation, so a mismatch can touch only const contexts. Three exposures remain, named here:
+
+1. **`powi`**: the specification gives its result within one unit in the last place (H.2 rule 6), and the precision of the
+   routine is unspecified, so two builds of the platform library may differ.
+2. **A cached device library reused under another `libm`**: the cache of C.2 is keyed by the hash of the generated source, the
+   runtime, the ABI and the compiler, not by the system's math library, so a library built under one `libm` and loaded under
+   another gives the run the other's last bit, while a const context computed now gives this one's.
+3. **The compiler folding a literal argument**: `rustc` may compute `x.sin()` of a literal at compile time with its own routine,
+   which can differ from the platform's.
+
+[EVAL-09; CD-72]

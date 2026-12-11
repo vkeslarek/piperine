@@ -162,7 +162,8 @@ Appendix A (contextual keywords, rule 8), Appendix B (the type form `T?`), Appen
     needs a function that returns an `Option`" is no longer a definition of the language. A model may implement `Try`
     for its own types. [NAME-12; A2, D-17]
 18. **`Option` is an ordinary enum, and `T?` is its type.** `std/option.msl` declares `Option<T>` as an enum with
-    `#[derive(..)]`; its Appendix H.4 methods and its impls of `Try`, `Omittable` and `Lift` are MSL text. No rule of
+    `#[derive(..)]`; its Appendix H.4 methods and its impls of `Try`, `Omittable` and `Lift` are MSL text. `unwrap`'s `None` arm
+    calls `std::core::panic`, the one declaration of the panic of §1 rule 11 (§22.8; T21 ruling R-1). No rule of
     the compiler, the checker, the elaborator or the transpiler names `Option`: it is laid out by the derived-enum rule
     of §2 (one tag level, true for `Some`, then `T`), and the `Option` row of §2's table is a consequence of that rule.
     `T?` is type syntax for `Option<T>` in every type position (the type of a `let`, a field, a result, a parameter, a
@@ -385,7 +386,7 @@ Appendix B.2.3, C.1.1, C.2, H (the derivative column); the rows `E0104`, `E0105`
 
 ### P4. Stages
 
-*Lands in*: Part I §3 rule 0, the class table, rule 6, §3.1.4; Appendix B.2.1 to B.2.3 (a derived print of T1); Part IV §14
+*Lands in*: Part I §3 rule 0, the class table, rule 6, §3.1.4; Appendix B.2.1 (T1, replacing B.2.1 to B.2.3); Part IV §14
 "Allowed in" column, rules 3 to 5, §14.2.1; Part III §8.2.5 and its four restatements, §8.3.4 table, §8.1.2; the rows
 `E0122` (retired), `E0450`, `E0601`.
 
@@ -413,8 +414,9 @@ Appendix B.2.3, C.1.1, C.2, H (the derivative column); the rows `E0104`, `E0105`
    `<-` and `+>` are statements the grammar places (`E0404`); a placement is a call of a module, checked where it is
    written. [STAGE-02]
 3. Every position states the latest stage it admits, whether it may emit and place, and the code raised otherwise. The
-   table is T1; it is normative and is the only place a position is described. B.2.1 to B.2.3 become a derived,
-   non-normative print of it. [STAGE-03]
+   table is T1; it is normative and is the only place a position is described. In `docs/spec` T1 is Appendix B.2.1, the one normative
+   table of positions, which replaces B.2.1 to B.2.3; `POSITIONS` in `piperine-language` is the same table as Rust data, held
+   to B.2.1 by a guard. [STAGE-03]
 4. **One position, one code.** An expression that exceeds its position has the code of the position, whether it is written
    there or reached through a function, a `let` or a value input; the message names the chain. `E0122` is retired: each of
    its cases is the code of a position. The same excess in two positions has two codes ("not `const`" is `E0188` in an array
@@ -427,7 +429,8 @@ Appendix B.2.3, C.1.1, C.2, H (the derivative column); the rows `E0104`, `E0105`
    `#[stage(analysis)] fn temperature() -> f64?;` `#[stage(linearized)] fn ddx<P: Probe>(e: f64, probe: P) -> f64;`
    `module at(#[stage(discrete)] t: f64) -> Event {}`; `module cross(e: f64, #[stage(param)] ttol: f64?, #[stage(param)]
    etol: f64?) -> Event {}` (D-3); `module last_accepted(x: f64) -> f64?` with `#[stage(solve)]` on its result;
-   `module convolve<..>(x: f64, #[stage(analysis)] second_integral: K, #[stage(analysis)] steady: f64, ..)`;
+   `module convolve<..>(x: f64, #[stage(analysis)] second_integral: K, #[stage(analysis)] steady: f64, #[stage(analysis)] response: R,
+   #[stage(analysis)] reltol: f64?, #[stage(analysis)] abstol: f64?)` (T1 row 19);
    `fn simparam(#[stage(const)] name: str) -> f64?;`. The namespaces `std::core::{solve, analog, structure}` stop carrying
    meaning (they stay as names). There is no `#[needs]`. [STAGE-04; POS-03, D-3]
 6. **A param is structural when it is read in a position that admits only `const`** (a dagger row of T1; the required class of
@@ -489,8 +492,8 @@ Appendix C.1.1; the rows `E0140`, `E0141`, `E0181`, `E0361` (retired), `E0380`, 
 
 ## The tables
 
-Three tables are data, not rules. T1 replaces B.2.1 to B.2.3, which become a derived print of it (P4.3). `POSITIONS` in
-`piperine-language` is T1 as Rust data, and a guard compares the two.
+Three tables are data, not rules. T1 lands as Appendix B.2.1, the normative table of positions, replacing B.2.1 to B.2.3
+(P4.3). `POSITIONS` in `piperine-language` is T1 as Rust data, and a guard compares the two.
 
 ### T1. Positions
 
@@ -519,7 +522,7 @@ POS-01 to POS-04]
 | 16 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural (exception 11) and two kinds enabled together are `E0415`; else `E0418` in the run |
 | 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes (P2.5) (dagger) | `const` | no | n/a | `E0351` (places), `E0416` (contributes) |
-| 19 | `second_integral`, `steady`, `response` of `convolve` | `analysis` | no | no | `E0458` |
+| 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
 | 20 | body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` (reworded: "an expression of stage `linearized` outside `analog`, written there or reached through a function") |
 | 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
 | 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
@@ -580,17 +583,17 @@ event position (EXC-01 AC 2): each is the call of a `std` trait (P1.16 to P1.18,
 
 | # | Exception | Why no principle absorbs it | Stated in |
 | --- | --- | --- | --- |
-| 1 | An `H?` of a reference has no expression, so a carrier port is never optional (CD-102) | P2 alone would accept `None` and `Some(n)` | §3.2.7 (the optional parameters) and §8.1.2 (ports) |
+| 1 | An `H?` of a reference has no expression, so a carrier port is never optional (CD-102) | P2 alone would accept `None` and `Some(n)` | §3.2.8 (the optional parameters) |
 | 2 | Discrete natures connect by name, continuous natures by quantity names | Two notions of "same nature"; a definition of the carriers | §4 rule 13 |
 | 3 | An alias cannot target an intrinsic module, a function, a type or a nature (`E0380`; CD-33) | P5.5 alone would allow `alias A = ddt {}` | §8.6.2 |
 | 4 | The `std` privilege: `extern "intrinsic"` and `#[stage]` in `std` alone; intrinsic traits take impls in `std` alone; no crate is named `std`; arrays and tuples count as `std`'s for inherent impls; one link table to engine bodies, of which one fact is semantic (the body of `emit` is what "emits") | Something must say where the engine's items are declared | §3 rule 10 and §3.7.7 |
 | 5 | The named variadic `..name: F` with `F: RecordFields` | The one signature form of `emit` | §3.2.11 to §3.2.15 |
-| 6 | Six traits whose impls are not MSL text: `Fn`, `RecordFields`, `Probe`; `Nature`, `Discrete<V>`, `Conservative` from a `nature` declaration. Also `Changes<V>` for a param name and a field or element of a carrier, `As<uN>` for an enum without fields, and `RecordValue` for a struct or enum with no `#[derive]`. The `Probe` impl carries one fact: a probe call against a `Probe` bound is the reference to its branch | No MSL text can write them | §3.7.7 and H.10 |
+| 6 | Six traits whose impls are not MSL text: `Fn`, `RecordFields`, `Probe`; `Nature`, `Discrete<V>`, `Conservative` from a `nature` declaration. Also `Changes<V>` for a param name and a field or element of a carrier, `As<uN>` for an enum without fields, and `RecordValue` for a struct or enum with no `#[derive]`. The `Probe` impl carries one fact: a probe call against a `Probe` bound is the reference to its branch | No MSL text can write them | §3.7.7 |
 | 7 | What `std::core` cannot say about its own integers: the prelude answers a family of names (`uN`, `iN`, `fN`), and the header of `UInt` names itself | A declaration cannot quantify over names | §1.1 Resolution and §3.4.8 |
 | 8 | `delay` without `max` needs a `td` constant during an analysis (`E0452`) | The bound on one argument depends on whether another is given | §14.6.2 |
 | 9 | `inflow()` needs a port (`E0243`) | The one condition of a carrier method its trait bound cannot state | §6 rule 5 |
 | 10 | A generic over `N: Nature` is checked at each instantiation for probes and carrier methods (CD-2) | Decided by the user; every other generic is checked in its definition | §4 rule 11 |
-| 11 | A param that alone selects the kind of a branch is structural (§11 rule 3) | No `const` position reads it; kept as today | §11 rule 3 |
+| 11 | A param that alone selects the kind of a branch is structural (§11 rule 3) | No `const` position reads it; kept as today | §8.1.2 |
 | 12 | `ddx`, `ac_stim`, `bound_step` are written in the `analog` block (CD-64) | The stage order alone would let a `fn` called there hold them. The user, on open question 27: "ddx é operador analógico" | §14.2.1 and T1 row 24 |
 | 13 | `gnd` is a contextual keyword that no item and no binding can take (SC-9) | The one name reserved in one name space only | §6 rule 1 and Appendix A |
 
@@ -667,9 +670,10 @@ Changes to the error and warning tables of the spec. [CODE-01; GAPS "codes"]
 | `E0457` | kept, its set changed: any item and any binding of a value named `gnd`; `Nature` and `str` leave the row |
 | `E0112`, `E0606` | rows unchanged; `()` leaves both (P1.12) |
 | `E0341` | defined as the instance-depth limit of C.2 |
+| `E0458` | gains the `reltol` and `abstol` of `convolve` (T1 row 19): today's §14.14.2 states the rule with no code |
 | `E0510` | text and phase `run` kept; a value that is not finite and positive, known at elaboration, is `E0510` there (T1 row 17; D-3) |
 | `E0182`, `E0183`, `E0187`, `E0211`, `E0224`, `E0230`, `E0243`, `E0314`, `E0351`, `E0352`, `E0414`, `E0416`, `E0452` | used as written (the model corrected earlier rounds that named the wrong code) |
-| `E0803` | not touched: reaching it is L61, outside |
+| `E0803` | gains a `set` of a param of an elaboration-value type, at any time (D-15; §23.1 rule 7); reaching it from a run-time `set` of a structural param stays L61, outside |
 | new `E0106` | a required evaluation passes the step limit of C.2, or one function passes the specialisation limit (P3.8) |
 | new `E0164` | two candidates of one rank for a method call (closes G.67; P1.9) |
 | new `E0189` | a trait used as a type |

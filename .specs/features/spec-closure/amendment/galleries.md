@@ -55,8 +55,9 @@ drive), so the register starts at the value it is reset to and `Dff::<u8>(clk, r
 The walkthrough row "Drives" reads: "`Dff` holds the one drive of `q`, written by commits (§5.2). `q` has the initial value `reset`, committed at `(0, 0)` (T2), so `T` needs no `Default`." The row "Reset low from the start" gains: "the first commit
 of `reset` is a change, so `q.changed()` fires at `(0, 0)`." The other rows are unchanged. [SC-25]
 
-Note on the header: the initial value of `q` is read from the param `reset`, which the body declares. A port's initial value is a `param`-stage value like any (T1 row 10); where the header sees a param declared in the body is
-a rule of §8.1 that the Part III draft states (T7). If §8.1 does not let a header read a body param, the draft reads `reset: T` as a param of the header's generic list instead. *(open: confirmed at the review, T21)*
+Note on the header: the initial value of `q` is read from the param `reset`, which the body declares. A port's initial value is a `param`-stage value
+over the module's params wherever the body declares them, as the module's `where` reads them; §8.1.7 (Part III draft) states it. §8.1.16's "earlier params"
+bounds a param default alone. (Confirmed by T21.)
 
 ### E.2 Latches, E.4 or wherever `Delay` stands, E.6 `Slice` (SC-25, option 1 for the other three)
 
@@ -83,7 +84,7 @@ The row of the walkthrough that said "which is why `T` is bound by `Default`" st
 ### F.3 DRAM array with a swappable cell: the `analog` block of `Dram1T1C` (SC-23)
 
 F.3 uses `Dram1T1C` (§8.4), which the specification declares (`cs`, `ron`, `rleak`, `sn`) and never gave a behavior. With the declaration alone the storage node floats and the operating point fails
-(`E0503`, a singular Jacobian). F.3 states the behavior the walkthrough traces, as the cell F.3 needs, and §8.4 and the gallery fixture carry the same block:
+(`E0503`, a singular Jacobian). F.3 states the behavior the walkthrough traces, as the cell F.3 needs; the gallery fixture carries the same block, and §8.4 cites F.3 (one sentence, Part III draft):
 
 ```rust
 /// The analog behavior of the cell of §8.4: an access resistor to the storage capacitor, which leaks to ground.
@@ -100,7 +101,7 @@ The walkthrough rows keep their text; two now follow from the block: "Operating 
 its `= value` and its leak (§16)" and "`Dc`: solvable, every node has a resistive path (`rleak`, `roff`)", which is now true. The charge-sharing time constant is `ron · cs · cbl / (cs + cbl)`, about 0.1 ns (the gallery's number, 0.116 ns, is what the model gives).
 [SC-23]
 
-**Cross-part**: §8.4 (Part III draft, T7) gets the same `analog for Dram1T1C` block after the module's declaration, and the fixture `crates/piperine-language/tests/fixtures/gallery/Dram1T1C.msl` gains it (phase 11).
+**Cross-part**: §8.4 (Part III draft, T7) cites this block after the module's declaration and does not repeat it (T21), and the fixture `crates/piperine-language/tests/fixtures/gallery/Dram1T1C.msl` gains it (phase 11).
 The user confirmed the body as the intended model (open question 13, answer (a), 2026-12-11).
 
 ### F.5 Charge sharing through an ideal switch: which step reads the closing (SC-22)

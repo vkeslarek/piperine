@@ -85,13 +85,14 @@ The paragraphs **Checks** and **Reductions** are unchanged.
 ### Warnings *(new subsection of §19)*
 
 A **warning** is a diagnostic of severity `warning`: it has a code `Wppnn`, is listed in the table below, changes no result and no exit status, and is reported with the errors
-(at `check`, with its span) or, in a run, as a record on `sim` (rule 15). With `--deny-warnings` every warning is an error. A code names its part (`pp`) and the form (`nn`). [DIAG-03 AC 1, AC 2, AC 3; F5, CD-80, CD-100]
+(at `check`, with its span) or, in a run, as a record on `sim` (rule 15). With `--deny-warnings` every warning is an error. A code names its part (`pp`) and the form (`nn`), and its row is in the table of that part (§0.2); the table below lists the three
+warnings of the language by the section that owns each. [DIAG-03 AC 1, AC 2, AC 3; F5, CD-80, CD-100]
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `W0101` | `x as T` with `x` of type `T`: the result is `x` (§1.4.5, last row of its table) | elaboration |
-| `W0301` | an `in` port with `= value` that an instance connects: the connection gives the value and the `= value` is discarded; the report names the port (T2) | elaboration |
-| `W0501` | the expression of a `cross` is not finite at a solution: the crossing does not fire and the analysis goes on (§17.3) | run |
+| §1.4.5 | `x as T` with `x` of type `T` (`W0101`) | elaboration |
+| §8.1.7 | an `in` port with `= value` that an instance connects (`W0301`) | elaboration |
+| §17.3 | the expression of a `cross` is not finite at a solution (`W0501`) | run |
 
 [NAME-10, OWN-02 AC 5, DIAG-03 AC 4; CD-80, CD-32, CD-100]
 

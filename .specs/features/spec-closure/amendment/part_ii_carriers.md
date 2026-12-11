@@ -60,10 +60,9 @@ state its rows one by one.
 
 **§5.2.3** (replaces) `= expr` on a signal or an `out` port is the first commit of the declaring module's drive
 ([§16](part_v_execution.md#16-the-operating-point) step 2); on a resolved carrier it is the first commit of the declarer's drive,
-of type `X`. A carrier's initial value is given once, by its driver. For a top-level `in` port the value is, in this order: the
-host's value, else the `= value` of the port, else `Default`, else `E0187` ([§23.1](part_viii_host.md#231-testbenches) rule 9). For an
-`in` port that an instance connects, the connection gives the value and the `= value` is discarded, with the warning `W0301` (T2,
-row 4). A resolved carrier whose declarer holds no drive needs no initial value: its value is `resolve` of its drives. [OWN-01, OWN-02; CD-126, SC-2, D-11]
+of type `X`. A carrier's initial value is given once, by its driver. For a top-level `in` port the value is the order of
+[§23.1](part_viii_host.md#231-testbenches) rule 9 (T2, row 4); for an `in` port that an instance connects, §8.1.7 says what its
+`= value` becomes (`W0301`). A resolved carrier whose declarer holds no drive needs no initial value: its value is `resolve` of its drives. [OWN-01, OWN-02; CD-126, SC-2, D-11]
 
 **§5.2.4** (replaces the last sentence) An element of an array of carriers is one carrier for this rule only when written as the
 array; a definition, a commit, an initial value and a connection of an array of carriers are those of **each element** (T2). [OWN-01]
@@ -89,8 +88,8 @@ CD-7, CD-32]
 
 **Errors** (rows) `E0220` to `E0225` are used as written, with these changes: `E0223` is "an initial value given by a module that does
 not hold the drive, or given twice: for an array, over every element handed to `out` ports"; `E0224` is "`others()` on a one-driver
-carrier, there being no impl of `Shared`"; `E0225`'s message names both modules and both types. `W0301` (new warning): a connected `in`
-port discards its `= value`. [CODE-01, OWN-02]
+carrier, there being no impl of `Shared`"; `E0225`'s message names both modules and both types. §8.1.7: a connected `in` port discards its `= value`
+(`W0301`). [CODE-01, OWN-02]
 
 ### §5.3 History
 
@@ -128,8 +127,8 @@ prelude name. `E0457` keeps its number; its row loses `Nature` and `str` and gai
 **§6 rule 5** (adds the statement of exception 9) `p.inflow()` is the total flow of all this module's branches at `p`; it needs a
 port (`E0243`): this is **exception** 9. [EXC-01]
 
-**Errors** (rows) `E0243` is used as written. `E0457` is kept, its set changed: any item and any binding of a value named `gnd`;
-`Nature` and `str` leave the row (their names are shadowed, §3.4.8). [CODE-01; SC-9]
+**Errors** (rows) `E0243` is used as written. §14 rule 1: an item or a binding of a value named `gnd` (`E0457`; Part IV's table
+holds the row, whose set changes as the code map says). [CODE-01; SC-9]
 
 ## §7 Bundles
 
@@ -160,13 +159,16 @@ param, a carried or committed value). [CODE-01; T2, P2.9]
 
 ## The rows T2 states that sit in Part III's tables
 
-`E0338` (Part III's table, drafted here because T2 states it): "an initial value on levels driven by an undelayed definition: every
-element of an array, or the carrier (§8.2.21)", elaboration. `E0223` and `E0231` above. The row `E0311` (an `= expr` on a port of a
+`E0338` is Part III's row, unchanged (`part_iii_structure.md`, §8.2 errors). `E0223` and `E0231` above. The row `E0311` (an `= expr` on a port of a
 continuous nature or a value input, T2 row 6) is in `part_iii_structure.md` (T7). [CODE-01, OWN-02]
 
 ---
 
 ## What this draft could not settle (for the review, T21)
+
+Rulings of the review (T21): 1, §8.1.7 states the `in` port's `W0301` once and §5.2.3 cites it; 2, the `E0338` row stays in Part III
+alone; 3, the literal reading of P2.10 stands: a param of a bundle type is legal as a type and refused at any value that binds it
+(`E0321`, a default included). See `review.md`.
 
 1. **§5.2.3, an `in` port connected by an instance.** The design (T2, row 4) says "a connection gives the value and the `= value`
    is discarded, with the warning `W0301`". The draft states it in §5.2.3; Part III §8.1.7 states the port side (T7). The two must

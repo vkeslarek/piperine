@@ -11,6 +11,16 @@ moves each entry into `docs/spec/` is the one of the design's "Spec amendment pl
 
 ---
 
+## §1 Value types
+
+**§1 rule 11** (adds a sentence) An explicit panic is the call of `panic`, an `extern "intrinsic"` function of `std::core`
+(`fn panic<T>(msg: str) -> T`, Part VII §22.8.1): the one declaration of the panic of this rule, which a `std` method (`unwrap` of
+H.4) or a model calls. Its result type is any `T`, taken from the expected type (P5.2), because it never returns. [NAME-13; T21
+ruling R-1]
+
+**Errors** (row, new) `E0106`: a required evaluation passes the step limit of Appendix C.2, or one function passes its
+specialisation limit (P3.8) | elaboration. [EVAL-07, CODE-01]
+
 ## §1.1 Scalar types
 
 **§1.1.5** (replaces the second and third sentences) A scalar type has the associated constants and the methods its `impl`s in
@@ -99,11 +109,14 @@ is read at the positions of P2.8, called and projected by P2.3, and what a posit
 elaboration when the selector is `const`, a run-time selector otherwise, and `E0133` where structure is made from more than one
 leaf. [ELAB-03, ELAB-07; CD-61, CD-76]
 
-> The approval note of 2026-11-24 on this rule is kept in `Appendix I` of the history; it states the permission of a node chosen at
-> elaboration, which P2.4 generalises.
+> The approval note of 2026-11-24 on this rule stays under it, as written: it approves a node chosen at elaboration, which the rule
+> above keeps and P2.4 generalises.
 
 **§1.4.8** (adds) Const arguments and array lengths are compared by value at an instantiation and token for token inside a generic
 definition (§1.2.3). [EVAL-04]
+
+**Warnings** (row, new) `W0101`: `x as T` with `x` of type `T`; the result is `x` (§1.4.5, the last row of its table) | elaboration.
+[DIAG-03, NAME-10; CD-80]
 
 **Errors** (rows) `E0182`: an `as` with no `As` impl for the pair, that is no row of §1.4.5. `E0181`: ... or `_` in the signature of
 an item (§1.2.12), or `None`, `[]` or a float literal fixed only by a later use (§1.4.4). [NAME-10, CALL-02]
@@ -144,8 +157,11 @@ both traits for its own types. [NAME-11; A1, D-16]
 **§1.5.10** (replaces the second to the last sentences) A method `e.f(args)` is looked up by the one rule of
 [§3.7.8](#37-traits), on the type of `e`; a name none of its candidates has does not resolve (`E0161`). [NAME-06; CD-30, CD-47]
 
-**§1.5.11** (replaces the last sentence) A range is a value of the type `Range<T>`; `a..b` and `a..=b` over an integer type are
-iterators (H.7), and an iterator is an elaboration value (P2.1). [ELAB-01]
+**§1.5.11** (replaces the last sentence) A range is a value of the type `Range<T>`, an `extern "intrinsic"` struct of `std` with no
+`Repr`, so it is an elaboration value (P2.1) wherever it stands, a `let` included. It implements `IntoIterator<T>`, and over an integer
+type with both bounds its inherent `impl` in `std` declares the methods of `Iterator<T>` (H.6), each written in MSL as
+`self.into_iter().f(..)`: `(0..n).map(f)` is found by the ordinary lookup (§3.7.8), with no rule of its own. [ELAB-01, NAME-09; P1.14;
+T21 ruling]
 
 **§1.5.12** (replaces the middle) An assignment `place = value` has the type `()`. A **place** is a local, a field of a place, or an
 element of a place, **an element of a local array included** (`out[k] = x;` with `out` a local array is an assignment of one element:
@@ -181,7 +197,7 @@ closure returns `r` at once. [NAME-12]
 ## §3 Functions
 
 **The class table** (replaces) A function has no declared class; what it may do is **inferred** from its body, and what a call site
-admits is **T1** ([principles](principles.md), the one place a position is described). The stage of a function's result is the
+admits is **T1** ([B.2.1](appendix_b_grammar.md#b21-positions), the one place a position is described). The stage of a function's result is the
 latest stage of what the call reads (P4.1); a call is checked at the position it stands in, by the code of that position (P4.4).
 
 | The body … | Its stage | Callable where T1 admits |
@@ -222,7 +238,7 @@ alone (§3.7.7). A method whose body the core provides is found by the ordinary 
 signature**, with no row typed by contract: `sum` is bounded by `Add` and by `Zero`, `fold` types its accumulator by P5.2, `zip`
 takes any `IntoIterator<T>`, `and_then` takes any `Fn` value, and a generic argument is inferred from the expected type (P5.2). The
 compiler recognises an item of `std` by the identity of its declaration, never by a spelling or by the length of the path written
-(P1.7). [NAME-01, NAME-09; CD-70, CD-74, SC-18, exception 4]
+(P1.7). That `extern "intrinsic"` and `#[stage]` stand in `std` alone is **exception** 4. [NAME-01, NAME-09; CD-70, CD-74, SC-18, exception 4]
 
 **§3 rule 12** (replaces the second sentence) A recursion in a function that makes no structure is a residual recursive function and
 is legal wherever its call is. A recursion whose body makes structure (places, contributes, declares) and whose depth is not `const`
@@ -309,6 +325,8 @@ a signature. A function may declare one **named variadic** parameter (§3.2.11 t
   may come in any order.
 - **§3.2.10** An argument that unifies with `Option<T>` is passed as it is: `ddt(x, Some(1e-9))` is legal and `None` for a `T?`
   parameter is `None`. `Lift` never wraps twice. [CALL-01]
+- **§3.2.11** (adds) The named variadic `..name: F` with `F: RecordFields` is the one signature form of `emit`; it is **exception** 5.
+  [EXC-01; exception 5]
 - **§3.2.12** (replaces the second sentence) A bare identifier `name`, written after the arguments that bind the other parameters,
   is a field and means `name: name`, as in a struct expression; it **MUST** come before the named fields of the call, so
   `log(1.0, q, a: 2.0)` is a call and `log(1.0, a: 2.0, q)` is `E0145`. Any other argument in that position is an error. A name that
@@ -422,6 +440,10 @@ are in the code map of `principles.md`; the phase that raises each is the one th
    quote to the history. The review may prefer to leave the quote in place.
 3. **§1.5.11, `Range<T>`.** The design places §1.5.11 under P2 (elaboration values). The draft says an integer range used as an
    iterator is an elaboration value; whether a `Range<T>` value stored in a `let` has `Repr` is not in the design.
+Rulings of the review (T21) on the four points below: 1, `const fn` is the B.3.6 row `E0900` with its own message, never an
+ignored modifier; 2, the approval note stays under §1.4.7; 3, `Range<T>` has no `Repr` (§1.5.11 above); 4, the Resolution goes with
+the row, as drafted. See `review.md`.
+
 4. **§3.1.9, an associated `const` on a nature.** Dropping `E0132` makes it legal by the retirement alone; the design retires the
    code but does not say the sentence "On a nature or bundle an `impl` holds functions only" of the Resolution goes. The draft
    deletes that Resolution, with the row.

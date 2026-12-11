@@ -17,8 +17,7 @@ SC-6] (The file map, §0.8, lists Appendix I; the old text said A-H.)
 `nn` a number inside it. Each error table gives the code, the condition and the phase. A code names one condition, and a condition has
 one code, owned by the part that states the rule. Another part's table lists that condition as a row keyed by the owning section, with
 the code in parentheses. **A gap in a sequence means nothing.** A code that was used and retired is listed in
-[Appendix G](appendix_g_scope.md) under the section that retired it (`E0122`, `E0131`, `E0132`, `E0134`, `E0150`, `E0151`, `E0331`,
-`E0361`, `E0440`, `E0443`, `E0456`, `E0610`); a number is not reused, whether it was retired or never assigned. [TEXT-01, CODE-01; SC-6]
+[Appendix G](appendix_g_scope.md) under the section that retired it, and only there; a number is not reused, whether it was retired or never assigned. [TEXT-01, CODE-01; SC-6]
 
 **Warning codes** (new) A warning has a code `Wppnn`, with the same `pp` as an error of the same part, and is listed in the error table
 of the part that states it (the tables carry a row of kind *warning*): `W0101` (`x as T` with `x: T`), `W0301` (a connected `in` port
@@ -56,9 +55,9 @@ has failed. [DIAG-02 AC 5]
 
 ## §0.5 The eleven concepts
 
-**Row 11, instant** (replaces; SC-1) `(t, n)`: at one time, microsteps run until nothing is pending; `analog` is solved **once**, before
-the first microstep, and a change a microstep makes is read by the next transient step, not by a solve inside the instant (a jump has
-no solve of its own, §15.2). Covers: the operating point, the jump, time points, what a `settle` commit is. [PROOF-03 AC 3, TEXT-01; SC-1,
+**Row 11, instant** (replaces; SC-1) `(t, n)`: at one time, `analog` is solved **once**, before the first microstep; microsteps then
+run until nothing is pending, and a change a microstep makes is read by the step that follows, not by a solve inside the instant (a jump
+has no solve of its own, §15.2). Only the operating point solves again, in rounds (§16 step 4). Covers: the operating point, the jump, time points, what a `settle` commit is. [PROOF-03 AC 3, TEXT-01; SC-1,
 X1]
 
 **Rows touched by the principles, stated here so the table does not contradict them** (the review may move them out of this file):
@@ -98,20 +97,10 @@ are an error, not a choice". [NAME-06, EVAL-04; SC-6]
 
 ---
 
-## SC-28 to SC-30: the three one-line texts
+## SC-28 to SC-30
 
-**SC-28, the default temperature.** (Appendix C.2 and C.2.1, and §23: "none; the fallback of a model is `AMBIENT_TEMPERATURE`") The
-tables of options say `temperature`: "none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE`
-(300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)`" in place of "300.15 K" (C.2 row "temperature", C.2.1 row
-"`temperature`", §23's option table). The Book follows (`:7645`, and the default cell of `:12042`: "none; models fall back to 27 degrees C"),
-under its review gate. [TEXT-01; SC-28, §14.4]
-
-**SC-29, the variants of `Analysis`.** (§16.3's first sentence) "`Analysis` has four variants (§11.1); the equilibrium solve is
-`is_static()`. Every other analysis is a host procedure over them and adds no column to §16.2." [TEXT-01; SC-29]
-
-**SC-30, the names of `simparam`.** (§14.4.6) "This specification names one session parameter of `simparam`, `multiplicity` (§8.5.2);
-the other names are the host's (G.66)." The citation of `multiplicity` reads §22.2.2 (`vt` and `multiplicity`), not §22.2.3. The
-rest of the rule (the result is an `Option<f64>` with no default argument; `tnom` is no session parameter) stays. [TEXT-01; SC-30]
+Moved by the review (T21, finding 9) to the drafts of the files they edit: SC-28 to `part_viii_host.md` (entry 8) and
+`appendix_c_implementation.md`, SC-29 to `part_v_execution.md` (§16.3), SC-30 to `part_iv_behavior.md` (§14.4.6).
 
 ---
 

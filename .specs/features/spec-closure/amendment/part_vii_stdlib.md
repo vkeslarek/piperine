@@ -99,6 +99,7 @@ sentence, which repeats it, is amended with Appendix G (T16). [CD-108 item 1]
 | Item | Entry | Reason |
 | --- | --- | --- |
 | `last_accepted` | §22.8.1 | the value at the last accepted point, a state only the solver keeps (§14.15) |
+| `panic` | §22.8.1 | the failure of the path that runs (§1 rule 11): no MSL text ends a path |
 | `impl LogicalOr for Event`, `impl LogicalAnd<bool> for Event` | §22.7 | the event that fires when either fires, or when it fires and the guard is true (§13 rule 1) |
 | the `impl`s of the operators of `UInt<N>`, `Int<N>`, `Float<N>`, `str` | §22.7 | the arithmetic of the format (H.1, H.2) |
 | the `impl`s of `As<T>` | §22.7 | one per row of §1.4.5, whose text is its body |
@@ -122,15 +123,15 @@ Rows added to the table "Index" (`Item | Kind | Entry | Built on`):
 | `last_accepted` | core module, result `f64?` | §22.8.1 | §14.15 |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | trait | §22.7 | H.10 |
 | `LogicalOr`, `LogicalAnd` | trait | §22.7 | H.10, §13 |
-| `As`, `Zero`, `IntoIterator` | trait | §22.7 | §1.4.5, H.7, H.9 |
+| `As`, `Zero`, `IntoIterator`, `Reversible` | trait | §22.7 | §1.4.5, H.7, H.8, H.9 |
 | `Try`, `ControlFlow` | trait, enum | §22.7 | §1.8.14 |
 | `Omittable`, `Lift` | trait | §22.7 | §3.2.2, §3.2.3 |
 | `Nature`, `Discrete`, `Conservative`, `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §4, §5 |
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.1, §13 |
 
 Row changed: `Option` reads "value type | §22.11 | §1.2.8, §3.3, H.4" and the row "the methods of the optional value
-(`Option::unwrap_or`, `Option::map`, ...) | `extern "intrinsic"` methods" reads "methods written in MSL, `unwrap` alone
-`extern "intrinsic"`". The row `PartialEq, Eq, PartialOrd, Ord` keeps its cells; its "Built on" cell is H.8 and H.10.
+(`Option::unwrap_or`, `Option::map`, ...) | `extern "intrinsic"` methods" reads "methods written in MSL". A row is added:
+"`panic` | core function | §22.8.1 | §1 rule 11". The row `PartialEq, Eq, PartialOrd, Ord` keeps its cells; its "Built on" cell is H.8 and H.10.
 [NAME-07, NAME-13]
 
 Cells corrected (CD-108 item 2: the "Built on" cell of three rows names `analysis`, a function the definition does not
@@ -304,9 +305,9 @@ Rule 6 is unchanged: from then on `Setup` and `MinPulse` measure from that first
 The text parameters are `#[stage(const)]` (T1 row 1, NAME-09 AC 3):
 
 ```rust
-pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(#[stage(const)] text: str) -> [Row; N];
+pub extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(#[stage(const)] text: str) -> [Row; N];
 
-pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(#[stage(const)] text: str) -> [T; N];
+pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(#[stage(const)] text: str) -> [T; N];
 ```
 
 `TableRow` and `Integer` are intrinsic traits (P1.4), declared here and implemented in `std` text: `Integer` for `UInt<N>`
@@ -450,11 +451,8 @@ impl LogicalAnd<bool> for Event {
 1. `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`. The short circuit of `bool`
    is the body of its impl, an `if`, and no rule of evaluation: `i < n && xs[i] > 0` does not panic at `i == n`. [NAME-11
    AC 1, 2; A1, D-16]
-2. `!` has no `Not` impl on `Event`, and `bool && Event` has no impl: outside a guard and a reaction body both are `E0180`,
-   naming the missing impl (`Not for Event`, `LogicalAnd<Event> for bool`). `E0440` is retired. In a guard or a reaction body an
-   `Event` that is the receiver or operand of a function its own type has no impl of is read as the `bool` "fired in this
-   microstep" (P2.8, the second rank of P1.9), so `!en.changed()` and `if a.rise() || busy { .. }` use `bool`'s impls. `settle()
-   || ev` is `Event || Event`. [NAME-11 AC 5, 6; A1]
+2. What `!` and `bool && Event` are outside a guard and a reaction body, and how an `Event` reads as a `bool` inside one, is
+   §13 rules 1, 2 and 9. [NAME-11 AC 5, 6; A1]
 3. A model may implement `LogicalOr` and `LogicalAnd` for a type of its crate; `||` and `&&` then call that impl with the right
    operand as a closure. [NAME-11 AC 7]
 
@@ -472,6 +470,13 @@ pub trait As<T> {
 pub trait Zero {
     /// The zero of the type.
     const ZERO: Self;
+}
+
+/// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
+/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
+pub trait Reversible<T> {
+    /// The elements in reverse order.
+    fn rev(self) -> Iterator<T>;
 }
 
 /// What `zip` takes (H.7): an iterator, an integer range or an array.
@@ -547,8 +552,8 @@ to 6 are replaced by:
    mean nothing: the modules `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are placed where instances go, and
    a placement in a `fn`, a closure or a reaction body is `E0350` (T1 rows 22 and 24), in a const context `E0352`. [STAGE-03,
    STAGE-04]
-3. `cross`, `at` and `settle` have an `Event` result and stand in an event position only (§13). The event of the settle phase is
-   the call `settle()`; the bare name is the function. [NAME-11]
+3. `cross`, `at` and `settle` have an `Event` result: a value of type `Event`, which stands wherever a value of its type may
+   (§13 rule 8, P2.7). The event of the settle phase is the call `settle()`; the bare name is the function. [NAME-11]
 4. The second argument of `ddx` is a `Probe`: `std` declares the trait, and the engine gives it to a probe call of a potential or a
    flow of a branch of the module (§14.2.2) and to nothing else. A probe call checked against a `P: Probe` bound is the reference
    to the branch it names; anywhere else it is its `f64` value (P1.4). [NAME-03]
@@ -612,8 +617,8 @@ receiver with no impl keeps its code: `E0230` (`changed`, `prev` on a node), `E0
 `E0243` (`inflow()` needs a port), `E0211` (any of them on an array of carriers or a bundle). The engine gives the impl of
 `Changes<V>` to a param name (§5.3.1) and to a field or element of a discrete carrier. [NAME-04; CD-2, CD-66]
 
-The functions and modules, with their stages (the namespace modules `solve`, `analog` and `structure` go; the items are
-declared at the top of `core.msl`):
+The functions and modules, with their stages (the namespaces `solve`, `analog` and `structure` stay as names and carry no
+meaning, rule 7):
 
 ```rust
 /// `Some` of the run's temperature in kelvin when the run set it, else `None` (§14.4).
@@ -635,6 +640,10 @@ pub extern "intrinsic" module at(#[stage(discrete)] t: f64) -> Event {}
 /// The event of the settle phase (§13 rule 17, §14.9).
 pub extern "intrinsic" fn settle() -> Event;
 
+/// The panic of §1 rule 11: the path that runs fails with `msg` (`E0104` at elaboration, `E0105` in a run). It never returns,
+/// so its result is any `T` the position expects (P5.2).
+pub extern "intrinsic" fn panic<T>(msg: str) -> T;
+
 /// The potential and the flow of a branch (§14.1).
 #[stage(continuous)] pub extern "intrinsic" fn potential<N: Nature>(a: N, b: N?) -> f64;
 #[stage(continuous)] pub extern "intrinsic" fn flow<N: Nature>(a: N, b: N?) -> f64;
@@ -653,8 +662,8 @@ pub extern "intrinsic" fn settle() -> Event;
 #[stage(linearized)] pub extern "intrinsic" fn bound_step(dt: f64);
 
 /// The core modules with state the solver reads; their other inputs admit `continuous` (T1 row 20) (§14.5 to §14.8, §14.14).
-pub extern "intrinsic" module ddt(x: f64, #[stage(analysis)] abstol: f64?) -> f64 {}
-pub extern "intrinsic" module delay(x: f64, td: f64, #[stage(analysis)] max: f64?) -> f64 {}
+pub extern "intrinsic" module ddt(x: f64, abstol: f64?) -> f64 {}
+pub extern "intrinsic" module delay(x: f64, td: f64, max: f64?) -> f64 {}
 pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: f64?) -> f64 {}
 pub extern "intrinsic" module noise(psd: f64, #[stage(const)] name: str?) -> f64 {}
 pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
@@ -671,35 +680,15 @@ pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f6
 #[stage(solve)] pub extern "intrinsic" module last_accepted(x: f64) -> f64? {}
 ```
 
-(The stages written are those of T1 and of P4.5's examples; the exact attribute of each argument of `ddt`, `delay`, `noise`
-and `limit` is T1 row 15, 19 and 20. The text of `§14` and `§22.8` agree by T21's review.) [STAGE-04; POS-03, D-3, SM-18]
+(The stages written are those of T1 and of P4.5's examples: `noise`'s `name` is `#[stage(const)]` (T1 row 1), `convolve`'s
+kernel and tolerances `#[stage(analysis)]` (T1 row 19); `ddt`'s `abstol`, `delay`'s `td` and `max` and `limit`'s arguments carry
+none (T1 row 20; `td` without `max` is exception 8, T1 row 15, which no attribute can state). T21 checked §14 and §22.8 against T1.) [STAGE-04; POS-03, D-3, SM-18]
 
 ### §22.8.5 (new) `last_accepted`
 
-`last_accepted(x)` gives the value `x` had at the last accepted time point of a transient. It is declared in `std::core` as the
-intrinsic module above, with `#[stage(solve)]` on its result, its input admitting at most `continuous` (T1 row 20). A module,
-because it keeps state between time points as `delay` does; an `f64?`, because "no previous point" is a value a model branches
-on, as `c · v` for the first step of a Meyer charge. [SM-18 AC 1; SC-21, D-19]
-
-1. In an analysis with no time (`op`, `dc`, `ac`, `noise`, `sens`) and at the operating point of a transient, the result is
-   `None`. [SM-18 AC 2]
-2. When a transient solves its time point `n >= 1`, the result is `Some` of the value `x` had at the last solution of point
-   `n - 1`, the operating point being point 0: the first step reads the DC solution. [SM-18 AC 3]
-3. The value changes at the acceptance of a solution and nowhere else. A rejected step, a retaken step and the internal TR stage
-   of TR-BDF2 leave it at the last accepted value, and reading it makes no jump and restarts nothing (§15.2). The solver keeps
-   it as a term of its own kind (ABI §6.1, Annex C). [SM-18 AC 4; D-19, R-17]
-4. The tangent of an expression that reads `last_accepted(x)` is 0 against every leaf, and the result has no direct dependence
-   on `x` (§8.3.5), so `let q = charge(last_accepted(q), ..);` is legal feedback. [SM-18 AC 5]
-5. The sensitivity of `last_accepted(x)` to a param, along a transient (§23.3), is that of `x` at the previous accepted point,
-   as for the history of a `delay` term. [SM-18 AC 6]
-6. A `linearized` input is `E0450`; placed in a reaction body or a `fn` the module is `E0350`. No code is new. [SM-18 AC 7]
-
-| Result | Equilibrium solve | Transient step | Jump solve | Small-signal sweep |
-| --- | --- | --- | --- | --- |
-| `last_accepted(x)` | `None` | `Some(x` at the last accepted point`)`, `None` at point 0 | as the step of the point it lies in | `None` |
-
-(The jump-solve column is this draft's reading: a jump solve lies inside the instant of a time point and accepts nothing, so
-it reads what the step of that point reads. §14.15 and the review T21 confirm it.)
+`last_accepted(x)` is the intrinsic module declared above: `x` at the last accepted time point of a transient, `None` where no time
+point precedes. Its rules are §14.15, stated there once; the solver keeps it as a term of its own kind (ABI §6.1.2, Annex C).
+[SM-18 AC 1; SC-21, D-19]
 
 ```rust,fragment
 let q = if last_accepted(q).is_some() { last_accepted(q).unwrap() + (v - v_prev) * (c + c_prev) / 2.0 } else { c * v };
@@ -727,6 +716,11 @@ The same two sentences of the paragraph of §22.11 go (entry 14). `sum` is bound
 Add + Zero`); `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on
 the trait the reversible sources implement. The note "The elements added with `+` from zero; `T` is an integer or a float type"
 becomes "The elements added with `+` from `T::ZERO`; `T: Add + Zero`". [NAME-09 AC 2; P1.14]
+
+`impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of
+`Iterator<T>` that H.6 gives a range, each written in MSL as `self.into_iter().f(..)`; the sentence "an integer range with both bounds
+also finds those of the iterator it is (H.6 rule 3)" goes: the lookup finds them in rank 1 like any inherent function. [NAME-09;
+P1.14; T21 ruling]
 
 ---
 
@@ -790,8 +784,10 @@ impl<T> Option<T> {
         match self { Some(_) => false, None => true }
     }
 
-    /// The payload of a `Some`; panics on `None` (§1 rule 11). MSL has no text that panics, so the body is the engine's.
-    pub extern "intrinsic" fn unwrap(self) -> T;
+        /// The payload of a `Some`; panics on `None` (§1 rule 11).
+    pub fn unwrap(self) -> T {
+        match self { Some(v) => v, None => panic("unwrap on None") }
+    }
 
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
     pub fn unwrap_or(self, d: T) -> T {
