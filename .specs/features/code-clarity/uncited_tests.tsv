@@ -560,3 +560,5 @@ piperine-parity	parity	the_flicker_noise_has_the_closed_form_spectrum	kept: asse
 piperine-parity	(unit tests) contract.rs	the_class_is_a_field_and_statistical_alone_is_of_the_statistical_class	kept: asserts the class of a contract is a field, STATISTICAL alone is statistical and its prose does not decide it.
 piperine-parity	parity	a_statistics_quantity_under_a_point_contract_is_refused	kept: asserts the walker refuses a statistics cell under the point class NOISE.
 piperine-parity	parity	a_point_quantity_under_the_statistical_contract_is_refused	kept: asserts the walker refuses a point quantity under STATISTICAL and a spectrum under a point class.
+piperine-parity	(unit tests) spice/harmonics.rs	the_bands_of_the_closed_form_count_every_bin_of_their_band	kept: asserts the closed-form bands sum every bin of each band, band 0 the bins 1 to 512.
+piperine-parity	(unit tests) spice/harmonics.rs	a_steep_band_has_the_error_of_its_few_strong_bins	kept: asserts a band's standard error follows its effective bins: flat at sqrt(35/18/512), over 40 percent at exponent 1.5.
