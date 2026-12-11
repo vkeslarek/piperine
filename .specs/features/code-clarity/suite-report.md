@@ -53,7 +53,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine` | 4 | 463 | 0 | 1 | 16645 | 135 |
 | `piperine-abi` | 2 | 89 | 101 | 0 | 4422 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 76 | 0 | 2817 | 0 |
-| `piperine-analog-solver` | 3 | 79 | 45 | 0 | 2636 | 0 |
+| `piperine-analog-solver` | 3 | 79 | 45 | 0 | 2634 | 0 |
 | `piperine-api` | 6 | 240 | 92 | 1 | 8280 | 172 |
 | `piperine-cli` | 3 | 142 | 10 | 0 | 3790 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 537 | 0 |
@@ -66,7 +66,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 1967 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 665 | 52 | 0 | 17973 | 472 |
+| `piperine-parity` | 12 | 666 | 52 | 0 | 17999 | 472 |
 | `piperine-plan` | 2 | 110 | 6 | 0 | 4777 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 127 | 93 | 1 | 3858 | 27 |
@@ -97,7 +97,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +0 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +69 | -152 |
+| `piperine-parity` | -50 | +70 | -152 |
 | `piperine-plan` | -7 | +49 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +127 | +27 |

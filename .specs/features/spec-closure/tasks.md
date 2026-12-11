@@ -2873,7 +2873,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C16 (SM-07 AC 1): `convolve::sm07_ac1_sens_asks_derivative_param_through_instance_convolution` passes (`parity-behavior`)
+- [x] C16 (SM-07 AC 1): `convolve::sm07_ac1_sens_asks_derivative_param_through_instance_convolution` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/convolve.rs` (finite difference under `ToleranceContract`)
 **Gate**: Build; Run parity-behavior
