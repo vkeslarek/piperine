@@ -12,11 +12,27 @@ const BEHAVIORAL_REFERENCE_KELVIN: f64 = 300.15;
 
 /// The factor a behavioural source scales its expression by: `1 + tc1 ΔT + tc2 ΔT²`, its reciprocal when `reciproctc`,
 /// then `m`, or divided by `m` when `reciprocm`.
-fn behavioral_factor(temp: Option<f64>, dtemp: f64, tc1: f64, tc2: f64, reciproctc: bool, multiplier: f64, reciprocm: bool) -> f64 {
+fn behavioral_factor(
+    temp: Option<f64>,
+    dtemp: f64,
+    tc1: f64,
+    tc2: f64,
+    reciproctc: bool,
+    multiplier: f64,
+    reciprocm: bool,
+) -> f64 {
     let difference = device_kelvin(temp, dtemp) - BEHAVIORAL_REFERENCE_KELVIN;
     let temperature_factor = 1.0 + tc1 * difference + tc2 * difference * difference;
-    let by_temperature = if reciproctc { 1.0 / temperature_factor } else { temperature_factor };
-    if reciprocm { by_temperature / multiplier } else { by_temperature * multiplier }
+    let by_temperature = if reciproctc {
+        1.0 / temperature_factor
+    } else {
+        temperature_factor
+    };
+    if reciprocm {
+        by_temperature / multiplier
+    } else {
+        by_temperature * multiplier
+    }
 }
 
 /// A voltage that is an expression: `v(p, n)` is `value` times the factor of `asrcload.c`, and times the source-stepping
@@ -40,7 +56,11 @@ pub module BehavioralVoltageSource(p: Electrical, n: Electrical, value: f64) {
 }
 
 analog for BehavioralVoltageSource {
-    let stepped = if analysis(Analysis::Transient) && is_static() { source_scale() } else { 1.0 };
+    let stepped = if analysis(Analysis::Transient) && is_static() {
+        source_scale()
+    } else {
+        1.0
+    };
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     v(p, n) +> behavioral_factor(temp, dtemp, tc1, tc2, reciproctc, multiplier, reciprocm) * stepped * value;
 }
@@ -66,7 +86,11 @@ pub module BehavioralCurrentSource(p: Electrical, n: Electrical, value: f64) {
 }
 
 analog for BehavioralCurrentSource {
-    let stepped = if analysis(Analysis::Transient) && is_static() { source_scale() } else { 1.0 };
+    let stepped = if analysis(Analysis::Transient) && is_static() {
+        source_scale()
+    } else {
+        1.0
+    };
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     i(p, n) +> behavioral_factor(temp, dtemp, tc1, tc2, reciproctc, multiplier, reciprocm) * stepped * value;
 }

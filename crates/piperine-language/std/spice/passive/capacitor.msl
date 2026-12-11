@@ -4,6 +4,7 @@
 //! The capacitors of ngspice (`C`): a capacitor by its value and a capacitor by its geometry.
 
 use std::spice::constants::{CELSIUS_TO_KELVIN, SILICON_DIOXIDE_RELATIVE_PERMITTIVITY, VACUUM_PERMITTIVITY};
+
 use std::spice::temperature::device_kelvin;
 
 /// The factor of the capacitance at the device's temperature: `1 + tc1 ΔT + tc2 ΔT²`, with `ΔT` the device's temperature
@@ -106,9 +107,14 @@ analog for SemiconductorCapacitor {
     let width_correction = narrow.unwrap_or(2.0 * del);
     let length_correction = short.unwrap_or(2.0 * del);
     let insulator_permittivity = di.unwrap_or(SILICON_DIOXIDE_RELATIVE_PERMITTIVITY) * VACUUM_PERMITTIVITY;
-    let area_capacitance = cj.unwrap_or(if thick > 0.0 { insulator_permittivity / thick } else { 0.0 });
-    let geometric = area_capacitance * (w - width_correction) * (l - length_correction)
-        + cjsw * 2.0 * ((l - length_correction) + (w - width_correction));
+    let area_capacitance = cj.unwrap_or(
+        if thick > 0.0 {
+            insulator_permittivity / thick
+        } else {
+            0.0
+        },
+    );
+    let geometric = area_capacitance * (w - width_correction) * (l - length_correction) + cjsw * 2.0 * ((l - length_correction) + (w - width_correction));
     let capacitance = c.unwrap_or(geometric) * capacitance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {

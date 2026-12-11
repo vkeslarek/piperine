@@ -32,8 +32,16 @@ analog for LosslessTransmissionLine {
     let seeded = v1.is_some() || i1.is_some() || v2.is_some() || i2.is_some();
     let seed_one = v2.unwrap_or(0.0) + z0 * i2.unwrap_or(0.0);
     let seed_two = v1.unwrap_or(0.0) + z0 * i1.unwrap_or(0.0);
-    let from_two = if seeded && now() < delay_time { seed_one } else { delay(v(p2, n2) + z0 * i(p2, n2), delay_time, None) };
-    let from_one = if seeded && now() < delay_time { seed_two } else { delay(v(p1, n1) + z0 * i(p1, n1), delay_time, None) };
+    let from_two = if seeded && now() < delay_time {
+        seed_one
+    } else {
+        delay(v(p2, n2) + z0 * i(p2, n2), delay_time, None)
+    };
+    let from_one = if seeded && now() < delay_time {
+        seed_two
+    } else {
+        delay(v(p1, n1) + z0 * i(p1, n1), delay_time, None)
+    };
     v(p1, n1) +> z0 * i(p1, n1) + from_two;
     v(p2, n2) +> z0 * i(p2, n2) + from_one;
 }

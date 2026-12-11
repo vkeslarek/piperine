@@ -50,7 +50,15 @@ pub fn potential_at_temperature(potential: f64, nominal: f64, kelvin: f64, nomin
 /// reference temperature through the grading coefficient and the potential, then to `kelvin`. The factor 400e-6 is ngspice's
 /// (4e-4 in `bjttemp.c`).
 /// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/bjt/bjttemp.c`; see `std/spice/NOTICE`.
-pub fn capacitance_at_temperature(capacitance: f64, grading: f64, potential: f64, nominal: f64, kelvin: f64, nominal_gap: f64, gap: f64) -> f64 {
+pub fn capacitance_at_temperature(
+    capacitance: f64,
+    grading: f64,
+    potential: f64,
+    nominal: f64,
+    kelvin: f64,
+    nominal_gap: f64,
+    gap: f64,
+) -> f64 {
     let base = reference_potential(potential, nominal, nominal_gap);
     let old = (potential - base) / base;
     let new = (potential_at_temperature(potential, nominal, kelvin, nominal_gap, gap) - base) / base;
@@ -82,7 +90,14 @@ pub fn saturation_factor_linear(kelvin: f64, nominal: f64, activation: f64, emis
 /// band gaps `nominal_gap` and `gap` in place of the activation energy. The tunnelling currents pass their gaps multiplied
 /// by `keg`.
 /// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
-pub fn saturation_factor_band_gap(kelvin: f64, nominal: f64, nominal_gap: f64, gap: f64, emission: f64, exponent: f64) -> f64 {
+pub fn saturation_factor_band_gap(
+    kelvin: f64,
+    nominal: f64,
+    nominal_gap: f64,
+    gap: f64,
+    emission: f64,
+    exponent: f64,
+) -> f64 {
     let arg0 = nominal_gap / (emission * thermal_voltage(nominal));
     let arg1 = gap / (emission * thermal_voltage(kelvin));
     let arg2 = exponent / emission * (kelvin / nominal).ln();

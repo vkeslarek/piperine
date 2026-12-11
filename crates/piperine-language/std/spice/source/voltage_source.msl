@@ -23,12 +23,22 @@ pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) {
 }
 
 analog for VoltageSource {
-    let magnitude = acmag.unwrap_or(if acphase.is_some() { 1.0 } else { 0.0 });
+    let magnitude = acmag.unwrap_or(
+        if acphase.is_some() {
+            1.0
+        } else {
+            0.0
+        },
+    );
     let radians = acphase.unwrap_or(0.0) * PI / 180.0;
     if dc.is_some() && !analysis(Analysis::Transient) {
         v(p, n) +> dc.unwrap_or(0.0) * source_scale() + ac_stim(magnitude, radians);
     } else {
-        let stepped = if analysis(Analysis::Transient) && is_static() { source_scale() } else { 1.0 };
+        let stepped = if analysis(Analysis::Transient) && is_static() {
+            source_scale()
+        } else {
+            1.0
+        };
         v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)) * stepped + ac_stim(magnitude, radians);
     }
 }

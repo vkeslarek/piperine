@@ -5,6 +5,7 @@
 //! the mutual inductor.
 
 use std::spice::constants::{CELSIUS_TO_KELVIN, VACUUM_PERMEABILITY};
+
 use std::spice::temperature::device_kelvin;
 
 /// The `PI` of `indsetup.c`, which is not `M_PI`: ngspice-47's inductor model reads its own 3.141592654.
@@ -128,7 +129,11 @@ pub module GeometricInductor(p: Electrical, n: Electrical) {
 
 analog for GeometricInductor {
     let diameter = dia.unwrap_or(0.0);
-    let section = if dia.is_some() { INDUCTOR_PI * diameter * diameter / 4.0 } else { csect };
+    let section = if dia.is_some() {
+        INDUCTOR_PI * diameter * diameter / 4.0
+    } else {
+        csect
+    };
     let turns = nt.unwrap_or(0.0);
     let nominal = l.unwrap_or(turns * turns * one_turn_inductance(mu, section, length));
     let inductance = nominal * inductance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
