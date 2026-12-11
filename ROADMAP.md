@@ -79,7 +79,7 @@ code (user, 2026-11-18 and 2026-11-21).
 7. `front-end-scaling`: the quadratic compile time of the front end (`Design::impls_of`; 35 s at 10 000 instances, over 72 min at 100 000), so designs up to about 1 million digital elements compile (user, 2026-12-10)
 8. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
 9. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-10. `spice-models`, the rest (library MSL and parity only, no core change); its phases 11 to 16 (the compact models) wait for phase 7 of `front-end-scaling` (GAPS V27 to V30)
+10. `spice-models`, the rest (library MSL and parity only, no core change); refined 2026-12-10 (`.specs/features/spice-models/tasks.md`, "Needs from spec-closure"): the oracle (T153), the walker (T154, T155), the capacitors, sources, controlled sources, inductors, waveforms, behavioural sources and the lossless line run now; the resistor and every noisy model wait for SC1, every reported quantity for SC2 and SC3, `txl` and `cpl` for SC4, HICUM and HiSIM for SC5; the phases from the junction functions on wait for F1 and phases 11 to 16 (the compact models) for F2, phase 7 of `front-end-scaling` (GAPS V27 to V30)
 11. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
 12. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
 13. `foreign-models`

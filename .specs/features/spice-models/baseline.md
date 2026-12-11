@@ -57,3 +57,21 @@ The bound is therefore 2.40 for the empty design and 2.54 for `rc`. After T11, t
 ### Fix round 1: the guard no longer holds constants (2026-12-10)
 
 The constants above (1.92 and 2.03) were ratios to a parse of the library files, measured with `piperine-language` unoptimized. Main's test-suite-speed set `opt-level = 2` for that package in the dev profile (`e6b4153a1`); elaboration fell from about 200 ms to 60 ms and the ratio moved to 2.5-2.7, so the guard failed on the profile alone, not on the lowering. The guard now holds no constant of a profile: in the same process, back to back, it elaborates each design on demand and with the whole embedded library read eagerly (a root that names every namespace, `WholeLibrary::top()`, which is what loading did before it was on demand), and requires the median of five ratios on-demand / eager not above 1.25. Measured under the current profile (`opt-level = 2` for `piperine-language`): empty 0.89, `rc` 0.91 (31 ms and 36 ms on demand), so on demand is faster than the eager read, and the bound of 1.25 is unchanged.
+
+## Model phases (T152, 2026-12-11)
+
+Branch `feature/spice-models-rest`, start commit `e6dc61ad9`. `cargo build --workspace --all-targets -j 4`: 10 min 18 s, zero warnings. Counts on the working tree: `cargo test -p piperine-language --test std`: 93 passed; `--test spec_structure`: 31 passed; `cargo test -p piperine-repository-guards --test documentation`: 28 passed; `cargo test -p piperine-parity` on ngspice-44.2: lib 57, boundary 11, fusion 28, harness 1 + 1, 23, source_* 76 + 84 + 44 + 9 + 34 + 55 + 122 + 114, all passed. `Run oracle` printed `ngspice-44` until T153.
+
+Refused probes, re-run with the binary built at this commit (`piperine run <file> --top Top --analysis op`):
+
+| Need | Probe | Answer on this branch |
+| --- | --- | --- |
+| SC1 | a function called in a `white_noise` density | rustc refuses the generated source: `cannot find function helper` |
+| SC1 | `multiplicity()` or a `match` on an `Option` inside a noise density | P0001 "a closure or an `Option` binding inside a `noise` density is not supported yet"; "a binding inside `Some` in a definition is not supported yet" |
+| SC1 | `device_kelvin(temp, dtemp)` bound by a `let`, then `white_noise(4 k T / r)` | **runs** (the form the resistor needs when the temperature is read first) |
+| SC2 | `limit` with a closure limiter and a `ddx` of the result | P0004 "limit site 0 is used by 2 expressions" |
+| SC4 | `laplace_nd` over a coefficient that reads a param | E0321 |
+| SC6 | `[Electrical; N]` ports | P0001 "a `node of nature Electrical` inside an array is not supported yet" |
+| SC9 | a `signal` statement in a `digital` block outside a reaction | E0434 |
+
+No refused row is delivered. SC1 is partly open: the resistor's own form (probe 3) runs, the forms that read the multiplicity or an `Option` in the density do not.

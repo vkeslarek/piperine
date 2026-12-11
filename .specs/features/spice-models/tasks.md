@@ -879,13 +879,15 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] baseline.md has the section "Model phases" with the commit, the build and the counts
-- [ ] every refused probe is recorded with the binary's answer on this branch
-- [ ] a path of this file the tree does not hold is corrected here, in this commit
+- [x] baseline.md has the section "Model phases" with the commit, the build and the counts
+- [x] every refused probe is recorded with the binary's answer on this branch
+- [x] a path of this file the tree does not hold is corrected here, in this commit
 
 **Tests**: none (document)
 **Gate**: Build; Run stdlib; Run gates; Run spec
 **Commit**: `docs(specs): spice-models baseline of the model phases`
+
+**Done (T152)**: baseline.md has the section "Model phases" (commit, build 10m18s, counts, the probes re-run on this branch: none delivered, SC1 partly open: the resistor's own form with `device_kelvin` bound by a `let` runs). ROADMAP item 10 names what runs now and what waits. GAPS owners of L101 to L103 left as they are (spec-closure's plan names none). No path of this file needed correction.
 
 #### T153: The oracle: ngspice-47 built and selected
 
@@ -896,14 +898,16 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] `~/.local/opt/ngspice-47/bin/ngspice --version` reports `ngspice-47`
-- [ ] the existing parity targets are green on ngspice-44.2 and on ngspice-47, with the two counts in `oracle.md`
-- [ ] `Run oracle` prints `ngspice-47`, or `oracle.md` says why the link was not made
-- [ ] `~/Git/ngspice-47` has no change (`git -C ~/Git/ngspice-47 status --porcelain` is empty) and `~/Git/ngspice` was not read or written
+- [x] `~/.local/opt/ngspice-47/bin/ngspice --version` reports `ngspice-47`
+- [x] the existing parity targets are green on ngspice-44.2 and on ngspice-47, with the two counts in `oracle.md`
+- [x] `Run oracle` prints `ngspice-47`, or `oracle.md` says why the link was not made
+- [x] `~/Git/ngspice-47` has no change (`git -C ~/Git/ngspice-47 status --porcelain` is empty) and `~/Git/ngspice` was not read or written
 
 **Tests**: `cargo test -p piperine-parity` on both releases
 **Gate**: Build; Run oracle; `cargo test -p piperine-parity`
 **Commit**: `docs(specs): the ngspice-47 oracle, built and selected`
+
+**Done (T153)**: ngspice-47 built (see oracle.md; xspice enabled because `--disable-xspice` does not compile, an upstream defect). Every pre-existing parity target and the 26 scenarios pass on 44.2 and on 47, so the two agree. **The link `~/.local/bin/ngspice` is not made**: the session's permission check refused `ln -s`; the one command is in oracle.md for the user. Meanwhile `PIPERINE_NGSPICE` selects 47.
 
 #### T154: The walker runs every analysis
 
