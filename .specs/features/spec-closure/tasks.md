@@ -2189,7 +2189,7 @@ T461 -> T462
 
 #### T22: Owners of the codes written before their code
 
-**What**: Give each of the nine new codes (`E0106`, `E0164`, `E0189`, `E0231`, `E0459`, `E0607`, `W0101`, `W0301`, `W0501`) a row owned by `spec-closure` until the task that raises it removes the row, and check the nine re-owned rows (`E0123`, `E0124`, `E0371` to `E0374` by `foreign-models`; `E0807` to `E0809` by `gradients`).
+**What**: Check the nine re-owned rows (`E0123`, `E0124`, `E0371` to `E0374` by `foreign-models`; `E0807` to `E0809` by `gradients`) and that `E0803` and `E0806` need no row (already in Part VIII and raised by the api). The rows of the new codes (`E0106`, `E0164`, `E0189`, `E0231`, `E0444`, `E0459`, `E0607`, `W0101`, `W0301`, `W0501`) are NOT written here: `codes::every_owned_code_names_its_owner_and_construct` requires the code to be in `docs/spec` first, so each landing task of 0c (T23 to T39) writes the owner row of every code it introduces, in the same commit as the code's table row (amended 2026-12-11 by the orchestrator after T22's run showed the order could not pass).
 **Where**: `crates/piperine-language/tests/support/code_owners.tsv`
 **Depends on**: T21
 **Requirement**: CODE-01
