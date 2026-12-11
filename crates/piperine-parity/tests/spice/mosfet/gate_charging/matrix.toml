@@ -2,7 +2,7 @@
 # `std::spice::mosfet` against ngspice-47's level 1, a gate charged through a resistor with its drain, source and bulk at ground.
 
 [[cell]]
-condition = "the gate at 1 V through a resistor, the capacitances carrying no current"
+condition = "the gate at 1 V through a resistor, the capacitances carrying no current; it holds that the Meyer parts elaborate, compile and solve an operating point, and reads no Meyer value (every ddt is zero there)"
 analysis = "op"
 case = "gate_operating_point"
 quantities = ["v(g)"]
