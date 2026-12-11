@@ -124,7 +124,7 @@ impl SpecErrorTable {
                 let cells: Vec<&str> = line.trim().trim_matches('|').split('|').map(str::trim).collect();
                 let Some(first) = cells.first() else { continue };
                 let Some(code) = first.strip_prefix("`E").and_then(|c| c.strip_suffix('`')) else { continue };
-                if code.len() == 4 && code.bytes().all(|b| b.is_ascii_digit()) && cells.last() == Some(&"parse") {
+                if code.len() == 4 && code.bytes().all(|b| b.is_ascii_digit()) && cells.last().is_some_and(|phases| phases.split(';').any(|phase| phase.trim() == "parse")) {
                     codes.insert(format!("E{code}"));
                 }
             }

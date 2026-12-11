@@ -14,6 +14,7 @@ tree one level at a time.
 | Construct | Source form | Storage node | Handle | Query |
 | --- | --- | --- | --- | --- |
 | `crate` | a package of the build: the root crate, a named dependency, or `std` | `CrateData` in `Design::crates`, linked from `SourceFileData::crate_id`, with `DependencyData` edges | `Crate` | `design.crate_named(name)`, `design.crates()`, `Crate::dependencies`, `Crate::dependency(name)`, `Reflect::owning_crate` |
+| `file` | one source file: its inner docs (`//!`), then its items | `SourceFileData` (name, path, crate, text, `ast::File`), with the file's `Namespace` declaration as `root` | `Declaration` (the namespace) | `design.root().children()` |
 | `item` | one top-level item of a file | `DeclarationKind` under the file's `NamespaceData` | `Declaration` | `design.root().children()` |
 | `nature_decl` | `pub nature Electrical<..> { .. }` | `DeclaredNatureData`, with `QuantityData` children | `ReflectedNature` | `design.nature("Electrical")` |
 | `nature_field` | `potential: Voltage { access: v, .. }`, `value: T` | `NatureFieldNode` (`Quantity`, `Value`) | `ReflectedQuantity` | `ReflectedNature::quantities`, `value_type` |
