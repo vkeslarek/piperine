@@ -105,49 +105,168 @@ A capacitor by its geometry: `c`, when given, is the capacitance; else it is `cj
 
 ## I.6 `std::spice::source`
 
-The SPICE source: independent and behavioural sources and their waveforms (V, I, B). No module is delivered yet.
+The SPICE source: independent and behavioural sources and their waveforms (V, I, B). The independent sources are delivered.
 
-## I.7 `std::spice::controlled`
+## I.7 `std::spice::source::voltage_source`
 
-The SPICE controlled: the linear controlled sources (E, G, F, H). No module is delivered yet.
+The independent voltage source of ngspice (`V`).
 
-## I.8 `std::spice::switch`
+### `VoltageSource`
+
+An independent voltage source. In the operating point and a DC sweep it forces `dc` scaled by source stepping when `dc` is given; in every other case it forces the `waveform` value (its value at time 0 in the operating point of a transient), else `dc`, else 0. The small-signal stimulus is `acmag` at the angle `acphase` (degrees); `acmag`, left out while `acphase` is given, is 1. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacld.c, src/spicelib/devices/vsrc/vsrcload.c, src/spicelib/devices/vsrc/vsrcpar.c, src/spicelib/devices/vsrc/vsrctemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `waveform` | `Option<f64>` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `dc` | `Option<f64>` | required | — | DC value [V] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0. |
+| `acmag` | `Option<f64>` | required | — | Small-signal magnitude [V] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0. |
+| `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
+
+## I.8 `std::spice::source::current_source`
+
+The independent current source of ngspice (`I`).
+
+### `CurrentSource`
+
+An independent current source; the current flows from `p` through the source to `n`. The value is as the voltage source's (`dc` scaled by source stepping in the operating point and the DC sweep, else the `waveform` value, else `dc` scaled), and `m` scales the DC, transient and small-signal values. From ngspice-47 `src/spicelib/devices/isrc/isrcacld.c, src/spicelib/devices/isrc/isrcload.c, src/spicelib/devices/isrc/isrcpar.c, src/spicelib/devices/isrc/isrctemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `waveform` | `Option<f64>` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `dc` | `Option<f64>` | required | — | DC value [A] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0. |
+| `acmag` | `Option<f64>` | required | — | Small-signal magnitude [A] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0. |
+| `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
+| `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
+
+## I.9 `std::spice::controlled`
+
+The SPICE controlled: the linear controlled sources (E, G, F, H). All four are delivered.
+
+## I.10 `std::spice::controlled::voltage_controlled_voltage_source`
+
+The voltage-controlled voltage source of ngspice (`E`).
+
+### `VoltageControlledVoltageSource`
+
+A voltage-controlled voltage source: `v(p, n) = gain * v(cp, cn)`. From ngspice-47 `src/spicelib/devices/vcvs/vcvsload.c, src/spicelib/devices/vcvs/vcvspar.c, src/spicelib/devices/vcvs/vcvsset.c, src/spicelib/devices/vcvs/vcvssacl.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `cp` | `Electrical` |
+| `cn` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `gain` | `f64` | required | — | Voltage gain. |
+
+## I.11 `std::spice::controlled::voltage_controlled_current_source`
+
+The voltage-controlled current source of ngspice (`G`).
+
+### `VoltageControlledCurrentSource`
+
+A voltage-controlled current source: the current `m * gain * v(cp, cn)` flows from `p` through the source to `n`. From ngspice-47 `src/spicelib/devices/vccs/vccsload.c, src/spicelib/devices/vccs/vccspar.c, src/spicelib/devices/vccs/vccsset.c, src/spicelib/devices/vccs/vccssacl.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `cp` | `Electrical` |
+| `cn` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `gain` | `f64` | required | — | Transconductance [S]. |
+| `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
+
+## I.12 `std::spice::controlled::current_controlled_current_source`
+
+The current-controlled current source of ngspice (`F`).
+
+### `CurrentControlledCurrentSource`
+
+A current-controlled current source: the device owns its sensing branch `(sp, sn)`, a short (0 V) whose flow is the control; the current `m * gain * i(sp, sn)` flows from `p` through the source to `n`. From ngspice-47 `src/spicelib/devices/cccs/cccsload.c, src/spicelib/devices/cccs/cccspar.c, src/spicelib/devices/cccs/cccsset.c, src/spicelib/devices/cccs/cccssacl.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `sp` | `Electrical` |
+| `sn` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `gain` | `f64` | required | — | Current gain. |
+| `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
+
+## I.13 `std::spice::controlled::current_controlled_voltage_source`
+
+The current-controlled voltage source of ngspice (`H`).
+
+### `CurrentControlledVoltageSource`
+
+A current-controlled voltage source: the device owns its sensing branch `(sp, sn)`, a short (0 V) whose flow is the control; `v(p, n) = gain * i(sp, sn)`. From ngspice-47 `src/spicelib/devices/ccvs/ccvsload.c, src/spicelib/devices/ccvs/ccvspar.c, src/spicelib/devices/ccvs/ccvsset.c, src/spicelib/devices/ccvs/ccvssacl.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `sp` | `Electrical` |
+| `sn` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `gain` | `f64` | required | — | Transresistance [ohm]. |
+
+## I.14 `std::spice::switch`
 
 The SPICE switch: the voltage- and current-controlled switches (S, W). No module is delivered yet.
 
-## I.9 `std::spice::line`
+## I.15 `std::spice::line`
 
 The SPICE line: the transmission lines (T, O, Y, P, U). No module is delivered yet.
 
-## I.10 `std::spice::diode`
+## I.16 `std::spice::diode`
 
 The SPICE diode: the diodes (D). No module is delivered yet.
 
-## I.11 `std::spice::bipolar`
+## I.17 `std::spice::bipolar`
 
 The SPICE bipolar: the bipolar transistors (Q). No module is delivered yet.
 
-## I.12 `std::spice::jfet`
+## I.18 `std::spice::jfet`
 
 The SPICE jfet: the junction field-effect transistors (J). No module is delivered yet.
 
-## I.13 `std::spice::mesfet`
+## I.19 `std::spice::mesfet`
 
 The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
-## I.14 `std::spice::mosfet`
+## I.20 `std::spice::mosfet`
 
 The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
 
-## I.15 `std::spice::bsim`
+## I.21 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.16 `std::spice::soi`
+## I.22 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.17 `std::spice::hisim`
+## I.23 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
 

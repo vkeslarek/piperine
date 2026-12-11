@@ -1,0 +1,15 @@
+# The parity matrix of the independent sources (design §6.2): the library's VoltageSource and CurrentSource against ngspice-47.
+
+[[cell]]
+condition = "a DC voltage source"
+analysis = "op"
+case = "voltage_dc"
+quantities = ["v(vin)", "v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a DC current source with a multiplier"
+analysis = "op"
+case = "current_dc"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"

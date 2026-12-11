@@ -1,0 +1,15 @@
+// Derived from ngspice-47: src/spicelib/devices/vcvs/vcvsload.c, src/spicelib/devices/vcvs/vcvspar.c, src/spicelib/devices/vcvs/vcvsset.c, src/spicelib/devices/vcvs/vcvssacl.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The voltage-controlled voltage source of ngspice (`E`).
+
+/// A voltage-controlled voltage source: `v(p, n) = gain * v(cp, cn)`.
+/// From ngspice-47 `src/spicelib/devices/vcvs/vcvsload.c, src/spicelib/devices/vcvs/vcvspar.c, src/spicelib/devices/vcvs/vcvsset.c, src/spicelib/devices/vcvs/vcvssacl.c`; see `std/spice/NOTICE`.
+pub module VoltageControlledVoltageSource(p: Electrical, n: Electrical, cp: Electrical, cn: Electrical) {
+    /// Voltage gain.
+    gain: f64;
+}
+
+analog for VoltageControlledVoltageSource {
+    v(p, n) +> gain * v(cp, cn);
+}

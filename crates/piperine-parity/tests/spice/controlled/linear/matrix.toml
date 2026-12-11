@@ -1,0 +1,29 @@
+# The parity matrix of the linear controlled sources (design §6.2): the library's four against ngspice-47.
+
+[[cell]]
+condition = "a voltage-controlled voltage source"
+analysis = "op"
+case = "vcvs"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a voltage-controlled current source with a multiplier"
+analysis = "op"
+case = "vccs"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a current-controlled current source"
+analysis = "op"
+case = "cccs"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a current-controlled voltage source"
+analysis = "op"
+case = "ccvs"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"

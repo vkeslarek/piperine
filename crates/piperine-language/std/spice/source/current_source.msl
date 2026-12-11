@@ -1,0 +1,32 @@
+// Derived from ngspice-47: src/spicelib/devices/isrc/isrcacld.c, src/spicelib/devices/isrc/isrcload.c, src/spicelib/devices/isrc/isrcpar.c, src/spicelib/devices/isrc/isrctemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The independent current source of ngspice (`I`).
+
+use std::spice::constants::PI;
+
+/// An independent current source; the current flows from `p` through the source to `n`. The value is as the voltage
+/// source's (`dc` scaled by source stepping in the operating point and the DC sweep, else the `waveform` value, else
+/// `dc` scaled), and `m` scales the DC, transient and small-signal values.
+/// From ngspice-47 `src/spicelib/devices/isrc/isrcacld.c, src/spicelib/devices/isrc/isrcload.c, src/spicelib/devices/isrc/isrcpar.c, src/spicelib/devices/isrc/isrctemp.c`; see `std/spice/NOTICE`.
+pub module CurrentSource(p: Electrical, n: Electrical, waveform: Option<f64>) {
+    /// DC value [A] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0.
+    dc: Option<f64>;
+    /// Small-signal magnitude [A] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0.
+    acmag: Option<f64>;
+    /// Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0.
+    acphase: Option<f64>;
+    /// Parallel multiplier; left out, `multiplicity()`, else 1.
+    m: Option<f64>;
+}
+
+analog for CurrentSource {
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let magnitude = acmag.unwrap_or(if acphase.is_some() { 1.0 } else { 0.0 });
+    let radians = acphase.unwrap_or(0.0) * PI / 180.0;
+    if dc.is_some() && !analysis(Analysis::Transient) {
+        i(p, n) +> multiplier * (dc.unwrap_or(0.0) * source_scale() + ac_stim(magnitude, radians));
+    } else {
+        i(p, n) +> multiplier * (waveform.unwrap_or(dc.unwrap_or(0.0) * source_scale()) + ac_stim(magnitude, radians));
+    }
+}

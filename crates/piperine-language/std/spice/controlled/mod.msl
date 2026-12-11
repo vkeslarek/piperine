@@ -1,1 +1,17 @@
-//! The SPICE controlled: the linear controlled sources (E, G, F, H). No module is delivered yet.
+//! The SPICE controlled: the linear controlled sources (E, G, F, H). All four are delivered.
+
+pub mod voltage_controlled_voltage_source;
+
+pub mod voltage_controlled_current_source;
+
+pub mod current_controlled_current_source;
+
+pub mod current_controlled_voltage_source;
+
+pub use voltage_controlled_voltage_source::VoltageControlledVoltageSource;
+
+pub use voltage_controlled_current_source::VoltageControlledCurrentSource;
+
+pub use current_controlled_current_source::CurrentControlledCurrentSource;
+
+pub use current_controlled_voltage_source::CurrentControlledVoltageSource;

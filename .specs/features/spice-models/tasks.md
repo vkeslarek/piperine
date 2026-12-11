@@ -1043,15 +1043,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] the DC value follows ngspice's rule for the four cases (dc, waveform, both, neither)
-- [ ] `acphase` is converted to radians once
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] the DC value follows ngspice's rule for the four cases (dc, waveform, both, neither)
+- [x] `acphase` is converted to radians once
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/source/`
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice VoltageSource and CurrentSource`
+
+**Done (T25)**: `source/{voltage_source,current_source}.msl` with `waveform: Option<f64>` as the trailing value input, `dc`, `acmag`, `acphase` (degrees, converted to radians once in a `let`) and `m` on the current source. DC rule (ngspice `vsrcload.c`/`isrcload.c`): `dc` times `source_scale()` when `dc` is given outside a transient; else the waveform's value (its value at time 0 in the operating point), else `dc`, else 0; the current source scales `dc` by `source_scale()` also in its default case, as `isrcload.c` does. Smoke twins in `tests/spice/source/independent/` (a DC voltage source, a DC current source with `m=2`) pass against ngspice-47 (`spice::source`). Findings reported to the user: (1) an unguarded `Option::unwrap()` fails in rustc, 'cannot find `Unwrap` in `runtime`' (the library uses `unwrap_or`); (2) a module with a trailing value input is not an instance of the IR: `i(v1)` is E0801 'no instance of that path' and `Bench::source` panics, so the cells compare node voltages and the source currents of T27 cannot be read; same family as SC3. T25 and T26 are one commit: they share the embedded table, NOTICE, the device table, Appendix I and the census.
 
 #### T26: The four linear controlled sources
 
@@ -1062,15 +1064,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] the sensing branch is a short whose flow is read
-- [ ] each equals its ngspice element in a twin where ngspice has the named 0 V source
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] the sensing branch is a short whose flow is read
+- [x] each equals its ngspice element in a twin where ngspice has the named 0 V source
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/controlled/`
 **Gate**: Build; Run parity-controlled; Run stdlib
 **Commit**: `feat(std): spice The four linear controlled sources`
+
+**Done (T26)**: `controlled/{voltage_controlled_voltage_source,voltage_controlled_current_source,current_controlled_current_source,current_controlled_voltage_source}.msl`: `gain`, `m` on the two current outputs; the current-controlled pair owns its sensing branch (`v(sp, sn) +> 0.0`, its flow read as `i(sp, sn)`). Smoke twins in `tests/spice/controlled/linear/` (one per device, the current-controlled twins against ngspice's named 0 V source) pass against ngspice-47 (`spice::controlled`); a changed gain fails the walk naming `v(out)`. The signal named `in` is not usable as a raw identifier (E0900), the twins call it `vin`.
 
 #### T27: Parity matrix: the sources and controlled sources
 
