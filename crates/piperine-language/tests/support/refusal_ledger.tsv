@@ -261,7 +261,6 @@ Analog	EventThatIsNotEventRead	event forms	implemented	6
 Analog	ExpressionStatementThatIsNoAssignmentIf	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
 Analog	FieldOfElementOfArrayOfBundles	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
 Analog	FlowProbeOfBranchWithoutPotentialContribution	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
-Analog	FlowProbeReadAsValue	six rows named with their codes	implemented	6
 Analog	FnCalledInsideDdxThatForksInto	six rows named with their codes	implemented	6
 Analog	FnWithNoValueInsideDdx	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
 Analog	ForOfMoreThanIterationsIn	loops	a run-time loop that makes no structure is lowered as a loop; else E0416, E0351	6

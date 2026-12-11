@@ -37,10 +37,10 @@ fn potential_probes_are_f64() {
     let t = ElectricalSource::local_types("", "let x = v(a); let y = v(a, b); let z = potential(a, b); let w = potential(t); let u = v(a, gnd) + v(gnd);", &["x", "y", "z", "w", "u"]);
     assert!(t.iter().all(|t| *t == CheckedType::F64), "{t:?}");
 
-    // A flow probe is a contribution target; read as a value it is outside the subset.
-    let (src, d) = ElectricalSource::diagnostics("", "let x = i(a, b);");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"]);
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "i(a, b)");
+    // A flow probe is a contribution target, and read as a value it is an `f64` like a potential probe (SM-10, §6 rule 5): whether a
+    // solve gives the branch a flow to read is the elaborator's (`FlowProbeOfBranchWithoutPotentialContribution`)
+    let t = ElectricalSource::local_types("", "let x = i(a, b);", &["x"]);
+    assert_eq!(t, [CheckedType::F64]);
     let src = ElectricalSource::source("", "i(a, b) +> 1.0; flow(a, b) +> 2.0;");
     let design = CheckedSource::design_of(&src);
     Types::check(&design, "Top").expect("flow probes as targets");

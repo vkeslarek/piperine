@@ -302,10 +302,7 @@ fn sm09_ac2_initial_value_written_generation_reads_both_loop() {
     let Some(piperine_ir::TypeConstant::Aggregate(init)) = carrier.initial_value else { panic!("an array initial value: {:?}", carrier.initial_value) };
     let parts: Vec<String> = ir.aggregate(init).parts.iter().map(|p| format!("{p:?}")).collect();
     assert_eq!(parts, ["Integer(0)", "Integer(10)", "Integer(20)"], "element k starts at k * base");
-}
 
-#[test]
-fn an_initial_value_that_reads_a_probe_or_an_analysis_function_is_refused() {
     // §5.1.5: an initial value is of stage at most `param`: a probe is `E0210`, an `analysis`-stage read is `E0323`
     let probe = "module Top(a: Electrical) { signal x: Bit<f64> = v(a); }\n";
     let environment = "module Top() { signal x: Bit<f64> = temperature(); }\n";

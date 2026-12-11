@@ -59,7 +59,7 @@ pub(in crate::elaboration) struct ValueScope {
     /// what it holds (`selectors.rs`).
     pub(in crate::elaboration) local_initializers: BTreeMap<u32, LoweredExpr>,
     /// Whether a plain `let` binds no local and stands for its source expression at each read: the argument of an event is an
-    /// expression of its own, which has no local to bind one to (§13 rule 4, SM-15).
+    /// expression of its own, which has no local to bind one to (§13 rule 4).
     pub(in crate::elaboration) inline_lets: bool,
     /// The loops the code being lowered sits in, innermost last (`control.rs`).
     pub(in crate::elaboration) loops: Vec<ValueLoopFrame>,

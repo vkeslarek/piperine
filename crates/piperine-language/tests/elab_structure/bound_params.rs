@@ -1,4 +1,4 @@
-//! Scope: the params a placement binds, elaborated (part III §8.1.16, SM-04): an array param bound from a value that reads a param or a
+//! Scope: the params a placement binds, elaborated (part III §8.1.16): an array param bound from a value that reads a param or a
 //! body `let` of the placer is fixed at stage `param`. Each test states the rule it proves.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;

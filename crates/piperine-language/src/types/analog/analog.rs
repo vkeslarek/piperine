@@ -109,16 +109,9 @@ impl AnalogTyping<'_, '_> {
             }
             return None;
         }
-        match (role, target) {
-            (QuantityRole::Potential, _) | (QuantityRole::Flow, true) => Some(CheckedType::F64),
-            // The flow of a branch the module drives with a potential (`v(p, n) +> ddt(l * i(p, n))`,
-            // the inductor) is a value; the flow of a flow branch is no value, but a leaf of a `ddx` value (`differentiated`).
-            (QuantityRole::Flow, false) if self.contributes_potential_to(args) || self.state.analog.differentiated > 0 => Some(CheckedType::F64),
-            (QuantityRole::Flow, false) => {
-                self.refuse(file, node.span, AnalogForm::FlowProbeReadAsValue);
-                None
-            }
-        }
+        // a flow probe is a value like a potential probe (§6 rule 5, SM-10): whether a solve gives it a value is elaboration's
+        // (`FlowProbeOfBranchWithoutPotentialContribution`)
+        Some(CheckedType::F64)
     }
 
     /// Judge the place the core primitive `name` is written in against `class`, the class of the namespace that declares
@@ -210,48 +203,6 @@ impl AnalogTyping<'_, '_> {
             }
         };
         Some(result)
-    }
-
-    /// Whether an `analog` block of the module being checked contributes a potential to the branch
-    /// `args` name (the same nodes, in the same order).
-    fn contributes_potential_to(&self, args: &[BodyArgument]) -> bool {
-        let Some(owner) = self.state.values.owner() else { return false };
-        let DeclarationKind::Module(m) = &self.state.design.declaration_data(owner).kind else { return false };
-        let nodes = |args: &[BodyArgument]| -> Vec<PomResolution> {
-            args.iter()
-                .map(|a| match &self.state.design.expression_node(a.value).kind {
-                    BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution),
-                    _ => PomResolution::Unresolved,
-                })
-                .collect()
-        };
-        let wanted = nodes(args);
-        if wanted.contains(&PomResolution::Unresolved) {
-            return false;
-        }
-        m.behaviors.iter().any(|b| {
-            let DeclarationKind::Behavior(block) = &self.state.design.declaration_data(*b).kind else { return false };
-            block.kind == crate::pom::BehaviorKind::Analog
-                && crate::pom::BodyWalk::new(self.state.design).nested_statements(&block.body).iter().any(|stmt| match &self.state.design.statement_node(*stmt).kind {
-                    crate::pom::BodyStatementKind::Contribution { left: lhs, .. } => match &self.state.design.expression_node(*lhs).kind {
-                        BodyExpressionKind::Call { callee, arguments: lhs_args, class: crate::pom::CallClass::Probe, .. } => {
-                            let role = match &self.state.design.expression_node(*callee).kind {
-                                BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                                    Some(PomResolution::Declaration(q)) => match &self.state.design.declaration_data(q).kind {
-                                        DeclarationKind::Quantity(data) => Some(data.role),
-                                        _ => self.state.design.language_items().probe_role(PomResolution::Declaration(q)),
-                                    },
-                                    _ => None,
-                                },
-                                _ => None,
-                            };
-                            role == Some(QuantityRole::Potential) && nodes(lhs_args) == wanted
-                        }
-                        _ => false,
-                    },
-                    _ => false,
-                })
-        })
     }
 
     /// A placement of a core module of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
@@ -356,9 +307,7 @@ impl AnalogTyping<'_, '_> {
             self.expressions().arity_mismatch(file, span, 2, args);
             return None;
         };
-        self.state.analog.differentiated += 1;
         self.expressions().check_argument(value.value, &CheckedType::F64);
-        self.state.analog.differentiated -= 1;
         let probe_call = matches!(&self.state.design.expression_node(variable.value).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. });
         if !probe_call {
             let at = self.state.design.expression_node(variable.value).span;

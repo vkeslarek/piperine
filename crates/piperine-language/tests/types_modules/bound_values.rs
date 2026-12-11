@@ -1,4 +1,4 @@
-//! The stage of the value a placement binds to a param (part III §8.1.19, SM-04): an expression over the parent's params, constants and
+//! The stage of the value a placement binds to a param (part III §8.1.19): an expression over the parent's params, constants and
 //! const generics; anything later than `param` is `E0321`, and an `analysis`-stage function is `E0323`.
 
 use piperine_language_fixtures::checked::CheckedSource;

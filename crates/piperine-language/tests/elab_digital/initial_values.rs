@@ -1,4 +1,4 @@
-//! Scope: the initial value of a carrier elaborated (part II §5.1.5, SM-09): an expression of stage at most `param`, so a `match`
+//! Scope: the initial value of a carrier elaborated (part II §5.1.5): an expression of stage at most `param`, so a `match`
 //! over an enum param starts the carrier at the arm the param selects. Each test states the rule it proves.
 
 use piperine_ir::{IrReal, TypeConstant};

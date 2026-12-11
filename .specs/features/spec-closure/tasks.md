@@ -3286,8 +3286,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `value_inputs::a_flow_probe_in_a_value_input_checks` passes (`lang-types-analog`)
-- [ ] `every_refused_form_has_a_row` passes (`lang-refusals`)
+- [x] `value_inputs::a_flow_probe_in_a_value_input_checks` passes (`lang-types-analog`)
+- [x] `every_refused_form_has_a_row` passes (`lang-refusals`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/value_inputs.rs`
 **Gate**: Build; Run lang-types-analog

@@ -1053,8 +1053,6 @@ pub enum AnalogForm {
     FieldOfElementOfArrayOfBundles,
     /// a flow probe of a branch without a potential contribution
     FlowProbeOfBranchWithoutPotentialContribution,
-    /// flow probe read as a value
-    FlowProbeReadAsValue,
     /// a `fn` called inside a `ddx` that forks into more than 4096 paths
     FnCalledInsideDdxThatForksInto,
     /// a `fn` with no value inside a `ddx`
@@ -1173,7 +1171,6 @@ impl AnalogForm {
         AnalogForm::ExpressionStatementThatIsNoAssignmentIf,
         AnalogForm::FieldOfElementOfArrayOfBundles,
         AnalogForm::FlowProbeOfBranchWithoutPotentialContribution,
-        AnalogForm::FlowProbeReadAsValue,
         AnalogForm::FnCalledInsideDdxThatForksInto,
         AnalogForm::FnWithNoValueInsideDdx,
         AnalogForm::ForOfMoreThanIterationsIn,
@@ -1247,7 +1244,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ExpressionStatementThatIsNoAssignmentIf), text: "an expression statement that is no assignment, `if` or `for` in a `fn` called inside a `ddx`", owner: RefusalOwner::Gap("L74") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FieldOfElementOfArrayOfBundles), text: "a field of an element of an array of bundles that is no node", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowProbeOfBranchWithoutPotentialContribution), text: "a flow probe of a branch without a potential contribution", owner: RefusalOwner::Gap("L73") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowProbeReadAsValue), text: "flow probe read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FnCalledInsideDdxThatForksInto), text: "a `fn` called inside a `ddx` that forks into more than 4096 paths", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FnWithNoValueInsideDdx), text: "a `fn` with no value inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForOfMoreThanIterationsIn), text: "a `for` of more than 4096 iterations in {}", owner: RefusalOwner::Unswept },

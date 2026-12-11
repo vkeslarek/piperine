@@ -1,4 +1,4 @@
-//! Scope: the argument of `at(..)` elaborated (part IV §13 rule 4, SM-15): any `f64` expression, a `let`, an `if` or a `match` over
+//! Scope: the argument of `at(..)` elaborated (part IV §13 rule 4): any `f64` expression, a `let`, an `if` or a `match` over
 //! discrete values included. Each test states the rule it proves.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
