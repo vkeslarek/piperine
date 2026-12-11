@@ -1,4 +1,4 @@
-//! The shapes `piperine-plan` gives hand-built bodies: the five M1 devices (pins, terms, sites, dependency sets, origins), the forms the IR amendments add, arrays of carriers, composite layouts, the digital and mixed bodies of the buck slice, a param that folded to NaN, the number widths, the analog operators and the analog structure forms. Each former target is a module of this one.
+//! The shapes `piperine-plan` gives hand-built bodies: the five M1 devices (pins, terms, sites, dependency sets, origins), the forms the IR amendments add, arrays of carriers, composite layouts, the digital and mixed bodies of the buck slice, a param that folded to NaN, the number widths, the analog operators, the analog structure forms and the operating-point variables. Each former target is a module of this one.
 
 mod amended_shape;
 mod body_shape;
@@ -7,6 +7,7 @@ mod composite_shape;
 mod digital_shape;
 mod nan_param;
 mod number_widths;
+mod observables_shape;
 mod operators_shape;
 mod shape_entry;
 mod structure_shape;
