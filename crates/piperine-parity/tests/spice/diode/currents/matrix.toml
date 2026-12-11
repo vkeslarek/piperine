@@ -118,3 +118,17 @@ analysis = "op"
 case = "sidewall_shared"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a sidewall resistance given with no sidewall current (jsw 0), which ngspice accepts"
+analysis = "op"
+case = "sidewall_resistance_only"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a sidewall resistance given with no sidewall current, read as the source current"
+analysis = "op"
+case = "sidewall_resistance_only"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"

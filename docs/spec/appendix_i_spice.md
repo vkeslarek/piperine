@@ -584,7 +584,7 @@ A junction diode by its area and perimeter (ngspice level 1): the DC current of 
 | `jsw` | `f64` | `0.0` | — | Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term. |
 | `tnom` | `f64` | `27.0` | — | Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`). |
 | `rs` | `f64` | `0.0` | `rs >= 0.0` | Ohmic resistance of the bottom junction [Ω]; zero is no internal node. |
-| `rsw` | `Option<f64>` | required | `rsw.is_none() \|\| (rsw.unwrap_or(1.0) >= 0.0 && jsw > 0.0)` | Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node. |
+| `rsw` | `Option<f64>` | required | `rsw.is_none() \|\| (rsw.unwrap_or(1.0) >= 0.0)` | Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node. |
 | `trs` | `f64` | `0.0` | — | First-order temperature coefficient of `rs` and `rsw` [1/K] (ngspice: `trs`, `trs1`). |
 | `trs2` | `f64` | `0.0` | — | Second-order temperature coefficient of `rs` and `rsw` [1/K²]. |
 | `n` | `f64` | `1.0` | `n > 0.0` | Emission coefficient of the bottom junction. |

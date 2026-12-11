@@ -203,7 +203,7 @@ pub module Diode(a: Electrical, k: Electrical) {
     /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
     rs: f64 = 0.0 where rs >= 0.0;
     /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
-    rsw: Option<f64> where rsw.is_none() || (rsw.unwrap_or(1.0) >= 0.0 && jsw > 0.0);
+    rsw: Option<f64> where rsw.is_none() || (rsw.unwrap_or(1.0) >= 0.0);
     /// First-order temperature coefficient of `rs` and `rsw` [1/K] (ngspice: `trs`, `trs1`).
     trs: f64 = 0.0;
     /// Second-order temperature coefficient of `rs` and `rsw` [1/K²].
@@ -365,7 +365,12 @@ analog for Diode {
             csat + csatsw
         },
     );
-    let critical_sidewall = critical_voltage(vtesw, csatsw);
+    // no sidewall current, no critical voltage: `ln(0)` would seed the sidewall's limit at infinity (a card with `rsw` and no `jsw`)
+    let critical_sidewall = if csatsw > 0.0 {
+        critical_voltage(vtesw, csatsw)
+    } else {
+        0.0
+    };
     let breakdown_temperature = if tlev == 0 {
         bv.unwrap_or(0.0) - tcv * delta
     } else {
