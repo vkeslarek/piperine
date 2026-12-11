@@ -28,7 +28,7 @@ pub mod resolve;
 pub mod widths;
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{ValueAnalysisKind,
     BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, MathFn, ValueMethod, IrOrigin, BodyParam, StatementId, TypeData,
@@ -160,7 +160,7 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter {
             ir,
             path,
-            locals: Self::names(f.locals(), &[]),
+            locals: Self::names(f.locals(), &BTreeSet::new()),
             returns: Some(f.return_type().clone()),
             function: Some(function),
             loops: Cell::new(0),
@@ -249,7 +249,7 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// The names a local of `body` must not print as: its params, nodes and carriers.
-    fn reserved(body: &Body<'_>, params: &[String]) -> Vec<String> {
+    fn reserved(body: &Body<'_>, params: &[String]) -> BTreeSet<String> {
         params
             .iter()
             .cloned()
@@ -618,17 +618,18 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// Each local's MSL name as `Text::identifier` prints it; the generated `<name>_<index>_` when
     /// another local of the same owner, or a name in `reserved` (a param, node or carrier the
-    /// code reads), prints the same.
-    fn names(locals: &[Local], reserved: &[String]) -> Vec<String> {
+    /// code reads), prints the same. Each local is spelled once and the printed names counted once.
+    pub fn names(locals: &[Local], reserved: &BTreeSet<String>) -> Vec<String> {
+        let printed: Vec<String> = locals.iter().map(|l| Text::identifier(&l.name)).collect();
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for name in &printed {
+            *counts.entry(name.as_str()).or_insert(0) += 1;
+        }
         locals
             .iter()
+            .zip(&printed)
             .enumerate()
-            .map(|(i, l)| {
-                let printed = Text::identifier(&l.name);
-                let shared = locals.iter().filter(|o| Text::identifier(&o.name) == printed).count() > 1;
-                let hides = reserved.contains(&printed);
-                if shared || hides { Text::generated(&format!("{}_{i}", l.name)) } else { Text::identifier(&l.name) }
-            })
+            .map(|(i, (l, name))| if counts[name.as_str()] > 1 || reserved.contains(name) { Text::generated(&format!("{}_{i}", l.name)) } else { name.clone() })
             .collect()
     }
 

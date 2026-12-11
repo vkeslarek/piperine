@@ -893,3 +893,6 @@ the 24 GB machine alone; processor seconds (`rustc`'s for the compile) and peaks
 
 | Task | Size | Stage | Before | After | Commit |
 | ---- | ---- | ----- | ------ | ----- | ------ |
+| T45 | 300 | print (s) | 0.045 | 0.036 | T45 |
+| T45 | 1 000 | print (s), before and after run back to back | 1.302 | 1.392 | T45 |
+| T45 | 3 000 | print (s), before and after run back to back | 6.559 | 4.304 | T45 |

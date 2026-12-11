@@ -7,6 +7,7 @@
 //! device, and a body with no `analog` block no `terms` function; and two sizes of a series, `chain` printed with fusion
 //! off and four series with their fused units, print sources whose line counts differ by at most 16 lines.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -18,7 +19,7 @@ use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_parity::digital_cases::{BenchCases, CompileSeries};
 use piperine_parity::table_listing::TableListing;
 use piperine_transpile::Transpiler;
-use piperine_transpile::print::LibraryPrinter;
+use piperine_transpile::print::{ExpressionPrinter, LibraryPrinter, Text};
 
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::circuits;
@@ -163,6 +164,64 @@ impl PrintedLine {
             None
         }
     }
+}
+
+/// The rule the names of a body's locals follow, as the printer applied it before it counted the names once: each local compared with every
+/// other local of its owner, and with the names it must not hide.
+struct PairwiseNames;
+
+impl PairwiseNames {
+    /// The names of `locals`: `Text::identifier` of the MSL name, or `<name>_<index>_` when another local prints the
+    /// same or `reserved` holds it.
+    fn names(locals: &[piperine_ir::Local], reserved: &BTreeSet<String>) -> Vec<String> {
+        let printed: Vec<String> = locals.iter().map(|local| Text::identifier(&local.name)).collect();
+        (0..locals.len())
+            .map(|i| {
+                let shared = printed.iter().filter(|other| **other == printed[i]).count() > 1;
+                if shared || reserved.contains(&printed[i]) { Text::generated(&format!("{}_{i}", locals[i].name)) } else { printed[i].clone() }
+            })
+            .collect()
+    }
+
+    /// The names a local of `body` must not print as: its params, nodes and carriers, as the printer spells them.
+    fn reserved(body: &piperine_ir::Body<'_>) -> BTreeSet<String> {
+        let params = body.params().iter().map(|param| Text::identifier(&param.name));
+        let nodes = body.nodes().iter().map(|node| Text::identifier(&node.name));
+        params.chain(nodes).chain(body.carriers().iter().map(|carrier| Text::identifier(&carrier.name))).collect()
+    }
+
+    /// 10 000 locals: a name of its own, a name every seventh shares, a param's name, a keyword and a name that differs
+    /// from another only where the printer spells both the same.
+    fn many() -> (Vec<piperine_ir::Local>, BTreeSet<String>) {
+        let name = |i: usize| match i % 11 {
+            0 => "shared".to_string(),
+            3 => "p".to_string(),
+            5 => "type".to_string(),
+            7 if i % 7 == 0 => "x".to_string(),
+            _ => format!("v{i}"),
+        };
+        let locals = (0..10_000).map(|i| piperine_ir::Local { name: name(i), value_type: ValueType::F64, mutable: false }).collect();
+        (locals, ["p", "n", "r#type"].into_iter().map(str::to_string).collect())
+    }
+}
+
+#[test]
+fn the_names_of_the_locals_are_what_the_pairwise_rule_gives() {
+    // FS-P7 AC 12 (T45): the names of one count are the pairwise rule's, for every body of the goldens and for a body of
+    // 10 000 locals with shared and reserved names
+    let mut bodies = 0;
+    for (name, ir) in GoldenDesigns::core() {
+        for body in ir.bodies() {
+            let reserved = PairwiseNames::reserved(&body);
+            assert_eq!(ExpressionPrinter::names(body.locals(), &reserved), PairwiseNames::names(body.locals(), &reserved), "{name}: body {}", body.name());
+            bodies += 1;
+        }
+    }
+    assert!(bodies >= 5, "every body of the goldens: {bodies}");
+    let (locals, reserved) = PairwiseNames::many();
+    let names = ExpressionPrinter::names(&locals, &reserved);
+    assert_eq!(names, PairwiseNames::names(&locals, &reserved));
+    assert!(names.contains(&"shared_0_".to_string()) && names.contains(&"v1".to_string()), "a shared name is generated, an own name kept");
 }
 
 #[test]

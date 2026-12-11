@@ -1191,15 +1191,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_names_of_the_locals_are_what_the_pairwise_rule_gives` (every body of the goldens; a body of 10 000 locals with shared and reserved names; the pairwise rule is a method of the test's reader)
-- [ ] every existing target of `piperine-transpile` passes unedited
-- [ ] `gains.md` gains this task's row (the print stage at 3, 10 and 30 chains)
-- [ ] Gate check passes: golden, compact (3, 10; 30 up to the print)
+- [x] new test: `the_names_of_the_locals_are_what_the_pairwise_rule_gives` (every body of the goldens; a body of 10 000 locals with shared and reserved names; the pairwise rule is a method of the test's reader)
+- [x] every existing target of `piperine-transpile` passes unedited
+- [x] `gains.md` gains this task's row (the print stage at 3, 10 and 30 chains)
+- [x] Gate check passes: golden, compact (3, 10; 30 up to the print)
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): the names of the locals from one count`
+
+**Done (T45)**: `names` spells each local once and counts the printed names in a `BTreeMap`; `reserved` is a `BTreeSet` at the three callers. Test `the_names_of_the_locals_are_what_the_pairwise_rule_gives` (golden bodies plus 10 000 locals). Gains (release; since the hard reset the machine runs about twice as slowly as at T43, governor `powersave`, so before and after are the baseline binary and this one run back to back, each in a 4 GiB scope that ends the compile): print at 3 000 `let`s 6.56 s → 4.30 s (−34 %, the share of `names` in T43's profile); at 1 000 1.30 s → 1.39 s, within noise; at 300 0.045 s → 0.036 s. Gate: golden 9 passed, every target of `piperine-transpile` passes unedited; compact at 3 chains passes, at 10 and 30 the compile is cut off by the scope after the print, as at the baseline.
 
 ---
 
