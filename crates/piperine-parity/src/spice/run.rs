@@ -23,6 +23,9 @@ pub enum Quantity {
     Current(String),
     /// `statistics(<quantity>)`: the mean, the variance and the spectrum of the quantity's waveform, for a random source.
     Statistics(Box<Quantity>),
+    /// The spectrum alone of the samples of a correlated random source: its lowest octave bands, with no mean or variance,
+    /// whose error is not that of independent samples.
+    Spectrum(Box<Quantity>),
 }
 
 impl Quantity {
@@ -32,6 +35,9 @@ impl Quantity {
         if let Some(wrapped) = inner("statistics(") {
             return Quantity::parse(&wrapped).map(|quantity| Quantity::Statistics(Box::new(quantity)));
         }
+        if let Some(wrapped) = inner("spectrum(") {
+            return Quantity::parse(&wrapped).map(|quantity| Quantity::Spectrum(Box::new(quantity)));
+        }
         inner("v(").map(Quantity::Voltage).or_else(|| inner("i(").map(Quantity::Current)).ok_or_else(|| format!("`{text}` is no quantity of this analysis: write `v(<node>)` or `i(<source>)`"))
     }
 
@@ -40,7 +46,7 @@ impl Quantity {
         match self {
             Quantity::Voltage(node) => format!("v({})", node.to_ascii_lowercase()),
             Quantity::Current(source) => format!("i({})", source.to_ascii_lowercase()),
-            Quantity::Statistics(inner) => inner.vector(),
+            Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.vector(),
         }
     }
 
@@ -50,7 +56,7 @@ impl Quantity {
         match self {
             Quantity::Voltage(name) => node(name),
             Quantity::Current(name) => branch(name),
-            Quantity::Statistics(inner) => inner.read(node, branch),
+            Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.read(node, branch),
         }
     }
 }
@@ -101,7 +107,7 @@ impl CellRun {
     /// The parsed quantities of the cell: values at points; `statistics(...)` belongs to a transient alone.
     pub fn parsed(&self) -> Result<Vec<Quantity>, String> {
         let quantities = self.parsed_with_statistics()?;
-        match quantities.iter().find(|quantity| matches!(quantity, Quantity::Statistics(_))) {
+        match quantities.iter().find(|quantity| matches!(quantity, Quantity::Statistics(_) | Quantity::Spectrum(_))) {
             Some(found) => Err(format!("{}: `statistics({})` compares a random source's waveform and belongs to a transient", self.label, found.vector())),
             None => Ok(quantities),
         }
@@ -139,7 +145,7 @@ impl ControlBlock<'_> {
         match self.kind {
             AnalysisKind::OperatingPoint => lines.extend(self.printed(card.command_line(), self.quantities.iter().map(|text| format!("print {text}")))),
             AnalysisKind::DirectCurrentSweep | AnalysisKind::SmallSignal => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.to_string()))),
-            AnalysisKind::Transient => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.strip_prefix("statistics(").and_then(|rest| rest.strip_suffix(')')).unwrap_or(text).to_string()))),
+            AnalysisKind::Transient => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.strip_prefix("statistics(").and_then(|rest| rest.strip_suffix(')')).or_else(|| text.strip_prefix("spectrum(").and_then(|rest| rest.strip_suffix(')'))).unwrap_or(text).to_string()))),
             AnalysisKind::Noise => lines.extend(self.run_then(card.command_line(), self.noise_exports()?)),
             AnalysisKind::Distortion => lines.extend(self.distortion()?),
             AnalysisKind::TransferFunction => lines.extend(self.printed(card.command_line(), ["print all".to_string()])),
@@ -402,7 +408,8 @@ impl TransientComparison<'_> {
             let waveform = self.waveform(quantity, &steps)?;
             let rows = golden.real(&self.run.export(index));
             comparisons += match quantity {
-                Quantity::Statistics(_) => self.compare_statistics(quantity, &waveform, &rows)?,
+                Quantity::Statistics(_) => self.compare_statistics(quantity, &waveform, &rows, false)?,
+                Quantity::Spectrum(_) => self.compare_statistics(quantity, &waveform, &rows, true)?,
                 _ => self.compare_points(golden, quantity, &waveform, &rows)?,
             };
         }
@@ -420,12 +427,13 @@ impl TransientComparison<'_> {
 
     /// The statistics of the twin's waveform at ngspice's print points against those of ngspice's samples: two runs of one
     /// distribution, not two runs of one sequence, so they agree within the standard errors of the estimators.
-    fn compare_statistics(&self, quantity: &Quantity, waveform: &Waveform, rows: &[(f64, f64)]) -> Result<usize, String> {
+    fn compare_statistics(&self, quantity: &Quantity, waveform: &Waveform, rows: &[(f64, f64)], spectrum_only: bool) -> Result<usize, String> {
         let twin: Result<Vec<f64>, String> = rows.iter().map(|(time, _)| waveform.at(*time).ok_or_else(|| format!("{}: the time {time:e} s lies outside the solver's result", self.run.label))).collect();
         let wanted = RandomStatistics::of(&rows.iter().map(|(_, value)| *value).collect::<Vec<f64>>())?;
         let actual = RandomStatistics::of(&twin?)?;
         let name = format!("statistics of {}", quantity.vector());
-        Ok(wanted.assert_consistent(&actual, &format!("{} / {name}", self.run.label)))
+        let fixture = format!("{} / {name}", self.run.label);
+        Ok(if spectrum_only { wanted.assert_lowest_bands_consistent(&actual, &fixture) } else { wanted.assert_consistent(&actual, &fixture) })
     }
 }
 

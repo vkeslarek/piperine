@@ -263,3 +263,5 @@ butterflies	the paired additions of one stage of a radix-2 transform
 smoothed	made by a moving average, a sequence of a coloured spectrum
 transform	the Fourier transform of a sample sequence
 peaks	is largest
+spectrum	the power of a signal by frequency
+flicker	the 1/f noise, power falling with frequency

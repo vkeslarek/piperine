@@ -542,7 +542,7 @@ piperine-parity	parity	a_param_an_msl_twin_sets_is_covered_and_one_it_leaves_out
 piperine-parity	parity	every_matrix_of_the_tree_sets_the_params_of_its_modules_up_to_its_ceiling	kept: asserts the params of every library module are set by a twin of its matrix up to the ratchet of coverage.tsv.
 piperine-language	std	a_list_of_one_corner_is_refused_by_the_where_on_its_length	kept: asserts the length where of piecewise_linear.
 piperine-language	std	a_where_of_the_library_refuses_its_value_and_allows_another	kept: asserts each value-refusing where of the library is E0317 on the forbidden value and elaborates on an allowed one.
-piperine-language	std	the_noise_params_not_made_yet_are_refused	kept: asserts the refusal by name of nalpha and namp.
+piperine-language	std	the_flicker_params_out_of_range_are_refused	kept: asserts the refusal of a 1/f param outside its range.
 piperine-parity	parity	the_line_step_and_short_equal_their_exact_answers	kept: asserts the twin of the line against exact answers where ngspice-47 is inaccurate.
 piperine-parity	parity	two_independent_seeded_waveforms_agree_and_a_louder_or_a_smoothed_one_fails	kept: asserts independent seeded sequences agree and a louder or a coloured one fails.
 piperine-parity	(unit tests) spice/harmonics.rs	the_transform_of_a_sine_peaks_at_its_frequency	kept: asserts the radix-2 transform puts a sine in its bin with the power it has.

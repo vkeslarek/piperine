@@ -96,6 +96,10 @@ impl RandomStatistics {
     /// Octave bands of the spectrum, from the lowest bin up.
     pub const BANDS: usize = 6;
 
+    /// The octave bands, from the lowest, a sum of first-order sections follows a 1/f spectrum in: the angles below an eighth of
+    /// the sampling angle; above them the shape of the sections differs from the filter of ngspice by 10 to 30 percent.
+    pub const LOWEST_BANDS: usize = 4;
+
     /// The statistics of `samples`, taken at equal steps; at least `2^BANDS` samples are needed for the bands.
     pub fn of(samples: &[f64]) -> Result<RandomStatistics, String> {
         let length = 1usize << (usize::BITS - 1 - samples.len().max(1).leading_zeros());
@@ -179,6 +183,30 @@ impl RandomStatistics {
     /// errors leave a false failure about once in 10^9 per statistic.
     pub const STANDARD_ERRORS: f64 = 6.0;
 
+    /// Holds each band of `actual` to `self` as two runs of one correlated process: the mean and the variance of such a process
+    /// have no error of independent samples, the bands (independent bins of a periodogram) do. The number compared.
+    pub fn assert_spectrum_consistent(&self, actual: &RandomStatistics, fixture: &str) -> usize {
+        for (band, (wanted, got)) in self.bands.iter().zip(&actual.bands).enumerate() {
+            self.hold_band(band, *wanted, *got, fixture);
+        }
+        self.bands.len()
+    }
+
+    /// Holds the lowest `Self::LOWEST_BANDS` bands only, as `assert_spectrum_consistent` does for all: the number compared.
+    pub fn assert_lowest_bands_consistent(&self, actual: &RandomStatistics, fixture: &str) -> usize {
+        for (band, (wanted, got)) in self.bands.iter().zip(&actual.bands).enumerate().take(Self::LOWEST_BANDS) {
+            self.hold_band(band, *wanted, *got, fixture);
+        }
+        Self::LOWEST_BANDS
+    }
+
+    /// Holds one band of `actual` to `self` within the standard errors of a periodogram of the bins the band has.
+    fn hold_band(&self, band: usize, wanted: f64, got: f64, fixture: &str) {
+        let bins = (self.length / 2 >> (Self::BANDS - band)).max(1) as f64;
+        let bound = Self::STANDARD_ERRORS * wanted.max(got) * (2.0 / bins).sqrt();
+        assert!((wanted - got).abs() <= bound, "parity failure: {fixture} / spectrum band {band}: {wanted} against {got}, difference over {bound}");
+    }
+
     /// Holds the mean, the variance and each band of `actual` to `self` as two runs of one distribution: each may differ by
     /// `STANDARD_ERRORS` standard errors of the difference, the errors the estimators have at the length of the runs (the
     /// periodogram of a band of `m` bins has a relative error of `1/sqrt(m)`). The number compared.
@@ -190,11 +218,7 @@ impl RandomStatistics {
         };
         held("mean", self.mean, actual.mean, (self.variance.max(actual.variance) * 2.0 / count).sqrt());
         held("variance", self.variance, actual.variance, self.variance.max(actual.variance) * (2.0 * self.tail_weight.max(actual.tail_weight) / count).sqrt());
-        for (band, (wanted, got)) in self.bands.iter().zip(&actual.bands).enumerate() {
-            let bins = (self.length / 2 >> (Self::BANDS - band)).max(1) as f64;
-            held(&format!("spectrum band {band}"), *wanted, *got, wanted.max(*got) * (2.0 / bins).sqrt());
-        }
-        2 + self.bands.len()
+        2 + self.assert_spectrum_consistent(actual, fixture)
     }
 
     /// Holds the mean, the variance and each band of `actual` to `self` under `contract`; the number compared.

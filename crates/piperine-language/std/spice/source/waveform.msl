@@ -395,20 +395,44 @@ analog for transient_random {
     potential(y) +> held + dc;
 }
 
+/// The pole of section `section` of the 1/f noise [radians per sample]: `lowest` times the section number steps of `log_step` in the logarithm.
+fn flicker_pole(section: f64, lowest: f64, log_step: f64) -> f64 {
+    lowest * (log_step * section).exp()
+}
+
+/// The deviation of the white sequence that drives a section of the 1/f noise of pole `pole`: sections with the weights
+/// `pole^(2 - exponent)` per step of the logarithm sum to `amplitude^2 w^-exponent`, since the integral of
+/// `u^(1 - exponent) / (1 + u^2)` over `u` is `pi / (2 sin(pi exponent / 2))`; the factor of the held level keeps the value
+/// of a section of a pole above 1 at zero frequency, which a section of a few radians per sample would otherwise overstate.
+/// The leading `1 + exponent` is measured, not derived: the 1/f noise of ngspice-47 (`f_alpha`) has that many times the power
+/// its definition gives, at the exponents 0.6, 1 and 1.5 (`tests/spice/source/waveform/stat_flicker*`).
+fn flicker_deviation(pole: f64, exponent: f64, amplitude: f64, log_step: f64) -> f64 {
+    let integral = PI / (2.0 * (PI * exponent / 2.0).sin());
+    let held_level = (1.0 - (-pole).exp()) / pole;
+    ((1.0 + exponent) * amplitude * amplitude / integral * ((2.0 - exponent) * pole.ln()).exp() * log_step * held_level * held_level).sqrt()
+}
+
 /// A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by straight lines, and a random telegraph
 /// signal of amplitude `rtsam`, high from a capture to an emission, the waiting times exponential of mean `rtscapt` and
-/// `rtsemt`. The value at time 0 is 0. The 1/f part (`nalpha`, `namp`) is refused: it is made by a Fourier transform of
-/// the whole run (GAPS.md L104). A run is reproducible: the generator starts from `seed`.
+/// `rtsemt`. The value at time 0 is 0. The 1/f part (`nalpha`, `namp`) has the spectrum of ngspice's, `1 + nalpha` times the power
+/// `namp^2 w^-nalpha` per sample at the angle `w` (measured, see `flicker_deviation`), but is made by 20
+/// first-order sections whose poles are spread evenly in the logarithm between `nfmin` and a pole at 8 radians per sample,
+/// each section drawn from its stationary state at time 0 (ngspice makes it by a Fourier transform of the whole run, which
+/// a waveform of this language cannot hold); below `nfmin` the spectrum is flat. A run is reproducible: the generator
+/// starts from `seed`.
 /// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 pub module transient_noise() -> f64 {
     /// Deviation of the white noise [V or A] (ngspice: `na`).
     na: f64;
     /// Time step of the noise samples [s] (ngspice: `nt`).
     nt: f64 where nt > 0.0;
-    /// Exponent of the 1/f noise (ngspice: `nalpha`): refused, the noise is not made yet.
-    nalpha: Option<f64> where nalpha.is_none();
-    /// Amplitude of the 1/f noise [V or A] (ngspice: `namp`): refused, the noise is not made yet.
-    namp: Option<f64> where namp.is_none();
+    /// Exponent of the 1/f noise (ngspice: `nalpha`), above 0 and below 2; with `namp`, makes the 1/f part.
+    nalpha: Option<f64> where nalpha.is_none() || (nalpha.unwrap_or(1.0) > 0.0 && nalpha.unwrap_or(1.0) < 2.0);
+    /// Amplitude of the 1/f noise [V or A] (ngspice: `namp`), the deviation of the white sequence it filters.
+    namp: Option<f64> where namp.is_none() || namp.unwrap_or(1.0) > 0.0;
+    /// The lowest frequency the 1/f part follows [Hz]: its lowest pole; ngspice's noise has no such limit but the length of
+    /// the run, so the inverse of the run is the value to give; left out, 1/(10^4 nt) per second.
+    nfmin: Option<f64> where nfmin.is_none() || nfmin.unwrap_or(1.0) > 0.0;
     /// Amplitude of the random telegraph signal [V or A] (ngspice: `rtsam`); left out or not positive, none.
     rtsam: Option<f64>;
     /// Mean capture time [s] (ngspice: `rtscapt`).
@@ -426,6 +450,29 @@ pub module transient_noise() -> f64 {
     signal edge: Bit<f64> = 0.0;
     signal telegraph_due: Bit<f64> = -(1.0 - unit_interval(first_state(seed ^ 6364136223846793005))).ln() * rtscapt;
     signal telegraph_generator: Bit<u64> = first_state(seed ^ 6364136223846793005);
+    signal flicker_generator: Bit<u64> = first_state(seed ^ 1442695040888963407);
+    signal started: Bit = false;
+    signal base: Bit<f64> = 0.0;
+    signal section_0: Bit<f64> = 0.0;
+    signal section_1: Bit<f64> = 0.0;
+    signal section_2: Bit<f64> = 0.0;
+    signal section_3: Bit<f64> = 0.0;
+    signal section_4: Bit<f64> = 0.0;
+    signal section_5: Bit<f64> = 0.0;
+    signal section_6: Bit<f64> = 0.0;
+    signal section_7: Bit<f64> = 0.0;
+    signal section_8: Bit<f64> = 0.0;
+    signal section_9: Bit<f64> = 0.0;
+    signal section_10: Bit<f64> = 0.0;
+    signal section_11: Bit<f64> = 0.0;
+    signal section_12: Bit<f64> = 0.0;
+    signal section_13: Bit<f64> = 0.0;
+    signal section_14: Bit<f64> = 0.0;
+    signal section_15: Bit<f64> = 0.0;
+    signal section_16: Bit<f64> = 0.0;
+    signal section_17: Bit<f64> = 0.0;
+    signal section_18: Bit<f64> = 0.0;
+    signal section_19: Bit<f64> = 0.0;
     signal captured: Bit = false;
     signal y: State;
     potential(y)
@@ -435,9 +482,179 @@ digital for transient_noise {
     on at(due) {
         let second = next_state(generator);
         let third = next_state(second);
+        let flickering = nalpha.is_some() && namp.is_some();
+        let exponent = nalpha.unwrap_or(1.0);
+        let amplitude = namp.unwrap_or(0.0);
+        let lowest = 2.0 * PI * nfmin.unwrap_or(0.0001 / nt) * nt;
+        let log_step = (8.0 / lowest).ln() / 19.0;
+        let d0 = next_state(flicker_generator);
+        let d1 = next_state(d0);
+        let d2 = next_state(d1);
+        let d3 = next_state(d2);
+        let d4 = next_state(d3);
+        let d5 = next_state(d4);
+        let d6 = next_state(d5);
+        let d7 = next_state(d6);
+        let d8 = next_state(d7);
+        let d9 = next_state(d8);
+        let d10 = next_state(d9);
+        let d11 = next_state(d10);
+        let d12 = next_state(d11);
+        let d13 = next_state(d12);
+        let d14 = next_state(d13);
+        let d15 = next_state(d14);
+        let d16 = next_state(d15);
+        let d17 = next_state(d16);
+        let d18 = next_state(d17);
+        let d19 = next_state(d18);
+        let d20 = next_state(d19);
+        let d21 = next_state(d20);
+        let d22 = next_state(d21);
+        let d23 = next_state(d22);
+        let d24 = next_state(d23);
+        let d25 = next_state(d24);
+        let d26 = next_state(d25);
+        let d27 = next_state(d26);
+        let d28 = next_state(d27);
+        let d29 = next_state(d28);
+        let d30 = next_state(d29);
+        let d31 = next_state(d30);
+        let d32 = next_state(d31);
+        let d33 = next_state(d32);
+        let d34 = next_state(d33);
+        let d35 = next_state(d34);
+        let d36 = next_state(d35);
+        let d37 = next_state(d36);
+        let d38 = next_state(d37);
+        let d39 = next_state(d38);
+        let d40 = next_state(d39);
+        let d41 = next_state(d40);
+        let d42 = next_state(d41);
+        let d43 = next_state(d42);
+        let d44 = next_state(d43);
+        let d45 = next_state(d44);
+        let d46 = next_state(d45);
+        let d47 = next_state(d46);
+        let d48 = next_state(d47);
+        let d49 = next_state(d48);
+        let d50 = next_state(d49);
+        let d51 = next_state(d50);
+        let d52 = next_state(d51);
+        let d53 = next_state(d52);
+        let d54 = next_state(d53);
+        let d55 = next_state(d54);
+        let d56 = next_state(d55);
+        let d57 = next_state(d56);
+        let d58 = next_state(d57);
+        let d59 = next_state(d58);
+        let d60 = next_state(d59);
+        let d61 = next_state(d60);
+        let d62 = next_state(d61);
+        let d63 = next_state(d62);
+        let d64 = next_state(d63);
+        let d65 = next_state(d64);
+        let d66 = next_state(d65);
+        let d67 = next_state(d66);
+        let d68 = next_state(d67);
+        let d69 = next_state(d68);
+        let d70 = next_state(d69);
+        let d71 = next_state(d70);
+        let d72 = next_state(d71);
+        let d73 = next_state(d72);
+        let d74 = next_state(d73);
+        let d75 = next_state(d74);
+        let d76 = next_state(d75);
+        let d77 = next_state(d76);
+        let d78 = next_state(d77);
+        let d79 = next_state(d78);
+        let d80 = next_state(d79);
+        let pole_0 = flicker_pole(0.0, lowest, log_step);
+        let rest_0 = flicker_deviation(pole_0, exponent, amplitude, log_step);
+        let next_0 = if started { (-pole_0).exp() * section_0 + rest_0 * normal_value(d1, d2) } else { rest_0 / (1.0 - (-2.0 * pole_0).exp()).sqrt() * normal_value(d3, d4) };
+        let pole_1 = flicker_pole(1.0, lowest, log_step);
+        let rest_1 = flicker_deviation(pole_1, exponent, amplitude, log_step);
+        let next_1 = if started { (-pole_1).exp() * section_1 + rest_1 * normal_value(d5, d6) } else { rest_1 / (1.0 - (-2.0 * pole_1).exp()).sqrt() * normal_value(d7, d8) };
+        let pole_2 = flicker_pole(2.0, lowest, log_step);
+        let rest_2 = flicker_deviation(pole_2, exponent, amplitude, log_step);
+        let next_2 = if started { (-pole_2).exp() * section_2 + rest_2 * normal_value(d9, d10) } else { rest_2 / (1.0 - (-2.0 * pole_2).exp()).sqrt() * normal_value(d11, d12) };
+        let pole_3 = flicker_pole(3.0, lowest, log_step);
+        let rest_3 = flicker_deviation(pole_3, exponent, amplitude, log_step);
+        let next_3 = if started { (-pole_3).exp() * section_3 + rest_3 * normal_value(d13, d14) } else { rest_3 / (1.0 - (-2.0 * pole_3).exp()).sqrt() * normal_value(d15, d16) };
+        let pole_4 = flicker_pole(4.0, lowest, log_step);
+        let rest_4 = flicker_deviation(pole_4, exponent, amplitude, log_step);
+        let next_4 = if started { (-pole_4).exp() * section_4 + rest_4 * normal_value(d17, d18) } else { rest_4 / (1.0 - (-2.0 * pole_4).exp()).sqrt() * normal_value(d19, d20) };
+        let pole_5 = flicker_pole(5.0, lowest, log_step);
+        let rest_5 = flicker_deviation(pole_5, exponent, amplitude, log_step);
+        let next_5 = if started { (-pole_5).exp() * section_5 + rest_5 * normal_value(d21, d22) } else { rest_5 / (1.0 - (-2.0 * pole_5).exp()).sqrt() * normal_value(d23, d24) };
+        let pole_6 = flicker_pole(6.0, lowest, log_step);
+        let rest_6 = flicker_deviation(pole_6, exponent, amplitude, log_step);
+        let next_6 = if started { (-pole_6).exp() * section_6 + rest_6 * normal_value(d25, d26) } else { rest_6 / (1.0 - (-2.0 * pole_6).exp()).sqrt() * normal_value(d27, d28) };
+        let pole_7 = flicker_pole(7.0, lowest, log_step);
+        let rest_7 = flicker_deviation(pole_7, exponent, amplitude, log_step);
+        let next_7 = if started { (-pole_7).exp() * section_7 + rest_7 * normal_value(d29, d30) } else { rest_7 / (1.0 - (-2.0 * pole_7).exp()).sqrt() * normal_value(d31, d32) };
+        let pole_8 = flicker_pole(8.0, lowest, log_step);
+        let rest_8 = flicker_deviation(pole_8, exponent, amplitude, log_step);
+        let next_8 = if started { (-pole_8).exp() * section_8 + rest_8 * normal_value(d33, d34) } else { rest_8 / (1.0 - (-2.0 * pole_8).exp()).sqrt() * normal_value(d35, d36) };
+        let pole_9 = flicker_pole(9.0, lowest, log_step);
+        let rest_9 = flicker_deviation(pole_9, exponent, amplitude, log_step);
+        let next_9 = if started { (-pole_9).exp() * section_9 + rest_9 * normal_value(d37, d38) } else { rest_9 / (1.0 - (-2.0 * pole_9).exp()).sqrt() * normal_value(d39, d40) };
+        let pole_10 = flicker_pole(10.0, lowest, log_step);
+        let rest_10 = flicker_deviation(pole_10, exponent, amplitude, log_step);
+        let next_10 = if started { (-pole_10).exp() * section_10 + rest_10 * normal_value(d41, d42) } else { rest_10 / (1.0 - (-2.0 * pole_10).exp()).sqrt() * normal_value(d43, d44) };
+        let pole_11 = flicker_pole(11.0, lowest, log_step);
+        let rest_11 = flicker_deviation(pole_11, exponent, amplitude, log_step);
+        let next_11 = if started { (-pole_11).exp() * section_11 + rest_11 * normal_value(d45, d46) } else { rest_11 / (1.0 - (-2.0 * pole_11).exp()).sqrt() * normal_value(d47, d48) };
+        let pole_12 = flicker_pole(12.0, lowest, log_step);
+        let rest_12 = flicker_deviation(pole_12, exponent, amplitude, log_step);
+        let next_12 = if started { (-pole_12).exp() * section_12 + rest_12 * normal_value(d49, d50) } else { rest_12 / (1.0 - (-2.0 * pole_12).exp()).sqrt() * normal_value(d51, d52) };
+        let pole_13 = flicker_pole(13.0, lowest, log_step);
+        let rest_13 = flicker_deviation(pole_13, exponent, amplitude, log_step);
+        let next_13 = if started { (-pole_13).exp() * section_13 + rest_13 * normal_value(d53, d54) } else { rest_13 / (1.0 - (-2.0 * pole_13).exp()).sqrt() * normal_value(d55, d56) };
+        let pole_14 = flicker_pole(14.0, lowest, log_step);
+        let rest_14 = flicker_deviation(pole_14, exponent, amplitude, log_step);
+        let next_14 = if started { (-pole_14).exp() * section_14 + rest_14 * normal_value(d57, d58) } else { rest_14 / (1.0 - (-2.0 * pole_14).exp()).sqrt() * normal_value(d59, d60) };
+        let pole_15 = flicker_pole(15.0, lowest, log_step);
+        let rest_15 = flicker_deviation(pole_15, exponent, amplitude, log_step);
+        let next_15 = if started { (-pole_15).exp() * section_15 + rest_15 * normal_value(d61, d62) } else { rest_15 / (1.0 - (-2.0 * pole_15).exp()).sqrt() * normal_value(d63, d64) };
+        let pole_16 = flicker_pole(16.0, lowest, log_step);
+        let rest_16 = flicker_deviation(pole_16, exponent, amplitude, log_step);
+        let next_16 = if started { (-pole_16).exp() * section_16 + rest_16 * normal_value(d65, d66) } else { rest_16 / (1.0 - (-2.0 * pole_16).exp()).sqrt() * normal_value(d67, d68) };
+        let pole_17 = flicker_pole(17.0, lowest, log_step);
+        let rest_17 = flicker_deviation(pole_17, exponent, amplitude, log_step);
+        let next_17 = if started { (-pole_17).exp() * section_17 + rest_17 * normal_value(d69, d70) } else { rest_17 / (1.0 - (-2.0 * pole_17).exp()).sqrt() * normal_value(d71, d72) };
+        let pole_18 = flicker_pole(18.0, lowest, log_step);
+        let rest_18 = flicker_deviation(pole_18, exponent, amplitude, log_step);
+        let next_18 = if started { (-pole_18).exp() * section_18 + rest_18 * normal_value(d73, d74) } else { rest_18 / (1.0 - (-2.0 * pole_18).exp()).sqrt() * normal_value(d75, d76) };
+        let pole_19 = flicker_pole(19.0, lowest, log_step);
+        let rest_19 = flicker_deviation(pole_19, exponent, amplitude, log_step);
+        let next_19 = if started { (-pole_19).exp() * section_19 + rest_19 * normal_value(d77, d78) } else { rest_19 / (1.0 - (-2.0 * pole_19).exp()).sqrt() * normal_value(d79, d80) };
+        let flicker = if flickering { next_0 + next_1 + next_2 + next_3 + next_4 + next_5 + next_6 + next_7 + next_8 + next_9 + next_10 + next_11 + next_12 + next_13 + next_14 + next_15 + next_16 + next_17 + next_18 + next_19 } else { 0.0 };
+        section_0 <- if flickering { next_0 } else { 0.0 };
+        section_1 <- if flickering { next_1 } else { 0.0 };
+        section_2 <- if flickering { next_2 } else { 0.0 };
+        section_3 <- if flickering { next_3 } else { 0.0 };
+        section_4 <- if flickering { next_4 } else { 0.0 };
+        section_5 <- if flickering { next_5 } else { 0.0 };
+        section_6 <- if flickering { next_6 } else { 0.0 };
+        section_7 <- if flickering { next_7 } else { 0.0 };
+        section_8 <- if flickering { next_8 } else { 0.0 };
+        section_9 <- if flickering { next_9 } else { 0.0 };
+        section_10 <- if flickering { next_10 } else { 0.0 };
+        section_11 <- if flickering { next_11 } else { 0.0 };
+        section_12 <- if flickering { next_12 } else { 0.0 };
+        section_13 <- if flickering { next_13 } else { 0.0 };
+        section_14 <- if flickering { next_14 } else { 0.0 };
+        section_15 <- if flickering { next_15 } else { 0.0 };
+        section_16 <- if flickering { next_16 } else { 0.0 };
+        section_17 <- if flickering { next_17 } else { 0.0 };
+        section_18 <- if flickering { next_18 } else { 0.0 };
+        section_19 <- if flickering { next_19 } else { 0.0 };
+        flicker_generator <- d80;
+        base <- if started { base } else { flicker };
+        started <- true;
         generator <- third;
         low <- high;
-        high <- na * normal_value(second, third);
+        high <- na * normal_value(second, third) + flicker - if started { base } else { flicker };
         edge <- due;
         due <- due + nt;
     }

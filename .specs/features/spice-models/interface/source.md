@@ -120,11 +120,12 @@ ngspice `TRNOISE(NA NT NALPHA NAMP RTSAM RTSCAPT RTSEMT)`: a white noise of rms 
 | --- | --- | --- | --- | --- | --- | --- |
 | `na` | `na` | `f64`, required | V or A | RMS of the white noise. | required | none |
 | `nt` | `nt` | `f64`, required | s | Time step of the noise samples. | required | `nt > 0.0` |
-| `nalpha` | `nalpha` | `Option<f64>` | — | Exponent of the 1/f noise. | option | none |
-| `namp` | `namp` | `Option<f64>` | V or A | Amplitude of the 1/f noise. | option | none |
+| `nalpha` | `nalpha` | `Option<f64>` | — | Exponent of the 1/f noise; with `namp`, makes the 1/f part. | option | `nalpha.is_none() \|\| (nalpha.unwrap_or(1.0) > 0.0 && nalpha.unwrap_or(1.0) < 2.0)` |
+| `namp` | `namp` | `Option<f64>` | V or A | Amplitude of the 1/f noise, the deviation of the white sequence it filters. | option | `namp.is_none() \|\| namp.unwrap_or(1.0) > 0.0` |
+| `nfmin` | — | `Option<f64>` | Hz | The lowest frequency the 1/f part follows: the lowest pole of its 20 first-order sections (ngspice's noise has only the length of the run); left out, 1/(10^4 nt). | option | `nfmin.is_none() \|\| nfmin.unwrap_or(1.0) > 0.0` |
 | `rtsam` | `rtsam` | `Option<f64>` | V or A | Amplitude of the random telegraph signal. | option | none |
-| `rtscapt` | `rtscapt` | `Option<f64>` | s | Mean capture time. | option | none |
-| `rtsemt` | `rtsemt` | `Option<f64>` | s | Mean emission time. | option | none |
+| `rtscapt` | `rtscapt` | `f64 = 0.0` | s | Mean capture time. | default | none |
+| `rtsemt` | `rtsemt` | `f64 = 0.0` | s | Mean emission time. | default | none |
 | `seed` | — | `u64 = 1` | — | Seed of the generator: a run is reproducible (ngspice seeds from the clock). | default | none |
 | `dc` | the source's `DC` | `f64 = 0.0` | V or A | Added to the waveform, as `vsrcload.c` adds the `DC` of the card to `TRNOISE`. | default | none |
 

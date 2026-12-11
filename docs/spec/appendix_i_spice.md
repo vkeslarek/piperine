@@ -334,7 +334,7 @@ A value held for `ts` and redrawn from a distribution at each step of `ts`, afte
 
 ### `transient_noise`
 
-A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by straight lines, and a random telegraph signal of amplitude `rtsam`, high from a capture to an emission, the waiting times exponential of mean `rtscapt` and `rtsemt`. The value at time 0 is 0. The 1/f part (`nalpha`, `namp`) is refused: it is made by a Fourier transform of the whole run (GAPS.md L104). A run is reproducible: the generator starts from `seed`. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by straight lines, and a random telegraph signal of amplitude `rtsam`, high from a capture to an emission, the waiting times exponential of mean `rtscapt` and `rtsemt`. The value at time 0 is 0. The 1/f part (`nalpha`, `namp`) has the spectrum of ngspice's, `1 + nalpha` times the power `namp^2 w^-nalpha` per sample at the angle `w` (measured, see `flicker_deviation`), but is made by 20 first-order sections whose poles are spread evenly in the logarithm between `nfmin` and a pole at 8 radians per sample, each section drawn from its stationary state at time 0 (ngspice makes it by a Fourier transform of the whole run, which a waveform of this language cannot hold); below `nfmin` the spectrum is flat. A run is reproducible: the generator starts from `seed`. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -343,8 +343,9 @@ A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by
 | --- | --- | --- | --- | --- |
 | `na` | `f64` | required | — | Deviation of the white noise [V or A] (ngspice: `na`). |
 | `nt` | `f64` | required | `nt > 0.0` | Time step of the noise samples [s] (ngspice: `nt`). |
-| `nalpha` | `Option<f64>` | required | `nalpha.is_none()` | Exponent of the 1/f noise (ngspice: `nalpha`): refused, the noise is not made yet. |
-| `namp` | `Option<f64>` | required | `namp.is_none()` | Amplitude of the 1/f noise [V or A] (ngspice: `namp`): refused, the noise is not made yet. |
+| `nalpha` | `Option<f64>` | required | `nalpha.is_none() \|\| (nalpha.unwrap_or(1.0) > 0.0 && nalpha.unwrap_or(1.0) < 2.0)` | Exponent of the 1/f noise (ngspice: `nalpha`), above 0 and below 2; with `namp`, makes the 1/f part. |
+| `namp` | `Option<f64>` | required | `namp.is_none() \|\| namp.unwrap_or(1.0) > 0.0` | Amplitude of the 1/f noise [V or A] (ngspice: `namp`), the deviation of the white sequence it filters. |
+| `nfmin` | `Option<f64>` | required | `nfmin.is_none() \|\| nfmin.unwrap_or(1.0) > 0.0` | The lowest frequency the 1/f part follows [Hz]: its lowest pole; ngspice's noise has no such limit but the length of the run, so the inverse of the run is the value to give; left out, 1/(10^4 nt) per second. |
 | `rtsam` | `Option<f64>` | required | — | Amplitude of the random telegraph signal [V or A] (ngspice: `rtsam`); left out or not positive, none. |
 | `rtscapt` | `f64` | `0.0` | — | Mean capture time [s] (ngspice: `rtscapt`). |
 | `rtsemt` | `f64` | `0.0` | — | Mean emission time [s] (ngspice: `rtsemt`). |

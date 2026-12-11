@@ -92,11 +92,6 @@ quantities = ["v(out)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the 1/f part of transient_noise"
-analysis = "tran"
-reason = "refused by a `where` (GAPS.md L104): ngspice makes it by a Fourier transform of the whole run"
-
-[[cell]]
 condition = "two waveforms added"
 analysis = "tran"
 reason = "an ngspice source takes one function; the sum of two is two sources in series, which the matrix of the sources already holds"
@@ -195,4 +190,25 @@ condition = "white_noise samples compared by their statistics"
 analysis = "tran"
 case = "stat_white_noise"
 quantities = ["statistics(v(out))"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the 1/f part of transient_noise, by its spectrum"
+analysis = "tran"
+case = "stat_flicker"
+quantities = ["spectrum(v(out))"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the 1/f part of transient_noise at exponent 0.6, by its spectrum"
+analysis = "tran"
+case = "stat_flicker_shallow"
+quantities = ["spectrum(v(out))"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the 1/f part of transient_noise at exponent 1.5, by its spectrum"
+analysis = "tran"
+case = "stat_flicker_steep"
+quantities = ["spectrum(v(out))"]
 contract = "NOISE"

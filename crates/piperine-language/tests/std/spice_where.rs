@@ -68,10 +68,14 @@ fn a_list_of_one_corner_is_refused_by_the_where_on_its_length() {
 }
 
 #[test]
-fn the_noise_params_not_made_yet_are_refused() {
-    let source = |param: &str| format!("{}module Top() {{\n    signal a: Electrical;\n    let v1 = VoltageSource {{ }}(a, gnd, Some(transient_noise {{ na: 1.0, nt: 1u, {param}: Some(1.0) }}()));\n}}\n", RefusedValues::USES);
-    for param in ["nalpha", "namp"] {
-        let error = SourceElaboration::run(&source(param), "Top").expect_err("the 1/f part is refused");
-        assert_eq!(SourceElaboration::codes(&error), ["E0317"], "{param}");
+fn the_flicker_params_out_of_range_are_refused() {
+    let source = |param: &str, value: &str| {
+        let others: Vec<String> = [("nalpha", "1.0"), ("namp", "1.0"), ("nfmin", "30.0")].iter().filter(|(name, _)| *name != param).map(|(name, other)| format!("{name}: Some({other})")).collect();
+        format!("{}module Top() {{\n    signal a: Electrical;\n    let v1 = VoltageSource {{ }}(a, gnd, Some(transient_noise {{ na: 1.0, nt: 1u, {}, {param}: Some({value}) }}()));\n}}\n", RefusedValues::USES, others.join(", "))
+    };
+    for (param, value) in [("nalpha", "0.0"), ("nalpha", "2.0"), ("namp", "-1.0"), ("nfmin", "0.0")] {
+        let error = SourceElaboration::run(&source(param, value), "Top").expect_err("a value out of range is refused");
+        assert_eq!(SourceElaboration::codes(&error), ["E0317"], "{param} = {value}");
     }
+    assert!(SourceElaboration::run(&source("nfmin", "30.0"), "Top").is_ok(), "the 1/f part elaborates in range");
 }
