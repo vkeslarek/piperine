@@ -12,6 +12,7 @@ use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{CrateGraph, Design, DesignDiagnostic};
 use piperine_language::types::Types;
 use piperine_solver::prelude::CircuitInstance;
+use piperine_transpile::print::BlockChunks;
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_cache::CompileCache;
@@ -104,10 +105,16 @@ impl ParityProject {
 
     /// `top` elaborated, transpiled, compiled and bound to the solver.
     pub fn compile(&self, top: &str) -> Result<Running, ProjectRejection> {
+        self.compile_with_block_bound(top, BlockChunks::BOUND)
+    }
+
+    /// `top` compiled as `compile` does, with a `terms` block over `bound` statements printed in runs of `bound`: what
+    /// a test runs a body split and unsplit by.
+    pub fn compile_with_block_bound(&self, top: &str, bound: usize) -> Result<Running, ProjectRejection> {
         let ir = Arc::new(self.elaborate(top)?);
         let refused = |stage: &'static str, message: String| ProjectRejection { stage, diagnostics: Vec::new(), message };
         let settings = self.settings().map_err(|e| refused("settings", e))?;
-        let transpiler = Transpiler::new(ir.clone()).map_err(|e| refused("transpile", e.to_string()))?;
+        let transpiler = Transpiler::new(ir.clone()).map_err(|e| refused("transpile", e.to_string()))?.with_block_bound(bound);
         let compiled = transpiler.compile(&settings).map_err(|e| refused("compile", e.to_string()))?;
         let circuit = compiled.circuit().map_err(|e| refused("bind", e.to_string()))?;
         Ok(Running { circuit, ir, compiled })

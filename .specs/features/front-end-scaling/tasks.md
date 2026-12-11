@@ -1369,17 +1369,19 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_runs_of_a_block_hold_every_statement_once_in_order`
-- [ ] new test: `the_golden_bodies_print_the_same_split_and_unsplit` (the five goldens, unedited, at the default bound)
-- [ ] new test: `no_function_of_a_split_block_is_longer_than_the_bound` (a generated block of 400 `let`s)
-- [ ] new test: `a_split_block_runs_bit_for_bit_as_the_unsplit_one` (the one-chain model at a bound of 8 and unsplit: an operating point, a DC sweep, an AC sweep, a transient)
-- [ ] `gains.md` gains this task's row (the compile stage at 3 and 10 chains: time and peak)
-- [ ] Gate check passes: golden (`Run source`), compact (3, 10)
+- [x] new test: `the_runs_of_a_block_hold_every_statement_once_in_order`
+- [x] new test: `the_golden_bodies_print_the_same_split_and_unsplit` (the five goldens, unedited, at the default bound)
+- [x] new test: `no_function_of_a_split_block_is_longer_than_the_bound` (a generated block of 400 `let`s)
+- [x] new test: `a_split_block_runs_bit_for_bit_as_the_unsplit_one` (the one-chain model at a bound of 8 and unsplit: an operating point, a DC sweep, an AC sweep, a transient)
+- [x] `gains.md` gains this task's row (the compile stage at 3 and 10 chains: time and peak)
+- [x] Gate check passes: golden (`Run source`), compact (3, 10)
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(transpile): a large analog function is printed in bounded runs`
+
+**Done (T51)**: `BlockChunks` (`print/analog/chunks.rs`). **Deviation from the frame of the design**: no `TermsFrame<R>` struct. Each run takes, as arguments, the block's reads and the earlier variables it names, and returns as a tuple the variables it defines that a later run or the tail names; `terms_block` binds them again under their own names (a mutable local is taken and returned whole). The text of every statement is unchanged (a frame would rewrite each read `x` as `frame_.x` in printed text), so the arithmetic is the same by construction. A run is `#[inline(never)]` with `#[allow(unused_variables, unused_mut)]`, as the printed `let`s already are. The bound reaches the printer through `Transpiler::with_block_bound` and `LibraryPrinter::printed_with_block_bound` (and `ParityProject::compile_with_block_bound` in the tests), not through `Settings`: the bound is not a setting of the user's environment. Only the form without sums is split; the structured form is T52. Tests: `the_runs_of_a_block_hold_every_statement_once_in_order` and `no_function_of_a_split_block_is_longer_than_the_bound` (`tests/print/block_chunks.rs`), `the_golden_bodies_print_the_same_split_and_unsplit` (`tests/golden.rs`), `a_split_block_runs_bit_for_bit_as_the_unsplit_one` (`source_execution/scale.rs`; bound 8 against no bound, six nodes over an operating point, a DC sweep, an AC sweep and a transient). C53, C54 allowances removed. Compile, back to back: 300 5.3 → 4.0 s, 364 → 261 MiB; 1 000 55.0 → 20.0 s, 1 889 → 457 MiB. **Finding**: the longest function at 1 000 is still 2 307 lines and is `terms`, not the block (its runs hold 363 lines at most). It holds the 914 reads, the partials and the `f64` lines of the param-only `let`s (T48), each an inlined selector chain of up to 140 lines, about 1 200 lines in all. T53 is amended to bound them too. Gate: golden, `Run source`, transpile, guards; compact 3 and 10.
 
 ---
 
@@ -1406,8 +1408,8 @@ T39 → T40 → T41 → T42
 
 #### T53: An arm over the bound is split inside its `if`
 
-**What**: A top-level `if` (or nested block) whose arm holds more than `BOUND` statements is partitioned by `BlockChunks` the same way; its runs are functions called inside the arm, over the same frame. No function of a printed body is longer than the bound allows.
-**Where**: `crates/piperine-transpile/src/print/{analog.rs,analog/chunks.rs}`, `crates/piperine-transpile/tests/**`
+**What**: A top-level `if` (or nested block) whose arm holds more than `BOUND` statements is partitioned by `BlockChunks` the same way; its runs are functions called inside the arm, over the same frame. No function of a printed body is longer than the bound allows. **Amended by T51**: `terms` is the longest function once the block is split (2 307 lines at 1 000 `let`s, FS-P7.5 FAIL): the `f64` lines of the param-only `let`s (`param_only.rs`) are printed in bounded runs too, each an `#[inline(never)] fn terms_params_<k>` over the params it reads, returning the values a later run or the block reads.
+**Where**: `crates/piperine-transpile/src/print/{analog.rs,analog/chunks.rs,analog/param_only.rs}`, `crates/piperine-transpile/tests/**`
 **Depends on**: T52
 **Requirement**: FS-24
 **Executor**: Opus
@@ -1416,6 +1418,7 @@ T39 → T40 → T41 → T42
 
 - [ ] `no_function_of_a_split_block_is_longer_than_the_bound` gains a block that is one `if` with arms of 400 `let`s
 - [ ] `a_split_block_runs_bit_for_bit_as_the_unsplit_one` gains that body
+- [ ] the longest function of the compact model at 1 000 and 3 000 `let`s is 2 000 lines at most (FS-P7.5)
 - [ ] `gains.md` gains this task's row (the compile stage at 3, 10 and 30 chains)
 - [ ] Gate check passes: golden (`Run source`), compact (3, 10, 30)
 

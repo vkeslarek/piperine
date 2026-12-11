@@ -15,6 +15,7 @@
 //! written over mutable sums, and for a switch branch that can receive both quantities a
 //! `Result` that returns `E0418` (checked at the iterate only, by the `exclusive_` argument).
 
+pub mod chunks;
 pub mod limit;
 pub mod param_only;
 pub mod site;
@@ -31,6 +32,7 @@ use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
+use chunks::BlockChunks;
 use param_only::ParamOnlyLets;
 use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
@@ -47,6 +49,9 @@ pub struct AnalogPrinter<'a> {
     /// The type items of the design, built at the first composite param the printer reads and
     /// kept for the rest: a real param never builds them.
     type_items: OnceCell<TypeItems<'a>>,
+    /// The most statements one function of the `terms` block holds before the block is split into runs
+    /// (`chunks.rs`); `BlockChunks::BOUND` unless a test sets another.
+    block_bound: usize,
 }
 
 /// What a slice of the `analog` block holds: its top-level statements in source order, and the
@@ -69,7 +74,7 @@ impl<'a> AnalogPrinter<'a> {
             Some(sums) => values.with_contribution_sums(sums.clone()),
             None => values,
         };
-        AnalogPrinter { ir: body.ir(), body, plan, values, sums, type_items: OnceCell::new() }
+        AnalogPrinter { ir: body.ir(), body, plan, values, sums, type_items: OnceCell::new(), block_bound: BlockChunks::BOUND }
     }
 
     /// The names of the analog read forms of `body`'s expression printers: each site's output, pin or input variable.
@@ -413,6 +418,11 @@ impl<'a> AnalogPrinter<'a> {
         })
     }
 
+    /// This printer with `bound` statements at most in one function of the `terms` block.
+    pub fn with_block_bound(self, bound: usize) -> AnalogPrinter<'a> {
+        AnalogPrinter { block_bound: bound, ..self }
+    }
+
     /// The read `s` named `name` at the real `RealDual<slots>`, when it is a composite param that holds
     /// a real: it decodes at `f64` and the block takes it at its own real (`lift.rs`).
     fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
@@ -609,18 +619,27 @@ impl<'a> AnalogPrinter<'a> {
         }
         t.comment(&format!("{}.analog", self.body.name()), self.body.origin());
         let returns = if self.block_faults() { format!("Result<[R; {}], Fault>", f.writes.len()) } else { format!("[R; {}]", f.writes.len()) };
-        t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
         // the states of the derivative sites come first, outside every condition (§14 rule 9)
         let mut lines = states.lines.clone();
         // the input, time and bound of every delay site, outside every condition too (§14 rule 9)
         lines.extend(delays.lines.iter().cloned());
-        let (block, defined) = match &self.sums {
-            Some(sums) => (self.structured_lines(sums, slice)?, BTreeSet::new()),
+        let (units, defined) = match &self.sums {
+            Some(sums) => (vec![self.structured_lines(sums, slice)?], BTreeSet::new()),
             None => self.shadowed_lines(slice)?,
         };
-        lines.extend(block);
-        let outputs = self.outputs(f, &defined, &mut lines)?;
-        lines.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
+        let mut tail = Vec::new();
+        let outputs = self.outputs(f, &defined, &mut tail)?;
+        tail.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
+        // a block over the bound is printed in runs, each a function of its own (`chunks.rs`)
+        if self.sums.is_none() && units.len() > self.block_bound {
+            let named: Vec<(String, String)> = params.iter().filter_map(|param| param.split_once(": ").map(|(name, ty)| (name.to_string(), ty.to_string()))).collect();
+            let block = BlockChunks::new(self, &named, &lines, &units, &tail)?;
+            t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
+            return block.print(t);
+        }
+        lines.extend(units.into_iter().flatten());
+        lines.extend(tail);
+        t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
         t.indented(|t| {
             for l in &lines {
                 t.line(l);
@@ -635,18 +654,19 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated("exclusive")
     }
 
-    /// The lines of a block whose contributions are all top-level statements: the slice in
-    /// source order, each branch's first contribution defining its sum and each later one
-    /// shadowing it with the sum plus its value. Returns the sums defined.
-    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<String>, BTreeSet<String>), TranspileError> {
-        let mut lines = Vec::new();
+    /// The statements of a block whose contributions are all top-level statements, each as its lines: the slice in
+    /// source order, each branch's first contribution defining its sum and each later one shadowing it with the sum
+    /// plus its value (one statement per addend, its comment with the first). Returns the sums defined.
+    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<Vec<String>>, BTreeSet<String>), TranspileError> {
+        let mut lines: Vec<Vec<String>> = Vec::new();
         let mut defined: BTreeSet<String> = BTreeSet::new();
         for id in &slice.statements {
             match self.ir.statement(*id) {
                 Statement::Contribute { branch, quantity, addends } => {
+                    let mut comment = None;
                     if let Some(first) = addends.first() {
                         let at = self.ir.expression_origin(first.value);
-                        lines.push(format!(
+                        comment = Some(format!(
                             "// contribution to {}, branch b{branch} @ {}:{}:{}",
                             ContributionSums::branch_text(self.body, *branch, *quantity),
                             at.file,
@@ -661,14 +681,14 @@ impl<'a> AnalogPrinter<'a> {
                         };
                         if defined.insert(sum.clone()) {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.expression(a.value)? };
-                            lines.push(format!("let {sum} = {value};"));
+                            lines.push(comment.take().into_iter().chain([format!("let {sum} = {value};")]).collect());
                         } else {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.right_of_add(a.value)? };
-                            lines.push(format!("let {sum} = {sum} + {value};"));
+                            lines.push(comment.take().into_iter().chain([format!("let {sum} = {sum} + {value};")]).collect());
                         }
                     }
                 }
-                _ => lines.push(self.values.statement(*id)?),
+                _ => lines.push(vec![self.values.statement(*id)?]),
             }
         }
         Ok((lines, defined))

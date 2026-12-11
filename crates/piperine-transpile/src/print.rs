@@ -26,6 +26,7 @@ pub mod trace;
 pub mod types;
 
 pub use analog::AnalogPrinter;
+pub use analog::chunks::BlockChunks;
 pub use contribution::ContributionSums;
 pub use convolution::ConvolutionPrinter;
 pub use delay::DelayPrinter;

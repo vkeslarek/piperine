@@ -911,3 +911,6 @@ the 24 GB machine alone; processor seconds (`rustc`'s for the compile) and peaks
 | T50 | 300 | plan (s) / peak (MiB), back to back | 0.017 / 34 | 0.009 / 30 | T50 |
 | T50 | 1 000 | plan (s) / peak (MiB), back to back | 0.171 / 96 | 0.045 / 43 | T50 |
 | T50 | 3 000 | plan (s) / peak (MiB), back to back | 0.750 / 323 | 0.137 / 62 | T50 |
+| T51 | 300 | compile, `rustc` processor (s) / peak (MiB), back to back | 5.3 / 364 | 4.0 / 261 | T51 |
+| T51 | 1 000 | compile, `rustc` processor (s) / peak (MiB), back to back | 55.0 / 1 889 | 20.0 / 457 | T51 |
+| T51 | 1 000 | longest function (lines): `terms`, not the block (its runs: 363 lines at most) | 2 307 | 2 307 | T51 |

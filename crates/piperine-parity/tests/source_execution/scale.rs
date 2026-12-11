@@ -947,6 +947,68 @@ impl SpikeGates<'_> {
     }
 }
 
+/// The bits of the one-chain model's nodes over every analysis: what a split block is compared with its unsplit print by.
+struct ScaleBits;
+
+impl ScaleBits {
+    /// The nodes read: the two supplies and the four internal nodes.
+    const NODES: [&'static str; 6] = ["d", "g", "device.di", "device.si", "device.gi", "device.bi"];
+
+    /// The one-chain model compiled with its block printed in runs of `bound`, and the bits of every node at the operating
+    /// point, at each point of a DC sweep of the drain, at each frequency of an AC sweep (real and imaginary parts) and at
+    /// each step of a transient, with each step's time.
+    fn of(bound: usize) -> Vec<(String, u64)> {
+        let directory = tempfile::tempdir().expect("a directory for the fixture");
+        let path = directory.path().join("compact.msl");
+        std::fs::write(&path, ScaleFixture::KEPT.text()).expect("the fixture is written");
+        let mut running = ParityProject::new(&path).compile_with_block_bound("ScaleBench", bound).unwrap_or_else(|rejection| panic!("{rejection}"));
+        let source = Transpiler::new(running.ir.clone()).and_then(|transpiler| transpiler.with_block_bound(bound).source()).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(source.contains("fn terms_block_1<"), bound < usize::MAX, "at the bound {bound} the block is split, and unbounded it is whole");
+        let nodes: Vec<(&str, NodeIdentifier)> = Self::NODES.iter().map(|name| (*name, ScaleRun::node(&running.ir, name))).collect();
+        let circuit = &mut running.circuit;
+        let mut out = Vec::new();
+        let solved = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+        out.extend(nodes.iter().map(|(name, node)| (format!("op v({name})"), solved.get_node(node).expect("a node voltage").to_bits())));
+        for step in 0..=4 {
+            let volts = step as f64 * 0.3;
+            circuit.set("ScaleBench.drain", "dc", ParamValue::Real(volts)).unwrap_or_else(|error| panic!("set the drain: {error}"));
+            let solved = circuit.dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("the point {volts} V solves: {error}"));
+            out.extend(nodes.iter().map(|(name, node)| (format!("dc {volts} v({name})"), solved.get_node(node).expect("a node voltage").to_bits())));
+        }
+        circuit.set("ScaleBench.drain", "dc", ParamValue::Real(1.0)).unwrap_or_else(|error| panic!("set the drain back: {error}"));
+        let mut ac = circuit.ac(AnalysisContext::default()).expect("ac");
+        let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e9, steps: 7, logarithmic: true }).unwrap_or_else(|error| panic!("the sweep solves: {error}"));
+        for point in sweep.iter() {
+            for (name, node) in &nodes {
+                let value = point.get_node(node).expect("a node voltage");
+                out.push((format!("ac {} v({name})", point.frequency), value.re.to_bits()));
+                out.push((format!("ac {} v({name}) imaginary", point.frequency), value.im.to_bits()));
+            }
+        }
+        drop(ac);
+        let mut options = TransientAnalysisOptions::new(2e-9, 1e-10);
+        options.max_time_step = 1e-10;
+        let result = circuit.transient(options, AnalysisContext::default()).expect("transient").solve().unwrap_or_else(|error| panic!("the transient solves: {error}"));
+        for step in result.iter() {
+            out.push(("tran time".to_string(), step.time().to_bits()));
+            out.extend(nodes.iter().map(|(name, node)| (format!("tran {} v({name})", step.time()), step.get_node(node).expect("a node voltage").to_bits())));
+        }
+        out
+    }
+}
+
+#[test]
+fn a_split_block_runs_bit_for_bit_as_the_unsplit_one() {
+    // FS-24 (FS-P7 AC 6): the one-chain model with its block printed in runs of 8 and printed whole runs an operating
+    // point, a DC sweep, an AC sweep and a transient to the same bits
+    let (split, unsplit) = (ScaleBits::of(8), ScaleBits::of(usize::MAX));
+    assert_eq!(split.len(), unsplit.len(), "the same points");
+    for ((name, bits), (twin_name, twin_bits)) in split.iter().zip(&unsplit) {
+        assert_eq!(name, twin_name, "the same point");
+        assert_eq!(bits, twin_bits, "{name}: {} split against {} unsplit", f64::from_bits(*bits), f64::from_bits(*twin_bits));
+    }
+}
+
 #[test]
 fn the_committed_fixture_is_the_one_the_generator_writes() {
     let fresh = ScaleFixture::SPIKE.text();

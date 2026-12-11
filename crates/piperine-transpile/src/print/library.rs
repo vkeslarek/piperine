@@ -20,6 +20,7 @@ use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, Stateme
 use piperine_plan::{BodyPlan, DerivePlan, FusionMode, PlanMode};
 
 use crate::TranspileError;
+use crate::print::analog::chunks::BlockChunks;
 use crate::runtime::tables::TableSection;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
 use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter};
@@ -56,7 +57,13 @@ impl LibraryPrinter {
     /// The design as its Rust source and the table file the source brings in (`tables.bin`): what a cache entry
     /// holds beside the library.
     pub fn printed(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<PrintedDesign, TranspileError> {
-        let source = LibraryPrinter::source(ir, plans, units, derived)?;
+        LibraryPrinter::printed_with_block_bound(ir, plans, units, derived, BlockChunks::BOUND)
+    }
+
+    /// `LibraryPrinter::printed` with a `terms` block over `bound` statements printed in runs of `bound`
+    /// (`BlockChunks`): the tests compare a body split and unsplit by it; a design is printed at `BlockChunks::BOUND`.
+    pub fn printed_with_block_bound(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, bound: usize) -> Result<PrintedDesign, TranspileError> {
+        let source = LibraryPrinter::source(ir, plans, units, derived, bound)?;
         Ok(PrintedDesign { source, tables: LibraryPrinter::tables(ir, plans, units).finish() })
     }
 
@@ -80,7 +87,7 @@ impl LibraryPrinter {
     }
 
     /// The Rust source of the design.
-    fn source(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<String, TranspileError> {
+    fn source(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, bound: usize) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -122,7 +129,7 @@ impl LibraryPrinter {
                 taken.insert(module.clone());
             }
             let strukt = Text::identifier(&Self::camel(&Text::spelled_cased(body.name())));
-            let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses)?;
+            let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses, bound)?;
             modules.push((body.name().to_string(), module, strukt, text));
         }
         for (index, unit) in units.map_or(&[][..], |units| &units.modules).iter().enumerate() {
@@ -218,11 +225,12 @@ impl LibraryPrinter {
         strukt: &str,
         shapes: &mut ShapePrinter,
         uses: &mut BTreeSet<&'static str>,
+        bound: usize,
     ) -> Result<String, TranspileError> {
         let name = body.name();
         let at = body.origin();
         Self::distinct_names(body)?;
-        let analog = AnalogPrinter::new(*body, plan);
+        let analog = AnalogPrinter::new(*body, plan).with_block_bound(bound);
         let digital = DigitalPrinter::new(*body, plan);
         let mut functions = Vec::new();
         let mut arms = Vec::new();

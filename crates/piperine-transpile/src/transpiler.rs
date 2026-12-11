@@ -17,6 +17,7 @@ use crate::compiled::{Compiled, CompiledReport};
 use crate::error::TranspileError;
 use crate::load::Loaded;
 use crate::print::fused::FusedUnits;
+use crate::print::analog::chunks::BlockChunks;
 use crate::print::{self, LibraryPrinter, PrintedDesign};
 use crate::runtime::{Runtime, RuntimeForms};
 use crate::rustc::Rustc;
@@ -38,6 +39,8 @@ pub struct Transpiler {
     printed: OnceLock<PrintedDesign>,
     /// How many times the design was printed (`Transpiler::prints`).
     prints: AtomicUsize,
+    /// The most statements one function of a `terms` block holds (`BlockChunks::BOUND`; a test sets another).
+    block_bound: usize,
 }
 
 impl Transpiler {
@@ -64,7 +67,7 @@ impl Transpiler {
         }
         let units = FusedUnits::of(&ir, &plans);
         let derived = DerivePlan::of(&ir);
-        Ok(Transpiler { ir, plans, units, derived, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0) })
+        Ok(Transpiler { ir, plans, units, derived, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0), block_bound: BlockChunks::BOUND })
     }
 
     /// The design's fusion plan: the domains whose units the library holds, after the bodies' own modules, and where
@@ -169,8 +172,14 @@ impl Transpiler {
             return Ok(printed.clone());
         }
         self.prints.fetch_add(1, Ordering::Relaxed);
-        let printed = LibraryPrinter::printed(&self.ir, &self.plans, Some(&self.units), &self.derived)?;
+        let printed = LibraryPrinter::printed_with_block_bound(&self.ir, &self.plans, Some(&self.units), &self.derived, self.block_bound)?;
         Ok(self.printed.get_or_init(|| printed).clone())
+    }
+
+    /// This transpiler with a `terms` block over `bound` statements printed in runs of `bound`: what a test compares a
+    /// split body with its unsplit print by. A design is printed at `BlockChunks::BOUND`.
+    pub fn with_block_bound(self, bound: usize) -> Transpiler {
+        Transpiler { block_bound: bound, printed: OnceLock::new(), ..self }
     }
 
     /// How many times this transpiler has printed the design: one after the first [`Transpiler::source`],

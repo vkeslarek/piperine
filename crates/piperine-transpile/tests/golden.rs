@@ -240,6 +240,18 @@ fn the_five_core_bodies_print_as_the_golden_files() {
 }
 
 #[test]
+fn the_golden_bodies_print_the_same_split_and_unsplit() {
+    // FS-24 (spec A13): under the bound a block is one function; the five goldens print the same at the default bound
+    // as with no bound at all (and as their pinned files, by `the_five_core_bodies_print_as_the_golden_files`)
+    for (name, ir) in GoldenDesigns::core() {
+        let bounded = Transpiler::new(Arc::new(ir.clone())).expect("checked").source().expect("source");
+        let unbounded = Transpiler::new(Arc::new(ir)).expect("checked").with_block_bound(usize::MAX).source().expect("source");
+        assert_eq!(bounded, unbounded, "{name}: the default bound splits nothing");
+        assert!(!bounded.contains("fn terms_block_0"), "{name}: no run");
+    }
+}
+
+#[test]
 fn transpiling_twice_gives_the_same_bytes() {
     for (name, ir) in GoldenDesigns::core() {
         let once = Transpiler::new(Arc::new(ir.clone())).expect("checked");
