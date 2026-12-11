@@ -557,3 +557,6 @@ piperine-parity	parity	the_uniform_samples_have_the_statistics_of_ngspice	kept: 
 piperine-parity	parity	the_white_noise_samples_have_the_statistics_of_ngspice	kept: asserts the white_noise samples of the twin against ngspice-47 under STATISTICAL, one cell.
 piperine-parity	parity	the_flicker_bank_has_the_closed_form_density	kept: asserts the density of the 1/f bank against Kasdin's closed form under FLICKER_BANK.
 piperine-parity	parity	the_flicker_noise_has_the_closed_form_spectrum	kept: asserts the six bands of the 1/f output against the closed form under STATISTICAL.
+piperine-parity	(unit tests) contract.rs	the_class_is_a_field_and_statistical_alone_is_of_the_statistical_class	kept: asserts the class of a contract is a field, STATISTICAL alone is statistical and its prose does not decide it.
+piperine-parity	parity	a_statistics_quantity_under_a_point_contract_is_refused	kept: asserts the walker refuses a statistics cell under the point class NOISE.
+piperine-parity	parity	a_point_quantity_under_the_statistical_contract_is_refused	kept: asserts the walker refuses a point quantity under STATISTICAL and a spectrum under a point class.
