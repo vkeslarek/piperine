@@ -791,6 +791,22 @@ impl Assembly {
         Ok(out)
     }
 
+    /// The relative step of every central difference a parameter's derivative takes: the steady gain of a
+    /// `CONVOLUTION` term here, and the sensitivity's fallback over a param (`.sens`'s step). A step, not a tolerance.
+    pub const RELATIVE_DIFFERENCE_STEP: f64 = 1e-6;
+
+    /// Whether `param_stamps` of instance `instance` against the pins `wrt` takes a central difference: the instance has
+    /// a `CONVOLUTION` term whose steady-gain function reads a listed pin that moves with the param. Its kernel
+    /// functions declare no partial (ABI §7.3, condition 4), so such a derivative is not the analytic one, and a host
+    /// that reports how each derivative was computed says so.
+    pub fn differences_steady_gain(&self, instance: usize, wrt: &[(DiscretePinIndex, f64)]) -> bool {
+        let inst = &self.plan.instances[instance];
+        let pins = ParamPins { listed: wrt };
+        inst.terms.iter().filter(|t| t.operator == TermOperator::Convolution).filter_map(|t| t.kernel.steady_gain).any(|(function, _)| {
+            inst.functions[function].discrete_reads.iter().any(|read| pins.derivative(*read).is_some_and(|(_, change)| *change != 0.0))
+        })
+    }
+
     /// The term histories and limit states, to restore when a step is rejected.
     pub fn snapshot(&self) -> AssemblySnapshot {
         AssemblySnapshot {
@@ -832,7 +848,8 @@ impl ParamPins<'_> {
     /// The derivative against the param of what a `CONVOLUTION` term `ti` adds at an equilibrium, `gain · x`:
     /// `gain · dx + dgain · x`, where `dx` is the derivative of its value the declared partials gave. The kernel
     /// functions declare no partial (ABI §7.3, condition 4), so `dgain` is the central difference of the steady
-    /// gain function along the listed pins, the same step as the sensitivity's own fallback.
+    /// gain function along the listed pins, by `Assembly::RELATIVE_DIFFERENCE_STEP`, the step of the sensitivity's own
+    /// fallback.
     fn convolution_derivative(&self, inst: &DeviceInstancePlan, ti: usize, value_derivative: f64, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<f64, AnalogError> {
         let t = &inst.terms[ti];
         let (Some((gain_function, gain_write)), Some((value_function, value_write))) = (t.kernel.steady_gain, t.value) else {
@@ -846,7 +863,7 @@ impl ParamPins<'_> {
         let mut gain_derivative = 0.0;
         if largest > 0.0 {
             let size = shifts.iter().map(|(_, at, _)| at.abs()).fold(1e-12, f64::max);
-            let step = Self::RELATIVE_STEP * size / largest;
+            let step = Assembly::RELATIVE_DIFFERENCE_STEP * size / largest;
             for shift in &mut shifts {
                 shift.2 *= step;
             }
@@ -859,9 +876,6 @@ impl ParamPins<'_> {
         }
         Ok(gain * value_derivative + gain_derivative * value)
     }
-
-    /// The relative step of the central difference of a kernel function along the listed pins.
-    const RELATIVE_STEP: f64 = 1e-6;
 
     /// For each read of `f` that is a listed pin: `(read position, its present value, the derivative of that pin)`.
     fn listed_reads(&self, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Vec<(usize, f64, f64)> {

@@ -200,6 +200,9 @@ pub struct TransientStep {
     /// `TransientAnalysisOptions::record_device_state`; lets a host recompute
     /// a stateful device's branch current at this step (`Trace.i`).
     device_state: HashMap<String, (Vec<f64>, Vec<f64>)>,
+    /// Opt-in: the bytes of each operating-point variable at this step, by instance path and name
+    /// (`TransientAnalysisOptions::record_operating_point_variables`).
+    operating_point_variables: HashMap<(String, String), Vec<u8>>,
     /// Every digital net's bytes at this step (after its instant ran), with
     /// the nets' names: lets a transient trace read sequential logic over
     /// time, which an operating point cannot express.
@@ -383,6 +386,7 @@ impl TransientStep {
             time,
             values,
             device_state: HashMap::new(),
+            operating_point_variables: HashMap::new(),
             digital: None,
             reentry: None,
         }
@@ -432,6 +436,18 @@ impl TransientStep {
             self.digital = Some(state.nets.clone());
         }
         self.reentry = state;
+    }
+
+    /// Attach the bytes of the operating-point variables at this step, by instance path and name.
+    pub fn with_operating_point_variables(mut self, variables: HashMap<(String, String), Vec<u8>>) -> Self {
+        self.operating_point_variables = variables;
+        self
+    }
+
+    /// The bytes of operating-point variable `name` of instance `instance` at this step; `None` when the run did not
+    /// record them or the instance keeps no such variable.
+    pub fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
+        self.operating_point_variables.get(&(instance.to_string(), name.to_string())).map(Vec::as_slice)
     }
 
     /// Attach the per-step device runtime banks (label → (state, vars)).

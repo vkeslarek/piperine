@@ -30,7 +30,10 @@ impl<'s> FrequencyRunner<'s> {
         let options = Self::sweep(from, to, grid);
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let result = solver.ac().and_then(|mut ac| ac.solve_sweep(options)).map_err(|error| Failure::from_fault("ac", error, None, &design))?;
-        Table::frequency(&session.probes, &result)
+        // an operating-point variable holds its value at the operating point the sweep is linearized at (§21 rule 6)
+        let circuit = solver.circuit();
+        let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
+        Table::frequency(&session.probes, &result, &variable)
     }
 
     /// The `noise` density of the output the run resolved, from `from` to `to` hertz.
@@ -46,7 +49,9 @@ impl<'s> FrequencyRunner<'s> {
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let result = solver.noise(options).and_then(|mut noise| noise.solve()).map_err(|error| Failure::Solver { analysis: "noise", error })?;
         let report = NoiseReport::of(&result, unit);
-        let table = Table::noise(&report);
+        let circuit = solver.circuit();
+        let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
+        let table = Table::noise(&report).with_operating_point_variables(&session.probes, &variable)?;
         session.noise_report = Some(report);
         Ok(table)
     }

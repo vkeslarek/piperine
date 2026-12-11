@@ -426,7 +426,9 @@ impl StepObserver for Tap {
             Column::Param { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode_param(ty, bytes)).transpose(),
             Column::Held { held } => Ok(Some(held.cell_at(step.time()))),
             Column::Empty => Ok(Some(Probe::empty_array())),
-            Column::Variable { instance, name } => step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(&format!("{instance}.{name}"), bytes)).transpose(),
+            Column::Variable { instance, name, value_type, shape } => {
+                step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(&format!("{instance}.{name}"), value_type, shape.as_ref(), bytes)).transpose()
+            }
         });
     }
 }

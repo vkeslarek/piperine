@@ -34,7 +34,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let origin = self.state.locator.declaration(binding);
         let expression = self.emit(Expression::Local(local), value_type, origin.clone());
-        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin });
+        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false });
     }
 
     /// Whether a value of `value_type` has a `Repr`: a number, a `bool`, an integer, and an array, a tuple, an `Option`, a
@@ -60,8 +60,8 @@ impl AnalogLowering<'_, '_, '_> {
             if self.places_a_module(value) {
                 continue;
             }
-            // only a number, a `bool` or an integer: the lowering of any other `let` is left to its reads
-            if !matches!(self.typed_local(child), Some(CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_))) {
+            // a value of a type with `Repr` only: a closure, a module, an event, a string is no operating-point variable
+            if !self.typed_local(child).is_some_and(|checked| Self::checked_has_repr(&checked)) {
                 continue;
             }
             let mut standalone = Self::standalone_scope(scope);
@@ -72,9 +72,20 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             let Some(name) = self.state.design.declaration_data(child).name.as_ref().map(|name| name.text.clone()) else { continue };
-            listed.push(Observable { name, scope: ObservableScope::Body, expression, origin: self.state.locator.declaration(child) });
+            listed.push(Observable { name, scope: ObservableScope::Body, expression, origin: self.state.locator.declaration(child), observed: false });
         }
         listed
+    }
+
+    /// Whether a value of the checked type `checked` has a `Repr`: a number, a `bool`, an integer, a unit enum, a struct, and
+    /// an array, a tuple or an `Option` of them.
+    fn checked_has_repr(checked: &CheckedType) -> bool {
+        match checked {
+            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Enum(_) | CheckedType::Struct(_) => true,
+            CheckedType::Array(element, _) | CheckedType::Option(element) => Self::checked_has_repr(element),
+            CheckedType::Tuple(parts) => parts.iter().all(Self::checked_has_repr),
+            _ => false,
+        }
     }
 
     /// Whether `expression` or an expression inside it is a call of something that is no function: a module, whose

@@ -160,6 +160,7 @@ fn a_parameter_derivative_through_a_convolution_is_computed_not_refused() {
     let x = vec![0.0; AssemblySolves::size(&circuit.net)];
     let stamps = assembly.param_stamps(5, &[], &x, AssemblySolves::at_rest()).expect("the derivative through a convolution is computed");
     assert!(stamps.is_empty(), "no listed pin reaches the steady gain or the value: {stamps:?}");
+    assert!(!assembly.differences_steady_gain(5, &[]), "no listed pin reaches the steady gain: nothing is differenced");
     assembly.param_stamps(1, &[], &x, AssemblySolves::at_rest()).expect("a resistor's derivative is computed");
 }
 

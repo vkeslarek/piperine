@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::ExpressionId;
-use crate::model::IrOrigin;
+use crate::ids::{BodyId, ExpressionId};
+use crate::model::{Ir, IrOrigin};
 
 /// Where a named `let` is written in its module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +26,10 @@ pub struct Observable {
     pub expression: ExpressionId,
     /// Source location of the `let` (of the last binding).
     pub origin: IrOrigin,
+    /// Whether a host asked for the value (`Ir::with_observed`): the device library writes an operating-point variable for an
+    /// observed `let` only, so a design no host reads a `let` of pays nothing for it (§21 rule 6: the host reads by path).
+    #[serde(default)]
+    pub observed: bool,
 }
 
 /// What a named `let` of an `analog` block may not take the name of: the names of the other items of its module.
@@ -54,5 +58,20 @@ impl ObservableNames<'_> {
             None => self.listed.push(observable),
         }
         true
+    }
+}
+
+impl Ir {
+    /// This design with the named `let`s `wanted` marks observed (`Observable::observed`), each named by its body and its
+    /// index in `Body::observables`, and every other one not: the design a host that reads those `let`s compiles. Only the
+    /// marks change, so every handle of the design still names what it named.
+    pub fn with_observed(&self, wanted: &[(BodyId, usize)]) -> Ir {
+        let mut design = self.clone();
+        for (b, body) in design.bodies.iter_mut().enumerate() {
+            for (k, observable) in body.observables.iter_mut().enumerate() {
+                observable.observed = wanted.iter().any(|(id, at)| id.index() == b && *at == k);
+            }
+        }
+        design
     }
 }

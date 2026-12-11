@@ -93,6 +93,9 @@ pub enum PlanMode {
     Stimulus(u32),
     /// Every term of the body.
     Terms,
+    /// Every operating-point variable of the body (§21 rule 5, ABI §6.5): the value of each observable `let`, which the
+    /// solver evaluates at an accepted solution only (ABI Annex D), never in a Newton iteration.
+    OperatingPoint,
     /// The `where` of param `p`: its check pin.
     Check(u32),
     /// Drive `k`: the value of its carrier, or of its undelayed pin when it has an `after`.
@@ -321,7 +324,7 @@ pub enum PlanTarget {
     ConvolutionAbsoluteTolerance(u32),
     /// The `RECORD` pin of stream `s` (a statement of a reaction that emits).
     Record(u32),
-    /// The operating-point variable of observable `k` of the body (`Body::observables`; a write of `terms`).
+    /// The operating-point variable of observable `k` of the body (`Body::observables`; a write of `operating_point`).
     OperatingPointVariable(u32),
 }
 
@@ -725,8 +728,7 @@ impl BodyPlan {
 
     /// The one function that writes every term, the delay times and the trace records, when the body has any.
     fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
-        let observed = Self::observable_sets(body);
-        if terms.is_empty() && body.traces().is_empty() && observed.is_empty() {
+        if terms.is_empty() && body.traces().is_empty() {
             return;
         }
         let sets: Vec<ReadSet> = terms.iter().map(|t| Self::term_set(body, *t)).collect();
@@ -751,14 +753,9 @@ impl BodyPlan {
         for set in &traced {
             all.union(set);
         }
-        // and the operating-point variable of each observable, which reads what its value reads
-        for (_, set) in &observed {
-            all.union(set);
-        }
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
         writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
-        writes.extend(observed.iter().map(|(k, _)| (PlanTarget::OperatingPointVariable(*k), None)));
         let mut plan = Self::function(PlanMode::Terms, &all, writes);
         plan.affine = terms
             .iter()
@@ -769,7 +766,7 @@ impl BodyPlan {
                 PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) | PlanTerm::ConvolutionOutput(_) => true,
                 PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) => false,
             })
-            .chain(std::iter::repeat_n(false, times.len() + traced.len() + observed.len()))
+            .chain(std::iter::repeat_n(false, times.len() + traced.len()))
             .collect();
         Self::declare(s, pins, terms, body, "terms", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);

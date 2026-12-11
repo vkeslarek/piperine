@@ -82,6 +82,7 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::ConvolutionSteady(k) => format!("convolution{k}_steady"),
             PlanMode::ConvolutionResponse(k) => format!("convolution{k}_response"),
             PlanMode::ConvolutionTolerances(k) => format!("convolution{k}_tolerances"),
+            PlanMode::OperatingPoint => "operating_point".to_string(),
             PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::Check(_) => "terms".to_string(),
         }
     }

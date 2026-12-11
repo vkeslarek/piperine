@@ -347,7 +347,7 @@ impl<'a> BodyPlanBuilder<'a> {
 
     // ---- functions ----------------------------------------------------------------------------
 
-    /// Functions: one per site, then the terms, then one per check, bound step and derivative
+    /// Functions: one per site, then the terms and the operating-point variables, then one per check, bound step and derivative
     /// tolerance, then the digital ones and the delay bounds.
     fn functions(&mut self, pins: &PlanPins, terms: &[PlanTerm]) -> Vec<FunctionPlan> {
         let body = self.body;
@@ -356,6 +356,7 @@ impl<'a> BodyPlanBuilder<'a> {
         self.stimulus_functions(pins, terms, &mut functions);
         BodyPlan::noise_functions(&mut self.shape, pins, terms, body, &mut functions);
         BodyPlan::terms_function(&mut self.shape, pins, terms, body, &mut functions);
+        BodyPlan::operating_point_function(&mut self.shape, pins, terms, body, &mut functions);
         self.check_functions(pins, terms, &mut functions);
         self.cap_functions(pins, terms, &mut functions);
         functions.extend(PlanDigital::functions(&mut self.shape, pins, body));

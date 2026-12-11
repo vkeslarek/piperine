@@ -3337,7 +3337,7 @@ T461 -> T462
 
 #### T69: SM-12: an array carrier read in `analog`
 
-**What**: The transpiler prints the element read `history[k]` of a `signal history: Bit<[f64; 4]>` in an `analog` block as Rust `rustc` accepts.
+**What**: The transpiler prints the element read `history[k]` of a `signal history: Bit<[f64; 4]>` in an `analog` block as Rust `rustc` accepts. The same read in the value of a named `let` the host reads by path (`let last = history[3];`, §21 rule 5) then gives its operating-point variable, which the host refuses with `P0001` today (GAPS H20: `BodyPlan::observable_reads_an_array` in `crates/piperine-plan/src/plan/observables.rs`).
 **Where**: `crates/piperine-transpile/src/print/analog/carriers.rs`
 **Depends on**: T47
 **Requirement**: SM-12
@@ -8779,7 +8779,7 @@ T461 -> T462
 
 #### T325: One reach rule
 
-**What**: A path `a.b[i].c` through named or generated instances resolves to any `pub` item (`v(r.h.n)`); not `pub` `E0343`, no item `E0161`; the host reaches every item of the metadata.
+**What**: A path `a.b[i].c` through named or generated instances resolves to any `pub` item (`v(r.h.n)`); not `pub` `E0343`, no item `E0161`; the host reaches every item of the metadata, and `piperine info` and `Session::metadata` list the public items and the sites of §21's table (the rest of GAPS H4).
 **Where**: `crates/piperine-language/src/elaboration/structure/reach.rs`
 **Depends on**: T324
 **Requirement**: GEN-02
@@ -9423,7 +9423,7 @@ T461 -> T462
 
 #### T338: Arrays of carriers element by element
 
-**What**: An initial value, a definition, a commit and a connection of an array of carriers apply to each element.
+**What**: An initial value, a definition, a commit and a connection of an array of carriers apply to each element. A named `let` the host reads by path whose value reads an element of an array of carriers (`let first = mem[0];`, §21 rule 5; GAPS H20, `P0001` today, since its writer `operating_point` is an analog function and an analog function reads no array pin, ABI §7.3 condition 3) gives its operating-point variable too, the ABI amended with the user's approval if its writer must change.
 **Where**: `crates/piperine-language/src/elaboration/digital/carrier_arrays.rs`
 **Depends on**: T336
 **Requirement**: OWN-01

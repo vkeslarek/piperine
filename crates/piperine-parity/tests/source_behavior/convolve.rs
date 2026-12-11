@@ -1,7 +1,8 @@
 //! `convolve` run from MSL source on the Rust backend (Part IV §14.14): each module is written in
 //! `tests/operators/convolve.msl`, elaborated by the front end, compiled on the transpiled backend and run on
 //! the solver. The low-pass is held to the RC network it stands for and to the closed form of a ramp through
-//! it; the late impulse to `delay`; the elaborated design round-trips through the IR's serialized form.
+//! it; the late impulse to `delay`; the elaborated design round-trips through the IR's serialized form; a param's
+//! derivative through it is the closed form, by `sens` and by the adjoint, which names the instance it differenced.
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, ParamValue, SensitivityAnalysisOptions};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AdjointOptions, AnalogVariable, AnalysisContext, NodeIdentifier, ParamValue, SensitivityAnalysisOptions};
 
 /// The project of `tests/operators/convolve.msl`, and the runs the tests make of it.
 struct Convolved;
@@ -136,4 +137,21 @@ fn sm07_ac1_sens_asks_derivative_param_through_instance_convolution() {
     let at = Point::new("convolve gained low-pass", "d v(o) / d gain", Coordinate::OperatingPoint);
     ToleranceContract::SENSITIVITY.assert(&at, difference, actual);
     ToleranceContract::SENSITIVITY.assert(&at, 12.0, actual);
+}
+
+#[test]
+fn the_adjoint_through_a_convolution_names_the_instance_whose_steady_gain_it_steps() {
+    // the adjoint takes `∂F/∂gain` from the instance's own stamps: the kernel functions declare no partial (ABI §7.3,
+    // condition 4), so the steady gain is a central difference, and the instance is named among the fallback users
+    // rather than reported analytic; the derivative is the same 12
+    let mut running = Convolved::project().compile("GainBench").unwrap_or_else(|r| panic!("{r}"));
+    let node = AnalogVariable::Node(Convolved::node(&running.ir, "GainBench", "o"));
+    let output = running.circuit.nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(o)");
+    let label = output.label().to_string();
+    let options = AdjointOptions::new(output, vec![("GainBench.low".to_string(), "gain".to_string())]);
+    let result = running.circuit.adjoint(options, AnalysisContext::default()).and_then(|solver| solver.solve()).unwrap_or_else(|error| panic!("the adjoint does not solve: {error}"));
+    let actual = result.get(&label, "GainBench.low", "gain").expect("d v(o) / d gain");
+    let at = Point::new("convolve gained low-pass, adjoint", "d v(o) / d gain", Coordinate::OperatingPoint);
+    ToleranceContract::SENSITIVITY.assert(&at, 12.0, actual);
+    assert!(result.fallback_users.contains("GainBench.low"), "the differenced instance is named: {:?}", result.fallback_users);
 }
