@@ -2675,8 +2675,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C357 (TEXT-02 AC 1): `text02_ac1_feature_merges_docs_abi_state_cd_112` passes (`guards-documentation`)
-- [ ] `every_cited_abi_section_exists` passes
+- [x] C357 (TEXT-02 AC 1): `text02_ac1_feature_merges_docs_abi_state_cd_112` passes (`guards-documentation`)
+- [x] `every_cited_abi_section_exists` passes
 
 **Tests**: integration: `crates/piperine-repository-guards/tests/documentation/main.rs`
 **Gate**: Build; Run guards-documentation

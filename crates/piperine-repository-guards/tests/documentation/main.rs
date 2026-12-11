@@ -134,6 +134,16 @@ impl AbiSpecification {
             .collect()
     }
 
+    /// The files that write the retired spelling `analysis(Static)` of the equilibrium query.
+    fn files_writing_the_retired_static_spelling(&self) -> Vec<String> {
+        self.files.iter().filter(|(_, text)| text.contains("analysis(Static)")).map(|(name, _)| name.clone()).collect()
+    }
+
+    /// Whether any file spells the equilibrium query as `is_static()`.
+    fn writes_is_static(&self) -> bool {
+        self.files.iter().any(|(_, text)| text.contains("is_static()"))
+    }
+
     /// The tables of the `Shape` listing of part I: the fields of type `List<...>`.
     fn shape_tables(&self) -> Vec<String> {
         let Some(listing) = self.text("part_i_packaging.md").split("pub struct Shape {").nth(1).and_then(|rest| rest.split("\n}").next()) else { return Vec::new() };
@@ -220,4 +230,15 @@ fn the_section_map_names_a_place_for_every_section_of_the_retired_document() {
     assert_eq!(map.faults(&AbiSections::of_workspace()), Vec::<String>::new(), "every target exists and every gone says why");
     let retired = std::fs::read_to_string(SourceTree::workspace_root().join(".specs/features/device-abi/abi.md")).expect("the retired document, or its pointer");
     assert_eq!(map.headings_without_a_row(&retired), Vec::<String>::new(), "every heading of the retired document has a row");
+}
+
+#[test]
+fn text02_ac1_feature_merges_docs_abi_state_cd_112() {
+    let specification = AbiSpecification::read();
+    assert_eq!(specification.files_writing_the_retired_static_spelling(), Vec::<String>::new(), "docs/abi writes is_static(), never analysis(Static)");
+    assert!(specification.writes_is_static(), "docs/abi names the equilibrium query is_static()");
+    let violating = AbiSpecification::of(&[("a.md", "read analysis(Static) here"), ("b.md", "read is_static() here")]);
+    assert_eq!(violating.files_writing_the_retired_static_spelling(), ["a.md".to_string()]);
+    assert!(violating.writes_is_static());
+    assert!(!AbiSpecification::of(&[("a.md", "nothing")]).writes_is_static());
 }
