@@ -1,5 +1,12 @@
 # Amendment draft: the principles and the tables
 
+> **Amendment A4 (decided 2026-12-11 by the orchestrator under the user's delegation) is not folded into this file.** Its
+> draft is `a4-devices-and-instances.md`, and `spec.md` and `design.md` carry it. Where they differ from this file, they
+> win: "value input" is "operand" (P5.4, T1 row 20); a device's port list holds carriers (`E0324`); P2.6 gains "a read
+> through a parameter is not content"; P1.4 gives an engine impl to `Nature` alone of the nature traits, the others
+> being impls of `Discrete<V>`, `Potential<Q>`, `Flow<Q>`; the last sentence of P1.5 and exception 10 are deleted (CD-2
+> reversed), so twelve exceptions remain.
+
 **Status**: draft of phase 0b (T4), read by the review of T21 against the design. Nothing here is in `docs/spec/` yet.
 **Sources**: `design.md` (components, normative tables, code map, exceptions, items D-1 to D-20) and `spec.md`
 (requirement ids). `P1.5` is statement 5 of principle P1. `T1`, `T2`, `T3` are the tables of "The tables" below.

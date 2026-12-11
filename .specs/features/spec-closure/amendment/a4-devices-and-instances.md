@@ -2,8 +2,8 @@
 
 **Status: decided 2026-12-11.** The four open decisions of the draft were decided on 2026-12-11 by the orchestrator
 under the user's delegation ("Tu está no comando"); each is recorded in section 8 with its reasoning. Every decision
-of section 7 is at 85 or more. Nothing here is applied yet: `spec.md`, `design.md`, `tasks.md` and `docs/spec/` are
-unchanged, and the orchestrator applies this file after the lane that is rewriting `tasks.md` has merged.
+of section 7 is at 85 or more. **Applied to `spec.md`, `design.md` and `tasks.md` on 2026-12-11** (section 10 gives the ids); `docs/spec/` is
+unchanged, and each of its sections lands with the task `compat/draft-receivers.md` names.
 
 **Section 9 was added after the decisions** (natures as types, probes by bound, carriers passed to closures). It was
 decided on 2026-12-11 by the orchestrator under the user's delegation; the decisions are in section 9.9. It replaces the B-source form of
@@ -1163,3 +1163,46 @@ pub module rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }
 ```
 
 so "the derivative of this net" is written `rate(p, n)`, on carriers, with no change to `ddt` and no extra node.
+
+---
+
+## 10. Applied: the ids in `spec.md` and `tasks.md`
+
+Applied on 2026-12-11 to the planning documents (no code, no `docs/spec/`). The text of each section as it will read
+is written as section 11 by T463 and reviewed by T464.
+
+**Requirements.** As drafted, with three corrections made while applying:
+
+- `NAME-14a` is **NAME-16** in `spec.md` (the spec validator takes no letter suffix).
+- Section 9.6 says "SM-20 (amended)" for the behavioural sources; they are **SM-19**, and its criteria carry the
+  signatures of section 9.4. SM-20 is the independent sources, unchanged from section 5.
+- ELAB-12 AC 4 is narrowed by ELAB-13: a closure that probes its own parameters is legal; one that probes a node it
+  captured, or reads `now()` or `temperature()`, is refused. CALL-07 AC 4 states decision N6 (`ddt(e)` takes any
+  `f64` expression and adds no unknown) and the helper `rate`; the flow-probe operand it drafted is SM-10 AC 1.
+
+The checks are C391 to C437. C49 (NAME-03 AC 2, four engine traits) moved from T132 to T474, and C56 (NAME-04 AC 4,
+now the check in the definition) from the removed T162 to T475.
+
+**Tasks.**
+
+| Draft | Task | Sub-phase |
+| --- | --- | --- |
+| A4-1, A4-15 (the text) | T463 (written out), T464 (reviewed) | 0e, new |
+| A4-2 (compatibility rows) | no task: written with the application (`spec.md`, `compat_ledger.tsv`, `compat/draft-receivers.md`) | |
+| A4-3, A4-4, A4-5 (constants) | T465, T466, T467 | 4c |
+| A4-16 (parser and POM) | T468 (`nature N;` parses), T474 (a body is refused, after the migration) | 4c |
+| A4-17 (`std`) | T469 (`core.msl`), T472 (`carriers.msl`, `rate`) | 4c |
+| A4-18 (checker) | T470 (the kind from the impls), T475 (bounds, the definition-time check; replaces T162), T164 amended (identity by `Q`) | 4c, 4e |
+| A4-19 (elaboration) | T471 | 4c |
+| A4-20 (migration) | T473 | 4c |
+| A4-6, A4-7, A4-21 (closure params) | T476, T477, T478 | 6f |
+| A4-9, A4-10 (multiplicity) | T479, T480 | 7a |
+| A4-11, A4-12, A4-13 (`std::spice`) | T481, T482, T483 | 7c |
+| A4-8 (`E0324`, the census of devices) | T484 | 7c, not 7a: it lands after T481 and T482, because the sources of `std::spice` list a value type until those tasks rewrite them |
+| A4-14, A4-22 (the Book) | T485 | 11b |
+
+Amended: T56, T57, T66 to T68 (**Rework** for A4), T132, T147, T159, T164, T201, T287, T306, T313 (now "An operand
+is an argument of a call", with CALL-07), T327, T450. Removed: T162. The tasks are 484.
+
+**Exceptions.** Twelve. The design keeps the numbers of the list and marks row 10 deleted, so "exception 12" and the
+others still name what they named.
