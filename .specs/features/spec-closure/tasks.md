@@ -5069,7 +5069,6 @@ T461 -> T462
 
 **What**: An inherent impl outside the crate that declares the type, a nature included, or on a primitive type or a type form outside `std`, is `E0187`; `E0131`, `E0132`, `E0134` are retired. Lands the text of Part I §3.1.9 (the `impl` on a nature or a bundle), its two Resolutions and the retirement of `E0132` and `E0134` (the `E0132` row leaves the error table, `E0134` becomes a row of Appendix G; draft `amendment/part_i_values.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/types/traits/inherent_coherence.rs`
-**Where**: `crates/piperine-language/src/types/traits/inherent_coherence.rs`
 **Depends on**: T156
 **Requirement**: VIS-02, CODE-01
 **Touches**: front end

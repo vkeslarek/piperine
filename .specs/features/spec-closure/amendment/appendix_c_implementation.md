@@ -8,8 +8,7 @@ CD-119, SC-8 and X2 (`GAPS.md` row X2, old `spec-closure` SC-09).
 it will read. A tag at the end of a sentence names the requirement or decision it states. Appendix C is informative; the three
 limits and the three exposures are stated here because Part I and Part V cite them (P3.8, P3.10), and they are the only
 numbers of C that a model can meet as an error code.
-**Lands in**: C.1.1 and C.2's limits in phase 6 (the evaluator), the corrections of C.1.2, C.2 and G.6 (SC-8) in phase 0, C.2.3
-per item in phase 11 (T441, T444).
+**Lands in** (rewritten by the fix of phase 0, round 3, R3-4: each section lands with the task that changes the code it states; the one list, row by row, is `compat/draft-receivers.md`): phase 0, T34 (SC-8, X2, the C.2.1 rows of CD-119, the temperature rows of SC-28); the C.1.2 row of `let` and value inputs with T56; C.1.1, the sentence that opens C.1 and C.2's limits and exposures with T238 (phase 6); the run keys `ttol` and `dt_min` with T407; C.2.3 per item, and its `source_nets` row, with T444.
 
 ---
 

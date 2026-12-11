@@ -10,7 +10,7 @@ a sentence that changes the contract of a device is marked **(contract)**, one t
 **Lands in** (rewritten by the fix of phase 0, R2-7 and R2-9: the text lands with the task that changes the code): phase 0, T41
 (the first-field bullets of §5.3, CD-112, CD-140); T285 (Entry 1, the text leaf of a record); T104 (Entries 4 and 11, the term kind
 of `last_accepted`); T410 (Entry 2, §2.5 and its row of §13, CD-79); T412 (Entry 3's `known` field, CD-98); T398 (Entry 7, CD-4);
-T409 (Entries 5, 9, 10 and 12: `WHOLE_ARRAY`, V4 to V7, CD-24, CD-45, CD-99, CD-101, CD-113, CD-115, CD-116).
+T409 (Entries 5, 6, 9, 10 and 12: `WHOLE_ARRAY`, §7.2 and V1 to V4 of CD-114, V4 to V7, CD-24, CD-45, CD-99, CD-101, CD-113, CD-115, CD-116); Entry 8 (§8.1.4) landed with T41. Round 3 (R3-4) added Entries 6 and 8; Entry 5's `EQUILIBRIUM` sentence is T104's. The one list is `compat/draft-receivers.md`.
 
 **How to read a citation.** The tag at the end of a statement names the requirement or the decision it states (`CD-n`, `D-19`,
 `ELAB-08`, ...). Each entry gives the section, what it was ("Was") and what it will read ("Reads"). A section not named here is

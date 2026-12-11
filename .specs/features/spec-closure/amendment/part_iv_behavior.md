@@ -5,11 +5,7 @@
 and `spec.md`. A citation at the end of a statement names the requirement or decision it states (see `principles.md`, "How to
 read a citation"). A sentence with no tag restates the rule before it. `Option<T>` is written `T?` (P1.18) in every
 signature and example of this file, as the amended spec will print it.
-**Lands in**: `docs/spec/part_iv_behavior.md`, §13 and §14. Phases: the definition of an event position and the rules that
-state `||`, `&&` and the reading of an `Event` land with phase 4 (A1, D-16); the `Allowed in` column, rules 3 to 5 and
-§14.2.1 with phase 5; §13 rule 8 and §14 rule 9 with phase 6; §14.2.3, §14.6, §14.7, the inputs of `noise` and `convolve` and
-§14.15 with phases 1 to 3; the `cross` tolerance row and §13 rule 21 with phase 5 (T228 raises `E0444`). Phase 0 lands only
-the text-only entries.
+**Lands in** (rewritten by the fix of phase 0, round 3, R3-4: each section lands with the task that changes the code it states; the one list, row by row, is `compat/draft-receivers.md`): `docs/spec/part_iv_behavior.md`, §13 and §14. Phase 0, T27: §14.7.2a, §14.4.6, the Verilog-AMS citations. Held back: §14.2.3 to T94 (with T103 and T205 for its parentheses), `E0459` to T85, §14.7.5's reaction clause to T274, §14.8.1 to T59, §14.14.12 to T60, §14.15 to T106; the event-position definition, `||`, `&&`, the `T?` signatures and §14.2.2 to T122 (phase 4); the `Allowed in` column, rules 3 to 5, §14.2.1, §13 rules 11, 12 and 21 with `E0444`, and §14.6's stage to T205 (phase 5); §13 rules 8 and 10 and §14 rule 9 to T235 (phase 6); §13 rule 4 steps 1 and 4 to T403; §14.9.3 to T367.
 
 Each section below is the text of the section as it will read. A *Replaces* line names what leaves.
 
