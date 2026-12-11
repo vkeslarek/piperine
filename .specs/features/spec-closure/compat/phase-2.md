@@ -71,3 +71,4 @@ Each row is a refusal by name of a form the spec states as legal, added by the t
 | Change | Required by | Requirement |
 | --- | --- | --- |
 | `%` of two `f64` (`P0001` "operator `%` is not supported yet" today) checks as the truncated remainder with the sign of the dividend (§1.5.22): `a % 2.0` in a function body gives `["E0180"]` and no `P0001` (`types_values/values.rs::an_unsupported_form_does_not_hide_an_independent_error`). The refusal ledger row `Value OperatorRemainder` moves from phase 6 to phase 2 | T92 | SM-16 |
+| `7.5 % 2.0` in a reaction runs and gives 1.5 where it was `P0001` "operator `%` is not supported yet": the row `let p = 7.5 % 2.0;` of `tests/book/language.rs` becomes the test `the_remainder_of_two_floats_runs`, Book claim `language~20712686` becomes `language~2c6d293e` and `language~5628120b` becomes `language~5a0caae4` (the sentence says "it" for the one form left); the Book review gate applies | T93 | SM-16 |

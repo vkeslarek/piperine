@@ -43,7 +43,12 @@ impl FixesReadings {
 
     /// The operating point of `top` of `literal_sources.msl`: `v(a)`.
     fn literal_source_op(top: &str) -> f64 {
-        let mut running = FixesModels::project("literal_sources.msl").compile(top).unwrap_or_else(|r| panic!("{r}"));
+        Self::source_op("literal_sources.msl", top)
+    }
+
+    /// The operating point of `top` of `file`: `v(a)`.
+    fn source_op(file: &str, top: &str) -> f64 {
+        let mut running = FixesModels::project(file).compile(top).unwrap_or_else(|r| panic!("{r}"));
         let a = running.ir.node_at(&format!("{top}.a")).expect("node a");
         let id = NodeIdentifier::Anonymous(a.id().index());
         let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
@@ -139,6 +144,24 @@ fn a_literal_flow_source_builds_and_runs() {
 fn a_literal_potential_source_builds_and_runs() {
     // FIX-04 AC 2: `v(a, gnd) +> 2.0;` is 2.0 V.
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("literal potential source", "v(a)", Coordinate::OperatingPoint), 2.0, FixesReadings::literal_source_op("PotentialBench"));
+}
+
+#[test]
+fn float_remainder_folds_like_the_run() {
+    // SM-16 (§1.5.22): `%` of two `f64` is the remainder of the division truncated toward zero, with the sign of the
+    // dividend, whether the const evaluator folds it or the run computes it from parameters: 7.5 % 2.0 is 1.5,
+    // -7.5 % 2.0 is -1.5, 7.5 % -2.0 is 1.5. The wanted values are written from the rule, not read back.
+    for (computed, folded, wanted) in [
+        ("ComputedPositiveBench", "FoldedPositiveBench", 1.5),
+        ("ComputedNegativeBench", "FoldedNegativeBench", -1.5),
+        ("ComputedNegativeDivisorBench", "FoldedNegativeDivisorBench", 1.5),
+    ] {
+        let run = FixesReadings::source_op("float_remainder.msl", computed);
+        let fold = FixesReadings::source_op("float_remainder.msl", folded);
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("remainder in the run", "v(a)", Coordinate::OperatingPoint), wanted, run);
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("remainder folded", "v(a)", Coordinate::OperatingPoint), wanted, fold);
+        assert_eq!(run, fold, "{computed} and {folded} agree");
+    }
 }
 
 #[test]

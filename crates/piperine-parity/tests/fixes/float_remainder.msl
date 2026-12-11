@@ -1,0 +1,68 @@
+//! `%` of two `f64` (SM-16, §1.5.22): the remainder of the division truncated toward zero, with the
+//! sign of the dividend. A source reads it from two `f64` parameters, computed in the run, and from
+//! two constants, folded at elaboration; each pair of benches holds the same operands.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+const FOLDED_POSITIVE: f64 = 7.5 % 2.0;
+const FOLDED_NEGATIVE: f64 = -7.5 % 2.0;
+const FOLDED_NEGATIVE_DIVISOR: f64 = 7.5 % -2.0;
+
+/// A potential of `x % y` volts, computed in the run.
+module Computed(p: Electrical) {
+    x: f64;
+    y: f64;
+}
+analog for Computed { v(p, gnd) +> x % y; }
+
+/// A potential of the folded constant `FOLDED_POSITIVE`.
+module FoldedPositive(p: Electrical) {}
+analog for FoldedPositive { v(p, gnd) +> FOLDED_POSITIVE; }
+
+/// A potential of the folded constant `FOLDED_NEGATIVE`.
+module FoldedNegative(p: Electrical) {}
+analog for FoldedNegative { v(p, gnd) +> FOLDED_NEGATIVE; }
+
+/// A potential of the folded constant `FOLDED_NEGATIVE_DIVISOR`.
+module FoldedNegativeDivisor(p: Electrical) {}
+analog for FoldedNegativeDivisor { v(p, gnd) +> FOLDED_NEGATIVE_DIVISOR; }
+
+module ComputedPositiveBench() {
+    signal a: Electrical;
+    let s = Computed { x: 7.5, y: 2.0 }(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module ComputedNegativeBench() {
+    signal a: Electrical;
+    let s = Computed { x: -7.5, y: 2.0 }(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module ComputedNegativeDivisorBench() {
+    signal a: Electrical;
+    let s = Computed { x: 7.5, y: -2.0 }(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module FoldedPositiveBench() {
+    signal a: Electrical;
+    let s = FoldedPositive(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module FoldedNegativeBench() {
+    signal a: Electrical;
+    let s = FoldedNegative(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module FoldedNegativeDivisorBench() {
+    signal a: Electrical;
+    let s = FoldedNegativeDivisor(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}

@@ -447,6 +447,8 @@ impl ConstEval<'_, '_> {
                     BinaryOperator::Sub => real(a - b),
                     BinaryOperator::Mul => real(a * b),
                     BinaryOperator::Div => real(a / b),
+                    // §1.5.22: the remainder of the division truncated toward zero, with the sign of the dividend (Rust's `%`)
+                    BinaryOperator::Rem => real(a % b),
                     BinaryOperator::LessThan => Ok(TypeConstant::Bool(a < b)),
                     BinaryOperator::LessEqual => Ok(TypeConstant::Bool(a <= b)),
                     BinaryOperator::GreaterThan => Ok(TypeConstant::Bool(a > b)),
