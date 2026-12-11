@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/spec-closure/design.md`
 **Spec**: `.specs/features/spec-closure/spec.md`
-**Status**: Approved by the user on 2026-12-11 ("Ok, estou de acordo e aprovo. Assim que terminar, pode pausar o spice models, começar essa e tocar ela", after the review doc "spec-closure — o que muda na linguagem" and this task breakdown; the answers to the 27 questions and the amendments of 2026-12-11 are applied). **Amendment A4** (decided 2026-12-11 by the orchestrator under the user's delegation, for the user to review; spec.md, "Amendment A4") added T463 to T485 and removed T162. Implementation in progress on `feature/spec-closure`.
+**Status**: Approved by the user on 2026-12-11 ("Ok, estou de acordo e aprovo. Assim que terminar, pode pausar o spice models, começar essa e tocar ela", after the review doc "spec-closure — o que muda na linguagem" and this task breakdown; the answers to the 27 questions and the amendments of 2026-12-11 are applied). **Amendment A4** (decided 2026-12-11 by the orchestrator under the user's delegation, for the user to review; spec.md, "Amendment A4") added T463 to T485 and removed T162; its decision A4.7 (a value has no memory; a carrier has; decided 2026-12-11 by the orchestrator under the user's delegation, spec.md HIST-01 and HIST-02) added T486 to T501. Implementation in progress on `feature/spec-closure`.
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run abi-contract**: `cargo test -p piperine-abi --test contract`
 **Run abi-thunks**: `cargo test -p piperine-abi --test thunks`
@@ -54,7 +54,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**484 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 23, T463 to T485, and removed T162): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**500 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -72,6 +72,7 @@ Rules every task follows (repeated so a worker needs no other file):
 - **Book listings** that use a form a phase removes are edited in that phase (R-14); the prose decisions, the artifacts and the user's Book review are phase 11.
 - **Rework.** A task marked **Rework** writes code a later phase replaces (design, "Rework"); its tests are final and the replacing task keeps them green.
 - **Amendment A4 wording.** Where a task written before 2026-12-11 says "value input", read "operand": the value-typed parameter of a module with a result. A module with no result lists carriers only once T484 lands (`E0324`); until then the devices of `main` that list a value type keep working, and the tasks marked **Rework** for amendment A4 say which fixture is re-pinned and by which task.
+- **Amendment A4, a value has no memory (A4.7).** Until sub-phase 7d, `ddt`, `delay`, `convolve`, `last_accepted`, `cross`, `above`, `absdelta`, `last_crossing` and `limit` take a value, as on `main`, and a task of phases 1 to 7c that says "the input of a `ddt`" or writes one of them over an expression is done in that form. T490 to T495 rewrite every such site over a signal, and T497 and T498 change the declarations and drop the probes; they keep every earlier test green with its assertions unchanged. Phases 8 to 11 start after T501 and write the final form only.
 - **Touches.** `TRANSPILER`, `SOLVER` and `ABI` in a task's **Touches** line mark work outside the front end; `last_accepted` is a new term kind of the analog solver (D-19, T99).
 - **No new test target.** `crates/piperine-repository-guards/data/target_plan.tsv` caps the targets of each crate; every test is a module of an existing target, in the crate it exercises. New file paths in **Where** are proposals; a task places the file by its crate's module map and keeps the name the checks print.
 - **Code rules** (CLAUDE.md): no free function, no macro, full words, a `///` on every item, no `#[allow]`, no `unwrap` on a user path; the POM mirrors the source.
@@ -111,7 +112,7 @@ Rules every task follows (repeated so a worker needs no other file):
 | Merge point after phase 3 | only on the user's word (T117) | the three stages of the full gate for phases 0 to 3 |
 | Feature | once, phase 14 | the Build line with the `--no-run` lines of `examples/buck/README.md`; `cargo test --workspace` once with ngspice on `PATH`; the buck stage of that README |
 
-**Critical path**: T1 → T3 → T4 → T5 → T21 → T22 → T23 → T43 → T47 → T51 → T52 → T53 → T54 → T75 → T76 → T95 → T96 → T97 → T101 → T102 → T103 → T106 → T107 → T108 → T109 → T110 → T115 → T116 → T117 → T118 → T119 → T127 → T131 → T134 → T136 → T138 → T144 → T152 → T169 → T173 → T177 → T181 → T182 → T183 → T184 → T201 → T202 → T203 → T208 → T209 → T210 → T213 → T221 → T225 → T229 → T230 → T231 → T232 → T241 → T242 → T243 → T246 → T253 → T269 → T290 → T291 → T292 → T293 → T296 → T297 → T298 → T299 → T300 → T301 → T302 → T303 → T304 → T305 → T306 → T307 → T308 → T310 → T314 → T324 → T325 → T326 → T327 → T328 → T329 → T336 → T344 → T353 → T354 → T355 → T356 → T357 → T358 → T359 → T370 → T371 → T387 → T388 → T389 → T391 → T392 → T393 → T394 → T395 → T399 → T400 → T415 → T416 → T417 → T422 → T423 → T424 → T425 → T426 → T427 → T428 → T429 → T430 → T431 → T456 → T457 → T458 → T459 → T460 → T461 → T462 (130 tasks).
+**Critical path**: T1 → T3 → T4 → T5 → T21 → T22 → T23 → T43 → T47 → T51 → T52 → T53 → T54 → T75 → T76 → T95 → T96 → T97 → T101 → T102 → T103 → T106 → T107 → T108 → T109 → T110 → T115 → T116 → T117 → T118 → T119 → T127 → T131 → T134 → T136 → T138 → T144 → T152 → T169 → T173 → T177 → T181 → T182 → T183 → T184 → T201 → T202 → T203 → T208 → T209 → T210 → T213 → T221 → T225 → T229 → T230 → T231 → T232 → T241 → T242 → T243 → T246 → T253 → T269 → T290 → T291 → T292 → T293 → T296 → T297 → T298 → T299 → T300 → T301 → T302 → T303 → T304 → T305 → T306 → T307 → T308 → T310 → T314 → T324 → T325 → T326 → T327 → T488 → T490 → T492 → T497 → T498 → T499 → T501 → T328 → T329 → T336 → T344 → T353 → T354 → T355 → T356 → T357 → T358 → T359 → T370 → T371 → T387 → T388 → T389 → T391 → T392 → T393 → T394 → T395 → T399 → T400 → T415 → T416 → T417 → T422 → T423 → T424 → T425 → T426 → T427 → T428 → T429 → T430 → T431 → T456 → T457 → T458 → T459 → T460 → T461 → T462 (130 tasks).
 
 ---
 
@@ -126,7 +127,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 0b | The amendment, drafted | T4–T21 | 18 |
 | 0c | Text-only entries, landed | T22–T42 | 21 |
 | 0d | Guards over the texts | T43–T46 | 4 |
-| 0e | Amendment A4, written out and reviewed | T463–T464 | 2 |
+| 0e | Amendment A4, written out and reviewed | T463–T464, T486–T487 | 4 |
 | 1a | Device needs: results, metadata, solver | T47–T57 | 11 |
 | 1b | Device needs on today's lowering | T58–T75 | 18 |
 | 2a | `ddx`: the tangent rule in `piperine-ir` | T76–T84 | 9 |
@@ -155,6 +156,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
 | 7c | Templates, aliases, generated arrays, reach; A4: the sources, `E0324` | T321–T327, T481–T484 | 11 |
+| 7d | A4: a past belongs to a carrier | T488–T501 | 14 |
 | 8a | Phase 8 opens; who drives (T2) | T328–T343 | 16 |
 | 8b | `where` is the one check form (F2) | T344–T352 | 9 |
 | 8c | Fixed point is a library (F3) | T353–T358 | 6 |
@@ -170,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**484 tasks.** By design phase: 0: 48, 1: 29, 2: 32, 3: 10, 4: 94, 5: 29, 6: 79, 7: 27, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
+**500 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 10, 4: 94, 5: 29, 6: 79, 7: 41, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -381,20 +383,22 @@ T1 -> T46
 
 ### Phase 0e: Amendment A4, written out and reviewed
 
-Amendment A4 was decided on 2026-12-11, after phases 0a to 0d had closed. Its changes are stated as tables in `amendment/a4-devices-and-instances.md`; here they are written out as the sections will read and reviewed by a reader who wrote none of it, before any A4 code task starts. The compatibility rows and the receivers of A4 (`compat_ledger.tsv`, `compat/draft-receivers.md`) were written when the amendment was applied to these documents. Nothing here touches `docs/`.
+Amendment A4 was decided on 2026-12-11, after phases 0a to 0d had closed. Its changes are stated as tables in `amendment/a4-devices-and-instances.md`; here they are written out as the sections will read and reviewed by a reader who wrote none of it, before any A4 code task starts. The compatibility rows and the receivers of A4 (`compat_ledger.tsv`, `compat/draft-receivers.md`) were written when the amendment was applied to these documents. Nothing here touches `docs/`. Decision A4.7 (a value has no memory; the draft's section 12) was taken after T464 closed: T486 writes its text as section 14 and T487 reviews it, before sub-phase 7d starts.
 
 ```
 starts: T463
 T21 -> T463
 T463 -> T464
+T464 -> T486
+T486 -> T487
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| records: amendment A4 | T463 | — |
-| review | T464 | T463 |
+| records: amendment A4 | T463, T486 | T464 |
+| review | T464, T487 | T463, T486 |
 
-**Merge point 0e**: after T464, every lane of 0e is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 0e**: after T464, and again after T487, every lane of 0e is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 1a: Device needs: results, metadata, solver
 
@@ -534,7 +538,7 @@ T91 -> T94
 
 ### Phase 2c: `last_accepted` (SM-18)
 
-The `#[stage]` attribute on a `std` item, the declaration, the term kind in the ABI and the analog solver, the lowering, the tangent, the sensitivity, and the Meyer cell against ngspice.
+The `#[stage]` attribute on a `std` item, the declaration, the term kind in the ABI and the analog solver, the lowering, the tangent, the sensitivity, and the Meyer cell against ngspice. Amendment A4 (A4.7) makes `last_accepted` a function over a carrier in sub-phase 7d: this sub-phase runs as written, over a value. T97, T101, T103, T105 and T106 are marked **Rework** (the declaration, the lowering of the call, the feedback fixture, the position rule and the Meyer source are re-pinned by T497 and T500); T95, T96, T98 to T100, T102, T104 and T107 are final.
 
 ```
 starts: T95, T98
@@ -1378,6 +1382,50 @@ T484 -> T327
 | front-end tests and ledgers | T327 | T326, T483, T484 |
 
 **Merge point 7c**: after T327, every lane of 7c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+
+### Phase 7d: A4: a past belongs to a carrier
+
+Decision A4.7 of amendment A4 (spec.md HIST-01, HIST-02; design.md, "A value has no memory; a carrier has"). First the explicit node, which makes a signal that carries an expression free of an unknown; then `Charge`, `Flux` and `Tracked` in `std`, and every site of the nine operators rewritten over a signal in a spelling that is legal before and after; then, one commit per family, the declarations become functions over a carrier and the probes are dropped; last the read of `ddt` in a reaction and the parity of the final form. Phase 8 starts after T501.
+
+```
+starts: T488
+T327 -> T488
+T488 -> T489
+T488 -> T490
+T488 -> T496
+T490 -> T491
+T490 -> T492
+T490 -> T493
+T490 -> T494
+T490 -> T495
+T491 -> T497
+T492 -> T497
+T493 -> T497
+T494 -> T497
+T495 -> T497
+T497 -> T498
+T496 -> T499
+T498 -> T499
+T498 -> T500
+T489 -> T501
+T499 -> T501
+T500 -> T501
+```
+
+| Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
+| --- | --- | --- |
+| front end: elaboration | T488, T499 | T496, T498 |
+| piperine-api | T489 | T488 |
+| std | T490 | T488 |
+| std::spice | T491, T500 | T490, T498 |
+| front-end tests and ledgers | T492, T501 | T490, T489, T499, T500 |
+| piperine-parity and the root tests | T493 | T490 |
+| spec text: the examples | T494 | T490 |
+| the Book | T495 | T490 |
+| piperine-abi and the analog solver | T496 | T488 |
+| front end: checker | T497, T498 | T491, T492, T493, T494, T495 |
+
+**Merge point 7d**: after T501, every lane of 7d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 8a: Phase 8 opens; who drives (T2)
 
@@ -2811,6 +2859,42 @@ T461 -> T462
 
 ---
 
+#### T486: Decision A4.7 written out as the sections will read
+
+**What**: Write, as section 14 of `amendment/a4-devices-and-instances.md`, every sentence, table row and error row that decision A4.7 (the draft's section 12: a value has no memory) changes, as `docs/spec/` will read it: one entry per row of the A4.7 table of `compat/draft-receivers.md`, each with its *Lands in* line and the task that receives it. Part II §5.3 and §6 (rule 2 and the new rule of the explicit node); Part IV §13 (`cross` over a carrier), the §14 table, §14.5 (`ddt`), §14.6 (`delay`), §14.7 and §18 (`limit`), §14.9, §14.14 (`convolve`), §14.15 (`last_accepted`); Part VII §22.2 (`Charge`, `Flux`, `Tracked`, `charge`, `flux`, `above`, `absdelta`, `last_crossing`) and §22.8 (the six declarations); Appendix B.2.1 (T1) and Appendix C; Part IV §12 (a reaction reads `ddt` of a carrier) and Part V §17.3 (the default `etol`). It settles the signatures where an optional second carrier precedes other parameters, and names the code a `cross` gets where an edge of a discrete carrier is refused. It withdraws the row of `potential_rate` from the entry 11.38 of section 11 and the sentence of 11.26 that CALL-07 AC 4 replaced. Nothing here touches `docs/`.
+**Where**: `.specs/features/spec-closure/amendment/a4-devices-and-instances.md`
+**Depends on**: T464
+**Requirement**: TEXT-01
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] every row of the A4.7 table of `compat/draft-receivers.md` has its entry in section 14, and section 14 has no entry without a row
+
+**Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T487 judges the text
+**Gate**: Build
+**Commit**: `docs(specs): amendment a4, a value has no memory, as spec text`
+
+---
+#### T487: Review the text of decision A4.7
+
+**What**: A reader who wrote none of section 14 (Opus) reads it against spec.md (HIST-01, HIST-02, SM-18, SM-19, CALL-07, CORE-05) and design.md ("A value has no memory; a carrier has"), against section 11 and against the other drafts of `amendment/`: no entry contradicts a draft that phase 0 or T464 reviewed, every sentence of those drafts that writes `ddt`, `delay`, `convolve`, `cross` or `limit` over an expression is named with the entry that rewords it, T1 still has one row per position, and the exception list reads twelve. Each finding goes to `review.md` and is closed by an edit of the draft it names, in this task's commit.
+**Where**: `.specs/features/spec-closure/amendment/review.md`
+**Depends on**: T486
+**Requirement**: 
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] review.md lists every finding on decision A4.7 with the edit that closed it and no finding open
+
+**Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T487 judges the text against the design
+**Gate**: Build
+**Commit**: `docs(specs): amendment a4, a value has no memory, reviewed`
+
+---
 ### Phase 1a: Device needs: results, metadata, solver
 
 #### T47: Phase 1 census of programs that change
@@ -3812,11 +3896,12 @@ T461 -> T462
 **Depends on**: T96
 **Requirement**: SM-18
 **Touches**: front end
+**Rework**: amendment A4 (A4.7): `last_accepted` becomes the intrinsic function `last_accepted<N: Continuous>(a: N, b: N?) -> f64?` in T497, which owns C33; the `#[stage(solve)]` and the text of §22.8.5 stay
 **Executor**: Sonnet
 
 **Done when**:
 
-- [ ] C33 (SM-18 AC 1): `library::sm18_ac1_declare_std_core_intrinsic_module_last_accepted` passes (`lang-std`)
+- [ ] `library::last_accepted_is_declared_in_std_core_with_its_stage` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std
@@ -3890,6 +3975,7 @@ T461 -> T462
 **Depends on**: T97, T98
 **Requirement**: SM-18
 **Touches**: front end
+**Rework**: amendment A4 (A4.7): the placement becomes a call of a function over a carrier in T497; the term of T98 and the slot are final, and the test stays
 **Executor**: Sonnet
 
 **Done when**:
@@ -3928,6 +4014,7 @@ T461 -> T462
 **Depends on**: T102, T80
 **Requirement**: SM-18
 **Touches**: IR (the differentiator)
+**Rework**: amendment A4 (A4.7): the feedback fixture `let q = charge(last_accepted(q), ..);` is re-pinned by T497 to a charge signal that reads `last_accepted` of itself; the tangent rule and the test stay
 **Executor**: Sonnet
 
 **Done when**:
@@ -3966,12 +4053,12 @@ T461 -> T462
 **Depends on**: T97
 **Requirement**: SM-18
 **Touches**: front end
-**Rework**: the checks become T1 rows in phase 5; the test stays
+**Rework**: the checks become T1 rows in phase 5; the test stays; amendment A4 (A4.7): the function of T497 places nothing, so the `E0350` half goes and T497 owns C39 (an `f64` is `E0187`)
 **Executor**: Sonnet
 
 **Done when**:
 
-- [ ] C39 (SM-18 AC 7): `analog::sm18_ac7_input_last_accepted_linearized_report_e0450_placed` passes (`lang-types-analog`)
+- [ ] `analog::last_accepted_is_refused_where_a_core_module_is` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/analog.rs`
 **Gate**: Build; Run lang-types-analog
@@ -3986,6 +4073,7 @@ T461 -> T462
 **Depends on**: T103, T104, T105
 **Requirement**: SM-18
 **Touches**: SOLVER (proof)
+**Rework**: amendment A4 (A4.7): the Meyer source is written with a body `let` here and re-pinned by T500 to the charge and capacitance signals; the numbers and the test stay
 **Executor**: Opus
 
 **Done when**:
@@ -4882,7 +4970,7 @@ T461 -> T462
 
 #### T472: `std::carriers` by capability
 
-**What**: `std/carriers.msl`: `nature Bit<T: Repr = bool>;`, `Electrical`, `Thermal`, `VSignal` with no body; the quantities `Voltage`, `Current`, `Temperature`, `Power` as unit structs; the impls of `Discrete<T>`, `Potential<Q>`, `Flow<Q>` with the units and tolerances the fields had; `v`, `i`, `temp`, `pwr` as functions bounded by their quantity; `Short<N: Continuous>`. `std/analog.msl` writes `State` by capability (`nature State;`, the quantities `Value` and `Rate`, the impls of `Potential<Value>` and `Flow<Rate>` with the tolerances its fields had, and `pos` and `rate` as functions bounded by them) and gains `pub module potential_rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }` (not `rate`, which stays `State`'s flow probe; T464). The blanket impls of the carrier traits (T133) apply unchanged. No probe call site in `std` or `std::spice` changes. Lands the text of Part VII §22's `std::carriers`, §22.2.1's `State` and the row of `potential_rate`, and of Part IV §11's `Short<N: Continuous>` (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**What**: `std/carriers.msl`: `nature Bit<T: Repr = bool>;`, `Electrical`, `Thermal`, `VSignal` with no body; the quantities `Voltage`, `Current`, `Temperature`, `Power` as unit structs; the impls of `Discrete<T>`, `Potential<Q>`, `Flow<Q>` with the units and tolerances the fields had; `v`, `i`, `temp`, `pwr` as functions bounded by their quantity; `Short<N: Continuous>`. `std/analog.msl` writes `State` by capability (`nature State;`, the quantities `Value` and `Rate`, the impls of `Potential<Value>` and `Flow<Rate>` with the tolerances its fields had, and `pos` and `rate` as functions bounded by them) (amendment A4, A4.7: the helper `potential_rate` of the first draft is withdrawn; `ddt(a, b)` is the derivative of a net from T497). The blanket impls of the carrier traits (T133) apply unchanged. No probe call site in `std` or `std::spice` changes. Lands the text of Part VII §22's `std::carriers`, §22.2.1's `State`, and of Part IV §11's `Short<N: Continuous>` (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
 **Where**: `crates/piperine-language/std/carriers.msl`
 **Depends on**: T471, T133
 **Requirement**: NAME-15
@@ -8398,7 +8486,7 @@ T461 -> T462
 
 #### T313: An operand is an argument of a call
 
-**What**: An instance with an operand (amendment A4: what was a "value input", in a module with a result) reads the argument expression in the placer at the stage T1 gives it: the operand is elaborated in the placer, a placement inside it an instance of the placer; a param it reads stays settable; the history of a `ddt` or an `idt` of an operand belongs to the operator's instance, one per instance; `ddt(e)` and `idt(e)` take any `f64` expression at most `continuous` and add no unknown for it, and `potential_rate(p, n)` equals `ddt(potential(p, n))`. Lands the text of Part III §8.3's intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13 and §8.3.18 ("operand"; the expression is elaborated in the placer) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0, and rewords the row SM-11 of `text_decisions.tsv` to the sentence "An instance of an operator is named like any other" in the same commit. Every read of a result is one value; feedback whose result depends on its input within one solve or microstep is `E0353`; `core_module_call`, `core_function_call` (`types/analog/analog.rs:262-327`) go.
+**What**: An instance with an operand (amendment A4: what was a "value input", in a module with a result) reads the argument expression in the placer at the stage T1 gives it: the operand is elaborated in the placer, a placement inside it an instance of the placer; a param it reads stays settable; the history an operator's body keeps of an operand belongs to the operator's instance, one per instance (CALL-07 AC 3; amendment A4, A4.7: CALL-07 AC 4 and its check C431 moved to T497, where `ddt` reads a carrier). Lands the text of Part III §8.3's intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13 and §8.3.18 ("operand"; the expression is elaborated in the placer) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0, and rewords the row SM-11 of `text_decisions.tsv` to the sentence "An instance of an operator is named like any other" in the same commit. Every read of a result is one value; feedback whose result depends on its input within one solve or microstep is `E0353`; `core_module_call`, `core_function_call` (`types/analog/analog.rs:262-327`) go.
 **Where**: `crates/piperine-language/src/elaboration/structure/value_inputs.rs`
 **Depends on**: T310
 **Requirement**: CALL-04, CALL-07
@@ -8413,10 +8501,9 @@ T461 -> T462
 - [ ] C428 (CALL-07 AC 1): `instances::call07_ac1_operator_placed_operand_elaborated_placer` passes (`lang-elab-structure`)
 - [ ] C429 (CALL-07 AC 2): `operands::call07_ac2_operand_reads_param_placer_host_sets_it` passes (`api-params`)
 - [ ] C430 (CALL-07 AC 3): `instances::call07_ac3_operator_body_places_ddt_idt_operand_history` passes (`lang-elab-structure`)
-- [ ] C431 (CALL-07 AC 4): `operands::call07_ac4_ddt_idt_any_f64_expression_no_unknown_potential_rate` passes (`parity-behavior`)
 
-**Tests**: integration: `crates/piperine-language/tests/elab_structure/instances.rs`, `crates/piperine-api/tests/params/operands.rs`; parity: `crates/piperine-parity/tests/source_behavior/operands.rs`
-**Gate**: Build; Run lang-elab-structure; Run api-params; Run parity-behavior
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/instances.rs`, `crates/piperine-api/tests/params/operands.rs`
+**Gate**: Build; Run lang-elab-structure; Run api-params
 **Commit**: `refactor(lang): operands as connections`
 
 ---
@@ -8732,7 +8819,7 @@ T461 -> T462
 
 #### T481: The behavioural sources take a closure
 
-**What**: `std/spice/source/behavioral.msl`: `BehavioralVoltageSource` and `BehavioralCurrentSource` with `controls: [Electrical; V]` and `value: F`, `F: Fn([Electrical; V], BehavioralEnvironment) -> f64`; `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `sense_p`, `sense_n`, each sensing branch a short the device owns; `BehavioralEnvironment { time, temper, hertz }`; `tc1`, `tc2`, `reciproctc`, `m`, `reciprocm`, `temp`, `dtemp` as today. A module with a result bound to `value` is placed by the device's call (ELAB-13 AC 3). Every twin and fixture that places a `B` source is rewritten and re-pinned once, SM-10's fixture (T67, T68) included; the Book's listing with a `B` source is edited (R-14). Appendix I is regenerated. Lands the text of §22.13's new rule (a device takes an expression as a closure param over its control ports, with a sensing module where it reads currents), of Part III §8.4's example of a device that takes a thing with memory, and of Appendix I.5's behavioural sources (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**What**: `std/spice/source/behavioral.msl`: `BehavioralVoltageSource` and `BehavioralCurrentSource` with `controls: [Electrical; V]` and `value: F`, `F: Fn([Electrical; V], BehavioralEnvironment) -> f64`; `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `sense_p`, `sense_n`, each sensing branch a short the device owns; `BehavioralEnvironment { time, temper, hertz }`; `tc1`, `tc2`, `reciproctc`, `m`, `reciprocm`, `temp`, `dtemp` as today. A module with a result bound to `value` is placed by the device's call (ELAB-13 AC 3); a closure that calls `ddt` of a control net needs no module, and T500 proves it against ngspice once `ddt` reads a carrier (SM-19 AC 5). Every twin and fixture that places a `B` source is rewritten and re-pinned once, SM-10's fixture (T67, T68) included; the Book's listing with a `B` source is edited (R-14). Appendix I is regenerated. Lands the text of §22.13's new rule (a device takes an expression as a closure param over its control ports, with a sensing module where it reads currents), of Part III §8.4's example of a device that takes a thing with memory, and of Appendix I.5's behavioural sources (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
 **Where**: `crates/piperine-language/std/spice/source/behavioral.msl`
 **Depends on**: T321, T478
 **Requirement**: SM-19, ELAB-13
@@ -8745,7 +8832,7 @@ T461 -> T462
 - [ ] C392 (SM-19 AC 2): `behavioral_sources::sm19_ac2_sensing_source_closure_reads_i_sp_sn` passes (`parity-behavior`)
 - [ ] C393 (SM-19 AC 3): `behavioral_sources::sm19_ac3_closure_over_two_controls_infer_v_2` passes (`parity-behavior`)
 - [ ] C394 (SM-19 AC 4): `spice::sm19_ac4_twin_b_family_runs_match_ngspice_tolerancecontract` passes (`parity-twins`)
-- [ ] C423 (ELAB-13 AC 3): `behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_ddt` passes (`parity-behavior`)
+- [ ] C423 (ELAB-13 AC 3): `behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_idt` passes (`parity-behavior`)
 - [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: `crates/piperine-parity/tests/source_behavior/behavioral_sources.rs`, the `B` twins
@@ -8844,13 +8931,294 @@ T461 -> T462
 
 ---
 
+### Phase 7d: A4: a past belongs to a carrier
+
+#### T488: An explicit node has no unknown
+
+**What**: Elaboration finds the explicit nodes of a body: a signal-flow node with one potential contribution that does not depend on the node's own potential within the solve (the dependence test of §8.3.5 that `E0353` uses; `last_accepted` breaks the dependence), read by its own module only. A read of its potential is the defining expression, substituted with its partials; the node gets no unknown and no row; a node that reads itself, and a node connected to an instance compiled apart, keep the unknown they have on `main`. With the forms of `main` (`ddt(potential(q))`) the IR of a body written over a signal equals the IR of the body written over the expression. Lands the text of Part II §6's rule of the explicit node (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**Where**: `crates/piperine-language/src/elaboration/analog/explicit_nodes.rs`
+**Depends on**: T327, T487
+**Requirement**: HIST-02
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C444 (HIST-02 AC 1): `explicit_nodes::hist02_ac1_signal_flow_node_explicit_no_unknown` passes (`lang-elab-analog`)
+- [ ] C445 (HIST-02 AC 2): `explicit_nodes::hist02_ac2_defined_last_accepted_itself_explicit` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::a_node_connected_to_an_instance_compiled_apart_keeps_its_unknown` passes (`lang-elab-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/explicit_nodes.rs`
+**Gate**: Build; Run lang-elab-analog; Run parity-behavior; Run parity-twins
+**Commit**: `feat(lang): an explicit node has no unknown`
+
+---
+#### T489: The host reads an explicit node
+
+**What**: `Session` reads an explicit node by the path of its signal, at the accepted solution, as it reads a named `let` (SM-03); `info` lists it as a signal and not as an unknown; a probe of it in a record and in `run`'s default table reads the same value. The count of unknowns a report prints moves for a design that has one, and the row of `compat_ledger.tsv` for that gets its test.
+**Where**: `crates/piperine-api/src/session/observables.rs`
+**Depends on**: T488
+**Requirement**: HIST-02
+**Touches**: host (api)
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C447 (HIST-02 AC 4): `explicit_nodes::hist02_ac4_host_names_explicit_node_reads_value` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/explicit_nodes.rs`
+**Gate**: Build; Run api-session; Run lang-spec
+**Commit**: `feat(api): the host reads an explicit node`
+
+---
+#### T490: `std::analog`: `Charge`, `Flux`, `Tracked`, and the operators over signals
+
+**What**: `std/analog.msl` gains the quantities `Coulomb` and `Weber`, the signal-flow natures `Charge`, `Flux` and `Tracked` (impls of `Potential<Coulomb>`, `Potential<Weber>`, `Potential<Value>`; no `Flow`) and the probes `charge` and `flux`. Inside `std`, every operand of `ddt`, `delay`, `cross` and `limit` that is an expression becomes a signal read through its probe (`slew` binds its operand to `signal xin: Tracked` and reads `ddt(potential(xin))`; `above`, `absdelta` and `last_crossing` likewise), a spelling that is legal before and after T497. `idt`, `idtmod`, `slew`, `transition`, the `laplace_*` and the `zi_*` keep their operands and their results; no number of a test of `std` moves. Lands the text of Part VII §22.2's natures and probes (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**Where**: `crates/piperine-language/std/analog.msl`
+**Depends on**: T488
+**Requirement**: HIST-02
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C449 (HIST-02 AC 6): `library::hist02_ac6_declare_charge_flux_tracked_operators_keep_operands` passes (`lang-std`)
+- [ ] every target that runs an operator of `std::analog` passes with its assertions unchanged
+
+**Tests**: integration: `crates/piperine-language/tests/std/library.rs`; every target that runs `idt`, `slew`, `transition`, a filter or `above`
+**Gate**: Build; Run lang-std; Run lang-elab-analog; Run parity-behavior; Run book
+**Commit**: `feat(std): charge, flux and tracked signals`
+
+---
+#### T491: `std::spice`: charges, fluxes and limited junctions are signals
+
+**What**: `std/spice/passive/capacitor.msl` and `inductor.msl` write the charge and the flux as signals (`signal q: Charge; charge(q) +> ..; i(p, n) +> ddt(charge(q));`), and every `limit` of `std::spice` whose operand is an expression reads a `Tracked` signal that carries it (the junction voltages of the diode, the BJT and the MOSFET; six sites on `main` 620d86fa5). The spelling keeps the probe until T497 and T498 drop it. Each signal is explicit, so no device gains an unknown; Appendix I is regenerated. No twin moves and no tolerance is touched.
+**Where**: `crates/piperine-language/std/spice/passive/capacitor.msl`
+**Depends on**: T490
+**Requirement**: HIST-02
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `explicit_nodes::the_devices_of_std_spice_gain_no_unknown` passes (`lang-std`)
+- [ ] every twin passes with its numbers unchanged (`parity-twins`)
+- [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
+
+**Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: every twin
+**Gate**: Build; Run lang-std; Run parity-twins; Run parity-behavior
+**Commit**: `refactor(std): spice charges and limits over signals`
+
+---
+#### T492: The history operators over signals: the front end's tests and fixtures
+
+**What**: In the tests and fixtures of `piperine-language`, `piperine-language-fixtures`, `piperine-ir-fixtures`, `piperine-ir`, `piperine-plan` and `piperine-transpile`, every operand of `ddt`, `delay`, `convolve`, `cross`, `above`, `absdelta`, `last_crossing` and `limit` that is an expression becomes a signal of `Charge`, `Flux`, `Tracked` or the nature the fixture already declares, with one contribution, read through its probe (`ddt(charge(q))`, `cross(potential(over))`); an operand that is already one probe is left as it is. The spelling is legal before and after T497 and T498, which drop the probe. A test whose subject is the old form itself (an operand under an `if`, a closure in a `convolve` input, `ddx` through a `limit`) keeps its assertion and states it of the signal's contribution. No assertion is weakened and no expected number moves; one commit per directory is allowed inside this task's branch. The rows of `compat_ledger.tsv` for `ddt`, `delay`, `convolve`, `cross` and `limit` of an expression name the census this task takes: the sites by directory, before and after.
+**Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
+**Depends on**: T490
+**Requirement**: COMPAT-01
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] every target that holds a rewritten site passes with its assertions unchanged
+
+**Tests**: the compatibility guard; every target the rewrite touches
+**Gate**: Build; Run lang-spec; Run lang-msl; Run lang-pom; Run lang-types-analog; Run lang-elab-analog; Run lang-elab-digital; Run lang-elab-structure; Run ir-model; Run transpile-analog
+**Commit**: `refactor(tests): history operators over signals, front end`
+
+---
+#### T493: The history operators over signals: parity, the host, the root tests, the examples
+
+**What**: In the tests of `piperine-parity`, `piperine-api`, `piperine-cli`, `piperine-solver`, the root `tests/` (the Book's modules excepted, T495) and `examples/`, the buck sources included, every operand of `ddt`, `delay`, `convolve`, `cross`, `above`, `absdelta`, `last_crossing` and `limit` that is an expression becomes a signal of `Charge`, `Flux`, `Tracked` or the nature the fixture already declares, with one contribution, read through its probe (`ddt(charge(q))`, `cross(potential(over))`); an operand that is already one probe is left as it is. The spelling is legal before and after T497 and T498, which drop the probe. A test whose subject is the old form itself (an operand under an `if`, a closure in a `convolve` input, `ddx` through a `limit`) keeps its assertion and states it of the signal's contribution. No assertion is weakened and no expected number moves; one commit per directory is allowed inside this task's branch. The buck targets are built by their `--no-run` lines and run by name once.
+**Where**: `crates/piperine-parity/tests/source_behavior/operands.rs`
+**Depends on**: T490
+**Requirement**: COMPAT-01
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] every target that holds a rewritten site passes with its assertions unchanged
+- [ ] the `--no-run` lines of `examples/buck/README.md` build
+
+**Tests**: every target the rewrite touches; parity under `ToleranceContract`
+**Gate**: Build; Run parity-behavior; Run parity-values; Run parity-twins; Run api-session; Run api-analyses; Run cli-commands
+**Commit**: `refactor(tests): history operators over signals, parity and host`
+
+---
+#### T494: The history operators over signals: the examples of `docs/spec` and `docs/pom`
+
+**What**: In the examples of `docs/spec/` and `docs/pom/` and in the galleries, every operand of `ddt`, `delay`, `convolve`, `cross`, `above`, `absdelta`, `last_crossing` and `limit` that is an expression becomes a signal of `Charge`, `Flux`, `Tracked` or the nature the fixture already declares, with one contribution, read through its probe (`ddt(charge(q))`, `cross(potential(over))`); an operand that is already one probe is left as it is. The spelling is legal before and after T497 and T498, which drop the probe. A test whose subject is the old form itself (an operand under an `if`, a closure in a `convolve` input, `ddx` through a `limit`) keeps its assertion and states it of the signal's contribution. No assertion is weakened and no expected number moves; one commit per directory is allowed inside this task's branch. Only examples change here: the normative sentences are landed by T497 and T498 from section 14 of the draft. The spec corpus still runs every complete example.
+**Where**: `docs/spec/part_iv_behavior.md`
+**Depends on**: T490
+**Requirement**: COMPAT-01, TEXT-01
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] every complete example of `docs/spec/` runs (`lang-spec`)
+- [ ] `documentation` passes (`guards-documentation`)
+
+**Tests**: the spec corpus; the documentation guards
+**Gate**: Build; Run lang-spec; Run guards-documentation
+**Commit**: `docs(spec): history operators over signals in the examples`
+
+---
+#### T495: The history operators over signals: the Book's listings
+
+**What**: In the Book's listings (about 80 sites: `ddt` 32, `cross` and `above` 34, `convolve` 9, `delay` 3, `limit` 2), every operand of `ddt`, `delay`, `convolve`, `cross`, `above`, `absdelta`, `last_crossing` and `limit` that is an expression becomes a signal of `Charge`, `Flux`, `Tracked` or the nature the fixture already declares, with one contribution, read through its probe (`ddt(charge(q))`, `cross(potential(over))`); an operand that is already one probe is left as it is. The spelling is legal before and after T497 and T498, which drop the probe. A test whose subject is the old form itself (an operand under an `if`, a closure in a `convolve` input, `ddx` through a `limit`) keeps its assertion and states it of the signal's contribution. No assertion is weakened and no expected number moves; one commit per directory is allowed inside this task's branch. Each listing keeps its test of `tests/book/` and its row of `inventory.tsv` (R-14: a listing that uses a form a phase removes is edited in that phase). The prose that teaches the rule is T485, in phase 11, under the Book review gate of T451.
+**Where**: `docs/book/content.html`
+**Depends on**: T490
+**Requirement**: TEXT-03
+**Touches**: front end
+**Executor**: Fable
+
+**Done when**:
+
+- [ ] every listing of the Book runs with its numbers unchanged (`book`)
+- [ ] `inventory_guard` passes (`book`)
+
+**Tests**: the Book: `tests/book/**`
+**Gate**: Build; Run book
+**Commit**: `docs(book): history operators over signals in the listings`
+
+---
+#### T496: The rate of a term, read at an accepted point
+
+**What**: Verify, with a hand-written device of `piperine-device-fixtures`, whether a reaction can read the time derivative the analog solver holds for a `TIME_DERIVATIVE` term at the accepted point where its event fired (ABI §6, the table of `term_operator`; Annex C, the term histories; Annex D, the solver phases). Record the finding in `compat/phase-7.md`. If the read is missing, add it: a runtime area the solver writes at acceptance and a reaction may read, specified in ABI §6 and Annex C in the same commit, validated like the other areas, restored with the checkpoint at a rejected step and never written by an internal TR stage (as D-19 for `last_accepted`). If the read exists, the test pins it and `docs/abi/` does not change.
+**Where**: `docs/abi/part_ii_tables.md`
+**Depends on**: T488
+**Requirement**: HIST-02
+**Touches**: ABI, SOLVER (analog)
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `contract::a_reaction_reads_the_rate_of_a_term_at_the_accepted_point` passes (`abi-contract`)
+- [ ] `term_rates::a_rejected_step_and_a_tr_stage_leave_the_rate_of_the_accepted_point` passes (`solver-transient`)
+- [ ] `documentation` passes (`guards-documentation`)
+
+**Tests**: unit: `crates/piperine-abi/tests/contract/*.rs`; integration: `crates/piperine-solver/tests/transient/term_rates.rs`
+**Gate**: Build; Run abi-contract; Run abi-thunks; Run solver-transient; Run guards-documentation
+**Commit**: `feat(abi): the rate of a term read at an accepted point`
+
+---
+#### T497: `ddt`, `delay`, `convolve` and `last_accepted` are functions over a carrier
+
+**What**: One commit, because the two declarations cannot stand together. `std/core.msl` declares `ddt<N: Continuous>(a: N, b: N?)`, `delay`, `convolve` and `last_accepted` as intrinsic functions over a carrier, in place of the four intrinsic modules; `ddt` loses `abstol`. The checker types them as it types `potential` (an `f64` in the place of the carrier is `E0187`, the help naming the signal that replaces the expression); they place nothing, so T1 admits them where it admits a probe, in a `fn` and a closure too. Elaboration lowers each to the term it lowers to on `main`, of the potential of the branch or of the defining expression of an explicit node (T488), one history per node; `state_tolerance` is the `ABSTOL` of the node's nature; the anonymous instances and the `#[k]` paths of the four leave the instance list. In the same commit every site of the repository drops its probe by one mechanical rewrite (`ddt(charge(q))` becomes `ddt(q)`, `ddt(v(a, b))` becomes `ddt(a, b)`), the nine sites that pass a tolerance move it to a nature, and the fixtures of phase 2c are re-pinned to the function (T97, T101, T103, T105). Lands the text of Part II §5.3, Part IV §14 table, §14.5, §14.6, §14.14, §14.15, Part VII §22.8 and B.2.1 (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**Where**: `crates/piperine-language/std/core.msl`
+**Depends on**: T491, T492, T493, T494, T495
+**Requirement**: HIST-01, HIST-02, SM-18, CALL-07
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C438 (HIST-01 AC 1): `library::hist01_ac1_declare_ddt_delay_last_accepted_convolve_functions_over_carrier` passes (`lang-std`)
+- [ ] C439 (HIST-01 AC 2): `history::hist01_ac2_f64_expression_place_carrier_e0187` passes (`lang-types-analog`)
+- [ ] C440 (HIST-01 AC 3): `history::hist01_ac3_fn_closure_receives_carrier_calls_ddt` passes (`lang-elab-analog`)
+- [ ] C441 (HIST-01 AC 4): `history::hist01_ac4_two_reads_ddt_q_one_history` passes (`lang-elab-analog`)
+- [ ] C442 (HIST-01 AC 5): `history::hist01_ac5_truncation_abstol_nature_no_tolerance_argument` passes (`lang-elab-analog`)
+- [ ] C446 (HIST-02 AC 3): `explicit_nodes::hist02_ac3_signal_ddt_ir_equals_ddt_expression_main` passes (`lang-elab-analog`)
+- [ ] C33 (SM-18 AC 1): `library::sm18_ac1_declare_std_core_function_last_accepted_over_carrier` passes (`lang-std`)
+- [ ] C39 (SM-18 AC 7): `analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier` passes (`lang-types-analog`)
+- [ ] C431 (CALL-07 AC 4): `operands::call07_ac4_idt_any_f64_expression_ddt_branch_net_derivative` passes (`parity-behavior`)
+- [ ] no site of `ddt`, `delay`, `convolve` or `last_accepted` in the repository takes an expression: `history::no_site_takes_an_expression` passes (`lang-spec`)
+- [ ] every twin passes with its numbers unchanged (`parity-twins`)
+
+**Tests**: integration: `crates/piperine-language/tests/{std/library.rs,types_analog/history.rs,elab_analog/history.rs,elab_analog/explicit_nodes.rs}`; parity: `crates/piperine-parity/tests/source_behavior/operands.rs`, every twin
+**Gate**: Build; Run lang-std; Run lang-types-analog; Run lang-elab-analog; Run lang-elab-structure; Run lang-spec; Run parity-behavior; Run parity-twins; Run api-session; Run book
+**Commit**: `feat(lang): ddt and its kin read a carrier`
+
+---
+#### T498: `cross`, `above`, `absdelta`, `last_crossing` and `limit` read a carrier
+
+**What**: The second family, in one commit for the same reason as T497. `std/core.msl` declares `cross<N: Continuous>(a: N, b: N?, ttol, etol) -> Event` and `limit` over a carrier as intrinsic functions; `std/analog.msl` gives `above`, `absdelta` and `last_crossing` a carrier for their first parameter. Elaboration lowers `cross` and `limit` to the crossing and the limit of `main`, of the potential of the branch or of the defining expression of an explicit node, so `on cross(inp, inn)` is the crossing of `cross(v(inp) - v(inn))`. A `cross` is read where an edge of a discrete carrier is read, and refused with the code `rise()` gets where it is not. Every site drops its probe (`cross(potential(over))` becomes `cross(over)`, `cross(v(inp) - v(inn))` already rewritten becomes `cross(inp, inn)`, `limit(potential(vbe), pnjlim)` becomes `limit(vbe, pnjlim)`). The default `etol` of CORE-05 AC 1 then reads the `ABSTOL` of the carrier's nature (T413 to T415 land it in phase 10). Lands the text of Part IV §13, §14.7, §14.9, §18 and Part VII §22.2 (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**Where**: `crates/piperine-language/src/types/analog/history.rs`
+**Depends on**: T497
+**Requirement**: HIST-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C443 (HIST-01 AC 6): `history::hist01_ac6_cross_limit_over_carrier_ir_equals_main` passes (`lang-elab-analog`)
+- [ ] no site of `cross`, `above`, `absdelta`, `last_crossing` or `limit` in the repository takes an expression: `history::no_event_or_limit_site_takes_an_expression` passes (`lang-spec`)
+- [ ] every twin passes with its numbers unchanged (`parity-twins`)
+
+**Tests**: integration: `crates/piperine-language/tests/{types_analog/history.rs,elab_analog/history.rs}`; every twin
+**Gate**: Build; Run lang-std; Run lang-types-analog; Run lang-elab-analog; Run lang-elab-digital; Run lang-spec; Run parity-behavior; Run parity-twins; Run book
+**Commit**: `feat(lang): cross and limit read a carrier`
+
+---
+#### T499: A reaction reads `ddt(q)`
+
+**What**: A reaction body, a guard and the value of a commit may read `ddt` of a carrier: the derivative at the instant the event fired, through the read T496 pinned or added. From source: a module with `signal q: Charge`, a `cross` that fires in the middle of a ramp, and a reaction that commits `ddt(q)` to a `Bit<f64>`; the committed value equals the closed form of the slope, at an accepted point after a rejected step too. Lands the text of Part IV §12 on the reads of a reaction (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**Where**: `crates/piperine-language/src/elaboration/digital/reaction_reads.rs`
+**Depends on**: T496, T498
+**Requirement**: HIST-02
+**Touches**: front end; TRANSPILER
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C448 (HIST-02 AC 5): `reactions::hist02_ac5_reaction_reads_ddt_q_instant_event` passes (`parity-behavior`)
+
+**Tests**: parity: `crates/piperine-parity/tests/source_behavior/reactions.rs`
+**Gate**: Build; Run lang-elab-digital; Run transpile-digital; Run parity-behavior
+**Commit**: `feat(lang): a reaction reads ddt of a carrier`
+
+---
+#### T500: The Meyer charge and the `ddt` of a `B` source, in the final form
+
+**What**: Parity in the final form. The Meyer cell of T106 is written with `signal qgs: Charge`, `signal cgs: Tracked`, `last_accepted(qgs)`, `last_accepted(g, s)` and `last_accepted(cgs)`, six signals for the three pairs and no unknown, and matches ngspice as before (C40 stays with T106; this task keeps it green). A behavioural source whose closure calls `ddt` of a control net (`|[a], _| 1n * ddt(a)`) matches ngspice's `B` source with `ddt(v(a))`, and the design holds no instance for the `ddt`.
+**Where**: `crates/piperine-parity/tests/source_behavior/behavioral_sources.rs`
+**Depends on**: T498
+**Requirement**: SM-19, SM-18
+**Touches**: proof (SOLVER numbers held to ngspice)
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C450 (SM-19 AC 5): `behavioral_sources::sm19_ac5_closure_calls_ddt_control_net_matches_ngspice` passes (`parity-behavior`)
+- [ ] `last_accepted::sm18_ac8_mos1_s_meyer_charge_written_q_q` passes with its numbers unchanged (`parity-behavior`)
+
+**Tests**: parity: `crates/piperine-parity/tests/source_behavior/{behavioral_sources,last_accepted}.rs`
+**Gate**: Build; Run parity-behavior; Run parity-twins
+**Commit**: `test(parity): meyer and a b-source ddt over carriers`
+
+---
+#### T501: Close sub-phase 7d: what changed is what was listed
+
+**What**: Run every target the sub-phase touched; each test whose outcome changed against the census of T492 is a row of `compat/phase-7.md` and of `compat_ledger.tsv` with its pinning test: the six refused forms, the explicit node that is no unknown, the functions over a carrier in a `fn` and a closure. The refusal rows that named `E0350` for one of the nine are gone or re-coded, `unswept_count.txt` is re-pinned, and `LanguageItem::PATHS` holds the nine as functions.
+**Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
+**Depends on**: T489, T499, T500
+**Requirement**: COMPAT-01, REF-10
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
+- [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+
+**Tests**: the compatibility and refusal guards
+**Gate**: Build; Run lang-spec; Run lang-refusals
+**Commit**: `test(lang): sub-phase 7d of spec-closure pinned`
+
+---
 ### Phase 8a: Phase 8 opens; who drives (T2)
 
 #### T328: Phase 8 census of programs that change
 
 **What**: Run the suite of the phase's start and list, from the rows of "Changes to programs accepted today" this phase delivers, every test of `main` whose outcome will change, with the row that changes it; a test that would change with no row stops the phase (COMPAT-01 AC 3) and is reported to the user before any code.
 **Where**: `.specs/features/spec-closure/compat/phase-8.md`
-**Depends on**: T327
+**Depends on**: T327, T501
 **Requirement**: COMPAT-01
 **Touches**: front end
 **Executor**: Sonnet
@@ -10539,7 +10907,7 @@ T461 -> T462
 
 #### T413: The default `etol` of `cross`
 
-**What**: Without `etol`, `cross(e)` uses the `abstol` of the quantity of the probes `e` reads when they are all one quantity, else the session default; parity numbers stay inside `ToleranceContract` (R-9).
+**What**: Without `etol`, `cross(a, b)` uses the `ABSTOL` of the potential of the nature of `a` (amendment A4, A4.7: the operand is a carrier since T498, so the quantity is one by construction and CD-104's "else the session default" has no program; a threshold signal of nature `Tracked` gives `Tracked`'s); parity numbers stay inside `ToleranceContract` (R-9). Lands the reworded sentence of Part V §17.3 (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
 **Where**: `crates/piperine-solver/src/protocol/crossings.rs`
 **Depends on**: T394
 **Requirement**: CORE-05
@@ -11255,9 +11623,9 @@ T461 -> T462
 
 #### T485: The Book: amendment A4
 
-**What**: The Book says what amendment A4 changed, where each chapter already teaches the subject (the Book is didactic: examples in their chapters, detail in the in-depth chapter): a nature and its capabilities with `v` as a function; the constants by their names; a device that takes an expression as a closure over its control nets and one that takes a waveform template; an operator and its operands; `InstanceMultiplicity` on a parallel device. Each listing is held by a test of `tests/book/` and a row of `inventory.tsv`. It is part of the Book review gate of T451.
+**What**: The Book says what amendment A4 changed, where each chapter already teaches the subject (the Book is didactic: examples in their chapters, detail in the in-depth chapter): a nature and its capabilities with `v` as a function; the constants by their names; a device that takes an expression as a closure over its control nets and one that takes a waveform template; an operator and its operands; `InstanceMultiplicity` on a parallel device; and the rule of A4.7 where the chapters on dynamics and on events teach it: a value has no memory and a carrier has, a charge is a signal, `ddt(q)`, `cross(inp, inn)`, a limited junction, with the listings T495 already rewrote. Each listing is held by a test of `tests/book/` and a row of `inventory.tsv`. It is part of the Book review gate of T451.
 **Where**: `docs/book/content.html`
-**Depends on**: T449
+**Depends on**: T449, T501
 **Requirement**: TEXT-03
 **Touches**: front end
 **Executor**: Fable
@@ -11661,8 +12029,8 @@ Proof: run parity-values | test fixes::sm16_ac1_b_computed_f64_analog_reaction_c
 **C32** - WHEN the value bound to a param of a placed module, or a `const`, calls a library function that calls an `f64` method (`.sin()`, `.ln()`) THEN the system SHALL evaluate it at elaboration, bit for bit equal to the same call in a run (EVAL-09). (SM-17, AC 1)
 Proof: run parity-values | test fixes::sm17_ac1_value_bound_param_placed_module_const_calls ... ok
 
-**C33** - The system SHALL declare in `std::core` the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` on its result, its input admitting at most `continuous` (T1, the row of the inputs of the core modules). (SM-18, AC 1)
-Proof: run lang-std | test library::sm18_ac1_declare_std_core_intrinsic_module_last_accepted ... ok
+**C33** - The system SHALL declare in `std::core` the intrinsic function `last_accepted<N: Continuous>(a: N, b: N?) -> f64?` with `#[stage(solve)]` on its result: the potential of the branch at the last accepted time point (amendment A4: a function over a carrier; until sub-phase 7d it is the intrinsic module `last_accepted(x: f64) -> f64?`). (SM-18, AC 1)
+Proof: run lang-std | test library::sm18_ac1_declare_std_core_function_last_accepted_over_carrier ... ok
 
 **C34** - WHEN the analysis has no time (`op`, `dc`, `ac`, `noise`, `sens`) or a transient solves its operating point THEN `last_accepted(x)` SHALL be `None`. (SM-18, AC 2)
 Proof: run solver-transient | test last_accepted::sm18_ac2_analysis_has_no_time_op_dc_ac ... ok
@@ -11673,16 +12041,16 @@ Proof: run solver-transient | test last_accepted::sm18_ac3_transient_solves_time
 **C36** - WHEN a step is rejected and retried, or the integrator takes its internal TR stage THEN the value SHALL stay that of the last accepted point, and reading it SHALL NOT make a jump or restart the integrator (§15.2). (SM-18, AC 4)
 Proof: run solver-transient | test last_accepted::sm18_ac4_step_rejected_retried_integrator_takes_internal_tr ... ok
 
-**C37** - WHEN `ddx` is taken of an expression that reads `last_accepted(x)` THEN its tangent SHALL be 0 against every leaf, and its result SHALL have no direct dependence on `x` (§8.3.5), so `let q = charge(last_accepted(q), ..);` is legal feedback. (SM-18, AC 5)
+**C37** - WHEN `ddx` is taken of an expression that reads `last_accepted(x)` THEN its tangent SHALL be 0 against every leaf, and its result SHALL have no direct dependence on `x` (§8.3.5), so a charge defined from its own last value (`charge(q) +> f(last_accepted(q), ..);`) is legal feedback. (SM-18, AC 5)
 Proof: run lang-elab-analog | test last_accepted::sm18_ac5_ddx_taken_expression_reads_last_accepted_x ... ok
 
 **C38** - WHEN a transient's sensitivity to a param is computed along the trajectory (§23.3) THEN the sensitivity of `last_accepted(x)` SHALL be that of `x` at the previous accepted point, as for the history of a `delay` term. (SM-18, AC 6)
 Proof: run solver-analyses | test sensitivity::sm18_ac6_transient_s_sensitivity_param_computed_along_trajectory ... ok
 
-**C39** - IF the input of `last_accepted` is `linearized` THEN the system SHALL report `E0450`, and IF it is placed in a reaction body or a `fn` THEN `E0350`. (SM-18, AC 7)
-Proof: run lang-types-analog | test analog::sm18_ac7_input_last_accepted_linearized_report_e0450_placed ... ok
+**C39** - IF `last_accepted` is called with an `f64` expression in the place of the carrier THEN the system SHALL report `E0187`, and WHEN a `fn` or a closure that receives a carrier calls it THEN the system SHALL accept it. (SM-18, AC 7)
+Proof: run lang-types-analog | test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier ... ok
 
-**C40** - WHEN `Mos1`'s Meyer charge is written `q = q₋ + (v − v₋)(c + c₋)/2` with `last_accepted`, starting at `c · v` when it is `None` THEN the `gate_charging` cell of T68 SHALL match ngspice (`mos1load.c` 778-822) within `ToleranceContract`. (SM-18, AC 8)
+**C40** - WHEN `Mos1`'s Meyer charge is written `q = q₋ + (v − v₋)(c + c₋)/2` with `last_accepted` of the charge signal, of the branch and of the capacitance signal, starting at `c · v` when it is `None` THEN the `gate_charging` cell of T68 SHALL match ngspice (`mos1load.c` 778-822) within `ToleranceContract`. (SM-18, AC 8)
 Proof: run parity-behavior | test last_accepted::sm18_ac8_mos1_s_meyer_charge_written_q_q ... ok
 
 **C41** - The system SHALL resolve every name of a model to a keyword of Appendix A or to a declaration of a crate, `std` included. (NAME-01, AC 1)
@@ -12069,7 +12437,7 @@ Proof: run lang-elab-digital | test results::eval05_ac6_result_limit_read_reacti
 **C168** - WHEN an `if` or `match` whose arm makes structure has a `const` condition THEN the system SHALL elaborate the arm taken alone: the other arms SHALL be type-checked, make no instance, declare no item and run no reaction. (EVAL-06, AC 1)
 Proof: run lang-elab-structure | test choices::eval06_ac1_match_whose_arm_makes_structure_has_const ... ok
 
-**C169** - WHEN `let y = if N > 2 { ddt(x) } else { 0.0 };` is elaborated with `N = 1` THEN the design SHALL hold no `ddt` instance. (EVAL-06, AC 2)
+**C169** - WHEN `let y = if N > 2 { idt(x) } else { 0.0 };` is elaborated with `N = 1` THEN the design SHALL hold no `idt` instance. (EVAL-06, AC 2)
 Proof: run lang-elab-structure | test choices::eval06_ac2_let_y_n_2_ddt_x_else ... ok
 
 **C170** - IF the condition of an `if` or the range of a `for` at the statement level of a module body or of a `digital` block is later than `const` THEN the system SHALL report `E0340`. (EVAL-06, AC 3)
@@ -12198,7 +12566,7 @@ Proof: run lang-types-analog | test positions::pos02_ac4_initial_value_signal_po
 **C211** - IF the `where` of a signal reads anything but the committed value, params and constants THEN the system SHALL report `E0318`. (POS-02, AC 5)
 Proof: run lang-types-carriers | test signal_where::pos02_ac5_where_signal_reads_anything_but_committed_value ... ok
 
-**C212** - IF a definition, an anonymous definition or the delay of its `after` is later than `discrete` (`y = ddt(1.0) > 0.5 after 1n;`, a read of `gmin()`) THEN the system SHALL report `E0336`. (POS-03, AC 1)
+**C212** - IF a definition, an anonymous definition or the delay of its `after` is later than `discrete` (`y = idt(1.0) > 0.5 after 1n;`, a read of `gmin()`) THEN the system SHALL report `E0336`. (POS-03, AC 1)
 Proof: run lang-types-analog | test positions::pos03_ac1_definition_anonymous_definition_delay_after_later_than ... ok
 
 **C213** - IF the argument of an `in` port is later than `discrete` THEN the system SHALL report `E0316`. (POS-03, AC 2)
@@ -12237,10 +12605,10 @@ Proof: run lang-types-values | test calls::call01_ac1_function_method_written_x_
 **C224** - WHEN an optional parameter is left out THEN its value SHALL be `Omittable::omitted()`, which is `None` for `T?`; `Option` SHALL be the one `std` type that implements `Omittable`. (CALL-01, AC 2)
 Proof: run lang-types-values | test calls::call01_ac2_optional_parameter_left_out_value_omittable_omitted ... ok
 
-**C225** - WHEN an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it THEN the system SHALL pass `Lift::lift(x)` (`ddt(x, 1e-9)` passes `Some(1e-9)`); `impl<T> Lift<T> for Option<T>` SHALL be the one `std` impl. (CALL-01, AC 3)
+**C225** - WHEN an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it THEN the system SHALL pass `Lift::lift(x)` (`idt(x, 0.0)` passes `Some(0.0)`); `impl<T> Lift<T> for Option<T>` SHALL be the one `std` impl. (CALL-01, AC 3)
 Proof: run lang-types-values | test calls::call01_ac3_argument_does_not_unify_parameter_s_type ... ok
 
-**C226** - WHEN an argument unifies with its parameter's type THEN the system SHALL pass it as it is and SHALL NOT lift it (`ddt(x, Some(1e-9))`; `None` for an `Option<T>` parameter is `None`). (CALL-01, AC 4)
+**C226** - WHEN an argument unifies with its parameter's type THEN the system SHALL pass it as it is and SHALL NOT lift it (`idt(x, Some(0.0))`; `None` for an `Option<T>` parameter is `None`). (CALL-01, AC 4)
 Proof: run lang-types-values | test calls::call01_ac4_argument_unifies_parameter_s_type_pass_not ... ok
 
 **C227** - The system SHALL consult `Lift` only for an argument of a call, a connection of a placement and a value of a param block, once and never in a chain, and SHALL NOT consult it for a receiver, an operand of an operator or of `?`, a `let`, a result or a field. (CALL-01, AC 5)
@@ -12600,7 +12968,7 @@ Proof: run abi-thunks | test authored::core04_ac3_device_has_no_reactions_defaul
 **C345** - The solver SHALL recognise a known-flag layout field by what ABI §5.3 states, for `SESSION_PARAMETER` pins alone. (CORE-04, AC 4)
 Proof: run solver-protocol | test protocol_host::core04_ac4_solver_recognise_known_flag_layout_field_what ... ok
 
-**C346** - WHEN `cross(e)` has no `etol` THEN its default SHALL be the `abstol` of the quantity of the probes `e` reads when they are all of one quantity, else the session default. (CORE-05, AC 1)
+**C346** - WHEN `cross(a, b)` has no `etol` THEN its default SHALL be the `ABSTOL` of the potential of the nature of `a` (amendment A4: the operand is a carrier, so the quantity is one by construction and the case "else the session default" of CD-104 has no program). (CORE-05, AC 1)
 Proof: run solver-transient | test crossing_rules::core05_ac1_cross_e_has_no_etol_default_abstol ... ok
 
 **C347** - IF a `switch` branch joins two floating nodes with an undriven control THEN the solve SHALL fail with `E0503` and SHALL NOT panic. (CORE-05, AC 2)
@@ -12833,8 +13201,8 @@ Proof: run lang-types-analog | test closure_params::elab13_ac1_closure_probes_ow
 **C422** - IF such a closure probes a node it captured THEN the system SHALL report `E0321`, and IF it reads `now()` THEN `E0323`. (ELAB-13, AC 2)
 Proof: run lang-types-analog | test closure_params::elab13_ac2_closure_probes_captured_node_e0321_now_e0323 ... ok
 
-**C423** - WHEN a module with a result is bound where a param of type `F: Fn(..) -> R` is asked THEN the device's call of the param SHALL be a placement, and a `ddt` in the placed module SHALL integrate as it does placed by hand. (ELAB-13, AC 3)
-Proof: run parity-behavior | test behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_ddt ... ok
+**C423** - WHEN a module with a result is bound where a param of type `F: Fn(..) -> R` is asked THEN the device's call of the param SHALL be a placement, and an `idt` in the placed module SHALL integrate as it does placed by hand. (ELAB-13, AC 3)
+Proof: run parity-behavior | test behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_idt ... ok
 
 **C424** - WHEN a closure over a discrete carrier parameter (`|d: Bit, en: Bit| d && en`) is bound to a param and called in a `digital` block THEN the system SHALL accept it, its content stage `const` and the call's stage `discrete`. (ELAB-13, AC 4)
 Proof: run lang-elab-digital | test closure_params::elab13_ac4_closure_discrete_carrier_parameter_digital_block ... ok
@@ -12854,11 +13222,11 @@ Proof: run lang-elab-structure | test instances::call07_ac1_operator_placed_oper
 **C429** - WHEN an operand reads a param of the placer and the host `set`s that param THEN the next solve SHALL read the new value, and the param SHALL stay settable. (CALL-07, AC 2)
 Proof: run api-params | test operands::call07_ac2_operand_reads_param_placer_host_sets_it ... ok
 
-**C430** - WHEN an operator's body places a `ddt` or an `idt` of an operand THEN the history SHALL belong to the operator's instance, under its path, one per instance. (CALL-07, AC 3)
+**C430** - WHEN an operator's body keeps the past of an operand, by an `idt` of it or by a signal of its own that carries it THEN the history SHALL belong to the operator's instance, under its path, one per instance. (CALL-07, AC 3)
 Proof: run lang-elab-structure | test instances::call07_ac3_operator_body_places_ddt_idt_operand_history ... ok
 
-**C431** - WHEN `ddt(e)` or `idt(e)` is called with `e` any `f64` expression at most `continuous` THEN the system SHALL accept it and SHALL add no unknown for `e`, and `potential_rate(p, n)` of `std::analog` SHALL equal `ddt(potential(p, n))`. (CALL-07, AC 4)
-Proof: run parity-behavior | test operands::call07_ac4_ddt_idt_any_f64_expression_no_unknown_potential_rate ... ok
+**C431** - WHEN `idt(e)` is called with `e` any `f64` expression at most `continuous` THEN the system SHALL accept it and SHALL add no unknown for `e`, and `ddt(p, n)` SHALL be the time derivative of `potential(p, n)`. (CALL-07, AC 4)
+Proof: run parity-behavior | test operands::call07_ac4_idt_any_f64_expression_ddt_branch_net_derivative ... ok
 
 **C432** - WHEN a module implements `InstanceMultiplicity` THEN the system SHALL multiply by `M`, the product of `count` over the instance and its ancestors that implement it, every flow contribution and every noise density of the instance and of everything under it. (INST-01, AC 1)
 Proof: run lang-elab-analog | test multiplicity::inst01_ac1_module_implements_instancemultiplicity_multiply_m_flow_noise ... ok
@@ -12877,6 +13245,47 @@ Proof: run api-params | test multiplicity::inst01_ac5_count_reads_param_host_set
 
 **C437** - IF `count` is not finite or not positive in a run THEN the analysis SHALL fail with `E0105` naming the instance. (INST-01, AC 6)
 Proof: run api-analyses | test multiplicity::inst01_ac6_count_not_finite_positive_run_e0105 ... ok
+
+**Amendment A4, decision A4.7** (2026-12-11). Its checks follow those of amendment A4, in the spec's order among themselves.
+
+**C438** - The system SHALL declare `ddt`, `delay`, `last_accepted` and `convolve` in `std::core` as intrinsic functions whose first parameters are a carrier of a nature `N: Continuous` and an optional second one for a branch, and a call of one SHALL place nothing: the design SHALL hold no instance and no path for it. (HIST-01, AC 1)
+Proof: run lang-std | test library::hist01_ac1_declare_ddt_delay_last_accepted_convolve_functions_over_carrier ... ok
+
+**C439** - IF one of them is called with an `f64` expression in the place of the carrier (`ddt(c * v(p, n))`) THEN the system SHALL report `E0187`, the help naming the signal that replaces the expression. (HIST-01, AC 2)
+Proof: run lang-types-analog | test history::hist01_ac2_f64_expression_place_carrier_e0187 ... ok
+
+**C440** - WHEN a `fn` or a closure that receives a carrier calls `ddt` on it and is called in an `analog` block THEN the system SHALL check, elaborate and run it, and SHALL NOT report `E0350`. (HIST-01, AC 3)
+Proof: run lang-elab-analog | test history::hist01_ac3_fn_closure_receives_carrier_calls_ddt ... ok
+
+**C441** - WHEN two reads of `ddt(q)` stand in one module THEN they SHALL read one history, kept for the node. (HIST-01, AC 4)
+Proof: run lang-elab-analog | test history::hist01_ac4_two_reads_ddt_q_one_history ... ok
+
+**C442** - The truncation test of a `ddt` SHALL use the `ABSTOL` of the potential of the node's nature, and IF `ddt` is given a tolerance argument THEN the system SHALL refuse the call by the one argument rule (CALL-01). (HIST-01, AC 5)
+Proof: run lang-elab-analog | test history::hist01_ac5_truncation_abstol_nature_no_tolerance_argument ... ok
+
+**C443** - The system SHALL declare `cross` and `limit` in `std::core` as intrinsic functions over a carrier of a nature `N: Continuous` and `above`, `absdelta` and `last_crossing` in `std::analog` over one; IF one of the five is called with an `f64` expression in the place of the carrier THEN the system SHALL report `E0187`; WHEN `on cross(inp, inn)` and `limit(vbe, pnjlim)` over `signal vbe` are elaborated THEN the crossing and the limit of the IR SHALL equal those of `cross(v(inp) - v(inn))` and `limit(polarity * v(b, e), pnjlim)` on `main`; and IF `cross` is read where `a.rise()` of a discrete carrier is refused THEN the system SHALL report the code `rise()` gets there. (HIST-01, AC 6)
+Proof: run lang-elab-analog | test history::hist01_ac6_cross_limit_over_carrier_ir_equals_main ... ok
+
+**C444** - WHEN a signal-flow node has one potential contribution that does not depend on the node's own potential within the solve (§8.3.5), and only its own module reads it THEN the system SHALL hold no unknown and no matrix row for it, and a read of its potential SHALL be the value of that expression. (HIST-02, AC 1)
+Proof: run lang-elab-analog | test explicit_nodes::hist02_ac1_signal_flow_node_explicit_no_unknown ... ok
+
+**C445** - WHEN such a node is defined from `last_accepted` of itself THEN the system SHALL accept it as explicit, and IF the contribution reads the node's own potential within the solve THEN the node SHALL keep its unknown, as on `main`. (HIST-02, AC 2)
+Proof: run lang-elab-analog | test explicit_nodes::hist02_ac2_defined_last_accepted_itself_explicit ... ok
+
+**C446** - WHEN a module is written with a signal and `ddt` of it THEN its IR SHALL equal, term for term, the IR of the module written `ddt(expr)` on `main`, for the capacitor (`charge(q) +> capacitance * v(p, n); i(p, n) +> ddt(q);`), the inductor and a nonlinear junction charge. (HIST-02, AC 3)
+Proof: run lang-elab-analog | test explicit_nodes::hist02_ac3_signal_ddt_ir_equals_ddt_expression_main ... ok
+
+**C447** - WHEN the host names an explicit node THEN it SHALL read its value at the accepted solution, under the signal's path. (HIST-02, AC 4)
+Proof: run api-session | test explicit_nodes::hist02_ac4_host_names_explicit_node_reads_value ... ok
+
+**C448** - WHEN a reaction reads `ddt(q)` THEN it SHALL read the derivative at the instant its event fired. (HIST-02, AC 5)
+Proof: run parity-behavior | test reactions::hist02_ac5_reaction_reads_ddt_q_instant_event ... ok
+
+**C449** - The system SHALL declare in `std::analog` the signal-flow natures `Charge`, `Flux` and `Tracked` (impls of `Potential<Coulomb>`, `Potential<Weber>` and `Potential<Value>`, no `Flow`) and the probe functions `charge` and `flux`, and `idt`, `idtmod`, `slew`, `transition`, the `laplace_*` and the `zi_*` SHALL keep the operands they have on `main`. (HIST-02, AC 6)
+Proof: run lang-std | test library::hist02_ac6_declare_charge_flux_tracked_operators_keep_operands ... ok
+
+**C450** - WHEN `BehavioralVoltageSource(y, gnd, [a]) { value: |[a], _| 1n * ddt(a) }` runs a transient THEN the result SHALL match ngspice's `B` source with `ddt(v(a))` within `ToleranceContract`, and the design SHALL hold no instance for the `ddt`. (SM-19, AC 5)
+Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt_control_net_matches_ngspice ... ok
 
 ---
 
@@ -12901,8 +13310,8 @@ Proof: run api-analyses | test multiplicity::inst01_ac6_count_not_finite_positiv
 | SM-15 | 1 | C30–C30 | T74, T270 | 1b, 6e |
 | SM-16 | 1 | C31–C31 | T92, T93, T94 | 2b |
 | SM-17 | 1 | C32–C32 | T113, T114, T295 | 3, 6g |
-| SM-18 | 8 | C33–C40 | T42, T95, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T115 | 0c, 2c, 3 |
-| SM-19 | 4 | C391–C394 | T481 | 7c |
+| SM-18 | 8 | C33–C40 | T42, T95, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T115, T497, T500 | 0c, 2c, 3, 7d |
+| SM-19 | 5 | C391–C394, C450 | T481, T500 | 7c, 7d |
 | SM-20 | 3 | C395–C397 | T482 | 7c |
 | SM-21 | 3 | C398–C400 | T467 | 4c |
 | SM-22 | 3 | C401–C403 | T483 | 7c |
@@ -12922,6 +13331,8 @@ Proof: run api-analyses | test multiplicity::inst01_ac6_count_not_finite_positiv
 | NAME-14 | 4 | C404–C407 | T465, T466, T467 | 4c |
 | NAME-15 | 4 | C408–C411 | T472, T475 | 4c, 4e |
 | NAME-16 | 4 | C412–C415 | T164, T468, T469, T470, T471, T474 | 4c, 4e |
+| HIST-01 | 6 | C438–C443 | T497, T498 | 7d |
+| HIST-02 | 6 | C444–C449 | T488, T489, T490, T491, T496, T497, T499 | 7d |
 | ELAB-01 | 4 | C104–C107 | T240, T247, T249, T252 | 6a, 6b |
 | ELAB-02 | 6 | C108–C113 | T248, T275, T276 | 6b, 6e |
 | ELAB-03 | 3 | C114–C116 | T277 | 6e |
@@ -12960,7 +13371,7 @@ Proof: run api-analyses | test multiplicity::inst01_ac6_count_not_finite_positiv
 | CALL-04 | 3 | C236–C238 | T313 | 7a |
 | CALL-05 | 6 | C239–C244 | T321, T322, T323 | 7c |
 | CALL-06 | 3 | C425–C427 | T484 | 7c |
-| CALL-07 | 4 | C428–C431 | T313 | 7a |
+| CALL-07 | 4 | C428–C431 | T313, T497 | 7a, 7d |
 | INST-01 | 6 | C432–C437 | T479, T480 | 7a |
 | OWN-01 | 5 | C245–C249 | T336, T337, T338 | 8a |
 | OWN-02 | 10 | C250–C259 | T337, T339, T340, T341, T342, T369 | 8a, 9a |
@@ -12988,24 +13399,24 @@ Proof: run api-analyses | test multiplicity::inst01_ac6_count_not_finite_positiv
 | REF-07 | 1 | C321–C321 | T326 | 7c |
 | REF-08 | 1 | C322–C322 | T200 | 4h |
 | REF-09 | 1 | C323–C323 | T387 | 9d |
-| REF-10 | 4 | C324–C327 | T2, T75, T107, T116, T201, T230, T306, T327, T358, T388, T393, T416, T456 | 0a, 1b, 2c, 3, 4h, 5c, 6h, 7c, 8c, 9d, 10b, 11b |
+| REF-10 | 4 | C324–C327 | T2, T75, T107, T116, T201, T230, T306, T327, T358, T388, T393, T416, T456, T501 | 0a, 1b, 2c, 3, 4h, 5c, 6h, 7c, 7d, 8c, 9d, 10b, 11b |
 | CORE-01 | 7 | C328–C334 | T398, T399, T400, T401, T402, T403 | 10a |
 | CORE-02 | 3 | C335–C337 | T404, T405 | 10b |
 | CORE-03 | 4 | C338–C341 | T406, T407, T408 | 10b |
 | CORE-04 | 4 | C342–C345 | T409, T410, T411, T412 | 10b |
 | CORE-05 | 3 | C346–C348 | T413, T414, T415 | 10b |
 | FIX-01 | 6 | C349–C354 | T353, T354, T355, T356, T357 | 8c |
-| TEXT-01 | 2 | C355–C356 | T23, T24, T25, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T43, T44, T119, T120, T121, T122, T123, T124, T125, T126, T203, T204, T205, T206, T207, T232, T233, T234, T235, T236, T237, T238, T239, T308, T309, T329, T330, T331, T332, T333, T334, T335, T360, T361, T362, T363, T395, T396, T441, T442, T443, T445, T463 | 0c, 0d, 0e, 4a, 5a, 6a, 7a, 8a, 9a, 10a, 11b |
+| TEXT-01 | 2 | C355–C356 | T23, T24, T25, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T43, T44, T119, T120, T121, T122, T123, T124, T125, T126, T203, T204, T205, T206, T207, T232, T233, T234, T235, T236, T237, T238, T239, T308, T309, T329, T330, T331, T332, T333, T334, T335, T360, T361, T362, T363, T395, T396, T441, T442, T443, T445, T463, T486, T494 | 0c, 0d, 0e, 4a, 5a, 6a, 7a, 7d, 8a, 9a, 10a, 11b |
 | TEXT-02 | 1 | C357–C357 | T40, T41, T45, T397 | 0c, 0d, 10a |
-| TEXT-03 | 2 | C358–C359 | T320, T351, T386, T446, T447, T448, T449, T450, T451, T485 | 7b, 8b, 9c, 11b |
+| TEXT-03 | 2 | C358–C359 | T320, T351, T386, T446, T447, T448, T449, T450, T451, T485, T495 | 7b, 7d, 8b, 9c, 11b |
 | PROOF-01 | 1 | C360–C360 | T418, T419, T420, T421 | 11a |
 | PROOF-02 | 4 | C361–C364 | T422, T423, T424, T425, T426, T427, T428, T429, T430, T431, T432, T433, T434, T435, T436, T437 | 11a |
 | PROOF-03 | 4 | C365–C368 | T438, T439, T440, T444 | 11a, 11b |
 | PROOF-04 | 3 | C369–C371 | T452, T453, T459, T460, T461, T462 | 11b, 13, 14 |
-| COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
+| COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473, T492, T493, T494, T501 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 7d, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
 | COMPAT-02 | 2 | C375–C376 | T46, T252, T454 | 0d, 6b, 11b |
 
-**Coverage:** 120 requirements, 423 criteria and 14 edge cases, 437 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475.
+**Coverage:** 122 requirements, 436 criteria and 14 edge cases, 450 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497.
 
 ---
 
