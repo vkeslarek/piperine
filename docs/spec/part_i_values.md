@@ -1189,7 +1189,7 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   optional parameter (§3.2.9) is a **field**, and so is a bare identifier `name` written after
   the arguments that bind the other parameters: it means `name: name`, as in a struct expression
   ([§1.3](#13-structs-and-enums)); it **MUST** come before the named fields of the call, so
-  `log(1.0, q, a: 2.0)` is a call and `log(1.0, a: 2.0, q)` is `E0145`. Any other argument in
+  `log(1.0, q, a: 2.0)` is a call and `log(1.0, a: 2.0, q)` is `E0142` (§3.2.4). Any other argument in
   that position is an error. A name that is an optional parameter binds the parameter. Field names are distinct within one call.
 - **§3.2.13** The fields of one call form an **anonymous record type**: its field names in the
   order written, each with the type of its value. `F` is that type at that call. It is fixed at
@@ -1224,7 +1224,7 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 | `E0142` | a positional argument after a named one | parse |
 | `E0143` | a default value or a `...` parameter in a function signature, or a second `fn` of the same name in one namespace (an overload) | parse |
 | `E0144` | a named variadic that is not the last parameter, or whose type is not a type parameter of its function bounded by `RecordFields` (§3.2.11) | elaboration |
-| `E0145` | an argument in the field position that is neither `name: value` nor an identifier, or a bare identifier after a named field; `..name` of a name that is no named variadic, after which another argument follows, or passed to a function that declares none; a named variadic read other than by `..name` (§3.2.12, §3.2.15) | elaboration |
+| `E0145` | an argument in the field position that is neither `name: value` nor an identifier; `..name` of a name that is no named variadic, after which another argument follows, or passed to a function that declares none; a named variadic read other than by `..name` (§3.2.12, §3.2.15) | elaboration |
 
 A field name written twice in one call is `E0604`, and a field whose type does not implement
 `RecordValue` is `E0606` ([§19](part_vi_io.md#19-streams-and-checks)).
