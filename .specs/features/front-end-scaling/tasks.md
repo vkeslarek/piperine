@@ -1074,7 +1074,7 @@ T39 → T40 → T41 → T42
 
 **Commit**: `docs(specs): the profile of a 1 000 000 open and what it names`
 
-**Done (T36)**: `profile-1m.md`. In the 5 GiB scope `grid1000000` completes (cold 15.7 s, group peak 4.43 GiB, resident 4 128 bytes per element), `flops1000000` is killed in the load (the parse) and `genflops1000000` in the bind; in a 14 GiB scope they complete in 86 s and 35 s, group peaks 10.5 GB and 13.6 GB. Every stage is linear from 100 000 (9.6 to 13 times for 10 times): no time site. What fails is memory: the front end of `flops` (load 6.3 GB, elaboration 8.4 GB of heap), the unfused bind of `genflops` (9.2 kB per element, V20), and what `grid` keeps (FS-P6.5). Decision: the profile is taken by attaching gdb to the running case (gdb outside the scope), and the shares leave out the elaborate stage, which the attach stalls for about 8 s.
+**Done (T36)**: `profile-1m.md`. In the 5 GiB scope `grid1000000` completes (cold 15.7 s, group peak 4.43 GiB, resident 4 227 bytes per element), `flops1000000` is killed in the load (the parse) and `genflops1000000` in the bind; in a 14 GiB scope they complete in 86 s and 35 s, group peaks 10.5 GB and 13.6 GB. Every stage is linear from 100 000 (9.6 to 13 times for 10 times): no time site. What fails is memory: the front end of `flops` (load 6.3 GB, elaboration 8.4 GB of heap), the unfused bind of `genflops` (9.2 kB per element, V20), and what `grid` keeps (FS-P6.5). Decision: the profile is taken by attaching gdb to the running case (gdb outside the scope), and the shares leave out the elaborate stage, which the attach stalls for about 8 s.
 
 ---
 
@@ -1113,14 +1113,16 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] every `GATE FS-P6.* all` line of the run prints `PASS`, or the task stops and reports the `FAIL` with its figures
-- [ ] `gains.md` holds the run's lines and the commit
-- [ ] Gate check passes: bench-heavy (`Run compilemillion`)
+- [x] every `GATE FS-P6.* all` line of the run prints `PASS`, or the task stops and reports the `FAIL` with its figures (stopped: FAIL, reported)
+- [x] `gains.md` holds the run's lines and the commit
+- [x] Gate check passes: bench-heavy (`Run compilemillion`) (run; its FS-P6 lines FAIL, for the user)
 
 **Tests**: none
 **Gate**: bench-heavy
 
 **Commit**: `docs(specs): 1 000 000 elements compile on the 7.5 GB machine, measured`
+
+**Done (T38), with FAIL for the user**: `Run compilemillion` at `6e599f888` (`gains.md`, § The gates at 1 000 000). `grid1000000` passes FS-P6.1 (cold 15.051 s, warm 10.227 s), FS-P6.2, FS-P6.3 (1.06 cold, 1.16 warm) and FS-P6.4, and fails FS-P6.5 (4 227 bytes per element resident). `flops1000000` (killed in the load at 17 s) and `genflops1000000` (killed in the bind at 22 s) fail every FS-P6 gate. Every `GATE FS-P6.* all` line prints `FAIL`. Not worked around; the bounds stay. The figures and the holders are in `profile-1m.md` (§ What fails at 1 000 000): the front end's memory of `flops` (`memory.md` M4, and `rustc`'s 3 GB on the 150 MB table: the side file of `design.md` §6.5 is the user's decision), the unfused bind of `genflops` (M5, `GAPS.md` V20, `fusion-widening`), what `grid` keeps (M5, glibc's freed pages). Decision: the scope runs with `OOMPolicy=continue`, because systemd's default stops the whole scope at the first OOM kill and the run then prints nothing. Also for the user: `GATE FS-P5.1 grid cold` printed `FAIL` in this run on a negative 1 000 to 10 000 marginal (2.092 s against 2.088 s, the flat `rustc` build); it passed at T32.
 
 ---
 

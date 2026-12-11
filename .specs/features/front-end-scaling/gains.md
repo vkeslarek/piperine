@@ -790,3 +790,86 @@ pinned to core 2, alone on it.
 | T35 | genflops100000 | cold (s) | 5.085 | 5.093 | T35 |
 
 - T36 and T37: no row. T36 measures (`profile-1m.md`) and T37 changes no code (no time site at 1 000 000).
+
+## The gates at 1 000 000 (T38)
+
+`Run compilemillion` at `6e599f888` (T33 to T37 in), 2026-12-10, 21:43:52 to 21:45:48, load 0.7 to 1.0, 20.4 GB
+available, alone on the machine, the bench pinned to core 2:
+`systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=0 -p OOMPolicy=continue env COMPILE_BENCH_GATE=1
+COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_MILLION=1 COMPILE_BENCH=flops,grid,genflops taskset -c 2 cargo test --release -p
+piperine-api --test compile_bench -- --nocapture`. A first run without `OOMPolicy=continue` (21:42:56) was stopped
+whole by systemd at 41 s when the kernel killed `flops1000000` (the scope's default policy stops the unit on an OOM
+kill), so it printed no line; the property keeps the parent alive to judge the killed case, and bounds nothing.
+
+The two cases the scope kills (`flops1000000` in the load, `genflops1000000` in the bind) fail every gate they enter;
+`grid1000000` passes all but FS-P6.5. `FS-P6.2`'s `peak_bytes` is the group's over the whole run (the killed cases
+reached the limit), not the one case's: `grid1000000` alone peaked at 4 755 939 328 bytes (`profile-1m.md`). Each
+`FAIL` goes to the user with its figures (`profile-1m.md`, § What fails at 1 000 000): the bounds stay.
+
+```text
+COMPILE flops1000000 FAILED (signal: 9 (SIGKILL) after 17 s)
+COMPILE grid1000000 n=1000000 cold_s=15.051 warm_s=10.227 load_s=0.069 check_s=0.019 elaborate_s=1.639 plan_s=2.908 print_s=0.024 build_s=4.097 library_s=0.100 bind_s=6.195 source_bytes=32992 table_bytes=69202840 peak_kb=4554236 resident_kb=4127648 probe=10
+COMPILE genflops1000000 FAILED (signal: 9 (SIGKILL) after 22 s)
+FIGURE FS-P6.1 flops1000000 cold flops1000000: signal: 9 (SIGKILL) after 17 s
+GATE FS-P6.1 flops1000000 cold <= 300 s FAIL
+FIGURE FS-P6.1 flops1000000 warm flops1000000: signal: 9 (SIGKILL) after 17 s
+GATE FS-P6.1 flops1000000 warm <= 200 s FAIL
+FIGURE FS-P6.1 grid1000000 cold seconds=15.051
+GATE FS-P6.1 grid1000000 cold <= 300 s PASS
+FIGURE FS-P6.1 grid1000000 warm seconds=10.227
+GATE FS-P6.1 grid1000000 warm <= 200 s PASS
+FIGURE FS-P6.1 genflops1000000 cold genflops1000000: signal: 9 (SIGKILL) after 22 s
+GATE FS-P6.1 genflops1000000 cold <= 300 s FAIL
+FIGURE FS-P6.1 genflops1000000 warm genflops1000000: signal: 9 (SIGKILL) after 22 s
+GATE FS-P6.1 genflops1000000 warm <= 200 s FAIL
+GATE FS-P6.1 all worst of 6 FAIL
+FIGURE FS-P6.2 flops1000000 limit_bytes=5368709120 peak_bytes=5368709120
+GATE FS-P6.2 flops1000000 completes within a memory limit of 5 GiB FAIL
+FIGURE FS-P6.2 grid1000000 limit_bytes=5368709120 peak_bytes=5368709120
+GATE FS-P6.2 grid1000000 completes within a memory limit of 5 GiB PASS
+FIGURE FS-P6.2 genflops1000000 limit_bytes=5368709120 peak_bytes=5368709120
+GATE FS-P6.2 genflops1000000 completes within a memory limit of 5 GiB FAIL
+GATE FS-P6.2 all worst of 3 FAIL
+FIGURE FS-P6.3 flops cold flops1000000: signal: 9 (SIGKILL) after 17 s
+GATE FS-P6.3 flops cold marginal(100000,1000000) <= 1.5 * marginal(10000,100000) FAIL
+FIGURE FS-P6.3 flops warm flops1000000: signal: 9 (SIGKILL) after 17 s
+GATE FS-P6.3 flops warm marginal(100000,1000000) <= 1.5 * marginal(10000,100000) FAIL
+FIGURE FS-P6.3 grid cold T(10000)=2.088 T(100000)=3.206 T(1000000)=15.051 marginal_lower=1.242e-5 marginal_upper=1.316e-5 ratio=1.06
+GATE FS-P6.3 grid cold marginal(100000,1000000) <= 1.5 * marginal(10000,100000) PASS
+FIGURE FS-P6.3 grid warm T(10000)=0.172 T(100000)=0.972 T(1000000)=10.227 marginal_lower=8.889e-6 marginal_upper=1.028e-5 ratio=1.16
+GATE FS-P6.3 grid warm marginal(100000,1000000) <= 1.5 * marginal(10000,100000) PASS
+FIGURE FS-P6.3 genflops cold genflops1000000: signal: 9 (SIGKILL) after 22 s
+GATE FS-P6.3 genflops cold marginal(100000,1000000) <= 1.5 * marginal(10000,100000) FAIL
+FIGURE FS-P6.3 genflops warm genflops1000000: signal: 9 (SIGKILL) after 22 s
+GATE FS-P6.3 genflops warm marginal(100000,1000000) <= 1.5 * marginal(10000,100000) FAIL
+GATE FS-P6.3 all worst of 6 FAIL
+FIGURE FS-P6.4 flops1000000 flops1000000: signal: 9 (SIGKILL) after 17 s
+GATE FS-P6.4 flops1000000 probe = 10 after 10 cycles FAIL
+FIGURE FS-P6.4 grid1000000 probe=10
+GATE FS-P6.4 grid1000000 probe = 10 after 10 cycles PASS
+FIGURE FS-P6.4 genflops1000000 genflops1000000: signal: 9 (SIGKILL) after 22 s
+GATE FS-P6.4 genflops1000000 probe = 10 after 10 cycles FAIL
+GATE FS-P6.4 all worst of 3 FAIL
+FIGURE FS-P6.5 flops1000000 flops1000000: signal: 9 (SIGKILL) after 17 s
+GATE FS-P6.5 flops1000000 resident bytes per element <= 3072 FAIL
+FIGURE FS-P6.5 grid1000000 bytes_per_element=4227
+GATE FS-P6.5 grid1000000 resident bytes per element <= 3072 FAIL
+FIGURE FS-P6.5 genflops1000000 genflops1000000: signal: 9 (SIGKILL) after 22 s
+GATE FS-P6.5 genflops1000000 resident bytes per element <= 3072 FAIL
+GATE FS-P6.5 all worst of 3 FAIL
+```
+
+The other gates the run prints (the 1 000 to 100 000 cases of the three series; the other three series are not in it,
+so each `all` line of FS-P2.1, FS-P3.1, FS-P4.6, FS-P5.2 and FS-P5.3 is `SKIPPED`): every per-series line passes but
+one, `GATE FS-P5.1 grid cold ... FAIL` (`T(1000)=2.092 T(10000)=2.088 T(100000)=3.206`: the 1 000 to 10 000 marginal
+is negative, so the ratio is infinite; `grid`'s cold open up to 10 000 is the flat `rustc` build, and a 4 ms
+difference decides it). Phase 5's gate, not this run's subject; it passed at T32 (ratio 1.10, § The gates at 100 000) and
+goes to the user as a flat-series edge of FS-P5.1.
+
+| Task | Case | Measure | Before | After | Commit |
+| ---- | ---- | ------- | ------ | ----- | ------ |
+| T38 | grid1000000 | cold (s) | - | 15.051 | T38 |
+| T38 | grid1000000 | warm (s) | - | 10.227 | T38 |
+| T38 | grid1000000 | resident (bytes per element) | - | 4 227 | T38 |
+| T38 | flops1000000 | cold (s), 14 GiB scope (`profile-1m.md`) | - | 86.086 | T38 |
+| T38 | genflops1000000 | cold (s), 14 GiB scope (`profile-1m.md`) | - | 35.261 | T38 |

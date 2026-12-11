@@ -51,7 +51,7 @@ What is over 5 GiB, by case:
   its validated shape and the digital plan's readings): `memory.md` M5, the array of carriers that fusion leaves out
   (`GAPS.md` V20, owner `fusion-widening`).
 - `grid`: fits (the group's peak 4.43 GiB, at the bind), but what it keeps is over FS-P6.5: 3 064 bytes per element of
-  heap and 4 128 KiB per 1 000 elements resident (glibc keeps what the stages freed; the library's code and table are
+  heap and 4 227 bytes per element resident (4 127 564 KiB, as FS-P6.5 counts it) (glibc keeps what the stages freed; the library's code and table are
   mapped). The bind's 1.8 kB per element (the fused circuit, `memory.md` M5) is the largest part.
 
 ## The sites: every function over 3 % of a 1 000 000 case whose share grew from the 100 000 profile
@@ -86,8 +86,8 @@ on the table), each beyond T37's three sites and owned below.
 | --------- | ---- | -------- | ----- | ------ | ----- |
 | FS-P6.2 (5 GiB) | flops1000000 | killed in the load; 10.5 GB group peak in a 14 GiB scope | 5 GiB | the front end's tree, POM and `Ir` together (M1 as left, M4), `rustc` on the 150 MB table | the user (`memory.md` M4): a smaller syntax tree, the `Design` dropped by stage, or a parse that streams |
 | FS-P6.2 (5 GiB) | genflops1000000 | killed in the bind; 13.6 GB group peak in a 14 GiB scope | 5 GiB | the unfused circuit (M5) | `fusion-widening` (`GAPS.md` V20) |
-| FS-P6.5 (3 072 B per element) | grid1000000 | 4 128 resident (3 064 heap) | 3 072 | the fused circuit (M5), glibc's freed pages | the user (`memory.md` M5) |
-| FS-P6.5 | flops1000000 | 6 692 resident (14 GiB run) | 3 072 | M4, M5 | the user |
-| FS-P6.5 | genflops1000000 | 10 898 resident (14 GiB run) | 3 072 | M5 | `fusion-widening` |
+| FS-P6.5 (3 072 B per element) | grid1000000 | 4 227 resident (3 064 heap) | 3 072 | the fused circuit (M5), glibc's freed pages | the user (`memory.md` M5) |
+| FS-P6.5 | flops1000000 | 6 853 resident (14 GiB run) | 3 072 | M4, M5 | the user |
+| FS-P6.5 | genflops1000000 | 11 160 resident (14 GiB run) | 3 072 | M5 | `fusion-widening` |
 
 T38 runs `Run compilemillion` and records the `GATE` lines; these figures say what it will find.
