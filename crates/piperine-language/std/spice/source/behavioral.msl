@@ -1,0 +1,70 @@
+// Derived from ngspice-47: src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The behavioural sources of ngspice (`B`): a voltage or a current that is an expression over the node voltages and
+//! branch currents of the design, which is the value input of the module.
+
+use std::spice::temperature::device_kelvin;
+
+/// The temperature the coefficients of a behavioural source are taken against: ngspice-47 writes 300.15 in the source
+/// (`asrcload.c`, its own FIXME asks for `tnom`), so the constant is the library's too.
+const BEHAVIORAL_REFERENCE_KELVIN: f64 = 300.15;
+
+/// The factor a behavioural source scales its expression by: `1 + tc1 ΔT + tc2 ΔT²`, its reciprocal when `reciproctc`,
+/// then `m`, or divided by `m` when `reciprocm`.
+fn behavioral_factor(temp: Option<f64>, dtemp: f64, tc1: f64, tc2: f64, reciproctc: bool, multiplier: f64, reciprocm: bool) -> f64 {
+    let difference = device_kelvin(temp, dtemp) - BEHAVIORAL_REFERENCE_KELVIN;
+    let temperature_factor = 1.0 + tc1 * difference + tc2 * difference * difference;
+    let by_temperature = if reciproctc { 1.0 / temperature_factor } else { temperature_factor };
+    if reciprocm { by_temperature / multiplier } else { by_temperature * multiplier }
+}
+
+/// A voltage that is an expression: `v(p, n)` is `value` times the factor of `asrcload.c`, and times the source-stepping
+/// factor in the operating point of a transient.
+/// From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+pub module BehavioralVoltageSource(p: Electrical, n: Electrical, value: f64) {
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// First-order temperature coefficient [1/K].
+    tc1: f64 = 0.0;
+    /// Second-order temperature coefficient [1/K²].
+    tc2: f64 = 0.0;
+    /// The temperature factor divides instead of multiplies.
+    reciproctc: bool = false;
+    /// Multiplier; left out, `multiplicity()`, else 1.
+    m: Option<f64>;
+    /// The multiplier divides instead of multiplies.
+    reciprocm: bool = false;
+}
+
+analog for BehavioralVoltageSource {
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    v(p, n) +> behavioral_factor(temp, dtemp, tc1, tc2, reciproctc, multiplier, reciprocm) * source_scale() * value;
+}
+
+/// A current that is an expression: `i(p, n)` is `value` times the factor of `asrcload.c`, from `p` through the source to
+/// `n`, and times the source-stepping factor in the operating point of a transient.
+/// From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+pub module BehavioralCurrentSource(p: Electrical, n: Electrical, value: f64) {
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// First-order temperature coefficient [1/K].
+    tc1: f64 = 0.0;
+    /// Second-order temperature coefficient [1/K²].
+    tc2: f64 = 0.0;
+    /// The temperature factor divides instead of multiplies.
+    reciproctc: bool = false;
+    /// Multiplier; left out, `multiplicity()`, else 1.
+    m: Option<f64>;
+    /// The multiplier divides instead of multiplies.
+    reciprocm: bool = false;
+}
+
+analog for BehavioralCurrentSource {
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    i(p, n) +> behavioral_factor(temp, dtemp, tc1, tc2, reciproctc, multiplier, reciprocm) * source_scale() * value;
+}

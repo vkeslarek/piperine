@@ -1,0 +1,14 @@
+//! Twin of `product.cir`: a behavioural voltage source forming the product of two voltages.
+mod devices;
+use devices::*;
+use std::spice::source::{BehavioralVoltageSource, VoltageSource};
+
+module Product() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { dc: Some(2.0) }(a, gnd, None);
+    let v2 = VoltageSource { dc: Some(3.0) }(b, gnd, None);
+    let b1 = BehavioralVoltageSource { }(r#out, gnd, v(a, gnd) * v(b, gnd));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

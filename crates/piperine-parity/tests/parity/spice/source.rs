@@ -87,3 +87,9 @@ fn a_random_waveform_has_the_moments_of_its_distribution_and_the_same_seed_gives
     assert_eq!(first, RandomRun::samples("gaussian_again", 1e-6, 64, 0.5), "the same seed gives the same run");
     assert_ne!(first, RandomRun::samples("gaussian_other_seed", 1e-6, 64, 0.5), "another seed gives another run");
 }
+
+#[test]
+fn the_behavioral_sources_match_ngspice_in_every_cell_of_their_matrix() {
+    let (cells, comparisons) = SourceMatrix::walk("behavioral");
+    assert!(cells >= 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}

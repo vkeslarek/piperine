@@ -349,11 +349,55 @@ A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by
 | `rtsemt` | `f64` | `0.0` | — | Mean emission time [s] (ngspice: `rtsemt`). |
 | `seed` | `u64` | `1` | — | Seed of the generator (not an ngspice parameter: ngspice seeds from the clock). |
 
-## I.11 `std::spice::controlled`
+## I.11 `std::spice::source::behavioral`
+
+The behavioural sources of ngspice (`B`): a voltage or a current that is an expression over the node voltages and branch currents of the design, which is the value input of the module.
+
+### `BehavioralVoltageSource`
+
+A voltage that is an expression: `v(p, n)` is `value` times the factor of `asrcload.c`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `value` | `f64` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
+| `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
+| `tc2` | `f64` | `0.0` | — | Second-order temperature coefficient [1/K²]. |
+| `reciproctc` | `bool` | `false` | — | The temperature factor divides instead of multiplies. |
+| `m` | `Option<f64>` | required | — | Multiplier; left out, `multiplicity()`, else 1. |
+| `reciprocm` | `bool` | `false` | — | The multiplier divides instead of multiplies. |
+
+### `BehavioralCurrentSource`
+
+A current that is an expression: `i(p, n)` is `value` times the factor of `asrcload.c`, from `p` through the source to `n`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+| `value` | `f64` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
+| `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
+| `tc2` | `f64` | `0.0` | — | Second-order temperature coefficient [1/K²]. |
+| `reciproctc` | `bool` | `false` | — | The temperature factor divides instead of multiplies. |
+| `m` | `Option<f64>` | required | — | Multiplier; left out, `multiplicity()`, else 1. |
+| `reciprocm` | `bool` | `false` | — | The multiplier divides instead of multiplies. |
+
+## I.12 `std::spice::controlled`
 
 The SPICE controlled: the linear controlled sources (E, G, F, H). All four are delivered.
 
-## I.12 `std::spice::controlled::voltage_controlled_voltage_source`
+## I.13 `std::spice::controlled::voltage_controlled_voltage_source`
 
 The voltage-controlled voltage source of ngspice (`E`).
 
@@ -372,7 +416,7 @@ A voltage-controlled voltage source: `v(p, n) = gain * v(cp, cn)`. From ngspice-
 | --- | --- | --- | --- | --- |
 | `gain` | `f64` | required | — | Voltage gain. |
 
-## I.13 `std::spice::controlled::voltage_controlled_current_source`
+## I.14 `std::spice::controlled::voltage_controlled_current_source`
 
 The voltage-controlled current source of ngspice (`G`).
 
@@ -392,7 +436,7 @@ A voltage-controlled current source: the current `m * gain * v(cp, cn)` flows fr
 | `gain` | `f64` | required | — | Transconductance [S]. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.14 `std::spice::controlled::current_controlled_current_source`
+## I.15 `std::spice::controlled::current_controlled_current_source`
 
 The current-controlled current source of ngspice (`F`).
 
@@ -412,7 +456,7 @@ A current-controlled current source: the device owns its sensing branch `(sp, sn
 | `gain` | `f64` | required | — | Current gain. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.15 `std::spice::controlled::current_controlled_voltage_source`
+## I.16 `std::spice::controlled::current_controlled_voltage_source`
 
 The current-controlled voltage source of ngspice (`H`).
 
@@ -431,43 +475,43 @@ A current-controlled voltage source: the device owns its sensing branch `(sp, sn
 | --- | --- | --- | --- | --- |
 | `gain` | `f64` | required | — | Transresistance [ohm]. |
 
-## I.16 `std::spice::switch`
+## I.17 `std::spice::switch`
 
 The SPICE switch: the voltage- and current-controlled switches (S, W). No module is delivered yet.
 
-## I.17 `std::spice::line`
+## I.18 `std::spice::line`
 
 The SPICE line: the transmission lines (T, O, Y, P, U). No module is delivered yet.
 
-## I.18 `std::spice::diode`
+## I.19 `std::spice::diode`
 
 The SPICE diode: the diodes (D). No module is delivered yet.
 
-## I.19 `std::spice::bipolar`
+## I.20 `std::spice::bipolar`
 
 The SPICE bipolar: the bipolar transistors (Q). No module is delivered yet.
 
-## I.20 `std::spice::jfet`
+## I.21 `std::spice::jfet`
 
 The SPICE jfet: the junction field-effect transistors (J). No module is delivered yet.
 
-## I.21 `std::spice::mesfet`
+## I.22 `std::spice::mesfet`
 
 The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
-## I.22 `std::spice::mosfet`
+## I.23 `std::spice::mosfet`
 
 The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
 
-## I.23 `std::spice::bsim`
+## I.24 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.24 `std::spice::soi`
+## I.25 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.25 `std::spice::hisim`
+## I.26 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
 

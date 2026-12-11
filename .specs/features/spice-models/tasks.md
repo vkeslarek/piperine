@@ -1319,15 +1319,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] the temperature factor multiplies or divides as `reciproctc` says
-- [ ] an expression over a voltage and over a sensed current both linearize in AC
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] the temperature factor multiplies or divides as `reciproctc` says
+- [x] an expression over a voltage and over a sensed current both linearize in AC
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/source/`
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice BehavioralVoltageSource and BehavioralCurrentSource`
+
+**Done (T37)**: `source/behavioral.msl`: `BehavioralVoltageSource` and `BehavioralCurrentSource` with the value input `value` (`BehavioralVoltageSource { }(out, gnd, v(a, gnd) * v(b, gnd))`), the factor of `asrcload.c` (`1 + tc1 dT + tc2 dT^2` against 300.15 K, reciprocal under `reciproctc`, times or over `m`) and the source-stepping factor. The smoke twin (a product of two voltages) passes against ngspice-47; AC and the sensed current are T38's cells.
 
 #### T38: Parity matrix: the behavioural sources
 

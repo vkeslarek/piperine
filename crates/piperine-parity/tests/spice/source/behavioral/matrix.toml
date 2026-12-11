@@ -1,0 +1,8 @@
+# The parity matrix of the behavioural sources (design §6.2): the library's BehavioralVoltageSource and BehavioralCurrentSource against ngspice-47.
+
+[[cell]]
+condition = "a product of two voltages"
+analysis = "op"
+case = "product"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"

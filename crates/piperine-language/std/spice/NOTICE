@@ -39,6 +39,10 @@ Files this library derives from:
 - src/include/ngspice/const.h
 - src/main.c
 - src/maths/misc/randnumb.c
+- src/spicelib/devices/asrc/asrcacld.c
+- src/spicelib/devices/asrc/asrcload.c
+- src/spicelib/devices/asrc/asrcpar.c
+- src/spicelib/devices/asrc/asrctemp.c
 - src/spicelib/devices/cap/capload.c
 - src/spicelib/devices/cap/capparam.c
 - src/spicelib/devices/cap/capsetup.c
