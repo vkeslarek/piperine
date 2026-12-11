@@ -69,17 +69,44 @@ impl TextDecision {
         Some(lines.take_while(|line| !line.starts_with("#### T")).collect::<Vec<_>>().join("\n"))
     }
 
-    /// What is wrong with a held row: the task `task` does not exist, or its What does not say "held back from phase 0" (it is not the
-    /// task that lands the text), or the sentence stands before the task that changes the code.
+    /// What is wrong with a held row: the task `task` does not exist, or its What is not the one of the task that lands this row's text
+    /// (see `receiver_fault`), or the sentence stands before the task that changes the code.
     fn held_fault_in(&self, page: &str, tasks: &str, task: &str) -> Option<String> {
         let Some(text) = Self::task_text(tasks, task) else {
             return Some(format!("{}: the held row names no task `{task}`", self.decision));
         };
         let what = text.lines().find(|line| line.starts_with("**What**:")).unwrap_or_default();
-        if !what.contains("held back from phase 0") {
-            return Some(format!("{}: the What of {task} does not say it lands the text, held back from phase 0", self.decision));
+        if let Some(fault) = self.receiver_fault(what) {
+            return Some(format!("{}: the What of {task} {fault}", self.decision));
         }
         Self::flat(page).contains(&Self::flat(&self.sentence)).then(|| format!("{}: {} states `{}` before {task} changes the code", self.decision, self.file, self.sentence))
+    }
+
+    /// Why the What `what` is not the one of the task that lands this row's text, or nothing. The receiver says it `Lands` the text,
+    /// held back from phase 0, does not open by saying it lands none of it ("None of"), and names the row's evidence: an error code of
+    /// the sentence or the draft of the row's page (`amendment/<page>`). A task that only says the phrase, or lands another row, is no
+    /// receiver.
+    fn receiver_fault(&self, what: &str) -> Option<&'static str> {
+        let body = what.trim_start_matches("**What**:").trim_start();
+        if body.starts_with("None of") {
+            return Some("says it lands none of the text");
+        }
+        if !what.contains("Lands") || !what.contains("held back from phase 0") {
+            return Some("does not say it lands the text, held back from phase 0");
+        }
+        let draft = format!("amendment/{}", self.file);
+        let names_code = self.codes().iter().any(|code| what.contains(code.as_str()));
+        (!names_code && !what.contains(&draft)).then_some("names neither a code of the row's sentence nor its draft")
+    }
+
+    /// The error and warning codes (`Ennnn`, `Wnnnn`) the row's sentence names.
+    fn codes(&self) -> Vec<String> {
+        let characters: Vec<char> = self.sentence.chars().collect();
+        characters
+            .windows(5)
+            .filter(|window| matches!(window[0], 'E' | 'W') && window[1..].iter().all(char::is_ascii_digit))
+            .map(|window| window.iter().collect())
+            .collect()
     }
 
     /// The required decisions that no row names.
@@ -111,7 +138,14 @@ fn text01_ac1_feature_merges_docs_spec_state_text_decisions() {
 #[test]
 fn a_row_finds_its_sentence_and_refuses_a_contradiction() {
     let page = "# Title\n\n## 1. Rules\n\nThe cat sits\non the mat.\n\n## 2. Other\n\nA dog barks.\n";
-    let tasks = "#### T1: Lands it\n\n**What**: Does it. Lands the text of the rule, held back from phase 0.\n\n#### T2: Does not\n\n**What**: Does something else.\n\n#### T3: Last\n\n**What**: Nothing held back here.\n";
+    let tasks = concat!(
+        "#### T1: Lands it\n\n**What**: Does it. Lands the text of the rule (draft `amendment/p.md`), held back from phase 0.\n\n",
+        "#### T2: Does not\n\n**What**: Does something else.\n\n",
+        "#### T3: Near\n\n**What**: Nothing held back here.\n\n",
+        "#### T4: Another row\n\n**What**: Lands the text of `E0999` (draft `amendment/q.md`), held back from phase 0.\n\n",
+        "#### T5: None\n\n**What**: None of the page lands here: it lands with T1 (draft `amendment/p.md`), held back from phase 0. Lands nothing.\n\n",
+        "#### T6: By code\n\n**What**: Raises it. Lands the row `E0123`, held back from phase 0.\n",
+    );
     let row = |heading: &str, sentence: &str, forbidden: &str| TextDecision::parse(&format!("X-1\tp.md\t{heading}\t{sentence}\t{forbidden}"));
     assert_eq!(row("## 1. Rules", "The cat sits on the mat.", "").fault_in(page, tasks), None);
     assert!(row("## 1. Rules", "A dog barks.", "").fault_in(page, tasks).is_some_and(|fault| fault.contains("does not hold")), "a sentence under another heading is not found");
@@ -123,5 +157,9 @@ fn a_row_finds_its_sentence_and_refuses_a_contradiction() {
     assert!(held("A bird sings.", "T99999").fault_in(page, tasks).is_some_and(|fault| fault.contains("names no task")));
     assert!(held("A bird sings.", "T2").fault_in(page, tasks).is_some_and(|fault| fault.contains("does not say it lands the text")), "a task that does not land the text is not a receiver");
     assert!(held("A bird sings.", "T3").fault_in(page, tasks).is_some_and(|fault| fault.contains("does not say")), "the phrase must be the one of the What, not a near one");
+    assert!(held("A bird sings.", "T4").fault_in(page, tasks).is_some_and(|fault| fault.contains("names neither")), "a task that lands another row is not this row's receiver");
+    assert!(held("A bird sings.", "T5").fault_in(page, tasks).is_some_and(|fault| fault.contains("lands none")), "a task that says it lands none of the text is no receiver");
+    assert!(held("A bird sings.", "T6").fault_in(page, tasks).is_some_and(|fault| fault.contains("names neither")), "a code the sentence does not name is no evidence");
+    assert_eq!(held("The row `E0123` bites.", "T6").fault_in(page, tasks), None, "the code of the sentence is the evidence");
     assert_eq!(TextDecision::undecided(&[]).len(), TextDecision::required().len());
 }
