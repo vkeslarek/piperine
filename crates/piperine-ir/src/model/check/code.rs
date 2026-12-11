@@ -46,6 +46,7 @@ impl TypeCheck<'_> {
             for &statement in analog {
                 self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), true));
             }
+            self.site_claims(&walk);
             analog_calls.extend(walk.calls);
         }
         self.drives(body);
@@ -213,6 +214,18 @@ impl TypeCheck<'_> {
                     function.origin.clone(),
                     format!("function {} calls itself, directly or through other functions, and `analog` reaches it (§3 rule 12)", function.name),
                 );
+            }
+        }
+    }
+
+    /// Each `limit` and `ac_stim` site of the walked `analog` block is one expression: any number of parents read
+    /// the one node, but two distinct nodes of one site are ill-formed (the transpiler prints one value per site).
+    fn site_claims(&mut self, walk: &CodeWalk) {
+        for (kind, users) in [("limit", &walk.limit_users), ("ac_stim", &walk.stimulus_users)] {
+            for (i, set) in users.iter().enumerate() {
+                if set.len() > 1 {
+                    self.findings.report(walk.owner.item.clone(), walk.owner.origin.clone(), format!("{kind} site {i} is claimed by {} distinct expressions, one is allowed", set.len()));
+                }
             }
         }
     }
