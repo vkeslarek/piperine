@@ -1,7 +1,9 @@
 # Spec Closure Design
 
 **Spec**: `.specs/features/spec-closure/spec.md`
-**Status**: Draft — awaiting user approval (with the spec; no `tasks.md` is written before both are approved)
+**Status**: Draft — awaiting user approval (with the spec; no `tasks.md` is written before both are approved). The user's
+answers of 2026-12-11 to the 27 open questions, his amendments A1 to A3 of the same day (spec, "The user's amendments
+of 2026-12-11") and the `spice-models` needs SC10 to SC17 and SC21 (SM-10 to SM-18) are applied.
 
 Written from `/var/tmp/spec-closure/rounds/model-v9.md` with the edits of `critique-v9.md` applied. Section numbers
 written `model §n` point into that file; `P1.5` is statement 5 of principle P1. Paths: `src/` is
@@ -50,7 +52,7 @@ flowchart TD
 
 | Approach | What it is | Verdict |
 | --- | --- | --- |
-| A. The five principles (recommended) | Replace the exception clusters by P1 to P5, then close every decision inside them | Chosen. Nine adversarial rounds; the critic's last verdict is SATISFACTORY. Leaves 15 listed exceptions against 96 + 68 counted today |
+| A. The five principles (recommended) | Replace the exception clusters by P1 to P5, then close every decision inside them | Chosen. Nine adversarial rounds; the critic's last verdict is SATISFACTORY. Leaves 13 listed exceptions against 96 + 68 counted today |
 | B. Fix the 179 decisions and 522 refusals one by one | Keep the five matrices, two evaluators and five inliners; add the missing cases | Rejected. Each of about 25 added forms needs a row in up to seven places; the user's second mandate ("casos especiais demais") is not met |
 | C. The principles, but P3 before P2 as two phases | Land the evaluator for `Repr` values first, elaboration values after | Rejected. Two lowerings of expressions would coexist for a whole phase. The split by position family (phase 6) avoids it |
 
@@ -104,20 +106,28 @@ a shell.
     `Changes<V>`, `Shared<V>`, `Conserved` with their three blanket impls (P1.5); `As<T>`; every intrinsic `fn` and
     `module` with `#[stage(..)]`.
   - `std/traits.msl`: `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` (`<Rhs = Self, Out = Self>`); `PartialOrd::{lt, le, gt,
-    ge}`; `Zero`, `IntoIterator<T>`.
+    ge}`; `Zero`, `IntoIterator<T>`; `LogicalOr`, `LogicalAnd` (`<Rhs = Self, Out = Self>`, the right operand an
+    `F: Fn() -> Rhs`, P1.16) with the `bool` impls written in MSL (`if self { true } else { rhs() }`) and the `Event`
+    impls `LogicalOr for Event` and `LogicalAnd<bool> for Event` with intrinsic bodies; `Try<T, R>` and
+    `enum ControlFlow<C, B>` (P1.17); `Omittable` and `Lift<U>` (P1.18, P5.1).
   - `std/numbers.msl`: one impl per operator and number type with intrinsic bodies; the associated constants; the
     `As` impls, one per row of §1.4.5; the surveyed methods (open question 11).
   - `std/io.msl`: `Integer`, `RecordValue` and `TableRow` leaf impls. `std/option.msl`: `Option` is a plain enum with
-    derives; `expect` deleted (line 24). `std/values.msl`: the two `impl Bit` blocks stay; `SFix`, `UFix` arrive in
+    `#[derive(..)]`, its layout the derived-enum rule of §2; its H.4 methods written in MSL (the `extern "intrinsic"`
+    markers go); its impls of `Try`, `Omittable` and `Lift` in MSL; `expect` deleted (line 24). `std/values.msl`: the two `impl Bit` blocks stay; `SFix`, `UFix` arrive in
     phase 8. `std/prelude.msl`: unchanged in form; the `uN`/`iN`/`fN` family is answered by the resolver.
   - `src/msl/`: grammar for `extern "intrinsic" trait`, `#[stage(S)]` on an item and on a parameter, `gnd` as a
-    contextual keyword. `src/pom/`: the POM stores each as written.
+    contextual keyword, the type form `T?` in every type position (`x as T?` parses as `(x as T)?`). `src/pom/`: the
+    POM stores each as written, `T?` included.
   - `src/pom/resolve/`: a `PreludeFamily` answer for `uN`, `iN`, `fN`, `usize`, `isize` (the name is kept as written;
     the link to `UInt<N>` is a resolution link). `E0457` for an item or a binding named `gnd`.
   - `src/types/traits/`: `MethodLookup`, the ranks of P1.9 in one type (`inherent of T`, `traits of T visible from
     the calling crate`, then the same two for the value a reference reads); `E0164`; the inherent-overlap check
     (`E0162`); the structural derive of P1.12 as one rule over tuples, arrays and `()`.
-  - `src/types/value/operators.rs`: an operator is typed as the call of its trait function; the type lists go.
+  - `src/types/value/operators.rs`: an operator is typed as the call of its trait function, `||` and `&&` with the
+    right operand as a closure and `?` as `Try::branch` (P1.16, P1.17); the type lists go. An `Event` in a guard or a
+    reaction body takes the second rank of the lookup as a reference does (P2.8).
+  - `std/core.msl`: the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` (SM-18).
   - `piperine-ir`: a function's name includes its trait (CD-18).
 - **Interfaces** (new):
   - `MethodLookup::candidates(receiver: &CheckedType, name: &str, calling_crate: CrateId) -> Ranked` where `Ranked` is
@@ -127,7 +137,10 @@ a shell.
   (`src/pom/resolve/scopes.rs:69`); `CARRIER_METHOD_NAMES` (`src/types/traits/coherence.rs:13`); the compiler-supplied
   bound satisfaction of `src/types/generics/bounds.rs:59-113` (three engine impls and the nature consequences remain);
   `CallClass::Probe` by simple name (`src/pom/resolution.rs:37`); `Intrinsic` (`src/types/value/intrinsic.rs:17`); the
-  special rules of `CalleeMethod` (`src/types/callee.rs:259-277`); `has_closed_methods`; `E0131`, `E0132`, `E0134`.
+  special rules of `CalleeMethod` (`src/types/callee.rs:259-277`); `has_closed_methods`; `E0131`, `E0132`, `E0134`;
+  the event-operator checks and `E0440` (`src/types/carrier/event.rs:96`, `:136`; `src/types/value/expression.rs:273`);
+  every rule of the checker, the elaborator and the transpiler that names `Option` (its layout, its methods, the
+  wrapping into `Some` and the omission of §3.2).
 - **Dependencies**: none for the declarations; the one binder and expected types (P5.1, P5.2) land with it, because
   operator impls with `Out` and the Appendix H signatures need them.
 - **Reuses**: `LanguageItem::PATHS` as the link table.
@@ -211,8 +224,10 @@ a shell.
 
 - **Purpose**: one binder; a placement always makes an instance with a path.
 - **Location**: `src/types/value/call.rs` (`bind_arguments` becomes the only binder: functions, methods by dot and by
-  path, constructors, core primitives, connections); `src/elaboration/structure/` (instances, templates, aliases,
-  reach); `crates/piperine-plan` (fusion).
+  path, constructors, core primitives, connections; the optional parameters are the trailing run whose type implements
+  `Omittable`, and an argument that does not unify is passed through the one `P: Lift<U>` impl that accepts it, at
+  argument positions only, one step); `src/elaboration/structure/` (instances, templates, aliases, reach);
+  `crates/piperine-plan` (fusion; an instance with a value input keeps its path and branch currents, SM-11).
 - **Data** (new): `InstancePathComponent::Anonymous { module: Name, ordinal: u32, loops: Vec<u32> }`, printed
   `<module>#[<k>][i]..`; `ordinal` is the position as written (body first, then behavior blocks in file order), fixed
   from the source text alone.
@@ -254,7 +269,7 @@ which become a derived print of it).
 | integer or float width † | `const` | no | no | `E0103` |
 | range or condition of a `for`/`if` at the statement level of a module body or of a `digital` block (generation) † | `const` | no | no | `E0340` |
 | the template at the head of a placement; a condition, index or call that chooses structure (P2.4): a connection, the target of a contribution or a definition, an event head † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
-| stream name of `emit` | `const` | n/a | no | `E0602`; not an identifier `E0607` |
+| stream name of `emit` | `const` | n/a | no | `E0602`; not identifiers joined by `.` `E0607` |
 | argument of `include_str` | `const` | no | no | `E0611` |
 | default of a param † | `const` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read |
 | bound param value (a placement's block, an alias's block, a template) | `param` | no | no (`E0352`) | `E0321`; `E0323` likewise |
@@ -264,11 +279,11 @@ which become a derived print of it).
 | definition, anonymous definition, the delay of its `after` | `discrete` | no | yes | `E0336` |
 | argument of an `in` port | `discrete` | no | yes | `E0316` |
 | argument of `at` | `discrete` | no | yes | `E0442` |
-| `td` of `delay` when `max` is left out (exception 10) | `analysis` | no | yes | `E0452` |
-| selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural (exception 13) and two kinds enabled together are `E0415`; else `E0418` in the run |
+| `td` of `delay` when `max` is left out (exception 8) | `analysis` | no | yes | `E0452` |
+| selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural (exception 11) and two kinds enabled together are `E0415`; else `E0418` in the run |
 | trip count of a loop whose body places or contributes (P2.5) † | `const` | no | n/a | `E0351` (places), `E0416` (contributes) |
 | `second_integral`, `steady`, `response` of `convolve` | `analysis` | no | no | `E0458` |
-| body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules | `continuous` | no | yes | `E0450` |
+| body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` |
 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
@@ -283,10 +298,10 @@ Corrected from the model as `critique-v9` minor 1 requires: the last column is s
 
 | Declared thing | Who drives it | `= expr` on its declaration | With no `= expr` |
 | --- | --- | --- | --- |
-| param | the last of: its default, an alias's block, the placement's block, the host (§21 rule 11) | the value when nothing else binds it | required (`E0319`); a param of type `Option<T>` is `None` (§8.1.17) |
+| param | the last of: its default, an alias's block, the placement's block, the host (§21 rule 11) | the value when nothing else binds it | required (`E0319`); a param whose type implements `Omittable` is `Omittable::omitted()`, `None` for `T?` and `Option<T>` (§8.1.17) |
 | signal; `out` port; field of a bundle with `out` | the declaring module, by definitions or by commits, never both (`E0221`); a carrier handed to an `out` port is the instance's | the first commit of that drive | the drive starts at the `Default` of the driven type, else `E0187` (§5.2.12); a carrier an undelayed definition drives needs none: its first evaluation is its first value (§3.3.4) |
 | resolved carrier or port (the nature has `Resolve`, decided per instantiation) | one drive from each module that can name it | the first commit of the declarer's drive | each drive starts at the `Default` of its driven type, else `E0187`; a module that holds no drive gives none and needs none (§5.2.3) |
-| `in` port | the placer | the value when no instance connects it, which is the top; a connection gives the value and the `= value` is discarded | at the top: `= value`, else the host's value, else `Default`, else `E0187` (§23.1 rule 9) |
+| `in` port | the placer | the value when no instance connects it, which is the top; a connection gives the value and the `= value` is discarded, with the warning `W0301` | at the top: `= value`, else the host's value, else `Default`, else `E0187` (§23.1 rule 9) |
 | node declared in a body | contributions of every module that can name it | the initial guess of the solve and the initial condition of the transient; one that a potential loop contradicts is `E0503` | none |
 | port of a continuous nature; value input | the placer's node; an argument | `E0311` | n/a |
 | bundle port | by its fields | `E0264` | n/a |
@@ -311,6 +326,7 @@ The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`); t
 | `E0131` | retired: the four names are free in any `impl`; on a nature an inherent function hides the carrier method |
 | `E0132`, `E0134` | retired: an `impl` on a nature or a bundle is an `impl` like any |
 | `E0361` | retired: a template value takes a block |
+| `E0440` | retired (amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body have no impl, `E0180` |
 | `E0443` | retired: in `analog` the placement is legal; in a reaction body it is `E0350` |
 | `E0610` | retired; `E0611` reworded ("not a `str` known at elaboration") |
 | `E0125` | gains `trait` among what `extern "intrinsic"` marks, and `#[stage]` outside `std` |
@@ -318,6 +334,7 @@ The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`); t
 | `E0133` | row rewritten: structure chosen by a value later than `const` |
 | `E0162` | gains "a function declared by two inherent `impl`s whose headers overlap" |
 | `E0171` | loses "a root file stem that rule 4 forbids" (H18, §3.6.4 amended; open question 21) |
+| `E0185` | narrowed (amendment A2): loses "`?` in a function or closure whose result type is not an `Option`", which is `E0180`, no `Try` impl; `?` outside a function and a closure stays, as `return` there |
 | `E0188` | loses the `const fn` clause and the node that is only probed; gains "a discriminant, the `where` of a `fn`, an argument of a parameter declared `const`"; keeps the constant that depends on itself |
 | `E0210` | loses the `analysis`-stage read to `E0323` |
 | `E0304` | reworded: "a `bool` expression over const generics and params" |
@@ -336,53 +353,117 @@ The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`); t
 | new `E0189` | a trait used as a type |
 | new `E0231` | the `where` of a signal is false at a commit (run) or for its initial value (elaboration) |
 | new `E0459` | the first argument of `ddx` depends on the probe through a call of a function pointer |
-| new `E0607` | a stream name that is no identifier |
+| new `E0607` | a stream name that is not identifiers joined by `.` (open question 9 (b)) |
 | new `W0101`, `W0501` | `x as T` with `x: T`; a non-finite value of a `cross` expression |
+| new `W0301` | a connected `in` port discards its `= value` (open question 18 (b)) |
 
-The eight new codes are free in `docs/spec/`, `docs/abi/`, `crates/`, `GAPS.md`, the Book and `STATE.md` (critic,
-rounds 2 and 9). `W0301` exists only if open question 18 is answered (b).
+The nine new codes are free in `docs/spec/`, `docs/abi/`, `crates/`, `GAPS.md`, the Book and `STATE.md` (critic,
+rounds 2 and 9; `W0301` was in the model as the code of open question 18). SM-18 adds no code: `last_accepted` uses
+`E0450` and `E0350` like every core module.
 
 ---
 
-## Exceptions that remain (15)
+## Exceptions that remain (13)
 
 Everything the amended spec states that is not a consequence of P1 to P5 or a row of T1 to T3. Five stand only
-because a decision was kept (3, 5, 12, 14, 15); open question 2 offers their reversal.
+because a decision was kept (1, 3, 10, 12, 13); the user kept all five on 2026-12-11 (open question 2). Numbering
+changed on 2026-12-11: the draft's exceptions 1 and 2 left the list (below) and the others moved up by two.
 
 | # | Exception | Why no principle absorbs it |
 | --- | --- | --- |
-| 1 | The event forms: in an event position `e1 \|\| e2` and `e && guard` build event values and `!` applies to the `bool` read only (`E0440`) | Removing them changes every `on a.rise() \|\| b.rise()` of the Book |
-| 2 | The `Option` sugar: the implicit `Some`, the omission of trailing `Option` parameters, `?` | One enum has them; the user extended them (CD-14, CD-69); stated once in P5.1 |
-| 3 | An `Option<H>` of a reference has no expression, so a carrier port is never optional | Decided (CD-102); P2 alone would accept `None` and `Some(n)` |
-| 4 | Discrete natures connect by name, continuous natures by quantity names | Two notions of "same nature"; a definition of the carriers |
-| 5 | An alias cannot target an intrinsic module, a function, a type or a nature (`E0380`) | Decided (CD-33); P5.5 alone would allow `alias A = ddt {}` |
-| 6 | The `std` privilege: `extern "intrinsic"` and `#[stage]` in `std` alone; intrinsic traits take impls in `std` alone; no crate is named `std`; arrays and tuples count as `std`'s for inherent impls; one link table to engine bodies, of which one fact is semantic (the body of `emit` is what "emits") | Something must say where the engine's items are declared |
-| 7 | The named variadic `..name: F` with `F: RecordFields` | The one signature form of `emit` |
-| 8 | Six traits whose impls are not MSL text: `Fn`, `RecordFields`, `Probe`; `Nature`, `Discrete<V>`, `Conservative` from a `nature` declaration. Also `Changes<V>` for a param name and a field or element of a carrier, `As<uN>` for an enum without fields, and `RecordValue` for a struct or enum with no `#[derive]`. The `Probe` impl carries one fact: a probe call against a `Probe` bound is the reference to its branch | No MSL text can write them |
-| 9 | What `std::core` cannot say about its own integers: the prelude answers a family of names (`uN`, `iN`, `fN`), and the header of `UInt` names itself (`const N: usize`, `usize` being `UInt<64>`) | A declaration cannot quantify over names |
-| 10 | `delay` without `max` needs a `td` constant during an analysis (`E0452`) | The bound on one argument depends on whether another is given |
-| 11 | `inflow()` needs a port (`E0243`) | The one condition of a carrier method its trait bound cannot state |
-| 12 | A generic over `N: Nature` is checked at each instantiation for probes and carrier methods | Decided by the user (CD-2); every other generic is checked in its definition |
-| 13 | A param that alone selects the kind of a branch is structural (§11 rule 3) | No `const` position reads it; kept as today |
-| 14 | `ddx`, `ac_stim`, `bound_step` are written in the `analog` block | Decided (CD-64); the stage order alone would let a `fn` called there hold them |
-| 15 | `gnd` is a contextual keyword that no item and no binding can take | Decided (SC-9); the one name reserved in one name space only |
+| 1 | An `Option<H>` of a reference has no expression, so a carrier port is never optional | Decided (CD-102); P2 alone would accept `None` and `Some(n)` |
+| 2 | Discrete natures connect by name, continuous natures by quantity names | Two notions of "same nature"; a definition of the carriers |
+| 3 | An alias cannot target an intrinsic module, a function, a type or a nature (`E0380`) | Decided (CD-33); P5.5 alone would allow `alias A = ddt {}` |
+| 4 | The `std` privilege: `extern "intrinsic"` and `#[stage]` in `std` alone; intrinsic traits take impls in `std` alone; no crate is named `std`; arrays and tuples count as `std`'s for inherent impls; one link table to engine bodies, of which one fact is semantic (the body of `emit` is what "emits") | Something must say where the engine's items are declared |
+| 5 | The named variadic `..name: F` with `F: RecordFields` | The one signature form of `emit` |
+| 6 | Six traits whose impls are not MSL text: `Fn`, `RecordFields`, `Probe`; `Nature`, `Discrete<V>`, `Conservative` from a `nature` declaration. Also `Changes<V>` for a param name and a field or element of a carrier, `As<uN>` for an enum without fields, and `RecordValue` for a struct or enum with no `#[derive]`. The `Probe` impl carries one fact: a probe call against a `Probe` bound is the reference to its branch | No MSL text can write them |
+| 7 | What `std::core` cannot say about its own integers: the prelude answers a family of names (`uN`, `iN`, `fN`), and the header of `UInt` names itself (`const N: usize`, `usize` being `UInt<64>`) | A declaration cannot quantify over names |
+| 8 | `delay` without `max` needs a `td` constant during an analysis (`E0452`) | The bound on one argument depends on whether another is given |
+| 9 | `inflow()` needs a port (`E0243`) | The one condition of a carrier method its trait bound cannot state |
+| 10 | A generic over `N: Nature` is checked at each instantiation for probes and carrier methods | Decided by the user (CD-2); every other generic is checked in its definition |
+| 11 | A param that alone selects the kind of a branch is structural (§11 rule 3) | No `const` position reads it; kept as today |
+| 12 | `ddx`, `ac_stim`, `bound_step` are written in the `analog` block | Decided (CD-64); the stage order alone would let a `fn` called there hold them. The user, on open question 27: "ddx é operador analógico" |
+| 13 | `gnd` is a contextual keyword that no item and no binding can take | Decided (SC-9); the one name reserved in one name space only |
 
-Kept as **grammar** (10): `analog`/`digital` contextual before `for` or `<`; `path(..)` and `path { .. }` classified by
+### What left the list on 2026-12-11, and why
+
+The user's rule of that day: "tudo seja types nessa linguagem … types e capabilities é a abstração correta". Each
+item below was a rule the compiler stated for one form; each is now the call of a `std` trait, and the compiler names
+no type in it.
+
+- **The event forms** (the draft's exception 1, `E0440`). `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b`
+  is `LogicalAnd::logical_and(a, || b)` (P1.16). The right operand is a closure by the operator's signature, so
+  short-circuit is what the body of `bool`'s impl does (`if self { true } else { rhs() }`, MSL) and not a rule of
+  evaluation, and the guard of `ev && c` is called in the microstep the event fires, which is §13 rule 1's "`c` is
+  evaluated in that microstep". `impl LogicalOr for Event` fires when either fires (one run of the reaction);
+  `impl LogicalAnd<bool> for Event` fires when the event fires and the guard holds. `!` has no `Not` impl on `Event`
+  and `bool && Event` has no impl, so both are the ordinary `E0180`; `E0440` is retired, not narrowed. What else the
+  exception carried is given by principles: "an event position" is P2.7 (an `Event` stands wherever a value of its
+  type may, T1 says where it is placed and where it is read); "an `Event` reads as a `bool` in a guard and a
+  reaction body" is P2.8, and with P1.9's second rank it gives `!en.changed()` and `a.rise() || busy` there their
+  `bool` meaning; `settle() || ev` (§13 rule 14) is `Event || Event`. Every `on a.rise() || b.rise()` of the Book is
+  unchanged (NAME-11 AC 8). The `||` and `&&` link to their traits is P1.10's link of an operator to its trait.
+- **The `Option` sugar** (the draft's exception 2). Three pieces, each now a trait:
+  - `?` is `match Try::branch(x) { Continue(v) => v, Break(r) => return r }` (P1.17); `Option` implements `Try` in
+    MSL. "`?` needs a function that returns an `Option`" leaves the definitions: it is the absence of an impl
+    (`E0180`).
+  - Leaving a parameter out is the capability `Omittable` of the parameter's type: the optional parameters are the
+    maximal trailing run whose type implements it, as §3.2.7 says today of `Option<T>`; a left-out one is
+    `Omittable::omitted()`.
+  - Passing `x` for an `Option<T>` parameter is the capability `Lift<T>` of `Option<T>`: an argument that does not
+    unify with its parameter's type goes through the one impl that accepts it, at argument positions only, one step.
+  - `Option` itself is an ordinary enum: derived layout (one tag level and `T`, the layout of §2's table today), H.4
+    methods in MSL. `T?` is type syntax for `Option<T>` in every type position (grammar), so a `T?` in an `analog`
+    `let` is a type like any and nothing about it is "inside the solver".
+  What remains is which `std` traits the call rule consults. That is stated in P5.1 as P1.10 states which trait each
+  operator calls, and the link from the rule to the trait is `LanguageItem::PATHS` by declaration identity (P1.7),
+  which exception 4 already holds. It is therefore a principle statement, not an exception and not a new fact of
+  exception 4.
+
+### The same lens on the thirteen
+
+Where an exception could become "a type plus a `std` trait":
+
+| # | Result | Why |
+| --- | --- | --- |
+| 1 | Stays | The parameter is now `H?`, omitted by `Omittable` and given a reference by `Lift`, so the traits cover the call. What stays is the decided refusal of a written `None` or `Some(n)`: a type rule would accept both (P2.7). Only reversing CD-102 removes it, and the user kept it |
+| 2 | Stays | Nominal identity for discrete natures and identity by quantity names for continuous ones is a definition of type equality; a trait cannot make two types equal. Making continuous natures structural types (as tuples are, P1.12) restates the same rule |
+| 3 | Stays | Decided; a template of an intrinsic module is a type like any by P5.5 |
+| 4 | Stays | The privilege is what makes traits with engine bodies possible at all |
+| 5 | Stays | `F: RecordFields` is already a trait; the residue is a binding rule (named arguments collected into a record type the engine makes) that no trait signature can state |
+| 6 | Stays | These are the impls; the exception lists where MSL text cannot write one |
+| 7 | Stays | A family of names, not a type |
+| 8 | Stays | A stage of one parameter that depends on whether another is left out: stages are P4, not types, and two intrinsic modules would need the stage of an `Option`'s tag apart from its payload |
+| 9 | Stays | A port and a node have one type by design; a `Port<N>` type would split every signature that takes a terminal |
+| 10 | Stays | Decided by the user (CD-2); a bound (`N: Conservative`) is the "type plus trait" form, offered in open question 2 and declined |
+| 11 | Stays | A stage fact about params, not a type |
+| 12 | Stays | Decided (CD-64), confirmed by the user's note on question 27 |
+| 13 | Stays | Decided (SC-9); a prelude declaration would be the trait-free form, declined in open question 2 |
+
+`last_accepted` (SM-18) adds no exception: it is an intrinsic module of `std` with `#[stage(solve)]` on its result;
+its tangent 0 follows from its stage (P3.9: a value fixed during the solve has no tangent), and the legal feedback
+through it follows from §8.3.5 with P5.4, because a result fixed during a solve has no direct dependence on its input.
+The one fact of the engine is its body, as for every intrinsic module (exception 4).
+
+Kept as **grammar** (11): `analog`/`digital` contextual before `for` or `<`; `path(..)` and `path { .. }` classified by
 what the path resolves to; `nature`, `module`, `alias` and behavior blocks at namespace scope; a behavior block repeats
 its module's generics; `after` only on a definition or a commit; the place of a definition or commit takes no
 parentheses; the left side of `+>` is a probe call; the Rust forms of B.3.6 with their own messages; the attribute
-table and the quantity keys (T3); the path keywords.
+table and the quantity keys (T3); the path keywords; the type form `T?` for `Option<T>`, with `x as T?` read as
+`(x as T)?`.
 
-Kept as **definitions** (15): a dependency's name against an item; a module, a unit struct and an alias occupy both
+Kept as **definitions** (14): a dependency's name against an item; a module, a unit struct and an alias occupy both
 name tables; an identifier pattern that resolves to a constant or variant is a path; an SI-suffixed literal is `f64`;
-an assignment evaluates its right side first; a range index is no place; what a place is; `?` needs a function that
-returns an `Option`; a closure does not call itself; at `(0, 0)` the first commit is a change but `rise()`/`fall()` do
-not fire; the top takes no value input (`E0811`); the values of `freq()`, `gmin()`, `source_scale()` in a reaction;
-the bare name `settle`; the leaf rule of `ddx` (§14.2.3); `x as T` with `x: T` is `x`.
+an assignment evaluates its right side first; a range index is no place; what a place is; a closure does not call
+itself; at `(0, 0)` the first commit is a change but `rise()`/`fall()` do not fire; the top takes no value input
+(`E0811`); the values of `freq()`, `gmin()`, `source_scale()` in a reaction; the bare name `settle`; the leaf rule of
+`ddx` (§14.2.3); `x as T` with `x: T` is `x`.
 
-Size, plainly: five principles with 49 numbered statements (15, 12, 10, 7, 5), T1 with 23 rows, T2 with 7, ten groups
-of decided fixes (F9 alone is about 30 unrelated fixes), 15 exceptions, 10 grammar items, 15 definitions. Against
-today: five placement matrices, four function classes, five inliners, two evaluators, 18 builtin rows, 522 refusal rows.
+Size, plainly: five principles with 52 numbered statements (18, 12, 10, 7, 5: P1 gains P1.16 `||` and `&&`, P1.17
+`?`, P1.18 `Option` an ordinary enum with `T?`; P5.1 is restated over `Omittable` and `Lift`), T1 with 23 rows, T2 with
+7, ten groups of decided fixes (F9 alone is about 30 unrelated fixes), 13 exceptions, 11 grammar items, 14
+definitions. Against today: five placement matrices, four function classes, five inliners, two evaluators, 18 builtin
+rows, 522 refusal rows.
 
 ---
 
@@ -407,7 +488,7 @@ body (the no-body cases of `Call*InsideDdx` and of the recursion rows). A row is
 | | types | P3.5, P5.2, P2, P1.12 | implemented or the code of the type rule |
 | | places (`AssignmentTo*`) | §1.5.12 | a field or element of a local is a place; anything else `E0183` |
 | | items in odd positions | grammar, T1 | `ItemInsideBlock` implemented; the rest `E0121`, `E0404`, `E0125`, `E0188` |
-| | six rows named with their codes | P2, P3.9, T1 | `NodeOrPortReadAsValue` `E0180`; `FlowProbeReadAsValue` implemented; `GenericParameterReadAsValue` `E0161`; `OutsideFunctionThatReturnsOption` `E0185`; `ValueParameterInWhereOfFn` `E0188`; `FnCalledInsideDdxThatForksInto` implemented |
+| | six rows named with their codes | P2, P3.9, T1 | `NodeOrPortReadAsValue` `E0180`; `FlowProbeReadAsValue` implemented; `GenericParameterReadAsValue` `E0161`; `OutsideFunctionThatReturnsOption` `E0185` outside a function, `E0180` with no `Try` impl; `ValueParameterInWhereOfFn` `E0188`; `FnCalledInsideDdxThatForksInto` implemented |
 | | checker left no answer | F5 | deleted: elaboration does not run after a failed check; an invariant is `P0004` |
 | | the four `extern` rows | outside | stay, owned by `foreign-models` |
 | Analog (70) | `fn` under `ddx`, flow of a branch with no potential contribution | P3.9 | implemented; no probe `E0451`; a function pointer `E0459` |
@@ -458,6 +539,11 @@ phase; none changes a principle.
 | D-13 | H18's fix could not work as written (A.1 rule 5 gives a raw form to seven keywords only) | §3.6.4 amended: the crate is named `<stem>_`, no error (CORE-03 AC 4; open question 21) | 0, 10 |
 | D-14 | H4: an `analog` `let` that shadows a param or a body `let` | The body item keeps the path; the shadowing `let` is not listed (SM-03 AC 3; open question 20) | 0, 1 |
 | D-15 | A host `set` of a param of an elaboration-value type | The metadata lists it as not settable (ELAB-09 AC 3); the code of a refused `set` is named in the amendment from Part VIII's table | 0 |
+| D-16 | Amendment A1: the names and the signature of the operators `\|\|` and `&&` | `LogicalOr`, `LogicalAnd`, `<Rhs = Self, Out = Self>` as the six operator traits of `std/traits.msl`, functions `logical_or`, `logical_and`, right operand `F: Fn() -> Rhs`. The `bool` impls are MSL; the two `Event` impls are intrinsic. §13 rules 1, 2, 9 and 14 are restated as the impls and P2.8; the definition of "event position" leaves §13 | 0, 4 |
+| D-17 | Amendment A2: the shape of `Try` with no associated type (B.3.6) | `Try<T, R>` and `enum ControlFlow<C, B>`, `R` the enclosing result type by P5.2; `E0185` keeps `?` outside a function, as `return` | 0, 4 |
+| D-18 | Amendment A3: the scope of `Lift`, the one implicit conversion | Argument positions only (a call, a connection, a param-block value); after unification fails; one step; never a receiver, an operand, a `let`, a result or a field; never at a bare type parameter. Two impls accepting one argument `E0181`. `Lift` does not enter method lookup, so it cannot make an `E0164`. §3.2.3's "the only implicit conversion" stays true, now said of `Lift` | 0, 4 |
+| D-19 | SM-18: how the analog solver keeps `last_accepted` | A term kind beside the delay and convolution terms of ABI Annex C ("term histories", updated at the acceptance of a solution), holding one `f64` per instance: the value at the last accepted point, `None` before the first. The ABI text and the term kind are phase 0 and 2; the task reads how TR-BDF2's internal stage and a rejected step reach the term histories today and keeps the accepted value through both | 0, 2 |
+| D-20 | SM-11: an instance with a value input, fused into its placer today | Phase 1 keeps its path and branch currents in the metadata on today's fusion (the host reads `i(v1)`, sweeps `v1.dc`); the hoisting rules themselves go in phase 7 | 1, 7 |
 
 ---
 
@@ -471,20 +557,21 @@ what it covers. Sizes: S under 10 tasks, M 10 to 25, L 25 to 50, XL above.
 | # | Phase | Depends on | Size |
 | --- | --- | --- | --- |
 | 0 | **The amendment.** P1 to P5, T1 to T3, the code map, F1 to F8, the compatibility list; the text-only SC and CD entries (CD-96, 105 to 110, 118, 119); Appendices A, B, C (the three limits), G (G.67, G.68 closed), H (the derivative column), `index.md`; the ABI text (CD-112 to CD-117, CD-140, the text leaf of a record field); §19 rules 2, 4, 15; §3.6.4; items D-1 to D-15. The sections phases 1 to 3 need are written and reviewed first | none | M (text) |
-| 1 | **Needs of the device library.** Code final: SM-02 (a result is a named value; the single-use check goes), SM-03 / H4 (named `let`s in the metadata, `--print`, records), SM-07 / L102 (analog solver). Tests final, lowering replaced in phase 6: SM-01 and SM-08 (the scope of a `noise` density and of a `convolve` input becomes the block's scope, on today's lowering), SM-04 / L101 and SM-09 / L97 (a bound param value and an initial value at stage `param`, on today's param lowering) | 0 | M |
-| 2 | **`ddx`: the tangent rule in `piperine-ir`.** Tangents by shape, tangent statements, tangent functions, the block frame, second order, recursion, `rem_euclid`, `E0459`. SM-05 / L74, L73, CD-59, CD-19. Final. `analog/symbolic.rs`, `expansion.rs`, `partial.rs` stay and pass loops, early returns and composite calls through to the differentiator | 1 | M to L |
-| 3 | **SM-06: lengths over const generics.** `IntegerFolder` gains const generics at an instantiation and the token-for-token comparison in a generic definition (final); the refusal at elaboration is lifted on today's param lowering | 1 | S |
-| — | **Merge point.** Phases 0 to 3 are what `spice-models` waits for. Merging them to `main` before the rest needs the user's word, because the gate policy runs the full gate once per feature (Tech Decisions) | 3 | — |
-| 4 | **P1 with the checker half of P5.** Intrinsic structs and traits in `std`, `gnd`, the carrier traits, lookup with `E0164`, identity-only language items (`BUILTINS`, `CORE_NAMES`, `CARRIER_METHOD_NAMES` deleted; CD-30, CD-74). The one binder (CD-14, 28, 102) and expected types (CD-49, 50, 52, 57, 69, 71, 76; D-5). Operators as trait functions, `As<T>`, float `%` with its derivative row, associated constants, structural derive, `str` order, `Zero`, `IntoIterator`, Appendix H typed from signatures, the trait in the IR function name (CD-18), the Rust survey. F6. CD-15, 16, 25, 27, 29, 31, 36, 47, 48, 53, 56, 60, 66, 81, 93, 95 | 0; 2 for the derivative row of float `%` | XL |
+| 1 | **Needs of the device library.** Code final: SM-02 (a result is a named value; the single-use check goes), SM-03 / H4 (named `let`s in the metadata, `--print`, records), SM-07 / L102 (analog solver). Tests final, lowering replaced in phase 6: SM-01 and SM-08 (the scope of a `noise` density and of a `convolve` input becomes the block's scope, on today's lowering), SM-04 / L101 and SM-09 / L97 (a bound param value and an initial value at stage `param`, on today's param lowering). Added 2026-12-11: SM-10 (a flow probe in a value input), SM-11 (an instance with a value input named in the metadata, D-20), SM-12 (an array carrier read in `analog`, the transpiler fix; an element assignment in a `fn`, final), SM-13 (a `ddt` input under an `if` over a body `let`), SM-14 (`unwrap` with no guard: the runtime gains the call; final with `Option` in MSL in phase 6), SM-15 (value forms in the argument of `at`), each on today's lowering with final tests | 0 | L |
+| 2 | **`ddx`: the tangent rule in `piperine-ir`.** Tangents by shape, tangent statements, tangent functions, the block frame, second order, recursion, `rem_euclid`, `E0459`. SM-05 / L74, L73, CD-59, CD-19. Final. Added 2026-12-11: SM-16 (float `%` with its derivative row, lowered on today's paths; moved here from phase 4) and SM-18 (`last_accepted`: the `std` declaration, the term kind of D-19 in the ABI and the analog solver, tangent 0, the sensitivity along a trajectory, the Meyer cell of T68). `analog/symbolic.rs`, `expansion.rs`, `partial.rs` stay and pass loops, early returns and composite calls through to the differentiator | 1 | M to L |
+| 3 | **SM-06: lengths over const generics.** `IntegerFolder` gains const generics at an instantiation and the token-for-token comparison in a generic definition (final); the refusal at elaboration is lifted on today's param lowering. Added 2026-12-11: SM-17 (an `f64` method in a bound param value and in a `const`, on today's constant evaluator, bit for bit with the run) | 1 | M |
+| — | **Merge point.** Phases 0 to 3 are what `spice-models` waits for: all eighteen needs, SM-01 to SM-18. Merging them to `main` before the rest needs the user's word, because the gate policy runs the full gate once per feature (Tech Decisions) | 3 | — |
+| 4 | **P1 with the checker half of P5.** Intrinsic structs and traits in `std`, `gnd`, the carrier traits, lookup with `E0164`, identity-only language items (`BUILTINS`, `CORE_NAMES`, `CARRIER_METHOD_NAMES` deleted; CD-30, CD-74). The one binder (CD-14, 28, 102) and expected types (CD-49, 50, 52, 57, 69, 71, 76; D-5). Operators as trait functions, `\|\|` and `&&` as `LogicalOr` and `LogicalAnd` with `E0440` retired (A1, D-16), `?` as `Try` (A2, D-17), `Option` an ordinary enum, `T?`, `Omittable` and `Lift` in the binder (A3, D-18), `As<T>`, associated constants, structural derive, `str` order, `Zero`, `IntoIterator`, Appendix H typed from signatures, the trait in the IR function name (CD-18), the Rust survey. F6. CD-15, 16, 25, 27, 29, 31, 36, 47, 48, 53, 56, 60, 66, 81, 93, 95 | 0; 2 for float `%` | XL |
 | 5 | **P4.** The stage inference and T1 as data; `#[stage]`; `FunctionClass`, `judge_core_place`, continuity and the event slot removed; `E0122` retired; CD-2, 20, 21, 37, 38, 64, 67, 85, 88, and the classification half of CD-65 | 4 | M |
 | 6 | **P3 and P2 together: the evaluator.** Known value and residual, the classes of P3.3, leaf sets with selector and environment, specialisation, the three limits, `Option` as an IR enum; the constant evaluator, the five inliners and the three language-side `ddx` files deleted. It lands by position family, each step deleting the old path of that family: const contexts (the `Constant` family to 0; CD-1, 17, 26, 46, 54, 55, 72, 73, 75; the equality target); the unroller reads a structural param (the other half of CD-65); reactions and definitions (`Pattern`, `EventFunction`; CD-51, 61, 70, 77, 78); `analog`; the body. Between steps a table says which family calls the evaluator; it shrinks to nothing | 2, 3, 4, 5 | XL (the largest) |
 | 7 | **The rest of P5, and F7.** Instances without hoisting rules, a `const` choice elaborates one arm (P3.7), anonymous names by written position (CD-11, 120), templates and alias (CD-33, 34, 35, 62), generated arrays and reach (CD-3, 63, 84; L76, L87, L94 to L96) | 6 | L |
 | 8 | **T2, F2, F3.** Drives and initial values (CD-7, 32, 58, 87, 126), arrays of carriers (the `Digital` family to 0), `where` on signals and on a module at a host `set`, `expect` removed, `SFix`/`UFix` in `std` with the buck's PID rewritten | 4, 7 | L |
-| 9 | **F4, F5.** Warnings (CD-80, 100), lexer and parser fixes (CD-39 to 44, 97, 111), diagnostics (CD-82, 83, 91, 103, 108), global streams and `(t, n)` in records (CD-22, 68); the refusal table reaches its end state and the guard pins it | 5, 7, 8 | M |
+| 9 | **F4, F5.** Warnings (CD-80, 100; `W0301` of CD-32), lexer and parser fixes (CD-39 to 44, 97, 111), diagnostics (CD-82, 83, 91, 103, 108), global streams and `(t, n)` in records (CD-22, 68); the refusal table reaches its end state and the guard pins it | 5, 7, 8 | M |
 | 10 | **F9.** Owner, solvers, ABI, the host rows in scope: CD-4, 5, 6, 8, 9, 10, 12, 13, 23, 24, 45, 79, 86, 89, 90, 94, 98 to 101, 104, SC-31; L62, §4.7-c; H3, H5, H9 (text), H16, H17, H18 | 9 | L |
 | 11 | **Proof and records.** Four re-run tasks (L58, §4.7-b, D3, H9); galleries (U4, SC-22 to SC-25), Part V tests (U6), U1, U3, U8; the old spec's probes (G4, G5), §15.1's trace (SC-1); the Book (CD-121 to CD-148, the 11 uses of `.expect(`, the anonymous-instance paths, the listings with per-instance streams) under the Book review gate with the artifacts republished; `GAPS.md` and `ROADMAP.md` rewritten with the outside owners; the `MD` entries; the full gate once | all | L |
 
-By the size classes the feature is between about 250 and 500 tasks. It is the largest feature of the repository; phase
+By the size classes the feature is between about 270 and 530 tasks (250 to 500 before 2026-12-11; SM-10 to SM-18
+add about 15 to 25 tasks to phases 1 to 3, and amendments A1 to A3 about 5 to 10 to phase 4). It is the largest feature of the repository; phase
 6 alone rewrites most of `src/elaboration/` (24 179 lines today).
 
 ```mermaid
@@ -516,13 +603,15 @@ of landing P1 before it.
 | A `let` or a `match` in a bound param value and in an initial value (SM-04, SM-09), on today's param lowering and `ConstFault` | 1 | 6 | S. The tests stay |
 | The pass-through of loops, returns and composite calls in `symbolic.rs` and `expansion.rs` | 2 | 6 | S |
 | `IntegerFolder` widened to const generics; composite param values of a computed length on today's param lowering (SM-06) | 3 | 6 | S. The comparison rule and the tests stay |
-| The forms phase 4 adds, made to run on the old paths: user operator impls, float `%`, the associated constants, `str` order, `Zero`/`IntoIterator` and about seventeen surveyed methods, each a row in `src/elaboration/constants/evaluator/methods.rs` and in the five inliners, and for a user operator under `ddx` a case in `analog/symbolic.rs` | 4 | 6 | M: about 25 forms in up to seven places. Without them phase 4 cannot delete its refusal rows in the same commits. The alternative is to leave those refusal rows until phase 6 |
+| SM-10, SM-12 to SM-15 on today's lowering; SM-17 on today's constant evaluator; float `%` (SM-16) on the old paths | 1 to 3 | 6 | S to M: the lowering cases and the evaluator rows. The tests stay |
+| `\|\|` and `&&` typed through `LogicalOr` and `LogicalAnd` while today's lowering still evaluates `bool` and `Event` operands; `Option`'s H.4 methods and `Try` typed from their MSL declarations while today's pair lowering runs them | 4 | 6 | S: the bridge from the new typing to the old lowering |
+| The forms phase 4 adds, made to run on the old paths: user operator impls, the associated constants, `str` order, `Zero`/`IntoIterator` and about seventeen surveyed methods, each a row in `src/elaboration/constants/evaluator/methods.rs` and in the five inliners, and for a user operator under `ddx` a case in `analog/symbolic.rs` | 4 | 6 | M: about 25 forms in up to seven places. Without them phase 4 cannot delete its refusal rows in the same commits. The alternative is to leave those refusal rows until phase 6 |
 | The tangent of an `Option` local, on today's pair lowering | 2 | 6 | S: the rule and the tests stay |
 | The stage inference reading closures and events from today's checked forms | 5 | 6 | S: the reader; the inference stays |
 | The family table of phase 6 | 6 | 6 | S, gone at the end of the phase |
 | Goldens: every path with `$`; the H4 paths of phase 1 that go through an anonymous instance; every record golden (CD-68) | 1 | 7, 9 | re-pins, each done once |
 
-About 30 to 50 tasks in all: 15 to 25 in phases 1 to 3, 10 to 15 in phase 4, 5 to 10 for the reader of phase 5, the
+About 40 to 65 tasks in all: 25 to 40 in phases 1 to 3, 10 to 15 in phase 4, 5 to 10 for the reader of phase 5, the
 family table of phase 6 and the re-pins.
 
 ---
@@ -537,13 +626,13 @@ progress, and the merge point after phase 3 leaves `main` with a spec its code f
 
 | Phase | Sections of `docs/spec/` (and `docs/abi/`) |
 | --- | --- |
-| 0 | Text only: §0.3 (`Pnnnn`), `index.md` (SC-6), §15.1 and §0.5 row 11 (SC-1), §19 Resolution (SC-7) and rules 2, 4, 15, §7 production (SC-10), §8 rule 6 (SC-11), §3.6.4 and the `E0171` row (H18), §3.6.10, §3.2.12, §3.1.9 (CD-82), H.8 rule 8 (CD-95), A.6 (CD-96), Part VII (CD-106 to CD-110, SC-15 to SC-17), Part VIII table (CD-105, SC-4), Appendices A and B (SC-14, 19, 20, 21, 27), Appendix C (SC-8, X2, C.2.1 rows of CD-119), Appendix G (SC-5; G.67, G.68), galleries (SC-22, 24, 25), SC-28 to SC-30. ABI: CD-112 to CD-117, CD-140, Part I text leaf. For phases 1 to 3: §21 (named `let`s, rule 5), §8.3.5 and §14.7 (a result read many times), §14.2.3 amendment (the tangent rule replaces the list of forms), Appendix H derivative column, §3.9 and §1.2 (lengths over const generics), §14 inputs of `noise` and `convolve`, the T1 rows "bound param value" and "initial value" |
-| 4 | Part I: §1.1 Resolution (`u8::MAX`), §1.3.7 (discriminants), §1.4.5 (`As`), §1.5.1 to §1.5.5 and §1.5.23 (operators by trait), §3 rule 10, §3.1.3, §3.1.7, §3.4.2, §3.7.7, §3.7.8 (lookup), §3.2.2 to §3.2.16 (one argument rule), §1.2.12, §1.4.4 (expected types), §3.3.4 list; Part II: §4 rule 11, §5.2.7, the per-method "applies to" lists (`part_ii_carriers.md:211`, `:295`, `:351`, `:353`, `:433`), `gnd` (`:410`, `:435`); Part IV §14 rule 1; Appendix A contextual keywords and rule 8; Appendix H: H.10 (rule 5 reversed, the operator traits), the method signatures, §22.9.1; Part VII `part_vii_stdlib.md:2518`; rows `E0131`, `E0132`, `E0134`, `E0164`, `E0189`, `E0457`, `E0162`, `E0182`, `E0125` |
+| 0 | Text only: §0.3 (`Pnnnn`), `index.md` (SC-6), §15.1 and §0.5 row 11 (SC-1), §19 Resolution (SC-7) and rules 2, 4, 15, §7 production (SC-10), §8 rule 6 (SC-11), §3.6.4 and the `E0171` row (H18), §3.6.10, §3.2.12, §3.1.9 (CD-82), H.8 rule 8 (CD-95), A.6 (CD-96), Part VII (CD-106 to CD-110, SC-15 to SC-17), Part VIII table (CD-105, SC-4), Appendices A and B (SC-14, 19, 20, 21, 27), Appendix C (SC-8, X2, C.2.1 rows of CD-119), Appendix G (SC-5; G.67, G.68), galleries (SC-22, 24, 25), SC-28 to SC-30. ABI: CD-112 to CD-117, CD-140, Part I text leaf. For phases 1 to 3: §21 (named `let`s, rule 5), §8.3.5 and §14.7 (a result read many times), §14.2.3 amendment (the tangent rule replaces the list of forms), Appendix H derivative column, §3.9 and §1.2 (lengths over const generics), §14 inputs of `noise` and `convolve`, the T1 rows "bound param value" and "initial value"; for SM-10 to SM-18 (2026-12-11): §8.3 (an instance with a value input is named, SM-11), §1.5.12 (an element of a local array is a place), §14.6 and §13 rule 11 (value forms in an event argument), H.6 (float `%`), a new §14.15 `last_accepted` and its row of §8.3.6, the ABI's term kind and Annex C row (D-19) |
+| 4 | Part I: §1.1 Resolution (`u8::MAX`), §1.3.7 (discriminants), §1.4.5 (`As`), §1.5.1 to §1.5.5 and §1.5.23 (operators by trait), §3 rule 10, §3.1.3, §3.1.7, §3.4.2, §3.7.7, §3.7.8 (lookup), §3.2.2 to §3.2.16 (one argument rule), §1.2.12, §1.4.4 (expected types), §3.3.4 list; Part II: §4 rule 11, §5.2.7, the per-method "applies to" lists (`part_ii_carriers.md:211`, `:295`, `:351`, `:353`, `:433`), `gnd` (`:410`, `:435`); Part IV §14 rule 1; Appendix A contextual keywords and rule 8; Appendix H: H.10 (rule 5 reversed, the operator traits), the method signatures, §22.9.1; Part VII `part_vii_stdlib.md:2518`; rows `E0131`, `E0132`, `E0134`, `E0164`, `E0189`, `E0457`, `E0162`, `E0182`, `E0125`. Amendments A1 to A3: §13 rules 1, 2, 9, 14 and the definition of an event position; §1.8.14 (`?`); §2's `Option` row (a consequence of the derived-enum rule); §3.2.2 to §3.2.10 (`Omittable`, `Lift`); §8.3.7; Appendix B (the type form `T?`); H.4 and H.10 (`LogicalOr`, `LogicalAnd`, `Try`, `ControlFlow`, `Omittable`, `Lift`); rows `E0440`, `E0185` |
 | 5 | Part I §3 rule 0, the class table, rule 6, §3.1.4; Appendix B.2.1 to B.2.3 (become the print of T1); Part IV §14 "Allowed in" column, rules 3 to 5, §14.2.1; §8.2.5 and its four restatements; §8.3.4 table; §8.1.2 (structural params by T1); rows `E0122`, `E0450`, `E0601`, `E0318`, `E0304`, `E0336`, `E0442`, `E0452`, `E0458` |
 | 6 | Part I §1.2.9, §1.4.7, §1.5.11, §3 rule 7, §3.1.5, §3.1.6, §3.9.3, §3.9.4 (`const fn` leaves); Part II §7 rule 9; Part III §8.2.7, §8.2.12, §8.2.14, §8.3.14, §8.4.1, §8.4.6; Part IV §13 rule 8, §14 rule 9; Part VI `include_str` (`part_vi_io.md:168`); Appendix B.2.3; Appendix C.1.1 ("an implementation may inline" becomes a note) and C.2 (the three limits, the equality exposures); Appendix H `:191`, `:256`; rows `E0133`, `E0188`, `E0126`, `E0106`, `E0441`, `E0443`, `E0459`, `E0610`, `E0611`, `E0112`, `E0606` |
 | 7 | Part III §8.3.6, §8.3.12 (hoisting leaves the normative text), §8.4.4, §8.6.2 to §8.6.11 (alias), §8.2.7 (generated arrays, gaps); Part VI §21 rules 1 to 3 (the anonymous component); rows `E0361`, `E0380`, `E0382`, `E0342`, `E0343` |
 | 8 | Part I §3.3.4; Part II §5.2 (drives, T2), §7 rule 10; Part III §8.1.1, §8.1.7, §8.1.17, §8.2.10 (the target table becomes T2); Part VII (`SFix`, `UFix`); Appendix G (G1, G2 recorded); H (`Option::expect` leaves); rows `E0231`, `E0311`, `E0264`, `E0223`, `E0338`, `E0802` |
-| 9 | Part VI §19 (global streams, `(t, n)`), §22.9; Appendix A (lexer rules), B (parser rules), A.4 (attribute forms); the warning tables (`W0101`, `W0501`); rows `E0605`, `E0607`, `E0900`, `E0904`, `E0204` |
+| 9 | Part VI §19 (global streams, `(t, n)`), §22.9; Appendix A (lexer rules), B (parser rules), A.4 (attribute forms); the warning tables (`W0101`, `W0301`, `W0501`); rows `E0605`, `E0607`, `E0900`, `E0904`, `E0204` |
 | 10 | Part V §15 steps 2 to 3, §16, §17.3 (`etol`), T2 to T4 rounding, `E0502`; Part VIII §23 (run keys `ttol`, `dt_min`; `set` and `where`); ABI §2.5, §5.3, §7.1, §9.2, §10, §13 |
 | 11 | Appendix C.2.3 and G.38 (per item what runs), Appendix F.3 (`Dram1T1C`), Appendix I (the D6, D7 scope rows); the Book |
 
@@ -614,7 +703,10 @@ holds none of these: they live in `Types`, in the evaluator's side tables and in
 | R-12. The compatibility list is "what was found" | spec, "Changes to programs accepted today" | A program may change outcome with no row | COMPAT-01: each phase's first task diffs the suite; an unlisted change stops the phase |
 | R-13. Two allowance files encode today's special cases (6 and 21 lines) | `crates/piperine-repository-guards/allowances/piperine-language/builtins_not_declared_in_std.tsv`, `std_items_found_by_spelling.tsv` | Guards fail as the special cases go | Each is a ratchet: a row is removed with the code it allows; the files are deleted at zero, in phase 4 |
 | R-14. The Book has 11 uses of `.expect(`, per-instance streams and `$` paths | `docs/book/content.html` | A listing stops running in the phase that removes its form (8, 7, 9), before the Book phase | The phase that removes a form edits the listings that use it in the same commits, so the `book` target never goes red and no row is flipped to `refused`. The prose decisions (CD-121 to CD-148), the republished artifacts and the user's Book review happen once, in phase 11, before the merge. A refinement of the model, which named all Book edits in phase 11 |
-| R-15. Size: 250 to 500 tasks by the size classes | this plan | Months of work on one branch | The merge point after phase 3; phases are whole units a worker batch can take |
+| R-16. `Lift` is an implicit conversion a model may implement | P5.1; `src/types/value/call.rs` | A user impl could make a call accept arguments a reader does not expect, or make inference ambiguous | D-18's scope: argument positions only, after unification fails, one step, never at a bare type parameter, `E0181` for two candidates; it does not enter method lookup. A test per clause (CALL-01 AC 3 to AC 6) |
+| R-17. `last_accepted` is a new kind of state in the analog solver | `crates/piperine-analog-solver`, ABI Annex C | TR-BDF2's internal stage or a rejected step could leak a value that was never accepted | D-19: the value is updated only at acceptance, as the term histories are; SM-18 AC 4 tests a rejected step and the TR stage; the Meyer cell compares with ngspice under `ToleranceContract` |
+| R-18. `\|\|` and `&&` with a closure operand cost a call in every `bool` condition | `std/traits.msl`, the evaluator | Slower const evaluation and larger generated code before the evaluator inlines | The evaluator specialises a closure by its leaf set (P2, P3.3), so `a \|\| b` lowers to the `if` it was; until phase 6 the old lowering evaluates `bool` operands as today (rework table) |
+| R-15. Size: 270 to 530 tasks by the size classes | this plan | Months of work on one branch | The merge point after phase 3; phases are whole units a worker batch can take |
 
 ---
 
@@ -627,10 +719,14 @@ holds none of these: they live in `Types`, in the evaluator's side tables and in
 | T1 in the code | A data table `POSITIONS` compared with the spec's table by a guard | `CLAUDE.md` rule 7 (data tables, no macros); the table is normative, so it exists once in the code |
 | How the amendment lands | Drafted whole in phase 0 under `amendment/`, moved into `docs/spec/` phase by phase | `CLAUDE.md` rule 1: the spec is never ahead of the code by more than a phase; the model said both "phase 0 writes the amendment" and "each phase amends first" |
 | P3 and P2 in one phase | Phase 6, split by position family | A split by rule needs two expression lowerings to coexist |
-| Device needs before the redesign | Phases 1 to 3 on today's paths, tests final | `spice-models` is blocked now; the rework is sized (30 to 50 tasks) |
+| Device needs before the redesign | Phases 1 to 3 on today's paths, tests final | `spice-models` is blocked now; the rework is sized (40 to 65 tasks) |
 | A merge point after phase 3 | Proposed; needs the user's word | The gate policy says the full gate runs once per feature; an early merge means a gate run for phases 0 to 3 and one at the end |
 | H18 | Amend §3.6.4 (`<stem>_`, no error) | The model's raw-identifier fix cannot work (`r#extern` is `E0900`); the sentence already names the crate so |
 | H4 collision | The body item keeps the path | Device models write `let rs = rs / m;` |
+| `\|\|` and `&&` (A1) | Trait functions whose right operand is a closure | Short-circuit and the guard's evaluation at firing become the bodies of the impls; no rule of evaluation names `bool` or `Event` |
+| Optional parameters and `Some` (A3) | Capabilities of the parameter's type, `Omittable` and `Lift` | `Default` would make every derived struct omissible; `From` would make every conversion implicit. Two narrow traits keep today's behaviour exactly with only `Option`'s impls |
+| SC21 (SM-18) | A `std` intrinsic module with a declared stage, not a deviation from ngspice | The orchestrator's decision (delegated by the user); a module because it keeps state, as `delay`; `f64?` because "no previous point" is a value the model branches on |
+
 | Requirement of `E0231` for an initial value | At elaboration | The old approved Q2 asked for it |
 
 Project-level decisions (the five principles, T1 as the one description of a position, the stage list, the path of

@@ -1,7 +1,8 @@
 # Spec Closure Specification
 
-**Status: Draft — awaiting user approval** (written 2026-12-11 while the user was away; nothing here is approved, no
-`tasks.md` exists, and `docs/spec/`, the code, `GAPS.md` and the Book are untouched).
+**Status: Draft — awaiting user approval** (written 2026-12-11 while the user was away; the user's answers to the 27
+open questions and his amendments of 2026-12-11 are applied; nothing here is approved yet, no `tasks.md` exists, and
+`docs/spec/`, the code, `GAPS.md` and the Book are untouched).
 
 This text **replaces** the spec of this feature approved on 2026-11-18 (four questions Q1 to Q4, thirteen requirements
 SC-01 to SC-13). What that approval covered and what becomes of each item is in "The spec this one replaces", below.
@@ -20,15 +21,15 @@ no owner. The user's mandate is binding: "Tem muita coisa tentando ser jogada pa
 desenvolver e matar o máximo de coisas agora", and "Temos casos especiais demais na elaboração e na definição da
 linguagem". A census counted 96 special cases in the spec and 68 in the code, in 14 clusters. Fixing the 179 one by one
 would add special cases; this feature replaces the clusters with five principles and then closes every row inside
-them. `spice-models` is blocked on nine of these forms today.
+them. `spice-models` is blocked on eighteen of these forms today.
 
 ## Goals
 
-- [ ] The language is stated by five principles, three tables and fifteen listed exceptions; the 96 spec and 68 code special cases of the census are each subsumed, kept as grammar or a definition, listed as one of the fifteen, or outside (design, "Exceptions").
+- [ ] The language is stated by five principles, three tables and thirteen listed exceptions; the 96 spec and 68 code special cases of the census are each subsumed, kept as grammar or a definition, listed as one of the thirteen, or outside (design, "Exceptions").
 - [ ] Each of the 179 decisions is implemented as decided, made a spec error with a code, or removed from the language by amendment; none is deferred (Coverage).
 - [ ] The 48 `GAPS.md` rows in scope are closed; the 35 outside rows each carry the roadmap feature that owns them.
 - [ ] `refusal/forms.rs` ends with no `Unswept` row and no row owned by this feature; four rows stay, owned by `foreign-models`; `unswept_count.txt` reads 0.
-- [ ] The nine needs of `spice-models` (SM-SC1 to SM-SC9) and H4 run by the end of phase 3, before the redesign of the front end.
+- [ ] The eighteen needs of `spice-models` (SM-SC1 to SM-SC17 and SM-SC21) and H4 run by the end of phase 3, before the redesign of the front end.
 - [ ] Every change to a program accepted on `main` c4cb78069 is listed in this spec and pinned by a test; nothing else changes outcome.
 - [ ] `BUILTINS`, `CORE_NAMES`, `CARRIER_METHOD_NAMES`, `FunctionClass`, the constant evaluator, the five inliners and the hoisting rules are deleted.
 
@@ -83,10 +84,18 @@ A product decision that is the user's is not here: it is in "Open questions for 
 | Requirement ids | New ids by subject (`NAME-`, `ELAB-`, `EVAL-`, …); the old `SC-01` to `SC-13` are retired | They collide with the decision ids SC-1 to SC-31 | n - planner |
 | Old Q3 (a negative shift panics) | Kept: `E0105` in a run, `E0104` in a required evaluation (EVAL-07) | Approved 2026-11-18; the code already does it | y - user (2026-11-18) |
 | Old Q4 (stale documents) | Superseded by what was done: the LRM was deleted too; the twelve bare `VAMS x.y` citations name the edition (PROOF-03) | `gaps.md` §4.2: the files are gone; no file is left to link | n - planner |
+| Names and signatures of A1 | `LogicalOr<Rhs = Self, Out = Self>` and `LogicalAnd<Rhs = Self, Out = Self>`, functions `logical_or`, `logical_and`, right operand `F: Fn() -> Rhs`; `a \|\| b` is `LogicalOr::logical_or(a, \|\| b)` | The six operator traits of `std/traits.msl` (`BitOr`, `Not`, …) name the operation and carry `Out` as a parameter (MSL has no associated type, B.3.6). A closure makes short-circuit a property of `bool`'s impl body, written in MSL, and gives `ev && c` its "evaluated in the microstep it fires" | n - planner (amendment A1) |
+| Shape of `Try` (A2) | `Try<T, R> { fn branch(self) -> ControlFlow<T, R>; }` with `enum ControlFlow<C, B> { Continue(C), Break(B) }`; `R` is the result type of the enclosing function | No associated types; `R` from the expected type (P5.2). `?` outside a function stays `E0185` as `return` there; a result type with no impl is `E0180` | n - planner (amendment A2) |
+| Names and scope of A3 | `Omittable { fn omitted() -> Self; }` and `Lift<U> { fn lift(x: U) -> Self; }`; `Lift` consulted only at the argument of a call, a connection and a param-block value, after unification fails, one step, never at a bare type parameter | `Default` was not reused for omission: an omitted argument of every type with `Default` (a derived struct) would turn a missing argument into a silent value. `From` was not reused for lifting: every `From` impl would become an implicit conversion | n - planner (amendment A3) |
+| Positional rule of A3 | As today (§3.2.4, §3.2.7, §3.2.9): the optional parameters are the maximal trailing run whose type implements `Omittable`; only they may be named or left out; a named one may skip earlier ones | The spec's rule, restated over the trait instead of the type `Option` | n - planner (amendment A3) |
+| `x as T?` | The `?` is the operator applied to `x as T` | It is what the parser does today; `As<Option<T>>` has no impl, so the other reading could never check | n - planner (amendment A3) |
+| `spice-models` needs SC10 to SC17 and SC21 | Folded in as SM-10 to SM-18, delivered in phases 1 to 3; SC18 is fixed on `main`, SC19 was withdrawn, SC20 stays in `spice-models` (a parity choice of T92) | The orchestrator's decision of 2026-12-11, delegated by the user | n - orchestrator |
+| SC21: a new capability, not a recorded deviation | `last_accepted(x: f64) -> f64?`, an intrinsic module of `std::core`, result stage `solve`; `None` where no accepted time point precedes; tangent 0; no direct dependence on its input | A module because it keeps state between points, as `delay` does; an `Option` because "no previous point" is a value and the model chooses its start (`c · v` for Meyer); the stage `solve` makes the feedback of §8.3.5 legal by P5.4 with no rule of its own. `f64` because term histories hold `f64` | n - orchestrator (capability), planner (form) |
 | Project decisions of this feature | Recorded as `MD` entries in `.specs/STATE.md` after approval, never before (last today: MD-92) | The skill's rule: a decision the user did not give is not written | n - planner |
 
-**Open questions:** 27, pending the user. They are the model's "to confirm" list, in the next section. The spec is not
-approvable until each has an answer; where a default is named the requirements above already follow it.
+**Open questions:** none. The 27 of the model's "to confirm" list were answered by the user on 2026-12-11 (question 6
+after it was asked again); each answer is recorded in the next section, and the requirements follow it. The user's
+three amendments of the same day are recorded there too.
 
 **Implicit-requirement dimensions** (Complex scope: every dimension resolves).
 
@@ -106,37 +115,49 @@ approvable until each has an answer; where a default is named the requirements a
 
 ## Open questions for the user
 
-Status of every row: **pending user**. "Default" is what the requirements follow until the answer comes.
+Every row is **answered 2026-12-11**; the last column records the answer. "Default" is what the requirements
+followed before the answer came.
 
-| # | Question | Options | Recommendation |
-| - | -------- | ------- | -------------- |
-| 1 | CD-11: the path name of an anonymous instance. Your text asked for `<module>[<k>]` "pois # é permitido em nomes"; the lexer does not allow `#` in an identifier (`msl/lexer.rs:380`), and plain brackets collide with a generated array `let idt` and with `a::Filter`/`b::Filter` | (a) `<module>#[<k>]`, `k` the position as written (default). (b) Keep the spec's `<module>#<k>`, same counting, fix the code's `$`. (c) Plain `<module>[<k>]`; then a `let`, port, param or signal with the module's name in that body is `E0162` (`let delay = delay(x, td);` beside an anonymous `delay(..)` breaks) | (a): the array reading you asked for, with no collision |
-| 2 | Reverse five kept decisions to go from fifteen exceptions to ten? Each is a rule the principles already give | Per item, keep (default) or reverse: CD-102 (`None`/`Some(n)` for an optional reference); CD-33 (`alias D = ddt {};`, accepted today, so keeping it is the break); CD-64 (a `fn` called in `analog` may hold `ddx`); SC-9 (`gnd` an ordinary prelude name a local may shadow, `E0457` gone, no break); CD-2 (a generic over `N: Nature` writes its bound and is checked in its definition) | Keep all five as decided. If you want fewer exceptions, CD-33 and CD-102 are the cheapest to reverse; CD-2 is your own text and is not recommended |
-| 3 | The orchestrator's readings of your ambiguous decisions | Confirm or correct each: CD-16 `str` ordered, `bool` and `Option<bool>` not, `() == ()` valid; CD-26 only the keyword `const fn` goes, `const` items and const generics stay; CD-32 wins over CD-87 and SC-2 (`= value` on an `in` port legal everywhere, discarded when connected); CD-35 an `alias` is a named item that takes `impl` and attributes; CD-49/50 `_` in a `let` and a closure, the type required where ambiguous; CD-51 string-literal and unit-struct patterns implemented (Rust has both); CD-81 `u8::MAX` implemented; CD-80/100 one warning channel; CD-92 `Option::expect` removed everywhere, `unwrap` stays | Confirm all nine |
-| 4 | `gnd`: which declarations named `gnd` are refused (`E0457`). SC-9's list (port, signal, `let`, param) all check today and break | (a) Any item and any binding of a value: also a function or closure parameter, a loop variable, a pattern binding (default). (b) SC-9's four kinds exactly, a list in the rule | (a): one sentence, and a binding that hides the literal has no honest use |
-| 5 | Method lookup and who writes an `impl` on a nature | Confirm each: (a) two trait functions of one name for one receiver are `E0164`, an inherent function wins; (b) CD-27 covers natures, so `impl Bit<bool> { .. }` in a user crate becomes a trait of that crate (breaks the spec's `impl Thermal` example and the handle tests), or natures stay exempt and `E0131` stays (sixteen exceptions); (c) a trait impl is a candidate only in a crate that can see it; (d) two overlapping inherent `impl`s with one function name are `E0162`, or keep today's silent link | All four as modelled |
-| 6 | SC-12: the code for `multiplicity()` in a param default | (a) `E0323` at any depth (default; one position, one code). (b) The recorded default: keep `E0321` and `E0323` and fix the message | (a) |
-| 7 | Operator traits: may a model implement them? SC-26's recorded default was "`PartialOrd` derived only" | (a) User-implementable: `Add` … `Neg`, `PartialOrd` with functions; H.10 rule 5 reversed (default). (b) Declared in `std` but intrinsic: impls in `std` alone | (a); question 8 depends on it |
-| 8 | Old Q1: fixed point. Approved 2026-11-18 as a core type with a literal and `as` | (a) `SFix`/`UFix` as a `std` library written in MSL, `from(0.75)` and `to_f64()`, no literal, no `as` (default). (b) The core type as approved | (a): no compiler rule at all; needs 7 (a) |
-| 9 | CD-22: a dot in a stream name, "apenas como identificação". With streams global the defect that opened CD-22 is gone either way | (a) Refused, `E0607` (default, the recorded option 1). (b) Allowed as a flat name with a separator (`mylib.trace`): one lexical rule | (b): a global name space needs a convention against collisions |
-| 10 | CD-79: ABI §2.5's long form (one value per element of an array parameter) | (a) Implement it in the thunk (default). (b) Strike it from the ABI if the task shows no owner path can produce it | (a), falling to (b) only on that evidence |
-| 11 | CD-15's survey of Rust: integers `abs_diff`, `wrapping_{add,sub,mul}`, `leading_zeros`, `trailing_zeros`, `count_ones`, `rotate_left`, `rotate_right`, `div_euclid`; floats `copysign`, `mul_add`, `to_degrees`, `to_radians`, `div_euclid`, `cbrt`, `exp_m1`, `ln_1p` | (a) All (default). (b) A subset you name. (c) None | (a): each is one `std` declaration with an intrinsic body and a derivative row |
-| 12 | CD-82 item 5: is `log(1.0, a: 2.0, q)` valid, a bare identifier after named fields? | (a) No: §3.2.12 says the bare identifier comes before the named fields, as the parser has it (default, text only). (b) Yes: the parser accepts it anywhere | (a) |
-| 13 | SC-23: the `analog for Dram1T1C` block the entry proposes for Appendix F.3 (`/var/tmp/piperine-conf-doc/sc.md`, SC-23) | (a) That body is the model you meant (default). (b) You give another body | (a), after you read the body |
-| 14 | Four codes retired with no decision behind them, each removing an exception, and the relaxations of P2 | Accept or keep each: `E0131` (the four carrier-method names free in any `impl`; sound only with 5 (b)); `E0443` (a `cross` or `at` placed in `analog`); `E0132`, `E0134` (an `impl` on a nature or a bundle like any). Relaxations: references, iterators, closures, templates and events passed, returned, bound and named as types; a node chosen at run time probed; a text chosen at run time emitted; a run-time recursion in `analog` | Accept all; keeping one puts its exception back |
-| 15 | CD-60: `v(gnd)` | (a) Reads `0.0`, as you wrote (default). (b) Its own error | (a) |
-| 16 | Types of width 0 (`()`, a unit struct, a single-variant enum, `[T; 0]`) as a carried type and a record field. Three of the four run today | (a) All four legal (default). (b) Keep `E0112` and `E0606` for `()` | (a) |
-| 17 | A `const` `if`/`match` over structure elaborates one arm: the instance of the arm not taken no longer exists or runs, and adding a `const` read of a param elsewhere in the module can prune an unrelated `if`. Related: `xs[7] <- 7;` moves from `E0104` to a panic in the run | (a) Accept (default). (b) Accept, plus a warning for a literal index past the end of a commit target. (c) Keep today's behaviour | (a); (b) if you want the old diagnostic back as a warning |
-| 18 | CD-32: warn (`W0301`) when a connected `in` port discards its `= value`? | (a) No warning (default, as modelled). (b) Warn | (b): the entry's own recommendation attached "at least a warning" to option 2 |
-| 19 | New codes | `E0106`, `E0164`, `E0189`, `E0231`, `E0459`, `E0607`, `W0101`, `W0501`; `W0301` only with 18 (b). All free in the spec, the ABI and the code | Confirm the numbers |
-| 20 | H4: which `let`s the host sees | The named `let`s at the top level of a module body and of an `analog` block whose type has `Repr`; a name bound twice is listed once with its last binding; nested and elaboration-value `let`s are not listed. Collision (added from critique v9): an `analog` `let` that shadows a param, port, signal or body `let` (`let rs = rs / m;`) is (a) not listed, the body item keeps the path (default), or (b) an error of metadata | (a): device models write such lines |
-| 21 | Five small host rows kept in: H3 (`ttol` run key), H5 (CD-13), H16 (`dt_min` run key), H17 (stream against signal name), H18 (a root file whose stem is a keyword) | Keep or move out each. H18's fix (changed from the model, whose raw-identifier fix cannot work: `r#extern` is `E0900`): (a) amend §3.6.4, the crate is named `<stem>_` with no error (default); (b) close H18 by statement, `E0171` being what the spec says | Keep all five; H18 (a) |
-| 22 | The stream `log` | (a) Not reserved: `emit("log", ..)` stays legal, and being one stream for the design every site, the Book's included, agrees on the type of same-named fields (default). (b) Reserve `log` for `std`'s `log(..)` | (a) |
-| 23 | A seventh stage, `solve` (`now()`, `is_static()`, `freq()`, `gmin()`, `source_scale()`), below a probe | Confirm. Nothing a model writes changes; it lets T1 state §11 rule 3 | Confirm |
-| 24 | GAPS rows U2 and U9 ("no second implementation") | (a) Closed by statement: one implementation is the design since `interpreter-removal` (MD-92); EVAL-09's test is the standing cross-check (default). (b) Kept open under `conformance` | (a) |
-| 25 | CD-104: the default `etol` of `cross(e)` | (a) The `abstol` of the quantity of the probes `e` reads when they are all of one quantity, else the session default (default). (b) The entry's wording: the probe when `e` is `probe − constant`, a rule on the shape of an argument | (a) |
-| 26 | A text chosen at run time as a record field | (a) Add a text leaf to the ABI's record fields and an index to `EmitField::Text` (default). (b) Refuse a text with more than one leaf at an `emit` (`E0606`) | (a) |
-| 27 | `ddx` through a captured value differentiates (`let k = v(a) * 3.0; let f = \|x: f64\| x * k; ddx(f(2.0), v(a))` is 6). `P0001` today, so nothing moves | Confirm | Confirm |
+| # | Question | Options | Recommendation | Answer |
+| - | -------- | ------- | -------------- | ------ |
+| 1 | CD-11: the path name of an anonymous instance. Your text asked for `<module>[<k>]` "pois # é permitido em nomes"; the lexer does not allow `#` in an identifier (`msl/lexer.rs:380`), and plain brackets collide with a generated array `let idt` and with `a::Filter`/`b::Filter` | (a) `<module>#[<k>]`, `k` the position as written (default). (b) Keep the spec's `<module>#<k>`, same counting, fix the code's `$`. (c) Plain `<module>[<k>]`; then a `let`, port, param or signal with the module's name in that body is `E0162` (`let delay = delay(x, td);` beside an anonymous `delay(..)` breaks) | (a): the array reading you asked for, with no collision | Answered 2026-12-11: (a), `<module>#[<k>]` |
+| 2 | Reverse five kept decisions to go from fifteen exceptions to ten? Each is a rule the principles already give | Per item, keep (default) or reverse: CD-102 (`None`/`Some(n)` for an optional reference); CD-33 (`alias D = ddt {};`, accepted today, so keeping it is the break); CD-64 (a `fn` called in `analog` may hold `ddx`); SC-9 (`gnd` an ordinary prelude name a local may shadow, `E0457` gone, no break); CD-2 (a generic over `N: Nature` writes its bound and is checked in its definition) | Keep all five as decided. If you want fewer exceptions, CD-33 and CD-102 are the cheapest to reverse; CD-2 is your own text and is not recommended | Answered 2026-12-11: keep all five |
+| 3 | The orchestrator's readings of your ambiguous decisions | Confirm or correct each: CD-16 `str` ordered, `bool` and `Option<bool>` not, `() == ()` valid; CD-26 only the keyword `const fn` goes, `const` items and const generics stay; CD-32 wins over CD-87 and SC-2 (`= value` on an `in` port legal everywhere, discarded when connected); CD-35 an `alias` is a named item that takes `impl` and attributes; CD-49/50 `_` in a `let` and a closure, the type required where ambiguous; CD-51 string-literal and unit-struct patterns implemented (Rust has both); CD-81 `u8::MAX` implemented; CD-80/100 one warning channel; CD-92 `Option::expect` removed everywhere, `unwrap` stays | Confirm all nine | Answered 2026-12-11: all nine confirmed |
+| 4 | `gnd`: which declarations named `gnd` are refused (`E0457`). SC-9's list (port, signal, `let`, param) all check today and break | (a) Any item and any binding of a value: also a function or closure parameter, a loop variable, a pattern binding (default). (b) SC-9's four kinds exactly, a list in the rule | (a): one sentence, and a binding that hides the literal has no honest use | Answered 2026-12-11: (a) |
+| 5 | Method lookup and who writes an `impl` on a nature | Confirm each: (a) two trait functions of one name for one receiver are `E0164`, an inherent function wins; (b) CD-27 covers natures, so `impl Bit<bool> { .. }` in a user crate becomes a trait of that crate (breaks the spec's `impl Thermal` example and the handle tests), or natures stay exempt and `E0131` stays (sixteen exceptions); (c) a trait impl is a candidate only in a crate that can see it; (d) two overlapping inherent `impl`s with one function name are `E0162`, or keep today's silent link | All four as modelled | Answered 2026-12-11: "whatever is logically simplest"; the orchestrator took all four as modelled: (a) `E0164`, an inherent function wins; (b) CD-27 covers natures, `E0131` retired with no exemption; (c) a trait impl is a candidate only in a crate that sees it; (d) `E0162` |
+| 6 | SC-12: the code for `multiplicity()` in a param default | (a) `E0323` at any depth (default; one position, one code). (b) The recorded default: keep `E0321` and `E0323` and fix the message | (a) | Answered 2026-12-11, after it was re-asked: (a), `E0323` at any depth |
+| 7 | Operator traits: may a model implement them? SC-26's recorded default was "`PartialOrd` derived only" | (a) User-implementable: `Add` … `Neg`, `PartialOrd` with functions; H.10 rule 5 reversed (default). (b) Declared in `std` but intrinsic: impls in `std` alone | (a); question 8 depends on it | Answered 2026-12-11: (a) |
+| 8 | Old Q1: fixed point. Approved 2026-11-18 as a core type with a literal and `as` | (a) `SFix`/`UFix` as a `std` library written in MSL, `from(0.75)` and `to_f64()`, no literal, no `as` (default). (b) The core type as approved | (a): no compiler rule at all; needs 7 (a) | Answered 2026-12-11: (a), the recommendation |
+| 9 | CD-22: a dot in a stream name, "apenas como identificação". With streams global the defect that opened CD-22 is gone either way | (a) Refused, `E0607` (default, the recorded option 1). (b) Allowed as a flat name with a separator (`mylib.trace`): one lexical rule | (b): a global name space needs a convention against collisions | Answered 2026-12-11: (b), the recommendation: a dot is allowed as a flat separator; `E0607` stays for a name that is not identifiers joined by dots |
+| 10 | CD-79: ABI §2.5's long form (one value per element of an array parameter) | (a) Implement it in the thunk (default). (b) Strike it from the ABI if the task shows no owner path can produce it | (a), falling to (b) only on that evidence | Answered 2026-12-11: (a), falling to (b) only on the task's evidence |
+| 11 | CD-15's survey of Rust: integers `abs_diff`, `wrapping_{add,sub,mul}`, `leading_zeros`, `trailing_zeros`, `count_ones`, `rotate_left`, `rotate_right`, `div_euclid`; floats `copysign`, `mul_add`, `to_degrees`, `to_radians`, `div_euclid`, `cbrt`, `exp_m1`, `ln_1p` | (a) All (default). (b) A subset you name. (c) None | (a): each is one `std` declaration with an intrinsic body and a derivative row | Answered 2026-12-11: (a), the recommendation |
+| 12 | CD-82 item 5: is `log(1.0, a: 2.0, q)` valid, a bare identifier after named fields? | (a) No: §3.2.12 says the bare identifier comes before the named fields, as the parser has it (default, text only). (b) Yes: the parser accepts it anywhere | (a) | Answered 2026-12-11: (a), the recommendation |
+| 13 | SC-23: the `analog for Dram1T1C` block the entry proposes for Appendix F.3 (`/var/tmp/piperine-conf-doc/sc.md`, SC-23) | (a) That body is the model you meant (default). (b) You give another body | (a), after you read the body | Answered 2026-12-11: (a), the recommendation |
+| 14 | Four codes retired with no decision behind them, each removing an exception, and the relaxations of P2 | Accept or keep each: `E0131` (the four carrier-method names free in any `impl`; sound only with 5 (b)); `E0443` (a `cross` or `at` placed in `analog`); `E0132`, `E0134` (an `impl` on a nature or a bundle like any). Relaxations: references, iterators, closures, templates and events passed, returned, bound and named as types; a node chosen at run time probed; a text chosen at run time emitted; a run-time recursion in `analog` | Accept all; keeping one puts its exception back | Answered 2026-12-11: accept all, the recommendation |
+| 15 | CD-60: `v(gnd)` | (a) Reads `0.0`, as you wrote (default). (b) Its own error | (a) | Answered 2026-12-11: (a), the recommendation |
+| 16 | Types of width 0 (`()`, a unit struct, a single-variant enum, `[T; 0]`) as a carried type and a record field. Three of the four run today | (a) All four legal (default). (b) Keep `E0112` and `E0606` for `()` | (a) | Answered 2026-12-11: (a), the recommendation |
+| 17 | A `const` `if`/`match` over structure elaborates one arm: the instance of the arm not taken no longer exists or runs, and adding a `const` read of a param elsewhere in the module can prune an unrelated `if`. Related: `xs[7] <- 7;` moves from `E0104` to a panic in the run | (a) Accept (default). (b) Accept, plus a warning for a literal index past the end of a commit target. (c) Keep today's behaviour | (a); (b) if you want the old diagnostic back as a warning | Answered 2026-12-11: (a), the recommendation |
+| 18 | CD-32: warn (`W0301`) when a connected `in` port discards its `= value`? | (a) No warning (default, as modelled). (b) Warn | (b): the entry's own recommendation attached "at least a warning" to option 2 | Answered 2026-12-11: (b), the recommendation: `W0301` warns |
+| 19 | New codes | `E0106`, `E0164`, `E0189`, `E0231`, `E0459`, `E0607`, `W0101`, `W0501`; `W0301` only with 18 (b). All free in the spec, the ABI and the code | Confirm the numbers | Answered 2026-12-11: the numbers confirmed, `W0301` included (18 (b)); `E0440` is retired by the amendment of 2026-12-11 |
+| 20 | H4: which `let`s the host sees | The named `let`s at the top level of a module body and of an `analog` block whose type has `Repr`; a name bound twice is listed once with its last binding; nested and elaboration-value `let`s are not listed. Collision (added from critique v9): an `analog` `let` that shadows a param, port, signal or body `let` (`let rs = rs / m;`) is (a) not listed, the body item keeps the path (default), or (b) an error of metadata | (a): device models write such lines | Answered 2026-12-11: (a), the recommendation |
+| 21 | Five small host rows kept in: H3 (`ttol` run key), H5 (CD-13), H16 (`dt_min` run key), H17 (stream against signal name), H18 (a root file whose stem is a keyword) | Keep or move out each. H18's fix (changed from the model, whose raw-identifier fix cannot work: `r#extern` is `E0900`): (a) amend §3.6.4, the crate is named `<stem>_` with no error (default); (b) close H18 by statement, `E0171` being what the spec says | Keep all five; H18 (a) | Answered 2026-12-11: keep all five; H18 (a) |
+| 22 | The stream `log` | (a) Not reserved: `emit("log", ..)` stays legal, and being one stream for the design every site, the Book's included, agrees on the type of same-named fields (default). (b) Reserve `log` for `std`'s `log(..)` | (a) | Answered 2026-12-11: (a), the recommendation |
+| 23 | A seventh stage, `solve` (`now()`, `is_static()`, `freq()`, `gmin()`, `source_scale()`), below a probe | Confirm. Nothing a model writes changes; it lets T1 state §11 rule 3 | Confirm | Answered 2026-12-11: confirmed |
+| 24 | GAPS rows U2 and U9 ("no second implementation") | (a) Closed by statement: one implementation is the design since `interpreter-removal` (MD-92); EVAL-09's test is the standing cross-check (default). (b) Kept open under `conformance` | (a) | Answered 2026-12-11: (a), the recommendation |
+| 25 | CD-104: the default `etol` of `cross(e)` | (a) The `abstol` of the quantity of the probes `e` reads when they are all of one quantity, else the session default (default). (b) The entry's wording: the probe when `e` is `probe − constant`, a rule on the shape of an argument | (a) | Answered 2026-12-11: (a), the recommendation |
+| 26 | A text chosen at run time as a record field | (a) Add a text leaf to the ABI's record fields and an index to `EmitField::Text` (default). (b) Refuse a text with more than one leaf at an `emit` (`E0606`) | (a) | Answered 2026-12-11: (a), the recommendation |
+| 27 | `ddx` through a captured value differentiates (`let k = v(a) * 3.0; let f = \|x: f64\| x * k; ddx(f(2.0), v(a))` is 6). `P0001` today, so nothing moves | Confirm | Confirm | Answered 2026-12-11: confirmed. The user's note: "ddx é operador analógico" (it agrees with exception 12, `ddx` written in `analog`) |
+
+### The user's amendments of 2026-12-11
+
+Given with the answers. The guiding sentence is the user's: "tudo seja types nessa linguagem … types e capabilities é
+a abstração correta". Each amendment removes rules the compiler stated for one form and states them as `std` traits.
+
+| # | The user's words | What it changes | Requirements |
+| - | ---------------- | --------------- | ------------ |
+| A1 | "quando temos o \|\| ou &&, o ideal se pensarmos em um Rust like, seria se o tipo Event implementasse o Or e And trait e respondesse Event … dá para matar uma exceção a mais" | `\|\|` and `&&` are the functions of the `std` traits `LogicalOr` and `LogicalAnd`, whose right operand is passed as a closure; `bool` and `Event` implement them. The event forms are no longer an exception (design exception 1 of the earlier draft) and `E0440` is retired | NAME-11, NAME-06 |
+| A2 | "O açúcar do option com ? no final vai entrar aqui?" | The `?` operator is the call of the `std` trait `Try`, which `Option` implements in MSL; "`?` needs a function that returns an `Option`" is no longer a definition of the language | NAME-12 |
+| A3 | "Option como tipo normal, que é Repr com 1 bit a mais do elemento embedado … ele viraria de novo exceção no caso de usar um Type? dentro do solver", then "tudo seja types … types e capabilities é a abstração correta" | `Option<T>` is an ordinary `std` enum the compiler knows nothing about; `T?` is type syntax for it, valid in every type position; leaving a parameter out is the capability `Omittable` of the parameter's type, and passing `x` for an `Option<T>` parameter is the capability `Lift<T>` of `Option<T>`. The `Option` sugar is no longer an exception (exception 2 of the earlier draft) | NAME-13, CALL-01, OWN-02 |
 
 ---
 
@@ -146,7 +167,7 @@ The spec approved on 2026-11-18 had four questions and thirteen requirements. No
 
 | Old item | Approved answer | In this spec |
 | -------- | --------------- | ------------ |
-| Q1 (G1) | A core type `SFix<N, F>`/`UFix<N, F>` with `as` | **Proposed to change**: a `std` library written in MSL (FIX-01). Open question 8; the approval stands until you answer |
+| Q1 (G1) | A core type `SFix<N, F>`/`UFix<N, F>` with `as` | **Changed** by the answer to open question 8 (2026-12-11): a `std` library written in MSL (FIX-01) |
 | Q2 (G2) | `where` on a signal, fault `E0230` | Kept as approved (CHK-01). The code is `E0231`: `E0230` was taken since by "`prev()` or `changed()` on a node" |
 | Q3 (G5) | A negative shift amount is a panic | Kept as approved (EVAL-07 AC 5) |
 | Q4 (H13) | Delete the stale documents, move the LRM | Subsumed by what was done: every file is gone, the LRM included. What is left is PROOF-03 AC 4 (the twelve citations name the edition) |
@@ -171,7 +192,7 @@ cited by the model; each becomes a test. The principle or fix each requirement s
 
 ### P1: The device library is unblocked ⭐ MVP
 
-**User Story**: As the author of `std::spice`, I want the nine forms `spice-models` needs to run, so that the device
+**User Story**: As the author of `std::spice`, I want the eighteen forms `spice-models` needs to run, so that the device
 families of phases 10 to 16 stop waiting on the language.
 
 **Why P1**: `spice-models` is blocked today (its `tasks.md`, "Needs from spec-closure"). These land in phases 1 to 3,
@@ -233,7 +254,63 @@ before the redesign of the front end, and their tests are final: a later phase m
 1. WHEN the initial value of a carrier is a `match` over an enum param THEN the carrier SHALL start at the value of the arm the param selects.
 2. WHEN an initial value written in generation reads both the loop variable and a param THEN each element SHALL start at its own value.
 
-**Independent Test**: one test from source per AC in the crate it exercises; the nine forms also run as the
+**SM-10. A flow probe read as a value in a value input (SM-SC10; P5.4, P3.9).**
+
+**Acceptance Criteria**:
+1. WHEN a value input of a placement reads a flow probe (`BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`) THEN the system SHALL check, elaborate and run it, and `op`, `dc` and a transient SHALL give the closed-form values the test states.
+2. WHEN `ac` runs such a design THEN the source SHALL be linearized in the sensed flow, its small-signal gain equal to the closed form.
+
+**SM-11. A module with a value input is an instance the host reads (SM-SC11; P5.3).**
+
+**Acceptance Criteria**:
+1. WHEN `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);` is placed THEN the host SHALL read `i(v1)`, sweep `v1.dc` in a `dc` analysis and name `v1` as the input of a transfer, as for a module with no value input.
+2. The system SHALL keep the path and the branch currents of an instance with a value input in the metadata whatever the plan fuses, and SHALL NOT report `E0801` for them.
+
+**SM-12. An array carrier read in `analog`, and an element assignment (SM-SC12; P3.6).**
+
+**Acceptance Criteria**:
+1. WHEN `signal history: Bit<[f64; 4]>` is read as `history[k]` in an `analog` block THEN the system SHALL compile the design without a `rustc` error and give the element's value.
+2. WHEN `out[k] = x;` is written in a `fn` with `out` a local array THEN the system SHALL assign the element and SHALL NOT report `E0900`.
+
+**SM-13. A `ddt` input under an `if` over a body `let` (SM-SC13; P3.6).**
+
+**Acceptance Criteria**:
+1. WHEN the input of a `ddt` is under an `if` whose condition or arms read a body `let` that calls a function or binds an `Option` THEN the system SHALL check, elaborate and run it, and the result SHALL equal the same expression written inline.
+
+**SM-14. `unwrap` with no guard (SM-SC14; NAME-13).**
+
+**Acceptance Criteria**:
+1. WHEN `p.unwrap()` is called on an `Option` param or local with no guard in the same expression THEN the system SHALL compile it without a `rustc` error and give the payload of `Some`.
+2. IF the value is `None` in a run THEN the run SHALL fail with `E0105` naming the instance and the time.
+
+**SM-15. Value forms in the argument of `at` (SM-SC15; P3.6).**
+
+**Acceptance Criteria**:
+1. WHEN the argument of `at(..)` holds a `let`, an `if` or a `match` over discrete values THEN the system SHALL arm `at` at the value of that expression and re-arm it as §13 rule 4 states.
+
+**SM-16. `%` on floats (SM-SC16; P1.11).**
+
+**Acceptance Criteria**:
+1. WHEN `a % b` is computed on `f64` in `analog`, in a reaction and in a const context THEN the system SHALL give the truncated remainder, equal in the three, and under `ddx` the derivative `∂a − ∂b · trunc(a / b)`.
+
+**SM-17. A method in a param value and in a `const` (SM-SC17; P3.5).**
+
+**Acceptance Criteria**:
+1. WHEN the value bound to a param of a placed module, or a `const`, calls a library function that calls an `f64` method (`.sin()`, `.ln()`) THEN the system SHALL evaluate it at elaboration, bit for bit equal to the same call in a run (EVAL-09).
+
+**SM-18. The value at the last accepted time point (SM-SC21; P4.1, P5.4, P3.9).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare in `std::core` the intrinsic module `last_accepted(x: f64) -> f64?` with `#[stage(solve)]` on its result, its input admitting at most `continuous` (T1, the row of the inputs of the core modules).
+2. WHEN the analysis has no time (`op`, `dc`, `ac`, `noise`, `sens`) or a transient solves its operating point THEN `last_accepted(x)` SHALL be `None`.
+3. WHEN a transient solves its time point `n ≥ 1` THEN `last_accepted(x)` SHALL be `Some` of the value `x` had at the last solution of point `n − 1`, the operating point being point 0 (so the first step reads the DC solution).
+4. WHEN a step is rejected and retried, or the integrator takes its internal TR stage THEN the value SHALL stay that of the last accepted point, and reading it SHALL NOT make a jump or restart the integrator (§15.2).
+5. WHEN `ddx` is taken of an expression that reads `last_accepted(x)` THEN its tangent SHALL be 0 against every leaf, and its result SHALL have no direct dependence on `x` (§8.3.5), so `let q = charge(last_accepted(q), ..);` is legal feedback.
+6. WHEN a transient's sensitivity to a param is computed along the trajectory (§23.3) THEN the sensitivity of `last_accepted(x)` SHALL be that of `x` at the previous accepted point, as for the history of a `delay` term.
+7. IF the input of `last_accepted` is `linearized` THEN the system SHALL report `E0450`, and IF it is placed in a reaction body or a `fn` THEN `E0350`.
+8. WHEN `Mos1`'s Meyer charge is written `q = q₋ + (v − v₋)(c + c₋)/2` with `last_accepted`, starting at `c · v` when it is `None` THEN the `gate_charging` cell of T68 SHALL match ngspice (`mos1load.c` 778-822) within `ToleranceContract`.
+
+**Independent Test**: one test from source per AC in the crate it exercises; the eighteen forms also run as the
 `spice-models` fixtures that asked for them.
 
 ---
@@ -292,7 +369,7 @@ other four principles are stated over.
 
 **Acceptance Criteria**:
 1. WHEN `x.f(..)` is called with `x: T` THEN the system SHALL take the first rank that has a candidate: the inherent `impl`s of `T`, then the traits implemented for `T` by an `impl` the calling crate can see, whether or not the trait is in scope.
-2. WHEN `x` is a reference that reads a value of type `V` THEN the system SHALL try the two ranks of the nature first and the two ranks of `V` after.
+2. WHEN `x` is a reference that reads a value of type `V`, or an `Event` in a guard or a reaction body, which reads a `bool` THEN the system SHALL try the two ranks of the nature or of `Event` first and the two ranks of `V` or `bool` after.
 3. IF one rank holds two candidates THEN the system SHALL report `E0164` naming both, and `Tr::f(x)` SHALL select one.
 4. IF two inherent `impl`s whose headers overlap (§3.7.6) declare one function name THEN the system SHALL report `E0162` at the second.
 5. WHEN a function named `changed`, `prev`, `others` or `inflow` is declared in an `impl` THEN the system SHALL accept it (`E0131` retired), and on a nature it SHALL hide the carrier method, still callable as `Changes::changed(x)`.
@@ -333,8 +410,36 @@ other four principles are stated over.
 2. IF `x as T` has no impl THEN the system SHALL report `E0182`.
 3. WHEN `x as T` is written with `x: T` THEN the system SHALL give `x` and the warning `W0101`.
 
+**NAME-11. `||` and `&&` are trait functions (P1.16; amendment A1).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `LogicalOr<Rhs = Self, Out = Self>` and `LogicalAnd<Rhs = Self, Out = Self>` in `std::traits`, each with one function whose right operand is a closure (`fn logical_or<F: Fn() -> Rhs>(self, rhs: F) -> Out`), and SHALL type `a || b` as `LogicalOr::logical_or(a, || b)` and `a && b` as `LogicalAnd::logical_and(a, || b)`.
+2. WHEN `a || b` or `a && b` is evaluated with `a` and `b` of type `bool` THEN the system SHALL evaluate `b` only when `a` does not decide the result, by the body of `bool`'s impl, written in MSL (`i < n && xs[i] > 0` does not panic at `i == n`).
+3. WHEN `e1 || e2` is written with two `Event` values THEN the system SHALL give an `Event` that fires in a microstep when either fires, and a reaction on it SHALL run once in that microstep.
+4. WHEN `e && c` is written with `e: Event` and `c: bool` THEN the system SHALL give an `Event` that fires when `e` fires and `c`, evaluated in that microstep, is true.
+5. WHEN an `Event` in a guard or a reaction body is the receiver or operand of a function its own type has no impl of (`!en.changed()`, `if a.rise() || busy { .. }`) THEN the system SHALL read it as the `bool` "fired in this microstep" and use `bool`'s impl (P2.8, the second rank of P1.9).
+6. IF `!` is applied to an `Event`, or `&&` or `||` joins a `bool` on the left with an `Event`, outside a guard and a reaction body THEN the system SHALL report `E0180` naming the missing impl (`Not for Event`, `LogicalAnd<Event> for bool`), and SHALL NOT raise `E0440`.
+7. WHEN a model implements `LogicalOr` or `LogicalAnd` for a type of its crate THEN `||` and `&&` SHALL call that impl, the right operand passed as a closure.
+8. WHEN the Book's listings that write `on a.rise() || b.rise()`, `on d.changed() && en && !en.changed()` or `settle() || ev` are checked and run THEN each SHALL give the result it gives on `main`.
+
+**NAME-12. `?` is the function of `Try` (P1.17; amendment A2).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare in `std` the trait `Try<T, R> { fn branch(self) -> ControlFlow<T, R>; }`, the enum `ControlFlow<C, B> { Continue(C), Break(B) }`, and `impl<T, U> Try<T, Option<U>> for Option<T>` with a body written in MSL.
+2. The system SHALL give `x?` the meaning `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, with `R` the result type of the enclosing function or closure.
+3. IF `?` is written in a function or a closure whose result type has no `Try` impl for the operand THEN the system SHALL report `E0180` naming the missing impl, and IF it is written outside a function and a closure THEN `E0185`.
+4. WHEN a model implements `Try` for a type of its crate THEN `?` on a value of that type SHALL call that impl.
+
+**NAME-13. `Option` is an ordinary enum, and `T?` is its type (P1.18; amendment A3).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare `Option<T>` in `std` as an enum with `#[derive(..)]`, its Appendix H.4 methods and its impls of `Try`, `Omittable` and `Lift` written in MSL, and SHALL state no rule for `Option` that it does not state for every enum.
+2. The system SHALL lay `Option<T>` out by the derived-enum rule of §2: one tag level, true for `Some`, then `T`; the `Option` row of §2's table SHALL become a consequence of that rule.
+3. WHEN `T?` is written in a type position (the type of a `let`, a field, a result, a parameter, a param, a generic argument, an `analog` `let`) THEN the system SHALL read it as `Option<T>`, and the POM SHALL keep it as written.
+4. WHEN `x as T?` is written THEN the system SHALL read the `?` as the operator applied to `x as T`.
+
 **Independent Test**: `piperine check` over `std` alone passes with `BUILTINS`, `CORE_NAMES` and
-`CARRIER_METHOD_NAMES` deleted; one test from source per AC.
+`CARRIER_METHOD_NAMES` deleted, and with no rule of the compiler that names `Option`; one test from source per AC.
 
 ---
 
@@ -427,7 +532,7 @@ half of the evaluator.
 
 **Acceptance Criteria**:
 1. IF `None` or `Some(n)` is written for a parameter of type `Option<H>` with `H` a reference type THEN the system SHALL report `E0180`.
-2. WHEN such a parameter is bound by a reference or left out THEN the system SHALL accept the call.
+2. WHEN such a parameter is bound by a reference (lifted by `Lift`, CALL-01) or left out (`Omittable`) THEN the system SHALL accept the call.
 
 **Independent Test**: each probe of the model (`m4`, `q1c`, `e1`, `mem`, `c1`, `c2`, `c2b`, `q3`, `r1`, `l1` to `l3`,
 `t1`, `o1`) is a test from source with the result the model states.
@@ -538,7 +643,7 @@ what each position admits, so that "may I write this here" has one answer and on
 
 **Acceptance Criteria**:
 1. The system SHALL give every expression a stage on the list `const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized`, the stage of a compound expression being the latest stage of its parts.
-2. The system SHALL classify `temperature()`, `simparam(..)`, `analysis(..)` and `multiplicity()` as `analysis`; a read of a discrete carrier, `prev()`, `others()` as `discrete`; `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` as `solve`; a probe, `inflow()`, `ddt`, `delay`, `limit`, `noise`, `convolve` as `continuous`; `ddx`, `ac_stim`, `bound_step` as `linearized`.
+2. The system SHALL classify `temperature()`, `simparam(..)`, `analysis(..)` and `multiplicity()` as `analysis`; a read of a discrete carrier, `prev()`, `others()` as `discrete`; `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `last_accepted(..)` as `solve`; a probe, `inflow()`, `ddt`, `delay`, `limit`, `noise`, `convolve` as `continuous`; `ddx`, `ac_stim`, `bound_step` as `linearized`.
 
 **STAGE-02. One effect (P4.2).**
 
@@ -577,7 +682,7 @@ what each position admits, so that "may I write this here" has one answer and on
 **Acceptance Criteria**:
 1. IF the initializer of a `const`, an array length, the bound of a range index, a const generic argument, a discriminant, the `where` of a `fn` or an argument of a `#[stage(const)]` parameter is later than `const` THEN the system SHALL report `E0188`, and a `fn` `where` that is false SHALL be `E0127`.
 2. IF an integer or float width is later than `const` THEN the system SHALL report `E0103`.
-3. IF the stream name of an `emit` is later than `const` THEN the system SHALL report `E0602`, and IF it is no identifier THEN `E0607`.
+3. IF the stream name of an `emit` is later than `const` THEN the system SHALL report `E0602`, and IF it is not identifiers joined by `.` THEN `E0607`.
 4. IF the argument of `include_str` is later than `const` THEN the system SHALL report `E0611`, and WHEN it is `const` THEN `include_str` SHALL be legal wherever an expression is (`E0610` retired).
 5. IF the default of a param is later than `const` THEN the system SHALL report `E0321`, or `E0323` when the excess is an `analysis`-stage read at any depth.
 6. IF a module is placed in a `const` row or in a param position THEN the system SHALL report `E0352`.
@@ -622,12 +727,16 @@ bind their arguments the same way, and every placement to be an instance with a 
 
 **Why P1**: it removes "hoisted module" and the separate binders, and gives anonymous instances a path the host reads.
 
-**CALL-01. One argument rule (P5.1; CD-14, CD-28).**
+**CALL-01. One argument rule (P5.1; CD-14, CD-28, CD-69; amendment A3).**
 
 **Acceptance Criteria**:
-1. WHEN a function, a method written `x.f(..)` or `T::f(x, ..)`, a constructor, a core primitive or a placement is called THEN the system SHALL bind arguments positionally, then the trailing run of `Option<T>` parameters by name or left out (`None`), a `T` given for an `Option<T>` parameter being `Some`.
-2. WHEN an `Option<T>` value is given for an `Option<T>` parameter THEN the system SHALL pass it as it is (`ddt(x, Some(1e-9))`).
-3. IF a named argument is given to a function value (`fn` pointer, `Fn` bound, closure) or to a constructor THEN the system SHALL report `E0140`, and an omitted argument there SHALL be `E0141`.
+1. WHEN a function, a method written `x.f(..)` or `T::f(x, ..)`, a constructor, a core primitive or a placement is called THEN the system SHALL bind arguments positionally, then the optional parameters (the maximal trailing run of parameters whose type implements `Omittable`) by name or left out, a named argument skipping earlier optional ones.
+2. WHEN an optional parameter is left out THEN its value SHALL be `Omittable::omitted()`, which is `None` for `T?`; `Option` SHALL be the one `std` type that implements `Omittable`.
+3. WHEN an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it THEN the system SHALL pass `Lift::lift(x)` (`ddt(x, 1e-9)` passes `Some(1e-9)`); `impl<T> Lift<T> for Option<T>` SHALL be the one `std` impl.
+4. WHEN an argument unifies with its parameter's type THEN the system SHALL pass it as it is and SHALL NOT lift it (`ddt(x, Some(1e-9))`; `None` for an `Option<T>` parameter is `None`).
+5. The system SHALL consult `Lift` only for an argument of a call, a connection of a placement and a value of a param block, once and never in a chain, and SHALL NOT consult it for a receiver, an operand of an operator or of `?`, a `let`, a result or a field.
+6. IF the parameter's type is a bare type parameter THEN the argument SHALL bind it and no lift SHALL be tried; IF two impls `P: Lift<U>` accept one argument THEN the system SHALL report `E0181`, and IF none does and the types differ THEN `E0180`.
+7. IF a named argument is given to a function value (`fn` pointer, `Fn` bound, closure) or to a constructor THEN the system SHALL report `E0140`, and an omitted argument there SHALL be `E0141`.
 
 **CALL-02. Expected types flow inward (P5.2; CD-49, CD-50, CD-52, CD-57, CD-69, CD-71).**
 
@@ -688,11 +797,11 @@ generated items to be what the tool does.
 2. WHEN a carrier is driven by an undelayed definition THEN it SHALL need no initial value (its first evaluation is its first value), and IF an initial value is written on levels such a definition drives THEN the system SHALL report `E0338`.
 3. WHEN a module holds no drive of a resolved carrier THEN it SHALL give that carrier no initial value and need none.
 4. IF an initial value is given by a module that does not hold the drive, or twice THEN the system SHALL report `E0223`.
-5. WHEN an `in` port has `= value` and an instance connects it THEN the connection SHALL give the value and the `= value` SHALL be discarded.
+5. WHEN an `in` port has `= value` and an instance connects it THEN the connection SHALL give the value, the `= value` SHALL be discarded, and the system SHALL raise the warning `W0301` naming the port.
 6. WHEN the top module has an `in` port THEN it SHALL start at its `= value`, else the value the host gave, else `Default`, and IF none exists THEN the analysis SHALL be refused with `E0187` naming the port.
 7. IF `= value` is written on a port of a continuous nature or on a value input THEN the system SHALL report `E0311`, and on a bundle port `E0264`.
 8. IF a node declared in a body has an initial value that a loop of potential sources contradicts THEN the system SHALL report `E0503`.
-9. IF a param has no default and nothing binds it THEN the system SHALL report `E0319`, except a param of type `Option<T>`, which SHALL be `None`.
+9. IF a param has no default and nothing binds it THEN the system SHALL report `E0319`, except a param whose type implements `Omittable`, which SHALL be `Omittable::omitted()` (`None` for `T?` and `Option<T>`).
 10. The system SHALL give a param the last value that bound it, in the order default, alias, placement, host.
 
 **CHK-01. `where` is the one check form (F2; CD-13, CD-86, CD-92, SC-4, G2, old Q2).**
@@ -710,7 +819,7 @@ generated items to be what the tool does.
 **Acceptance Criteria**:
 1. The system SHALL identify a stream by its name alone across the design, its records in time order.
 2. IF two sites anywhere in the design write one stream with a field of the same name and different types THEN the system SHALL report `E0605`, and sites with disjoint field names SHALL be legal.
-3. IF a stream name is no identifier (a name with a dot included, pending open question 9) THEN the system SHALL report `E0607`.
+3. WHEN a stream name is identifiers joined by `.` (`mylib.trace`) THEN the system SHALL accept it as one flat name, and IF it is anything else THEN the system SHALL report `E0607`.
 4. WHEN `--stream <name>` names a stream that is also the name of a signal THEN the system SHALL decode and print the stream.
 5. WHEN the simulator writes a record of its own (a `force` record, a run-time warning) THEN it SHALL write it on `sim`.
 6. WHEN a model writes `emit("log", ..)` THEN the system SHALL accept it; `log` SHALL NOT be reserved.
@@ -797,16 +906,16 @@ generated items to be what the tool does.
 **CODE-01. The code map (§1.8 of the model; GAPS "codes").**
 
 **Acceptance Criteria**:
-1. The system SHALL NOT raise `E0122`, `E0131`, `E0132`, `E0134`, `E0361`, `E0443` or `E0610`, and the spec's tables SHALL NOT list them.
-2. The system SHALL raise each new code from a source in a test: `E0106`, `E0164`, `E0189`, `E0231`, `E0459`, `E0607`, `W0101`, `W0501`.
+1. The system SHALL NOT raise `E0122`, `E0131`, `E0132`, `E0134`, `E0361`, `E0440`, `E0443` or `E0610`, and the spec's tables SHALL NOT list them.
+2. The system SHALL raise each new code from a source in a test: `E0106`, `E0164`, `E0189`, `E0231`, `E0459`, `E0607`, `W0101`, `W0301`, `W0501`.
 3. The system SHALL raise from a source every code the spec lists, except `E0123`, `E0124`, `E0371` to `E0374` (owner `foreign-models`) and `E0807` to `E0809` (owner `gradients`), each a row of `code_owners.tsv` naming that feature.
-4. The spec SHALL reword the rows `E0125`, `E0126`, `E0133`, `E0162`, `E0188`, `E0210`, `E0304`, `E0318`, `E0380`, `E0382`, `E0441`, `E0450`, `E0457`, `E0601` and `E0611` as the design's code map states.
+4. The spec SHALL reword the rows `E0125`, `E0126`, `E0133`, `E0162`, `E0185`, `E0188`, `E0210`, `E0304`, `E0318`, `E0380`, `E0382`, `E0441`, `E0450`, `E0457`, `E0601` and `E0611` as the design's code map states.
 
-**EXC-01. Fifteen exceptions, listed (§4 of the model).**
+**EXC-01. Thirteen exceptions, listed (§4 of the model, with the amendments of 2026-12-11).**
 
 **Acceptance Criteria**:
-1. The spec SHALL state each of the fifteen exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces.
-2. WHEN `e1 || e2` or `e && guard` is written in an event position THEN the system SHALL build an event value, and IF `!` is applied to an event there THEN the system SHALL report `E0440`.
+1. The spec SHALL state each of the thirteen exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces.
+2. The spec SHALL state no rule of its own for `||`, `&&`, `?`, `Option` or an event position: each SHALL be the call of a `std` trait (NAME-11 to NAME-13, CALL-01) or a type rule.
 3. The system SHALL connect discrete natures by name and continuous natures by quantity names.
 
 **Independent Test**: a test per AC; the code guard of `piperine-repository-guards` lists no retired code and every
@@ -938,7 +1047,7 @@ that runs give the results the spec states.
 means without scale factors in names.
 
 **Why P2**: G1; it rests on the operator traits (NAME-07) and on const expressions in trait arguments (EVAL-04).
-Pending open question 8: the approval of 2026-11-18 was for a core type.
+Open question 8 was answered (a) on 2026-12-11: the library replaces the core type approved on 2026-11-18.
 
 **FIX-01. `SFix` and `UFix` in `std::values` (F3; G1, old Q1).**
 
@@ -1060,9 +1169,9 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls | CD-27, CD-31, CD-35, CD-36; `E0187`, `E0162` | VIS-02, NAME-03, CALL-05 |
 | `#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice | CD-44, CD-103; `E0904`, `E0204` | DIAG-01, DIAG-04 |
 | A private field read, struct expression or struct pattern from outside; an unused declaration with an error | CD-25, CD-29 | VIS-01, VIS-03 |
-| Two traits that both give a method to one receiver (the first in declaration order links silently today). One cause is new: the operator traits put `add`, `sub`, `mul`, `div`, `rem`, `neg`, `lt`, `le`, `gt`, `ge` and `cast` among the trait functions of the number types, so a user trait with one of these names implemented for a number type meets them | G.67 closed, `E0164`; open question 5 | NAME-06, NAME-07 |
+| Two traits that both give a method to one receiver (the first in declaration order links silently today). One cause is new: the operator traits put `add`, `sub`, `mul`, `div`, `rem`, `neg`, `lt`, `le`, `gt`, `ge` and `cast` among the trait functions of the number types, `logical_or` and `logical_and` among those of `bool` and `Event`, and `branch`, `omitted` and `lift` among those of `Option`, so a user trait with one of these names implemented for one of these types meets them | G.67 closed, `E0164`; open question 5 | NAME-06, NAME-07 |
 | Two inherent `impl`s with overlapping headers that declare one function name (probes `d1`, `d3`) | `E0162`; no decision behind it; open question 5 (d) | NAME-06 |
-| A stream name with a dot; two sites anywhere in the design that write one stream with a same-named field of different types (`emit("log", msg: 3u8)` beside `std`'s `log(severity, msg: str)`, probe `s1`, legal today because streams are per instance) | CD-22, `E0607`, `E0605` | STRM-01 |
+| Two sites anywhere in the design that write one stream with a same-named field of different types (`emit("log", msg: 3u8)` beside `std`'s `log(severity, msg: str)`, probe `s1`, legal today because streams are per instance) | CD-22, `E0605` | STRM-01 |
 | A host `set` that fails a param's `where`, in every path | CD-13, CD-86, `E0802` | CHK-01 |
 | Hand-written devices: `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of a facet, a wrong `size`, an invalid default shape | CD-24, CD-45, CD-99, CD-101 | CORE-04 |
 
@@ -1074,16 +1183,16 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | A stream is one for the design, addressed by name, not per instance | CD-22 | STRM-01 |
 | A record carries `t` and `n` (the tick is printed today): every record golden moves | CD-68 | STRM-02 |
 | The instance of an arm not taken by a `const` `if`/`match` does not exist: its reactions no longer run or emit | P3.7; open question 17 | EVAL-06 |
-| `x as T` with `x: T` warns (`W0101`); a non-finite `cross` expression warns (`W0501`) | CD-80, CD-100 | NAME-10, DIAG-03 |
+| `x as T` with `x: T` warns (`W0101`); a non-finite `cross` expression warns (`W0501`); an `in` port whose `= value` a connection discards warns (`W0301`) | CD-80, CD-100, CD-32 with open question 18 | NAME-10, DIAG-03, OWN-02 |
 | `Tr::f(c)` with `c` a discrete carrier and `Tr` implemented for both the nature and its value calls the nature's impl; today it calls the value's (probe `r2`: `Tw::twice(c)` is 2 today, 1 after, as `c.twice()` already is) | P1.9 | NAME-06 |
 | A param read only by a condition or index that chooses which node a probe reads is structural today and settable after: `info` prints `structural false` and a host `set` stops being `E0803` (probe `q3`). A relaxation | P2.3 | ELAB-02 |
 | Results that move because a defect is fixed: commit-site numbering (CD-4), definitions settled before the first solve (CD-5), the discrete side per sweep (CD-6), landing on the tick (CD-8), no `at` in a timeless analysis (CD-9), verdicts by kind (CD-10), `clamp` of NaN (CD-12), the default `etol` (CD-104), stop time rounding (CD-89) | each entry | CORE-01, CORE-02, CORE-05 |
-| The code of a diagnostic, for a program refused before and after: `E0122` becomes the code of the position; `E0443` for a `cross` or `at` placed in a reaction body becomes `E0350` (probe `cr`); `E0210` for an `analysis`-stage read in an initial value becomes `E0323` | P4.4, P2.7, SC-12 | STAGE-03, ELAB-06, POS-02 |
+| The code of a diagnostic, for a program refused before and after: `E0122` becomes the code of the position; `E0443` for a `cross` or `at` placed in a reaction body becomes `E0350` (probe `cr`); `E0210` for an `analysis`-stage read in an initial value becomes `E0323`; `!` on an `Event`, or a `bool` on the left of `&&` with an `Event` on the right, outside a guard and a reaction body: `E0440` becomes `E0180`; `?` in a function whose result type is not an `Option`: `E0185` becomes `E0180` | P4.4, P2.7, SC-12, amendments A1 and A2 | STAGE-03, ELAB-06, POS-02, NAME-11, NAME-12 |
 | A single root file named by a keyword (`module.msl`): `E0171` today, the crate `module_` after | H18; open question 21 | CORE-03 |
 
 ### Refused today, legal after, with no decision behind it
 
-Each removes an exception (open question 14).
+Each of the first six removes an exception (open question 14); the last row is the user's amendments of 2026-12-11.
 
 | Change | Required by | Requirement |
 | --- | --- | --- |
@@ -1093,6 +1202,7 @@ Each removes an exception (open question 14).
 | A reference to a discrete carrier bound, passed or returned where the type is written: `let c: Bit<u8> = a;`, `fn pass(c: Bit<u8>) -> Bit<u8>` (`E0133` today, probe `l3`) | P2.8 | ELAB-07 |
 | A `cross` or an `at` placed in an `analog` block (`E0443` today, probe `ca`) | P2.7, T1 | ELAB-06 |
 | A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today) | P1.9, P1.10 | NAME-06 |
+| `T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift` | amendments A1 to A3 | NAME-11 to NAME-13, CALL-01 |
 
 ### Not a change
 
@@ -1103,7 +1213,13 @@ element chosen at run time (`mem.msl`), an emitted struct or enum with `#[derive
 input (`vi.msl`, 5), `ddx` through `as f32` (`f32.msl`, 0), an inherent function beside a trait function on a nature
 (`am.msl`), a nature with several `impl Resolve` (`rs1.msl`), a `u8` carrier an undelayed definition drives with no
 initial value (`t1.msl`) and an unbound `Option<u8>` param (`t3.msl`) run today and run the same after.
-`emit("log", ..)` is legal and stays legal. `delay(x, td, max: m)` with a varying `td` stays legal. A param that alone
+`emit("log", ..)` is legal and stays legal, and so is a stream name with a dot (`mylib.trace`), now one flat name
+(open question 9). The amendments of 2026-12-11 break no program: `on a.rise() || b.rise()`, `settle() || ev`, a
+guard with `!en.changed()`, a `bool` `&&` or `||` that must not evaluate its right side, every `?` on an `Option` in a
+function that returns one, every call that leaves out a trailing `Option<T>` parameter or passes a `T` or an
+`Option<T>` for one, an `Option<T>` param with no default (it is `None`), and the levels of a carried `Option<T>`
+run as today, because `bool`, `Event` and `Option` implement the traits that now state them. No `Option<T>` in
+`std`, the Book, the tests or `std::spice` has to be rewritten as `T?`; the two spellings are one type. `delay(x, td, max: m)` with a varying `td` stays legal. A param that alone
 selects a branch kind is structural and stays so. Which params are structural stays as today, with the one relaxation
 listed above.
 
@@ -1120,6 +1236,9 @@ listed above.
 - IF a recursion's type or const arguments grow at each level THEN the system SHALL stop at the specialisation limit with `E0106`.
 - IF a contribution to a branch reads the flow of that branch and the branch has no potential contribution THEN the system SHALL report `E0353`.
 - WHEN `Tr::f(x)` is written with `x` a carrier and `Tr` implemented for the nature and for its value THEN the system SHALL choose the nature's impl.
+- WHEN `fn f(a: u8, b: u8?, c: u8?)` is called as `f(1)`, `f(1, 2)`, `f(1, c: 3)` and `f(1, None, Some(3))` THEN `(b, c)` SHALL be `(None, None)`, `(Some(2), None)`, `(None, Some(3))` and `(None, Some(3))`.
+- WHEN `fn g(b: u8?)` is called as `g(Some(None))` or a parameter of type `Option<Option<u8>>` is given `None` THEN the system SHALL pass the argument as it is, with no lift (it unifies).
+- WHEN a guard reads `on a.rise() && !b.changed()` THEN the event SHALL fire when `a` rises in a microstep in which `b` did not change.
 - WHEN a user nature implements `Add` and `a + b` is written on two carriers of it THEN the system SHALL give the result the amendment of phase 0 states for it (design item D-10: the operator as the path form `Add::add(a, b)`, so that it equals `a.add(b)`).
 - IF a library implements a trait with a function `changed` for `Bit<u8>` THEN `x.changed()` in a crate that depends on it SHALL be `E0164`.
 
@@ -1191,7 +1310,9 @@ carried into the design's phase plan.
 
 ### The needs of `spice-models`
 
-SM-SC1 to SM-SC9 are SM-01 to SM-09, one to one (SM-SC3 is H4).
+SM-SC1 to SM-SC17 are SM-01 to SM-17, one to one (SM-SC3 is H4), and SM-SC21 is SM-18. Of the other rows of
+`spice-models`' table, SC18 is fixed on `main`, SC19 was withdrawn and SC20 is a parity choice of its T92 that stays
+there.
 
 ### `GAPS.md` rows in scope (48)
 
@@ -1231,10 +1352,10 @@ SM-SC1 to SM-SC9 are SM-01 to SM-09, one to one (SM-SC3 is H4).
 | --- | --- | --- | --- |
 | CD decisions | 148 | 148 | 0 |
 | SC decisions | 31 | 31 | 0 |
-| `spice-models` needs | 9 | 9 | 0 |
+| `spice-models` needs | 21 | 18 | 3: SC18 fixed on `main`, SC19 withdrawn, SC20 stays in `spice-models` |
 | `GAPS.md` open rows | 83 | 48 | 35 |
 | Refusal-table rows | 522 | 518 emptied | 4 re-owned to `foreign-models` |
-| Census of special cases, spec | 96 | 58 subsumed, 7 in part, 29 kept (9 as exceptions, 9 grammar, 11 definitions) | 2 |
+| Census of special cases, spec | 96 | 63 subsumed, 5 in part, 26 kept (7 as exceptions, 9 grammar, 10 definitions) | 2 |
 | Census of special cases, code | 68 | 57 subsumed, 10 kept (6 under the exceptions, 4 grammar) | 1 |
 
 ---
@@ -1254,6 +1375,15 @@ to a task: `tasks.md` is not written before approval.
 | SM-07 | P1: The device library is unblocked | 1 | Pending |
 | SM-08 | P1: The device library is unblocked | 1, then 6 | Pending |
 | SM-09 | P1: The device library is unblocked | 1, then 6 | Pending |
+| SM-10 | P1: The device library is unblocked | 1, then 6 | Pending |
+| SM-11 | P1: The device library is unblocked | 1, then 7 | Pending |
+| SM-12 | P1: The device library is unblocked | 1 | Pending |
+| SM-13 | P1: The device library is unblocked | 1, then 6 | Pending |
+| SM-14 | P1: The device library is unblocked | 1, then 6 | Pending |
+| SM-15 | P1: The device library is unblocked | 1, then 6 | Pending |
+| SM-16 | P1: The device library is unblocked | 2 | Pending |
+| SM-17 | P1: The device library is unblocked | 3, then 6 | Pending |
+| SM-18 | P1: The device library is unblocked | 2 | Pending |
 | NAME-01 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-02 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-03 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
@@ -1264,6 +1394,9 @@ to a task: `tasks.md` is not written before approval.
 | NAME-08 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-09 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-10 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-11 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-12 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
+| NAME-13 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | ELAB-01 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-02 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-03 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
@@ -1342,14 +1475,14 @@ to a task: `tasks.md` is not written before approval.
 | COMPAT-01 | P1: Changes to programs accepted today | every phase | Pending |
 | COMPAT-02 | P1: Changes to programs accepted today | every phase | Pending |
 
-**Coverage:** 96 requirements, 336 acceptance criteria; 0 mapped to tasks (spec and design only).
+**Coverage:** 108 requirements, 376 acceptance criteria; 0 mapped to tasks (spec and design only).
 
 ---
 ## Dependencies and size
 
 - **Depends on:** nothing in flight. `main` at c4cb78069 already holds `spice-models` phases 0 and 9 (`alias`,
   `convolve`). ngspice on `PATH` for the parity targets of the final gate.
-- **Unblocks:** `spice-models` phases 10 to 16 after phase 3 of the design's plan (SM-01 to SM-09); `conformance`,
+- **Unblocks:** `spice-models` phases 10 to 16 after phase 3 of the design's plan (SM-01 to SM-18); `conformance`,
   whose rows U1 to U9 this feature closes or re-owns.
 - **Touches:** `docs/spec/` (every Part and Appendices A, B, C, G, H), `docs/abi/` (Parts I and II for the text leaf,
   §2.5, §5.3, §7.1, §9.2, §10, §13), `crates/piperine-language` (`msl`, `pom`, `types`, `elaboration`, `refusal`,
@@ -1369,7 +1502,9 @@ to a task: `tasks.md` is not written before approval.
   `/var/tmp/piperine-conf-doc/{t1-2,t3-4,t5-7,sc}.md`: the full entries.
 - `/var/tmp/spec-closure/gaps.md`: the 83 open rows of `GAPS.md`, the 496 `Unswept` refusals and the old spec, item by
   item. `/var/tmp/spec-closure/exceptions.md`: the census of 96 spec and 68 code special cases.
-- `~/Git/piperine-spice/.specs/features/spice-models/tasks.md`, "Needs from spec-closure": SM-SC1 to SM-SC9.
+- `~/Git/piperine-spice/.specs/features/spice-models/tasks.md`, "Needs from spec-closure": SM-SC1 to SM-SC17 and SM-SC21 (SC18 fixed on `main`, SC19 withdrawn, SC20 a
+  parity choice that stays in `spice-models`). The user's amendments of 2026-12-11 and the orchestrator's decision to
+  fold SC10 to SC17 and SC21 in, the same day.
 - The spec of this feature approved on 2026-11-18 (git history of this file): Q1 to Q4, SC-01 to SC-13.
 - `docs/spec/` at `main` c4cb78069 for every section cited; `.specs/STATE.md` MD-57, MD-60, MD-62, MD-92.
 
@@ -1378,7 +1513,7 @@ to a task: `tasks.md` is not written before approval.
 - [ ] `refusal/forms.rs` holds four rows, each owned by `foreign-models`; `unswept_count.txt` reads 0; the guard pins both.
 - [ ] `piperine check` over `std` passes with `BUILTINS`, `CORE_NAMES`, `CARRIER_METHOD_NAMES`, `FunctionClass`, `elaboration/constants/evaluator*`, the five inliners and the rules of `structure/hoist.rs` deleted.
 - [ ] Every row of "Changes to programs accepted today" has its test, and no other test of `main` changed outcome without a row.
-- [ ] The nine `spice-models` fixtures run at the end of phase 3.
+- [ ] The eighteen `spice-models` fixtures run at the end of phase 3.
 - [ ] `GAPS.md` lists no row of the 48 in scope; each of the 35 outside rows names its feature.
 - [ ] The spec lists no retired code and raises every listed code from a source, the nine re-owned codes excepted.
 - [ ] The full gate of `CLAUDE.md` passes once at final verification; no tolerance of `ToleranceContract` is retuned.
