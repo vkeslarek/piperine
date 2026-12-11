@@ -3506,7 +3506,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C177 (EVAL-08 AC 2): `tangents::eval08_ac2_e_reads_struct_tuple_array_enum_option` passes (`ir-model`)
+- [x] C177 (EVAL-08 AC 2): `tangents::eval08_ac2_e_reads_struct_tuple_array_enum_option` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs`
 **Gate**: Build; Run ir-model

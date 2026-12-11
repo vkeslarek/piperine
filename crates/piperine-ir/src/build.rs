@@ -187,6 +187,11 @@ impl IrBuilder {
         IrTypeId((self.types.len() - 1) as u32)
     }
 
+    /// The struct or enum `id` names, as added; `None` for an id this builder never handed out.
+    pub(crate) fn type_entry(&self, id: IrTypeId) -> Option<&TypeData> {
+        self.types.get(id.index())
+    }
+
     /// The composite constant `id` names, as added.
     pub fn aggregate_at(&self, id: AggregateId) -> &AggregateData {
         &self.aggregates[id.index()]

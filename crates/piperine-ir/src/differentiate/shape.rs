@@ -1,0 +1,343 @@
+//! The tangent of a value by its shape (§14.2.3).
+//!
+//! The tangent of a value against the leaf of a `ddx` has the shape of the value over its `f64` parts. An `f64` has an
+//! `f64` tangent. A struct, a tuple, an array, an enum and an `Option` that hold an `f64` have a tangent of their own
+//! type: each `f64` part is the tangent of the value's part there, and every other part is the value's own, so the
+//! tangent of an enum is in the value's variant and the tangent of an `Option` is `Some` where the value is. A type with
+//! no `f64` part (an integer, a `bool`, a text, a float of another width, a function) is constant: it has no tangent.
+//!
+//! [`TangentShape`] answers which types carry a tangent and what type each part has; the methods of
+//! [`Differentiation`] here rebuild a value part by part ([`Differentiation::rebuild_by_parts`]), which gives the zero
+//! tangent of a value, the sum and the scaling of tangents, and the tangent rules of the composite forms.
+
+use crate::build::IrBuilder;
+use crate::ids::ExpressionId;
+use crate::model::{Expression, IrOrigin, LevelPart, ModelTypeKind, ValueType};
+
+use super::{Differentiation, NotDifferentiable};
+
+/// The tangent of a value against the leaf of a `ddx`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tangent {
+    /// Identically zero: the value does not move with the leaf, or its type carries no `f64`.
+    Zero,
+    /// An expression of the value's own type: its `f64` parts are the tangents, its other parts the value's own.
+    Of(ExpressionId),
+}
+
+/// One step from a composite value to one of its parts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// Field `n` of a struct or a tuple.
+    Field(u32),
+    /// Element `n` of an array.
+    Element(u64),
+    /// Field `field` of variant `variant` of an enum.
+    VariantField {
+        /// The variant's index in the enum.
+        variant: u32,
+        /// The field's index in the variant.
+        field: u32,
+    },
+    /// The payload of an `Option`.
+    OptionValue,
+}
+
+/// What a rebuild part by part writes at an `f64` part, given the parts of the rebuilt values at that place.
+pub(crate) type LeafRule<'r> = &'r mut dyn FnMut(&mut Differentiation<'_>, &[ExpressionId], &IrOrigin) -> ExpressionId;
+
+/// The tangent shape of the types of one builder.
+pub(crate) struct TangentShape;
+
+impl TangentShape {
+    /// Whether a value of `value_type` has an `f64` part, and so a tangent.
+    pub(crate) fn carries(builder: &IrBuilder, value_type: &ValueType) -> bool {
+        match value_type {
+            ValueType::F64 => true,
+            ValueType::Tuple(parts) => parts.iter().any(|part| Self::carries(builder, part)),
+            ValueType::Array(element, length) => *length > 0 && Self::carries(builder, element),
+            ValueType::Option(inner) => Self::carries(builder, inner),
+            ValueType::Struct(id) | ValueType::Enum(id) => builder.type_entry(*id).is_some_and(|data| Self::field_types(&data.kind).iter().any(|field| Self::carries(builder, field))),
+            _ => false,
+        }
+    }
+
+    /// The type of the part `part` of a value of `value_type`; `None` where the type has no such part.
+    pub(crate) fn part_type(builder: &IrBuilder, value_type: &ValueType, part: Part) -> Option<ValueType> {
+        match (value_type, part) {
+            (ValueType::Tuple(parts), Part::Field(index)) => parts.get(index as usize).cloned(),
+            (ValueType::Array(element, _), Part::Element(_)) => Some((**element).clone()),
+            (ValueType::Option(inner), Part::OptionValue) => Some((**inner).clone()),
+            (ValueType::Struct(id), Part::Field(index)) => match &builder.type_entry(*id)?.kind {
+                ModelTypeKind::Struct { fields, .. } => fields.get(index as usize).map(|(_, field)| field.clone()),
+                ModelTypeKind::Enum { .. } => None,
+            },
+            (ValueType::Enum(id), Part::VariantField { variant, field }) => match &builder.type_entry(*id)?.kind {
+                ModelTypeKind::Enum { variants, .. } => variants.get(variant as usize)?.fields.get(field as usize).map(|(_, field)| field.clone()),
+                ModelTypeKind::Struct { .. } => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The types of the fields of a struct, or of every variant of an enum.
+    fn field_types(kind: &ModelTypeKind) -> Vec<&ValueType> {
+        match kind {
+            ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, field)| field).collect(),
+            ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, field)| field)).collect(),
+        }
+    }
+
+    /// The parts of a value of `value_type`, each with its type, in order: the fields of a struct or a tuple, the
+    /// elements of an array, the payload of an `Option`. An enum's parts depend on its variant (`variant_parts`).
+    fn parts(builder: &IrBuilder, value_type: &ValueType) -> Vec<(Part, ValueType)> {
+        let count = match value_type {
+            ValueType::Tuple(parts) => parts.len() as u64,
+            ValueType::Array(_, length) => *length,
+            ValueType::Option(_) => 1,
+            ValueType::Struct(id) => builder.type_entry(*id).map_or(0, |data| Self::field_types(&data.kind).len() as u64),
+            _ => 0,
+        };
+        let part = |index: u64| match value_type {
+            ValueType::Array(..) => Part::Element(index),
+            ValueType::Option(_) => Part::OptionValue,
+            _ => Part::Field(index as u32),
+        };
+        (0..count).filter_map(|index| Some((part(index), Self::part_type(builder, value_type, part(index))?))).collect()
+    }
+
+    /// The fields of variant `variant` of the enum `value_type`, each with its type.
+    fn variant_parts(builder: &IrBuilder, value_type: &ValueType, variant: u32) -> Vec<(Part, ValueType)> {
+        let ValueType::Enum(id) = value_type else { return Vec::new() };
+        let Some(ModelTypeKind::Enum { variants, .. }) = builder.type_entry(*id).map(|data| &data.kind) else { return Vec::new() };
+        let Some(fields) = variants.get(variant as usize).map(|v| v.fields.len() as u32) else { return Vec::new() };
+        (0..fields).filter_map(|field| {
+            let part = Part::VariantField { variant, field };
+            Some((part, Self::part_type(builder, value_type, part)?))
+        }).collect()
+    }
+
+    /// The number of variants of the enum `value_type`.
+    fn variant_count(builder: &IrBuilder, value_type: &ValueType) -> u32 {
+        match value_type {
+            ValueType::Enum(id) => match builder.type_entry(*id).map(|data| &data.kind) {
+                Some(ModelTypeKind::Enum { variants, .. }) => variants.len() as u32,
+                _ => 0,
+            },
+            _ => 0,
+        }
+    }
+}
+
+impl Differentiation<'_> {
+    /// The type of expression `id`; `Unit` for an id the builder never handed out (`Ir::check` names it).
+    pub(crate) fn type_of(&self, id: ExpressionId) -> ValueType {
+        self.builder.expression_type(id).cloned().unwrap_or(ValueType::Unit)
+    }
+
+    /// Whether a value of `value_type` has a tangent.
+    pub(crate) fn carries(&self, value_type: &ValueType) -> bool {
+        TangentShape::carries(self.builder, value_type)
+    }
+
+    /// The tangent `tangent` of `value` as an expression: the zero tangent is `value` with every `f64` part `0.0`.
+    pub(crate) fn written_tangent(&mut self, tangent: Tangent, value: ExpressionId, origin: &IrOrigin) -> ExpressionId {
+        match tangent {
+            Tangent::Of(expression) => expression,
+            Tangent::Zero => {
+                let value_type = self.type_of(value);
+                self.rebuild_by_parts(&[value], &value_type, origin, &mut |this, _, origin| this.zero(origin))
+            }
+        }
+    }
+
+    /// The tangent the expression `expression` stands for: `Zero` for the literal `0.0`.
+    pub(crate) fn tangent_expression(&self, expression: ExpressionId) -> Tangent {
+        if self.is_zero(expression) { Tangent::Zero } else { Tangent::Of(expression) }
+    }
+
+    /// The sum of the tangents `a` and `b` of one value of `value_type`.
+    pub(crate) fn add_tangents(&mut self, a: Tangent, b: Tangent, value_type: &ValueType, origin: &IrOrigin) -> Tangent {
+        match (a, b) {
+            (Tangent::Zero, other) | (other, Tangent::Zero) => other,
+            (Tangent::Of(a), Tangent::Of(b)) => {
+                let sum = self.rebuild_by_parts(&[a, b], value_type, origin, &mut |this, parts, origin| this.sum(parts[0], parts[1], origin));
+                Tangent::Of(sum)
+            }
+        }
+    }
+
+    /// The tangent `tangent` of a value of `value_type` with each `f64` part multiplied by the `f64` `factor`.
+    pub(crate) fn scale_tangent(&mut self, tangent: ExpressionId, factor: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Tangent {
+        let scaled = self.rebuild_by_parts(&[tangent], value_type, origin, &mut |this, parts, origin| this.product(parts[0], factor, origin));
+        self.tangent_expression(scaled)
+    }
+
+    /// `values[0]` rebuilt part by part over `value_type`: each `f64` part is `leaf` of the parts of every value at that
+    /// place, every other part is `values[0]`'s own, and an enum is rebuilt in the variant `values[0]` is.
+    pub(crate) fn rebuild_by_parts(&mut self, values: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin, leaf: LeafRule<'_>) -> ExpressionId {
+        if !self.carries(value_type) {
+            return values[0];
+        }
+        match value_type {
+            ValueType::F64 => leaf(self, values, origin),
+            ValueType::Enum(_) => self.rebuild_enum(values, value_type, origin, leaf),
+            ValueType::Option(_) => {
+                let is = self.part_is(values[0], origin);
+                let parts = self.rebuild_parts(values, &TangentShape::parts(self.builder, value_type), origin, leaf);
+                self.add_expression(Expression::OptionPack { is, value: parts[0] }, value_type.clone(), origin)
+            }
+            _ => {
+                let parts = self.rebuild_parts(values, &TangentShape::parts(self.builder, value_type), origin, leaf);
+                let kind = match value_type {
+                    ValueType::Tuple(_) => Expression::Tuple(parts),
+                    ValueType::Array(..) => Expression::Array(parts),
+                    ValueType::Struct(id) => Expression::StructOf { value_type: *id, fields: parts },
+                    _ => return values[0],
+                };
+                self.add_expression(kind, value_type.clone(), origin)
+            }
+        }
+    }
+
+    /// Each part of `parts` of the values rebuilt, in order.
+    fn rebuild_parts(&mut self, values: &[ExpressionId], parts: &[(Part, ValueType)], origin: &IrOrigin, leaf: LeafRule<'_>) -> Vec<ExpressionId> {
+        let mut rebuilt = Vec::with_capacity(parts.len());
+        for (part, part_type) in parts {
+            let projected: Vec<ExpressionId> = values.iter().map(|value| self.part_of(*value, *part, part_type, origin)).collect();
+            rebuilt.push(self.rebuild_by_parts(&projected, part_type, origin, leaf));
+        }
+        rebuilt
+    }
+
+    /// An enum rebuilt in the variant `values[0]` is: the one variant of a variant written out, else a choice over the
+    /// variants that hold an `f64`, `values[0]` itself for the others.
+    fn rebuild_enum(&mut self, values: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin, leaf: LeafRule<'_>) -> ExpressionId {
+        let ValueType::Enum(id) = value_type else { return values[0] };
+        if let Some(Expression::VariantOf { variant, .. }) = self.builder.expression_kind(values[0]).cloned() {
+            return self.rebuild_variant(values, value_type, variant, origin, leaf);
+        }
+        let mut otherwise = values[0];
+        for variant in (0..TangentShape::variant_count(self.builder, value_type)).rev() {
+            let parts = TangentShape::variant_parts(self.builder, value_type, variant);
+            if !parts.iter().any(|(_, part_type)| self.carries(part_type)) {
+                continue;
+            }
+            let rebuilt = self.rebuild_variant(values, value_type, variant, origin, leaf);
+            let condition = self.add_expression(Expression::IsVariant { expression: values[0], variant }, ValueType::Bool, origin);
+            otherwise = self.add_expression(Expression::If { condition, then: rebuilt, otherwise }, ValueType::Enum(*id), origin);
+        }
+        otherwise
+    }
+
+    /// Variant `variant` of the enum `value_type`, its fields rebuilt from those of the values.
+    fn rebuild_variant(&mut self, values: &[ExpressionId], value_type: &ValueType, variant: u32, origin: &IrOrigin, leaf: LeafRule<'_>) -> ExpressionId {
+        let ValueType::Enum(id) = value_type else { return values[0] };
+        let fields = self.rebuild_parts(values, &TangentShape::variant_parts(self.builder, value_type, variant), origin, leaf);
+        self.add_expression(Expression::VariantOf { value_type: *id, variant, fields }, value_type.clone(), origin)
+    }
+
+    /// Whether the `Option` `value` is `Some`: the flag of an `Option` written out, else its read.
+    fn part_is(&mut self, value: ExpressionId, origin: &IrOrigin) -> ExpressionId {
+        match self.builder.expression_kind(value) {
+            Some(Expression::OptionPack { is, .. }) => *is,
+            _ => self.add_expression(Expression::OptionPart { option: value, part: LevelPart::Is }, ValueType::Bool, origin),
+        }
+    }
+
+    /// The part `part` of `value`, of type `part_type`: the operand of a value written out, else its read.
+    pub(crate) fn part_of(&mut self, value: ExpressionId, part: Part, part_type: &ValueType, origin: &IrOrigin) -> ExpressionId {
+        let written = match (self.builder.expression_kind(value), part) {
+            (Some(Expression::Tuple(parts) | Expression::StructOf { fields: parts, .. }), Part::Field(index)) => parts.get(index as usize).copied(),
+            (Some(Expression::Array(parts)), Part::Element(index)) => parts.get(index as usize).copied(),
+            (Some(Expression::ArrayRepeat { element, .. }), Part::Element(_)) => Some(*element),
+            (Some(Expression::VariantOf { variant: written, fields, .. }), Part::VariantField { variant, field }) if *written == variant => fields.get(field as usize).copied(),
+            (Some(Expression::OptionPack { value: payload, .. }), Part::OptionValue) => Some(*payload),
+            _ => None,
+        };
+        if let Some(written) = written {
+            return written;
+        }
+        let kind = match part {
+            Part::Field(index) => Expression::Field { expression: value, index },
+            Part::Element(index) => {
+                let at = self.add_expression(Expression::Integer(i128::from(index)), ValueType::UnsignedInteger(64), origin);
+                Expression::Index { expression: value, index: at }
+            }
+            Part::VariantField { variant, field } => Expression::VariantField { expression: value, variant, field },
+            Part::OptionValue => Expression::OptionPart { option: value, part: LevelPart::Value },
+        };
+        self.add_expression(kind, part_type.clone(), origin)
+    }
+
+    /// The tangent of a composite form: a value written out from its parts, a part read from a composite, an
+    /// `Option` packed or unwrapped. `None` for a form that is not one of them.
+    pub(crate) fn composite(&mut self, expression: ExpressionId, kind: &Expression, origin: &IrOrigin) -> Option<Result<Tangent, NotDifferentiable>> {
+        let value_type = self.type_of(expression);
+        Some(match kind {
+            Expression::Tuple(parts) | Expression::Array(parts) | Expression::StructOf { fields: parts, .. } | Expression::VariantOf { fields: parts, .. } => self.written_out(kind, parts, &value_type, origin),
+            Expression::ArrayRepeat { element, count } => self.tangent(*element).map(|tangent| match tangent {
+                Tangent::Zero => Tangent::Zero,
+                Tangent::Of(element) => Tangent::Of(self.add_expression(Expression::ArrayRepeat { element, count: *count }, value_type.clone(), origin)),
+            }),
+            Expression::Field { expression: base, index } => self.part_tangent(*base, Part::Field(*index), &value_type, origin),
+            Expression::VariantField { expression: base, variant, field } => self.part_tangent(*base, Part::VariantField { variant: *variant, field: *field }, &value_type, origin),
+            Expression::OptionPart { option, part: LevelPart::Value } => self.part_tangent(*option, Part::OptionValue, &value_type, origin),
+            Expression::Index { expression: base, index } => self.element_tangent(*base, *index, &value_type, origin),
+            Expression::OptionPack { is, value } => self.tangent(*value).map(|tangent| match tangent {
+                Tangent::Zero => Tangent::Zero,
+                Tangent::Of(value) => Tangent::Of(self.add_expression(Expression::OptionPack { is: *is, value }, value_type.clone(), origin)),
+            }),
+            Expression::Unwrap { is, value, message } => self.tangent(*value).map(|tangent| match tangent {
+                Tangent::Zero => Tangent::Zero,
+                Tangent::Of(value) => Tangent::Of(self.add_expression(Expression::Unwrap { is: *is, value, message: message.clone() }, value_type.clone(), origin)),
+            }),
+            _ => return None,
+        })
+    }
+
+    /// The tangent of a value written out from `parts`: the same form over the tangents of the parts that carry one and
+    /// the parts themselves for the others; `Zero` when every part's tangent is.
+    fn written_out(&mut self, kind: &Expression, parts: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        let mut tangents = Vec::with_capacity(parts.len());
+        for part in parts {
+            tangents.push(self.tangent(*part)?);
+        }
+        if tangents.iter().all(|tangent| *tangent == Tangent::Zero) {
+            return Ok(Tangent::Zero);
+        }
+        let parts: Vec<ExpressionId> = parts.iter().zip(tangents).map(|(part, tangent)| if self.carries(&self.type_of(*part)) { self.written_tangent(tangent, *part, origin) } else { *part }).collect();
+        let kind = match kind {
+            Expression::Tuple(_) => Expression::Tuple(parts),
+            Expression::Array(_) => Expression::Array(parts),
+            Expression::StructOf { value_type: id, .. } => Expression::StructOf { value_type: *id, fields: parts },
+            Expression::VariantOf { value_type: id, variant, .. } => Expression::VariantOf { value_type: *id, variant: *variant, fields: parts },
+            _ => return Ok(Tangent::Zero),
+        };
+        Ok(Tangent::Of(self.add_expression(kind, value_type.clone(), origin)))
+    }
+
+    /// The tangent of the part `part` of `base`: that part of the tangent of `base`.
+    fn part_tangent(&mut self, base: ExpressionId, part: Part, part_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        Ok(match self.tangent(base)? {
+            Tangent::Zero => Tangent::Zero,
+            Tangent::Of(tangent) => {
+                let projected = self.part_of(tangent, part, part_type, origin);
+                self.tangent_expression(projected)
+            }
+        })
+    }
+
+    /// The tangent of the element of `base` at `index`: the element of the tangent of `base` at the same index.
+    fn element_tangent(&mut self, base: ExpressionId, index: ExpressionId, element_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        if let Some(Expression::Integer(at)) = self.builder.expression_kind(index).cloned()
+            && let Ok(at) = u64::try_from(at)
+        {
+            return self.part_tangent(base, Part::Element(at), element_type, origin);
+        }
+        Ok(match self.tangent(base)? {
+            Tangent::Zero => Tangent::Zero,
+            Tangent::Of(tangent) => Tangent::Of(self.add_expression(Expression::Index { expression: tangent, index }, element_type.clone(), origin)),
+        })
+    }
+}

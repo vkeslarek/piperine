@@ -1,5 +1,7 @@
-//! Symbolic differentiation of an `f64` expression (§14.2.3): [`Differentiation::of`] builds
-//! `∂e/∂v` as ordinary IR expressions next to `e`, so the transpiler learns no new form.
+//! Symbolic differentiation (§14.2.3): [`Differentiation::of`] builds the tangent `∂e/∂v` of an expression as
+//! ordinary IR expressions next to `e`, so the transpiler learns no new form. The tangent has the shape of the value
+//! (`shape`): an `f64` for an `f64`, a value of the same type for a struct, a tuple, an array, an enum or an `Option` that
+//! holds one, nothing for a type with no `f64` part.
 //!
 //! The variable `v` is a potential probe, a branch flow, or an argument of a function. The rule
 //! of each form is design.md "ddx is symbolic" mechanism 1:
@@ -10,9 +12,10 @@
 //! * the sum, product and quotient rules, the chain rule through `exp`, `ln`, `sqrt` and the
 //!   methods, and piecewise rules (`abs`, `min`, `max`, `clamp`, `if`);
 //! * a call is `Σ ∂f/∂argᵢ · ∂argᵢ`, where `∂f/∂argᵢ` is a derived function built once per
-//!   `(function, i)` and memoized by [`IrBuilder::derived_function`];
+//!   `(function, i)` and memoized by [`IrBuilder::derived_function`]; a function whose result holds no `f64` is constant;
 //! * a block differentiates forward: each `let x = e` gains a `let ∂x = ∂e`;
-//! * a field of a struct or a tuple written out (`Gain { k: 7.0 }.k`) is the derivative of the part it names;
+//! * a composite written out is the same form over the tangents of its parts, and a part read from a composite is that
+//!   part of the composite's tangent (`shape`);
 //! * a form with no rule (a loop, an assignment, a closure, a call through a value) is
 //!   [`NotDifferentiable`], naming the form.
 //!
@@ -21,6 +24,10 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+
+mod shape;
+
+use shape::Tangent;
 
 use crate::build::{BuildFunctionSpec, IrBuilder};
 use crate::ids::{BodyId, ExpressionId, FunctionId};
@@ -102,103 +109,132 @@ impl<'b> Differentiation<'b> {
         self
     }
 
-    /// `∂expression/∂variable`, an `f64` expression of the same builder.
+    /// `∂expression/∂variable` as an expression of the same builder: an `f64` for an `f64`, a value of the expression's
+    /// own type for a composite that holds an `f64` (`shape`), the literal `0.0` for a value with no `f64` part.
     pub fn of(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        let tangent = self.tangent(expression)?;
+        let origin = self.origin_of(expression);
+        if !self.carries(&self.type_of(expression)) {
+            return Ok(self.zero(&origin));
+        }
+        Ok(self.written_tangent(tangent, expression, &origin))
+    }
+
+    /// The tangent of `expression` against the variable: `Zero` for a value that does not move with it or carries no
+    /// `f64`, else an expression of the value's tangent shape.
+    pub(crate) fn tangent(&mut self, expression: ExpressionId) -> Result<Tangent, NotDifferentiable> {
         let (kind, value_type, origin) = match self.builder.expression_data(expression) {
             Some(data) => (data.kind.clone(), data.value_type.clone(), data.origin.clone()),
             None => return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: IrOrigin { file: String::new(), line: 0, column: 0 } }),
         };
-        // an integer, a boolean or a unit has no derivative against a real variable
-        if value_type != ValueType::F64 {
-            return Ok(self.zero(&origin));
+        // an integer, a boolean, a unit or a text has no tangent against a real variable
+        if !self.carries(&value_type) {
+            return Ok(Tangent::Zero);
+        }
+        if let Some(tangent) = self.composite(expression, &kind, &origin) {
+            return tangent;
         }
         match kind {
-            Expression::Real(_) | Expression::Integer(_) | Expression::Bool(_) | Expression::Unit | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } => Ok(self.zero(&origin)),
+            Expression::Real(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } | Expression::Default(_) | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Others(_) | Expression::Resolve { .. } => Ok(Tangent::Zero),
             Expression::Probe { plus, minus } => Ok(self.probe(plus, minus, &origin)),
             Expression::Flow { branch } => Ok(match self.variable {
-                Variable::Flow { branch: wanted } if wanted == branch => self.one(&origin),
-                _ => self.zero(&origin),
+                Variable::Flow { branch: wanted } if wanted == branch => Tangent::Of(self.one(&origin)),
+                _ => Tangent::Zero,
             }),
-            Expression::Limit { unlimited: x, .. } => self.of(self.limit_arguments.get(&expression).copied().unwrap_or(x)),
+            Expression::Limit { unlimited: x, .. } => self.tangent(self.limit_arguments.get(&expression).copied().unwrap_or(x)),
             Expression::Local(local) => self.local(local, &origin),
-            // an element of an array written out, at a constant index, is the part it names: the derivative of that part
-            Expression::Index { expression: base, index } => match (self.builder.expression_data(base).map(|d| d.kind.clone()), self.builder.expression_data(index).map(|d| d.kind.clone())) {
-                (Some(Expression::Array(parts)), Some(Expression::Integer(position))) if (0..parts.len() as i128).contains(&position) => self.of(parts[position as usize]),
-                _ => Err(NotDifferentiable { form: "an element of an array that is not written out", origin }),
-            },
-            Expression::Unary { operator: UnaryOp::Neg, expression } => {
-                let inner = self.of(expression)?;
-                Ok(self.negate(inner, &origin))
-            }
-            Expression::Unary { operator: UnaryOp::Not, .. } => Ok(self.zero(&origin)),
-            Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(op, lhs, rhs, expression, &origin),
-            Expression::If { condition: cond, then, otherwise } => {
-                let (then, otherwise) = (self.of(then)?, self.of(otherwise)?);
-                if self.is_zero(then) && self.is_zero(otherwise) {
-                    return Ok(self.zero(&origin));
-                }
-                Ok(self.add_expression(Expression::If { condition: cond, then, otherwise }, ValueType::F64, &origin))
-            }
-            Expression::Math { function: f, arguments: args } => self.math(f, args[0], expression, &origin),
-            Expression::Method { method, receiver, arguments: args } => self.method(method, receiver, &args, expression, &origin),
-            Expression::Cast { expression: inner, .. } => {
-                // only a cast of an `f64` reaches here (the result is `f64`): an integer or a
-                // boolean source is a step function of the variable
-                let source = self.builder.expression_data(inner).map(|d| d.value_type.clone());
-                if source == Some(ValueType::F64) { self.of(inner) } else { Ok(self.zero(&origin)) }
-            }
-            Expression::Call { function, arguments: args } => self.call(function, &args, &origin),
+            Expression::If { condition, then, otherwise } => self.choice(condition, then, otherwise, &value_type, &origin),
+            Expression::Call { function, arguments } => self.call(function, &arguments, &origin),
             Expression::Block { statements, value } => self.block(&statements, value, &origin),
-            // a field of a struct or a tuple written out is the part it names: the derivative of that part
-            Expression::Field { expression: base, index } => match self.builder.expression_data(base).map(|d| d.kind.clone()) {
-                Some(Expression::StructOf { fields, .. } | Expression::Tuple(fields)) if (index as usize) < fields.len() => self.of(fields[index as usize]),
-                _ => Err(NotDifferentiable { form: "a field of a composite value that is not written out", origin }),
-            },
-            other => Err(NotDifferentiable { form: Self::form_name(&other), origin }),
+            other => self.scalar_form(expression, other, &origin),
         }
+    }
+
+    /// The tangent of a form of the `f64` arithmetic: an operator, a math function, a method, a cast.
+    fn scalar_form(&mut self, expression: ExpressionId, kind: Expression, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        let derivative = match kind {
+            Expression::Unary { operator: UnaryOp::Neg, expression } => {
+                let inner = self.scalar(expression)?;
+                self.negate(inner, origin)
+            }
+            Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(op, lhs, rhs, expression, origin)?,
+            Expression::Math { function: f, arguments: args } => self.math(f, args[0], expression, origin)?,
+            Expression::Method { method, receiver, arguments: args } => self.method(method, receiver, &args, expression, origin)?,
+            // a cast to `f64` of an `f64` passes its tangent; of an integer or a `bool`, a step function of the
+            // variable, it is constant
+            Expression::Cast { expression: inner, .. } if self.type_of(inner) == ValueType::F64 => self.scalar(inner)?,
+            Expression::Cast { .. } => self.zero(origin),
+            other => return Err(NotDifferentiable { form: Self::form_name(&other), origin: origin.clone() }),
+        };
+        Ok(self.tangent_expression(derivative))
+    }
+
+    /// The tangent of the `f64` `expression` as an `f64` expression: the literal `0.0` for a zero tangent.
+    fn scalar(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        let tangent = self.tangent(expression)?;
+        let origin = self.origin_of(expression);
+        Ok(match tangent {
+            Tangent::Of(derivative) => derivative,
+            Tangent::Zero => self.zero(&origin),
+        })
+    }
+
+    /// The origin of expression `id`; an empty origin for an id the builder never handed out.
+    fn origin_of(&self, id: ExpressionId) -> IrOrigin {
+        self.builder.expression_origin(id).cloned().unwrap_or(IrOrigin { file: String::new(), line: 0, column: 0 })
+    }
+
+    /// `if c { a } else { b }`: the same choice over the tangents of the arms.
+    fn choice(&mut self, condition: ExpressionId, then: ExpressionId, otherwise: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        let (then_tangent, otherwise_tangent) = (self.tangent(then)?, self.tangent(otherwise)?);
+        if then_tangent == Tangent::Zero && otherwise_tangent == Tangent::Zero {
+            return Ok(Tangent::Zero);
+        }
+        let then = self.written_tangent(then_tangent, then, origin);
+        let otherwise = self.written_tangent(otherwise_tangent, otherwise, origin);
+        Ok(Tangent::Of(self.add_expression(Expression::If { condition, then, otherwise }, value_type.clone(), origin)))
     }
 
     /// The probe rule: 1 for the variable's own probe, −1 for its reverse, 0 otherwise.
-    fn probe(&mut self, plus: Terminal, minus: Terminal, origin: &IrOrigin) -> ExpressionId {
+    fn probe(&mut self, plus: Terminal, minus: Terminal, origin: &IrOrigin) -> Tangent {
         match self.variable {
-            Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) => self.one(origin),
-            Variable::Potential { plus: p, minus: m } if (plus, minus) == (m, p) => self.constant(-1.0, origin),
-            _ => self.zero(origin),
+            Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) => Tangent::Of(self.one(origin)),
+            Variable::Potential { plus: p, minus: m } if (plus, minus) == (m, p) => Tangent::Of(self.constant(-1.0, origin)),
+            _ => Tangent::Zero,
         }
     }
 
-    /// The derivative of a read of local `local`: 1 for the argument, the derivative local of a
+    /// The tangent of a read of local `local`: 1 for the argument, the tangent local of a
     /// `let`, else 0 inside a function. A local outside a function produces an error.
-    fn local(&mut self, local: u32, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+    fn local(&mut self, local: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let Some(frame) = &self.frame else {
             return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
         };
         if self.variable == Variable::Argument(local) {
-            return Ok(self.one(origin));
+            return Ok(Tangent::Of(self.one(origin)));
         }
-        match frame.derivative_of.get(&local).copied() {
-            Some(derivative) => Ok(self.add_expression(Expression::Local(derivative), ValueType::F64, origin)),
-            None => Ok(self.zero(origin)),
-        }
+        let Some(tangent) = frame.derivative_of.get(&local).copied() else { return Ok(Tangent::Zero) };
+        let value_type = frame.locals.get(tangent as usize).map_or(ValueType::F64, |l| l.value_type.clone());
+        Ok(Tangent::Of(self.add_expression(Expression::Local(tangent), value_type, origin)))
     }
 
     /// Builds the derivative of a binary expression, or reports an unsupported remainder.
     fn binary(&mut self, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         match op {
             BinaryOp::Add | BinaryOp::Sub => {
-                let (a, b) = (self.of(lhs)?, self.of(rhs)?);
+                let (a, b) = (self.scalar(lhs)?, self.scalar(rhs)?);
                 Ok(if op == BinaryOp::Add { self.sum(a, b, origin) } else { self.difference(a, b, origin) })
             }
             BinaryOp::Mul => {
                 // (a·b)' = a'·b + a·b'
-                let (a, b) = (self.of(lhs)?, self.of(rhs)?);
+                let (a, b) = (self.scalar(lhs)?, self.scalar(rhs)?);
                 let left = self.product(a, rhs, origin);
                 let right = self.product(lhs, b, origin);
                 Ok(self.sum(left, right, origin))
             }
             BinaryOp::Div => {
                 // (a/b)' = (a' - (a/b)·b') / b
-                let (a, b) = (self.of(lhs)?, self.of(rhs)?);
+                let (a, b) = (self.scalar(lhs)?, self.scalar(rhs)?);
                 if self.is_zero(b) {
                     return Ok(self.quotient(a, rhs, origin));
                 }
@@ -214,7 +250,7 @@ impl<'b> Differentiation<'b> {
 
     /// Applies the chain rule to a math function, returning its derivative expression.
     fn math(&mut self, f: MathFn, x: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
-        let digital_expression_builder = self.of(x)?;
+        let digital_expression_builder = self.scalar(x)?;
         if self.is_zero(digital_expression_builder) {
             return Ok(digital_expression_builder);
         }
@@ -241,7 +277,7 @@ impl<'b> Differentiation<'b> {
 
     /// Builds a value method's derivative from its receiver and arguments, or reports an unsupported form.
     fn method(&mut self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId], whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
-        let derivatives: Vec<ExpressionId> = std::iter::once(receiver).chain(args.iter().copied()).map(|e| self.of(e)).collect::<Result<_, _>>()?;
+        let derivatives: Vec<ExpressionId> = std::iter::once(receiver).chain(args.iter().copied()).map(|e| self.scalar(e)).collect::<Result<_, _>>()?;
         if derivatives.iter().all(|d| self.is_zero(*d)) && !matches!(method, ValueMethod::Powf | ValueMethod::Powi) {
             return Ok(self.zero(origin));
         }
@@ -379,24 +415,28 @@ impl<'b> Differentiation<'b> {
         self.product(scaled, d_base, origin)
     }
 
-    /// `Σ ∂f/∂argᵢ(args)·∂argᵢ`, one derived function per `(function, i)`.
-    fn call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
-        let mut total = self.zero(origin);
+    /// `Σ ∂f/∂argᵢ(args)·∂argᵢ`, one derived function per `(function, i)`; a function whose result holds no `f64`
+    /// is constant.
+    fn call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        let Some(return_type) = self.builder.function_data(function).map(|f| f.return_type.clone()) else {
+            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
+        };
+        let mut total = Tangent::Zero;
         for (index, arg) in args.iter().enumerate() {
-            let inner = self.of(*arg)?;
-            if self.is_zero(inner) {
-                continue;
+            let Tangent::Of(inner) = self.tangent(*arg)? else { continue };
+            if self.type_of(*arg) != ValueType::F64 {
+                return Err(NotDifferentiable { form: "a composite argument of a function called under `ddx`", origin: origin.clone() });
             }
             let derived = self.derived_function(function, index as u32, origin)?;
-            let partial = self.add_expression(Expression::Call { function: derived, arguments: args.to_vec() }, ValueType::F64, origin);
-            let term = self.product(partial, inner, origin);
-            total = self.sum(total, term, origin);
+            let partial = self.add_expression(Expression::Call { function: derived, arguments: args.to_vec() }, return_type.clone(), origin);
+            let term = self.scale_tangent(partial, inner, &return_type, origin);
+            total = self.add_tangents(total, term, &return_type, origin);
         }
         Ok(total)
     }
 
     /// The function `∂function/∂argument`, built once: the body of `function` differentiated
-    /// against its local `argument`, with the same arguments.
+    /// against its local `argument`, with the same arguments; its result has the type of the function's.
     fn derived_function(&mut self, function: FunctionId, argument: u32, origin: &IrOrigin) -> Result<FunctionId, NotDifferentiable> {
         if let Some(built) = self.builder.derived_function(function, argument) {
             return Ok(built);
@@ -408,10 +448,6 @@ impl<'b> Differentiation<'b> {
             self.builder.abandon_derived(function, argument);
             return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
         };
-        if original.return_type != ValueType::F64 {
-            self.builder.abandon_derived(function, argument);
-            return Err(NotDifferentiable { form: "a function that returns no `f64`", origin: original.origin });
-        }
         let frame = DifferentiateFrame { derivative_of: BTreeMap::new(), locals: original.locals.clone() };
         let mut inner = Differentiation { builder: &mut *self.builder, variable: Variable::Argument(argument), frame: Some(frame), limit_arguments: BTreeMap::new() };
         let result = inner.of(original.body);
@@ -423,18 +459,18 @@ impl<'b> Differentiation<'b> {
                 return Err(error);
             }
         };
-        let derived = self.builder.function(BuildFunctionSpec { name: format!("{}$d{argument}", original.name), origin: original.origin, params: original.params, return_type: ValueType::F64, locals, body });
+        let derived = self.builder.function(BuildFunctionSpec { name: format!("{}$d{argument}", original.name), origin: original.origin, params: original.params, return_type: original.return_type, locals, body });
         self.builder.end_derived(function, argument, derived);
         Ok(derived)
     }
 
-    /// A block differentiates forward: each `let x = e` of an `f64` is followed by
-    /// `let ∂x = ∂e`; the derivative of the block is that of its value.
-    fn block(&mut self, statements: &[crate::ids::StatementId], value: Option<ExpressionId>, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+    /// A block differentiates forward: each `let x = e` of a value that holds an `f64` is followed by
+    /// `let ∂x = ∂e`; the tangent of the block is that of its value.
+    fn block(&mut self, statements: &[crate::ids::StatementId], value: Option<ExpressionId>, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         if statements.is_empty() {
             return match value {
-                Some(value) => self.of(value),
-                None => Ok(self.zero(origin)),
+                Some(value) => self.tangent(value),
+                None => Ok(Tangent::Zero),
             };
         }
         if self.frame.is_none() {
@@ -446,9 +482,7 @@ impl<'b> Differentiation<'b> {
             match data {
                 Statement::Let { local, initial_value } => {
                     lowered.push(*statement);
-                    let typed_real = self.frame.as_ref().and_then(|f| f.locals.get(local as usize)).is_some_and(|l| l.value_type == ValueType::F64);
-                    if typed_real {
-                        let derivative = self.of(initial_value)?;
+                    if let Tangent::Of(derivative) = self.tangent(initial_value)? {
                         let slot = self.fresh_local(local);
                         lowered.push(self.builder.statement(Statement::Let { local: slot, initial_value: derivative }));
                     }
@@ -459,18 +493,18 @@ impl<'b> Differentiation<'b> {
                 _ => return Err(NotDifferentiable { form: "a statement that is no `let`", origin: origin.clone() }),
             }
         }
-        let derivative_value = match value {
-            Some(value) => self.of(value)?,
-            None => self.zero(origin),
-        };
-        Ok(self.add_expression(Expression::Block { statements: lowered, value: Some(derivative_value) }, ValueType::F64, origin))
+        let Some(value) = value else { return Ok(Tangent::Zero) };
+        let value_type = self.type_of(value);
+        let tangent = self.tangent(value)?;
+        let derivative_value = self.written_tangent(tangent, value, origin);
+        Ok(Tangent::Of(self.add_expression(Expression::Block { statements: lowered, value: Some(derivative_value) }, value_type, origin)))
     }
 
     /// A new local of the derived function holding the derivative of `local`.
     fn fresh_local(&mut self, local: u32) -> u32 {
         let Some(frame) = self.frame.as_mut() else { return local };
-        let name = frame.locals.get(local as usize).map_or("d".to_string(), |l| format!("d{}", l.name));
-        frame.locals.push(Local { name, value_type: ValueType::F64, mutable: false });
+        let (name, value_type) = frame.locals.get(local as usize).map_or(("d".to_string(), ValueType::F64), |l| (format!("d{}", l.name), l.value_type.clone()));
+        frame.locals.push(Local { name, value_type, mutable: false });
         let slot = frame.locals.len() as u32 - 1;
         frame.derivative_of.insert(local, slot);
         slot
@@ -483,7 +517,6 @@ impl<'b> Differentiation<'b> {
             Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
             Expression::Closure { .. } | Expression::FunctionRef(_) | Expression::CallValue { .. } => "a closure or a call through a function value",
             Expression::Table { .. } | Expression::TableSlope { .. } => "a `table`",
-            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => "a composite value",
             Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
             _ => "this form",
         }
