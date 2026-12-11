@@ -3126,7 +3126,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `noise_density::a_density_that_calls_a_fn_equals_the_inline_density` passes (`parity-behavior`)
+- [x] `noise_density::a_density_that_calls_a_fn_equals_the_inline_density` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/noise_density.rs`
 **Gate**: Build; Run parity-behavior

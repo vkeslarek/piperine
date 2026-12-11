@@ -363,7 +363,7 @@ impl LibraryPrinter {
     }
 
     /// The expressions the running bodies evaluate themselves: their `analog` block, `where`
-    /// checks, drives, event guards and crossings, and reactions; the functions they call are
+    /// checks, drives, event guards and crossings, reactions and the densities of their `noise` sources; the functions they call are
     /// reached from these.
     pub(crate) fn roots<'a>(ir: &Ir, bodies: impl IntoIterator<Item = piperine_ir::Body<'a>>) -> Vec<ExpressionId> {
         let mut exprs: Vec<ExpressionId> = Vec::new();
@@ -383,6 +383,7 @@ impl LibraryPrinter {
             for r in body.reactions() {
                 exprs.extend(Self::statement_expressions(ir, &r.statements));
             }
+            exprs.extend(body.noise_sources().iter().map(|source| source.density));
         }
         exprs
     }
