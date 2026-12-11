@@ -2855,7 +2855,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `run::print_names_an_operating_point_let` passes (`cli-commands`)
+- [x] `run::print_names_an_operating_point_let` passes (`cli-commands`)
 
 **Tests**: integration: `crates/piperine-cli/tests/commands/run.rs`
 **Gate**: Build; Run cli-commands
