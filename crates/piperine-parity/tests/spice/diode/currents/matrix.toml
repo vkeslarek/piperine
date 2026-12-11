@@ -90,3 +90,31 @@ analysis = "op"
 case = "tunnel_band_gap"
 quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the reverse current between -3 vte and the breakdown, read as the source current, which a resistor hides from the voltage"
+analysis = "op"
+case = "reverse"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the tunnelling currents of the bottom junction and of the sidewall in reverse, read as the source current, which a resistor hides from the voltage"
+analysis = "op"
+case = "tunnel_reverse"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the tunnelling current by the band-gap law, read as the source current, which a resistor hides from the voltage"
+analysis = "op"
+case = "tunnel_band_gap"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the currents of a sidewall in the regions of the bottom junction, read as the source current, which a resistor hides from the voltage"
+analysis = "op"
+case = "sidewall_shared"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
