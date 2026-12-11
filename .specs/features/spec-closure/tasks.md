@@ -3267,7 +3267,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C20 (SM-09 AC 2): `generation::sm09_ac2_initial_value_written_generation_reads_both_loop` passes (`lang-elab-structure`)
+- [x] C20 (SM-09 AC 2): `generation::sm09_ac2_initial_value_written_generation_reads_both_loop` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/generation.rs`
 **Gate**: Build; Run lang-elab-structure

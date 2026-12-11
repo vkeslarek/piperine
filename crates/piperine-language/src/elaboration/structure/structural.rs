@@ -617,10 +617,17 @@ impl StructureLowering<'_, '_, '_> {
     /// Electrical = v0`, a port's default).
     fn params_read_by_initial_values(&self, module: DeclarationId) -> Vec<DeclarationId> {
         let mut found = Vec::new();
-        for child in &self.state.design.declaration_data(module).children {
-            let init = match &self.state.design.declaration_data(*child).kind {
+        // the items of the body, and the ones its generation declares (SM-09: `signal s = k * base` inside a `for`)
+        let mut pending: Vec<DeclarationId> = self.state.design.declaration_data(module).children.clone();
+        while let Some(child) = pending.pop() {
+            let item = self.state.design.declaration_data(child);
+            let init = match &item.kind {
                 DeclarationKind::Signal(s) => s.initial_value,
-                DeclarationKind::Port(p) if self.state.types.carrier(*child).is_some() => p.default,
+                DeclarationKind::Port(p) if self.state.types.carrier(child).is_some() => p.default,
+                DeclarationKind::Generation(_) => {
+                    pending.extend(item.children.iter().copied());
+                    None
+                }
                 _ => None,
             };
             if let Some(params) = init.and_then(|expr| StructuralParamReads::new(self.state.design, self.state.types).of(expr)) {
