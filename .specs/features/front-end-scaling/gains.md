@@ -1249,3 +1249,12 @@ The figure moves threefold under the concurrent load of the other lane; this run
 | pipeline100000 | 3 905 476 | 24 977.6 | 156.36 | 39.1 |
 | chain100 | 3 223 | 94.8 | 34.00 | 32.2 |
 | chain100000 | 626 609 | n/a (no twin) | n/a | 6.3 |
+
+## F2: the `chain100000` Verilator twin builds (verification finding F2)
+
+`gen.py` writes `chain` with one wire per stage (`g[i].y`, read as `g[i-1].y`) in place of the array `c[0:N]`; the same flags
+build `chain100` and `chain100000` (no `-fno-dfg`, none needed). Build of `chain100000` in a 13 GiB, no-swap scope,
+pinned: Verilator 285 s (`elab=3.35 cvt=52.4 bld=223.7`), 1 543 MB allocated, 196 C++ files. Smoke timing, best of 5,
+pinned, NOT a judgement (the machine was loaded by a concurrent build; the protocol of A7 and F3 judges):
+`chain100` 89.5 ns/cycle, `chain100000` 86 188.8 ns/cycle (5 000 cycles). `run.sh` now times best of 5 under `taskset -c 2`
+and takes `TWIN_BUILD_MEMORY` and `TWIN_BUILD_SWAP` for the build scope (defaults 4500M and 4G).
