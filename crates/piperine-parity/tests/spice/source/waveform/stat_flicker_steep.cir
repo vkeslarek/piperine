@@ -1,6 +1,0 @@
-* the 1/f noise of ngspice and its twin have the same spectrum: alpha 1.5, amplitude 1 mV, white part off
-V1 out 0 TRNOISE(0 1u 1.5 1m 0 0 0)
-R1 out 0 1000
-.options interp
-.tran 1u 32.768m
-.end

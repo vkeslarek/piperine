@@ -63,11 +63,16 @@ fn the_line_step_and_short_equal_their_exact_answers() {
         ExactLine::hold("step_matched", "v(a)", time, 0.5 * ExactLine::ramp(time), near.at(time).expect("inside"));
         ExactLine::hold("step_matched", "v(b)", time, 0.5 * ExactLine::ramp(time - ExactLine::DELAY), step.at(time).expect("inside"));
     }
-    let short = ExactLine::twin("short_cosine").waveform("a", 2.0 * ExactLine::DELAY, 0.02e-9);
-    let rest = 0.001 / 50.001;
-    for index in 1..100 {
+    let short = ExactLine::twin("short_cosine").waveform("a", 38e-9, 0.02e-9);
+    let (load, source_resistance, impedance) = (0.001, 50.0, 50.0);
+    let rest = load / (source_resistance + load);
+    let reflection = (load - impedance) / (load + impedance);
+    let cosine = |time: f64| (2.0 * std::f64::consts::PI * 20e6 * time).cos();
+    // the wave in the line at time 0 returns from the short as `rest - 1/2`, until the first reflection of the source comes back
+    let initial_backward = (rest - impedance * (1.0 / (source_resistance + load))) / 2.0;
+    for index in 1..190 {
         let time = index as f64 * 0.2e-9;
-        let source = (2.0 * std::f64::consts::PI * 20e6 * time).cos();
-        ExactLine::hold("short_cosine", "v(a)", time, rest + (source - 1.0) / 2.0, short.at(time).expect("inside"));
+        let returned = if time < 2.0 * ExactLine::DELAY { initial_backward } else { reflection * cosine(time - 2.0 * ExactLine::DELAY) / 2.0 };
+        ExactLine::hold("short_cosine", "v(a)", time, cosine(time) / 2.0 + returned, short.at(time).expect("inside"));
     }
 }
