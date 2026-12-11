@@ -4173,7 +4173,7 @@ T461 -> T462
 
 #### T121: Phase 4's sections of `part_iii_structure.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/part_iii_structure.md` the sections phase 4 implements: §8.3.7 (amendment A3); rows `E0132`, `E0134` retired. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/part_iii_structure.md` the sections phase 4 implements: §8.3.7 (amendment A3). The rows `E0132` and `E0134` retire with T166, which stops the code raising `E0132`. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
 **Where**: `docs/spec/part_iii_structure.md`
 **Depends on**: T118
 **Requirement**: TEXT-01
@@ -4908,7 +4908,7 @@ T461 -> T462
 
 #### T158: `E0187`: intrinsic traits take impls in `std` alone
 
-**What**: An impl of an intrinsic trait (`Nature`, `Fn`, `Integer`, `RecordValue`, `TableRow`, `As`, `Changes`, `Shared`, `Conserved`) outside `std` is `E0187`. Lands the text of Part I §3.1.9 (the `impl` on a nature or a bundle), its two Resolutions and the retirement of `E0132` and `E0134` (the `E0132` row leaves the error table, `E0134` becomes a row of Appendix G; draft `amendment/part_i_values.md`), held back from phase 0.
+**What**: An impl of an intrinsic trait (`Nature`, `Fn`, `Integer`, `RecordValue`, `TableRow`, `As`, `Changes`, `Shared`, `Conserved`) outside `std` is `E0187`.
 **Where**: `crates/piperine-language/src/types/traits/intrinsic_impls.rs`
 **Depends on**: T132, T133
 **Requirement**: NAME-03
@@ -5060,7 +5060,8 @@ T461 -> T462
 
 #### T166: Inherent impls belong to the type's crate
 
-**What**: An inherent impl outside the crate that declares the type, a nature included, or on a primitive type or a type form outside `std`, is `E0187`; `E0131`, `E0132`, `E0134` are retired.
+**What**: An inherent impl outside the crate that declares the type, a nature included, or on a primitive type or a type form outside `std`, is `E0187`; `E0131`, `E0132`, `E0134` are retired. Lands the text of Part I §3.1.9 (the `impl` on a nature or a bundle), its two Resolutions and the retirement of `E0132` and `E0134` (the `E0132` row leaves the error table, `E0134` becomes a row of Appendix G; draft `amendment/part_i_values.md`), held back from phase 0.
+**Where**: `crates/piperine-language/src/types/traits/inherent_coherence.rs`
 **Where**: `crates/piperine-language/src/types/traits/inherent_coherence.rs`
 **Depends on**: T156
 **Requirement**: VIS-02, CODE-01
