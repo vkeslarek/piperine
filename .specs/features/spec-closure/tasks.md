@@ -3445,7 +3445,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C30 (SM-15 AC 1): `at_arguments::sm15_ac1_argument_holds_let_match_over_discrete_values` passes (`lang-elab-digital`)
+- [x] C30 (SM-15 AC 1): `at_arguments::sm15_ac1_argument_holds_let_match_over_discrete_values` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/at_arguments.rs`
 **Gate**: Build; Run lang-elab-digital

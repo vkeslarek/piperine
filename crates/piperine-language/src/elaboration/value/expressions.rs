@@ -472,7 +472,7 @@ impl ValueLowering<'_, '_, '_> {
             // (SM-02). Code evaluated on its own at a solution (a `noise` density, a `delay` input) reads the source, whose
             // `limit` is its argument there (§14.7.4): the site itself stands only in the `analog` block.
             None if scope.digital.no_locals && scope.analog.differentiated && scope.analog.limit_results.contains_key(&decl) => scope.analog.limit_results.get(&decl).copied(),
-            None if scope.digital.no_locals && scope.values.let_sources.contains_key(&decl) => {
+            None if (scope.digital.no_locals || scope.values.inline_lets) && scope.values.let_sources.contains_key(&decl) => {
                 let source = scope.values.let_sources[&decl];
                 self.lower_expression(scope, source)
             }
@@ -709,6 +709,11 @@ impl ValueLowering<'_, '_, '_> {
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
                 scope.digital.handles.insert(binding, init);
+                true
+            }
+            // In the argument of an event a `let` stands for its source expression: nothing binds a local (SM-15)
+            BodyPatternKind::Identifier { binding, sub: None, .. } if scope.values.inline_lets => {
+                scope.values.let_sources.insert(binding, init);
                 true
             }
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
