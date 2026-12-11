@@ -918,15 +918,17 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] each of the eight analyses has a cell of the scaffold that passes against ngspice-47
-- [ ] for each, a test changes one quantity and the walk fails under the cell's contract, naming the fixture, the quantity and the point
-- [ ] a cell at another temperature runs both sides at that temperature
-- [ ] the row L100 is gone from `GAPS.md` and from its count, and the walker's refusal text with it
-- [ ] the existing parity tests are unchanged and `contract.rs` is not edited
+- [x] each of the eight analyses has a cell of the scaffold that passes against ngspice-47
+- [x] for each, a test changes one quantity and the walk fails under the cell's contract, naming the fixture, the quantity and the point
+- [x] a cell at another temperature runs both sides at that temperature
+- [x] the row L100 is gone from `GAPS.md` and from its count, and the walker's refusal text with it
+- [x] the existing parity tests are unchanged and `contract.rs` is not edited
 
 **Tests**: `crates/piperine-parity/tests/parity/spice/scaffold.rs` (`spice::scaffold`); unit tests in `src/spice/walker.rs`
 **Gate**: Build; `cargo test -p piperine-parity --lib`; `cargo test -p piperine-parity --test parity`
 **Commit**: `test(parity): the spice walker runs every analysis`
+
+**Done (T154)**: `spice/{deck,run,walker}.rs`: the walker reads a `.cir` (circuit + one analysis card, `.options temp=`, `.four`), writes the control block, runs ngspice-47 and the compiled twin and compares op, dc, ac, tran, noise, tf, pz, sens and distortion under the cell's contract; the pz cell takes `input`. A scaffold `analyses/` model holds a cell per analysis and a changed-circuit failure test each, plus a 75 C cell. L100 closed (GAPS.md). On ngspice-47: `--lib` 18 and `--test parity spice::` 24 passed. Decision: T154 and T155 are one commit, because `run.rs` imports `harmonics.rs` and the distortion dispatch; a clean split was not possible.
 
 #### T20: Interface page: `Resistor`, `SemiconductorResistor`, `Capacitor`, `SemiconductorCapacitor`, `VoltageSource`, `CurrentSource`, the four controlled sources
 
@@ -1253,13 +1255,15 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] a clipped sine of the scaffold's own has its first five harmonics equal to ngspice's `.four` under the contract
-- [ ] two seeded noise waveforms of equal statistics pass, and one of twice the variance fails
-- [ ] `contract.rs` is not edited
+- [x] a clipped sine of the scaffold's own has its first five harmonics equal to ngspice's `.four` under the contract
+- [x] two seeded noise waveforms of equal statistics pass, and one of twice the variance fails
+- [x] `contract.rs` is not edited
 
 **Tests**: `crates/piperine-parity/tests/parity/spice/scaffold.rs` (`spice::scaffold`); unit tests in `src/spice/harmonics.rs`
 **Gate**: Build; `cargo test -p piperine-parity --lib`; `cargo test -p piperine-parity --test parity spice::scaffold`
 **Commit**: `test(parity): harmonics and statistics in the spice walker`
+
+**Done (T155)**: `spice/harmonics.rs` (`HarmonicTable`, `RandomStatistics`: mean, variance and band powers by a DFT, asserted under a contract), the distortion analysis (`.tran` + `.four`, harmonics 1 to 5 of a tanh-clipped sine against ngspice's table, AC_MAGNITUDE) and its failure test, and a statistics test (equal statistics pass, twice the variance fails by name). Committed with T154 (see there). Caveat: the NOISE contract (1e-3) needs about 2e6 samples for a real random source; T36 decides how a trrandom cell compares.
 
 #### T36: Parity matrix: the waveforms
 

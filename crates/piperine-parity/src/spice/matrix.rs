@@ -77,6 +77,8 @@ pub enum CellBody {
         quantities: Vec<String>,
         /// The contract that judges the comparison.
         contract: ContractName,
+        /// The instance of the twin whose stimulus is the input of a pole-zero run, when the cell has one.
+        input: Option<String>,
     },
     /// No twin, and the reason there is none.
     Refused {
@@ -116,7 +118,7 @@ impl Matrix {
     const ANALYSES: [&'static str; 9] = ["op", "dc", "ac", "tran", "noise", "tf", "pz", "sens", "distortion"];
 
     /// The keys a cell may hold; any other key, a number among them, is refused.
-    const KEYS: [&'static str; 6] = ["condition", "analysis", "case", "quantities", "contract", "reason"];
+    const KEYS: [&'static str; 7] = ["condition", "analysis", "case", "quantities", "contract", "reason", "input"];
 
     /// The matrix `matrix.toml` of `directory` holds.
     pub fn read(directory: &Path) -> Result<Matrix, MatrixRefusal> {
@@ -177,7 +179,8 @@ impl Matrix {
                 let contract = Matrix::text(number, table, "contract")?.ok_or_else(|| MatrixRefusal::new(format!("cell {number}: the twin `{case}` names no `contract`")))?;
                 let quantities = table.get("quantities").and_then(toml::Value::as_array).ok_or_else(|| MatrixRefusal::new(format!("cell {number}: the twin `{case}` lists no `quantities`")))?;
                 let quantities: Result<Vec<String>, MatrixRefusal> = quantities.iter().map(|quantity| quantity.as_str().map(str::to_string).ok_or_else(|| MatrixRefusal::new(format!("cell {number}: a quantity is not a string")))).collect();
-                Ok(CellBody::Twin { case, quantities: quantities?, contract: ContractName::resolve(&contract).map_err(|refusal| MatrixRefusal::new(format!("cell {number}: {refusal}")))? })
+                let contract = ContractName::resolve(&contract).map_err(|refusal| MatrixRefusal::new(format!("cell {number}: {refusal}")))?;
+                Ok(CellBody::Twin { case, quantities: quantities?, contract, input: Matrix::text(number, table, "input")? })
             }
         }
     }

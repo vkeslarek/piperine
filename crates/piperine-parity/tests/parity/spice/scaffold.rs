@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::ToleranceContract;
 use piperine_parity::ngspice::{Ngspice, NgspiceLookup};
+use piperine_parity::spice::harmonics::RandomStatistics;
 use piperine_parity::spice::matrix::{CellBody, ContractName, Matrix};
 use piperine_parity::spice::oracle::SpiceOracle;
 use piperine_parity::spice::walker::MatrixWalker;
@@ -18,6 +19,54 @@ impl ScaffoldModel {
     /// The directory of the model.
     fn directory() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/scaffold/divider")
+    }
+}
+
+/// The cells of the scaffold that run each analysis against the real oracle: `tests/spice/scaffold/analyses`.
+struct AnalysesModel;
+
+impl AnalysesModel {
+    /// The directory of the model.
+    fn directory() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/scaffold/analyses")
+    }
+
+    /// A copy of the model in a scratch directory with only the cell of `case`, and the text `from` of `<case>.cir` replaced by
+    /// `to`: the oracle then answers another circuit than the twin describes.
+    fn changed(case: &str, from: &str, to: &str) -> tempfile::TempDir {
+        Self::changed_file(case, &format!("{case}.cir"), from, to)
+    }
+
+    /// [`changed`](Self::changed) for the file `file` of the model.
+    fn changed_file(case: &str, file: &str, from: &str, to: &str) -> tempfile::TempDir {
+        let copy = tempfile::tempdir().expect("a scratch directory");
+        for entry in std::fs::read_dir(Self::directory()).expect("the model directory").flatten() {
+            std::fs::copy(entry.path(), copy.path().join(entry.file_name())).expect("copy a file of the model");
+        }
+        let netlist = copy.path().join(file);
+        let text = std::fs::read_to_string(&netlist).expect("the case's netlist");
+        assert!(text.contains(from), "`{file}` holds no `{from}`");
+        std::fs::write(&netlist, text.replace(from, to)).expect("write the changed netlist");
+        let matrix = std::fs::read_to_string(Self::directory().join("matrix.toml")).expect("the matrix");
+        let cell = matrix.split("[[cell]]").find(|block| block.contains(&format!("case = \"{case}\""))).expect("a cell of the case");
+        std::fs::write(copy.path().join("matrix.toml"), format!("[[cell]]{cell}")).expect("write the matrix of one cell");
+        copy
+    }
+
+    /// The text of the panic a walk of `directory` against the real oracle ends in; none when it passes.
+    fn failure(directory: &Path) -> Option<String> {
+        let walker = MatrixWalker::new(directory, Ngspice::from_environment()).expect("the matrix is complete");
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| walker.walk()));
+        let payload = result.err()?;
+        Some(payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|text| text.to_string())).expect("a text panic"))
+    }
+
+    /// Asserts that changing `from` to `to` in the netlist of `case` fails the walk naming the fixture, `quantity` and `place`.
+    fn assert_fails(case: &str, from: &str, to: &str, quantity: &str, place: &str) {
+        let copy = Self::changed(case, from, to);
+        let found = Self::failure(copy.path()).unwrap_or_else(|| panic!("the walk of `{case}` passed against a changed circuit"));
+        let fixture = format!("-{case} / {quantity} at {place}");
+        assert!(found.contains("parity failure") && found.contains(&fixture), "the failure names the fixture, the quantity and the point `{fixture}`: {found}");
     }
 }
 
@@ -120,4 +169,103 @@ fn a_quantity_that_differs_from_the_oracle_fails_under_the_cells_contract() {
     let oracle = StandInOracle::reporting("ngspice-47", "v(mid) = 7.600000e-01");
     let walker = MatrixWalker::new(&ScaffoldModel::directory(), oracle.oracle()).expect("the matrix is complete");
     let _ = walker.walk();
+}
+
+#[test]
+fn every_analysis_of_the_scaffold_runs_and_passes_against_the_oracle() {
+    let walker = MatrixWalker::new(&AnalysesModel::directory(), Ngspice::from_environment()).expect("the matrix is complete");
+    let walked = walker.walk().expect("the walk");
+    let analyses: Vec<&str> = walked.iter().map(|cell| cell.analysis.as_str()).collect();
+    for analysis in ["op", "dc", "ac", "tran", "noise", "tf", "pz", "sens", "distortion"] {
+        assert!(analyses.contains(&analysis), "no cell of `{analysis}` was walked: {analyses:?}");
+    }
+    if Ngspice::from_environment().reported_version().is_some() {
+        assert!(walked.iter().all(|cell| cell.comparisons > 0), "every cell compares something: {walked:?}");
+    }
+}
+
+#[test]
+fn a_changed_operating_point_fails_naming_the_quantity() {
+    AnalysesModel::assert_fails("op", "R2 mid 0 3k", "R2 mid 0 4k", "v(mid)", "operating point");
+}
+
+#[test]
+fn a_changed_dc_sweep_fails_naming_the_quantity_and_the_sweep_value() {
+    AnalysesModel::assert_fails("dc", "R2 mid 0 3k", "R2 mid 0 4k", "i(v1)", "sweep value");
+}
+
+#[test]
+fn a_changed_ac_response_fails_naming_the_quantity_and_the_frequency() {
+    AnalysesModel::assert_fails("ac", "1.5915494309189535e-9", "3e-9", "arg v(out)", "frequency");
+}
+
+#[test]
+fn a_changed_transient_fails_naming_the_quantity_and_the_time() {
+    AnalysesModel::assert_fails("tran", "1.5915494309189535e-9", "3e-9", "v(out)", "time");
+}
+
+#[test]
+fn a_changed_noise_run_fails_naming_the_quantity_and_the_frequency() {
+    AnalysesModel::assert_fails("noise", "R1 in out 1000", "R1 in out 2000", "onoise", "frequency");
+}
+
+#[test]
+fn a_changed_transfer_function_fails_naming_the_quantity() {
+    AnalysesModel::assert_fails("tf", "R2 out 0 3k", "R2 out 0 6k", "gain", "operating point");
+}
+
+#[test]
+fn a_changed_pole_zero_run_fails_naming_the_root() {
+    AnalysesModel::assert_fails("pz", "R2 out 0 3k", "R2 out 0 6k", "pole(1) re", "operating point");
+}
+
+#[test]
+fn a_changed_sensitivity_run_fails_naming_the_derivative() {
+    AnalysesModel::assert_fails("sens", "R2 mid 0 3k", "R2 mid 0 6k", "d v(mid) / d r1.r", "operating point");
+}
+
+#[test]
+fn a_cell_at_another_temperature_runs_both_sides_at_that_temperature() {
+    // the deck states 75 C once: the oracle runs at it, and so does the twin, whose density reads `temperature()`
+    let unchanged = AnalysesModel::changed("noise_hot", "temp=75", "temp=75");
+    assert_eq!(AnalysesModel::failure(unchanged.path()), None, "the twin at 75 C agrees with the oracle at 75 C");
+    // a twin that ignores the run's temperature (a fixed 27 C) is caught by the same deck
+    let ignoring = AnalysesModel::changed_file("noise_hot", "devices.msl", "temperature().unwrap_or(AMBIENT_TEMPERATURE)", "300.15");
+    let found = AnalysesModel::failure(ignoring.path()).expect("a twin at 27 C disagrees with the oracle at 75 C");
+    assert!(found.contains("parity failure") && found.contains("-noise_hot / onoise at frequency"), "{found}");
+}
+
+#[test]
+fn a_changed_clipper_fails_naming_the_harmonic() {
+    AnalysesModel::assert_fails("distortion", "tanh(v(in))", "tanh(0.5*v(in))", "harmonic 1", "operating point");
+}
+
+/// A seeded sequence of samples, standing in for the waveform of a random source.
+struct SeededSamples;
+
+impl SeededSamples {
+    /// `count` samples spread over [-`scale`, `scale`) by a linear congruence from `seed`.
+    fn of(seed: u64, count: usize, scale: f64) -> Vec<f64> {
+        let mut state = seed;
+        (0..count)
+            .map(|_| {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                ((state >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0) * scale
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn two_seeded_waveforms_of_equal_statistics_pass_and_one_of_twice_the_variance_fails() {
+    let wanted = RandomStatistics::of(&SeededSamples::of(7, 8192, 1.0)).expect("statistics");
+    let mut reversed = SeededSamples::of(7, 8192, 1.0);
+    reversed.reverse();
+    let same = RandomStatistics::of(&reversed).expect("statistics");
+    assert_eq!(wanted.assert_against(&same, ToleranceContract::NOISE, "equal", "ngspice-47"), 2 + RandomStatistics::BANDS);
+    let louder = RandomStatistics::of(&SeededSamples::of(7, 8192, 2f64.sqrt())).expect("statistics");
+    let failed = std::panic::catch_unwind(|| wanted.assert_against(&louder, ToleranceContract::NOISE, "louder", "ngspice-47"));
+    let payload = failed.expect_err("twice the variance fails under the contract");
+    let text = payload.downcast_ref::<String>().cloned().unwrap_or_default();
+    assert!(text.contains("louder / variance") || text.contains("louder / mean") , "the failure names the fixture and the statistic: {text}");
 }

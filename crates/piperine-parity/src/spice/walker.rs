@@ -1,15 +1,15 @@
-//! The walker of a matrix: for each cell that has a twin it runs the `.cir` in ngspice and the compiled `.msl` and
-//! compares every quantity under the cell's contract. A cell it cannot run is refused by name, never skipped.
+//! The walker of a matrix: for each cell that has a twin it runs the `.cir` in ngspice and the compiled `.msl`, each
+//! with the analysis the `.cir`'s card states, and compares every quantity under the cell's contract. The analyses are
+//! the eight of design §6.1 (`op`, `dc`, `ac`, `tran`, `noise`, `tf`, `pz`, `sens`) and the harmonics of a transient (`distortion`).
 
 use std::path::{Path, PathBuf};
 
-use piperine_solver::prelude::AnalysisContext;
-
 use crate::bench::Bench;
-use crate::contract::{Coordinate, Point};
 use crate::ngspice::{Ngspice, NgspiceReference};
+use crate::spice::deck::{AnalysisKind, Deck};
 use crate::spice::matrix::{Cell, CellBody, Matrix};
 use crate::spice::oracle::SpiceOracle;
+use crate::spice::run::{CellRun, DistortionComparison, NoiseComparison, OperatingPointComparison, RootsComparison, SensitivityComparison, SmallSignalComparison, SweepComparison, TransferComparison, TransientComparison};
 
 /// What a walk compared in one cell.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,7 +18,7 @@ pub struct WalkedCell {
     pub condition: String,
     /// The analysis of the cell.
     pub analysis: String,
-    /// The comparisons made: one for each quantity.
+    /// The comparisons made: one for each quantity at each point.
     pub comparisons: usize,
 }
 
@@ -42,7 +42,7 @@ impl MatrixWalker {
     }
 
     /// Runs every twin of the matrix. Fails, without a comparison, when the oracle is not the
-    /// reference release or a cell asks for what the walker does not run yet; fails with the contract's own report when a
+    /// reference release or a cell asks for what the walker does not run; fails with the contract's own report when a
     /// quantity differs.
     pub fn walk(&self) -> Result<Vec<WalkedCell>, String> {
         SpiceOracle::gate(&self.oracle)?;
@@ -55,31 +55,52 @@ impl MatrixWalker {
         Ok(walked)
     }
 
+    /// The name a cell's run is reported under: the model's directory and the case.
+    fn label(&self, case: &str) -> String {
+        format!("{}-{case}", self.directory.file_name().and_then(|name| name.to_str()).unwrap_or("model"))
+    }
+
     /// The comparisons of one cell.
     fn twin(&self, cell: &Cell) -> Result<WalkedCell, String> {
-        let CellBody::Twin { case, quantities, contract } = &cell.body else { return Err(format!("{} has no twin", cell.label())) };
-        if cell.analysis != "op" {
-            return Err(format!("{} is of analysis `{}`, which the walker does not run yet: only `op` is (GAPS.md L100)", cell.label(), cell.analysis));
+        let CellBody::Twin { case, quantities, contract, input } = &cell.body else { return Err(format!("{} has no twin", cell.label())) };
+        let label = self.label(case);
+        let kind = AnalysisKind::named(&cell.analysis).ok_or_else(|| format!("{} is of analysis `{}`, which the walker does not run", cell.label(), cell.analysis))?;
+        let deck = Deck::read(&self.directory.join(format!("{case}.cir")))?;
+        let stated = if kind == AnalysisKind::Distortion { AnalysisKind::Transient } else { kind };
+        if deck.card().kind() != stated {
+            return Err(format!("{} names the analysis `{}` and `{case}.cir` states `.{}`", cell.label(), cell.analysis, deck.card().kind().command()));
         }
-        let label = format!("{}-{case}", self.directory.file_name().and_then(|name| name.to_str()).unwrap_or("model"));
-        let reference = self.oracle.run_file(&label, &self.directory.join(format!("{case}.cir")));
-        let mut comparisons = 0;
-        let mut bench = Bench::load_file(&label, self.directory.join(format!("{case}.msl")));
-        let solved = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().map_err(|error| format!("{label}: the operating point does not solve: {error}"))?;
-        for quantity in quantities {
-            let node = MatrixWalker::node_of(quantity).ok_or_else(|| format!("{} compares `{quantity}`, which the walker does not read yet: only `v(<node>)` is (GAPS.md L100)", cell.label()))?;
-            let actual = solved.get_node(&bench.node(node)).ok_or_else(|| format!("{label}: the solve holds no `{quantity}`"))?;
-            if let NgspiceReference::Golden(golden) = &reference {
-                let at = Point::new(&label, quantity, Coordinate::OperatingPoint).with_ngspice(golden.version());
-                contract.contract().assert(&at, golden.printed(quantity), actual);
-                comparisons += 1;
-            }
-        }
+        let reference = self.reference(kind, &label, &deck, quantities)?;
+        let bench = Bench::load_file(&label, self.directory.join(format!("{case}.msl")));
+        let mut run = CellRun { label, bench, reference, card: deck.card().clone(), quantities: quantities.clone(), contract: contract.contract(), input: input.clone(), temperature: deck.temperature()? };
+        let comparisons = MatrixWalker::compare(kind, &deck, &mut run)?;
         Ok(WalkedCell { condition: cell.condition.clone(), analysis: cell.analysis.clone(), comparisons })
     }
 
-    /// The node of a quantity written `v(<node>)`.
-    fn node_of(quantity: &str) -> Option<&str> {
-        quantity.strip_prefix("v(")?.strip_suffix(')')
+    /// The oracle's run of the deck with the control block the walker writes.
+    fn reference(&self, kind: AnalysisKind, label: &str, deck: &Deck, quantities: &[String]) -> Result<NgspiceReference, String> {
+        let control = CellRun::control(kind, deck, label, quantities)?;
+        let scratch = tempfile::tempdir().map_err(|error| format!("{label}: no scratch directory: {error}"))?;
+        let netlist = scratch.path().join("deck.cir");
+        std::fs::write(&netlist, deck.ngspice_text(&control)).map_err(|error| format!("{label}: cannot write the deck: {error}"))?;
+        Ok(self.oracle.run_file(label, &netlist))
+    }
+
+    /// The comparison of `kind` over `run`.
+    fn compare(kind: AnalysisKind, deck: &Deck, run: &mut CellRun) -> Result<usize, String> {
+        match kind {
+            AnalysisKind::OperatingPoint => OperatingPointComparison { run }.compare(),
+            AnalysisKind::DirectCurrentSweep => SweepComparison { run }.compare(),
+            AnalysisKind::SmallSignal => SmallSignalComparison { run }.compare(),
+            AnalysisKind::Transient => TransientComparison { run }.compare(),
+            AnalysisKind::Noise => NoiseComparison { run }.compare(),
+            AnalysisKind::TransferFunction => TransferComparison { run }.compare(),
+            AnalysisKind::PoleZero => RootsComparison { run }.compare(),
+            AnalysisKind::Sensitivity => SensitivityComparison { run }.compare(),
+            AnalysisKind::Distortion => {
+                let (fundamental, vector) = deck.fourier().ok_or_else(|| format!("{}: a distortion cell's deck holds no `.four` card", run.label))?;
+                DistortionComparison { run, fundamental, vector: vector.to_string() }.compare()
+            }
+        }
     }
 }

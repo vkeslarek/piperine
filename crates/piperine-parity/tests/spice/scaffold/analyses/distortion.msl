@@ -1,0 +1,11 @@
+//! Twin of `distortion.cir`.
+mod devices;
+use devices::*;
+
+module Distortion() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Tone { amplitude: 2.0, frequency: 1k }(vin, gnd);
+    let b1 = Clipper(r#out, gnd, vin);
+    let r1 = Resistor { r: 1k }(r#out, gnd);
+}

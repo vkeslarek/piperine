@@ -244,3 +244,12 @@ i	the current of a term, as the Book's listings of "Writing a device" name it
 d	the data pin of a flip-flop, as the Book's listings of "Writing a device" name it
 q	the stored output of a flip-flop, as the Book's listings of "Writing a device" name it
 g	the number of a group of a fused unit's call, counted from 1 (design.md §8.4: group g of a call made at microstep n lands at n + g)
+deck	the text of one SPICE circuit with its analysis card
+fourier	the Fourier analysis of ngspice (`.four`)
+harmonic	a multiple of the fundamental frequency in a Fourier table
+harmonics	the harmonic table of a Fourier analysis
+distortion	the harmonic distortion analysis (a transient and a Fourier table)
+variance	the second central moment of a random waveform
+bands	the frequency bands of a power spectrum
+fundamental	the first harmonic of a Fourier table
+clipped	cut off by a limiter: a clipped sine

@@ -1,0 +1,11 @@
+//! Twin of `tf.cir`.
+mod devices;
+use devices::*;
+
+module Tf() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 10.0 }(vin, gnd);
+    let r1 = Resistor { r: 1k }(vin, r#out);
+    let r2 = Resistor { r: 3k }(r#out, gnd);
+}
