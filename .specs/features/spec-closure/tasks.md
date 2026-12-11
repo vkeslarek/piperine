@@ -3464,9 +3464,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
-- [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
-- [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
 **Tests**: the compatibility and refusal guards
 **Gate**: Build; Run lang-spec; Run lang-refusals

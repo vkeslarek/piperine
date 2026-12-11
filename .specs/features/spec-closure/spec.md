@@ -1356,6 +1356,9 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | A single root file named by a keyword (`module.msl`): `E0171` today, the crate `module_` after | H18; open question 21 | CORE-03 |
 | A device of `std::spice` that implements `InstanceMultiplicity` reports its named `let`s per copy where it reported totals, at `m` other than 1; node potentials and port flows do not move | amendment A4 | INST-01, SM-22 |
 | A signal-flow signal whose one driver does not read it is no unknown of the solve: it leaves the count of unknowns and the convergence test, and reads the same value. A `ddt`, a `delay`, a `convolve`, a `cross` and a `limit` are no instances: their `#[k]` paths leave the instance list, and a `cross` read in a `fn` or a reaction body gets the code an edge of a discrete carrier gets there, no longer `E0350` | amendment A4 (A4.7) | HIST-01, HIST-02 |
+| A bound param value of a placement is judged by the checker at stage `param` (§8.1.19), where the elaborator judged it after: a port, a signal or a probe in it is `E0321` from the checker, and an `analysis`-stage function in it (`now()`, `temperature()`) is `E0323` where it was `E0321` (`Leaf { r: now() }`) | SM-04 | SM-04 |
+| A placement of a module with a value input and no result, whose value inputs are param values, is an instance with its own path and body, holding each value input as a param, where its body was hoisted into its placer's (`let a = Amp(1.0, s);` is the instance `Top.a`); a value input that reads the placer's state is still hoisted | SM-11 | SM-11 |
+| A `ddx` of a `let` assigned again after it is bound reads the value last assigned, where it read the expression that bound it and lost the assignment; a loop that assigns it with no constant trip count is `E0416` | SM-02, phase 1a verification V-10 | SM-02 |
 
 ### Refused today, legal after, with no decision behind it
 
@@ -1372,6 +1375,10 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | `T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift` | amendments A1 to A3 | NAME-11 to NAME-13, CALL-01 |
 | A closure that takes carriers and probes them (a parameter `a: Electrical` and the body `v(a)`), in an `analog` block and as the value of a param; a param of closure type called in `analog`; a model's own impl of `Potential<Q>`, `Flow<Q>`, `Discrete<V>` or `InstanceMultiplicity`, and its own probe function | amendment A4 | ELAB-12, ELAB-13, NAME-16, NAME-15, INST-01 |
 | `ddt`, `delay`, `last_accepted`, `convolve`, `cross` and `limit` over a carrier in a `fn` or a closure: `fn rate_of(a: Electrical) -> f64 { ddt(a) }`, and a closure over a control net that calls `ddt` as the `value` of a behavioural source (`E0350` today) | amendment A4 (A4.7) | HIST-01, SM-19 |
+| A flow probe read as a value, `let x = i(a, b);` or `Sink(i(a, b))` (`P0001`, "flow probe read as a value is not supported yet", today): it is an `f64`, and the flow of a branch without a potential contribution is refused by name | SM-10 | SM-10 |
+| A closure called, or an `Option` bound by a `match`, in the input or the steady gain of a `convolve` (`P0001` today, GAPS L103) | SM-08 | SM-08 |
+| The sensitivity of a param through a convolution (refused naming the term and `L102` today) | SM-07 | SM-07 |
+| `ddx(e, p)` of an `e` that reads the result of a `limit` (`P0004` today, in a noise density and a delay input too) | SM-02 | SM-02 |
 
 ### Not a change
 
@@ -1396,6 +1403,7 @@ Every probe call (`v(a, b)`, `i(p, n)`, `temp(t)`) is written as today and reads
 An `in` port given a discrete expression makes the anonymous definition it makes today.
 A design with no `impl` of `InstanceMultiplicity` runs as today, and `multiplicity()` still reads the run's value.
 The IR check of a `limit` or `ac_stim` site stays "a site is one expression" (SM-02): a result is one node read by many parents, and two distinct nodes of one site are refused by name; it is an internal IR invariant and no program accepted or refused today changes.
+The named `let`s of a body are listed in the IR and printed as `observable` lines, and a `let` is an operating-point variable only when a host reads it: a program no host reads a `let` of runs and compiles as before.
 
 ---
 
