@@ -89,6 +89,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let watches = PlanDigital::watches(s, body, &events, &crossed, &tolerances);
         let caps = PlanDigital::step_bound_watches(s, body);
         let traces = PlanDigital::trace_watches(s, body)?;
+        BodyPlan::operating_point_variables(s, body);
         Ok(PlanPins {
             nodes,
             branches,

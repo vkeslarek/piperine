@@ -74,3 +74,16 @@ fn sm03_ac4_one_block_binds_name_twice_metadata_list() {
     assert!(shape.list("id", ObservableScope::Analog, 2.0), "the second binding is listed in place of the first");
     assert_eq!(shape.listed(), vec![("id".to_string(), 2.0), ("other".to_string(), 9.0)]);
 }
+
+#[test]
+fn an_observable_reads_what_its_expression_reads() {
+    // SM-03: the plan declares what the writer of an operating-point variable reads by the body's dependency walk
+    let mut shape = Shape::new();
+    let gain = shape.builder.expression(Expression::Param(0), ValueType::F64, Shape::origin());
+    let observable = Observable { name: "twice".into(), scope: ObservableScope::Body, expression: gain, origin: Shape::origin() };
+    assert!(shape.builder.observable(shape.body, observable).expect("body in range"));
+    let top = Devices::alone(&mut shape.builder, shape.body, "Shape", 1, vec![]);
+    let ir: Ir = shape.builder.finish(top);
+    let body = ir.bodies().next().expect("body");
+    assert_eq!(body.dependencies(piperine_ir::DependencyTarget::Observable(0)).params, vec![0]);
+}

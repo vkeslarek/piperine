@@ -65,4 +65,6 @@ pub enum DependencyTarget {
     NoiseDensity(u32),
     /// Everything a trace site (`Body::traces`) writes: the values of its fields.
     Trace(u32),
+    /// The value of an observable `let` of the body (`Body::observables`), at the end of the `analog` block.
+    Observable(u32),
 }
