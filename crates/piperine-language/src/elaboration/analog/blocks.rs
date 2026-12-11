@@ -266,6 +266,13 @@ impl AnalogLowering<'_, '_, '_> {
         if scope.analog.at_solution {
             return self.values().lower_expression(scope, *args.first()?);
         }
+        // the value a `let` holds after an assignment reads the site the block made, or the argument of a call it did not make
+        if scope.analog.read_limit_sites {
+            return match scope.analog.limit_calls.get(&expr).copied() {
+                Some(node) => self.limit_site_read(scope, node, expr),
+                None => self.values().lower_expression(scope, *args.first()?),
+            };
+        }
         let enabled = self.standalone_guard(scope, span, "a `limit`")?;
         let site = scope.analog.limits.len() as u32;
         let name = match scope.analog.limit_name.take() {
@@ -302,7 +309,9 @@ impl AnalogLowering<'_, '_, '_> {
                 (x?, f?, seed)
             }
         };
-        Some(self.emit(Expression::Limit { site, unlimited: x, limiter: f, seed }, ty, origin))
+        let node = self.emit(Expression::Limit { site, unlimited: x, limiter: f, seed }, ty, origin);
+        scope.analog.limit_calls.insert(expr, node);
+        Some(node)
     }
 
     /// An `ac_stim` read as a value. Under a condition its magnitude and phase are lowered

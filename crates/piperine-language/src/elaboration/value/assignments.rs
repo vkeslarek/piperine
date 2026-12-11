@@ -1,52 +1,107 @@
 //! A `let` assigned after its declaration, read where code stands alone (a `ddx` value, a `ddt` state, a `noise` density,
 //! a `delay` input): such code reads a block-local `let` as the expression that bound it (`ValueScope::let_sources`), which
-//! is stale once the `let` is assigned. An assignment written straight-line (no `if`, `match` or loop around it) leaves the
-//! `let` holding a value that is lowered there, where the assignment stands, so every later read sees it; any other
-//! assignment leaves the `let` unreadable there, which is refused when read (§14.2.3).
+//! is stale once the `let` is assigned. An assignment leaves the `let` holding a value that is lowered where the assignment
+//! stands, so every later read sees it:
+//!
+//! * `y = e` and `y op= e` hold `e` (or the operator applied to the value held before and `e`);
+//! * an assignment under the arms of an `if` or `match` holds an `if` of the new and the previous value;
+//! * an assignment to a field or an element (`y.f = e`, `y[k] = e`) holds the aggregate with that part replaced, an element at
+//!   a run-time index an element-wise `if` over its positions;
+//! * an assignment in an unrolled loop (`unroll.rs`) is one assignment per iteration, the loop variable its constant.
+//!
+//! A `limit` the value reads is read as its site: the value is the limited value transformed by the assignments, and the
+//! derivative is taken through the `limit` (`results.rs`). An assignment whose value cannot be named, because it sits in a loop
+//! that stays a loop, leaves the `let` unreadable: the read is refused by name, with the diagnostic the assignment would
+//! have been refused with (`E0416` for a loop).
 
 use super::ValueLowering;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, PomResolution};
+use crate::msl::Diagnostic;
+use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DesignDiagnostic, PomResolution};
+use crate::refusal::forms::ValueForm;
+
+/// How one assignment is written: the place it assigns, the operator of `op=`, the value, and the function of the `impl` a
+/// library type's `op=` calls.
+pub(super) struct AssignmentNote {
+    /// The assignment expression.
+    pub(super) assignment: BodyExpressionId,
+    /// The place assigned.
+    pub(super) target: BodyExpressionId,
+    /// The operator of `op=`; `None` for `=`.
+    pub(super) operator: Option<BinaryOperator>,
+    /// The value written.
+    pub(super) value: BodyExpressionId,
+    /// The function of the `impl` a library type's `op=` calls.
+    pub(super) method: Option<DeclarationId>,
+}
+
+/// One step of a place below a `let`, as written.
+enum WrittenStep {
+    /// A field of a struct or a tuple, by position.
+    Field(u32),
+    /// An element of an array, by the expression that indexes it.
+    Index(BodyExpressionId),
+}
+
+/// One step of a place below a `let`, lowered where no local is readable.
+enum LoweredStep {
+    /// A field of a struct or a tuple, by position.
+    Field(u32),
+    /// An element of an array, by the lowered index.
+    Index(LoweredExpr),
+}
 
 impl ValueLowering<'_, '_, '_> {
-    /// Notes the assignment `target op= value` (`op` is `None` for `=`) of the expression `assignment`: the `let` it
-    /// assigns holds a new value where code stands alone, or none. `through_method` is an assignment that calls the
-    /// operator of a library type.
-    pub(super) fn note_assignment(&mut self, scope: &mut ElaboratorScope, target: BodyExpressionId, operator: Option<BinaryOperator>, value: BodyExpressionId, through_method: bool) {
-        let Some((binding, whole)) = self.assigned_binding(target) else { return };
-        if !scope.values.let_sources.contains_key(&binding) {
-            return;
-        }
+    /// Notes the assignment `note`: the `let` it assigns holds a new value where code stands alone, or is unreadable there.
+    pub(super) fn note_assignment(&mut self, scope: &mut ElaboratorScope, note: &AssignmentNote) {
+        let Some((binding, steps)) = self.assigned_place(scope, note.target) else { return };
+        let outcome = self.tracked_value(scope, binding, &steps, note);
+        // the result of a `limit` the `let` bound is what it held before: the value after the assignment is read from here on
         scope.analog.limit_results.remove(&binding);
-        let readable = whole && !through_method && scope.values.loops.is_empty() && scope.analog.nesting == 0 && (scope.values.decisions == 0 || !scope.analog.guards.is_empty());
-        match readable.then(|| self.assigned_value(scope, binding, target, operator, value)).flatten() {
-            Some(held) => {
+        match outcome {
+            Ok(held) => {
                 scope.values.assigned_values.insert(binding, held);
                 scope.values.unreadable.remove(&binding);
             }
-            None => {
+            Err(refusals) => {
                 scope.values.assigned_values.remove(&binding);
-                scope.values.unreadable.insert(binding);
+                scope.values.unreadable.insert(binding, refusals);
             }
         }
     }
 
-    /// The binding the place `target` is rooted at, and whether the place is that binding itself (no field or element).
-    fn assigned_binding(&self, target: BodyExpressionId) -> Option<(DeclarationId, bool)> {
+    /// Refuses the read of the `let` `binding` that an assignment left unreadable, by the diagnostics of that assignment.
+    pub(super) fn refuse_unreadable(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
+        for refusal in scope.values.unreadable.get(&binding).cloned().unwrap_or_default() {
+            if !self.state.diagnostics.contains(&refusal) {
+                self.state.diagnostics.push(refusal);
+            }
+        }
+        None
+    }
+
+    /// The `let` the place `target` is rooted at and the steps below it; `None` for a place that is no `let` of a path.
+    fn assigned_place(&self, scope: &ElaboratorScope, target: BodyExpressionId) -> Option<(DeclarationId, Vec<WrittenStep>)> {
         let mut at = self.peel_parentheses(target);
-        let mut whole = true;
+        let mut steps = Vec::new();
         loop {
             match &self.state.design.expression_node(at).kind {
-                BodyExpressionKind::Field { expression: base, .. } | BodyExpressionKind::Index { expression: base, .. } => {
+                BodyExpressionKind::Field { expression: base, name, .. } => {
+                    let index = self.field_index(&self.typed(*base)?, &name.text)?;
+                    steps.push(WrittenStep::Field(index));
                     at = self.peel_parentheses(*base);
-                    whole = false;
+                }
+                BodyExpressionKind::Index { expression: base, index } => {
+                    steps.push(WrittenStep::Index(*index));
+                    at = self.peel_parentheses(*base);
                 }
                 BodyExpressionKind::Path(path) => {
+                    steps.reverse();
                     return match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution)? {
-                        PomResolution::Declaration(binding) => Some((binding, whole)),
+                        PomResolution::Declaration(binding) if scope.values.let_sources.contains_key(&binding) => Some((binding, steps)),
                         _ => None,
                     };
                 }
@@ -55,26 +110,45 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// The value the assigned `let` holds after `target op= value`, lowered where no local is readable and where a `limit`
-    /// is its argument (§14.7.4); under the condition of an `if` or `match` arm it is the new value where the condition
-    /// holds and the value held before where it does not. `None` when that lowering is refused (what it reported is taken
-    /// back: the assignment itself is lowered where it stands and reports what is wrong with it).
-    fn assigned_value(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, target: BodyExpressionId, operator: Option<BinaryOperator>, value: BodyExpressionId) -> Option<LoweredExpr> {
+    /// The value the `let` `binding` holds after the assignment `note`, or the diagnostics that refuse a read of it.
+    fn tracked_value(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, steps: &[WrittenStep], note: &AssignmentNote) -> Result<LoweredExpr, Vec<DesignDiagnostic>> {
+        let span = self.state.design.expression_node(note.target).span;
         let reported = self.state.diagnostics.len();
+        if !scope.values.loops.is_empty() {
+            let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+            let message = format!("`{name}` is assigned in a loop that stays a loop, so its value cannot be named for code that stands alone: give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
+            self.report(scope.values.file, Diagnostic::new("E0416", message, span, "assigned in a loop that is not unrolled"));
+            return Err(self.state.diagnostics.split_off(reported));
+        }
+        let nameable = scope.analog.nesting == 0 && (scope.values.decisions == 0 || !scope.analog.guards.is_empty());
+        if nameable && let Some(held) = self.assigned_value(scope, binding, steps, note) {
+            return Ok(held);
+        }
+        if self.state.diagnostics.len() == reported {
+            self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
+        }
+        Err(self.state.diagnostics.split_off(reported))
+    }
+
+    /// The value the assigned `let` holds after `note`, lowered where no local is readable and where a `limit` is its
+    /// site; under the arms of an `if` or `match` it is the new value where they hold and the value held before where they
+    /// do not. `None` after a diagnostic.
+    fn assigned_value(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, steps: &[WrittenStep], note: &AssignmentNote) -> Option<LoweredExpr> {
         let mut standalone = AnalogLowering::standalone_scope(scope);
-        standalone.analog.at_solution = true;
         standalone.analog.differentiated = true;
         standalone.analog.value_input = true;
-        let held = self.held_value(&mut standalone, binding, target, operator, value).and_then(|assigned| self.under_arms(scope, &mut standalone, binding, target, assigned));
-        if held.is_none() || !standalone.values.locals.is_empty() {
-            self.state.diagnostics.truncate(reported);
+        standalone.analog.read_limit_sites = true;
+        let held = self.held_value(&mut standalone, binding, steps, note).and_then(|assigned| self.under_arms(scope, &mut standalone, binding, note.target, assigned))?;
+        if !standalone.values.locals.is_empty() {
+            let span = self.state.design.expression_node(note.target).span;
+            self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
             return None;
         }
         scope.adopt_standalone(&mut standalone);
-        held
+        Some(held)
     }
 
-    /// `assigned` where the arms the assignment sits in hold, the value `target` held before where they do not; `assigned`
+    /// `assigned` where the arms the assignment sits in hold, the value `binding` held before where they do not; `assigned`
     /// itself for an assignment under no arm.
     fn under_arms(&mut self, scope: &ElaboratorScope, standalone: &mut ElaboratorScope, binding: DeclarationId, target: BodyExpressionId, assigned: LoweredExpr) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(target).span;
@@ -85,23 +159,131 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::If { condition, then: assigned, otherwise: before }, value_type, origin))
     }
 
-    /// The value the `let` `binding` holds before the assignment being noted, lowered in `standalone`: the value the
-    /// assignments before it left, or its source expression.
+    /// The value the `let` `binding` holds before the assignment being noted, lowered in `standalone`: what the assignments
+    /// before it left, the `limit` it bound, or its source expression.
     fn value_before(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
         if let Some(held) = standalone.values.assigned_values.get(&binding).copied() {
             return Some(held);
+        }
+        if standalone.analog.limit_results.contains_key(&binding) {
+            return self.analog().bound_limit_result(standalone, binding);
         }
         let source = standalone.values.let_sources.get(&binding).copied()?;
         self.lower_expression(standalone, source)
     }
 
-    /// `value`, or the operator applied to the value `target` holds and `value`, lowered in `standalone`.
-    fn held_value(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId, target: BodyExpressionId, operator: Option<BinaryOperator>, value: BodyExpressionId) -> Option<LoweredExpr> {
-        let right = self.lower_expression(standalone, value)?;
-        let Some(operator) = operator else { return Some(right) };
-        let left = self.value_before(standalone, binding)?;
-        let value_type = self.type_of(left);
-        let origin = self.expression_origin(target);
-        Some(self.emit(Expression::Binary { operator: Self::binary_op(operator), left, right }, value_type, origin))
+    /// The whole `let` after the assignment: its value before with the part `steps` name replaced by the value written.
+    fn held_value(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId, steps: &[WrittenStep], note: &AssignmentNote) -> Option<LoweredExpr> {
+        let before = self.value_before(standalone, binding)?;
+        let steps = self.lowered_steps(standalone, steps)?;
+        let origin = self.expression_origin(note.target);
+        let written = match note.method {
+            Some(function) => self.lower_method_call(standalone, note.assignment, function, note.target, &[note.value], origin.clone())?,
+            None => {
+                let right = self.lower_expression(standalone, note.value)?;
+                match note.operator {
+                    None => right,
+                    Some(operator) => {
+                        let current = self.part_of(before, &steps, &origin)?;
+                        let value_type = self.type_of(current);
+                        self.emit(Expression::Binary { operator: Self::binary_op(operator), left: current, right }, value_type, origin.clone())
+                    }
+                }
+            }
+        };
+        self.replaced(before, &steps, written, &origin)
+    }
+
+    /// The steps of a place with their indexes lowered in `standalone`.
+    fn lowered_steps(&mut self, standalone: &mut ElaboratorScope, steps: &[WrittenStep]) -> Option<Vec<LoweredStep>> {
+        let mut lowered = Vec::new();
+        for step in steps {
+            lowered.push(match step {
+                WrittenStep::Field(index) => LoweredStep::Field(*index),
+                WrittenStep::Index(index) => LoweredStep::Index(self.lower_expression(standalone, *index)?),
+            });
+        }
+        Some(lowered)
+    }
+
+    /// The type of the part of a value of type `ty` that `step` names.
+    fn step_type(&self, ty: &ValueType, step: &LoweredStep) -> Option<ValueType> {
+        match (ty, step) {
+            (ValueType::Array(element, _), LoweredStep::Index(_)) => Some((**element).clone()),
+            (ValueType::Tuple(parts), LoweredStep::Field(index)) => parts.get(*index as usize).cloned(),
+            (ValueType::Struct(id), LoweredStep::Field(index)) => self.state.values.type_arena.field_types(*id).get(*index as usize).cloned(),
+            _ => None,
+        }
+    }
+
+    /// The part of `whole` that `steps` name.
+    fn part_of(&mut self, whole: LoweredExpr, steps: &[LoweredStep], origin: &IrOrigin) -> Option<LoweredExpr> {
+        let mut part = whole;
+        for step in steps {
+            let value_type = self.step_type(&self.type_of(part), step)?;
+            part = match step {
+                LoweredStep::Field(index) => self.emit(Expression::Field { expression: part, index: *index }, value_type, origin.clone()),
+                LoweredStep::Index(index) => self.emit(Expression::Index { expression: part, index: *index }, value_type, origin.clone()),
+            };
+        }
+        Some(part)
+    }
+
+    /// `old` with the part `steps` name replaced by `written`: a struct, a tuple or an array rebuilt part by part.
+    fn replaced(&mut self, old: LoweredExpr, steps: &[LoweredStep], written: LoweredExpr, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let Some((first, rest)) = steps.split_first() else { return Some(written) };
+        let whole_type = self.type_of(old);
+        match (first, &whole_type) {
+            (LoweredStep::Field(index), ValueType::Tuple(parts)) => {
+                let fields = self.rebuilt_fields(old, (parts.len() as u32, *index), (rest, written), origin)?;
+                Some(self.emit(Expression::Tuple(fields), whole_type.clone(), origin.clone()))
+            }
+            (LoweredStep::Field(index), ValueType::Struct(id)) => {
+                let count = self.state.values.type_arena.field_types(*id).len() as u32;
+                let fields = self.rebuilt_fields(old, (count, *index), (rest, written), origin)?;
+                Some(self.emit(Expression::StructOf { value_type: *id, fields }, whole_type.clone(), origin.clone()))
+            }
+            (LoweredStep::Index(index), ValueType::Array(element, length)) => {
+                let elements = self.rebuilt_elements(old, (*index, (**element).clone(), *length), (rest, written), origin)?;
+                Some(self.emit(Expression::Array(elements), whole_type.clone(), origin.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The fields of the struct or tuple `old` of `count` fields, field `changed` replaced through `rest` by `written`.
+    fn rebuilt_fields(&mut self, old: LoweredExpr, (count, changed): (u32, u32), (rest, written): (&[LoweredStep], LoweredExpr), origin: &IrOrigin) -> Option<Vec<LoweredExpr>> {
+        let mut fields = Vec::new();
+        for position in 0..count {
+            let value_type = self.step_type(&self.type_of(old), &LoweredStep::Field(position))?;
+            let field = self.emit(Expression::Field { expression: old, index: position }, value_type, origin.clone());
+            fields.push(if position == changed { self.replaced(field, rest, written, origin)? } else { field });
+        }
+        Some(fields)
+    }
+
+    /// The elements of the array `old`, the one at `index` replaced through `rest` by `written`: the one position of a
+    /// constant index, every position guarded by `index == position` for any other.
+    fn rebuilt_elements(&mut self, old: LoweredExpr, (index, element, length): (LoweredExpr, ValueType, u64), (rest, written): (&[LoweredStep], LoweredExpr), origin: &IrOrigin) -> Option<Vec<LoweredExpr>> {
+        let constant = match self.state.builder.expression_kind(index) {
+            Some(Expression::Integer(position)) => Some(*position),
+            _ => None,
+        };
+        let index_type = self.type_of(index);
+        let mut elements = Vec::new();
+        for position in 0..length {
+            let at = self.emit(Expression::Integer(position as i128), index_type.clone(), origin.clone());
+            let kept = self.emit(Expression::Index { expression: old, index: at }, element.clone(), origin.clone());
+            let changed = self.replaced(kept, rest, written, origin)?;
+            elements.push(match constant {
+                Some(wanted) if wanted == position as i128 => changed,
+                Some(_) => kept,
+                None => {
+                    let condition = self.emit(Expression::Binary { operator: BinaryOp::Eq, left: index, right: at }, ValueType::Bool, origin.clone());
+                    self.emit(Expression::If { condition, then: changed, otherwise: kept }, element.clone(), origin.clone())
+                }
+            });
+        }
+        Some(elements)
     }
 }

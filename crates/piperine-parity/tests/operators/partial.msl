@@ -439,3 +439,19 @@ module LimitOfLocalBench() {
     let r = LimitOfLocal(a, o);
 }
 analog for LimitOfLocalBench { v(a, gnd) +> 0.7; }
+
+/// A `let` assigned in a loop with a constant trip count (unrolled, one assignment per iteration: `y * 2 * 2 * 2`, so 8) and through a field (`t.0 * 3`, so 3).
+module AssignedInLoopAndField(a: Electrical, o: Electrical, p: Electrical) {}
+analog for AssignedInLoopAndField {
+    let y = v(a, gnd);
+    for k in 0..3 { y = y * 2.0; }
+    v(o, gnd) +> ddx(y, v(a, gnd));
+    let t = (v(a, gnd), 1.0);
+    t.0 = t.0 * 3.0;
+    v(p, gnd) +> ddx(t.0, v(a, gnd));
+}
+module AssignedInLoopAndFieldBench() {
+    signal a: Electrical; signal o: Electrical; signal p: Electrical;
+    let r = AssignedInLoopAndField(a, o, p);
+}
+analog for AssignedInLoopAndFieldBench { v(a, gnd) +> 0.7; }

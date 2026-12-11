@@ -121,6 +121,11 @@ impl<'b> Differentiation<'b> {
             }),
             Expression::Limit { unlimited: x, .. } => self.of(self.limit_arguments.get(&expression).copied().unwrap_or(x)),
             Expression::Local(local) => self.local(local, &origin),
+            // an element of an array written out, at a constant index, is the part it names: the derivative of that part
+            Expression::Index { expression: base, index } => match (self.builder.expression_data(base).map(|d| d.kind.clone()), self.builder.expression_data(index).map(|d| d.kind.clone())) {
+                (Some(Expression::Array(parts)), Some(Expression::Integer(position))) if (0..parts.len() as i128).contains(&position) => self.of(parts[position as usize]),
+                _ => Err(NotDifferentiable { form: "an element of an array that is not written out", origin }),
+            },
             Expression::Unary { operator: UnaryOp::Neg, expression } => {
                 let inner = self.of(expression)?;
                 Ok(self.negate(inner, &origin))

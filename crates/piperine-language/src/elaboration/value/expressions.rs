@@ -471,10 +471,7 @@ impl ValueLowering<'_, '_, '_> {
             // after the assignments written before the read (`assignments.rs`); one assigned where that value cannot be named
             // is refused.
             None if scope.digital.no_locals && scope.values.assigned_values.contains_key(&decl) => scope.values.assigned_values.get(&decl).copied(),
-            None if scope.digital.no_locals && scope.values.unreadable.contains(&decl) => {
-                self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
-                None
-            }
+            None if scope.digital.no_locals && scope.values.unreadable.contains_key(&decl) => self.refuse_unreadable(scope, decl),
             // The result of a `limit` is a named value: a read in a `ddx` value reads the expression the `let` bound, one site
             // (a named result), and the derivative of its argument is taken where no local is readable (`results.rs`). Code evaluated on
             // its own at a solution (a `noise` density, a `delay` input, even inside a `ddx`) reads the source, whose `limit` is

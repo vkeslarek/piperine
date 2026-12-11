@@ -59,6 +59,12 @@ pub(in crate::elaboration) struct AnalogScope {
     /// The `let`s bound to the result of a `limit`, each the lowered expression it holds: a read of one in code that
     /// stands alone (a `ddx` value) is that expression, so the result is one named value and one site.
     pub(in crate::elaboration) limit_results: BTreeMap<DeclarationId, LoweredExpr>,
+    /// The `Limit` node each `limit` call lowered in the `analog` block made: code that reads the values of the block where
+    /// no site is made (`read_limit_sites`) reads the node, so a value is the limited one and a site is one node.
+    pub(in crate::elaboration) limit_calls: BTreeMap<BodyExpressionId, LoweredExpr>,
+    /// Code that reads the `limit` sites of the `analog` block (the value a `let` holds after an assignment): a `limit` call
+    /// the block lowered is its node, one it did not is its argument.
+    pub(in crate::elaboration) read_limit_sites: bool,
     /// Code a core primitive evaluates at a converged solution (a `noise` density, a `delay` input): a `limit` there is
     /// its argument, since limiting changes no iterate that has stopped moving (§14.7.4).
     pub(in crate::elaboration) at_solution: bool,
