@@ -1,0 +1,11 @@
+* a pnp whose substrate is vertical by subs
+V1 vcc 0 DC -5.0
+V2 vb 0 DC -0.7
+V3 vs 0 DC -0.9
+R1 vcc c 1000.0
+R2 vb b 1000.0
+R3 vs s 100.0
+Q1 c b 0 s qm
+.model qm PNP (is=1e-16 bf=60.0 iss=2e-14 subs=1)
+.op
+.end

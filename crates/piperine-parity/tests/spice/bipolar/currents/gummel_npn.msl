@@ -1,0 +1,12 @@
+//! Twin of `gummel_npn.cir`: the Gummel plot of an npn over ten decades: the base and the collector current.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module GummelNpn() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 0.0 }(b, gnd);
+    let v2 = Source { dc: 2.0 }(c, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 120.0, nf: 1.01, vaf: Some(60.0), ikf: Some(0.05), ise: 2e-15, ne: 1.6, br: 2.0, nr: 1.02, var: Some(20.0), ikr: Some(0.01), isc: 1e-14, nc: 2.0 }(c, b, gnd, gnd);
+}

@@ -1,0 +1,7 @@
+* the Gummel plot of a pnp over ten decades
+V1 b 0 DC 0.0
+V2 c 0 DC -2.0
+Q1 c b 0 0 qm
+.model qm PNP (is=1e-16 bf=120.0 nf=1.01 vaf=60.0 ikf=0.05 ise=2e-15 ne=1.6 br=2.0 nr=1.02 var=20.0 ikr=0.01 isc=1e-14 nc=2.0)
+.dc v1 -0.2 -0.85 -0.05
+.end

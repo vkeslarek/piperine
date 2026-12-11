@@ -617,29 +617,180 @@ A junction diode by its area and perimeter (ngspice level 1): the DC current of 
 
 ## I.23 `std::spice::bipolar`
 
-The SPICE bipolar: the bipolar transistors (Q). No module is delivered yet.
+The SPICE bipolar transistor (Q). The currents and the temperature update of the junction transistor are delivered.
 
-## I.24 `std::spice::jfet`
+## I.24 `std::spice::bipolar::bjt`
+
+The bipolar junction transistor of ngspice (`Q`, level 1): the Gummel-Poon currents with the Early effect, the high-injection roll-off (`nkf`), leakage, the base resistance with its current crowding, the resistances of the three terminals with their internal nodes, the substrate junction (vertical or lateral), Kull's quasi-saturation resistance, the limiting of the junction voltages and the temperature update. The charges, the noise and the reported quantities are not in this file yet.
+
+### `Bjt`
+
+A bipolar junction transistor with collector `c`, base `b`, emitter `e` and substrate `s` (ngspice level 1): the currents of the Gummel-Poon model, the resistances with their internal nodes (`rc`, `re`, `rb` and the quasi-saturation `rco`), the substrate junction and the temperature update of `bjttemp.c`. An internal node exists when its resistance is given and not zero, as in `bjtsetup.c`. From ngspice-47 `src/spicelib/devices/bjt/bjtload.c, src/spicelib/devices/bjt/bjtsetup.c, src/spicelib/devices/bjt/bjttemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `c` | `Electrical` |
+| `b` | `Electrical` |
+| `e` | `Electrical` |
+| `s` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `polarity` | `BjtPolarity` | `BjtPolarity::Npn` | — | The type of the transistor: `Npn` or `Pnp` (ngspice: the `npn` or `pnp` of the model card). |
+| `off` | `bool` | `false` | — | Device initially off. |
+| `icvbe` | `Option<f64>` | required | — | Initial B-E voltage [V]. |
+| `icvce` | `Option<f64>` | required | — | Initial C-E voltage [V]. |
+| `area` | `Option<f64>` | required | — | (Emitter) Area factor. |
+| `areab` | `Option<f64>` | required | — | Base area factor. |
+| `areac` | `Option<f64>` | required | — | Collector area factor. |
+| `m` | `Option<f64>` | required | — | Parallel Multiplier. |
+| `temp` | `Option<f64>` | required | — | Instance temperature [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Instance temperature delta from circuit [K]. |
+| `subs` | `Option<i32>` | required | — | Substrate junction: 1 vertical, -1 lateral; left out, vertical for an `Npn` and lateral for a `Pnp` (any other value is replaced by that default). |
+| `tnom` | `f64` | `27.0` | — | Parameter measurement temperature [°C]. |
+| `is` | `f64` | `1e-16` | — | Saturation Current [A]. |
+| `ibe` | `Option<f64>` | required | — | Base-Emitter saturation Current [A]. |
+| `ibc` | `Option<f64>` | required | — | Base-Collector saturation Current [A]. |
+| `bf` | `f64` | `100.0` | — | Ideal forward beta. |
+| `nf` | `f64` | `1.0` | — | Forward emission coefficient. |
+| `vaf` | `Option<f64>` | required | — | Forward Early voltage [V]. |
+| `ikf` | `Option<f64>` | required | — | Forward beta roll-off corner current [A]. |
+| `ise` | `f64` | `0.0` | — | B-E leakage saturation current [A]. |
+| `ne` | `f64` | `1.5` | — | B-E leakage emission coefficient. |
+| `br` | `f64` | `1.0` | — | Ideal reverse beta. |
+| `nr` | `f64` | `1.0` | — | Reverse emission coefficient. |
+| `var` | `Option<f64>` | required | — | Reverse Early voltage [V]. |
+| `ikr` | `Option<f64>` | required | — | Reverse beta roll-off corner current [A]. |
+| `isc` | `f64` | `0.0` | — | B-C leakage saturation current [A]. |
+| `nc` | `f64` | `2.0` | — | B-C leakage emission coefficient. |
+| `rb` | `f64` | `0.0` | — | Zero bias base resistance [Ω]. |
+| `irb` | `Option<f64>` | required | — | Current for base resistance=(rb+rbm)/2 [A]. |
+| `rbm` | `Option<f64>` | required | — | Minimum base resistance [Ω]. |
+| `re` | `Option<f64>` | required | — | Emitter resistance [Ω]. |
+| `rc` | `Option<f64>` | required | — | Collector resistance [Ω]. |
+| `cje` | `f64` | `0.0` | — | Zero bias B-E depletion capacitance [F]. |
+| `vje` | `f64` | `0.75` | — | B-E built in potential [V]. |
+| `mje` | `f64` | `0.33` | — | B-E junction grading coefficient. |
+| `tf` | `f64` | `0.0` | — | Ideal forward transit time [s]. |
+| `xtf` | `f64` | `0.0` | — | Coefficient for bias dependence of TF. |
+| `vtf` | `Option<f64>` | required | — | Voltage giving VBC dependence of TF [V]. |
+| `itf` | `f64` | `0.0` | — | High current dependence of TF [A]. |
+| `ptf` | `f64` | `0.0` | — | Excess phase [deg]. |
+| `cjc` | `f64` | `0.0` | — | Zero bias B-C depletion capacitance [F]. |
+| `vjc` | `f64` | `0.75` | — | B-C built in potential [V]. |
+| `mjc` | `f64` | `0.33` | — | B-C junction grading coefficient. |
+| `xcjc` | `f64` | `1.0` | — | Fraction of B-C cap to internal base. |
+| `tr` | `f64` | `0.0` | — | Ideal reverse transit time [s]. |
+| `cjs` | `f64` | `0.0` | — | Zero bias Substrate capacitance [F]. |
+| `vjs` | `f64` | `0.75` | — | Substrate junction built in potential [V]. |
+| `mjs` | `f64` | `0.0` | — | Substrate junction grading coefficient. |
+| `xtb` | `f64` | `0.0` | — | Forward and reverse beta temp. exp. |
+| `eg` | `f64` | `1.11` | — | Energy gap for IS temp. dependency [eV]. |
+| `xti` | `f64` | `3.0` | — | Temp. exponent for IS. |
+| `fc` | `Option<f64>` | required | — | Forward bias junction fit parameter. |
+| `kf` | `f64` | `0.0` | — | Flicker Noise Coefficient. |
+| `af` | `f64` | `1.0` | — | Flicker Noise Exponent. |
+| `iss` | `Option<f64>` | required | — | Substrate Jct. Saturation Current [A]. |
+| `ns` | `f64` | `1.0` | — | Substrate current emission coefficient. |
+| `rco` | `Option<f64>` | required | — | Intrinsic coll. resistance [Ω]. |
+| `vo` | `f64` | `10.0` | — | Epi drift saturation voltage [V]. |
+| `gamma` | `f64` | `1e-11` | — | Epi doping parameter [V^0.5]. |
+| `qco` | `f64` | `0.0` | — | Epi Charge parameter [C]. |
+| `tlev` | `i32` | `0` | `tlev == 0 \|\| tlev == 1 \|\| tlev == 3` | Temperature law of the currents: 0 the exponential law, 1 the linear law of the current gain, 3 the power law with `tis1`, `tis2`, `tise1`, `tise2`, `tisc1`, `tisc2`, `tiss1`, `tiss2`. |
+| `tlevc` | `i32` | `0` | `tlevc == 0 \|\| tlevc == 1` | Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `cte`, `ctc`, `cts`, `tvje`, `tvjc`, `tvjs`. |
+| `tbf1` | `Option<f64>` | required | — | BF 1. temperature coefficient. |
+| `tbf2` | `Option<f64>` | required | — | BF 2. temperature coefficient. |
+| `tbr1` | `Option<f64>` | required | — | BR 1. temperature coefficient. |
+| `tbr2` | `Option<f64>` | required | — | BR 2. temperature coefficient. |
+| `tikf1` | `f64` | `0.0` | — | IKF 1. temperature coefficient. |
+| `tikf2` | `f64` | `0.0` | — | IKF 2. temperature coefficient. |
+| `tikr1` | `f64` | `0.0` | — | IKR 1. temperature coefficient. |
+| `tikr2` | `f64` | `0.0` | — | IKR 2. temperature coefficient. |
+| `tirb1` | `f64` | `0.0` | — | IRB 1. temperature coefficient. |
+| `tirb2` | `f64` | `0.0` | — | IRB 2. temperature coefficient. |
+| `tnc1` | `f64` | `0.0` | — | NC 1. temperature coefficient. |
+| `tnc2` | `f64` | `0.0` | — | NC 2. temperature coefficient. |
+| `tne1` | `f64` | `0.0` | — | NE 1. temperature coefficient. |
+| `tne2` | `f64` | `0.0` | — | NE 2. temperature coefficient. |
+| `tnf1` | `f64` | `0.0` | — | NF 1. temperature coefficient. |
+| `tnf2` | `f64` | `0.0` | — | NF 2. temperature coefficient. |
+| `tnr1` | `f64` | `0.0` | — | NR 1. temperature coefficient. |
+| `tnr2` | `f64` | `0.0` | — | NR 2. temperature coefficient. |
+| `trb1` | `f64` | `0.0` | — | RB 1. temperature coefficient [1/K]. |
+| `trb2` | `f64` | `0.0` | — | RB 2. temperature coefficient [1/K^2]. |
+| `trc1` | `f64` | `0.0` | — | RC 1. temperature coefficient [1/K]. |
+| `trc2` | `f64` | `0.0` | — | RC 2. temperature coefficient [1/K^2]. |
+| `tre1` | `f64` | `0.0` | — | RE 1. temperature coefficient [1/K]. |
+| `tre2` | `f64` | `0.0` | — | RE 2. temperature coefficient [1/K^2]. |
+| `trm1` | `f64` | `0.0` | — | RBM 1. temperature coefficient [1/K]. |
+| `trm2` | `f64` | `0.0` | — | RBM 2. temperature coefficient [1/K^2]. |
+| `tvaf1` | `f64` | `0.0` | — | VAF 1. temperature coefficient. |
+| `tvaf2` | `f64` | `0.0` | — | VAF 2. temperature coefficient. |
+| `tvar1` | `f64` | `0.0` | — | VAR 1. temperature coefficient. |
+| `tvar2` | `f64` | `0.0` | — | VAR 2. temperature coefficient. |
+| `ctc` | `f64` | `0.0` | — | CJC temperature coefficient [1/K]. |
+| `cte` | `f64` | `0.0` | — | CJE temperature coefficient [1/K]. |
+| `cts` | `f64` | `0.0` | — | CJS temperature coefficient [1/K]. |
+| `tvjc` | `f64` | `0.0` | — | VJC temperature coefficient. |
+| `tvje` | `f64` | `0.0` | — | VJE temperature coefficient. |
+| `tvjs` | `f64` | `0.0` | — | VJS temperature coefficient. |
+| `titf1` | `f64` | `0.0` | — | ITF 1. temperature coefficient. |
+| `titf2` | `f64` | `0.0` | — | ITF 2. temperature coefficient. |
+| `ttf1` | `f64` | `0.0` | — | TF 1. temperature coefficient. |
+| `ttf2` | `f64` | `0.0` | — | TF 2. temperature coefficient. |
+| `ttr1` | `f64` | `0.0` | — | TR 1. temperature coefficient. |
+| `ttr2` | `f64` | `0.0` | — | TR 2. temperature coefficient. |
+| `tmje1` | `f64` | `0.0` | — | MJE 1. temperature coefficient. |
+| `tmje2` | `f64` | `0.0` | — | MJE 2. temperature coefficient. |
+| `tmjc1` | `f64` | `0.0` | — | MJC 1. temperature coefficient. |
+| `tmjc2` | `f64` | `0.0` | — | MJC 2. temperature coefficient. |
+| `tmjs1` | `f64` | `0.0` | — | MJS 1. temperature coefficient. |
+| `tmjs2` | `f64` | `0.0` | — | MJS 2. temperature coefficient. |
+| `tns1` | `f64` | `0.0` | — | NS 1. temperature coefficient. |
+| `tns2` | `f64` | `0.0` | — | NS 2. temperature coefficient. |
+| `nkf` | `Option<f64>` | required | — | NKF High current beta rolloff exponent. |
+| `tis1` | `f64` | `0.0` | — | IS 1. temperature coefficient. |
+| `tis2` | `f64` | `0.0` | — | IS 2. temperature coefficient. |
+| `tise1` | `f64` | `0.0` | — | ISE 1. temperature coefficient. |
+| `tise2` | `f64` | `0.0` | — | ISE 2. temperature coefficient. |
+| `tisc1` | `f64` | `0.0` | — | ISC 1. temperature coefficient. |
+| `tisc2` | `f64` | `0.0` | — | ISC 2. temperature coefficient. |
+| `tiss1` | `f64` | `0.0` | — | ISS 1. temperature coefficient. |
+| `tiss2` | `f64` | `0.0` | — | ISS 2. temperature coefficient. |
+| `quasimod` | `i32` | `0` | `quasimod == 0 \|\| quasimod == 1` | Quasi-saturation temperature law: 0 none, 1 the laws of `cn`, `d` and `vg`. |
+| `vg` | `f64` | `1.206` | — | Energy gap for QS temp. dependency [V]. |
+| `cn` | `Option<f64>` | required | — | Temperature exponent of RCI. |
+| `d` | `Option<f64>` | required | — | Temperature exponent of VO [m]. |
+| `vbe_max` | `f64` | `1e99` | — | Maximum voltage B-E junction [V]. |
+| `vbc_max` | `f64` | `1e99` | — | Maximum voltage B-C junction [V]. |
+| `vce_max` | `f64` | `1e99` | — | Maximum voltage C-E branch [V]. |
+| `pd_max` | `Option<f64>` | required | — | Maximum device power dissipation [W]. |
+| `ic_max` | `f64` | `1e99` | — | Maximum collector current [A]. |
+| `ib_max` | `f64` | `1e99` | — | Maximum base current [A]. |
+| `te_max` | `f64` | `1e99` | — | Maximum temperature [K]. |
+| `rth0` | `Option<f64>` | required | — | Thermal resistance junction to ambient [K/W]. |
+
+## I.25 `std::spice::jfet`
 
 The SPICE jfet: the junction field-effect transistors (J). No module is delivered yet.
 
-## I.25 `std::spice::mesfet`
+## I.26 `std::spice::mesfet`
 
 The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
-## I.26 `std::spice::mosfet`
+## I.27 `std::spice::mosfet`
 
 The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
 
-## I.27 `std::spice::bsim`
+## I.28 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.28 `std::spice::soi`
+## I.29 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.29 `std::spice::hisim`
+## I.30 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
 

@@ -1,0 +1,18 @@
+//! Twin of `resistances_crowding.cir`: the three resistances, the base crowding by irb and the knee exponent nkf.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module ResistancesCrowding() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal e: Electrical;
+    signal vb: Electrical;
+    signal vcc: Electrical;
+    let v1 = Source { dc: 10.0 }(vcc, gnd);
+    let v2 = Source { dc: 2.0 }(vb, gnd);
+    let r1 = Resistor { r: 500.0 }(vcc, c);
+    let r2 = Resistor { r: 100.0 }(vb, b);
+    let r3 = Resistor { r: 50.0 }(e, gnd);
+    let q1 = Bjt { is: 1e-15, bf: 80.0, vaf: Some(50.0), ikf: Some(0.02), nkf: Some(0.6), rb: 100.0, rbm: Some(20.0), irb: Some(0.001), re: Some(2.0), rc: Some(5.0) }(c, b, e, gnd);
+}

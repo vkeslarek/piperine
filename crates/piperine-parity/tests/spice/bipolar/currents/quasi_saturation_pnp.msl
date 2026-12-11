@@ -1,0 +1,16 @@
+//! Twin of `quasi_saturation_pnp.cir`: the quasi-saturation of a pnp with the default exponents of its polarity.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module QuasiSaturationPnp() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal vb: Electrical;
+    signal vcc: Electrical;
+    let v1 = Source { dc: -3.0 }(vcc, gnd);
+    let v2 = Source { dc: -1.0 }(vb, gnd);
+    let r1 = Resistor { r: 100.0 }(vcc, c);
+    let r2 = Resistor { r: 1000.0 }(vb, b);
+    let q1 = Bjt { polarity: BjtPolarity::Pnp, is: 1e-16, bf: 100.0, rco: Some(15.0), vo: 9.0, gamma: 1e-12, quasimod: 1, temp: Some(50.0) }(c, b, gnd, gnd);
+}

@@ -1891,15 +1891,17 @@ The first nonlinear device, and the functions every junction of every later mode
 **Executor**: Opus
 
 **Done when**:
-- [ ] the Gummel plot equals ngspice's over ten decades, both polarities
-- [ ] the substrate current has ngspice's sign for lateral and vertical
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] the Gummel plot equals ngspice's over ten decades, both polarities
+- [x] the substrate current has ngspice's sign for lateral and vertical
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Bjt: currents and temperature`
+
+**Done (T63)**: `std/spice/bipolar/bjt.msl` (`Bjt`, `BjtPolarity`): the Gummel-Poon currents with the Early effect, the knee and `nkf`, leakage, the base resistance with `irb` crowding, `rc`, `re`, `rb` and the quasi-saturation `rco` with their internal nodes (a node exists when the resistance is given and not zero, as `bjtsetup.c`), the substrate junction of both kinds, limiting of the base-emitter, base-collector and substrate junctions, `off`, `icvbe` and `icvce` by §16 H7, and the temperature update of the currents, the resistances and the quasi-saturation set for `tlev` 0, 1 and 3 (`bjttemp.c` has no branch for 2; the `where` refuses it). The temperature update of the capacitances and the charges are T64's. The matrix `tests/spice/bipolar/currents` has 16 cells against ngspice-47 (the Gummel plots of an npn and a pnp from 0.2 V to 0.85 V, 10 decades, under `DC_CURRENT`; the resistances, the crowding and the quasi-saturation laws; the substrate of a vertical and a lateral device in both polarities; the areas, `m` and `off`; the leakage ratio; the temperature laws and every coefficient), all passing. `tlevc` is set by a twin though it changes only the capacitances; the 44 params no twin sets (the charges, the capacitance coefficients and the safe-operating-area limits) are the ceiling of `coverage.tsv`, to be lowered by T64 and T65. Found on the way: two `limit` sites written with one name (the same `let` in the two branches of an `if`) printed as one Rust function and were refused; the later site is now numbered, as a later `ac_stim` is (`two_sites_written_with_one_name_are_named_apart`).
 
 #### T64: `Bjt`: charge, noise, reported quantities
 

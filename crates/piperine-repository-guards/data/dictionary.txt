@@ -261,6 +261,7 @@ binding
 bindings
 binds
 binning
+bipolar
 bistable
 bit
 bits
@@ -3083,6 +3084,7 @@ transcendental
 transconductance
 transfer
 transient
+transistor
 transition
 transitions
 transmission

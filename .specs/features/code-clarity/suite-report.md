@@ -62,16 +62,16 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 165 | 1 | 0 | 8179 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 1491 | 2 | 0 | 36616 | 249 |
+| `piperine-language` | 17 | 1492 | 2 | 0 | 36636 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 22 | 0 | 0 | 1967 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 703 | 66 | 0 | 18857 | 472 |
+| `piperine-parity` | 12 | 706 | 66 | 0 | 18935 | 472 |
 | `piperine-plan` | 2 | 110 | 6 | 0 | 4777 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 126 | 93 | 1 | 3837 | 27 |
 | `piperine-solver` | 7 | 315 | 40 | 1 | 10331 | 1 |
-| `piperine-transpile` | 6 | 171 | 78 | 1 | 11276 | 60 |
+| `piperine-transpile` | 6 | 172 | 78 | 1 | 11310 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
 | **total** | **83** | **4397** | **622** | **6** | **142952** | **1377** |
 
@@ -93,16 +93,16 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +3 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | -29 | -39 |
+| `piperine-language` | -64 | -28 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +0 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +107 | -152 |
+| `piperine-parity` | -50 | +110 | -152 |
 | `piperine-plan` | -7 | +49 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +126 | +27 |
 | `piperine-solver` | -49 | -29 | -2 |
-| `piperine-transpile` | -23 | +54 | -85 |
+| `piperine-transpile` | -23 | +55 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
 | **total** | **-299** | **+269** | **-825** |
 

@@ -4,6 +4,7 @@
 mod controlled;
 mod diode;
 mod gates;
+mod bipolar;
 mod line;
 mod passive;
 mod scaffold;
