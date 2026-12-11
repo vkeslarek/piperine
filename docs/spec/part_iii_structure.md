@@ -728,7 +728,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 - **§8.5.1** An instance has no implicit params. A model **MAY** declare a param, a port, a signal or a `let` named
   `m` or `dtemp` like any other name, and a placement that binds a param the module does not declare is `E0320`.
 - **§8.5.2** `temperature() -> Option<f64>` is `Some(t)`, in kelvin, when the run sets its temperature (`temp`) and
-  `None` otherwise. `multiplicity() -> Option<f64>` is a function of the standard library (§22.2.3),
+  `None` otherwise. `multiplicity() -> Option<f64>` is a function of the standard library (§22.2.2),
   `simparam("multiplicity")`: `Some(m)` when the run sets the session parameter `multiplicity` and `None`
   otherwise. Neither is per instance: one value serves every instance of the run.
 - **§8.5.3** Nothing scales or offsets a model. The model decides whether to use the value as its temperature all
