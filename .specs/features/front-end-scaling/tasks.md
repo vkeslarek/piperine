@@ -1515,15 +1515,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] `Run gaps` prints `V19 CLOSED`
-- [ ] `Run gapscompact` prints `COMPACT ROWS CLOSED`
-- [ ] the documentation guards of `piperine-repository-guards` pass
-- [ ] Gate check passes: build
+- [x] `Run gaps` prints `V19 CLOSED`
+- [x] `Run gapscompact` prints `COMPACT ROWS CLOSED`
+- [x] the documentation guards of `piperine-repository-guards` pass
+- [x] Gate check passes: build
 
 **Tests**: none
 **Gate**: build
 
 **Commit**: `docs: the compile path is linear; V19 closed`
+
+**Done (T41)**: `GAPS.md`: V19 closed with the figures of T32 and T38, the four rows of the compact model (V27 to V30) closed by `front-end-scaling` with the figures of T54, new rows V31 (0.32 s of `rustc` per module definition) and V32 (the analog source growing per instance, the bind super-linear), owner `front-end-memory`, and V33 (the fused-run residual against T23), owner `fusion-widening`; V20 names `genflops1000000`. `ROADMAP.md`: item 7 done, `spice-models` phases 11 to 16 no longer wait, `front-end-memory` holds the costs T40 left. `ARCHITECTURE.md` § The compile path at scale; `.specs/STATE.md` MD-93 and MD-94; `examples/buck/README.md` the three `compile_bench` run lines; `spec.md` status and traceability. `Run gaps` prints `V19 CLOSED`, `Run gapscompact` `COMPACT ROWS CLOSED`; the guards of `piperine-repository-guards` pass (every target).
 
 ---
 

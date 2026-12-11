@@ -1,6 +1,6 @@
 # Front End Scaling Specification
 
-**Status**: REFINED 2026-12-10 (Specify, Design, Tasks), not approved. V1 order item 6 of `ROADMAP.md`; owner of
+**Status**: IMPLEMENTED 2026-12-11 on `feature/front-end-scaling` (T1 to T41, Phases 1 to 8 but the final verification); T42, the full gate, and the independent Verifier stand before the merge. REFINED 2026-12-10 (Specify, Design, Tasks); A1 to A5 stay for the user's review. V1 order item 6 of `ROADMAP.md`; owner of
 `GAPS.md` V19. Design: `design.md`; tasks: `tasks.md`. Executes after `digital-performance` and after
 `spice-models` phases 0 and 9 are on `main` ("Dependencies"). **Amended 2026-12-10**: the work named
 `compact-model-scale` (the four rows the `spice-models` scale spike found) is a phase of this feature, story
@@ -533,35 +533,35 @@ I want it to compile in minutes and a few GiB, so that BSIM, VBIC, HICUM and HiS
 
 | Requirement ID | Story | Phase | Status |
 | -------------- | ----- | ----- | ------ |
-| FS-01 | FS-P1 AC 1, 2: `CompileTiming` | Tasks | Pending |
-| FS-02 | FS-P1 AC 7: the series and sizes | Tasks | Pending |
-| FS-03 | FS-P1 AC 3 to 6: `compile_bench`, its lines and gates | Tasks | Pending |
-| FS-04 | FS-P2 AC 2, 3, 9, 10: the impl index | Tasks | Pending |
-| FS-05 | FS-P2 AC 4: the line table | Tasks | Pending |
-| FS-06 | FS-P2 AC 7: driven coverage | Tasks | Pending |
-| FS-07 | FS-P2 AC 5, 6: drive loops | Tasks | Pending |
-| FS-08 | FS-P2 AC 1, 8: the front-end stages, the generation `for` | Tasks | Pending |
-| FS-09 | FS-P3 AC 5: `DerivePlan` once, children by name | Tasks | Pending |
-| FS-10 | FS-P3 AC 1: ports, carriers, array nets, the netlist | Tasks | Pending |
-| FS-11 | FS-P3 AC 2, 3, 4, 6: the layout of a fused unit | Tasks | Pending |
-| FS-12 | FS-P4 AC 3, 4: the table format and its readers | Tasks | Pending |
-| FS-13 | FS-P4 AC 5: the table file in the cache | Tasks | Pending |
-| FS-14 | FS-P4 AC 1, 3, 6, 7: the fused unit's tables | Tasks | Pending |
-| FS-15 | FS-P4 AC 1, 2: the pins | Tasks | Pending |
-| FS-16 | FS-P4 AC 8: the run is not slower | Tasks | Pending |
-| FS-17 | FS-P5 AC 1 to 4: 100 000 | Tasks | Pending |
-| FS-18 | FS-P5 AC 5: the heavy cases of `digital_bench` | Tasks | Pending |
-| FS-19 | FS-P6 AC 2, 5: memory | Tasks | Pending |
-| FS-20 | FS-P6 AC 1, 3, 4: 1 000 000 | Tasks | Pending |
-| FS-21 | FS-NN AC 1, 2: the suite and the guards | Tasks | Pending |
-| FS-22 | FS-NN AC 3: `spice-models` | Tasks | Pending |
-| FS-23 | FS-NN AC 4, 5: the documents | Tasks | Pending |
-| FS-24 | FS-P7 AC 5, 6, 7: the `analog` function in bounded functions (V27) | Tasks | Pending |
-| FS-25 | FS-P7 AC 8, 9, 10: a body `let` bound once per function (V28) | Tasks | Pending |
-| FS-26 | FS-P7 AC 11: param-only `let`s in `f64`, outside the generic function (V28) | Tasks | Pending |
-| FS-27 | FS-P7 AC 12, 13: the names of the locals, one print per open (V30) | Tasks | Pending |
-| FS-28 | FS-P7 AC 14: the plan of a large block | Tasks | Pending |
-| FS-29 | FS-P7 AC 1 to 4, 15: the scale spike judged at its full size | Tasks | Pending |
+| FS-01 | FS-P1 AC 1, 2: `CompileTiming` | Tasks | Implemented (T2) |
+| FS-02 | FS-P1 AC 7: the series and sizes | Tasks | Implemented (T3, T4) |
+| FS-03 | FS-P1 AC 3 to 6: `compile_bench`, its lines and gates | Tasks | Implemented (T5, T6, T7) |
+| FS-04 | FS-P2 AC 2, 3, 9, 10: the impl index | Tasks | Implemented (T8) |
+| FS-05 | FS-P2 AC 4: the line table | Tasks | Implemented (T9) |
+| FS-06 | FS-P2 AC 7: driven coverage | Tasks | Implemented (T10) |
+| FS-07 | FS-P2 AC 5, 6: drive loops | Tasks | Implemented (T11) |
+| FS-08 | FS-P2 AC 1, 8: the front-end stages, the generation `for` | Tasks | Implemented (T12 to T15) |
+| FS-09 | FS-P3 AC 5: `DerivePlan` once, children by name | Tasks | Implemented (T16) |
+| FS-10 | FS-P3 AC 1: ports, carriers, array nets, the netlist | Tasks | Implemented (T17, T18, T21, T22) |
+| FS-11 | FS-P3 AC 2, 3, 4, 6: the layout of a fused unit | Tasks | Implemented (T7, T19, T20, T22) |
+| FS-12 | FS-P4 AC 3, 4: the table format and its readers | Tasks | Implemented (T23) |
+| FS-13 | FS-P4 AC 5: the table file in the cache | Tasks | Implemented (T24) |
+| FS-14 | FS-P4 AC 1, 3, 6, 7: the fused unit's tables | Tasks | Implemented (T26, T27) |
+| FS-15 | FS-P4 AC 1, 2: the pins | Tasks | Implemented (T25) |
+| FS-16 | FS-P4 AC 8: the run is not slower | Tasks | Implemented (T28) |
+| FS-17 | FS-P5 AC 1 to 4: 100 000 | Tasks | Implemented (T29 to T32) |
+| FS-18 | FS-P5 AC 5: the heavy cases of `digital_bench` | Tasks | Implemented (T39) |
+| FS-19 | FS-P6 AC 2, 5: memory | Tasks | Implemented (T33 to T35, T38; amended by A18) |
+| FS-20 | FS-P6 AC 1, 3, 4: 1 000 000 | Tasks | Implemented (T36 to T38; amended by A18) |
+| FS-21 | FS-NN AC 1, 2: the suite and the guards | Tasks | Verified by T42 (the final gate) |
+| FS-22 | FS-NN AC 3: `spice-models` | Tasks | Implemented (T1, T4) |
+| FS-23 | FS-NN AC 4, 5: the documents | Tasks | Implemented (T40, T41) |
+| FS-24 | FS-P7 AC 5, 6, 7: the `analog` function in bounded functions (V27) | Tasks | Implemented (T51 to T53) |
+| FS-25 | FS-P7 AC 8, 9, 10: a body `let` bound once per function (V28) | Tasks | Implemented (T47) |
+| FS-26 | FS-P7 AC 11: param-only `let`s in `f64`, outside the generic function (V28) | Tasks | Implemented (T48) |
+| FS-27 | FS-P7 AC 12, 13: the names of the locals, one print per open (V30) | Tasks | Implemented (T45, T46, T55) |
+| FS-28 | FS-P7 AC 14: the plan of a large block | Tasks | Implemented (T49, T50) |
+| FS-29 | FS-P7 AC 1 to 4, 15: the scale spike judged at its full size | Tasks | Implemented (T43, T44, T54) |
 
 V29 has no requirement of its own: FS-05 is its fix, and FS-P7 AC 1 holds it on the compact model.
 

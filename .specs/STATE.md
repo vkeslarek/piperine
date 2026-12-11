@@ -2130,6 +2130,58 @@ each is marked "superseded by MD-92" in place.
 `ARCHITECTURE.md`, `GAPS.md` and `ROADMAP.md` say one compiled path); the full gate (T41) and the Book review (T42)
 stand before the merge.
 
+### MD-93: the compile path is linear; an index over the POM is a derived side table; per-instance data is a table file
+
+`front-end-scaling` (2026-12-10 to 2026-12-11). The user's goal: designs up to about 1 million digital elements
+compile, and the whole compile path from MSL to a loaded library is near-linear.
+
+Rules:
+
+1. An index over the POM (`ImplementationIndex`, `LineTable`, `HandedCarriers`, the components of `DriveLoops`) is a
+   side table computed from the resolved POM and holding ids; it never writes the authored module and instance tree.
+   It answers what the scan it replaces answers, in the same order, and is built after the last load of the
+   standard library (the freeze rule) or extended by the loader. Where an order reaches the output or a diagnostic,
+   the structure is a `BTreeMap` or a `Vec` indexed by a typed id.
+2. What grows with the design leaves the Rust source: the per-instance tables are a binary file (`tables.bin`) in
+   the cache entry, brought into the library by `include_bytes!` and read by safe runtime code; the library stays
+   one self-contained file, the ABI does not move, and the table bytes join the cache key. A short or foreign table
+   is a fault naming its section.
+3. Near-linear is held by a bench (`compile_bench`): the time a decade adds per element is at most 1.5 times what
+   the decade below added (2.0 for a stage), a lower decade under the resolution of the measure is taken as the
+   resolution and said so (never an infinite ratio), and absolute budgets stand beside it.
+4. On the 24 GB laptop a 1 000 000-element open (a flat module, a hierarchy) completes under 16 GiB and keeps at
+   most 7 168 resident bytes per element (amended 2026-12-11, user: "Ajustar ao laptop de 24 GB"); the generated
+   structure at that size is `fusion-widening`'s, and the memory back to 5 GiB and 3 KiB per element is
+   `front-end-memory`'s.
+
+**Scope:** `.specs/features/front-end-scaling/`, `piperine-language` (POM index, elaboration, types),
+`piperine-plan`, `piperine-transpile` (print, tables, cache), `piperine-digital-solver`, `piperine-api`
+(`CompileTiming`, `compile_bench`, `compile_bench_heap`), `piperine-parity` (`digital_cases.rs`, `marginal_cost.rs`).
+**Status:** A1 to A5 AFK decisions of 2026-12-10, approved by the orchestrator, for the user's review; A18 the
+user's (2026-12-11). Delivered on `feature/front-end-scaling` by T1 to T41; the final verification (T42) and the
+Verifier stand before the merge.
+
+### MD-94: a body `let` is computed once per function that reads it; a large `analog` block is printed in bounded functions
+
+`front-end-scaling` phase 7 (2026-12-10; the work named `compact-model-scale`, user: "junta o compact-model-scale
+junto com o front-end-scaling, como uma fase dele").
+
+Rules:
+
+1. A module-body `let` keeps the value §8.2 gives it (its expression evaluated where the name is read). The
+   reference implementation lowers it once (`NamedValues`) and binds it once per function that reads it; since the
+   expression writes nothing, one evaluation per function gives the same value. A read under a condition evaluates
+   it only where a read is evaluated, so a fault is raised as before. The two informative rows of Appendix C that
+   said "inlining at each read" follow the implementation (spec A14, approved by the user 2026-12-10).
+2. A `let` that reads params alone is computed in `f64` once per load, outside the generic function.
+3. An `analog` block over a bound of statements is printed as several functions over a frame (`BlockChunks`), an
+   arm over the bound split inside its `if`; a block under the bound prints the bytes it printed before, so no
+   existing device and no transpile golden changes (spec A13, approved by the user 2026-12-10).
+
+**Scope:** `piperine-language/src/elaboration/value/**`, `piperine-transpile/src/print/analog/**`,
+`docs/spec/appendix_c_implementation.md`. **Status:** delivered on `feature/front-end-scaling` by T43 to T55;
+`GATE FS-P7.1` to `FS-P7.5` pass (`gains.md`, § The gates of the compact model).
+
 ## Handoff Snapshot
 
 ### Feature - `interpreter-removal` (2026-12-10)

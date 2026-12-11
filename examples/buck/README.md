@@ -190,7 +190,19 @@ process per case with a wall budget) is compiled by the same second `--no-run` l
 name, as `cargo test --release -p piperine-api --test compile_bench -- --nocapture`; `COMPILE_BENCH` selects cases or
 series, `COMPILE_BENCH_HEAVY=1` the 100 000 cases, `COMPILE_BENCH_MILLION=1` the 1 000 000 ones,
 `COMPILE_BENCH_UNTIL=<stage>` stops each open after a stage and `COMPILE_BENCH_BUDGET_S` bounds a case
-(`.specs/features/front-end-scaling/`). `compile_bench_heap` (the bytes the host holds after each stage of an open,
+(`.specs/features/front-end-scaling/`). `COMPILE_BENCH_GATE=1` makes a failed gate fail the target. Its three runs of
+record, each alone on the machine, the first two pinned with `taskset -c 2`, the third in a memory scope of its own
+(at most 16 GiB is what its gate asks; 13 GiB on the 24 GB laptop, inside it):
+
+```sh
+COMPILE_BENCH_GATE=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture
+COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture
+systemd-run --user --scope --quiet -p MemoryMax=13G -p MemorySwapMax=0 -p OOMPolicy=continue env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_MILLION=1 COMPILE_BENCH=flops,grid taskset -c 2 cargo test --release -p piperine-api --test compile_bench -- --nocapture
+```
+
+The first opens the six series at 1 000 and 10 000, the second adds 100 000, the third opens `flops` and `grid` up to
+1 000 000. The measured-only series `modules` (a module definition per element) and `ladder` (an analog resistor
+ladder) run only when `COMPILE_BENCH` names them, print their `COMPILE` lines and are judged by no gate. `compile_bench_heap` (the bytes the host holds after each stage of an open,
 under the counting allocator, which would slow the timed bench) is compiled by the same line and runs alone, by name,
 the cases named by `COMPILE_BENCH_MEMORY`, as
 `COMPILE_BENCH_MEMORY=flops100000 cargo test --release -p piperine-api --test compile_bench_heap -- --nocapture`.
