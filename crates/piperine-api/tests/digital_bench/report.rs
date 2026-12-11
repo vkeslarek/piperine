@@ -164,7 +164,7 @@ mod tests {
     }
 
     #[test]
-    fn a_roll_up_line_speaks_for_every_gate_of_the_run() {
+    fn a_summary_line_counts_every_gate_of_the_run() {
         let pass = Fixture::gate(BenchVerdict::Pass);
         let skip = Fixture::gate(BenchVerdict::Skipped("flops100 not selected".into()));
         let fail = Fixture::gate(BenchVerdict::Fail);
