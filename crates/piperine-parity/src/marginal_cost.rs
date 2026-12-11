@@ -1,4 +1,5 @@
-//! The marginal cost: what a size adds per element over the size before it, and the ratio of two decades of it.
+//! The marginal cost: what a size adds per element over the size before it, and the ratio of two decades of it. The
+//! compile bench of `piperine-api` and the scale spike of `source_execution` judge their series by it.
 
 /// One point of a series: a size and the seconds a stage or an open took at it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,7 +19,7 @@ pub struct MarginalCost {
 }
 
 impl MarginalCost {
-    /// The seconds below which a stage at the largest size passes whatever its slope.
+    /// The seconds below which a stage of the compile bench at the largest size passes whatever its slope.
     pub const FLOOR_SECONDS: f64 = 0.1;
 
     /// The marginal costs over three sizes in ascending order: the decade from `low` to `mid`, then `mid` to `high`.
@@ -55,12 +56,15 @@ impl MarginalCost {
     }
 
     /// Whether the upper decade costs at most `bound` times the lower one per element. A stage whose time at the
-    /// largest size is under the floor holds whatever its slope.
+    /// largest size is under [`MarginalCost::FLOOR_SECONDS`] holds whatever its slope when `under_floor_passes`.
     pub fn holds(&self, bound: f64, under_floor_passes: bool) -> bool {
-        if under_floor_passes && self.high.seconds < MarginalCost::FLOOR_SECONDS {
-            return true;
-        }
-        self.ratio() <= bound
+        self.holds_over_floor(bound, if under_floor_passes { MarginalCost::FLOOR_SECONDS } else { 0.0 })
+    }
+
+    /// Whether the upper decade costs at most `bound` times the lower one per element, or the largest size took under
+    /// `floor` seconds (a floor of 0 holds no stage).
+    pub fn holds_over_floor(&self, bound: f64, floor: f64) -> bool {
+        self.high.seconds < floor || self.ratio() <= bound
     }
 }
 

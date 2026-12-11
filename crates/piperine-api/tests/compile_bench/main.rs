@@ -18,7 +18,6 @@
 #![cfg(unix)]
 
 mod gate;
-mod marginal;
 mod measure;
 mod memory;
 mod outcome;

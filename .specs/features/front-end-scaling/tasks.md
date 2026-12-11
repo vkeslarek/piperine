@@ -1165,16 +1165,18 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `the_gates_of_the_sized_run_judge_fixed_figures` (a linear ledger passes, a quadratic one fails, a stage under the floor passes, each bound at its edge)
-- [ ] new test: `a_killed_compiler_is_a_fail_that_names_the_size`
-- [ ] new test: `without_the_variable_the_sized_run_is_skipped`
-- [ ] `Run compileunit` passes with `MarginalCost` read from the library
-- [ ] Gate check passes: quick (`cargo test -p piperine-parity --lib`, `Run source`, `Run compileunit`)
+- [x] new test: `the_gates_of_the_sized_run_judge_fixed_figures` (a linear ledger passes, a quadratic one fails, a stage under the floor passes, each bound at its edge)
+- [x] new test: `a_killed_compiler_is_a_fail_that_names_the_size`
+- [x] new test: `without_the_variable_the_sized_run_is_skipped`
+- [x] `Run compileunit` passes with `MarginalCost` read from the library
+- [x] Gate check passes: quick (`cargo test -p piperine-parity --lib`, `Run source`, `Run compileunit`)
 
 **Tests**: unit
 **Gate**: quick
 
 **Commit**: `test(parity): the scale spike prints its gates`
+
+**Done (T44)**: `MarginalCost` is `piperine-parity/src/marginal_cost.rs` (moved with its three unit tests; `holds_over_floor` added, `holds` keeps the bench's 0.1 s floor); `compile_bench` reads it there. `scale.rs`: `SizedRequest` (the list, ascending, and the `SKIP` line), `SizedRun` (one pass per size; a compile that does not finish is kept as the compiler's text), `FunctionLengths`, `SpikeGate`, `SpikeGates` (FS-P7.1 per stage and `all stage`, FS-P7.2 `rustc(<lets>)`, FS-P7.3 `front(<lets>)`, FS-P7.4 per analysis and `all`, FS-P7.5 `longest`), `PIPERINE_SCALE_SPIKE_GATE`. Tests: `the_gates_of_the_sized_run_judge_fixed_figures` (also asserts the five lines C48 to C52 read), `a_killed_compiler_is_a_fail_that_names_the_size`, `without_the_variable_the_sized_run_is_skipped`. Gate: build line clean, `Run source` 47 passed, `Run compileunit` 7 passed, `Run cases` marginal tests pass; the census of `suite-report.md` is re-pinned in the next commit. No gain row: the task changes no product code.
 
 ---
 

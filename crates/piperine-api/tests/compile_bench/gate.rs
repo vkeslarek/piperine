@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use piperine_api::CompileStage;
 
-use crate::marginal::{MarginalCost, SeriesPoint};
+use piperine_parity::marginal_cost::{MarginalCost, SeriesPoint};
 use crate::measure::CompileMeasurement;
 use crate::memory::MemoryLimit;
 

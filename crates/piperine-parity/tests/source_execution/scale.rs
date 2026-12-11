@@ -6,8 +6,10 @@
 //! operating point, a DC sweep, an AC sweep, a short transient), each stage bounded as a ratio to the same stage of a
 //! fixed small device on the same bench ([`ReferenceDevice`]) run through the same path in the same run, so the bound
 //! holds under the machine's load and under any build profile (every stage and its reference are built and run the same
-//! way), and its memory by 2.5 GB; `PIPERINE_SCALE_SPIKE_CHAINS=<n>` measures a model of n chains. The
-//! numbers and the findings are `.specs/features/spice-models/spike.md`. The backend is the compiled one only: a design
+//! way), and its memory by 2.5 GB. `PIPERINE_SCALE_SPIKE_CHAINS=<n,...>` measures a model of each number of chains and
+//! prints the `FIGURE` and `GATE` lines of FS-P7 of `front-end-scaling` over them ([`SpikeGates`]);
+//! `PIPERINE_SCALE_SPIKE_GATE=1` makes a gate that prints `FAIL` fail the test. The numbers and the findings are
+//! `.specs/features/spice-models/spike.md` and `.specs/features/front-end-scaling/compact-ground.md`. The backend is the compiled one only: a design
 //! is always compiled (MD-92 of interpreter-removal), and the interpreter refuses the model's `i32` selectors, its
 //! noise and its `now()` by name (spike.md).
 #![cfg(unix)]
@@ -21,6 +23,7 @@ use std::time::{Duration, Instant};
 use piperine_ir::Ir;
 use piperine_parity::compile_cache::FreshCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::marginal_cost::{MarginalCost, SeriesPoint};
 use piperine_parity::probe::OutputProbe;
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, CircuitInstance, NodeIdentifier, ParamValue, TransientAnalysisOptions};
@@ -464,7 +467,17 @@ impl StageLedger {
 
     /// The cost of the stage `name`.
     fn cost(&self, name: &str) -> StageCost {
-        self.stages.iter().find(|(stage, _)| *stage == name).map(|(_, cost)| *cost).unwrap_or_else(|| panic!("no stage `{name}` was measured"))
+        self.find(name).unwrap_or_else(|| panic!("no stage `{name}` was measured"))
+    }
+
+    /// The cost of the stage `name`, when it was measured.
+    fn find(&self, name: &str) -> Option<StageCost> {
+        self.stages.iter().find(|(stage, _)| *stage == name).map(|(_, cost)| *cost)
+    }
+
+    /// A ledger of fixed figures, `stages` in order, for the gates' own tests.
+    fn of(stages: Vec<(&'static str, StageCost)>) -> StageLedger {
+        StageLedger { stages, marker: None }
     }
 
     /// The time the stages `names` took together, by the clock of `kind`.
@@ -510,20 +523,21 @@ impl ScaleDesign {
         let path = directory.path().join("compact.msl");
         std::fs::write(&path, text).expect("the fixture is written");
         let project = ParityProject::new(&path);
-        let (ir, transpiler) = Self::front_end(&project, &mut pass);
+        let (ir, transpiler, _) = Self::front_end(&project, &mut pass);
         let settings = cache.settings();
         let compiled: Compiled = pass.measure("compile", || transpiler.compile(&settings).unwrap_or_else(|error| panic!("{error}")));
         Self::run(&compiled, &ir, &mut pass);
         ScaleDesign { pass, compiled, ir, project, directory, cache }
     }
 
-    /// Elaborates, plans and prints the design of `project` as three stages of `ledger`.
-    fn front_end(project: &ParityProject, ledger: &mut StageLedger) -> (Arc<Ir>, Transpiler) {
+    /// Elaborates, plans and prints the design of `project` as three stages of `ledger`: the design, its transpiler and
+    /// the printed source.
+    fn front_end(project: &ParityProject, ledger: &mut StageLedger) -> (Arc<Ir>, Transpiler, String) {
         let ir = Arc::new(ledger.measure("elaborate", || project.elaborate("ScaleBench").unwrap_or_else(|rejection| panic!("{rejection}"))));
         let transpiler = ledger.measure("plan", || Transpiler::new(ir.clone()).unwrap_or_else(|error| panic!("{error}")));
         let source = ledger.measure("print", || transpiler.source().unwrap_or_else(|error| panic!("{error}")));
         assert!(!source.is_empty(), "the design prints");
-        (ir, transpiler)
+        (ir, transpiler, source)
     }
 
     /// Binds the compiled design and runs every analysis, each a stage of `ledger`.
@@ -632,9 +646,6 @@ impl ScaleRun {
     /// The memory a stage may take, its own peak or its compiler's, in kibibytes: the 2.5 GB under which the spike runs.
     const MEMORY: u64 = 2_500 * 1024;
 
-    /// The variable that names a number of chains for the spike to measure, besides the kept size.
-    const SPIKE: &'static str = "PIPERINE_SCALE_SPIKE_CHAINS";
-
     /// The node `<ScaleBench>.<path>`.
     fn node(ir: &Ir, path: &str) -> NodeIdentifier {
         OutputProbe::node(ir, "ScaleBench", path)
@@ -680,6 +691,259 @@ impl ScaleRun {
         let last = result.last().expect("a transient step");
         ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("ScaleBench", "v(g)", Coordinate::Time(last.time())), 1.0, last.get_node(&Self::node(ir, "g")).expect("v(g)"));
         assert!((last.time() - 5e-9).abs() < 1e-15, "the transient reaches its stop: {}", last.time());
+    }
+}
+
+/// The sizes the sized run measures: `PIPERINE_SCALE_SPIKE_CHAINS`, a list of chain counts (`3,10,30`).
+struct SizedRequest;
+
+impl SizedRequest {
+    /// The variable that names the chain counts of the sized run.
+    const SIZES: &'static str = "PIPERINE_SCALE_SPIKE_CHAINS";
+
+    /// The variable that makes a gate that prints `FAIL` fail the test.
+    const GATE: &'static str = "PIPERINE_SCALE_SPIKE_GATE";
+
+    /// The chain counts `value` names, ascending; none when it is absent or names no count.
+    fn sizes(value: Option<&str>) -> Option<Vec<usize>> {
+        let mut sizes: Vec<usize> = value?.split(',').filter_map(|count| count.trim().parse().ok()).filter(|count| *count > 0).collect();
+        sizes.sort_unstable();
+        sizes.dedup();
+        (!sizes.is_empty()).then_some(sizes)
+    }
+
+    /// The line the test prints when no size is named, and measures nothing.
+    fn skip_line() -> String {
+        format!("SKIP: {} names no number of chains", Self::SIZES)
+    }
+}
+
+/// One size of the sized run: the model of `lets` `let`s through every stage it reached.
+struct SizedRun {
+    /// The `let`s of the model's `analog` block.
+    lets: usize,
+    /// The cost of each stage it reached.
+    ledger: StageLedger,
+    /// The lines of the longest function of the printed source.
+    longest_function: usize,
+    /// What the compiler said when the compile did not finish (killed for memory or refused); none when it finished.
+    compiler: Option<String>,
+}
+
+impl SizedRun {
+    /// The model of `chains` chains measured through every stage, each in this process's ledger; a compile that does not
+    /// finish ends the run after it.
+    fn measured(chains: usize) -> SizedRun {
+        let cache = FreshCache::seeded();
+        let mut ledger = StageLedger::new(cache.path());
+        let directory = tempfile::tempdir().expect("a directory for the fixture");
+        let path = directory.path().join("compact.msl");
+        std::fs::write(&path, ScaleFixture { chains }.text()).expect("the fixture is written");
+        let project = ParityProject::new(&path);
+        let (ir, transpiler, source) = ScaleDesign::front_end(&project, &mut ledger);
+        let settings = cache.settings();
+        let compiled = ledger.measure("compile", || transpiler.compile(&settings));
+        let compiler = match compiled {
+            Ok(compiled) => {
+                ScaleDesign::run(&compiled, &ir, &mut ledger);
+                None
+            }
+            Err(error) => Some(error.to_string()),
+        };
+        SizedRun { lets: chains * ScaleFixture::CHAIN_LENGTH, ledger, longest_function: FunctionLengths::longest(&source), compiler }
+    }
+
+    /// The processor time of the stage `name` in seconds (its thread's and its compilers'), when it ran.
+    fn processor(&self, name: &str) -> Option<f64> {
+        self.ledger.find(name).filter(|_| name != "compile" || self.compiler.is_none()).map(|cost| cost.processor().as_secs_f64())
+    }
+
+    /// Why the stage `name` has no figure at this size.
+    fn missing(&self, name: &str) -> String {
+        match &self.compiler {
+            Some(error) => format!("{name} has no figure at {} lets: the compiler did not finish ({})", self.lets, error.lines().next().unwrap_or("")),
+            None => format!("{name} was not measured at {} lets", self.lets),
+        }
+    }
+}
+
+/// The lengths of the functions of a printed source: a function opens on a line that starts with `fn` (after its
+/// qualifiers) and ends with `{`, and closes on the line that holds only `}` at its indentation.
+struct FunctionLengths;
+
+impl FunctionLengths {
+    /// The qualifiers a function's first line may start with.
+    const HEADS: [&'static str; 4] = ["fn ", "pub fn ", "pub(crate) fn ", "pub extern \"C\" fn "];
+
+    /// The lines of the longest function of `source`, its first and last line counted.
+    fn longest(source: &str) -> usize {
+        let lines: Vec<&str> = source.lines().collect();
+        let mut longest = 0;
+        for (start, line) in lines.iter().enumerate() {
+            let body = line.trim_start();
+            if !Self::HEADS.iter().any(|head| body.starts_with(head)) {
+                continue;
+            }
+            if !body.ends_with('{') {
+                longest = longest.max(1);
+                continue;
+            }
+            let closing = format!("{}}}", &line[..line.len() - body.len()]);
+            let end = lines[start + 1..].iter().position(|later| *later == closing).map_or(lines.len() - 1, |offset| start + 1 + offset);
+            longest = longest.max(end - start + 1);
+        }
+        longest
+    }
+}
+
+/// One judged gate of FS-P7: its criterion, what it judges, its rule, its figures and whether it holds.
+struct SpikeGate {
+    /// The criterion, `FS-P7.1`.
+    criterion: &'static str,
+    /// What it judges: a stage, an analysis or `3000 lets`.
+    case: String,
+    /// The rule, as text.
+    statement: String,
+    /// The figures the verdict was judged on.
+    figure: String,
+    /// Whether the figures hold the rule.
+    passed: bool,
+}
+
+impl SpikeGate {
+    /// The roll-up `case` of `gates`, gates of one criterion and one rule: it passes when every one of them passes.
+    fn roll_up(case: &str, gates: &[SpikeGate]) -> SpikeGate {
+        let failed: Vec<&str> = gates.iter().filter(|gate| !gate.passed).map(|gate| gate.case.as_str()).collect();
+        let first = gates.first();
+        SpikeGate {
+            criterion: first.map_or("FS-P7", |gate| gate.criterion),
+            case: case.to_string(),
+            statement: first.map_or_else(String::new, |gate| gate.statement.clone()),
+            figure: format!("failed={failed:?}"),
+            passed: !gates.is_empty() && failed.is_empty(),
+        }
+    }
+
+    /// The `FIGURE` line, then the `GATE` line.
+    fn lines(&self) -> String {
+        let verdict = if self.passed { "PASS" } else { "FAIL" };
+        format!("FIGURE {} {} {}\nGATE {} {} {} {verdict}", self.criterion, self.case, self.figure, self.criterion, self.case, self.statement)
+    }
+}
+
+/// The gates of FS-P7 over the sizes of one sized run (spec A12): the marginal rule over three sizes, and at the largest
+/// the compilers, the front end, each analysis and the longest function.
+struct SpikeGates<'a> {
+    /// The sizes, ascending.
+    runs: &'a [SizedRun],
+}
+
+impl SpikeGates<'_> {
+    /// The stages the marginal rule judges.
+    const MARGINAL_STAGES: [&'static str; 4] = ["elaborate", "plan", "print", "compile"];
+    /// The upper decade's marginal cost at most this times the lower one's (FS-P7 AC 1).
+    const MARGINAL_BOUND: f64 = 1.5;
+    /// A stage under this many seconds at the largest size passes the marginal rule.
+    const MARGINAL_FLOOR_SECONDS: f64 = 1.0;
+    /// The largest peak of one compiler, in kibibytes: 6 GiB.
+    const COMPILER_PEAK_KIB: u64 = 6 * 1024 * 1024;
+    /// The processor time of the compilers, in seconds.
+    const COMPILER_SECONDS: f64 = 600.0;
+    /// The processor time of elaborate, plan and print together, in seconds.
+    const FRONT_END_SECONDS: f64 = 15.0;
+    /// The peak of the process over elaborate, plan and print, in kibibytes: 512 MiB.
+    const FRONT_END_PEAK_KIB: u64 = 512 * 1024;
+    /// The time of each analysis, in seconds.
+    const ANALYSIS_SECONDS: f64 = 5.0;
+    /// The lines of the longest function of the printed source.
+    const FUNCTION_LINES: usize = 2_000;
+
+    /// Every gate, in criterion order; the stages of FS-P7.1 and the analyses of FS-P7.4 each followed by their roll-up,
+    /// the worst of them (`all stage`, `all`).
+    fn all(&self) -> Vec<SpikeGate> {
+        let mut gates: Vec<SpikeGate> = Self::MARGINAL_STAGES.iter().map(|stage| self.marginal(stage)).collect();
+        gates.push(SpikeGate::roll_up("all stage", &gates));
+        let Some(largest) = self.runs.last() else { return gates };
+        gates.push(Self::compilers(largest));
+        gates.push(Self::front_end(largest));
+        let analyses: Vec<SpikeGate> = StageKind::RUN[1..].iter().map(|analysis| Self::analysis(largest, analysis)).collect();
+        let roll_up = SpikeGate::roll_up("all", &analyses);
+        gates.extend(analyses);
+        gates.push(roll_up);
+        gates.push(Self::longest(largest));
+        gates
+    }
+
+    /// FS-P7.1 `stage`: the processor time added per `let` between the middle and the largest size at most 1.5 times
+    /// what it adds between the smallest and the middle one; under 1 s at the largest size passes.
+    fn marginal(&self, stage: &str) -> SpikeGate {
+        let lets: Vec<usize> = self.runs.iter().map(|run| run.lets).collect();
+        let statement = match lets[..] {
+            [low, mid, high] => format!("marginal({mid},{high}) <= {} * marginal({low},{mid})", Self::MARGINAL_BOUND),
+            _ => format!("marginal over three sizes <= {}", Self::MARGINAL_BOUND),
+        };
+        let gate = |figure: String, passed: bool| SpikeGate { criterion: "FS-P7.1", case: stage.to_string(), statement: statement.clone(), figure, passed };
+        let [low, mid, high] = self.runs else { return gate(format!("needs three sizes, measured {lets:?}"), false) };
+        let point = |run: &SizedRun| run.processor(stage).map(|seconds| SeriesPoint { size: run.lets as f64, seconds }).ok_or_else(|| run.missing(stage));
+        match (point(low), point(mid), point(high)) {
+            (Ok(a), Ok(b), Ok(c)) => {
+                let marginal = MarginalCost::over(a, b, c);
+                let figure = format!("T({})={:.3} T({})={:.3} T({})={:.3} marginal_lower={:.3e} marginal_upper={:.3e} ratio={:.2}", a.size, a.seconds, b.size, b.seconds, c.size, c.seconds, marginal.lower(), marginal.upper(), marginal.ratio());
+                gate(figure, marginal.holds_over_floor(Self::MARGINAL_BOUND, Self::MARGINAL_FLOOR_SECONDS))
+            }
+            (Err(missing), _, _) | (_, Err(missing), _) | (_, _, Err(missing)) => gate(missing, false),
+        }
+    }
+
+    /// FS-P7.2: at the largest size the compile finishes, its largest compiler peaks at most at 6 GiB and the compilers
+    /// take at most 600 s of processor time.
+    fn compilers(run: &SizedRun) -> SpikeGate {
+        let statement = format!("peak <= {} GiB and processor <= {} s", Self::COMPILER_PEAK_KIB / 1024 / 1024, Self::COMPILER_SECONDS);
+        let (figure, passed) = match (&run.compiler, run.ledger.find("compile")) {
+            (None, Some(cost)) => {
+                let seconds = cost.children.as_secs_f64();
+                (format!("compiler_peak_mib={} compiler_processor_s={seconds:.3}", cost.child_peak / 1024), cost.child_peak <= Self::COMPILER_PEAK_KIB && seconds <= Self::COMPILER_SECONDS)
+            }
+            _ => (run.missing("compile"), false),
+        };
+        SpikeGate { criterion: "FS-P7.2", case: format!("rustc({})", run.lets), statement, figure, passed }
+    }
+
+    /// FS-P7.3: at the largest size elaborate, plan and print take at most 15 s of processor time together and the
+    /// process peaks at most at 512 MiB over them.
+    fn front_end(run: &SizedRun) -> SpikeGate {
+        let statement = format!("processor <= {} s and peak <= {} MiB", Self::FRONT_END_SECONDS, Self::FRONT_END_PEAK_KIB / 1024);
+        let costs: Vec<StageCost> = StageKind::FRONT_END.iter().filter_map(|stage| run.ledger.find(stage)).collect();
+        let (figure, passed) = if costs.len() == StageKind::FRONT_END.len() {
+            let seconds: f64 = costs.iter().map(|cost| cost.processor().as_secs_f64()).sum();
+            let peak = costs.iter().map(|cost| cost.peak).max().unwrap_or(0);
+            (format!("front_end_processor_s={seconds:.3} front_end_peak_mib={}", peak / 1024), seconds <= Self::FRONT_END_SECONDS && peak <= Self::FRONT_END_PEAK_KIB)
+        } else {
+            (run.missing("the front end"), false)
+        };
+        SpikeGate { criterion: "FS-P7.3", case: format!("front({})", run.lets), statement, figure, passed }
+    }
+
+    /// FS-P7.4 `analysis`: at the largest size the analysis completes in at most 5 s.
+    fn analysis(run: &SizedRun, analysis: &str) -> SpikeGate {
+        let statement = format!("analysis({}) <= {} s", run.lets, Self::ANALYSIS_SECONDS);
+        let (figure, passed) = match run.ledger.find(analysis) {
+            Some(cost) if run.compiler.is_none() => (format!("lets={} seconds={:.3}", run.lets, cost.wall.as_secs_f64()), cost.wall.as_secs_f64() <= Self::ANALYSIS_SECONDS),
+            _ => (run.missing(analysis), false),
+        };
+        SpikeGate { criterion: "FS-P7.4", case: analysis.to_string(), statement, figure, passed }
+    }
+
+    /// FS-P7.5: at the largest size no function of the printed source is longer than 2 000 lines.
+    fn longest(run: &SizedRun) -> SpikeGate {
+        let statement = format!("function({}) <= {} lines", run.lets, Self::FUNCTION_LINES);
+        SpikeGate {
+            criterion: "FS-P7.5",
+            case: "longest".to_string(),
+            statement,
+            figure: format!("longest_function={}", run.longest_function),
+            passed: run.longest_function <= Self::FUNCTION_LINES,
+        }
     }
 }
 
@@ -731,11 +995,161 @@ fn the_large_model_runs_every_analysis_and_each_stage_stays_within_its_bound() {
 
 #[test]
 fn the_size_the_variable_names_prints_the_cost_of_each_stage() {
-    // T17's measurements (spike.md): `PIPERINE_SCALE_SPIKE_CHAINS=<n>` measures a model of n chains and prints its
-    // table; without the variable the test prints a SKIP line and measures nothing (as T13's rendering does)
-    let Some(chains) = std::env::var(ScaleRun::SPIKE).ok().and_then(|value| value.parse().ok()) else {
-        println!("SKIP: {} names no number of chains", ScaleRun::SPIKE);
+    // T17's measurements (spike.md) and FS-P7's gates (T44): `PIPERINE_SCALE_SPIKE_CHAINS=<n,...>` measures a model of each
+    // number of chains through every stage, prints its table, then the `FIGURE` and `GATE` lines of FS-P7 over the sizes;
+    // `PIPERINE_SCALE_SPIKE_GATE=1` makes a `FAIL` fail the test; without the variable the test prints a SKIP line and
+    // measures nothing (as T13's rendering does)
+    let Some(sizes) = SizedRequest::sizes(std::env::var(SizedRequest::SIZES).ok().as_deref()) else {
+        println!("{}", SizedRequest::skip_line());
         return;
     };
-    println!("{chains} chains of {} lets:\n{}", ScaleFixture::CHAIN_LENGTH, ScaleMeasurement::new(&ScaleFixture { chains }.text()).table());
+    let mut runs = Vec::new();
+    for chains in sizes {
+        let run = SizedRun::measured(chains);
+        println!("{}", run.ledger.table(&format!("{chains} chains of {} lets ({} lets), longest function {} lines:", ScaleFixture::CHAIN_LENGTH, run.lets, run.longest_function)));
+        if let Some(error) = &run.compiler {
+            println!("the compiler did not finish at {} lets: {error}", run.lets);
+        }
+        runs.push(run);
+    }
+    let gates = SpikeGates { runs: &runs }.all();
+    for gate in &gates {
+        println!("{}", gate.lines());
+    }
+    let failed: Vec<String> = gates.iter().filter(|gate| !gate.passed).map(|gate| format!("{} {}", gate.criterion, gate.case)).collect();
+    assert!(std::env::var_os(SizedRequest::GATE).is_none() || failed.is_empty(), "gates that print FAIL: {failed:?}");
+}
+
+/// Fixed figures for the gates' own tests.
+struct FixedFigures;
+
+impl FixedFigures {
+    /// A cost of `processor` seconds of this thread, `children` of its compilers, `wall` on the wall, peaks in MiB.
+    fn cost(processor: f64, children: f64, peak_mib: u64, child_peak_mib: u64) -> StageCost {
+        StageCost { thread: Duration::from_secs_f64(processor), children: Duration::from_secs_f64(children), wall: Duration::from_secs_f64(processor + children), peak: peak_mib * 1024, child_peak: child_peak_mib * 1024 }
+    }
+
+    /// A run of `lets` whose front-end stages each take `stage(lets)` seconds and whose compile takes `compile(lets)`,
+    /// the analyses 0.1 s, everything within its memory bound.
+    fn run(lets: usize, stage: &dyn Fn(f64) -> f64, compile: &dyn Fn(f64) -> f64) -> SizedRun {
+        let x = lets as f64;
+        let mut stages = vec![
+            ("elaborate", Self::cost(stage(x), 0.0, 100, 0)),
+            ("plan", Self::cost(stage(x), 0.0, 100, 0)),
+            ("print", Self::cost(stage(x), 0.0, 100, 0)),
+            ("compile", Self::cost(0.0, compile(x), 100, 1_000)),
+        ];
+        stages.extend(StageKind::RUN.iter().map(|name| (*name, Self::cost(0.1, 0.0, 100, 0))));
+        SizedRun { lets, ledger: StageLedger::of(stages), longest_function: 100, compiler: None }
+    }
+
+    /// The runs of 300, 1 000 and 3 000 `let`s.
+    fn series(stage: &dyn Fn(f64) -> f64, compile: &dyn Fn(f64) -> f64) -> Vec<SizedRun> {
+        [300, 1_000, 3_000].into_iter().map(|lets| Self::run(lets, stage, compile)).collect()
+    }
+
+    /// Whether the gate `criterion case` of `runs` passed.
+    fn passed(runs: &[SizedRun], criterion: &str, case: &str) -> bool {
+        let gates = SpikeGates { runs }.all();
+        gates.iter().find(|gate| gate.criterion == criterion && gate.case == case).unwrap_or_else(|| panic!("no gate {criterion} {case}")).passed
+    }
+
+    /// The largest run of `runs` with the stage `name` changed by `change`.
+    fn changed(mut runs: Vec<SizedRun>, name: &'static str, change: impl Fn(&mut StageCost)) -> Vec<SizedRun> {
+        let largest = runs.last_mut().expect("three runs");
+        let cost = largest.ledger.stages.iter_mut().find(|(stage, _)| *stage == name).expect("the stage");
+        change(&mut cost.1);
+        runs
+    }
+}
+
+#[test]
+fn the_gates_of_the_sized_run_judge_fixed_figures() {
+    // FS-P7 AC 1 to 5 (T44): a linear series passes every gate; a quadratic stage fails the marginal rule unless it takes
+    // under 1 s at 3 000; each bound passes at its edge and fails just above it
+    let linear = |x: f64| 0.5 + 1e-3 * x;
+    let runs = FixedFigures::series(&linear, &linear);
+    let gates = SpikeGates { runs: &runs }.all();
+    assert!(gates.iter().all(|gate| gate.passed), "{}", gates.iter().map(SpikeGate::lines).collect::<Vec<_>>().join("\n"));
+    assert_eq!(gates.iter().filter(|gate| gate.criterion == "FS-P7.1").count(), 5, "elaborate, plan, print, compile and their roll-up");
+    assert_eq!(gates.iter().filter(|gate| gate.criterion == "FS-P7.4").count(), 5, "each analysis and their roll-up");
+    // the lines the checks of tasks.md read (C48 to C52)
+    let lines: Vec<String> = gates.iter().map(SpikeGate::lines).collect();
+    for expected in [
+        "GATE FS-P7.1 all stage marginal(1000,3000) <= 1.5 * marginal(300,1000) PASS",
+        "GATE FS-P7.2 rustc(3000) peak <= 6 GiB and processor <= 600 s PASS",
+        "GATE FS-P7.3 front(3000) processor <= 15 s and peak <= 512 MiB PASS",
+        "GATE FS-P7.4 all analysis(3000) <= 5 s PASS",
+        "GATE FS-P7.5 longest function(3000) <= 2000 lines PASS",
+    ] {
+        assert!(lines.iter().any(|line| line.ends_with(expected)), "no line `{expected}` in:\n{}", lines.join("\n"));
+    }
+    let quadratic = |x: f64| 1e-5 * x * x;
+    let runs = FixedFigures::series(&quadratic, &linear);
+    for stage in ["elaborate", "plan", "print"] {
+        assert!(!FixedFigures::passed(&runs, "FS-P7.1", stage), "{stage}: 90 s at 3 000, quadratic");
+    }
+    assert!(FixedFigures::passed(&runs, "FS-P7.1", "compile"));
+    let small_quadratic = |x: f64| 1e-7 * x * x;
+    assert!(FixedFigures::passed(&FixedFigures::series(&small_quadratic, &small_quadratic), "FS-P7.1", "print"), "0.9 s at 3 000 is under the floor");
+    // the marginal rule at its edge: the upper decade adds exactly 1.5 times the lower one per `let`, then a little more
+    let edge = |ratio: f64| move |x: f64| if x <= 1_000.0 { 2.0 + 1e-3 * x } else { 2.0 + 1.0 + ratio * 1e-3 * (x - 1_000.0) };
+    assert!(FixedFigures::passed(&FixedFigures::series(&edge(1.5), &linear), "FS-P7.1", "plan"));
+    assert!(!FixedFigures::passed(&FixedFigures::series(&edge(1.51), &linear), "FS-P7.1", "plan"));
+    // FS-P7.2: 6 GiB and 600 s pass, a kibibyte or a millisecond more fails
+    let base = || FixedFigures::series(&linear, &linear);
+    assert!(FixedFigures::passed(&FixedFigures::changed(base(), "compile", |cost| cost.child_peak = 6 * 1024 * 1024), "FS-P7.2", "rustc(3000)"));
+    assert!(!FixedFigures::passed(&FixedFigures::changed(base(), "compile", |cost| cost.child_peak = 6 * 1024 * 1024 + 1), "FS-P7.2", "rustc(3000)"));
+    assert!(FixedFigures::passed(&FixedFigures::changed(base(), "compile", |cost| cost.children = Duration::from_secs(600)), "FS-P7.2", "rustc(3000)"));
+    assert!(!FixedFigures::passed(&FixedFigures::changed(base(), "compile", |cost| cost.children = Duration::from_millis(600_001)), "FS-P7.2", "rustc(3000)"));
+    // FS-P7.3: 15 s over the three stages and 512 MiB pass, a millisecond or a kibibyte more fails
+    let front = |seconds: f64, peak: u64| FixedFigures::changed(FixedFigures::changed(FixedFigures::changed(base(), "elaborate", move |cost| cost.thread = Duration::from_secs_f64(seconds / 3.0)), "plan", move |cost| cost.thread = Duration::from_secs_f64(seconds / 3.0)), "print", move |cost| {
+        cost.thread = Duration::from_secs_f64(seconds / 3.0);
+        cost.peak = peak;
+    });
+    assert!(FixedFigures::passed(&front(15.0, 512 * 1024), "FS-P7.3", "front(3000)"));
+    assert!(!FixedFigures::passed(&front(15.003, 512 * 1024), "FS-P7.3", "front(3000)"));
+    assert!(!FixedFigures::passed(&front(15.0, 512 * 1024 + 1), "FS-P7.3", "front(3000)"));
+    // FS-P7.4: 5 s passes, a millisecond more fails
+    assert!(FixedFigures::passed(&FixedFigures::changed(base(), "transient", |cost| cost.wall = Duration::from_secs(5)), "FS-P7.4", "transient"));
+    assert!(!FixedFigures::passed(&FixedFigures::changed(base(), "transient", |cost| cost.wall = Duration::from_millis(5_001)), "FS-P7.4", "transient"));
+    // FS-P7.5: 2 000 lines pass, 2 001 fail
+    let mut runs = base();
+    runs[2].longest_function = 2_000;
+    assert!(FixedFigures::passed(&runs, "FS-P7.5", "longest"));
+    runs[2].longest_function = 2_001;
+    assert!(!FixedFigures::passed(&runs, "FS-P7.5", "longest"));
+    // the longest function of a source, read as the gate reads it
+    let source = "mod m {\n    fn short() -> u8 { 1 }\n    fn long() {\n        let a = 1;\n        if a > 0 {\n        }\n    }\n}\n";
+    assert_eq!(FunctionLengths::longest(source), 5, "`fn long` holds five lines");
+}
+
+#[test]
+fn a_killed_compiler_is_a_fail_that_names_the_size() {
+    // T44: a compiler killed for memory leaves no compile figure; FS-P7.1 compile, FS-P7.2 and every analysis print FAIL
+    // naming the size, while the front end it reached is still judged
+    let linear = |x: f64| 0.5 + 1e-3 * x;
+    let mut runs = FixedFigures::series(&linear, &linear);
+    let largest = runs.last_mut().expect("three runs");
+    largest.compiler = Some("rustc refused the generated source (killed by signal 9)".to_string());
+    largest.ledger.stages.retain(|(stage, _)| StageKind::FRONT_END.contains(stage) || *stage == "compile");
+    let gates = SpikeGates { runs: &runs }.all();
+    let gate = |criterion: &str, case: &str| gates.iter().find(|gate| gate.criterion == criterion && gate.case == case).unwrap_or_else(|| panic!("no gate {criterion} {case}"));
+    for (criterion, case) in [("FS-P7.1", "compile"), ("FS-P7.2", "rustc(3000)"), ("FS-P7.4", "operating point"), ("FS-P7.4", "transient")] {
+        let judged = gate(criterion, case);
+        assert!(!judged.passed, "{criterion} {case} fails");
+        assert!(judged.figure.contains("3000 lets") && judged.figure.contains("the compiler did not finish"), "{criterion} {case} names the size: {}", judged.figure);
+    }
+    assert!(gate("FS-P7.3", "front(3000)").passed && gate("FS-P7.1", "plan").passed, "the front end it reached is judged");
+}
+
+#[test]
+fn without_the_variable_the_sized_run_is_skipped() {
+    // FS-P7 AC 15 (T44): no sizes, no measurement and a SKIP line; a list is read in ascending order
+    assert_eq!(SizedRequest::sizes(None), None);
+    assert_eq!(SizedRequest::sizes(Some("")), None);
+    assert_eq!(SizedRequest::sizes(Some("none")), None);
+    assert_eq!(SizedRequest::sizes(Some("30,3,10")), Some(vec![3, 10, 30]));
+    assert_eq!(SizedRequest::sizes(Some("10")), Some(vec![10]));
+    assert!(SizedRequest::skip_line().starts_with("SKIP: PIPERINE_SCALE_SPIKE_CHAINS"));
 }
