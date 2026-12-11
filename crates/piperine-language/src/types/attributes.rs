@@ -16,6 +16,8 @@ enum AttributeSite {
     ExternFunction,
     /// An `extern` module: `#[link(..)]`.
     ExternModule,
+    /// An `extern "intrinsic"` function or module: `#[stage(S)]` (outside `std` the item itself is `E0125`).
+    IntrinsicItem,
     /// Any item (and any node that carries attributes): `#[doc = ".."]`.
     Any,
 }
@@ -29,6 +31,7 @@ impl AttributeSite {
             AttributeSite::Enum => matches!(kind, DeclarationKind::Enum(_)),
             AttributeSite::ExternFunction => matches!(kind, DeclarationKind::Fn(f) if f.abi.is_some()),
             AttributeSite::ExternModule => matches!(kind, DeclarationKind::Module(m) if m.abi.is_some()),
+            AttributeSite::IntrinsicItem => matches!(kind, DeclarationKind::Fn(f) if f.is_intrinsic()) || matches!(kind, DeclarationKind::Module(m) if m.is_intrinsic()),
             AttributeSite::Any => true,
         }
     }
@@ -40,6 +43,7 @@ impl AttributeSite {
             AttributeSite::Enum => "an `enum`",
             AttributeSite::ExternFunction => "an `extern \"C\" fn`",
             AttributeSite::ExternModule => "an `extern` module",
+            AttributeSite::IntrinsicItem => "an `extern \"intrinsic\"` function or module",
             AttributeSite::Any => "any item",
         }
     }
@@ -51,12 +55,13 @@ pub(super) struct AttributeCatalogue;
 
 impl AttributeCatalogue {
     /// The rows of A.1's table.
-    const ROWS: [(&'static str, AttributeSite); 5] = [
+    const ROWS: [(&'static str, AttributeSite); 6] = [
         ("derive", AttributeSite::Type),
         ("repr", AttributeSite::Enum),
         ("derivative", AttributeSite::ExternFunction),
         ("link", AttributeSite::ExternModule),
         ("doc", AttributeSite::Any),
+        ("stage", AttributeSite::IntrinsicItem),
     ];
 
     /// The kind of item the attribute `name` may sit on, or `None` when A.1 does not list it.

@@ -24,6 +24,7 @@ impl ItemGrammar {
             TokenInput::literal().map(AttributeArgument::Literal),
             TokenInput::identifier().then_ignore(TokenInput::punctuation(Punctuation::Eq)).then(TokenInput::literal()).map(|(n, l)| AttributeArgument::NameValue(n, l)),
             TypeGrammar::path(h, false).map(AttributeArgument::Path),
+            ItemGrammar::keyword_stage().map(AttributeArgument::Path),
         ));
         let input = choice((
             TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).map(AttributeInput::Eq),
@@ -62,6 +63,17 @@ impl ItemGrammar {
                     }
                 }
                 m
+            })
+            .boxed()
+    }
+
+    /// The one keyword an attribute argument may be: `const`, the first stage of `#[stage(const)]` (A.1), read as the
+    /// one-segment path it names.
+    fn keyword_stage<'a, I: In<'a>>() -> P<'a, I, SyntaxPath> {
+        TokenInput::keyword(Keyword::Const)
+            .map_with(|_, e| SyntaxPath {
+                segments: vec![SyntaxPathSegment { identifier: Identifier { name: "const".to_string(), raw: false, span: Location(e.span()) }, arguments: None }],
+                span: Location(e.span()),
             })
             .boxed()
     }

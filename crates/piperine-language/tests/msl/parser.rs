@@ -1286,3 +1286,15 @@ fn an_element_of_a_local_is_a_place() {
     let stmts = SyntaxReading::fn_statements("fn f(x: f64) { let r#out = [0.0; 4]; for k in 0..4 { r#out[k] = x; } }");
     assert_eq!(stmts.len(), 2);
 }
+
+#[test]
+fn a_stage_attribute_parses_on_an_item() {
+    for stage in ["const", "param", "analysis", "discrete", "solve", "continuous", "linearized"] {
+        let item = ParsedSource::only_item(&format!("#[stage({stage})] extern \"intrinsic\" fn f(x: f64) -> f64;"));
+        let attribute = &item.meta.attributes[0];
+        assert_eq!(attribute.path.segments.len(), 1, "{stage}");
+        assert_eq!(attribute.path.segments[0].identifier.name, "stage", "{stage}");
+        let AttributeInput::List(args) = &attribute.input else { panic!("{stage}: not a list") };
+        assert!(matches!(&args[..], [AttributeArgument::Path(path)] if path.segments[0].identifier.name == stage), "{stage}");
+    }
+}
