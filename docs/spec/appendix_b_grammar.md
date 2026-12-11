@@ -182,6 +182,7 @@ The notation is that of the index (§0). In addition:
 ```
 // ---- items ---------------------------------------------------------------------------------
 
+file           ::= INNER_DOC* item*                                          // the inner docs of A.9 rule 5
 item           ::= nature_decl | module_decl | alias_decl | behavior_block | value_item
 
 // ---- natures, bundles, functions ------------------------------------------------------------
@@ -190,7 +191,7 @@ nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? '{' nature_field ( ',' 
 nature_field   ::= attrs ( 'potential' | 'flow' ) ':' IDENT ( '{' ( IDENT ':' expr ',' )* '}' )?
                  | attrs 'value' ':' type
 struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype ) ( '=' expr )?   // carrier fields make a bundle; `= expr` on an `in` or `out` carrier field only (§7 rule 10)
-impl_block     ::= 'impl' generics? path generic_args? ( 'for' path generic_args? )? '{' impl_item* '}'
+impl_block     ::= 'impl' generics? type ( 'for' type )? '{' impl_item* '}'  // `impl<T, const N: usize> [T; N]`: a type, not a path
 impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 fn_decl        ::= 'const'? ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )
 fn_param       ::= 'self' | IDENT ':' type | '..' IDENT ':' type
@@ -200,9 +201,9 @@ fn_param       ::= 'self' | IDENT ':' type | '..' IDENT ':' type
 call           ::= path '(' ( argument ',' )* ')'                                // §3.2
 method_call    ::= expr '.' IDENT generic_args? '(' ( argument ',' )* ')'
 argument       ::= expr | IDENT ':' expr | '..' IDENT                            // §3.2.15
-instance       ::= callee '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')' ( '{' ( IDENT ( ':' expr )? ',' )* '}' )?
-callee         ::= path generic_args? | call | '(' expr ')'
-template       ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
+instance       ::= callee args ( '{' ( IDENT ( ':' expr )? ',' )* '}' )?
+callee         ::= path | call | '(' expr ')'                                   // a `path` carries its own `generic_args` (`path_seg`)
+template       ::= path '{' ( IDENT ( ':' expr )? ',' )* '}'                    // likewise
 
 // ---- modules --------------------------------------------------------------------------------
 
@@ -211,7 +212,7 @@ module_decl    ::= attrs 'pub'? ( 'extern' STRING )? 'module' IDENT generics?
 port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input
 dir            ::= 'in' | 'out'
 sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
-module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat '=' expr ';' )
+module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat1 '=' expr ';' )   // `pat1`, as the `let` of `stmt`
                  | attrs place '=' expr ( 'after' expr )? ';'                    // a definition
                  | gen<module_item>
 param          ::= IDENT ':' type ( '=' expr )? ( 'where' expr )? ';'
@@ -301,8 +302,10 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | 8 | `attr_*` | new productions for the three attributes of B.1; `attr_derivative` takes a list | §2, §3 rule 11, §8.5 |
 | 9 | `item` | new: the additions at file scope | §3.4 |
 | 10 | `item`, `alias_decl` | new: the alias item, a language amendment (G.73) | §8.6 |
+| 13 | `impl_block` | `type`, not `path generic_args?`, after `impl` and `for` | `impl<T, const N: usize> [T; N]` |
+| 14 | `args`, `callee`, `template`, `struct_expr`, `module_item`, `file` | six corrections to what the parser does: the forwarded `..name` in `args`; no `generic_args?` after a `path` that carries its own; `pat1` in the `let` of a module body; the inner docs of the file | the parser's behavior (A.9 rule 5, §3.2.15) |
 
-> **Resolution.** Amendments 1–9 complete the grammar so that every example of this specification parses. None adds a construct to B.1. Amendment 10 is a change to the language, not to the design's listing: it adds row 59 of B.1.2.
+> **Resolution.** Amendments 1–9, 13 and 14 complete the grammar so that every example of this specification parses. None adds a construct to B.1. Amendment 10 is a change to the language, not to the design's listing: it adds row 59 of B.1.2.
 
 > **Resolution.** Amendment 4 keeps §3.1's rule that an `impl` has no time: a `const` item is a value, like a function.
 
@@ -328,14 +331,14 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 | qualified paths (`<T as Tr>::X`) | `E0900` | a path through the type: `T::X` |
 | restricted visibility (`pub(crate)`, `pub(super)`) | `E0900` | `pub` or no visibility |
 | loop labels (`'a: loop`, `break 'a`) | `E0905` | restructure the loop |
-| references and borrows (`&T`, `&mut T`, `&x`, `&&x`, `*x`, a `&p` pattern, `&self`, `&mut self`) | `E0101` | the value itself: every value is copied where it is used (§1.4.6); a method takes `self` and returns what it changed (§3.1.10) |
+| references and borrows (`&T`, `&mut T`, `&x`, `&&x`, `*x`, a `&p` pattern, `&self`, `&mut self`), and `unsafe`, `async`, `await` and `dyn` | `E0101` | the value itself: every value is copied where it is used (§1.4.6); a method takes `self` and returns what it changed (§3.1.10) |
 | pattern parameters (`(a, b): (u8, u8)`) | `E0900` | a plain name, then `let` |
 | the markers `mut`, `ref` and `move` (`let mut x`, `ref x`, a `move` closure) | `E0903` | the plain form: every local may be assigned (§1.5.12), a pattern binds a copy (§1.6.9), a closure captures by value (§1.5.14) |
 | half-open range patterns (`..x`) | `E0900` | `..=x` or a guard |
 | a leading `::` in a path or a `use` (`::a::b`) | `E0900` | a path from a name in scope |
 | inner attributes (`#![..]`) | `E0900` | an outer attribute on the item |
 | the never type (`!`) | `E0900` | a unit return type |
-| raw-pointer types (`*const T`, `*mut T`) | `E0900` | a value or an array |
+| raw-pointer types (`*const T`, `*mut T`) | `E0900` (the `E0101` row of §1 says so, [A.6](appendix_a_lexical.md#a6-errors)) | a value or an array |
 | named function-pointer parameters (`fn(x: f64) -> f64`) | `E0900` | the types only: `fn(f64) -> f64` |
 | attributes and doc comments on a parameter, a generic parameter or a struct-literal field (`fn f(#[a] x: f64)`) | `E0900` | the attribute or comment on the item |
 | `union` items | `E0900` | a `struct` or an `enum` |
@@ -443,7 +446,7 @@ postfix        ::= '.' IDENT                                                   /
                  | args ( '{' ( IDENT ( ':' expr )? ',' )* '}' )?               // call; with the braces, an instance (B.3.2)
                  | '[' expr ']'
                  | '?'
-args           ::= '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'
+args           ::= '(' ( argument ',' )* ')'                                    // `argument` (B.3.2) carries the forwarded `..name`
 primary        ::= literal
                  | path
                  | struct_expr
@@ -454,7 +457,7 @@ primary        ::= literal
                  | closure
                  | 'return' expr? | 'break' expr? | 'continue'
 literal        ::= INT_LITERAL | FLOAT_LITERAL | STRING | 'true' | 'false'
-struct_expr    ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
+struct_expr    ::= path '{' ( IDENT ( ':' expr )? ',' )* '}'
 closure        ::= ( '||' | '|' ( closure_param ',' )* '|' ) ( expr | '->' type block )
 closure_param  ::= pat1 ( ':' type )?
 block_expr     ::= block | if_expr | match_expr | while_expr | loop_expr | for_expr
