@@ -1267,18 +1267,20 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] new test: `a_chain_of_body_lets_read_twice_elaborates_in_linear_expressions` (at most 16 N expressions for N = 20, 200 and 2 000)
-- [ ] new test: `a_body_let_read_twice_runs_bit_for_bit_as_its_inlined_twin` (an operating point, a DC sweep, an AC sweep and a transient; reads in the `analog` block, in a drive and under an `if`)
-- [ ] new test: `a_faulting_body_let_under_a_condition_faults_as_its_inlined_twin`
-- [ ] new test: `a_body_let_read_once_lowers_as_before` (the printed IR of the specification corpus is unchanged where no `let` is read twice)
-- [ ] only the texts T43 listed are re-pinned; every other target passes unedited
-- [ ] `gains.md` gains this task's row (the chain of 20 links of the spike: 49 s and 2.5 GB before)
-- [ ] Gate check passes: golden (`cargo test -p piperine-language`, `Run source`)
+- [x] new test: `a_chain_of_body_lets_read_twice_elaborates_in_linear_expressions` (at most 16 N expressions for N = 20, 200 and 2 000)
+- [x] new test: `a_body_let_read_twice_runs_bit_for_bit_as_its_inlined_twin` (an operating point, a DC sweep, an AC sweep and a transient; reads in the `analog` block, in a drive and under an `if`)
+- [x] new test: `a_faulting_body_let_under_a_condition_faults_as_its_inlined_twin`
+- [x] new test: `a_body_let_read_once_lowers_as_before` (the printed IR of the specification corpus is unchanged where no `let` is read twice)
+- [x] only the texts T43 listed are re-pinned; every other target passes unedited
+- [x] `gains.md` gains this task's row (the chain of 20 links of the spike: 49 s and 2.5 GB before)
+- [x] Gate check passes: golden (`cargo test -p piperine-language`, `Run source`)
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(language): a body let is bound once per function`
+
+**Done (T47)**: `NamedValues` is `crates/piperine-language/src/elaboration/value/bound_lets.rs`. It has to sit beside `ValueLowering`, whose impl it extends (the ownership guard), and is named `bound_lets` because `named_values` is already a test-only item of the ABI. Reads are counted on the source of every `analog` block of the module (`ReadCount`). A `let` read twice or more is lowered at its first read and bound by a `let` at the top of the block, if its value is built only of forms that cannot fault, reads no continuous value and needs no statement; methods are a whitelist. Anything else is lowered at each read as before. Each body `let` lowering runs on a growing stack (`Stack::wide`): a chain of 2 000 overflowed it. Appendix C.1.1 and C.1.2 are amended. Tests: `a_chain_of_body_lets_read_twice_elaborates_in_linear_expressions` (also asserts one `let` per link); `a_body_let_read_once_lowers_as_before`, which compares with a twin that writes the expressions inline rather than walking the specification corpus — the pinned IR texts of `tests/fixtures/elab` pass unedited; `a_body_let_read_twice_runs_bit_for_bit_as_its_inlined_twin`; `a_faulting_body_let_under_a_condition_faults_as_its_inlined_twin`. Re-pins: none. Gains: 300 `let`s compile in 6.3 s and 406 MiB (52.6 s and 1 243 MiB before); 1 000 `let`s compile in 90 s and 2.8 GiB (killed at 12 GiB before); 3 000 `let`s are still OOM-killed at the 12 GiB cap (the one function is about 9 000 lines: T51's split). The spike's 20-link chain no longer exists (`ScaleRun::SPIKE` went at T44), so the compact sizes stand in for it. Gate: `cargo test -p piperine-language` and `Run source` (49 passed), golden 9 passed, guards (census re-pinned).
 
 ---
 

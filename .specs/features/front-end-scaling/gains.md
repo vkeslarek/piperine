@@ -900,3 +900,8 @@ the 24 GB machine alone; processor seconds (`rustc`'s for the compile) and peaks
 | T46 | 300, 1 000, 3 000 | prints per cold open (`Transpiler::prints`) | 2 | 1 | T46 |
 | T55 | 1 000 | print (s), before and after run back to back | 1.985 | 0.120 | T55 |
 | T55 | 3 000 | print (s), before and after run back to back | 6.168 | 0.374 | T55 |
+| T47 | 300 | compile, `rustc` processor (s) / peak (MiB) | 52.6 / 1 243 (T45 run) | 6.3 / 406 | T47 |
+| T47 | 1 000 | compile, `rustc` processor (s) / peak (MiB) | killed at 12 GiB | 89.9 / 2 831 | T47 |
+| T47 | 3 000 | compile, `rustc` | killed at 12 GiB (26 s) | killed at 12 GiB (1 min 37 s, `oom-kill` of the scope) | T47 |
+| T47 | 300 / 1 000 | longest function (lines) | 3 492 / - | 759 / 2 998 | T47 |
+| T47 | 3 000 | elaborate / plan / print (s), not back to back | 1.873 / 2.840 / 0.374 (T55 run) | 0.654 / 1.170 / 0.035 | T47 |

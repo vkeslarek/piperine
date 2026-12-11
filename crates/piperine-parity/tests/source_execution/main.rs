@@ -5,6 +5,7 @@ mod commits;
 mod events;
 #[cfg(unix)]
 mod landings;
+mod named_values;
 mod records;
 mod scale;
 mod time;
