@@ -336,6 +336,40 @@ fn a_misplaced_or_duplicated_site_is_named() {
     assert_eq!(Entries::with(&broken, "does not match the kind of branch 0").len(), 1, "{broken:?}");
 }
 
+/// The observables table of the body `Everything`, written as the elaborator writes it, with `entries` appended.
+struct Observables;
+
+impl Observables {
+    /// The IR with `entries` (name, scope, expression) listed on the body `Everything`.
+    fn with(entries: &[(&str, &str, usize)]) -> Vec<Broken> {
+        let mut v = Corpus::value();
+        let body = Json::body_index(&v, "Everything");
+        let origin = v["expressions"][0]["origin"].clone();
+        v["bodies"][body]["observables"] = json!([]);
+        for (name, scope, expression) in entries {
+            let entry = json!({"name": name, "scope": scope, "expression": expression, "origin": origin});
+            v["bodies"][body]["observables"].as_array_mut().expect("the table").push(entry);
+        }
+        Json::broken(v)
+    }
+}
+
+#[test]
+fn the_observables_table_is_checked() {
+    let reals = Json::expressions(&Corpus::value(), "Real");
+    // a table that is well formed checks clean: a body `let` that is a real
+    assert_eq!(Observables::with(&[("gain", "Body", reals[0])]), Vec::new());
+    // a name listed twice
+    let broken = Observables::with(&[("gain", "Body", reals[0]), ("gain", "Body", reals[1])]);
+    assert_eq!(Entries::with(&broken, "observable `gain` is listed twice").len(), 1, "{broken:?}");
+    // an expression that is not in the arena
+    let broken = Observables::with(&[("gain", "Body", 1_000_000)]);
+    assert_eq!(Entries::with(&broken, "expr id 1000000 out of range").len(), 1, "{broken:?}");
+    // an `analog` observable that is no read of a local of the body
+    let broken = Observables::with(&[("gain", "Analog", reals[0])]);
+    assert_eq!(Entries::with(&broken, "an `analog` observable reads a local of the body").len(), 1, "{broken:?}");
+}
+
 #[test]
 fn a_wrong_type_in_an_analog_position_is_named() {
     // A probe typed `bool`: both the probe and the operator that reads it are named.

@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use super::walk::{CodeWalk, Owner, WalkPosition, WalkStep};
 use super::{ClassCheck, TypeCheck};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BodyData, CarrierRole, ChildValue, ConvolutionSite, EventSource, Projection, ValueType};
+use crate::model::{BodyData, CarrierRole, ChildValue, ConvolutionSite, EventSource, Expression, ObservableScope, Projection, ValueType};
 
 impl TypeCheck<'_> {
     /// Walks the code of every body, then of every function, then checks the recursion `analog`
@@ -49,6 +49,7 @@ impl TypeCheck<'_> {
             self.site_claims(&walk);
             analog_calls.extend(walk.calls);
         }
+        self.observables(body);
         self.drives(body);
         self.events(body);
         self.primitive_inputs(body);
@@ -61,6 +62,27 @@ impl TypeCheck<'_> {
             for &statement in &reaction.statements {
                 self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), false));
             }
+        }
+    }
+
+    /// The observables of a body: the expression of each is well formed where the host reads it (at the accepted
+    /// solution), has a type a `Repr` can hold, and an `analog` one reads one local of the body.
+    fn observables(&mut self, body: &BodyData) {
+        let ir = self.reader.ir;
+        for observable in &body.observables {
+            let item = format!("body {} observable {}", body.name, observable.name);
+            let Some(data) = ir.expressions.get(observable.expression.index()) else { continue };
+            let analog = observable.scope == ObservableScope::Analog;
+            let mut owner = Owner::of_body(ir, body, analog && body.analog.is_some(), item.clone());
+            owner.value_input = true;
+            let mut walk = CodeWalk::new(owner, body.locals.len());
+            if analog && !matches!(data.kind, Expression::Local(_)) {
+                self.findings.report(item.clone(), observable.origin.clone(), "an `analog` observable reads a local of the body".to_string());
+            }
+            if matches!(data.value_type, ValueType::Unit | ValueType::Fn(..)) {
+                self.findings.report(item, observable.origin.clone(), format!("a value of type {} has no `Repr`", data.value_type));
+            }
+            self.walk_from(&mut walk, WalkStep::Expression(observable.expression, WalkPosition::top()));
         }
     }
 

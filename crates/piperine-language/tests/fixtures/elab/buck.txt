@@ -326,6 +326,7 @@ body PowerSwitch
   carrier gate.t0: f64 signal init 0.0
   carrier gate.dt: f64 signal init 0.0
   branch b0 (d, s) flow
+  observable "gch" Analog = gch
   local gch: f64
   drive gate.x = if g { 1.0 } else { 0.0 }
   drive gate.xd = gate.x after 0.0
