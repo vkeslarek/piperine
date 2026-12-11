@@ -267,6 +267,8 @@ impl TransientSolver<'_> {
         let start_time = self.options.start_time;
         if self.options.keep == Keep::Every && start_time >= self.options.record_from {
             run.steps.push(self.snapshot(start_time));
+            // the start follows the operating point (or the captured step a shot re-enters from), already accepted
+            self.keep_variables(&mut run.steps, start_time);
         }
         self.solver.reset_iteration_counter();
     }
@@ -539,6 +541,8 @@ impl TransientSolver<'_> {
         run.cap = cap;
         let st = &mut run.time_loop;
         self.record_step(&mut run.steps, st.origin + t_next, snapshot);
+        self.keep_variables(&mut run.steps, run.time_loop.origin + t_next);
+        let st = &mut run.time_loop;
         st.current_time = t_next;
         self.system.prev_time_step = dt_actual;
         self.system.last_read_jump = st.sets_just_applied;
@@ -611,6 +615,7 @@ impl TransientSolver<'_> {
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time, ..self.system.ambient() };
         let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
+        self.keep_variables(&mut run.steps, time);
         run.cap = cap;
         run.time_loop.sets_just_applied = true;
         Ok(Some(accepted))

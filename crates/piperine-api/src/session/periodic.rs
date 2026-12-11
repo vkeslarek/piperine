@@ -4,6 +4,7 @@ use piperine_solver::prelude::PssAnalysisOptions;
 
 use super::run::AnalysisRun;
 use crate::failure::Failure;
+use crate::probe::Probe;
 use crate::table::Table;
 
 /// Runs a `pss` request.
@@ -24,6 +25,8 @@ impl<'s> PeriodicRunner<'s> {
         options.time_step = max_step;
         options.max_time_step = max_step;
         options.max_steps = session.spec.options.max_steps.map(|budget| budget as usize);
+        // a kept step of the orbit holds the operating-point variables a probe names (§21 rule 6)
+        options.record_operating_point_variables = session.probes.iter().any(|probe| matches!(probe, Probe::Variable { .. }));
         let orbit = circuit
             .pss(options, session.context.clone())
             .and_then(|pss| pss.solve())

@@ -350,6 +350,33 @@ impl<'a> TransientSolver<'a> {
         step.with_device_state(self.collect_device_banks())
     }
 
+    /// The last of `steps`, when it is the step at `time`, with the operating-point variables of the solution just accepted
+    /// (ABI §6.5: `operating_point` runs at acceptance, after the step's snapshot is taken), when the options ask for them.
+    pub(super) fn keep_variables(&self, steps: &mut Vec<TransientStep>, time: f64) {
+        if !self.options.record_operating_point_variables || steps.last().is_none_or(|step| step.time() != time) {
+            return;
+        }
+        if let Some(step) = steps.pop() {
+            steps.push(step.with_operating_point_variables(self.collect_variables()));
+        }
+    }
+
+    /// The bytes of every operating-point variable of every instance at the last accepted solution, by instance path
+    /// and name (ABI §6.5).
+    fn collect_variables(&self) -> HashMap<(String, String), Vec<u8>> {
+        let bound = &self.system.circuit.abi;
+        let mut variables = HashMap::new();
+        for path in &bound.names.instances {
+            let Some((_, names)) = bound.analog.observable_names(path) else { continue };
+            for name in names {
+                if let Some(bytes) = bound.analog.var(path, name) {
+                    variables.insert((path.clone(), name.to_string()), bytes.to_vec());
+                }
+            }
+        }
+        variables
+    }
+
     /// The recorded device state: the terms' values and the `VAR` watches'
     /// values of every instance (`record_device_state`), or only those the
     /// `probe_selection` requested. Empty `probe_selection` +

@@ -1,6 +1,6 @@
 //! Operating-point variables by path (§21 rules 5 and 6): the host names `Top.g.id`, a named `let` at the top
-//! level of the `analog` block of `g` or of its body, and a table column of `op`, `dc` and `transient` gives its value at
-//! each accepted solution; a path to a `let` of a nested block or of a type with no `Repr` is `E0801`. The device `G`
+//! level of the `analog` block of `g` or of its body, and a table column of `op`, `dc`, `transient` and `pss` gives its value at
+//! each accepted solution, one of `ac` and `noise` its value at the operating point; a path to a `let` of a nested block or of a type with no `Repr` is `E0801`. The device `G`
 //! draws `id = k·v(d, s)²` from the node `a` a source holds at `dc`, so every value has a closed form. A `let` of any type
 //! with `Repr` (a `bool`, an integer, a struct, an array, an enum, a tuple) is read by its own decoding, and a body `let`
 //! of a body with no `analog` block is read too.
@@ -183,6 +183,26 @@ fn sm03_ac1_a_let_of_every_type_with_repr_is_read_by_path() {
     assert!(table.rows.len() > 1, "{table:?}");
     for row in &table.rows {
         assert_eq!((&row[1], &row[2], &row[7]), (&TableCell::Bool(true), &TableCell::Integer(-7), &TableCell::Real(2.0)), "{row:?}");
+    }
+}
+
+#[test]
+fn sm03_ac1_ac_noise_and_pss_give_the_variable_its_operating_point_value() {
+    // §21 rule 6: in `Ac` and `Noise` the variable holds its value at the operating point the run is linearized at, the
+    // column `<path>` beside the phasors and the densities; a kept step of a periodic orbit holds it at that step
+    let frequencies = RequestOverrides { from: Some(1.0), to: Some(1e3), per_decade: Some(1), ..RequestOverrides::default() };
+    let ac = LetSession::table(RequestOverrides { analysis: Some("ac".into()), print: vec!["a".into(), "g.id".into()], ..frequencies.clone() });
+    assert_eq!(ac.columns, ["freq", "mag(Top.a)", "phase(Top.a)", "Top.g.id"]);
+    let noise = LetSession::table(RequestOverrides { analysis: Some("noise".into()), output: Some("a".into()), print: vec!["g.id".into()], ..frequencies });
+    assert_eq!(noise.columns.last().map(String::as_str), Some("Top.g.id"), "{:?}", noise.columns);
+    let periodic = RequestOverrides { analysis: Some("pss".into()), period: Some(1e-6), tstab: Some(0.0), print: vec!["g.id".into()], ..RequestOverrides::default() };
+    let pss = LetSession::table(periodic);
+    assert_eq!(pss.columns, ["time", "Top.g.id"]);
+    for (table, at) in [(&ac, 3), (&noise, noise.columns.len() - 1), (&pss, 1)] {
+        assert!(!table.rows.is_empty());
+        for row in &table.rows {
+            assert!(LetSession::close(LetSession::real(&row[at]), LetSession::id_at(1.5)), "{row:?}");
+        }
     }
 }
 

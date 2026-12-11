@@ -74,6 +74,12 @@ pub struct TransientAnalysisOptions {
     /// every device's full observable catalog.
     pub record_device_state: bool,
 
+    /// Opt-in per-step recording of the bytes of every operating-point variable of every instance (ABI §6.5), keyed by
+    /// instance path and name on each kept [`TransientStep`](crate::prelude::TransientStep): the value at that accepted
+    /// solution, of any layout. Off by default; a host that reads a variable from the kept steps of a run whose own
+    /// observer does not see them (the orbit of a periodic steady state) turns it on.
+    pub record_operating_point_variables: bool,
+
     /// Per-device observable requests for selective recording.
     /// Empty by default (no selective recording — the prior all-or-nothing
     /// behavior stays controlled by `record_device_state`). When non-empty,
@@ -117,6 +123,7 @@ impl TransientAnalysisOptions {
             record_from: 0.0,
             start_time: 0.0,
             record_device_state: false,
+            record_operating_point_variables: false,
             probe_selection: crate::circuit::introspect::ProbeSelection::new(),
             ttol: 1e-12,
             keep: Keep::Every,
