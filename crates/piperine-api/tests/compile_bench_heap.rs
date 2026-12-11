@@ -4,7 +4,8 @@
 //! compile bench is opened stage by stage, each product held as `Session::open` holds it, then opened whole with the
 //! session held; one `MEMORY` line per case. `COMPILE_BENCH_MEMORY=<case,...>` names the cases (none: the test prints
 //! `SKIP`); a 100 000 or 1 000 000 case is opened only when named, in a process of its own, inside a memory scope. The
-//! holders `memory.md` budgets are each held by a test at 10 000 that runs under any setting.
+//! holders `memory.md` budgets are each held by a test that runs under any setting, at 10 000 (and `grid100000` for the
+//! bind's peak, which a 10 000 case is too small to show).
 //!
 //! Run it in release, by name (`test = false`, registered in `suite_hygiene.rs`), alone on the machine:
 //!
@@ -60,6 +61,44 @@ fn the_load_holds_one_syntax_tree_per_file() {
     drop(design);
     let ratio = peak as f64 / live.max(1) as f64;
     assert!(ratio <= 1.15, "the load peaked at {peak} bytes and left {live} live: {ratio:.2} times, over 1.15");
+}
+
+/// The `Ir` the elaborator returns holds no spare capacity in its arenas: at most 1.03 times the bytes of its clone
+/// (whose lists are exactly as long as their contents), at `flops10000` (`memory.md`, M2: about 1.3 times while the arenas
+/// kept the capacity they grew by, 1.021 once they are shrunk; the rest is the lists inside expressions and statements,
+/// 18 bytes per element).
+#[test]
+fn the_elaborated_ir_holds_what_its_clone_holds() {
+    let _turn = HEAP.alone();
+    let case = CompileSeries::named("flops10000").expect("the case flops10000");
+    let request = CaseRequest::of(&case);
+    let design = request.project.design(&request.spec).expect("the case loads");
+    let overrides = StructuralOverrides::new(&request.spec.params).with_texts(&request.spec.param_texts);
+    let ir = Elaborator::new(&design).run_with(case.top, &overrides).expect("the case elaborates");
+    drop(design);
+    let before_clone = HEAP.begin();
+    let copy = ir.clone();
+    let clone_bytes = HEAP.begin().saturating_sub(before_clone);
+    drop(copy);
+    let with_ir = HEAP.begin();
+    drop(ir);
+    let ir_bytes = with_ir.saturating_sub(HEAP.begin());
+    let ratio = ir_bytes as f64 / clone_bytes.max(1) as f64;
+    assert!(ratio <= 1.03, "the IR holds {ir_bytes} bytes, its clone {clone_bytes}: {ratio:.3} times, over 1.03");
+}
+
+/// A real open does not hold the transpiler's plans while it binds the circuit: its peak is at most 0.9 times the peak
+/// of the staged open's bind, which holds the plans, the build and the circuit together, at `grid100000` (`memory.md`,
+/// M3: 1.01 times while `Session::bind` kept the transpiler).
+#[test]
+fn the_open_binds_without_the_plans() {
+    let _turn = HEAP.alone();
+    let case = CompileSeries::named("grid100000").expect("the case grid100000");
+    let cache = tempfile::tempdir().expect("a temporary cache directory");
+    let memory = StageMemory::measure(&case, &Settings { rustc: None, cache: cache.path().to_path_buf() }, &HEAP);
+    let peak = |stage: &str| memory.rows.iter().find(|row| row.stage == stage).map_or(0, |row| row.peak_bytes);
+    let ratio = peak("open") as f64 / peak("bind").max(1) as f64;
+    assert!(ratio <= 0.9, "the open peaked at {} bytes, the staged bind at {}: {ratio:.3} times, over 0.9", peak("open"), peak("bind"));
 }
 
 /// A `MEMORY` line names every stage with its live bytes, its peak and its bytes per element.

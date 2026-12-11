@@ -767,3 +767,24 @@ pinned to core 2, alone on it.
 | T34 | flops100000 | open, peak (bytes per element) | 10 216 | 9 246 (now the elaboration's) | T34 |
 | T34 | flops100000 | load (s) | 3.172 | 3.057 | T34 |
 | T34 | flops100000 | cold open, peak resident (KiB) | 1 176 416 | 1 102 806 | T34 |
+
+- 2026-12-10, T35: the T34 binaries (`53b0fa393`) and the T35 binaries, 20:48 to 20:58, load 2.5 falling to 1.5:
+  `MEMORY` of `flops10000`, `flops100000`, `grid100000` and `genflops100000` once each, then the three 100 000 cases
+  of `compile_bench` alternated twice (means of the two rounds). The `Ir`'s arenas shrunk when the builder finishes
+  (M2) and the transpiler dropped before the circuit is bound (M3). The `Ir` of `flops10000` is 1.021 times its clone
+  after the change; the rest is the lists inside expressions and statements (18 bytes per element), left as they are.
+
+| Task | Case | Measure | Before | After | Commit |
+| ---- | ---- | ------- | ------ | ----- | ------ |
+| T35 | flops100000 | the `Ir` alone (bytes per element) | 1 228 | 1 023 | T35 |
+| T35 | flops100000 | open, live (bytes per element) | 3 648 | 3 443 | T35 |
+| T35 | grid100000 | open, peak (bytes per element) | 4 559 | 3 424 | T35 |
+| T35 | grid100000 | open, live (bytes per element) | 3 188 | 3 039 | T35 |
+| T35 | genflops100000 | open, peak (bytes per element) | 10 111 | 9 244 | T35 |
+| T35 | genflops100000 | open, live (bytes per element) | 9 079 | 8 956 | T35 |
+| T35 | flops100000 | resident at the end of the open (KiB) | 777 676 | 695 492 | T35 |
+| T35 | grid100000 | resident at the end of the open (KiB) | 521 520 | 434 060 | T35 |
+| T35 | genflops100000 | resident at the end of the open (KiB) | 1 187 894 | 1 124 608 | T35 |
+| T35 | flops100000 | cold (s) | 9.947 | 9.953 | T35 |
+| T35 | grid100000 | cold (s) | 3.208 | 3.277 | T35 |
+| T35 | genflops100000 | cold (s) | 5.085 | 5.093 | T35 |

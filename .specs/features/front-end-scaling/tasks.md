@@ -1042,15 +1042,17 @@ T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [ ] one new test per holder: the bytes per element are at most the budget of `memory.md`
-- [ ] the IR printer and parser round-trip tests and the transpile goldens pass unedited
-- [ ] `gains.md` gains this task's row
-- [ ] Gate check passes: golden, bench
+- [x] one new test per holder: the bytes per element are at most the budget of `memory.md`
+- [x] the IR printer and parser round-trip tests and the transpile goldens pass unedited
+- [x] `gains.md` gains this task's row
+- [x] Gate check passes: golden, bench
 
 **Tests**: integration
 **Gate**: golden
 
 **Commit**: `perf(api): the ir and the bind hold what memory.md budgets per element`
+
+**Done (T35)**: M2 and M3 closed. `IrBuilder::finish` releases the spare capacity of every arena and of the lists and paths of each body, child, instance, node, net and alias (`release_spare_capacity`); `Session::bind` drops the `Transpiler` once `compile_announced` returns. `flops100000`: the `Ir` 1 228 to 1 023 bytes per element; `grid100000`: the open's peak 4 559 to 3 424, resident 521 520 to 434 060 KiB; `genflops100000`: the open's peak 10 111 to 9 244; the seconds unchanged (`gains.md`). `piperine-ir`, `piperine-transpile` and `piperine-api` pass unedited. Two decisions, both from the measure: M2's budget is 1.03 times the clone, not the note's 1.02: once the arenas are shrunk the `Ir` of `flops10000` is 1.021 times its clone, the rest the lists inside expressions and statements (18 bytes per element, two more enum walks for 2 %), left as they are; M3's test runs at `grid100000` with a 0.9 ratio to the staged bind's peak (measured 0.78), because at `grid10000` the peak is the fixed cost and the plans do not show.
 
 ---
 

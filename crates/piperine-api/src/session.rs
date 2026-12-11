@@ -458,6 +458,9 @@ impl Session {
     fn bind(ir: &Arc<Ir>, netlist: &Option<PlanNetlist<'_>>, settings: &Settings, top: &str, compiling: &mut dyn FnMut(&str)) -> Result<(CircuitInstance, Compiled), Failure> {
         let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
         let compiled = transpiler.compile_announced(settings, &mut || compiling(top)).map_err(|e| Failure::Backend(e.to_string()))?;
+        // the compiled design owns what the bind reads: the transpiler's plans are dropped before the circuit is bound,
+        // so the two never live together
+        drop(transpiler);
         let circuit = match netlist {
             Some(netlist) => netlist.circuit(&compiled),
             None => compiled.circuit(),

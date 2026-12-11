@@ -82,6 +82,13 @@ pub struct NodeAlias {
     pub(crate) node: NodeRef,
 }
 
+impl NodeAlias {
+    /// Releases the spare capacity of the path once the design is built (a path written by `format!` holds more).
+    pub(crate) fn release_spare_capacity(&mut self) {
+        self.path.shrink_to_fit();
+    }
+}
+
 /// A nature and the quantities associated with its nodes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IrNatureData {
@@ -128,6 +135,19 @@ pub struct InstanceData {
     /// its module's name. A derived record, read by the host's list of aliases.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) alias: Option<String>,
+}
+
+impl InstanceData {
+    /// Releases the spare capacity of the instance's path, name and lists once the design is built.
+    pub(crate) fn release_spare_capacity(&mut self) {
+        self.path.shrink_to_fit();
+        self.name.shrink_to_fit();
+        self.children.shrink_to_fit();
+        self.nodes.shrink_to_fit();
+        self.params.shrink_to_fit();
+        self.nets.shrink_to_fit();
+        self.param_origins.shrink_to_fit();
+    }
 }
 
 /// Where the value of one param of an instance came from (§21 rule 11).
@@ -182,6 +202,13 @@ pub struct NodeData {
     pub(crate) origin: IrOrigin,
 }
 
+impl NodeData {
+    /// Releases the spare capacity of the path once the design is built (a path written by `format!` holds more).
+    pub(crate) fn release_spare_capacity(&mut self) {
+        self.path.shrink_to_fit();
+    }
+}
+
 /// A discrete net of the design: the carriers bound to it hold one value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NetData {
@@ -193,6 +220,13 @@ pub struct NetData {
     /// What the net is made of when it is a resolved net: its drives and its resolver instance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) resolution: Option<IrResolution>,
+}
+
+impl NetData {
+    /// Releases the spare capacity of the path once the design is built (a path written by `format!` holds more).
+    pub(crate) fn release_spare_capacity(&mut self) {
+        self.path.shrink_to_fit();
+    }
 }
 
 /// The holder of one drive of a resolved net: a carrier of an instance. An instance whose two resolved carriers sit on one
