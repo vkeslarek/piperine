@@ -260,7 +260,7 @@ impl RefusalLedger {
         LedgerRow { family: cells[0].into(), variant: cells[1].into(), sub_family: cells[2].into(), outcome: cells[3].into(), phase: cells[4].into() }
     }
 
-    /// The `Family::Variant` key of a form of the table, read off its `Debug` text (`Value(ArrayOf)`).
+    /// The family and variant key of a form of the table, written family, two colons, variant, read off its `Debug` text (`Value(ArrayOf)`).
     fn key_of(form: &RefusedForm) -> String {
         let text = format!("{form:?}");
         let (family, rest) = text.split_once('(').expect("a refused form prints as Family(Variant)");
@@ -301,15 +301,47 @@ fn the_ledger_sums_match_the_families() {
     assert_eq!(total, 522, "the nine sums add up to 522 = 212 + 99 + 70 + 41 + 31 + 24 + 24 + 11 + 10");
 }
 
+/// The twenty-one rows no sub-family of the design's refusal map names (design item D-1), each with the outcome and the task that
+/// empties it: the table "The twenty-one refusal rows no sub-family names" of `tasks.md`, in the order of the ledger.
+struct UnnamedRows;
+
+impl UnnamedRows {
+    /// Family, variant, outcome, task and the phase of that task, the order of the ledger.
+    const EXPECTED: [(&'static str, &'static str, &'static str, &'static str, &'static str); 21] = [
+        ("Value", "ComparisonOfValuesThatAreNeitherFloatBoolNorInteger", "E0180", "T302", "6"),
+        ("Value", "IndexOfValueThatIsNotArray", "E0180", "T302", "6"),
+        ("Value", "IsEmptyOfRangeWithMissingBound", "implemented", "T302", "6"),
+        ("Value", "LengthOrBoundThatIsNotInteger", "E0180", "T302", "6"),
+        ("Value", "MethodOutsideCatalogue", "E0161", "T302", "6"),
+        ("Value", "NameOfWhichHasFieldsUsedAs", "E0161", "T302", "6"),
+        ("Value", "NameWithNoValueHere", "E0161", "T302", "6"),
+        ("Value", "NodeOfChildReadAsValue", "E0180", "T302", "6"),
+        ("Value", "PatternOtherThanNameOrTupleOf", "implemented", "T302", "6"),
+        ("Value", "PatternWithFieldsThatNamesNoVariant", "E0161", "T302", "6"),
+        ("Value", "PrimitiveWithNoSignatureRow", "deleted (every primitive has a signature)", "T192", "4"),
+        ("Value", "ResolvedCarrierWhoseDriveTypeHasNo", "E0187", "T302", "6"),
+        ("Value", "ThatReadsParam", "implemented (T1)", "T302", "6"),
+        ("Value", "TuplePatternOverValueThatIsNot", "E0180", "T302", "6"),
+        ("Value", "ValueThatIsNotArray", "E0180", "T302", "6"),
+        ("Value", "WhereThatIsNotBool", "E0318", "T302", "6"),
+        ("Analog", "GeneratedNodeOutsideGenerationThatDeclaresIt", "implemented (F7.1)", "T303", "6"),
+        ("Analog", "IndexOfValueThatIsNoArray", "E0180", "T303", "6"),
+        ("Analog", "MethodOnThisReceiver", "E0230", "T303", "6"),
+        ("Analog", "ThatIsNotConstantOrParam", "E0444", "T228", "5"),
+        ("Digital", "TargetThatIsNotCarrierOfThis", "E0222", "T343", "8"),
+    ];
+
+    /// The ledger's own outcome cell of a row: the outcome, then the task in parentheses.
+    fn outcome_cell(outcome: &str, task: &str) -> String {
+        format!("{outcome} ({task})")
+    }
+}
+
 #[test]
 fn ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub() {
     let ledger = RefusalLedger::read();
-    let unnamed: Vec<&LedgerRow> = ledger.rows.iter().filter(|row| row.sub_family == RefusalLedger::UNNAMED).collect();
-    assert_eq!(unnamed.len(), 21, "the design lists twenty-one rows no sub-family pattern names");
-    for (family, expected) in [("Value", 16), ("Analog", 4), ("Digital", 1)] {
-        assert_eq!(unnamed.iter().filter(|row| row.family == family).count(), expected, "the unnamed rows of the {family} family");
-    }
-    for row in unnamed {
-        assert!(!row.outcome.is_empty() && !row.phase.is_empty(), "the unnamed row {}::{} has no outcome or no task", row.family, row.variant);
-    }
+    let unnamed: Vec<(&str, &str, String, &str)> =
+        ledger.rows.iter().filter(|row| row.sub_family == RefusalLedger::UNNAMED).map(|row| (row.family.as_str(), row.variant.as_str(), row.outcome.clone(), row.phase.as_str())).collect();
+    let expected: Vec<(&str, &str, String, &str)> = UnnamedRows::EXPECTED.iter().map(|(family, variant, outcome, task, phase)| (*family, *variant, UnnamedRows::outcome_cell(outcome, task), *phase)).collect();
+    assert_eq!(unnamed, expected, "the twenty-one rows no sub-family pattern names, each with its outcome, its task and the phase of that task");
 }
