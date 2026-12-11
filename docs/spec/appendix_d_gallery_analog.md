@@ -76,7 +76,7 @@ analog<N> for Pwl<N> {
 | `Ac` | The contribution has no dependence on a probe and no `ac_stim`. The branch is a potential source of zero small-signal value: a short. |
 | `Noise` | No `noise` instance: no contribution. |
 | Host `set` of `points` | A jump (§9). Each `at` is re-armed; a corner moved to a time already past does not fire again (§13 rule 4). |
-| Failure modes | Two equal times make `t1 − t0` zero. The resulting non-finite value fails the solve (§17.1). |
+| Failure modes | Equal times in the **first** pair, `points[0].0 == points[1].0`: segment 0 divides `(now() − t0)` by `t1 − t0 = 0`. At that time the quotient is `0/0`, which is NaN, and `clamp` of NaN is NaN (H.2), so `y` is NaN and the non-finite value fails the solve (§17.1). Equal times in a **later** pair, `points[k].0 == points[k + 1].0` with `k ≥ 1`: the two `at` events fire in the same microstep, the last in source order wins (§12.1.2), `seg` skips from `k − 1` to `k + 1` and the zero-length segment `k` is never evaluated. The output has a step at that time. Times that decrease are not checked: the comment "times strictly increasing" states a precondition no part of the model verifies. |
 
 ## D.2 Clock with jitter
 
