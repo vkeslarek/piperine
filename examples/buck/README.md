@@ -161,6 +161,12 @@ cargo test -p piperine-numbers --test floats_exhaustive --no-run
 
 Four on-demand targets are not about the buck but follow the same rule, and none is a stage of the full gate.
 
+The large tiers are opt-in measurements, outside the gate of every feature (user, 2026-12-11): the 100 000-element
+cases (`DIGITAL_BENCH_HEAVY=1`, `COMPILE_BENCH_HEAVY=1`), the 1 000 000-element cases (`COMPILE_BENCH_MILLION=1`), the
+Verilator twin builds of those cases and the sized runs of the scale spike (`PIPERINE_SCALE_SPIKE_CHAINS`) are off by
+default, run only when their variable is set, and are built by the `--no-run` lines below so the guard holds. The
+lines that set them below are for a measurement, never for a gate.
+
 `floats_exhaustive` checks every `f16` transcendental of `piperine-numbers` over all inputs (27 minutes of
 processor time; the default run checks one input in 61 with the same oracle). It runs in every task that edits
 `crates/piperine-numbers/**` or `crates/piperine-numbers-fixtures/**`, and at the close of a feature that does:
