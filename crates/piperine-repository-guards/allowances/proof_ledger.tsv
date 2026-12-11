@@ -162,7 +162,6 @@ spec-closure	C216	run lang-types-analog names no test positions::pos03_ac5_selec
 spec-closure	C217	run lang-types-analog names no test positions::pos04_ac1_body_let_argument_value_input_result_expression
 spec-closure	C218	run lang-types-analog names no test positions::pos04_ac2_module_placed_reaction_body_body_fn_method
 spec-closure	C219	run lang-types-analog names no test positions::pos04_ac3_expression_stands_out_port_report_e0314_carrier
-spec-closure	C22	run parity-behavior names no test flow_inputs::sm10_ac2_ac_runs_such_design_source_linearized_sensed
 spec-closure	C220	run lang-types-analog names no test positions::pos04_ac4_site_reached_analog_writes_sim_checks_report
 spec-closure	C221	run lang-types-analog names no test positions::pos04_ac5_written_block_wrong_kind_report_e0404_fn
 spec-closure	C222	run lang-types-analog names no test positions::pos04_ac6_function_called_body_admit_what_call_site

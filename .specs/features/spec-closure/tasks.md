@@ -3327,7 +3327,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C22 (SM-10 AC 2): `flow_inputs::sm10_ac2_ac_runs_such_design_source_linearized_sensed` passes (`parity-behavior`)
+- [x] C22 (SM-10 AC 2): `flow_inputs::sm10_ac2_ac_runs_the_design_source_linearized_in_the_flow` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/flow_inputs.rs`
 **Gate**: Build; Run parity-behavior
@@ -11997,7 +11997,7 @@ Proof: run lang-elab-structure | test generation::sm09_ac2_initial_value_written
 Proof: run parity-behavior | test flow_inputs::sm10_ac1_value_input_placement_reads_flow_probe_behavior_voltage_source ... ok
 
 **C22** - WHEN `ac` runs such a design THEN the expression SHALL be linearized in the sensed flow, its small-signal gain equal to the closed form. (SM-10, AC 2)
-Proof: run parity-behavior | test flow_inputs::sm10_ac2_ac_runs_such_design_source_linearized_sensed ... ok
+Proof: run parity-behavior | test flow_inputs::sm10_ac2_ac_runs_the_design_source_linearized_in_the_flow ... ok
 
 **C23** - WHEN `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);` is placed THEN the host SHALL read `i(v1)`, sweep `v1.dc` in a `dc` analysis and name `v1` as the input of a transfer, as for any other module (SM-20 AC 2 restates this for the source's final signature). (SM-11, AC 1)
 Proof: run api-session | test value_input_instances::sm11_ac1_let_v1_voltagesource_dc_some_1_0 ... ok

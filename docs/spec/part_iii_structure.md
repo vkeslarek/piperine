@@ -497,8 +497,10 @@ value (§8.4), called with connections.
 **Static semantics**
 
 - **§8.3.1** **A value input is a `let` written by the caller.** `x: f64` in a port list names, at
-  each instance, the expression the caller wrote there. The module reads it under the rule of `let`
-  (§8.2.25).
+  each instance, the expression the caller wrote there. A value input is a connection: the instance
+  reads the argument expression where it reads it. A flow probe is a legal value input
+  (`BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`), and `ac` linearizes the source in the
+  sensed flow.
 - **§8.3.2** **The result is a `let` read by the caller**, a named value: the placer may read
   it any number of times and every read is the same value. It is the last expression of the body.
   It **MAY** have any value type, `Event` included. It sees every name of the body.

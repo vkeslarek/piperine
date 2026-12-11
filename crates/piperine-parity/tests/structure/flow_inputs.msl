@@ -11,6 +11,10 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 module Level(p: Electrical) { volts: f64 = 0.0; }
 analog for Level { v(p, gnd) +> volts; }
 
+/// A potential held at `volts` with a unit AC stimulus on top.
+module AcLevel(p: Electrical) { volts: f64 = 0.0; }
+analog for AcLevel { v(p, gnd) +> volts + ac_stim(1.0); }
+
 /// A potential source whose value is its value input: the shape of the behavioural voltage source of the device library.
 module BehavioralVoltageSource(p: Electrical, n: Electrical, value: f64) {}
 analog for BehavioralVoltageSource { v(p, n) +> value; }
@@ -41,3 +45,27 @@ module OperatorFlowBench() {
     let output = Resistor { r: 1k }(y, gnd);
 }
 analog for OperatorFlowBench { v(vin, mid) +> 0.0; v(y, gnd) +> gain; }
+
+/// The device bench with a unit AC stimulus in place of the level.
+module DeviceFlowAcBench() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    signal y: Electrical;
+    let held = AcLevel { volts: 0.0 }(vin);
+    let load = Resistor { r: 1k }(mid, gnd);
+    let source = BehavioralVoltageSource { }(y, gnd, 2000.0 * i(vin, mid));
+    let output = Resistor { r: 1k }(y, gnd);
+}
+analog for DeviceFlowAcBench { v(vin, mid) +> 0.0; }
+
+/// The operator bench with a unit AC stimulus in place of the level.
+module OperatorFlowAcBench() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    signal y: Electrical;
+    let held = AcLevel { volts: 0.0 }(vin);
+    let load = Resistor { r: 1k }(mid, gnd);
+    let gain = scaled(2000.0 * i(vin, mid));
+    let output = Resistor { r: 1k }(y, gnd);
+}
+analog for OperatorFlowAcBench { v(vin, mid) +> 0.0; v(y, gnd) +> gain; }
