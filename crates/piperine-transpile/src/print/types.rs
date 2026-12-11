@@ -49,11 +49,15 @@ impl<'a> TypeItems<'a> {
                 Self::collect_aggregates(ir, &param.value_type, &mut lifted);
             }
         }
-        // every type a param pin holds, a unit enum included, has its `Carried` form (§8.1.15)
+        // every type a param pin holds, a unit enum included, has its `Carried` form (§8.1.15), and every type an
+        // operating-point variable holds, whose bytes `operating_point` writes through it (§21 rule 5)
         let mut pinned = lifted.clone();
         for body in ir.bodies() {
             for param in body.params() {
                 Self::collect_aggregates(ir, &param.value_type, &mut pinned);
+            }
+            for observable in body.observables() {
+                Self::collect_aggregates(ir, ir.expression_type(observable.expression), &mut pinned);
             }
         }
         let mut items = TypeItems { ir, names, optional, lifted, pinned };

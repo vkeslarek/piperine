@@ -34,7 +34,8 @@ pub struct Transpiler {
 impl Transpiler {
     /// Accepts an `Ir` whose `check()` is empty, by `Ir::check`; otherwise returns
     /// `Error::Rejected` with the entries. A body runs when it has an `analog` block, a node
-    /// with an initial potential or a digital form.
+    /// with an initial potential, a digital form or an operating-point variable (§21 rule 5: a body `let` of a body
+    /// with none of the others is written by its own `operating_point` function).
     pub fn new(ir: Arc<Ir>) -> Result<Transpiler, TranspileError> {
         let entries = ir.check();
         if !entries.is_empty() {
@@ -42,7 +43,8 @@ impl Transpiler {
         }
         let mut plans = Vec::new();
         for body in ir.bodies() {
-            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body);
+            let observed = !BodyPlan::carried_observables(body).is_empty();
+            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed;
             if !runs {
                 plans.push(None);
                 continue;
@@ -115,11 +117,14 @@ impl Transpiler {
         self.ir.expression_types().any(|ty| matches!(ty, ValueType::Integer(_) | ValueType::UnsignedInteger(_)))
     }
 
-    /// Whether the design reads a session parameter or writes a trace: a trace's record is written by
-    /// `runtime::Carried`, and a session parameter's pin holds an `Option<f64>` the design reads as one, so
-    /// its runtime is the files of `runtime` and not `real.rs` alone.
+    /// Whether the design reads a session parameter, writes a trace or writes an operating-point variable that is no
+    /// `f64`: a trace's record and such a variable are written by `runtime::Carried`, and a session parameter's pin holds
+    /// an `Option<f64>` the design reads as one, so its runtime is the files of `runtime` and not `real.rs` alone.
     pub fn carried_sites(&self) -> bool {
-        self.ir.bodies().any(|body| !body.session_parameters().is_empty() || !body.traces().is_empty())
+        let carried_variable = |body: Body<'_>| {
+            BodyPlan::carried_observables(body).into_iter().any(|k| *self.ir.expression_type(body.observables()[k as usize].expression) != ValueType::F64)
+        };
+        self.ir.bodies().any(|body| !body.session_parameters().is_empty() || !body.traces().is_empty() || carried_variable(body))
     }
 
     /// Whether the design derives a param from another: its derive functions read pins through `runtime::Carried`.

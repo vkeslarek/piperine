@@ -208,7 +208,7 @@ impl Table {
                     Probe::Shaped { path, shape, leaf, .. } => net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
                     Probe::Term { instance, term: name } => term(instance, name).map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
-                    Probe::Variable { path, instance, name } => variable(instance, name).map(|bytes| ObservablePath::cell(path, &bytes)).transpose()?,
+                    Probe::Variable { path, instance, name, value_type, shape } => variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), &bytes)).transpose()?,
                 };
                 value.ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{}`", probe.label())))
             })

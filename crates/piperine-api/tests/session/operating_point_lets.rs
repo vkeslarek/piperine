@@ -1,7 +1,9 @@
 //! Operating-point variables by path (§21 rules 5 and 6): the host names `Top.g.id`, a named `let` at the top
 //! level of the `analog` block of `g` or of its body, and a table column of `op`, `dc` and `transient` gives its value at
 //! each accepted solution; a path to a `let` of a nested block or of a type with no `Repr` is `E0801`. The device `G`
-//! draws `id = k·v(d, s)²` from the node `a` a source holds at `dc`, so every value has a closed form.
+//! draws `id = k·v(d, s)²` from the node `a` a source holds at `dc`, so every value has a closed form. A `let` of any type
+//! with `Repr` (a `bool`, an integer, a struct, an array, an enum, a tuple) is read by its own decoding, and a body `let`
+//! of a body with no `analog` block is read too.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -108,5 +110,96 @@ fn sm03_ac2_path_names_let_nested_block_let_elaboration() {
             Err(other) => panic!("E0801 for `{entry}`, found {other}"),
             Ok(_) => panic!("`{entry}` names no operating-point variable"),
         }
+    }
+}
+
+/// The named `let`s of every type with `Repr`, of the `analog` block and of a body with no `analog` block (SM-03 AC 1,
+/// V-4): `H` binds a `bool`, an `i32`, a struct, an array and a unit enum at the top level of its block and a tuple in its
+/// body; `Wrap` has no `analog` block and binds `w = r / 2` beside the `H` it places. `Top` holds `a` at 1.5 V.
+const TYPED_SOURCE: &str = "#[derive(Repr, PartialEq)]
+struct Pt { x: f64, n: i32 }
+#[derive(Repr, PartialEq)]
+enum Mode { Low, High }
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+pub module H(d: Electrical) { k: f64 = 2.0; let pair = (k, k > 1.0); }
+analog for H {
+    let up = v(d) > 1.0;
+    let count: i32 = -7;
+    let pt = Pt { x: v(d), n: 4 };
+    let arr = [v(d), 2.0 * v(d)];
+    let mode = if up { Mode::High } else { Mode::Low };
+    i(d, gnd) +> 1e-3 * v(d);
+}
+pub module Wrap(d: Electrical) { r: f64 = 4.0; let w = r * 0.5; let h = H(d); }
+module Top() {
+    signal a: Electrical;
+    let v1 = Vsource(a, gnd) { dc: 1.5 };
+    let x = Wrap(a);
+}
+";
+
+/// A session of `TYPED_SOURCE`.
+struct TypedLets;
+
+impl TypedLets {
+    /// The table of a run of `TYPED_SOURCE` under `overrides`.
+    fn table(overrides: RequestOverrides) -> Table {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("typed.msl");
+        std::fs::write(&file, TYPED_SOURCE).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// The leaves of a composite cell, by their dotted paths.
+    fn leaves(cell: &TableCell) -> Vec<(String, TableCell)> {
+        match cell {
+            TableCell::Composite(composite) => composite.leaves(),
+            other => panic!("not a composite: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn sm03_ac1_a_let_of_every_type_with_repr_is_read_by_path() {
+    let print: Vec<String> = ["x.h.up", "x.h.count", "x.h.pt", "x.h.arr", "x.h.mode", "x.h.pair", "x.w"].iter().map(|entry| entry.to_string()).collect();
+    let table = TypedLets::table(RequestOverrides { analysis: Some("op".into()), print: print.clone(), ..RequestOverrides::default() });
+    let value = |k: usize| &table.rows[k][1];
+    assert_eq!(value(0), &TableCell::Bool(true), "`up`: 1.5 > 1");
+    assert_eq!(value(1), &TableCell::Integer(-7), "`count`");
+    assert_eq!(TypedLets::leaves(value(2)), [("x".to_string(), TableCell::Real(1.5)), ("n".to_string(), TableCell::Integer(4))]);
+    assert_eq!(TypedLets::leaves(value(3)), [("[0]".to_string(), TableCell::Real(1.5)), ("[1]".to_string(), TableCell::Real(3.0))]);
+    assert_eq!(value(4), &TableCell::Text("High".into()), "`mode`: a unit enum is its variant's name");
+    assert_eq!(TypedLets::leaves(value(5)), [("0".to_string(), TableCell::Real(2.0)), ("1".to_string(), TableCell::Bool(true))]);
+    // `w` is a body `let` of `Wrap`, which has no `analog` block: its own `operating_point` writes it
+    assert_eq!(value(6), &TableCell::Real(2.0), "`w` = r / 2");
+
+    // a transient keeps each at every accepted step
+    let run = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print, ..RequestOverrides::default() };
+    let table = TypedLets::table(run);
+    assert!(table.rows.len() > 1, "{table:?}");
+    for row in &table.rows {
+        assert_eq!((&row[1], &row[2], &row[7]), (&TableCell::Bool(true), &TableCell::Integer(-7), &TableCell::Real(2.0)), "{row:?}");
+    }
+}
+
+#[test]
+fn sm03_ac1_a_let_that_reads_an_array_carrier_is_p0001_by_name() {
+    // GAPS.md H20: the variable's writer is an analog function, and an analog function reads no array pin (ABI §7.3,
+    // condition 3), so the path is refused by name, never an empty column
+    let source = "pub module Reader() { signal mem: [Bit<u8>; 2] = [3; 2]; let first = mem[0]; }\nmodule Top() { let r = Reader(); }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("reader.msl");
+    std::fs::write(&file, source).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["r.first".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    match Session::open(&project, &spec, &CompileCache::shared().settings()) {
+        Err(Failure::Host { code, message }) => assert!(code == "P0001" && message.contains("`Top.r.first`") && message.contains("H20"), "{code}: {message}"),
+        Err(other) => panic!("not the P0001 of H20: {other}"),
+        Ok(_) => panic!("`Top.r.first` reads an array carrier"),
     }
 }

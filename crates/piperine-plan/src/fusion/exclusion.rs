@@ -78,13 +78,15 @@ impl FusionExclusion {
         checks.into_iter().find(|(holds, _)| holds(body, plan)).map(|(_, exclusion)| exclusion)
     }
 
-    /// A node, a branch, an `analog` block, a `cross` event, or a discrete function or reaction that reads a
+    /// A node, a branch, an `analog` block, a `cross` event, an operating-point variable (its writer, `operating_point`,
+    /// is an analog function the solver calls at an accepted solution), or a discrete function or reaction that reads a
     /// continuous pin.
     fn has_analog_part(body: Body<'_>, plan: &BodyPlan) -> bool {
+        let observed = plan.functions().iter().any(|function| function.mode == PlanMode::OperatingPoint);
         let crosses = body.events().iter().any(|event| matches!(event.source, EventSource::Cross { .. }));
         let reaction_reads = plan.reactions().iter().flat_map(|reaction| reaction.reads.iter());
         let reads_pin = plan.digital_reads().chain(reaction_reads).any(|read: &PlanSource| read.is_pin());
-        !body.nodes().is_empty() || !body.branches().is_empty() || body.analog().is_some() || crosses || reads_pin
+        !body.nodes().is_empty() || !body.branches().is_empty() || body.analog().is_some() || crosses || reads_pin || observed
     }
 
     /// A definition with `after` (any delay: a delayed definition is a pin, an event and a reaction of its own), or a

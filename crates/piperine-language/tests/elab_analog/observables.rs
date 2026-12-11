@@ -1,6 +1,6 @@
 //! Scope: the named `let`s of a body in the IR the elaborator builds: a top-level `let` of an
 //! `analog` block is listed, one of a nested block is not, an `analog` `let` that shadows a param is
-//! left out, and a name bound twice is listed once. Each source is a module `M` placed by `Top`.
+//! left out, a name bound twice is listed once, and a `let` of any type with `Repr` is listed (a closure is not). Each source is a module `M` placed by `Top`.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -43,4 +43,13 @@ fn a_let_of_the_module_body_is_listed_before_the_analog_lets() {
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     let names: Vec<(String, piperine_ir::ObservableScope)> = body.observables().iter().map(|observable| (observable.name.clone(), observable.scope)).collect();
     assert_eq!(names, vec![("half".to_string(), piperine_ir::ObservableScope::Body), ("id".to_string(), piperine_ir::ObservableScope::Analog)]);
+}
+
+#[test]
+fn a_let_of_any_type_with_repr_is_listed_and_one_with_none_is_not() {
+    let source = "#[derive(Repr, PartialEq)]\nstruct Pt { x: f64, n: i32 }\nmodule M(a: Electrical, o: Electrical) { k: f64 = 2.0; let pair = (k, true); }\nanalog for M { let up = v(a, gnd) > 1.0; let n: i32 = 3; let pt = Pt { x: v(a, gnd), n: 1 }; let arr = [k, v(a, gnd)]; let f = |x: f64| x * k; v(o, gnd) +> f(v(a, gnd)); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { }(a, o); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    let names: Vec<String> = body.observables().iter().map(|observable| observable.name.clone()).collect();
+    assert_eq!(names, ["pair", "up", "n", "pt", "arr"].map(String::from).to_vec(), "a closure `f` has no `Repr`");
 }

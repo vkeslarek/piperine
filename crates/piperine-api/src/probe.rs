@@ -75,6 +75,10 @@ pub enum Probe {
         instance: String,
         /// Name of the `let`.
         name: String,
+        /// The type of the `let`'s value, which decodes its bytes.
+        value_type: ValueType,
+        /// The shape of a composite value (a tuple, an array, a struct, an enum, an `Option`); `None` for a scalar.
+        shape: Option<CellShape>,
     },
     /// An array declared with no element (`signal none: [Bit<u8>; 0]`): no net holds it, and it reads `[]` at every
     /// row.
@@ -141,6 +145,10 @@ pub enum Column {
         instance: String,
         /// Name of the variable.
         name: String,
+        /// The type of its value.
+        value_type: ValueType,
+        /// The shape of a composite value; `None` for a scalar.
+        shape: Option<CellShape>,
     },
 }
 
@@ -366,7 +374,7 @@ impl Probe {
                 message: format!("`i({instance})` is a flow term: only an `op` or a `dc` run prints it, at each solution; a step of a transient does not carry it"),
             }),
             Probe::Empty { .. } => Ok(Column::Empty),
-            Probe::Variable { instance, name, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone() }),
+            Probe::Variable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
                 let bound = circuit.bound();
                 let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
