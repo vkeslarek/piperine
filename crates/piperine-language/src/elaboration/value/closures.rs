@@ -112,6 +112,39 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::CallValue { callee, arguments: lowered }, ret, origin))
     }
 
+    /// `f(args)` where `f` is a closure literal or a name a `let` bound to one, in a scope that holds no locals (a `noise` density, a
+    /// `convolve` input): the closure's body lowered where the call stands, its parameters standing for the lowered arguments.
+    /// `None` for a call that is no such call; `Some(None)` after a diagnostic.
+    pub(super) fn expand_closure_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
+        let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
+        let callee = self.peel_parentheses(*callee);
+        // the closure is written where it is called, or the `let` the name stands for bound it
+        let source = match &self.state.design.expression_node(callee).kind {
+            BodyExpressionKind::Closure { .. } => callee,
+            BodyExpressionKind::Path(path) => {
+                let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+                scope.values.let_sources.get(&decl).copied()?
+            }
+            _ => return None,
+        };
+        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() else { return None };
+        let names: Option<Vec<DeclarationId>> = params.iter().map(|param| match self.state.design.pattern_node(param.pattern).kind {
+            BodyPatternKind::Identifier { binding, sub: None, .. } => Some(binding),
+            _ => None,
+        }).collect();
+        let names = names.filter(|names| names.len() == args.len())?;
+        let mut values = Vec::new();
+        for arg in args {
+            let Some(value) = self.lower_expression(scope, *arg) else { return Some(None) };
+            values.push(value);
+        }
+        let before = scope.analog.values.clone();
+        scope.analog.values.extend(names.into_iter().zip(values));
+        let lowered = self.lower_expression(scope, body);
+        scope.analog.values = before;
+        Some(lowered)
+    }
+
     /// Whether the callee `callee` has a function type: typed so, or a name of a local whose type is one (a module-body `let` of a
     /// closure, `let q = |y: f64| y * 2.0;`).
     pub(super) fn is_function_valued(&self, callee: BodyExpressionId) -> bool {

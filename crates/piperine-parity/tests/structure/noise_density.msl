@@ -1,0 +1,50 @@
+//! The `psd` of a `noise` is an expression like any (spec-closure SM-01, Part IV §14.8.1): each bench is a node
+//! `o` loaded by 1 kohm and fed by a current noise source whose density is written once through a `fn`, a `let`,
+//! an `Option` or `multiplicity()`, and once inline. The noise analysis reads the output density off `o`.
+
+/// Ideal resistor.
+module Load(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Load { i(p, n) +> v(p, n) / r; }
+
+/// A density scaled by a factor, with a local of its own.
+fn scaled(factor: f64) -> f64 {
+    let base = 1e-18;
+    base * factor
+}
+
+/// A density written inline: `3e-18` A^2/Hz.
+module InlineSource(p: Electrical, n: Electrical) {}
+analog for InlineSource { i(p, n) +> noise(3.0 * 1e-18, "hiss"); }
+
+/// The same density through a call of a `fn`.
+module CallSource(p: Electrical, n: Electrical) {}
+analog for CallSource { i(p, n) +> noise(scaled(3.0), "hiss"); }
+
+/// The same density through a `let` that calls a `fn`.
+module LetSource(p: Electrical, n: Electrical) {}
+analog for LetSource {
+    let density = scaled(3.0);
+    i(p, n) +> noise(density, "hiss");
+}
+
+/// The same density through an `Option` bound by `if let`.
+module OptionSource(p: Electrical, n: Electrical) {
+    factor: Option<f64> = Some(3.0);
+}
+analog for OptionSource {
+    if let Some(f) = factor {
+        i(p, n) +> noise(scaled(f), "hiss");
+    }
+}
+
+/// The same density as `multiplicity()` times a unit density: one instance, so `multiplicity()` is 1.
+module MultiplicitySource(p: Electrical, n: Electrical) {}
+analog for MultiplicitySource { i(p, n) +> noise(multiplicity().unwrap_or(1.0) * 3.0 * 1e-18, "hiss"); }
+
+module InlineBench() { signal o: Electrical; let s = InlineSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
+module CallBench() { signal o: Electrical; let s = CallSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
+module LetBench() { signal o: Electrical; let s = LetSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
+module OptionBench() { signal o: Electrical; let s = OptionSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
+module MultiplicityBench() { signal o: Electrical; let s = MultiplicitySource(o, gnd); let l = Load { r: 1k }(o, gnd); }

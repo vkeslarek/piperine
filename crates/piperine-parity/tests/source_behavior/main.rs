@@ -6,6 +6,7 @@ mod delay;
 mod derivative;
 mod environment;
 mod limited_exponential;
+mod noise_density;
 mod partial;
 mod slew;
 mod spice_temperature;

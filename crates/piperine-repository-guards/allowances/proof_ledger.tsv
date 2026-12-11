@@ -33,7 +33,6 @@ front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-spec-closure	C1	run parity-behavior names no test noise_density::sm01_ac1_psd_noise_calls_fn_reads_let_calls
 spec-closure	C10	run lang-types-modules names no test bound_values::sm04_ac2_bound_param_value_reads_anything_later_than
 spec-closure	C100	run lang-std names no test library::name13_ac1_declare_option_t_std_enum_derive_appendix
 spec-closure	C101	run plan-shape names no test composite_shape::name13_ac2_lay_option_t_out_derived_enum_rule
@@ -110,7 +109,6 @@ spec-closure	C166	run lang-elab-values names no test values::eval05_ac5_item_dec
 spec-closure	C167	run lang-elab-digital names no test results::eval05_ac6_result_limit_read_reaction_give_x_unlimited
 spec-closure	C168	run lang-elab-structure names no test choices::eval06_ac1_match_whose_arm_makes_structure_has_const
 spec-closure	C169	run lang-elab-structure names no test choices::eval06_ac2_let_y_n_2_ddt_x_else
-spec-closure	C17	run lang-elab-analog names no test convolve::sm08_ac1_input_x_steady_convolve_calls_closure_binds
 spec-closure	C170	run lang-elab-structure names no test choices::eval06_ac3_condition_range_statement_level_module_body_digital
 spec-closure	C171	run lang-elab-values names no test evaluation::eval07_ac1_required_evaluation_passes_step_limit_appendix_c
 spec-closure	C172	run lang-elab-structure names no test instances::eval07_ac2_nesting_instances_passes_instance_depth_limit_c
@@ -121,7 +119,6 @@ spec-closure	C176	run ir-model names no test tangents::eval08_ac1_compute_ddx_e_
 spec-closure	C177	run ir-model names no test tangents::eval08_ac2_e_reads_struct_tuple_array_enum_option
 spec-closure	C178	run ir-model names no test tangents::eval08_ac3_function_called_under_ddx_call_tangent_function
 spec-closure	C179	run ir-model names no test tangents::eval08_ac4_ddx_applied_name_holds_ddx_give_second
-spec-closure	C18	run lang-types-analog names no test convolve::sm08_ac2_second_integral_steady_response_convolve_has_content
 spec-closure	C180	run lang-types-analog names no test derivatives::eval08_ac5_argument_tangent_not_identically_zero_passes_through
 spec-closure	C181	run lang-elab-analog names no test branch_flows::eval08_ac6_flow_branch_no_potential_contribution_read_give
 spec-closure	C182	run lang-elab-analog names no test branch_flows::eval08_ac7_i_b_reads_flow_potential_branch_declared
@@ -143,7 +140,6 @@ spec-closure	C196	run lang-types-analog names no test stages::stage04_ac3_not_de
 spec-closure	C197	run lang-types-modules names no test structural_params::stage05_ac1_param_read_position_admits_only_const_row
 spec-closure	C198	run lang-types-modules names no test structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params
 spec-closure	C199	run lang-types-analog names no test positions::stage06_ac1_ddx_ac_stim_bound_step_written_body
-spec-closure	C2	run parity-behavior names no test noise_density::sm01_ac2_compile_design_ac_1_without_rustc_error
 spec-closure	C20	run lang-elab-structure names no test generation::sm09_ac2_initial_value_written_generation_reads_both_loop
 spec-closure	C200	run lang-types-analog names no test positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement
 spec-closure	C201	run lang-types-analog names no test positions::pos01_ac1_initializer_const_array_length_bound_range_index
@@ -207,7 +203,6 @@ spec-closure	C256	run lang-types-carriers names no test drives::own02_ac7_value_
 spec-closure	C257	run api-analyses names no test initial_conditions::own02_ac8_node_declared_body_has_initial_value_loop
 spec-closure	C258	run lang-elab-structure names no test bound_params::own02_ac9_param_has_no_default_nothing_binds_report
 spec-closure	C259	run api-params names no test options::own02_ac10_give_param_last_value_bound_order_default
-spec-closure	C26	run lang-elab-values names no test element_assignment::sm12_ac2_out_k_x_written_fn_out_local
 spec-closure	C260	run transpile-digital names no test signal_where::chk01_ac1_signal_declared_signal_code_bit_u8_0
 spec-closure	C261	run transpile-digital names no test signal_where::chk01_ac2_commit_gives_signal_value_where_false_analysis
 spec-closure	C262	run lang-elab-digital names no test signal_where::chk01_ac3_initial_value_signal_fails_where_report_e0231
@@ -218,7 +213,6 @@ spec-closure	C266	run api-records names no test streams::strm01_ac1_identify_str
 spec-closure	C267	run lang-types-values names no test streams::strm01_ac2_two_sites_anywhere_design_write_one_stream
 spec-closure	C268	run lang-types-values names no test streams::strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept
 spec-closure	C269	run cli-commands names no test run::strm01_ac4_stream_name_names_stream_also_name_signal
-spec-closure	C27	run parity-behavior names no test derivative::sm13_ac1_input_ddt_under_whose_condition_arms_read
 spec-closure	C270	run api-records names no test streams::strm01_ac5_simulator_writes_record_own_force_record_run
 spec-closure	C271	run api-records names no test streams::strm01_ac6_model_writes_emit_log_accept_log_not
 spec-closure	C272	run api-records names no test records::strm02_ac1_write_record_time_t_time_point_microstep

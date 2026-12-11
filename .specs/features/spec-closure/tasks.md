@@ -3126,7 +3126,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `noise_density::a_density_that_calls_a_fn_equals_the_inline_density` passes (`parity-behavior`)
+- [x] `noise_density::a_density_that_calls_a_fn_equals_the_inline_density` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/noise_density.rs`
 **Gate**: Build; Run parity-behavior
@@ -3146,8 +3146,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C1 (SM-01 AC 1): `noise_density::sm01_ac1_psd_noise_calls_fn_reads_let_calls` passes (`parity-behavior`)
-- [ ] C2 (SM-01 AC 2): `noise_density::sm01_ac2_compile_design_ac_1_without_rustc_error` passes (`parity-behavior`)
+- [x] C1 (SM-01 AC 1): `noise_density::sm01_ac1_psd_noise_calls_fn_reads_let_calls` passes (`parity-behavior`)
+- [x] C2 (SM-01 AC 2): `noise_density::sm01_ac2_compile_design_ac_1_without_rustc_error` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/noise_density.rs`
 **Gate**: Build; Run parity-behavior
@@ -3167,7 +3167,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C17 (SM-08 AC 1): `convolve::sm08_ac1_input_x_steady_convolve_calls_closure_binds` passes (`lang-elab-analog`)
+- [x] C17 (SM-08 AC 1): `convolve::sm08_ac1_input_x_steady_convolve_calls_closure_binds` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/convolve.rs`
 **Gate**: Build; Run lang-elab-analog
@@ -3187,7 +3187,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C18 (SM-08 AC 2): `convolve::sm08_ac2_second_integral_steady_response_convolve_has_content` passes (`lang-types-analog`)
+- [x] C18 (SM-08 AC 2): `convolve::sm08_ac2_second_integral_steady_response_convolve_has_content` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/convolve.rs`
 **Gate**: Build; Run lang-types-analog
@@ -3384,7 +3384,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C26 (SM-12 AC 2): `element_assignment::sm12_ac2_out_k_x_written_fn_out_local` passes (`lang-elab-values`)
+- [x] C26 (SM-12 AC 2): `element_assignment::sm12_ac2_out_k_x_written_fn_out_local` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/element_assignment.rs`
 **Gate**: Build; Run lang-elab-values
@@ -3404,7 +3404,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C27 (SM-13 AC 1): `derivative::sm13_ac1_input_ddt_under_whose_condition_arms_read` passes (`parity-behavior`)
+- [x] C27 (SM-13 AC 1): `derivative::sm13_ac1_input_ddt_under_whose_condition_arms_read` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run parity-behavior

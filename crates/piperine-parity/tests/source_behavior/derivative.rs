@@ -110,3 +110,26 @@ fn bounded_holds_its_state_at_the_bound() {
         ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("bounded", "pos(xs)", Coordinate::Time(time)), wanted, actual);
     }
 }
+
+#[test]
+fn sm13_ac1_input_ddt_under_whose_condition_arms_read() {
+    // SM-13 AC 1: `ddt(if c { g * v(a) } else { v(a) })` with `g` a body `let` that calls a `fn` or binds an `Option`
+    // gives the current of the same expression written inline: on a 1 kV/s ramp it is 3e-3 * 1000 = 3 A into 1 ohm,
+    // so `v(o)` is 3 V after the first step (the operating point has no derivative).
+    let mut inline = Vec::new();
+    for top in ["InlineIfBench", "FnIfBench", "OptionIfBench", "HeldIfBench"] {
+        let built = BuiltDesign::of(&DerivativeModels::project(), top);
+        let o = OutputProbe::node(&built.ir, top, "o");
+        let (_, result) = built.run_with(1e-3, 0.1e-3);
+        let readings: Vec<f64> = result.iter().skip(1).map(|point| point.get_node(&o).expect("v(o)")).collect();
+        assert!(readings.len() > 2, "{top}: the transient takes steps");
+        for (index, reading) in readings.iter().enumerate() {
+            ToleranceContract::TRAN_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::Time(index as f64)), 3.0, *reading);
+        }
+        if top == "InlineIfBench" {
+            inline = readings;
+        } else {
+            assert_eq!(readings, inline, "{top} equals the inline expression");
+        }
+    }
+}

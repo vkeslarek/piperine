@@ -249,3 +249,5 @@ sm	a need of spice-models that spec-closure meets (SM-02), the way the names of 
 sens	the sensitivity analysis, ngspice's `.sens`, as the acceptance criteria of SM-07 name it
 e	the expression `ddx(e, p)` differentiates, as SM-02 AC 1 writes it
 placer	the module whose body places an instance and reads its result (Part III §8.3)
+x	the input of a convolution or the value an assignment writes, as the acceptance criteria of SM-08 and SM-12 write it
+k	the index of an element of an array, as SM-12 AC 2 writes `out[k]`

@@ -479,6 +479,7 @@ impl ValueLowering<'_, '_, '_> {
             // its own at a solution (a `noise` density, a `delay` input, even inside a `ddx`) reads the source, whose `limit` is
             // its argument there (§14.7.4): the site itself stands only in the `analog` block.
             None if scope.digital.no_locals && scope.analog.differentiated && !scope.analog.at_solution && scope.analog.limit_results.contains_key(&decl) => self.analog().bound_limit_result(scope, decl),
+            None if scope.digital.no_locals && scope.values.pattern_values.contains_key(&decl) => scope.values.pattern_values.get(&decl).copied(),
             None if scope.digital.no_locals && scope.values.let_sources.contains_key(&decl) => {
                 let source = scope.values.let_sources[&decl];
                 self.lower_expression(scope, source)
@@ -568,6 +569,7 @@ impl ValueLowering<'_, '_, '_> {
             (_, Some(Callee::Intrinsic(intrinsic))) => self.lower_intrinsic(scope, expr, intrinsic, args, origin),
             (_, None) if self.state.types.default_of(expr).is_some() => Some(self.emit(Expression::Default(ty.clone()), ty, origin)),
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_declaration(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
+            (_, None) if scope.digital.no_locals && let Some(expanded) = self.expand_closure_call(scope, expr, args) => expanded,
             (_, None) if let Some(decl) = self.called_local(scope, expr) => self.lower_value_call(scope, expr, decl, args, origin),
             // a callee that is an expression whose value is a function (`(|y: f64| y * 2.0)(x)`, `doubler()(x)`, `(twice)(x)`)
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && self.is_function_valued(*callee) => {

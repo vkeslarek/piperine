@@ -280,6 +280,9 @@ impl AnalogTyping<'_, '_> {
         if item == LanguageItem::At {
             self.carriers().scheduled_time(args);
         }
+        if item == LanguageItem::Convolve {
+            self.convolution_content(expr, args);
+        }
         Some(result)
     }
 
