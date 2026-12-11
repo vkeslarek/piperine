@@ -7,3 +7,4 @@ mod library;
 
 mod on_demand;
 mod spice;
+mod spice_where;
