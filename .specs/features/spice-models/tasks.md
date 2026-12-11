@@ -1151,14 +1151,16 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] every settable ngspice parameter of these devices is a row or a named exclusion, in the page of its family (`spice::interface` reads `interface/<family>.md` and a row `| \`param\` |` per param)
-- [ ] every `unresolved` and `given-ness read` row of the map has a decided declaration
-- [ ] every row has a unit, or `—` for a pure number
-- [ ] a point design §3 does not decide is decided here by the phase's planner, written under "Decisions taken" with its reason, and listed in the phase's report to the user (the user is informed, not asked)
+- [x] every settable ngspice parameter of these devices is a row or a named exclusion, in the page of its family (`spice::interface` reads `interface/<family>.md` and a row `| \`param\` |` per param)
+- [x] every `unresolved` and `given-ness read` row of the map has a decided declaration
+- [x] every row has a unit, or `—` for a pure number
+- [x] a point design §3 does not decide is decided here by the phase's planner, written under "Decisions taken" with its reason, and listed in the phase's report to the user (the user is informed, not asked)
 
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface pages, inductors, waveforms`
+
+**Done (T30)**: `interface/passive.md` gains `Inductor`, `GeometricInductor` (with Lundin's factor and ngspice's own `PI` of 3.141592654) and `MutualInductor`; `interface/source.md` gains the eight waveforms (each with the `.tran` defaults ngspice takes and what the library does in their place) and the two behavioural sources (`asrcload.c`'s factor, ngspice's hard-coded 300.15 K). Decisions 8, 9 (passive) and 5 to 7 (source) in the pages' 'Decisions taken'. The documentation guards pass (28).
 
 #### T31: `Inductor`, `GeometricInductor`, `MutualInductor`
 

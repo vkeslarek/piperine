@@ -85,12 +85,56 @@ A capacitor by its geometry. It has every param of `Capacitor` except that `c` i
 
 and, with the same rows as `Capacitor`: `ic`, `temp`, `dtemp`, `m`, `scale`, `tc1`, `tc2`, `tnom`, `bv_max` (the rows of the table above).
 
+## `Inductor(p, n) { link }`
+
+An inductor by its value. ngspice: element `L` with a value (`ind/`). The inductor owns a branch current and a public node `link` of the nature `FluxLink` (design §5.2, decision D10): the node's potential is pinned to `sqrt(l)·i`, and the flow into it, which the `MutualInductor`s write, is the coupled flux divided by `sqrt(l)`. A design that does not couple the inductor never touches `link`, which then carries no flow.
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `l` | `inductance`, `ind` | `f64`, required | H | Inductance at `tnom`. | required | none |
+| `ic` | `ic` | `Option<f64>` | A | Initial current: given, the branch is held at it in the operating point of a transient and released at the first step (§16 H7). | option | none |
+| `temp` | `temp` | `Option<f64>` | °C | Temperature of this instance. | option | none |
+| `dtemp` | `dtemp` | `f64 = 0.0` | K | Added to the run's temperature when `temp` is not given. | default | none |
+| `m` | `m` | `Option<f64>` | — | Parallel multiplier: the branch is the inductance over `m`. | option | none |
+| `scale` | `scale` | `f64 = 1.0` | — | Multiplies the inductance. | default | none |
+| `tc1` | `tc1` | `f64 = 0.0` | 1/K | First-order temperature coefficient. | default (instance overrides model) | none |
+| `tc2` | `tc2` | `f64 = 0.0` | 1/K² | Second-order temperature coefficient. | default | none |
+| `tnom` | `tnom` | `f64 = 27.0` | °C | Temperature at which `l` holds. | computed (the run's nominal temperature) | none |
+
+The inductance is `l · (1 + tc1·ΔT + tc2·ΔT²) · scale`, with `ΔT = temp(or run + dtemp) − tnom`; the flux is that over `m` times the branch current (`indload.c`: `newmind = INDinduct / m`), plus the mutual terms.
+
+## `GeometricInductor(p, n) { link }`
+
+An inductor by its coil geometry (ngspice's inductor model: a solenoid of `nt` turns). With the rows of `Inductor` (`ic`, `temp`, `dtemp`, `m`, `scale`, `tc1`, `tc2`, `tnom`, `link`) except that `l` is optional, and:
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `l` | `inductance`, `ind` | `Option<f64>` | H | Given, it is the inductance and the geometry is not used. | option | none |
+| `nt` | `nt` | `Option<f64>` | — | Number of turns; the inductance is `nt²` times the inductance of one turn. Left out, 0. | option | none |
+| `mu` | `mu` | `f64 = 1.0` | — | Relative permeability of the core. | default | none |
+| `csect` | `csect` | `f64 = 0.0` | m² | Cross section; left out while `dia` is given, `π·dia²/4`. | default (`dia` takes preference) | none |
+| `dia` | `dia` | `Option<f64>` | m | Coil diameter. | option | none |
+| `length` | `length` | `f64 = 0.0` | m | Coil length; the one-turn inductance is 0 when it is not positive. | default | none |
+
+The one-turn inductance is `mu · μ0 · csect / length` times Nagaoka's coefficient by Lundin's formula (`indsetup.c`, with that file's `PI` of 3.141592654, which is not `M_PI`), the coefficient applying when `length` and one of `dia` and `csect` are given and both lengths are at least 1 µm (below, 1).
+
+## `MutualInductor(a, b)`
+
+A coupling between two inductors, `K` in ngspice (`ind/mut*`). `a` and `b` are the `link` nodes of the two inductors. The mutual inductance is `M = k·sqrt(l1·l2)` with the temperature-corrected inductances (`muttemp.c`: `k·sqrt(|L1·L2|)`), and it enters each inductor's flux as `M` times the other branch's current. Three inductors on one core are three `MutualInductor`s.
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `k` | `k`, `coefficient` | `f64`, required | — | Coupling coefficient. | required | `k.abs() <= 1.0` |
+
 ## Ngspice parameters with no param
 
 | ngspice | Device | Why |
 | --- | --- | --- |
 | `sens_resist`, `sens_cap` | res, cap | row `sens` of design §3.9: the host's gradients. |
 | `c` (the model keyword of a capacitor card) | cap | row `model-keyword`: the module. |
+| `sens_ind` | ind | row `sens` of design §3.9: the host's gradients. |
+| `inductor1`, `inductor2` | mut | row `control-port`: the ports `a`, `b`. |
+| `ind` (the model keyword of an inductor card), `flux` | ind | `model-keyword`: the module; `flux` is read back as an operating-point variable. |
 | `res` (alias), `dw`, `dlr`, `tc1r`, `tc2r`, `cox`, `capsw`, `noise`, `defw`, `defl` | res, cap | aliases ngspice accepts; the Book's translation table lists them. |
 
 ## Decisions taken (T20, 2026-12-10)
@@ -102,3 +146,5 @@ and, with the same rows as `Capacitor`: `ic`, `temp`, `dtemp`, `m`, `scale`, `tc
 5. **`SemiconductorResistor::l` is required**, as the review decided; ngspice's model default length of 10u is not carried: a geometric resistor with no length is a refusal, not a guess.
 6. **A resistance of 0 to 1 pΩ** is taken as 1 pΩ by the body (the review's rule 2.4); ngspice-47's `RESupdate_conduct` has no such floor and falls back to 1 mΩ only when no resistance can be formed. T21 reads `resparam.c` and `resload.c` and writes the floor of the file the task reads; the page keeps the review's sentence until then.
 7. **`narrow`, `short` and `di` of `SemiconductorCapacitor` are `Option<f64>`** (T23): `capsetup.c` gives `narrow` and `short` the value `2·del` only when they are not given, and `captemp.c`/`capsetup.c` read whether `di` was given; a default of 0.0 cannot tell given-0 from absent. `del` stays `f64 = 0.0` (given 0 and absent give the same result).
+8. **Inductor `ind` and `inductance` are one param, `l`**, and `nt` of the instance and of the model are one param (decision 1's extension). The rule is then `l` when given, else `nt²` times the one-turn inductance; ngspice's order (instance inductance, instance `nt`, model `ind`, model `nt`) differs only when a model's `ind` and an instance's `nt` are both given: ngspice takes the instance `nt`, the library takes `l`.
+9. **`MutualInductor` is `a`, `b` and `k`**: `link` of each inductor is a public node (design §5.2); a mutual inductor of an inductor with itself is refused by ngspice (`MUTsetup`) and is not expressible here.
