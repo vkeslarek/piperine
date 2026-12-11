@@ -3262,7 +3262,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C25 (SM-12 AC 1): `carrier_elements::sm12_ac1_signal_history_bit_f64_4_read_history` passes (`transpile-analog`)
+- [x] C25 (SM-12 AC 1): `carrier_elements::sm12_ac1_signal_history_bit_f64_4_read_history` passes (`transpile-analog`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/analog/carrier_elements.rs`
 **Gate**: Build; Run transpile-analog
@@ -3281,7 +3281,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `parser::an_element_of_a_local_is_a_place` passes (`lang-msl`)
+- [x] `parser::an_element_of_a_local_is_a_place` passes (`lang-msl`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/parser.rs`
 **Gate**: Build; Run lang-msl
@@ -3340,8 +3340,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C28 (SM-14 AC 1): `option_unwrap::sm14_ac1_p_unwrap_called_option_param_local_no` passes (`transpile-analog`)
-- [ ] C29 (SM-14 AC 2): `option_unwrap::sm14_ac2_value_none_run_run_fail_e0105_naming` passes (`transpile-analog`)
+- [x] C28 (SM-14 AC 1): `option_unwrap::sm14_ac1_p_unwrap_called_option_param_local_no` passes (`transpile-analog`)
+- [x] C29 (SM-14 AC 2): `option_unwrap::sm14_ac2_value_none_run_run_fail_e0105_naming` passes (`transpile-analog`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/analog/option_unwrap.rs`
 **Gate**: Build; Run transpile-analog

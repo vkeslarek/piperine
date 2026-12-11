@@ -1270,3 +1270,19 @@ fn docs_and_attributes_attach_to_hardware_items() {
     let ItemKind::Nature(l) = &f.items[1].kind else { panic!() };
     assert_eq!(SyntaxReading::doc_texts(&l.fields[0].meta), ["level"]);
 }
+
+#[test]
+fn an_element_of_a_local_is_a_place() {
+    // §1.5.12: `buf[k] = x;` in a `fn` is an assignment to an element of a local array, with no `E0900`; so is a
+    // compound assignment and an element of an element
+    let stmts = SyntaxReading::fn_statements("fn f(x: f64) { let buf = [0.0; 4]; buf[2] = x; buf[1] += x; buf[0][1] = x; }");
+    assert_eq!(stmts.len(), 4);
+    for statement in &stmts[1..] {
+        let SyntaxStatementKind::Expression { expression: e, .. } = &statement.kind else { panic!("{:?}", statement.kind) };
+        let SyntaxExpressionKind::Assign { left, .. } = &e.kind else { panic!("{:?}", e.kind) };
+        assert!(matches!(left.kind, SyntaxExpressionKind::Index { .. }), "{:?}", left.kind);
+    }
+    // the array may be named with the raw form of a reserved word, and the assignment may stand in a loop
+    let stmts = SyntaxReading::fn_statements("fn f(x: f64) { let r#out = [0.0; 4]; for k in 0..4 { r#out[k] = x; } }");
+    assert_eq!(stmts.len(), 2);
+}
