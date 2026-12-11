@@ -10,7 +10,8 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/front-end-scaling/design.md`
 **Status**: Approved
-**Approved**: by the orchestrator on 2026-12-10 under the user's delegation ("a feature atual até o front-end scaling tu pode fazer autonomamente"); decisions A1 to A5 of spec.md stay marked for the user's review. Refined 2026-12-10 by a Fable agent; amended 2026-12-10 - user: "junta o compact-model-scale junto com o front-end-scaling, como uma fase dele" (Phase 7, T43 to T54, checks C48 to C63; decisions A12 to A14 of spec.md marked for the user's review).
+**Amended 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build")**: the giant tiers leave the gate: `Run benchheavy` (100 000-element bench cases, C36, C46, C47) and `Run compilemillion` (1 000 000-element FS-P6 cases, C37 to C41) are read by no check; the criteria are held at the largest tier that runs, 10 000 (C31, C33) beside the 100 000 compile gates of C32 and C34. The tests and their `--no-run` lines stay.
+**Approval history**: by the orchestrator on 2026-12-10 under the user's delegation ("a feature atual até o front-end scaling tu pode fazer autonomamente"); decisions A1 to A5 of spec.md stay marked for the user's review. Refined 2026-12-10 by a Fable agent; amended 2026-12-10 - user: "junta o compact-model-scale junto com o front-end-scaling, como uma fase dele" (Phase 7, T43 to T54, checks C48 to C63; decisions A12 to A14 of spec.md marked for the user's review).
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
 **Run language**: `cargo test -p piperine-language`
@@ -25,11 +26,11 @@ Note on `Run compile`: 1 000 and 10 000 of the six series; alone on the machine,
 **Run compileheavy**: `cargo test --release -p piperine-api --test compile_bench --no-run && sh .specs/features/front-end-scaling/quiet.sh compileheavy env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
 Note on `Run compileheavy`: heavy: alone, nothing else running, after `free -m` shows 5 GB available; 1 000, 10 000 and 100 000 of the six series.
 **Run compilemillion**: `cargo test --release -p piperine-api --test compile_bench --no-run && sh .specs/features/front-end-scaling/quiet.sh compilemillion systemd-run --user --scope --quiet -p MemoryMax=13G -p MemorySwapMax=0 -p OOMPolicy=continue env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_MILLION=1 COMPILE_BENCH=flops,grid taskset -c 2 cargo test --release -p piperine-api --test compile_bench -- --nocapture`
-Note on `Run compilemillion`: heavy: alone; the bench binary is built before it by `cargo test --release -p piperine-api --test compile_bench --no-run` in its own build scope, so the scope holds the run alone; 1 000 to 1 000 000 of `flops` and `grid`. Amended 2026-12-11 (spec A18): FS-P6.2 asks a limit of at most 16 GiB; the run is made in a 13 GiB scope (the laptop's rule for a heavy run since 2026-12-10), which is inside it; `OOMPolicy=continue` keeps the parent alive to judge a killed case (T38); `genflops1000000` is `fusion-widening`'s and is not run here.
+Note on `Run compilemillion` (descoped 2026-12-11: no check reads this line; the target stays built by its `--no-run`, the line is kept for a measurement, not a proof): heavy: alone; the bench binary is built before it by `cargo test --release -p piperine-api --test compile_bench --no-run` in its own build scope, so the scope holds the run alone; 1 000 to 1 000 000 of `flops` and `grid`. Amended 2026-12-11 (spec A18): FS-P6.2 asks a limit of at most 16 GiB; the run is made in a 13 GiB scope (the laptop's rule for a heavy run since 2026-12-10), which is inside it; `OOMPolicy=continue` keeps the parent alive to judge a killed case (T38); `genflops1000000` is `fusion-widening`'s and is not run here.
 **Run bench**: `cargo test --release -p piperine-api --test digital_bench --no-run && sh .specs/features/front-end-scaling/quiet.sh bench env DIGITAL_BENCH_GATE=1 cargo test --release -p piperine-api --test digital_bench -- --nocapture`
 Note on `Run bench`: alone on the machine, with `verilator` on `PATH`; the gates that print `FAIL` in the run of record of `digital-performance` print `FAIL` here too and are not this feature's: T28 compares line by line.
 **Run benchheavy**: `cargo test --release -p piperine-api --test digital_bench --no-run && sh .specs/features/front-end-scaling/quiet.sh benchheavy env DIGITAL_BENCH_HEAVY=1 DIGITAL_BENCH=flops100,pipeline100,chain100,flops100000,pipeline100000,chain100000 cargo test --release -p piperine-api --test digital_bench -- --nocapture 2>&1 | tee /dev/stderr | (! grep -q 'SKIPPED (budget') && echo NO BUDGET SKIP`
-Note on `Run benchheavy`: heavy: alone, nothing else running. Amended 2026-12-11 (T39): the selection names the three cases of 100 too, the base of `DP-P2.3` and `DP-P5.11` (without them every 100 000 gate prints `SKIPPED (flops100 not selected)`); the Verilator twin of `pipeline100000` does not verilate inside the 30-minute wall of `digital-performance/verilator/run.sh`, so it is built once beforehand without it (`verilator` as `run.sh` calls it, in `$TMPDIR/piperine-digital-bench-verilator/<case>`, in a 13 GiB scope), and `run.sh` takes the built `obj_dir/sim`. The twin of `chain100000` builds with the same flags as `chain100` (no `-fno-dfg`) since the chain is written with one wire per stage (`g[i].y`) and not one array `c[0:N]` (the array was one circular signal and the DFG pass was OOM-killed at 13 GiB, F2): 285 s and 1.5 GB of verilation, `TWIN_BUILD_MEMORY=13G TWIN_BUILD_SWAP=0 sh run.sh <work> chain100,chain100000`.
+Note on `Run benchheavy` (descoped 2026-12-11: no check reads this line; the target stays built by its `--no-run`, the line is kept for a measurement, not a proof): heavy: alone, nothing else running. Amended 2026-12-11 (T39): the selection names the three cases of 100 too, the base of `DP-P2.3` and `DP-P5.11` (without them every 100 000 gate prints `SKIPPED (flops100 not selected)`); the Verilator twin of `pipeline100000` does not verilate inside the 30-minute wall of `digital-performance/verilator/run.sh`, so it is built once beforehand without it (`verilator` as `run.sh` calls it, in `$TMPDIR/piperine-digital-bench-verilator/<case>`, in a 13 GiB scope), and `run.sh` takes the built `obj_dir/sim`. The twin of `chain100000` builds with the same flags as `chain100` (no `-fno-dfg`) since the chain is written with one wire per stage (`g[i].y`) and not one array `c[0:N]` (the array was one circular signal and the DFG pass was OOM-killed at 13 GiB, F2): 285 s and 1.5 GB of verilation, `TWIN_BUILD_MEMORY=13G TWIN_BUILD_SWAP=0 sh run.sh <work> chain100,chain100000`.
 **Run source**: `cargo test -p piperine-parity --test source_execution`
 **Run compactmodel**: `PIPERINE_SCALE_SPIKE_GATE=1 PIPERINE_SCALE_SPIKE_CHAINS=3,10,30 cargo test --release -p piperine-parity --test source_execution scale::the_size_the_variable -- --nocapture`
 Note on `Run compactmodel`: opt-in and heavy: the scale spike at 300, 1 000 and 3 000 `let`s, the last its full size, minutes of `rustc`. Alone on the 24 GB machine, not pinned to one core, not wrapped by `piperine-lowmem.sh`. It is no task's quick gate and no part of `cargo test --workspace`: without `PIPERINE_SCALE_SPIKE_CHAINS` the test prints `SKIP`. It runs in T54 and in T42.
@@ -1674,28 +1675,17 @@ Proof: run compileheavy | QUIET compileheavy
 **C35** - No site the 100 000 profile names is left open. (FS-17, FS-P5 AC 4)
 Proof: run profileclosed | PROFILE CLOSED
 
-**C36** - The 100 000 cases of `digital_bench` are not skipped for the compile. (FS-18, FS-P5 AC 5)
-Proof: run benchheavy | NO BUDGET SKIP
+Descoped 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build"): C36 (FS-P5 AC 5, the 100 000 cases of `digital_bench` not skipped for the compile) is held by no `Run`. Not gated; measured evidence stays in `gains.md`; the measurement is the roadmap row `front-end-memory`.
 
-**C37** - A cold open of 1 000 000 takes at most 300 s and a warm one at most 200 s, for `flops1000000` and `grid1000000` (amended 2026-12-11, spec A18). (FS-20, FS-P6 AC 1)
-Proof: run compilemillion | GATE FS-P6.1 all worst of 4 PASS
-Proof: run compilemillion | QUIET compilemillion
+Descoped 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build"): C37 (FS-P6 AC 1, 1 000 000 cold and warm open times) is held by no `Run`; the compile criteria are held at 10 000 (C33) and 100 000 (C32, C34). Not gated; measured evidence stays in `gains.md`; the measurement is the roadmap row `front-end-memory`.
 
-**C38** - The two 1 000 000 cases open under a memory limit of at most 16 GiB (amended 2026-12-11, spec A18: 5 GiB before). (FS-19, FS-P6 AC 2)
-Proof: run compilemillion | GATE FS-P6.2 all worst of 2 PASS
-Proof: run compilemillion | QUIET compilemillion
+Descoped 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build"): C38 (FS-P6 AC 2, the 16 GiB limit) is held by no `Run`. Not gated; measured evidence stays in `gains.md`; the measurement is the roadmap row `front-end-memory`.
 
-**C39** - A cold and a warm open add at most 1.5 times more per element from 100 000 to 1 000 000. (FS-20, FS-P6 AC 3)
-Proof: run compilemillion | GATE FS-P6.3 all worst of 4 PASS
-Proof: run compilemillion | QUIET compilemillion
+Descoped 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build"): C39 (FS-P6 AC 3, the marginal rule to 1 000 000) is held by no `Run`. Not gated; measured evidence stays in `gains.md`; the measurement is the roadmap row `front-end-memory`.
 
-**C40** - A 1 000 000 case runs 10 cycles and its probe equals the count. (FS-20, FS-P6 AC 4)
-Proof: run compilemillion | GATE FS-P6.4 all worst of 2 PASS
-Proof: run compilemillion | QUIET compilemillion
+Descoped 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build"): C40 (FS-P6 AC 4, 10 cycles at 1 000 000) is held by no `Run`. Not gated; measured evidence stays in `gains.md`; the measurement is the roadmap row `front-end-memory`.
 
-**C41** - The host holds at most the measured bound per element at the end of a 1 000 000 open (amended 2026-12-11, spec A18: 3 KiB before; the bound is `GateSeries::RESIDENT_BYTES_PER_ELEMENT`, `gains.md` § The FS-P6 amendment). (FS-19, FS-P6 AC 5)
-Proof: run compilemillion | GATE FS-P6.5 all worst of 2 PASS
-Proof: run compilemillion | QUIET compilemillion
+Descoped 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build"): C41 (FS-P6 AC 5, bytes per element at 1 000 000) is held by no `Run`. Not gated; measured evidence stays in `gains.md`; the measurement is the roadmap row `front-end-memory`.
 
 **C42** - The full suite passes. (FS-21, FS-NN AC 1)
 Proof: run workspace | WORKSPACE PASS
@@ -1711,15 +1701,9 @@ Proof: run compileheavy | QUIET compileheavy
 **C45** - `GAPS.md` V19 is closed. (FS-23, FS-NN AC 4)
 Proof: run gaps | V19 CLOSED
 
-**C46** - The cost per flop update of `flops100000` is at most 1.5 times that of `flops100`: the 100 000 proof of `digital-performance` C10 (DP-10, DP-P2 AC 3), deferred to this feature by `GAPS.md` V19. (FS-18)
-Proof: run benchheavy | GATE DP-P2.3 flops100000 ns/flop <= 1.5 * flops100 PASS
-Proof: run benchheavy | QUIET benchheavy
+Descoped 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build"): C46 (DP-P2.3 at 100 000, `flops100000` against `flops100`) is held at 10 000 by C31 (`Run bench`). Not gated; measured evidence stays in `gains.md`; the measurement is the roadmap row `front-end-memory`.
 
-**C47** - For `flops`, `pipeline` and `chain`, the ratio to Verilator at 100 000 elements is at most 1.5 times the ratio at 100: the 100 000 proofs of `digital-performance` C39 (DP-28, DP-P5 AC 11), deferred to this feature by `GAPS.md` V19. (FS-18)
-Proof: run benchheavy | GATE DP-P5.11 flops100000 ratio(N)/ratio(100) <= 1.5 PASS
-Proof: run benchheavy | GATE DP-P5.11 pipeline100000 ratio(N)/ratio(100) <= 1.5 PASS
-Proof: run benchheavy | GATE DP-P5.11 chain100000 ratio(N)/ratio(100) <= 1.5 PASS
-Proof: run benchheavy | QUIET benchheavy
+Descoped 2026-12-11 (user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build"): C47 (DP-P5.11 at 100 000, `flops`, `pipeline`, `chain` against Verilator) is held at 10 000 by C31 (`Run bench`: `GATE DP-P5.11 flops10000`); Verilator cannot finish the build of `chain100000` (F2). Not gated; measured evidence stays in `gains.md`; the measurement is the roadmap row `front-end-memory`.
 
 **C48** - Elaborate, plan, print and compile add at most 1.5 times more per `let` between 1 000 and 3 000 than between 300 and 1 000. (FS-29, FS-05, FS-P7 AC 1)
 Proof: run compactmodel | GATE FS-P7.1 all stage marginal(1000,3000) <= 1.5 * marginal(300,1000) PASS

@@ -10,10 +10,11 @@ FS-P6 is judged on the 24 GB laptop under a 16 GiB limit, on `flops1000000` and 
 bound per element is the measured one; `genflops1000000` moves to `fusion-widening` (`GAPS.md` V20); the memory
 work left (back to 5 GiB and 3 KiB per element) is the roadmap feature `front-end-memory` (A18).
 
+**Amended 2026-12-11 (A19)**: user, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build". The giant tiers are not gated: the 1 000 000-element criteria of FS-P6 (AC 1 to 5) and the 100 000-element bench criteria of `digital-performance` this feature carried (DP-P2.3, DP-P5.11 at 100 000; FS-P5 AC 5) are measurements, not gates. The criteria are held at the largest tier that runs, 10 000 for the bench and for the compile scaling (FS-P5 and FS-P7 stay gated as written). The figures measured at 100 000 and 1 000 000 stay in `gains.md` as evidence. The tests are not deleted and stay built by their `--no-run` lines; the remeasurement is the roadmap row `front-end-memory`.
+
 **Refined by an agent while the user was away.** The user's goal is quoted below. Every product decision the
 refinement had to take is in "Assumptions & Open Questions" as a question, its options and the option taken, each
-marked **AFK decision 2026-12-10, approved by the orchestrator, for the user's review**. No approval of the user
-is recorded in this file: the spec and the tasks are approved by the user before Execute.
+marked **AFK decision 2026-12-10, approved by the orchestrator, for the user's review**. The user's approval is the line at the head of this file (2026-12-11, delegated).
 
 ## Goal (user, 2026-12-10, as given to the refinement)
 
@@ -220,7 +221,8 @@ recommendation, **AFK decision 2026-12-10, approved by the orchestrator, for the
 | A15 | The machine of record of FS-P7 is the user's laptop as it is since 2026-12-10 (12 cores, 24 GB), alone; the figures are processor time and peak resident memory, as the spike measures them. FS-P6 keeps its 5 GiB limit (amended 2026-12-11 by A18: 16 GiB) | As stated | `rustc` uses the cores it has; processor time is what the spike's ledger reads |
 | A16 | The full-size run is opt-in (`Run compactmodel`), never part of `cargo test --workspace`. The kept test stays at one chain; the note of `spice-models` phase 11 ("raises `ScaleFixture::KEPT` to the spike's size") is not followed | As stated | `test-suite-speed` is moving heavy tests out of the gate; a compile of minutes does not enter it |
 | A17 | FS-P7 runs after FS-P6 and before the close | As stated | It stands on FS-05 (phase 2) and on the printer as phase 4 leaves it; `spice-models` phases 11 to 16 are item 10 of the v1 order and lose nothing by the wait |
-| A18 | **Amended 2026-12-11. FS-P6 on the 24 GB laptop.** T38 measured FS-P6 at 5 GiB: `flops1000000` killed in the load (10.5 GB group peak in a 14 GiB scope), `genflops1000000` killed in the bind (13.6 GB), `grid1000x1000` 4 227 resident bytes per element against 3 072. (a) The machine of record of FS-P6 is the 24 GB laptop (A15), and the group limit of FS-P6.2 is 16 GiB. (b) The resident bound of FS-P6.5 is re-measured on `flops1000000` and `grid1000x1000` and pinned from the measurement (the worst, rounded up to the next 512 bytes). (c) `genflops1000000` leaves FS-P6: its memory is the unfused bind of an array of carriers, one device per flop (`GAPS.md` V20); `fusion-widening` gates it. (d) What is left of the memory (back to 5 GiB and 3 KiB per element: the syntax tree and the arenas the POM keeps, the bound circuit, `rustc` on the table, the pages glibc keeps) is the roadmap feature `front-end-memory`. (e) A ratio of FS-P5.1 and FS-P6.3 whose lower decade added less than the bench resolves is taken over the resolution and says so, never infinite; the base resolution is the largest observed spread (12.8 %, `pipeline1000`) rounded up to the next 5 %, that is 15 % (pending the user's confirmation: it decides `FS-P5.1 grid cold`, which passes only through it) | user: "Ajustar ao laptop de 24 GB" (2026-12-11, through the orchestrator); (b), (c), (d) and (e) as the orchestrator stated them | The bounds of time and of the marginal rule do not move. 16 GiB holds `flops1000000` (10.5 GB) with the system's share of the 24 GB; the bench is run inside a 13 GiB scope on the laptop (the rule of the machine since 2026-12-10, after a run froze it), which is inside 16 GiB. The measurements are in `gains.md`, § The FS-P6 amendment |
+| A18 | **Amended 2026-12-11. FS-P6 on the 24 GB laptop.** T38 measured FS-P6 at 5 GiB: `flops1000000` killed in the load (10.5 GB group peak in a 14 GiB scope), `genflops1000000` killed in the bind (13.6 GB), `grid1000x1000` 4 227 resident bytes per element against 3 072. (a) The machine of record of FS-P6 is the 24 GB laptop (A15), and the group limit of FS-P6.2 is 16 GiB. (b) The resident bound of FS-P6.5 is re-measured on `flops1000000` and `grid1000x1000` and pinned from the measurement (the worst, rounded up to the next 512 bytes). (c) `genflops1000000` leaves FS-P6: its memory is the unfused bind of an array of carriers, one device per flop (`GAPS.md` V20); `fusion-widening` gates it. (d) What is left of the memory (back to 5 GiB and 3 KiB per element: the syntax tree and the arenas the POM keeps, the bound circuit, `rustc` on the table, the pages glibc keeps) is the roadmap feature `front-end-memory`. (e) A ratio of FS-P5.1 and FS-P6.3 whose lower decade added less than the bench resolves is taken over the resolution and says so, never infinite; the base resolution is the largest observed spread (12.8 %, `pipeline1000`) rounded up to the next 5 %, that is 15 % (confirmed 2026-12-11 by the delegation "Caraca, tu pode aprovar sim, ta de boa": it decides `FS-P5.1 grid cold`, which passes only through it) | user: "Ajustar ao laptop de 24 GB" (2026-12-11, through the orchestrator); (b), (c), (d) and (e) as the orchestrator stated them | The bounds of time and of the marginal rule do not move. 16 GiB holds `flops1000000` (10.5 GB) with the system's share of the 24 GB; the bench is run inside a 13 GiB scope on the laptop (the rule of the machine since 2026-12-10, after a run froze it), which is inside 16 GiB. The measurements are in `gains.md`, § The FS-P6 amendment |
+| A19 | **Amended 2026-12-11. The giant tiers leave the gate.** `Run benchheavy` (`flops100000`, `pipeline100000`, `chain100000` against Verilator) and `Run compilemillion` (`flops1000000`, `grid1000x1000`) are no longer part of the proof run. (a) Skip them, hold the criteria at 10 000. (b) Keep them gated | (a) | user: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build" (2026-12-11) | Verilator's twin of `chain100000` is OOM-killed in verilation and `pipeline100000` took 9 210 s (F2). The measured figures stay in `gains.md`; the figures are to be redone under `front-end-memory` |
 
 **Open questions:** none. A1 to A5 are decisions for the user's review; A12 to A14 were approved by the user on 2026-12-10; the feature is not
 approved until the user accepts or changes them.
@@ -376,7 +378,7 @@ sip, and to know the next decade costs ten times more, not a hundred.
    element between 10 000 and 100 000 SHALL be at most 1.5 times the time added per element between 1 000 and
    10 000 (`GATE FS-P5.1 <series> cold`), and the same for a warm open (`GATE FS-P5.1 <series> warm`). WHEN the
    lower decade added less than the resolution of an open (15 % of the open at 10 000: the base resolution is the largest observed
-   spread (12.8 %) rounded up to the next 5 %, amended 2026-12-11, A18 (e), pending the user's confirmation) THEN its time added per element SHALL be taken as the
+   spread (12.8 %) rounded up to the next 5 %, amended 2026-12-11, A18 (e), confirmed by the user's delegation of approvals, 2026-12-11: "Caraca, tu pode aprovar sim, ta de boa") THEN its time added per element SHALL be taken as the
    resolution over the decade, and the `FIGURE` line SHALL print that base, what the decade added and the
    resolution; no ratio is infinite. The stage gates of FS-P2.1 and FS-P3.1 resolve to the clock alone.
 2. WHEN `compile_bench` runs a 10 000 case THEN its cold open SHALL take at most 5 s (`GATE FS-P5.2`).
@@ -422,7 +424,7 @@ the memory work left is `front-end-memory`'s (`ROADMAP.md`).
 6. WHEN `genflops1000000` is opened THEN no gate of FS-P6 SHALL judge it: the case stays in the bench, and its
    gates are `fusion-widening`'s (`GAPS.md` V20).
 
-**Independent Test**: `Run compilemillion` prints `GATE FS-P6.1` to `FS-P6.5` `PASS` for the two cases.
+**Independent Test**: none gated (A19, 2026-12-11): `Run compilemillion` is a measurement, run by hand; the compile is held at 10 000 and 100 000 by FS-P5.
 
 ---
 
@@ -583,7 +585,7 @@ V29 has no requirement of its own: FS-05 is its fix, and FS-P7 AC 1 holds it on 
 ## Success Criteria
 
 - [ ] `Run compileheavy` prints `PASS` for every gate of FS-P2 to FS-P5.
-- [ ] `Run compilemillion` prints `PASS` for every gate of FS-P6.
+- [x] FS-P6: not gated (A19); `Run compilemillion` is an opt-in measurement.
 - [ ] `Run compactmodel` prints `PASS` for every gate of FS-P7.
 - [ ] `Run bench` prints the verdicts of the run of record of `digital-performance`.
 - [ ] The full suite passes once, at the end, with no assertion edited beyond FS-NN AC 1.

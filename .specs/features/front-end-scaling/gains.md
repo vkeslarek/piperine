@@ -1702,3 +1702,7 @@ GATE FS-NN.3 aliasflops front_end_marginal(10000,100000) <= 1.5 * flops SKIPPED 
 GATE FS-NN.3 all worst of 1 SKIPPED (no aliasflops10000 in this run)
 END 10:23:12 exit=0
 ```
+
+## Descoped 2026-12-11 (spec A19)
+
+User, 2026-12-11: "Meu, dá skip nesses testes gigantes. Já estamos com evidências legais com testes menores e nem o Verilator consegue finalizar o build". `Run benchheavy` (100 000-element bench cases) and `Run compilemillion` (1 000 000-element FS-P6 cases) are no longer gated. Every figure above measured at 100 000 and 1 000 000 stays as measured evidence, not as a gate; the criteria are held at 10 000 (C31, C33) and, for the compile, 100 000 (C32, C34). Redoing the measurements is the roadmap row `front-end-memory`.
