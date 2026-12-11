@@ -5,6 +5,7 @@
 
 use piperine_abi::raw::RawShape;
 use piperine_ir_fixtures::circuits::HandCircuits;
+use piperine_language_fixtures::elaboration::SourceElaboration;
 
 use crate::compiled_bodies;
 
@@ -154,4 +155,37 @@ fn the_seed_is_kept_when_the_limited_value_falls_below() {
     let expected = j.pnjlim(1.2, vcrit);
     assert!(expected > vcrit);
     assert!(Junction::close(out.real(1), expected));
+}
+
+/// A module whose `limit` closure reads an `Option` param (SC18): the closure's captures are generic over the real, and the
+/// block is called at `RealDual` and at `f64`.
+struct OptionCapture;
+
+impl OptionCapture {
+    /// `Capped`: `LIMITED = new + cap`, `cap` an `Option<f64>` param read directly in the closure.
+    const SOURCE: &'static str = "\
+module Capped(a: Electrical, k: Electrical) { cap: Option<f64>; }
+analog for Capped {
+    let bonus = cap.unwrap_or(10.0);
+    let vd = limit(v(a, k), |new, old| new + bonus);
+    i(a, k) +> vd * 1.0e-3;
+}
+module Top() { signal x: Electrical; let c = Capped { cap: 2.5 }(x, gnd); }
+";
+}
+
+#[test]
+fn an_option_param_read_in_the_closure_of_a_limit_is_read_at_both_reals() {
+    let bodies = CompiledBodies::of(SourceElaboration::ir(OptionCapture::SOURCE, "Top"));
+    let d = bodies.instance("Capped");
+    let k = LimitFunctions::index(d.shape(), "limit:vd");
+    let option = |value: Option<f64>| value.map_or_else(|| vec![0u8; 9], |v| [vec![1u8], v.to_le_bytes().to_vec()].concat());
+    // the reads are a, k, cap, LAST, AGE, STATIC; the derivative of PROPOSED is not touched by `cap`
+    for (cap, bonus) in [(Some(2.5), 2.5), (None, 10.0)] {
+        let reads = vec![Reads::real(0.9), Reads::real(0.3), option(cap), Reads::real(0.1), vec![2], vec![0]];
+        let out = Written::eval(&d, k, &reads, None).expect("limit");
+        assert_eq!(out.real(0), 0.9 - 0.3, "PROPOSED is v(a, k)");
+        assert_eq!(out.real(1), 0.9 - 0.3 + bonus, "LIMITED reads cap {cap:?}");
+        assert_eq!(out.jacobian, [1.0, -1.0], "PROPOSED against a and k");
+    }
 }
