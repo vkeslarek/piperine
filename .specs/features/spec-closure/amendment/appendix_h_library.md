@@ -400,7 +400,7 @@ These are `std` traits that a form of the language calls; none is an operator, a
    with no impl is `E0180`, where `E0185` stood; `?` outside a function and a closure stays `E0185`. A model may implement `Try`
    for its own types. [NAME-12; A2, D-17]
 2. `Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for T?` is the one `std`
-   impl of `Lift`, so `ddt(x, 1e-9)` passes `Some(1e-9)` and `ddt(x, Some(1e-9))` is legal. The scope of `Lift` is the one of P5.1
+   impl of `Lift`, so `idt(x, 0.5)` passes `Some(0.5)` and `idt(x, Some(0.5))` is legal. The scope of `Lift` is the one of P5.1
    (D-18): only at an argument, a connection or a param-block value, after unification fails, in one step, never for a
    receiver, an operand, a `let`, a result or a field, never at a bare type parameter; two impls that accept one argument are
    `E0181`, none with the types differing `E0180`. [CALL-01; A3, D-18]

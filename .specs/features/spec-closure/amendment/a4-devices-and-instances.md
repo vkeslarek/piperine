@@ -1313,13 +1313,13 @@ Adds one row to the table of errors of §8.1:
 On top of the Part III draft:
 
 > **§8.3, the first paragraph** (replaces) A module with a result can be placed inside an expression. It takes operands
-> after its carrier ports (§8.1.4). Every operator with state is written this way: derivatives, integrators, filters,
-> crossings.
+> after its carrier ports (§8.1.4). Every operator that keeps a state of its own is written this way: integrators, filters,
+> a slew limiter, a transition.
 >
 > **§8.3.1** (replaces the Part III draft's text) An operand is a connection. **The instance reads the placer's
 > expression**, elaborated in the placer: a name in it is the placer's name, read as a closure over the body would read it
 > (P2.2), and its stage is its content stage (P2.6), the stage T1 gives it (row 20). The expression is read where the
-> instance reads it and differentiated as written. A flow probe is a legal operand (`ddt(l * i(p, n))`), and `ac`
+> instance reads it and differentiated as written. A flow probe is a legal operand (`idt(l * i(p, n))`), and `ac`
 > linearizes the operator in the sensed flow. A placement inside an operand is an instance of the placer. [CALL-07 AC 1]
 >
 > **§8.3, the paragraph of the instance** (on top of the draft of "The head") **An instance of an operator is named like
@@ -1339,9 +1339,9 @@ On top of the Part III draft:
 >
 > **§8.3.13** **Evaluation of an operand elsewhere.** A read of an operand in the callee's `analog` block evaluates the
 > caller's expression at the current iterate and differentiates it (§11 rule 5). A read in a reaction of the callee
-> evaluates it at the reaction's instant. A read in a located event is evaluated by the solver. A `ddt` or an `idt` of an
-> operand that the operator's body places keeps its history in the operator's instance, under its path, one per instance.
-> [CALL-07 AC 3]
+> evaluates it at the reaction's instant. A read in a located event is evaluated by the solver. An operator that keeps the
+> past of an operand, by an `idt` of it or by a signal of its own that carries it, keeps that history in its instance, under
+> its path, one per instance. [CALL-07 AC 3]
 >
 > **§8.3.18** An operand or result is a value of its type (§3.3.1). An `analog` read through either is an ordinary read
 > (§3.3.6).
@@ -1379,16 +1379,16 @@ Adds to the same examples, after 11.9:
 
 ```rust,fragment
 /// A module with a result is a template that satisfies `Fn` by its port list (§8.4.5): the device's call places it.
-pub module lead(nets: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
-    tau: f64 = 1n;
-    v(nets[0]) + tau * ddt(v(nets[0]))
+pub module integral(nets: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
+    gain: f64 = 1k;
+    gain * idt(v(nets[0]))
 }
-let b3 = BehavioralVoltageSource(y, gnd, [a]) { value: lead { tau: 2n } };
+let b3 = BehavioralVoltageSource(y, gnd, [a]) { value: integral { gain: 2k } };
 ```
 
-> A closure has no memory (`E0350`). What has memory is a module, and a module with a result implements `Fn` by its port
-> list (§8.4.5). A param of type `F: Fn(..) -> R` accepts either, and the device's call of it is a placement, so a `ddt`
-> in the placed module integrates as it does placed by hand. A thing with state and events, such as a waveform, is a
+> A closure places nothing (`E0350`). What keeps a state of its own (an `idt`, a signal, an event) is a module, and a module
+> with a result implements `Fn` by its port list (§8.4.5). A param of type `F: Fn(..) -> R` accepts either, and the device's
+> call of it is a placement, so an `idt` in the placed module integrates as it does placed by hand. A thing with state and events, such as a waveform, is a
 > template param likewise (§22.13 rule 15).
 
 [ELAB-13 AC 3, SM-19; section 9.4]
@@ -1524,8 +1524,8 @@ The Part IV draft's other entries that read "value input" (§14.2.1, §14.5.1, �
 >   `delay`, `limit`, `noise`, `convolve` and `last_accepted` are `f64` expressions read by the solver, with stage at most
 >   `continuous` (T1 row 20; `E0450` for `linearized`). A position takes any expression of its type and stage: `let`, `if let`,
 >   `match`, loops, a call of any function and an `Option` binding are legal wherever a block is (P3.6). A `Logic` reaches one
->   through a function (§11 rule 13). `ddt(e)` and `idt(e)` take any `f64` expression of that stage and add no unknown for
->   it (CALL-07 AC 4).
+>   through a function (§11 rule 13). `idt(e)` takes any `f64` expression of that stage and adds no unknown for
+>   it (CALL-07 AC 4; the words on `ddt(e)` are withdrawn by decision A4.7, 14.14 item 2).
 > - **§14.4.6** (the first sentence) This specification names one session parameter of `simparam`, `multiplicity` (§8.5.2),
 >   which an `InstanceMultiplicity` `count` MAY read (§8.5.6); the other names are the host's (G.66).
 > - **§14.8.1** (the Part IV draft's text, "value input" read "operand") `psd` is an operand and **MAY** read `freq()`. Any
@@ -1679,7 +1679,7 @@ Replaces the row of G.54:
 
 Adds to the table of the G entries and to the list at its head:
 
-| G.74 | §8.1.4, §22.13 | Closed (A4, 2026-12-11): no type `Analog<T>` for a continuous value, no trait form `impl Analog<Output = T>`, and no `ddt` on natures only. A device takes an expression as a closure param over its control ports; an operator keeps operands. | `Analog<T>` is a closure under another name, and a lifted type would need every control form lifted over it (P3); the trait form needs `impl Trait` and associated types, which MSL does not have; `ddt` on natures would add one unknown per nonlinear charge and remove no rule |
+| G.74 | §8.1.4, §22.13 | Closed (A4, 2026-12-11): no type `Analog<T>` for a continuous value and no trait form `impl Analog<Output = T>`. A device takes an expression as a closure param over its control ports; an operator keeps operands. The `ddt` on natures is adopted by decision A4.7 (HIST-01, §14 rule 3a) | `Analog<T>` is a closure under another name, and a lifted type would need every control form lifted over it (P3); the trait form needs `impl Trait` and associated types, which MSL does not have |
 
 [Section 1.2, 9.0]
 
@@ -1969,10 +1969,10 @@ the one T478 lands. [ELAB-13; P2.6, P2.10]
 contribution 0 between `a` and `b`; with no contribution of its own it merges the two nodes (§11 rule 3). It takes any
 continuous nature." The bound `N: Nature` in the Part IV text and its examples is replaced by `N: Continuous`. [NAME-15 AC 3]
 
-### 11.38 Part VII §22, `std::carriers`, `State` and `potential_rate` (row 38; lands with T472)
+### 11.38 Part VII §22, `std::carriers` and `State` (row 38; lands with T472)
 
 The Sources table keeps `| §4, §11 | std::carriers | carriers.msl |`. §22 gains the listing of `std::carriers`, in full;
-§22.2.1 gives `State` by capability; and §22.2 gains a row for `potential_rate`:
+§22.2.1 gives `State` by capability. (The row for `potential_rate` this entry carried is withdrawn by decision A4.7, 14.14 item 1.)
 
 ```rust
 // std::carriers
@@ -2020,16 +2020,8 @@ pub fn pos<N: Potential<Value>>(a: N, b: N?) -> f64 { potential(a, b) }
 pub fn rate<N: Flow<Rate>>(a: N, b: N?) -> f64 { flow(a, b) }
 ```
 
-```rust
-/// The rate of change of the potential of a branch: `ddt(potential(a, b))`. A library module over `ddt`: it adds no unknown.
-pub module potential_rate<N: Continuous>(a: N, b: N) -> f64 { ddt(potential(a, b)) }
-```
-
-**The name, ruled at T464.** T463 found that `rate` is `State`'s flow probe (`access: rate` in `std/analog.msl`, §22.2.1
-rule 1, some ten rows `rate(y) +> residual` of `std`), a probe that ships today, so the new module cannot take the name. The
-orchestrator ruled (under the user's delegation) that the module is **`potential_rate`**, the derivative of the potential across
-a net pair; `State` keeps `rate`. `spec.md` (A4.7, CALL-07 AC 4), `design.md`, this draft and T472, T313 and C431 of
-`tasks.md` read `potential_rate` (`review.md`, section 3). [NAME-15, CALL-07 AC 4; section 9.5]
+*Withdrawn (T486, 14.14 item 1):* the module `potential_rate`, its listing and the paragraph that ruled its name. `ddt(a, b)` of a carrier is the
+derivative of a potential (HIST-01); `State` keeps `rate`. [NAME-15; section 9.5]
 
 ### 11.39 Appendix A.1, A.4 and B.1 (row 39; lands with T474)
 
@@ -2561,3 +2553,635 @@ What the application found and section 12 did not say:
 5. **Phase 2c runs as written.** `last_accepted` is declared over a value there, because `N: Continuous` is written
    in phase 4. Five of its thirteen tasks are marked Rework (T97, T101, T103, T105, T106); the other eight are final.
 6. T486 writes its text as **section 14** of this draft.
+
+---
+
+## 14. Decision A4.7 as the sections will read it
+
+Written by T486 (phase 0e), for T487 to review. It writes out section 12 (decision A4.7, "a value has no memory; a carrier
+has"; the application of section 13). One entry per row of the A4.7 table of `compat/draft-receivers.md`, in its order:
+`14.n` is row *n*, 13 rows, and each opens with the row's **Lands in** (the receiving task) and the sections it changes. An
+entry gives the sentence, table row, declaration or error row as `docs/spec/` will read it; "replaces" names what goes. Where a
+phase-0 draft or an entry of section 11 already rewrites the sentence, the entry says "on top of" it and gives the final text.
+Nothing here is in `docs/`. Citations: `[HIST-01 AC 1]` is a requirement of `spec.md`.
+
+**The rule, as Part II §5.3 and Part IV §14 will state it once:** *the value of an expression has no memory; a carrier has:
+its past in time and its last iterate. An operator that reads a memory is a function over a carrier, bounded by the
+carrier's capability.*
+
+**The signatures** (the point section 12.10 left unverified, settled here). Every one of the six functions of `std::core` takes
+the carrier `a: N` with `N: Continuous` first, and an optional second carrier `b: N?` for a branch, as `potential(a, b)` does;
+`b` left out is `gnd` (§6 rule 1). Where `b` stands depends on what follows it, by §3.2.7 (an optional parameter followed by a
+required one is passed positionally) and §3.2.8 (an `H?` of a reference has no expression: `None` written for it is `E0180`,
+exception 1) alone, with no rule of its own. Together they say that a `b` with a required parameter after it could never be left
+out, so:
+
+- where every parameter after `b` is optional, `b` is second and is passed positionally, as the probes do: `ddt(a, b)`,
+  `last_accepted(a, b)`, `cross(a, b, ttol, etol)`; with one carrier the later optional ones are passed by name (§3.2.4),
+  `cross(over, ttol: 1p)`, because a positional value after `a` binds `b` (a tolerance there is `E0180`);
+- where a required parameter would follow it, `b` is the **last** parameter, optional, and is passed by name (§3.2.4):
+  `delay(a, td, max, b)`, `limit(a, f, seed, b)`, `convolve(a, .., abstol, b)`, written `delay(a, td, b: n)`, `limit(vbe, f, b:
+  e)`. One carrier is the common case and reads without a name: `limit(vbe, pnjlim)`.
+
+The three modules of `std::analog` that read a crossing (`above`, `absdelta`, `last_crossing`) take **one** carrier and no `b`: a
+carrier port is never optional (§8.1.8; exception 1), and HIST-01 AC 6 declares them "over one" carrier. A branch or any other
+quantity reaches them as a signal first (§13 rule 12): `signal d: Tracked; potential(d) +> v(p, n);` and `above(d)`. The six of
+`std::core` are declared in 14.5 and 14.9, and `above`, `absdelta`, `last_crossing` in 14.9. (T487, findings 1 and 2.)
+
+### 14.1 Part II §6 rule 2, the new rule 19, and Appendix C (row 1; lands with T488)
+
+§6 rule 2 reads (replaces the rule, which ends with `E0242`):
+
+> - **§6 rule 2.** A **signal-flow node** is a node no nature of which implements `Flow<Q>` (§4). It has exactly one potential driver,
+>   checked at elaboration. A signal-flow node whose driver does not read the node is **explicit** (rule 19).
+
+§6 gains rule 19, after rule 18, in the static semantics:
+
+> - **§6 rule 19.** A signal-flow node whose one potential contribution does not depend on the node's own potential within
+>   the solve ([§8.3.5](part_iii_structure.md#83-instances-in-expressions)) is **explicit**: its potential is that
+>   expression, and a read of the node is a read of the expression. The solver holds no unknown and no matrix row for an explicit
+>   node that only its own module reads; it keeps the history of the expression for the functions that read its past in time
+>   (`ddt`, `delay`, `last_accepted`, `convolve`, §14), one history for the node whatever the number of its readers. `cross` reads
+>   the node's last two solutions and keeps one state per crossing (§14.9); `limit` keeps one last value per limiting site
+>   (§14.7.2a). `last_accepted(q)` has no direct dependence on `q` (§14.15.3), so a node defined from its own
+>   last value is explicit. A node whose contribution reads the node's own potential within the solve keeps its unknown, as a
+>   node does today. The test is the one `E0353` uses. An explicit node has no new error code: the one-driver rule is rule 2
+>   (`E0242`, `E0413`). An explicit node is a value over time and is read by the host as any named node is, at the accepted
+>   solution ([§21](part_vi_io.md#21-metadata)). [HIST-02 AC 1, AC 2, AC 4]
+
+The Resolution under rule 2 gains: "Rule 19 does not change what a signal-flow node is, only what the solver holds for one
+whose driver is an expression of other nodes."
+
+Appendix C.1.1 gains a row, and C.1.2 and its notes the sentences below:
+
+| Language construct | Resolved by | Section |
+| --- | --- | --- |
+| an explicit node (a signal-flow node whose one driver does not read it) | the substitution of its driver's expression at each read; one history for the node, kept as a term; no unknown | §6 rule 19 |
+
+> **C.1.2, note 7.** An explicit node that a port of an instance compiled apart reads (CALL-03 AC 2) gets an unknown from the
+> plan: the meaning is the same and the choice is the plan's, as fusion is. The reactive term of `ddt(q)` is the term the
+> expression of `q` would give under `ddt` written on it (the TIME_DERIVATIVE term of ABI §6); the truncation test uses the
+> `ABSTOL` of the nature of `q` (§14.5.2).
+
+C.1.2's row `limit(x, f, seed)` reads "`limit(a, f, seed)` | limited probe of the carrier's potential with previous-iteration state, seed
+and RHS correction; a user `f` is a closure that the evaluator specialises". [HIST-02; H3, section 12.2]
+
+### 14.2 Part VII §22.2, the natures `Charge`, `Flux`, `Tracked` (row 2; lands with T490)
+
+§22.2 gains a section, §22.2.18, beside the other natures of `std::analog` (`State` is §22.2.1):
+
+```rust
+/// The quantities of a charge and of a flux.
+pub struct Coulomb;  pub struct Weber;
+
+/// A charge, a signal-flow nature: one potential, no flow. A capacitor declares `signal q: Charge`, contributes its charge
+/// once, and reads `ddt(q)` (§6 rule 19).
+pub nature Charge;
+impl Potential<Coulomb> for Charge { const UNITS: str = "C";  const ABSTOL: f64 = 1e-14; }
+
+/// A flux linkage, a signal-flow nature, for an inductor.
+pub nature Flux;
+impl Potential<Weber> for Flux { const UNITS: str = "Wb"; const ABSTOL: f64 = 1e-14; }
+
+/// Any value kept over time: a threshold crossed, a limited junction voltage, a past kept for a model. `Value` is the
+/// quantity of `State` (§22.2.1).
+pub nature Tracked;
+impl Potential<Value> for Tracked { const ABSTOL: f64 = 1e-6; }
+
+/// The potential probe of a charge node and of a flux node.
+pub fn charge<N: Potential<Coulomb>>(a: N, b: N?) -> f64 { potential(a, b) }
+pub fn flux<N: Potential<Weber>>(a: N, b: N?) -> f64 { potential(a, b) }
+```
+
+1. A node of these natures is a signal-flow node (§6 rule 2): `impl Flow` for them is absent, so `flow(q)` and `i(q)` are an
+   unsatisfied bound (`E0187`, §6 rule 10). It has one potential driver, and a contribution to it is `charge(q) +> expr;`,
+   `flux(phi) +> expr;` or `potential(t) +> expr;`.
+2. A node of these natures is explicit (§6 rule 19) whenever its expression does not read it: the usual case, so none of the
+   three adds an unknown. The `ABSTOL` of the nature is the tolerance of the truncation test of a `ddt` of the node (§14.5.2).
+3. A model declares its own such natures and probes the same way (§22 rule 3): a `signal q: Charge` of a capacitor is nothing
+   `std` alone can write.
+4. `Tracked` is the nature of "the value of an expression kept over time". It is how `cross`, `limit` and `above` are given
+   an expression (§14.9, §14.7): `signal over: Tracked; potential(over) +> v(inp) - threshold;`. A `let` names a value at an
+   instant; a `signal` names a value over time.
+
+`std::analog` is the file that declares them (`analog.msl`). The section is **§22.2.18**, after §22.2.17, so no section renumbers. The
+index of §22 gains the rows `Coulomb`, `Weber`, `Charge`, `Flux`, `Tracked` (nature, §22.2.18) and `charge`, `flux` (function,
+§22.2.18). [HIST-02 AC 6; H3]
+
+### 14.3 Part II §5.3, the past of a continuous carrier (row 3; lands with T497)
+
+§5.3 intro gains a paragraph after the table (on top of the Part II draft's §5.3.1 and §5.3.2):
+
+> A value has no past; a carrier has. A discrete carrier and a param keep one previous value, read by the methods above. A
+> continuous carrier keeps its past in time, and the solver keeps its last iterate: they are read by **functions over the
+> carrier**, never by a method, and never of an expression ([§14](part_iv_behavior.md#14-core-primitives)).
+
+§5.3.2 reads (replaces the Part II draft's text):
+
+> - **§5.3.2** A node has no `prev()` and no `changed()`: the nature of a node has no `Discrete<V>`, so there is no impl, and the
+>   call is `E0230`. A value one step ago would depend on the step size. Its past is read through `ddt`, `delay`, `last_accepted`
+>   and `convolve`, which read the history of the node's potential, and through `cross` and `limit`, which read two successive
+>   solutions and the last Newton iterate (§14): each is a function over a carrier `N: Continuous`.
+
+§5.3 gains one rule, after §5.3.11:
+
+> - **§5.3.12** The memory belongs to the carrier. The value of an expression, an `f64` bound by a `let`, a param or a
+>   closure's result has none: a function of the six of §14 given one is an unsatisfied bound (`E0187`), and the help names the
+>   signal that replaces the expression: `signal q: Tracked; potential(q) +> expr;`. Two reads of the same function over the
+>   same carrier read one history. The discrete side already reads so, and does not change (`changed`, `prev`, `rise`, `fall` are
+>   methods of the carrier). [HIST-01 AC 1, AC 2, AC 4]
+
+### 14.4 Part IV §14, the table and the rules, §14.5, §14.6, §14.14, §14.15 (row 4; lands with T497)
+
+**The table** (§14), on top of the Part IV draft (entry "The table") and 11.16. The rows of `ddt`, `delay`, `limit`,
+`convolve`, `last_accepted` and `cross` are replaced, and the row of the probes names the functions over a carrier:
+
+| Primitive | Kind | Meaning | Stage of the result; latest stage an input admits | § |
+| --- | --- | --- | --- | --- |
+| `potential`, `flow`, `v`, `i`, `temp`, `pwr`, `charge`, `flux` and every probe function over them; `p.inflow()` | `fn` | probes (§6) | `continuous` | 14.1 |
+| `ddt(a, b: N?)` | `fn` over a carrier `N: Continuous` | time derivative of the potential of the branch; its history is the carrier's (§5.3) | `continuous` | 14.5 |
+| `delay(a, td, max: f64?, b: N?)` | `fn` over a carrier | the potential as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out | 14.6 |
+| `limit(a, f, seed: f64?, b: N?)` | `fn` over a carrier | Newton step limiting of the potential (§18) | `continuous` | 14.7 |
+| `noise(psd, name: str?)` | module | noise source | `continuous` | 14.8 |
+| `convolve(a, second_integral, steady, response, reltol: f64?, abstol: f64?, b: N?)` | `fn` over a carrier | the potential convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (T1 row 19) | 14.14 |
+| `last_accepted(a, b: N?)` | `fn` over a carrier, result `f64?` | the potential at the last accepted time point | `solve` | 14.15 |
+| `cross(a, b: N?, ttol: f64?, etol: f64?)` | `fn` over a carrier, result `Event` | the located event (§13) | `continuous`; `ttol` and `etol` at most `param` (T1 row 17) | 14.9 |
+| `at` | module, result `Event` | the scheduled event (§13) | its argument at most `discrete` | 14.9 |
+
+The sentence after the table reads (replaces "Each `fn` and each module of the table is declared in `std::core`..."): "Each `fn`
+and each module of the table is declared in `std::core` ([Part VII §22.8](part_vii_stdlib.md#228-core-primitives)) and is
+`extern "intrinsic"`. A function over a carrier is declared like `potential` (`N: Continuous`) and places nothing. Examples
+of the declarations (P4.5): `#[stage(solve)] fn now() -> f64;` `#[stage(continuous)] fn ddt<N: Continuous>(a: N, b: N?) -> f64;`
+`module at(#[stage(discrete)] t: f64) -> Event {}` `#[stage(solve)] fn last_accepted<N: Continuous>(a: N, b: N?) -> f64?`."
+[HIST-01 AC 1; STAGE-04]
+
+**Rules**, on top of the Part IV draft and 11.16:
+
+> - **§14 rule 3** A core module is an intrinsic module of `std` (P1.2): `at` and `noise` are the two of them. It follows §8.3.1 to
+>   §8.3.5 and no other rule (§8.3.6), takes no param block, has no `pub` items, and an alias cannot target it (`E0380`;
+>   exception 3). A placement of one is an instance like any (P5.3): bound by a `let` it has the name of the `let`; otherwise it is
+>   anonymous, with the path component `<module>#[<k>]` the host reads (§21 rule 3). Its result is a named value that the placer may
+>   read any number of times (P5.4). [CALL-03, CALL-04, HIST-01 AC 1]
+> - **§14 rule 3a** *(new)* **A function over a carrier places nothing.** `ddt`, `delay`, `last_accepted`, `convolve`, `cross`
+>   and `limit` are intrinsic functions (§3 rule 10), bounded by `N: Continuous` as `potential` is, with a first parameter that is
+>   a carrier, a node or a branch of two. They add no instance and no path, and may stand in a `fn`, a closure and a reaction body
+>   wherever a probe stands. An `f64` expression in the place of the carrier is `E0187` (§5.3.12). [HIST-01 AC 1, AC 2, AC 3]
+> - **§14 rule 5** The operand of `noise` (`psd`) and the arguments of the six functions of rule 3a other than the carrier (`td`,
+>   `max`, `f`, `seed`, the kernel of `convolve`, the tolerances of `cross`) are expressions read by the solver, with stage at most
+>   `continuous` (T1 row 20; `E0450` for `linearized`), or the earlier stage rows 15, 17 and 19 give; the argument of `at` is
+>   row 14's. A position takes any expression of its type and stage: `let`, `if let`, `match`, loops, a call of any function and an
+>   `Option` binding are legal wherever a block is (P3.6). A `Logic` reaches one through a function (§11 rule 13). `idt(e)`
+>   takes any `f64` expression of the stage of T1 row 20 and adds no unknown for it (CALL-07 AC 4). The first parameter of the six
+>   functions of rule 3a is not an operand: it is a carrier, and a quantity that is not the potential of one is first a signal
+>   (§5.3.12). [EVAL-05, CALL-07; P3.6, HIST-01]
+> - **§14 rule 9** A core module's state advances whatever run-time control flow surrounds its placement (§8.3.14), and an `if` or
+>   `match` whose condition has stage `const` elaborates only the arm taken (P3.7): the instance of the other arm does not exist and
+>   has no state. A condition of a later stage keeps every arm, so every instance in it advances; its operands are evaluated at every
+>   accepted solution for that purpose. **The history of a function over a carrier is
+>   the carrier's**: it advances at every accepted solution whether or not a call of the function executes, and a call under an
+>   untaken branch reads it and adds nothing. [EVAL-06; HIST-01 AC 4]
+
+The error table of §14 gains: a tolerance given to `ddt` is the code of the one argument rule where it stands, `E0180` as the
+second argument (it binds `b`, and an `f64` is no `N`), `E0141` as a third, `E0140` by the name `abstol:`; its row for §8.3 reads "a core module
+(`at`, `noise`) placed in a `fn`, a closure or a reaction body (`E0350`)" (an event source included only for `at`); and the row
+"§5.3.12 | an `f64` expression where a carrier is expected by one of the six (`E0187`) | elaboration".
+
+**§14.5 `ddt`** (replaces the section; §14.5.1 and §14.5.2 are rewritten, §14.5.3 to §14.5.5 are on top of the text of `docs/spec`):
+
+> `fn ddt<N: Continuous>(a: N, b: N?) -> f64` is the time derivative of the potential of the branch from `a` to `b`, `b` left out
+> the reference (§6). Its argument is a state of the jump rule (§15.2).
+>
+> - **§14.5.1** `a` is a carrier or a node, `b` the second node of a branch. The result is a continuous expression with a direct
+>   dependence on the potential of `a` and `b` as a probe's has (§8.3.6). A carrier reads there as `potential(a, b)` reads:
+>   `ddt(a, b)` is `ddt` of `v(a, b)` for an `Electrical`. An `f64` expression is `E0187` (§5.3.12).
+> - **§14.5.2** `ddt` has no tolerance argument: one is refused by the one argument rule (CALL-01), `ddt(q, 1e-9)` with `E0180`
+>   (the second argument binds `b`), `ddt(q, n, 1e-9)` with `E0141` and `ddt(q, abstol: 1e-9)` with `E0140`. The tolerance of the state in the truncation-error test
+>   (§17.2.1) is the `ABSTOL` of the `Potential<Q>` impl of the nature of the carrier. A nature written for a charge gives it
+>   there (`Charge`, §22.2.18).
+> - **§14.5.2a** `ddt` places nothing. Two reads of `ddt(q)` in one module read one history, kept for the carrier, and a `fn` or a
+>   closure that receives a carrier may call it. `|[a], _| 1n * ddt(a)` is a legal `value:` of a behavioural source.
+>
+> *Dynamic semantics.* Per solve: the `ddt` row of §16.2. In a transient step the derivative is the integration method's (§17.2);
+> in a jump solve, which is a transient step (§15.2), it is the same.
+>
+> - **§14.5.3** State: the accepted history of the potential. Across a jump it is continuous wherever the equations allow
+>   (§15.2.1). The history is kept across a jump; the previous derivative is dropped only in the steps §15.2.6 restarts.
+> - **§14.5.4** Read in a reaction or an event argument, the result is the derivative in the solution read, **at the instant the
+>   event fired**: 0 at an equilibrium solution; after the step that read a jump, that step's derivative, which is the change of
+>   the potential across the step divided by the step (§15.2.6). A reaction may read `ddt(q)` ([§12](part_iv_behavior.md#121-reactions)).
+> - **§14.5.5** In `Noise`, `ddt(q)` of a node whose expression carries a noise result `n` is `jω·n` (§11.1.9).
+>
+> A capacitor, which `ddt(expression)` wrote with `abstol` as its second argument, is written: `signal q: Charge;`, `charge(q) +>
+> capacitance * v(p, n);`, `i(p, n) +> ddt(q);`. The term the solver gets is the one `ddt(capacitance * v(p, n))` gave.
+> [HIST-01 AC 1 to 5; H1, H2, H4]
+
+**§14.6 `delay`** (the signature, §14.6.1 and the Resolution; §14.6.2 to §14.6.5 on top of the Part IV draft):
+
+> `fn delay<N: Continuous>(a: N, td: f64, max: f64?, b: N?) -> f64` is the potential of the branch from `a` to `b` as it was `td`
+> ago. (`b` is last and passed by name: the preface of this section.)
+>
+> - **§14.6.1** `a` is a carrier; `td` and `max` are `f64` expressions (§14 rule 5), read at stage at most `continuous`.
+> - **§14.6.2** unchanged: without `max`, `td` has stage at most `analysis` (T1 row 15; exception 8; `E0452`).
+> - **§14.6.3** State: the accepted history of the potential over the last `td`, or `max`, kept for the carrier.
+
+**§14.14 `convolve`** (the signature and §14.14.1 and §14.14.12):
+
+> `fn convolve<N: Continuous, K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(a: N, #[stage(analysis)] second_integral: K,
+> #[stage(analysis)] steady: f64, #[stage(analysis)] response: R, #[stage(analysis)] reltol: f64?, #[stage(analysis)] abstol:
+> f64?, b: N?) -> f64` is `y(t) = ∫₀^∞ k(τ) · x(t − τ) dτ` with `x` the potential of the branch. The kernel arguments read as on `docs/spec`.
+>
+> - **§14.14.1** `a` is a carrier; `steady` is an `f64` expression; `second_integral` and `response` are functions or closures that
+>   keep no state (§3). The rest of the rule, the content stage and `E0458`, is unchanged.
+> - **§14.14.12** The `steady` may call a closure or bind an `Option`; the history is the carrier's. A param's derivative through
+>   a convolution is the finite difference within `ToleranceContract` (`sens`; SM-07, F9).
+
+**§14.15 `last_accepted`** (replaces the first paragraph, §14.15.1, §14.15.2, the example and the Resolution):
+
+> `#[stage(solve)] fn last_accepted<N: Continuous>(a: N, b: N?) -> f64?` is the potential of the branch as it stood at the last
+> accepted time point, a state of the carrier. [SM-18]
+>
+> - **§14.15.1** `a` is a carrier; an `f64` expression is `E0187`. The result has stage `solve`, so it is read wherever a position
+>   admits `solve`, a body `let`, an operand or an `analog` statement among them, and not in a definition or the argument of `at`
+>   (`E0336`, `E0442`).
+> - **§14.15.2** It places nothing: it is a function over a carrier, callable in a `fn`, a closure and a reaction body (14.4, rule 3a).
+> - **§14.15.3** to **§14.15.10** unchanged, with the potential of the carrier in the place of `x`. A node whose potential is defined from
+>   `last_accepted` of itself is explicit (§6 rule 19). The example of §14.15.3 reads "`charge(q) +> step(last_accepted(q), ..);`
+>   of a `signal q: Charge` is legal feedback" (the user function was named `charge`, which is now the probe of §22.2.18).
+>
+> ```rust
+> /// The Meyer gate charge as ngspice's `mos1load.c` steps it: the charge moves by the average capacitance times the step.
+> module GateCharge(g: Electrical, s: Electrical) { c: f64 = 1p; signal q: Charge; }
+> analog for GateCharge {
+>     charge(q) +> match last_accepted(q) {
+>         Some(q0) => q0 + (v(g, s) - last_accepted(g, s).unwrap_or(v(g, s))) * c,
+>         None => c * v(g, s),   // the operating point
+>     };
+>     i(g, s) +> ddt(q);
+> }
+> ```
+>
+> `q` reads itself through `last_accepted`, which §14.15.3 allows: it is explicit, with no unknown. [SM-18 AC 3, AC 5, AC 8]
+>
+> **Resolution.** `last_accepted` is a function because the state belongs to the carrier, as `delay`'s does, and its result is
+> `f64?` because "no previous point" is a value the model branches on. It adds no code: it uses `E0187`, `E0450` and `E0336`.
+
+**The tolerance of a state** (the last sentence of the row): `state_tolerance` of the term of `ddt` is the `ABSTOL` of the nature
+of the carrier, and §17.2.1 says so in the same words. [HIST-01 AC 5; H4]
+
+### 14.5 Part VII §22.8, the declarations of `ddt`, `delay`, `convolve`, `last_accepted` (row 5; lands with T497)
+
+§22.8's preamble, on top of the Part VII draft's entry 12 ("Preamble and rules 1 to 6"): rule 2 reads "A call stands where its stage
+fits the position (T1): `now()` reads at most the position that admits `solve`, a probe or a function over a carrier where
+`continuous` is admitted, `ddx` in `analog` alone. The namespaces `solve`, `analog` and `structure` are kept as names and mean
+nothing: the modules `noise` and `at` are placed where instances go, and a placement in a `fn`, a closure or a reaction body is
+`E0350` (T1 rows 22 and 24), in a const context `E0352`."
+
+§22.8.1 gains, after `potential` and `flow` (the listing of 11.42):
+
+```rust
+/// The time derivative of the potential of the branch from `a` to `b`, `b` left out the reference (§14.5). The tolerance of the
+/// state is the `ABSTOL` of the nature of `a`.
+#[stage(continuous)] pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: N?) -> f64;
+
+/// The potential as it was `td` ago, `td` at most `max` when `max` is given (§14.6).
+#[stage(continuous)] pub extern "intrinsic" fn delay<N: Continuous>(a: N, td: f64, max: f64?, b: N?) -> f64;
+
+/// The potential convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
+/// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
+/// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
+#[stage(continuous)] pub extern "intrinsic" fn convolve<N: Continuous, K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
+    a: N,
+    #[stage(analysis)] second_integral: K,
+    #[stage(analysis)] steady: f64,
+    #[stage(analysis)] response: R,
+    #[stage(analysis)] reltol: f64?,
+    #[stage(analysis)] abstol: f64?,
+    b: N?,
+) -> f64;
+
+/// The potential at the last accepted time point (§14.15): `None` where no time point precedes. The result is at stage
+/// `solve`, so it has no direct dependence on `a` (§8.3.5), and its tangent is 0.
+#[stage(solve)] pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N, b: N?) -> f64?;
+```
+
+§22.8.4 (`std::core::structure`) keeps one module: the sentence reads "The core module with state the solver reads, `noise`
+(§14.8): placed where instances go and an `analog` block reads it (§8.3.4), never in a `fn`, a closure, a reaction body or a const
+context." and its listing holds `noise` alone; the lines of `ddt`, `delay`, `limit` and `convolve` leave it (the Part VII
+draft's listing of them goes with them). The sentence after the listing, "`ddt`'s `abstol`, `delay`'s `td` and `max` and
+`limit`'s arguments carry none (T1 row 20..." reads: "`delay`'s `td` without `max` is exception 8, T1 row 15, which no
+attribute can state". §22.8.5 reads (replaces): "`last_accepted(a)` is the intrinsic function declared above: the potential at
+the last accepted time point of a transient, `None` where no time point precedes. Its rules are §14.15, stated there once; the
+solver keeps it as a term of its own kind (ABI §6.1.2, Annex C)." The Part VII draft's fragment under §22.8.5 (`let q = if
+last_accepted(q).is_some() ..`, a `let` that reads its own past) leaves it: the example of §14.15 is the one. [HIST-01 AC 1; STAGE-04]
+
+### 14.6 Appendix B.2.1 (T1) (row 6; lands with T497)
+
+T1 keeps its 24 rows; one row per position. Row 20's position cell reads (replaces 11.25's): "body `let`; operand of a module with a
+result; result expression; event head of `on`; the operand of `noise` (`psd`); **the arguments of a function over a carrier**
+(`ddt`, `delay`, `last_accepted`, `convolve`, `cross`, `limit`) other than the carrier and other than those rows 15, 17 and 19
+name (`td` when `max` is given, `max`, `f`, `seed`)". The carrier and `b` are references, read as a probe's are (P2.8), and are
+in no row of T1; the argument of `at` stays row 14's, and `absdelta`'s `delta` is an operand of a module with a result. A function
+over a carrier stands where a probe stands: the `continuous` positions (rows 20, 22 and 24) and the `analog` block (row 23); the
+result of `last_accepted` is `solve`. Rows 22 and 24 read "no (`E0350`; of the core, `at` and `noise` are the modules that
+place)" for the column "Places". Row 17 (`ttol` and `etol` of `cross`, `param`, `E0444`) keeps its stage and code, its parenthesis
+reading "`#[stage(param)]` on both parameters of the intrinsic function"; rows 15 and 19 are unchanged. B.2.2 item
+3 reads (replaces): "Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a
+`fn` is `E0350`, an instance in a `for` whose trip count is not `const` is `E0351` (row 18). `at` placed in an `analog` block is a
+placement like any other there; `cross` is a function over a carrier: it places nothing and stands where a probe stands, in a
+reaction body and a `fn` too. [ELAB-06; P2.7, HIST-01 AC 3]". [HIST-01 AC 3; POS-04]
+
+### 14.7 Part IV §13, `cross` over a carrier (row 7; lands with T498), and §14.9
+
+The table of §13 reads (replaces the row of `cross`):
+
+| Primitive | Fires when |
+| --- | --- |
+| `cross(a, b: N?, ttol: f64?, etol: f64?)` | the potential of the branch from `a` to `b` goes from `≤ 0` to `> 0` between two successive solutions; located by the solver when the two are time points |
+
+The opening paragraph's list of sources keeps `cross`. §13, on top of the Part IV draft:
+
+> - **§13 rule 10** `cross` is an intrinsic function of `std::core` over a carrier with an `Event` result (§14.9); `at` is an
+>   intrinsic module with an `Event` result, placed where a module is placed (T1; §8.3.4): in a module body, in a `let`, in an
+>   expression and in an `analog` block, never in a reaction body or a `fn` (`E0350`). `cross` places nothing, so it stands where
+>   a probe and an `Event` stand, `a.rise()` of a discrete carrier among them. `E0443` is retired. `settle()` is a core function
+>   with an `Event` result (§22.8.1); the bare name `settle` is that function, `fn() -> Event`, and no event (`E0430` as the head of
+>   an `on`); `s.changed()` is a core method of the trait `Changes<V>` (P1.5). [ELAB-06, POS-04 AC 2, HIST-01 AC 6]
+> - **§13 rule 12** The first argument of `cross` is a carrier or a node of a nature `N: Continuous`, with an optional second for
+>   a branch: it crosses the potential, `a - b`. A threshold, a difference with a constant and a quantity that is not a potential
+>   (a flow, a function of probes) are a signal first, and `cross` is taken of it: `on cross(inp, inn) { out <- true; }` is the
+>   comparator of two nodes, `signal over: Tracked; potential(over) +> v(inp) - threshold; on cross(over)` the comparator of a
+>   threshold; a falling crossing of `over` is `cross` of a signal that holds `-over`. An `f64` expression in the place of the
+>   carrier is `E0187`. Its tolerances are rule 21; with one carrier they are passed by name, `cross(over, ttol: 1p)`, since a
+>   positional value after `a` binds `b` (§3.2.7, §3.2.8).
+> - **§13 rule 22** *(new)* **Where `a.rise()` is refused, `cross` gets the code `a.rise()` gets.** `cross` and the edges of a
+>   discrete carrier (`rise`, `fall`, `changed`) are `Event` values and are read alike: where an `Event` is read as a `bool` outside
+>   a guard and a reaction body (rule 2) the code is `E0441`, for `cross(a)` as for `a.rise()`; where `!` or `bool && Event` is
+>   written outside them it is `E0180`, naming the missing impl (rule 1); a position that admits less than `discrete` gives both
+>   its own code (P4.4). `cross` has no code of its own for a position. Its stage is `continuous` where an edge's is `discrete`,
+>   so a position that admits `discrete` and not `continuous` (a definition, row 12; the argument of `at`, row 14) refuses `cross`
+>   alone, with the code of that position (`E0336`, `E0442`). In a reaction body or a guard `cross` is read as a `bool`, "it fired
+>   in this microstep" (rule 2): every crossing written in a design, in a `fn` or a reaction body included, is located by the
+>   solver whether or not an `on` waits on it (§14.9), so the read is true exactly at the instants that crossing is located.
+>   [HIST-01 AC 6; P2.8, P4.4]
+> - **§13 rule 21** (the Part IV draft's text, with "of the intrinsic module" read "of the intrinsic function" and "a value
+>   input" read "an operand"): the `ttol` and `etol` are `#[stage(param)]` parameters of the function; a value later than `param`
+>   is `E0444`. Its Resolution reads "a crossing has one pair of values for the run" for "a `cross` instance has …", and "a
+>   `cross` tolerance is an argument of a function" for "… of a module".
+
+The `E0441` row of §13's errors reads: "an `Event` read as a `bool` outside a guard or a reaction body (`cross(a)` included); ...",
+and the `E0443` row reads: "*retired*: a `cross` or an `at` is legal in `analog` (§13 rule 10); `at` in a reaction body or a `fn`
+is `E0350`, and `cross` places nothing". §13 rule 11's "after value inputs are substituted" reads "operands".
+
+**§14.9** on top of the Part IV draft and 11.16: the first paragraph reads "`fn cross<N: Continuous>(a: N, b: N?, ttol: f64?, etol: f64?)
+-> Event` and `module at(t: f64) -> Event` are the located and the scheduled event." The row of `cross` in the table reads:
+
+| Primitive | State | Arguments |
+| --- | --- | --- |
+| `cross` | the potential at the last accepted solution, the carrier's | a carrier `N: Continuous` and optionally a second; `ttol` and `etol` are `param` values (§13 rule 21): `ttol` defaults to the simulator's, `etol` to the `ABSTOL` of the nature of the carrier (§17.3) |
+
+§14.9.1 and §14.9.3 unchanged. §14.9 gains two sentences: "Two calls of `cross` with the same carrier branch and tolerances are
+one crossing; the state is the carrier's, and `d3-cross-tolerances.md` keeps the tolerances as arguments. Whether two equal calls
+are kept as one crossing or two is not observable, since both are located at the same instants; every crossing written in a
+design, in a `fn` or a reaction body included, is a crossing the solver locates." [HIST-01 AC 6; D-3, H5]
+
+The Part IV draft's example of §13 (`Window`) reads, with the threshold a signal: `signal over: Tracked;` joins the module,
+`analog for Window { potential(over) +> v(inp) - 0.5; }`, and `let up = cross(over, ttol: ttol, etol: etol);`; the sentence after
+it reads "`cross(over, ttol: v(inp), etol: etol)` with a probe as `ttol` is `E0444`, and so is a `let` that reads a carrier passed
+as `etol`". [D-3; HIST-01 AC 6]
+
+### 14.8 Part IV §14.7 and §18, `limit` over a carrier (row 8; lands with T498)
+
+**§14.7** (the signature, §14.7.1, §14.7.2a, §14.7.4 and a new §14.7.6; §14.7.2, §14.7.3 and §14.7.5 on top of the Part IV draft):
+
+> `fn limit<N: Continuous, F: Fn(f64, f64) -> f64>(a: N, f: F, seed: f64?, b: N?) -> f64`, with `f(new, old)`, bounds how far
+> Newton moves the potential of the branch from `a` to `b` per iteration. §18 defines it; it changes the path, never the answer.
+>
+> - **§14.7.1** `f` is a function or a closure. It keeps no state (§3). `a` is a carrier: an `f64` expression is `E0187`
+>   (`limit(polarity * v(b, e), pnjlim)` is written `signal vbe: Tracked; potential(vbe) +> polarity * v(b, e); limit(vbe, pnjlim)`).
+> - **§14.7.2a** The result is a named value: it may be read by any number of expressions, and every read is the same value.
+>   **A limiting site is the pair of carrier branch and `f` written, with its `seed`**: equal calls are one site; a second call on
+>   the same branch with another `f` is a second site, with its own last value. Two calls are equal when their branch is the same
+>   (`(a, b)`, not `(b, a)`), their `f` is the same leaf (the same function item, or one closure expression with the same captured
+>   values, P2.3) and their `seed` is the same value. A site is evaluated once per iteration and every call of it reads that value.
+>   Whether two equal calls are kept as one site or two is not observable, since both evolve from the same values, so the rule asks
+>   no `==` of a closure (which has none, P2.11).
+> - **§14.7.4** An active site vetoes convergence (§17.1.3, §18 rule 5). A site whose result is not read in an iteration is
+>   inactive in it and keeps its state.
+> - **§14.7.5** (on top of the Part IV draft) Read in a reaction or an event argument, the result is the potential of the branch
+>   from `a` to `b`.
+> - **§14.7.6** *(new)* `limit` places nothing: a `fn` that receives a carrier may call it. The value it limits is the carrier's
+>   potential at the iterate; the previous value `f` is given is the site's own last result (§18 rule 1).
+
+**§18** (the first paragraph and the example). The first paragraph reads: "**Limiting** bounds how far Newton moves a carrier's
+potential per iteration: `limit(a, f, seed)` does it for `a`, with `f: fn(new: f64, old: f64) -> f64`. It changes the path, never the
+answer. `limit` is a core function over a carrier (§14.7); each site keeps its last value." Dynamic rules 1 to 9 are unchanged but
+for naming the "instance" a "site" and `x` "the potential of the branch", and rule 3 ("`x̂_k` replaces `x` in the rest of the
+expression") reads "`x̂_k` is the result of the call: it stands where the call stands, and a read of the branch's potential
+elsewhere in the expression is not limited". The first example reads as below; the second (`Nmos1`) reads
+`let vgs = limit(g, |new, old| fetlim(new, old, vth), b: s);` and `let vds = limit(d, limvds, b: s);`, the rest unchanged.
+
+```rust
+/// Junction diode with optional series resistance and a junction charge.
+module Diode(a: Electrical, k: Electrical) {
+    is: f64 = 1e-14 where is > 0.0;
+    n: f64 = 1.0 where (0.1..=10.0).contains(n);
+    rs: Option<f64>;
+    cj0: f64 = 0.0 where cj0 >= 0.0;
+    signal ai: Electrical;
+    signal qd: Charge;
+}
+
+analog for Diode {
+    match rs {
+        Some(r) => { i(a, ai) +> v(a, ai) / r; }
+        None    => { v(a, ai) +> 0.0; }          // a param selects: ai and a are one node (§11 rule 3)
+    }
+    let nvt   = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
+    let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
+    let vd    = limit(ai, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);   // the branch (ai, k), no signal
+    let id    = is * ((vd / nvt).exp() - 1.0);
+    charge(qd) +> cj0 * vd;
+    i(ai, k) +> id + ddt(qd) + white_noise(2.0 * Q * id, "shot");
+}
+```
+
+[HIST-01 AC 6; H5, Q1]
+
+### 14.9 Part VII §22.2, `above`, `absdelta`, `last_crossing`, and §22.8's `cross` and `limit` (row 9; lands with T498)
+
+§22.2.5 to §22.2.7, each over one carrier. They stay modules, because each owns a carrier of its own (`init()`, `last`, `t`),
+and take their carrier first among the ports (§8.1.4). Each takes one carrier and no `b`: a carrier port is never optional
+(§8.1.8, exception 1), so a branch or any other quantity is a signal first (§13 rule 12):
+
+```rust
+/// A rising crossing of the potential of `a` that is also right at the operating point (§13 rule 5).
+pub module above<N: Continuous>(a: N, ttol: f64?, etol: f64?) -> Event {
+    cross(a, ttol: ttol, etol: etol) || (init() && potential(a) > 0.0)
+}
+
+/// Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
+pub module absdelta<N: Continuous>(a: N, delta: f64) -> Event {
+    signal last: Bit<f64> = 0.0;
+    signal rising: Tracked;
+    signal falling: Tracked;
+    let moved = init() || cross(rising) || cross(falling);
+    moved
+}
+analog<N> for absdelta<N> {
+    potential(rising)  +> potential(a) - last - delta;
+    potential(falling) +> last - delta - potential(a);
+}
+digital<N> for absdelta<N> {
+    on moved {
+        last <- potential(a);
+    }
+}
+
+/// Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
+pub module last_crossing<N: Continuous>(a: N) -> f64 {
+    signal t: Bit<f64> = -1.0;
+    t // a plain real, so analog may read it (§3.3.6)
+}
+digital<N> for last_crossing<N> {
+    on cross(a) {
+        t <- now();
+    }
+}
+```
+
+The numbered rules of the three sections read as on `docs/spec` with "`e`" read "the potential of `a`" and these changes: `above` rule
+5 and `absdelta` rule 5 say "Each use is one instance, holding one `init`" (the `cross` is a function); `absdelta` rule 3 reads "Each
+firing re-seats `last`, which re-forms both signals' contributions"; `above(-e)`'s falling form (rule 4) reads "a falling crossing is
+`above` of a signal that holds `-e`", and `last_crossing(-e)`'s (rule 3) "the falling ones are `last_crossing` of a signal that holds
+`-e`". The tables of each (the rows `above(e)`, `absdelta(e, d)`, `last_crossing(e)`) read the carrier `a` in the place of `e`.
+`above` holds one `init` and a call of `cross`, which places nothing, and no signal of its own; it passes its tolerances to `cross`
+by name, since a positional one would bind `b` (§13 rule 12). The two crossings of `absdelta` are of `Tracked` signals, so their
+default `etol` is `Tracked`'s `ABSTOL` (`1e-6`, §17.3).
+
+§22.8.1 holds the declaration of `cross` as a function (on top of the Part VII draft's entry 12, whose module line leaves):
+
+```rust
+/// The located event: fires when the potential of the branch from `a` to `b` goes from `<= 0` to `> 0` between two successive
+/// solutions; `ttol` and `etol` are `param` values (T1 row 17, D-3). `etol` defaults to the `ABSTOL` of the nature of `a`.
+pub extern "intrinsic" fn cross<N: Continuous>(a: N, b: N?, #[stage(param)] ttol: f64?, #[stage(param)] etol: f64?) -> Event;
+
+/// The potential limited per Newton iteration (§14.7, §18): `f(new, old)` bounds the step, `seed` the first value; `b` is the
+/// second node of a branch.
+#[stage(continuous)] pub extern "intrinsic" fn limit<N: Continuous, F: Fn(f64, f64) -> f64>(a: N, f: F, seed: f64?, b: N?) -> f64;
+```
+
+`at` keeps its module line. The line of `limit` leaves §22.8.4's listing (14.5). Part VII's index of items reads `ddt`, `delay`,
+`limit`, `convolve`, `last_accepted`, `cross` "core function | §22.8.1 | §14.5 to §14.15" and `noise`, `at` "core module". [HIST-01 AC 6; H5]
+
+### 14.10 Part V §17.3, the default `etol` (row 10; lands with T413)
+
+§17.3 rule 2 reads (on top of the Part V draft, which defined the "quantity crossed"; it replaces its text from "`etol` is" on):
+
+> 2. Defaults: `ttol` is a session option (the run key `ttol`, §23.1); `etol` is the `ABSTOL` of the `Potential<Q>` impl of the nature
+>    of the carrier crossed. The two nodes of a branch are of one nature (§6 rule 8), so the quantity is one by construction: a
+>    crossing of a current or of a thermal quantity has the tolerance of its own nature with no `etol` written, the signal that holds
+>    it being a node of a nature that says so (`Tracked`'s `ABSTOL` is `1e-6`; a model declares its own, §22.2.18). The value is the
+>    `ABSTOL` of that nature, never the session's `vntol` when the nature is another. `etol` and `ttol` are `param` values (§13 rule
+>    21). [CORE-05 AC 1; CD-104, POS-03; D-3, R-9]
+>    *Replaces*: the definition of "quantity crossed" and its second case ("any other `e` ... whose `abstol` is `vntol`"), which has no
+>    program: an expression is no longer an argument of `cross`.
+
+Event instants of a design with a `cross` of a current move: they stay inside `ToleranceContract` (R-9). Appendix C.2.1's row "default
+`etol` of `cross`" reads "the `ABSTOL` of the nature of the carrier crossed; for `Electrical`, 1 µV". This restates the answer (a) of
+the user to question 25 (CD-104); it is for their review. [CORE-05 AC 1]
+
+### 14.11 Part IV §12, a reaction reads `ddt` of a carrier (row 11; lands with T499)
+
+§12.1.12 reads (on top of `docs/spec`'s, with the sentence added):
+
+> - **§12.1.12** A reaction body **MAY** probe and read the environment (§14.1, §14.4). It **MAY** read `ddt` of a carrier: the
+>   derivative in the solution at the instant its event fired (§14.5.4, §12.1.5). A named expression it reads is evaluated at its
+>   instant (§8.2.25).
+
+§12.1.5 gains its last sentence: "A function over a carrier read there (`ddt`, `delay`, `last_accepted`, `convolve`, `limit`) reads
+what §14 gives it for a reaction (§14 rule 7; §14.5.4, §14.7.5, §14.14.9, §14.15.9)." The `ddt` read needs the rate of the term at the accepted
+point: T496 verifies whether a reaction can reach it today and, if not, writes the read in ABI §6 and Annex C (14.12). T499 then
+runs it from source. [HIST-02 AC 5; Q2]
+
+### 14.12 ABI §6 and Annex C, the rate of a term at an accepted point (row 12; lands with T496)
+
+No draft text, by the receivers table: T496 writes it in `docs/abi/` in its own commit, only if its verification finds the read
+missing. What the text has to say is this and nothing more: a device may read, at an accepted point and at the instant of a
+reaction, the value of the rate of change of a term whose `term_operator` is `TIME_DERIVATIVE`; the read is of the history the
+solver already keeps for the term (ABI §6), appends nothing and restores nothing. [HIST-02 AC 5; H10]
+
+### 14.13 The examples that write one of the nine over an expression (row 13; lands with T494)
+
+Examples only, no normative sentence (T494, `docs/spec/`, `docs/pom/` and the galleries). The final form of each site of the
+standard library's listings of §22.2, where an expression stood in the place of a carrier, and which T490 writes as bodies in
+`analog.msl` (the listings of `docs/spec` follow):
+
+| Listing | Reads today | Reads after |
+| --- | --- | --- |
+| §22.2.4 `limexp` | `limit(x, |new, old| deltalim(new, old, 1.0)).exp()` | `signal held: Tracked;` in the module; `limit(held, |new, old| deltalim(new, old, 1.0)).exp()` as its result; `analog for limexp { potential(held) +> x; }` |
+| §22.2.8 `idt` | `flow(y) +> ddt(potential(y)) - x;` | `flow(y) +> ddt(y) - x;` |
+| §22.2.9 `idtmod` | `on cross(acc - lo - modulus)`, `on cross(lo - acc)` | `signal over: Tracked; signal under: Tracked;` with `analog<S> for idtmod<S> { potential(over) +> acc - lo - modulus; potential(under) +> lo - acc; }`, and `on cross(over)`, `on cross(under)` |
+| §22.2.10 `slew` | `let dx = ddt(x);` `rate(y) +> ddt(pos(y)) - r;` `on above(dx - r) ..` `on (cross(pos(y) - x) \|\| cross(x - pos(y)))` | `signal xin: Tracked;` with `potential(xin) +> x;` in the `analog` block and `let dx = ddt(xin);`; `rate(y) +> ddt(y) - r;`; three signals `climb`, `fall_away` and `gap` of `Tracked` hold `dx - r`, `-dx - f` and `pos(y) - x` (and `gap_back` holds `x - pos(y)`), read as `above(climb)`, `above(fall_away)` and `cross(gap) \|\| cross(gap_back)` |
+| §22.2.12 `zi_nd` | `delay(x, k as f64 * period)`, `delay(pos(y), (k + 1) as f64 * period)` | `signal xin: Tracked;` with `potential(xin) +> x;`; `delay(xin, k as f64 * period)` and `delay(y, (k + 1) as f64 * period)` |
+| §22.2.13 `zi_np`, `zi_zd`, `zi_zp` | the same `delay` sites | the same `signal xin: Tracked;` |
+| §22.2.14 `laplace_*` | `ddt(pos(w[D - 2]))`, `rate(w[k]) +> ddt(pos(w[k])) - pos(w[k + 1])` | `ddt(w[D - 2])`, `rate(w[k]) +> ddt(w[k]) - pos(w[k + 1])` |
+
+The examples of §11.1, §14.5, §14.6 and §14.14 (and Appendix D to F's) read the same way: a `ddt` over a probe gains no change but the probe
+(`ddt(v(a))` is `ddt(a)`), and `ddt(expression)` becomes a signal, a contribution and a read (the capacitor of 14.4). T494 does it; the
+sentences it touches are the entries above. The compatibility rows are `compat_ledger.tsv`'s (an expression operand of the nine is
+accepted today and refused after, `E0187`; `ddt` and `cross` over a carrier in a `fn` or a closure are refused today and legal
+after). [HIST-01; COMPAT-01]
+
+### 14.14 What this section withdraws from section 11, and the sentences of section 11 and of the other drafts it rewords (no row)
+
+T486 closes decision A4.7 against section 11, as the task states:
+
+1. **The row of `potential_rate` leaves 11.38.** `ddt(a, b)` is the derivative of the potential of a branch, so the helper of section
+   9.5 has no use: the module, its listing in §22.2 and the "name ruled at T464" paragraph are withdrawn, and 11.38 keeps
+   `std::carriers` and `State` by capability. T472 does not write `potential_rate` (section 13).
+2. **The sentence of CALL-07 AC 4 leaves 11.16.** The last sentence of §14 rule 5 there, "`ddt(e)` and `idt(e)` take any `f64`
+   expression of that stage and add no unknown for it (CALL-07 AC 4)", is replaced by 14.4's: "`idt(e)` takes any `f64` expression ...". The
+   task names "11.26"; 11.26 is the line of G.54 and holds no such sentence, and the sentence of CALL-07 AC 4 is in 11.16.
+3. **The sentences of section 11 that write `ddt`, `delay`, `convolve`, `cross` or `limit` over an expression, or as a module**
+   (checked by T487, findings 10 and 11). Where the new text is true both before and after sub-phase 7d it was edited in place;
+   otherwise the entry gives the final text, which the 7d task named lands:
+   - 11.8, edited in place: §8.3's first paragraph lists "integrators, filters, a slew limiter, a transition" (no longer
+     "derivatives" and "crossings"); §8.3.1's legal operand is `idt(l * i(p, n))`; §8.3.13 states CALL-07 AC 3 as spec.md
+     restates it (an `idt` of the operand, or a signal of the operator's own that carries it).
+   - 11.10, edited in place: the module the device places is `integral`, over `idt`, as ELAB-13 AC 3 reads, and "A closure has no
+     memory" reads "A closure places nothing (`E0350`)": a closure may call `ddt` of a carrier it receives after 7d (14.4, rule 3a;
+     SM-19 AC 5), so only a state of its own makes a module.
+   - 11.15, final text (T497): §11 rule 13's last sentence reads "The same holds for the operand of `noise` and for the arguments
+     other than the carrier of the functions over a carrier (§14 rule 3a), wherever they stand", and its Resolution "§11 rule 13
+     applies §3.3.6 to the operand of `noise` and to those arguments even when they stand in a body `let`".
+   - 11.16: §14 rule 5, the table and §14 rule 9 are replaced by 14.4.
+   - 11.25: T1 row 20 is replaced by 14.6.
+   - 11.27, edited in place: G.74's two cells drop "no `ddt` on natures only" and its reason, and say that A4.7 adopts it.
+   11.32 holds no example of a behavioural source's `value:` (it is the regenerated table of I.5), so it needs no rewording.
+4. **The sentences of the other drafts that write one of the nine over an expression, or `cross`, `ddt`, `delay`, `limit`,
+   `convolve`, `last_accepted` as a module** (found by T487, finding 12). Each is named with the entry that rewords it and the 7d
+   task that lands it; where the text was true before and after 7d, the draft was edited in place.
+
+   | Draft | Where | Final text, or the entry | Lands with |
+   | --- | --- | --- | --- |
+   | `part_i_values.md`, `principles.md` P5.1, `appendix_h_library.md` (the traits of syntax) | the example of `Lift`, `ddt(x, 1e-9)` and `ddt(x, Some(1e-9))` | edited in place: `idt(x, 0.5)` passes `Some(0.5)`, and `idt(x, Some(0.5))` is legal (`idt`'s `ic: f64?`) | their own tasks |
+   | `principles.md` | P2.6, `cross(v(a) - 1.0)` has content stage `continuous` | "`cross(a)` `continuous`" | T498 |
+   | `principles.md` | P2.7, "An `Event` is made by placing a `cross` or an `at` … in a reaction body it is `E0350`" | "An `Event` is made by a `cross`, which places nothing and stands where a probe stands (§14 rule 3a), or by placing an `at`, and T1 says where a module is placed: an `at` in an `analog` block is a placement like any other there and in a reaction body is `E0350`; `cross` read as a `bool` outside a guard or a reaction body is `E0441`, as `a.rise()` is (§13 rule 22). `E0443` is retired." | T498 |
+   | `principles.md` | P4.5, the examples `module cross(e: f64, ..)`, `module last_accepted(x: f64)`, `module convolve<..>(x: f64, ..)` | the declarations of 14.5 and 14.9 (`fn cross<N: Continuous>(a: N, b: N?, ..)`, `fn last_accepted<N: Continuous>(a: N, b: N?) -> f64?`, `fn convolve<..>(a: N, .., b: N?)`) | T497, T498 |
+   | `principles.md`, `design.md` | the code-map row `E0443` | "retired: an `at` in `analog` is a placement like any; in a reaction body or a `fn` it is `E0350`; `cross` places nothing (§13 rules 10 and 22)" (`design.md` edited in place, being the design of A4.7) | T498 |
+   | `part_iii_structure.md` | §8.3.4, "A `cross` or an `at` in an `analog` block is a placement like any other" | "An `at` in an `analog` block is a placement like any other; a `cross` there is a call of a function over a carrier and places nothing" | T498 |
+   | `part_iii_structure.md` | §8.3.5, "`let q = charge(last_accepted(q), ..);` is legal feedback" | "`charge(q) +> step(last_accepted(q), ..);` of a `signal q: Charge` is legal feedback, and `q` is explicit (§6 rule 19)" | T497 |
+   | `part_iii_structure.md` | §8.3.6, "The core is modules too. `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross`, `at` and `last_accepted` are intrinsic modules" | "**The core is modules and functions.** `noise` and `at` are intrinsic modules of `std::core` (§14), found by the identity of their declaration (P1.7); they follow §8.3.1 to §8.3.5 and no others, and the result of each has a direct dependence on its operands. `ddt`, `delay`, `limit`, `convolve`, `cross` and `last_accepted` are intrinsic functions over a carrier (§14 rule 3a): they place nothing, and the result of each but `last_accepted` has a direct dependence on the potential of its carrier, as a probe's has" | T497, T498 |
+   | `part_iv_behavior.md` | §13's table row `cross(e: f64, ..)`, rules 10, 12 and 21, the `E0441`/`E0443` rows, the `Window` example | 14.7 | T498 |
+   | `part_iv_behavior.md` | §14's table and its examples, rules 3, 5 and 9, the `E0350` row; §14.6, §14.7, §14.9, §14.14, §14.15 (with §14.15.3's `let q = charge(last_accepted(q), ..)`) | 14.4, 14.7, 14.8 | T497, T498 |
+   | `part_v_execution.md` | the event-table row "`cross(e)` located at `t`" | "`cross(a)` located at `t`" | T498 |
+   | `part_vii_stdlib.md` | entry 12: the module lines of `cross`, `ddt`, `delay`, `limit`, `convolve`, `last_accepted`; the sentence on attributes; §22.8.5 and its fragment | 14.5, 14.9 | T497, T498 |
+   | `part_vii_stdlib.md` | §22.2.4 rule 4, "`limexp` is one `limit` instance per use" | "`limexp` is one instance per use, holding one limiting site over its own signal" (14.13) | T494 |
+   | `appendix_c_implementation.md` | C.1.2's row `limit(x, f, seed)` | 14.1 | T488 |
+   | `appendix_g_scope.md` | entry 3, "`convolve` is a core module" | edited in place: "`convolve` is a core primitive" | its own task |
+   | `galleries.md` | F.3, `i(sn) +> ddt(cs * v(sn)) + v(sn) / rleak;` | `signal qs: Charge;` joins `Dram1T1C`'s declaration of §8.4, and the block reads `charge(qs) +> cs * v(sn);` and `i(sn) +> ddt(qs) + v(sn) / rleak;` | T494 |
+   | `abi.md` | §6.1.2, "`last_accepted(x)`" | no change: `x` is the expression the term holds, which for `last_accepted(a, b)` is `potential(a, b)` (section 12.5) | none |
+   | `d3-cross-tolerances.md` | "`cross(e: f64, ..)` is a core module" | a record of the text before D-3, kept as written; 14.7 states the tolerances as arguments of the function | none |
+
+**Counts.** Exceptions: twelve before, twelve after (exception 8, `delay` with no `max`, is unchanged). T1 keeps 24 rows. The core's
+intrinsic modules with a result go from 8 to 2 (`at`, `noise`).

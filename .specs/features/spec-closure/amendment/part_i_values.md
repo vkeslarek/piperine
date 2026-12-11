@@ -304,7 +304,7 @@ a signature. A function may declare one **named variadic** parameter (§3.2.11 t
   which is `None` for `T?`. `std` declares `trait Omittable { fn omitted() -> Self; }`; `Option` is the one `std` type that
   implements it. [CALL-01; CD-14, A3]
 - **§3.2.3** (replaces) When an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it,
-  it is passed as `Lift::lift(x)`: `ddt(x, 1e-9)` passes `Some(1e-9)`. `std` declares `trait Lift<U> { fn lift(x: U) -> Self; }`;
+  it is passed as `Lift::lift(x)`: `idt(x, 0.5)` passes `Some(0.5)`. `std` declares `trait Lift<U> { fn lift(x: U) -> Self; }`;
   `impl<T> Lift<T> for Option<T>` is its one `std` impl. `Lift` is **the only implicit conversion in the language**. It is consulted
   only at an argument of a call, a connection of a placement and a value of a param block; only after unification fails; in one
   step, never in a chain; never for a receiver, an operand of an operator or of `?`, a `let`, a result or a field; and never when
@@ -323,7 +323,7 @@ a signature. A function may declare one **named variadic** parameter (§3.2.11 t
   it is bound by a reference or left out, and `None` or `Some(n)` written for it is `E0180` (exception 1; P2.12). [ELAB-11; CD-102]
 - **§3.2.9** A named argument **MUST** name an optional parameter that no earlier argument of the call has bound. Named arguments
   may come in any order.
-- **§3.2.10** An argument that unifies with `Option<T>` is passed as it is: `ddt(x, Some(1e-9))` is legal and `None` for a `T?`
+- **§3.2.10** An argument that unifies with `Option<T>` is passed as it is: `idt(x, Some(0.5))` is legal and `None` for a `T?`
   parameter is `None`. `Lift` never wraps twice. [CALL-01]
 - **§3.2.11** (adds) The named variadic `..name: F` with `F: RecordFields` is the one signature form of `emit`; it is **exception** 5.
   [EXC-01; exception 5]

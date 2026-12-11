@@ -6,6 +6,11 @@
 > `Nature` alone of the nature traits (the others are impls of `Discrete<V>`, `Potential<Q>`, `Flow<Q>`), the last sentence of
 > P1.5 and exception 10 are deleted (CD-2 reversed), so twelve exceptions remain. The text of each section is
 > `a4-devices-and-instances.md`, section 11; the receivers are the last table of `compat/draft-receivers.md`.
+>
+> **Decision A4.7 (a value has no memory; a carrier has)** is folded the same way: its text is section 14 of that draft. P2.6's
+> `cross(v(a) - 1.0)`, P2.7 (an `Event` "made by placing a `cross`"), P4.5's declarations of `cross`, `last_accepted` and
+> `convolve` as modules and the code-map row `E0443` read as entry 14.14 item 4 gives them, from sub-phase 7d on; T1 keeps 24 rows
+> (row 20 as entry 14.6 gives it) and the exceptions stay twelve.
 
 **Status**: draft of phase 0b (T4), read by the review of T21 against the design. Nothing here is in `docs/spec/` yet.
 **Sources**: `design.md` (components, normative tables, code map, exceptions, items D-1 to D-20) and `spec.md`
@@ -467,8 +472,8 @@ Appendix C.1.1; the rows `E0140`, `E0141`, `E0181`, `E0361` (retired), `E0380`, 
    maximal trailing run of parameters whose type implements `Omittable`; only they may be named or left out, and a named one
    may skip earlier optional ones. A left-out optional parameter is `Omittable::omitted()`, which is `None` for `T?`.
    When an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it, the argument
-   is passed as `Lift::lift(x)`, so `ddt(x, 1e-9)` passes `Some(1e-9)`; an argument that unifies is passed as it is, so
-   `ddt(x, Some(1e-9))` is legal and `None` for a `T?` parameter is `None`. A function value (`fn(..) -> R`, an `Fn` bound,
+   is passed as `Lift::lift(x)`, so `idt(x, 0.5)` passes `Some(0.5)`; an argument that unifies is passed as it is, so
+   `idt(x, Some(0.5))` is legal and `None` for a `T?` parameter is `None`. A function value (`fn(..) -> R`, an `Fn` bound,
    a closure) and a constructor have no parameter names, so a named argument there is `E0140` and an omitted one `E0141`.
    (D-18) **The scope of `Lift`**, the one implicit conversion (§3.2.3's "the only implicit conversion" stays true, now said
    of `Lift`): it is consulted only at an argument of a call, a connection of a placement and a value of a param block; only

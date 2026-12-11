@@ -2870,7 +2870,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] every row of the A4.7 table of `compat/draft-receivers.md` has its entry in section 14, and section 14 has no entry without a row
+- [x] every row of the A4.7 table of `compat/draft-receivers.md` has its entry in section 14, and section 14 has no entry without a row
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T487 judges the text
 **Gate**: Build
@@ -2888,7 +2888,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] review.md lists every finding on decision A4.7 with the edit that closed it and no finding open
+- [x] review.md lists every finding on decision A4.7 with the edit that closed it and no finding open
 
 **Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); T487 judges the text against the design
 **Gate**: Build
