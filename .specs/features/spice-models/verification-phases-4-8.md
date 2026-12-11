@@ -111,3 +111,90 @@ Minor, no finding: `junction.msl` fixes `RELATIVE_TOLERANCE = 1e-3` for the brea
 | F8 | SC19 withdrawn: probed `if is_static() { v(b) +> 2.0 * v(a); } else { v(b) +> y; }` with `y = convolve(..)`: op reads 2.0, the transient starts at 2.0 then reads the convolution; SC20 rewritten (cost, recorded-deviation alternative, six columns); phase 10 row and "39 of 128" | text only |
 | F4 | **not done**: see the report. ngspice's charge form needs the value of an analog expression at the previous accepted time point (`CKTstate1`); the language has none (`delay` is by time, a carrier read by `analog` is a jump of §15.2) | the window of `gate_charging` and R4 are as they were |
 | minor | `rsw` with `jsw = 0` accepted (a cell compares it with ngspice; the sidewall's critical voltage is 0 at no saturation current); `junction.msl` keeps `RELATIVE_TOLERANCE = 1e-3`: no form of `std::core` reads the run's `reltol` (§14.4.6 names no session parameter) | `spice::diode` matrix passes |
+
+## Round 2 (fix commits `58f7e0e60..b5e981208`, head `b5e981208`, 2026-12-11)
+
+**Verdict: FAIL.** F1, F2, F3, F5, F7 and F8 are closed. F6 is closed for T62 and T67; T77 has residual unit and default defects (R2-1). The `rsw` minor is closed, with a note. F4 is open. T68 cannot keep its box, and its status is set out below.
+
+### Runs at `b5e981208` (5G no-swap scope, cores 4-11, ngspice-47 via `PIPERINE_NGSPICE`, one at a time)
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings, 0 errors |
+| `cargo test -p piperine-transpile` | 251 passed (one more: the `cross` test) |
+| `cargo test -p piperine-language` | 1549 passed |
+| `cargo test -p piperine-parity --test parity spice::` | 56 passed (32 s) |
+| `cargo test -p piperine-parity --lib` | 66 passed |
+| `cargo test -p piperine --test integrated` | 42 passed |
+| `cargo test -p piperine-repository-guards` | 219 passed |
+
+Mutations, each reverted with `git show HEAD:<file> > <file>` (tree clean at the end):
+
+| Change | Result |
+| --- | --- |
+| diode: the bottom junction's `reverse_current` times 2 | fails `currents-reverse / i(v1)` |
+| bjt: the lateral substrate current's sign flipped (`i(s, bp)`) | fails `currents-substrate_lateral / i(v2)` |
+| bjt: the sign flipped **for a vertical pnp only** (`substrate_sign = if vertical { if is_npn { polarity_sign } else { -polarity_sign } } ..`; the npn untouched) | fails `currents-substrate_vertical_pnp / v(c)`: the vertical pnp cell now holds its own sign |
+| bjt: `cbcn` times 1.5 | fails `currents-collector_leakage / i(v1)` |
+| `cross.rs`: the `lifted` branch removed | `an_option_param_read_by_a_cross_watch_is_read_at_both_reals` fails (`rustc` E0308) |
+| probe of SC19: a module whose `analog` reads `convolve(v(a), K, 0.5, R)` as `y`, with `if is_static() { v(b) +> 2.0 * v(a); } else { v(b) +> y + 2.0 * v(a); }`, run by `piperine run` | `op` gives `b` = 2.0; `transient` gives 2.0 at t = 0, then 2.5 (`steady · x₀` added): the equilibrium solve and the steps read different equations |
+
+### The round-1 findings
+
+| Finding | At `b5e981208` | Closed |
+| --- | --- | --- |
+| F1 grid bound | `ToleranceContract::FUNCTION_GRID` (reltol 1e-12, abstol 0, `Point`, rationale, "pending user confirmation"). It is listed in the SPM-28 amendment of spec.md and design.md and in the class test. `FunctionGrid::differences` goes through `holds`, which is the same inequality, and no literal is left. The grids pass. The user still has to confirm it, as with `STATISTICAL` and `FLICKER_BANK` | `58f7e0e60` |
+| F2 diode reverse | `i(v1)` under `DC_CURRENT` in `reverse`, `tunnel_reverse`, `tunnel_band_gap`, `sidewall_shared`. My doubled-reverse mutation fails | `4d1298c7e` |
+| F3 bjt substrate and leakage | the lateral junction is forward against the base (`vs` −0.2 V) and the vertical pnp against the collector (`vs` −5.5 V); both are read as `i(v2)`, `i(v3)`. `collector_leakage` saturates an npn with `isc` 2000, `nc` 1.4. All three mutations fail, the vertical pnp in its own cell | `02edfade4` |
+| F5 `cross` test | the test compiles a `cross` watch over `v(a) − level.unwrap_or(0.5)`, evaluates it at `Some(0.25)` and `None`, and asserts the value and the Jacobian. It fails without the line | `5a2ea9c6e` |
+| F6 pages (T62) | `tlev`, `tlevc`, `quasimod` have unit `—`, and each value's law is stated. Checked against `bjttemp.c` 166-290 in `/var/tmp/ngspice-47-src`: `tlev` 0 gives `exp(ratlog·xtb)` and 1 gives `1 + xtb·dt`, 3 gives the power laws; `tlevc` 0 and 1; `quasimod` at 216. The `ic-vector` row names `icvbe`, `icvce`. `rco` is "given, clamped to 0.01" | `ae5e0e480` |
+| F6 pages (T67) | decision 9 is now per level and matches the C: `mos1set.c` sets `kp` 2e-5 left out; `mos1temp.c` 61 and 73-74 (`tox` given and non-zero; `nsub` above 1.45e16); `mos6set.c` 48 sets `kc` 5e-5; `tox` is 1e-7 in `mos2temp.c` 62, `mos3set.c` 133, `mos9set.c` 133 | `ae5e0e480` |
+| F6 pages (T77) | decision 12 and the rows give the setup defaults (`hfetsetup.c`, `hfet2setup.c`): `vt0` ±0.15, `eta` 1.28/1.4, `mu` 0.4/0.03, `vs` 1.5e5/0.8e5 by polarity; `klambda`, `kmu`, `kvto` `f64 = 0.0`; `gatemod` `i32 = 0` with the zero-allocation reason. Checked against the C. Residual defects remain: R2-1 | partly |
+| F7 generic decisions | decision 1 of each page cites its own family (`rco`; `phib`, `tf` of the MESA and HFET); decision 5 names the family's own `ic` params; per-family decisions are printed by `tools/interface.py` | `ae5e0e480` |
+| F8 SC19, SC20 | SC19 is withdrawn, and the probe above confirms `is_static()` separates the equilibrium solve from the steps while a module-level `convolve` keeps `steady · x₀` for the transient. T92 now says its RC, RG and LC cases run and only the RLC case waits. SC20 is rewritten with six columns. It says plainly "not a missing form": a quadrature `second_integral` is MSL today. It gives the cost (one quadrature per history sample per step) and the parity reason (ngspice's integral depends on ngspice's grid), and names the recorded deviation as the alternative, the choice being the user's. The phase-10 row and the "39 of 128" sentence are updated. Honest. Note: the RC, RG and LC cases of T92 are now unblocked work, not yet done | `d381f8bf8` |
+| minor `rsw` | the `where` no longer refuses `jsw = 0`, and the cell `sidewall_resistance_only` compares it with ngspice. Note: for zero sidewall current ngspice's `DIOtVcritSW` is `vts·log(vts/0)` = +inf (`diotemp.c` 203), which never limits. The library sets 0, which limits every forward step above 2 vt. The converged answer is equal (no current flows), but the comment "would seed the limit at infinity" names ngspice's behaviour as the thing avoided. `f64::MAX` (no limiting) would follow ngspice. Not blocking | `71e96defb` |
+| minor `RELATIVE_TOLERANCE` | kept at 1e-3, with the reason that no core form reads the run's `reltol`. Accepted as stated. It belongs on the list of things a model cannot read (beside design §3.4 rule 7), not hidden | note |
+
+### New findings
+
+| Finding | Evidence | Fix | Closed |
+| --- | --- | --- | --- |
+| R2-1 `mesfet.md` still has wrong units and one undeclared default (T77) | `mu` of `Mesa`, `Hfet1`, `Hfet2` has unit cm^2/(V s), but `hfettemp.c` 80 uses `GCHI0 = CHARGE·W·TMU/L` in SI, so `mu` (0.4, 0.03) is in m^2/(V s). The `UNITS` table of `interface.py` gives `mu: cm^2/(V~s)` for every family, which is right for the MOS `u0` and wrong here. `kmu`, `kvto`, `klambda` are `—`, but `TMU = MU − KMU·ΔT` makes `kmu` m^2/(V s K), `kvto` is V/K, and `klambda` is 1/(V K). Hfet1's `rg` is `Option<f64>` with no default, but ngspice never sets it and reads `rg != 0` (`hfettemp.c` 36, `hfetsetup.c` 295). That is the `gatemod` case: `f64 = 0.0` | per-device units for `mu`, `kmu`, `kvto`, `klambda` (the `DEVICE_UNITS` map already exists); `rg` `f64 = 0.0` with the zero-allocation reason; regenerate | |
+| R2-2 commit header over 72 | `71e96defb` "fix(std): spice Diode accepts rsw with no sidewall current as ngspice does" is 74 characters; `check_commit.py` prints `WARN header is 74 chars (>72)` and exits 0. It is pushed and not rewritten | noted only | noted |
+
+### F4 and T68
+
+**1. Is the implementer's claim true?** The claim is that no form of the language gives an analog expression's value at the previous accepted time point, so ngspice's Meyer charge `q_n = q_{n−1} + (v_n − v_{n−1})(c_n + c_{n−1})/2` cannot be written without first-order restarts. **Yes, it is true**, for every form there is:
+
+- **A carrier written in `on settle()` and read by `analog`.** This can hold `c_{n−1}`, `v_{n−1}`, `q_{n−1}`. But §15 (the table of what lands and restarts: "a commit from `on settle()`, read by `analog`": restarts yes) and §15.2 make every step that reads it a jump. A jump restarts the integrator and takes rule 6's first-order test. Written this way, every step would be first order: that is the restart the coordinator excludes.
+- **`limit`'s `old`.** Its state is "the last value returned" (§14.7.3, §18 rule 1). It is the last accepted value only on the first iteration of a step (rule 6), then the previous iterate. At convergence it must equal its input (rules 5 and 8), so it cannot carry the previous point into the converged equation.
+- **`delay(x, td)`.** It is by time with a constant `td` (§14.6), not by step.
+- **`ddt`, `idt`, `laplace_*`, `convolve`.** Their states are the solver's own history, so no previous value is readable. `ddt(c * v)` with `c` an analog expression differentiates the product: `c dv/dt + v dc/dt`, another model. With `c` a carrier, §15.2 rule 3 keeps the product across a jump: the same restart again.
+- **A charge function `Q(v)` with `ddt(Q(v))`.** This is the only route without state. It exists only when the capacitances are the derivatives of one charge. The Meyer capacitances of a MOS transistor depend on `vgs` and `vgd` and are not (that is why ngspice keeps `CKTstate1`). In `gate_charging` alone (d, s, b grounded: one variable) a `Q` exists. Because DEVqmeyer's capacitances are linear in `vgs` within its cut-off and depletion regions, the trapezoid in `v` of ngspice equals `Q(v_n) − Q(v_{n−1})` there exactly. So it could serve as a diagnostic of the twin. It is not a form for `Mos1`..`Mos9`, and it would not decide R4.
+
+So ngspice's form needs something the language lacks: the value of an analog expression at the last accepted time point, read without a jump. That makes it a need row (a new SC, or an amendment to `spec-closure`), or else a recorded deviation. The user decides; this verification does not.
+
+**2. What T68's status must honestly be now.** T68 is **open, not done**:
+
+- **Done-when.** The criterion "the gate-charging twin passes `TRAN_VOLTAGE` with the form chosen, and spike.md records which" must be unchecked. The twin passes only because the window starts at 20 ns, and the window removes the points (19-20 ns, `v(g)` 0.41-0.44 V, 1.2-1.8 times the bound) where the chosen form and ngspice's averaged charge disagree.
+- **R4 in spike.md.** It must say "not decided". It should give the measured numbers and the two choices: a form for the previous accepted value, or a deviation recorded with `mos1load.c` 778-822. It must not say `c * ddt(v)` was chosen because the twin passes.
+- **The window.** It must not stay as the proof. Either:
+  - start the comparison after the RC start only (4 ns, derived from the ~4 ns time constant and stated in the matrix and `oracle.md`), so the twin fails today and stands as the evidence for the user; or
+  - take the cell out of the passing set and name it as a pending deviation.
+- **Tracking.** A need row (for example SC21, "the value of an analog expression at the previous accepted time point, read without a jump"). It should give the refusal and restart evidence above, name T68 (and T69 to T75, whose Meyer charges are the same) as the tasks that need it, and leave T68 open on it.
+- **What stays done.** The other four criteria of T68 (the grid, the `///`s, the module opens, the smoke twin) are met and stay checked.
+
+### Per task at `b5e981208`
+
+| Task | Verdict |
+| --- | --- |
+| T46, T55, T89 | PASS |
+| T47 | PASS (F1 closed; `FUNCTION_GRID` pending user confirmation) |
+| T48 | PASS (F2 closed) |
+| T63 | PASS (F3 closed) |
+| T62, T67 | PASS (F6, F7 closed) |
+| T77 | FAIL (R2-1: units of `mu`, `kmu`, `kvto`, `klambda`; `rg` default) |
+| SC18 fix | PASS (F5 closed) |
+| T92 stop | PASS (F8 closed; the RC, RG and LC cases are now runnable work) |
+| T68 | FAIL: F4 open. Its gate-charging box must be unchecked, R4 marked undecided, the 20 ns window withdrawn as proof, and a need row written; the choice between a new primitive in `spec-closure` and a recorded deviation is the user's |
+| `71e96defb` | 74-character header (R2-2), noted; it is pushed, so it is not rewritten |
