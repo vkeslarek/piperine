@@ -67,3 +67,39 @@ fn sm11_ac1_let_voltage_source_dc_some_1_0() {
     let gain = ValueInputRun::value(&table, "gain");
     assert!((gain - 0.75).abs() < 1e-9, "gain = {gain}");
 }
+
+/// `Top`: a source of 1 V at `vin`, 1 kOhm to `mid` and 3 kOhm to ground, and a behavioural source at `y` whose value input
+/// reads the voltage across the first resistor, over 1 kOhm to ground. (A flow probe there, `2000.0 * i(vin, mid)`, is refused
+/// at check today, `P0001` "flow probe read as a value", a refusal of its own.)
+const SENSED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) { dc: Option<f64>; }\n\
+    analog for VoltageSource { v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)); }\n\
+    pub module BehavioralVoltageSource(p: Electrical, n: Electrical, value: f64) {}\nanalog for BehavioralVoltageSource { v(p, n) +> value; }\n\
+    module Top() {\n    signal vin: Electrical;\n    signal mid: Electrical;\n    signal y: Electrical;\n\
+    \x20   let v1 = VoltageSource { dc: Some(1.0) }(vin, gnd, None);\n    let r1 = Resistor(vin, mid) { r: 1k };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n\
+    \x20   let b1 = BehavioralVoltageSource {}(y, gnd, 2.0 * v(vin, mid));\n    let r3 = Resistor(y, gnd) { r: 1k };\n}\n";
+
+#[test]
+fn a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801() {
+    // GAPS L104: the value input reads a probe of the placer, so the placement is inlined into `Top` with no instance of its
+    // own; the host names no `i(b1)` until the behavioural source takes a closure
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("sensed.msl");
+    std::fs::write(&file, SENSED).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["i(b1)".into()], ..RequestOverrides::default() };
+    let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
+    match refused {
+        Err(Failure::Host { code, message }) => {
+            assert_eq!(code, "E0801", "{message}");
+            assert!(message.contains("i(b1)") && message.contains("no instance of that path"), "{message}");
+        }
+        other => panic!("`i(b1)` is E0801 while the placement is inlined, found {other:?}"),
+    }
+    // the inlined source still drives `y`: 2 * 0.25 V = 0.5 V
+    let print = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &print).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "Top.y") - 0.5).abs() < 1e-9, "{table:?}");
+}

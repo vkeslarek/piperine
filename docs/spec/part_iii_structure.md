@@ -495,9 +495,12 @@ value (§8.4), called with connections.
 
 **A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is written and
 elaborated, as a statement, bound by a `let`, or inside an expression. **An instance with a value input is named like any
-other**: bound by a `let` it has the `let`'s name, and `i(v1)` and `v1.dc` are read and swept by the host as for a module with
-no value input; whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are kept in the
-metadata, and the host is never answered `E0801` for them.
+other** when each value input it is given is a param value (a literal, a const, a param of the placer, `None`, or `Some` of
+one) and the placer has neither a result nor a value input of its own: bound by a `let` it has the `let`'s name, it keeps its
+path, its params (each value input one of them) and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for
+a module with no value input. A placement whose value input reads what the placer computes (a probe, a carrier or a result) is
+inlined into the placer: its nodes are named under the placement's name, but it has no instance of its own, so a host read of
+its branch current or of its params by that name is `E0801` (`GAPS.md` L104).
 
 **Static semantics**
 
