@@ -1171,17 +1171,19 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Executor**: Sonnet
 
 **Done when**:
-- [ ] two coupled inductors give `M = k·sqrt(l1·l2)` exactly
-- [ ] an uncoupled inductor's link carries no flow and changes no result
-- [ ] three inductors coupled pairwise solve
-- [ ] `k` outside [−1, 1] is refused by `where`
-- [ ] every param has its `///` (meaning, unit, ngspice name where it differs)
-- [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
-- [ ] one smoke twin per polarity or variant passes
+- [x] two coupled inductors give `M = k·sqrt(l1·l2)` exactly
+- [x] an uncoupled inductor's link carries no flow and changes no result
+- [x] three inductors coupled pairwise solve
+- [x] `k` outside [−1, 1] is refused by `where`
+- [x] every param has its `///` (meaning, unit, ngspice name where it differs)
+- [x] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
+- [x] one smoke twin per polarity or variant passes
 
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/passive/`
 **Gate**: Build; Run parity-passive; Run stdlib
 **Commit**: `feat(std): spice Inductor, GeometricInductor, MutualInductor`
+
+**Done (T31)**: `passive/inductor.msl`: `Inductor`, `GeometricInductor` (Lundin's factor with the file's own `PI` 3.141592654), `MutualInductor` and the nature `FluxLink` (the public node `link`: its potential is `sqrt(l) i`, the flow the mutual inductors push is the coupled flux over `sqrt(l)`; `M = k sqrt(l1 l2)` and a mutual inductor on two inductors of one core pair solves, three windings pairwise too). `k` outside [-1, 1] is E0317 (`where`). Written as the voltage of the branch `ddt(l i) / m + ddt(sqrt(l) coupled)`, `m` outside `ddt` for the refusal recorded at T23. Smoke twins (value, a transformer at k 0.9, a solenoid by geometry) in `tests/spice/passive/inductor/` pass against ngspice-47; a changed k fails the walk naming `|v(b)|`. The `link` of an uncoupled inductor is a pinned node with no mutual in it. A design that names `Capacitor` now reads `inductor.msl` too: the family's `mod.msl` declares both (the on_demand test says so).
 
 #### T32: Parity matrix: the inductors
 

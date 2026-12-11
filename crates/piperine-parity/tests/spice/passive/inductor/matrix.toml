@@ -1,0 +1,22 @@
+# The parity matrix of the inductors (design §6.2): the library's Inductor, GeometricInductor and MutualInductor against ngspice-47.
+
+[[cell]]
+condition = "an inductor by value"
+analysis = "ac"
+case = "value"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a coupled pair"
+analysis = "ac"
+case = "transformer"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "an inductor by geometry"
+analysis = "ac"
+case = "geometry"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"

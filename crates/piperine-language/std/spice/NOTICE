@@ -49,6 +49,12 @@ Files this library derives from:
 - src/spicelib/devices/ccvs/ccvspar.c
 - src/spicelib/devices/ccvs/ccvssacl.c
 - src/spicelib/devices/ccvs/ccvsset.c
+- src/spicelib/devices/ind/indload.c
+- src/spicelib/devices/ind/indparam.c
+- src/spicelib/devices/ind/indsetup.c
+- src/spicelib/devices/ind/indtemp.c
+- src/spicelib/devices/ind/mutparam.c
+- src/spicelib/devices/ind/muttemp.c
 - src/spicelib/devices/isrc/isrcacld.c
 - src/spicelib/devices/isrc/isrcload.c
 - src/spicelib/devices/isrc/isrcpar.c

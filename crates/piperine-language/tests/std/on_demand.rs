@@ -225,5 +225,5 @@ fn a_design_that_names_a_spice_capacitor_reads_the_passive_files_and_no_file_of_
     assert_eq!(SmallLibrary::codes(&design), Vec::<String>::new());
     let mut spice: Vec<String> = SmallLibrary::read(&design).into_iter().filter(|path| path.starts_with("std/spice/")).collect();
     spice.sort();
-    assert_eq!(spice, ["std/spice/constants.msl", "std/spice/mod.msl", "std/spice/passive/capacitor.msl", "std/spice/passive/mod.msl", "std/spice/temperature.msl"], "the shared namespaces and the passive files only");
+    assert_eq!(spice, ["std/spice/constants.msl", "std/spice/mod.msl", "std/spice/passive/capacitor.msl", "std/spice/passive/inductor.msl", "std/spice/passive/mod.msl", "std/spice/temperature.msl"], "the shared namespaces and the passive files only");
 }

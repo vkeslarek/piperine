@@ -44,7 +44,7 @@ The instance temperature of a device of `std::spice`, by ngspice's rule (§22.13
 
 ## I.4 `std::spice::passive`
 
-The SPICE passive: resistors, capacitors, inductors and the mutual inductor (ngspice R, C, L, K). The capacitors are delivered.
+The SPICE passive: resistors, capacitors, inductors and the mutual inductor (ngspice R, C, L, K). The capacitors and the inductors are delivered.
 
 ## I.5 `std::spice::passive::capacitor`
 
@@ -103,11 +103,75 @@ A capacitor by its geometry: `c`, when given, is the capacitance; else it is `cj
 | `tnom` | `f64` | `27.0` | — | Temperature at which the capacitance holds [°C]. |
 | `bv_max` | `Option<f64>` | required | — | Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written. |
 
-## I.6 `std::spice::source`
+## I.6 `std::spice::passive::inductor`
+
+The inductors of ngspice (`L`) and their coupling (`K`): an inductor by its value, an inductor by its coil geometry and the mutual inductor.
+
+### `Inductor`
+
+An inductor by its value: the voltage of the branch is the derivative of the flux, `l / m` times the current plus the flux coupled in through `link`. Given `ic`, the branch current is held at it in the operating point of a transient and released at the first step (§16 H7). From ngspice-47 `src/spicelib/devices/ind/indload.c, src/spicelib/devices/ind/indparam.c, src/spicelib/devices/ind/indsetup.c, src/spicelib/devices/ind/indtemp.c, src/spicelib/devices/ind/mutparam.c, src/spicelib/devices/ind/muttemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `l` | `f64` | required | — | Inductance at `tnom` [H] (ngspice: `inductance`, `ind`). |
+| `ic` | `Option<f64>` | required | — | Initial current [A]: given, the branch is held at it in the operating point of a transient. |
+| `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
+| `m` | `Option<f64>` | required | — | Parallel multiplier: the branch is the inductance over `m`. |
+| `scale` | `f64` | `1.0` | — | Multiplies the inductance. |
+| `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
+| `tc2` | `f64` | `0.0` | — | Second-order temperature coefficient [1/K²]. |
+| `tnom` | `f64` | `27.0` | — | Temperature at which `l` holds [°C]. |
+
+### `GeometricInductor`
+
+An inductor by its coil geometry: `l`, when given, is the inductance; else it is `nt²` times the inductance of one turn of the solenoid (`mu`, `csect` or `dia`, `length`, with Nagaoka's coefficient). The rest is as `Inductor`. From ngspice-47 `src/spicelib/devices/ind/indload.c, src/spicelib/devices/ind/indparam.c, src/spicelib/devices/ind/indsetup.c, src/spicelib/devices/ind/indtemp.c, src/spicelib/devices/ind/mutparam.c, src/spicelib/devices/ind/muttemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `p` | `Electrical` |
+| `n` | `Electrical` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `l` | `Option<f64>` | required | — | Inductance at `tnom` [H]; given, the geometry is not used (ngspice: `inductance`, `ind`). |
+| `nt` | `Option<f64>` | required | — | Number of turns (ngspice: `nt`, instance and model); left out, 0. |
+| `mu` | `f64` | `1.0` | — | Relative permeability of the core. |
+| `csect` | `f64` | `0.0` | — | Cross section [m²]; left out while `dia` is given, `π dia² / 4`. |
+| `dia` | `Option<f64>` | required | — | Coil diameter [m]; it takes preference over `csect`. |
+| `length` | `f64` | `0.0` | — | Coil length [m]; the one-turn inductance is 0 when it is not positive. |
+| `ic` | `Option<f64>` | required | — | Initial current [A]: given, the branch is held at it in the operating point of a transient. |
+| `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
+| `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
+| `m` | `Option<f64>` | required | — | Parallel multiplier: the branch is the inductance over `m`. |
+| `scale` | `f64` | `1.0` | — | Multiplies the inductance. |
+| `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
+| `tc2` | `f64` | `0.0` | — | Second-order temperature coefficient [1/K²]. |
+| `tnom` | `f64` | `27.0` | — | Temperature at which the inductance holds [°C]. |
+
+### `MutualInductor`
+
+A coupling between two inductors, the `link` nodes `a` and `b`: the mutual inductance is `k sqrt(l1 l2)`, which each inductor sees as `k` times the other's `sqrt(l) i` pushed into its own link. From ngspice-47 `src/spicelib/devices/ind/indload.c, src/spicelib/devices/ind/indparam.c, src/spicelib/devices/ind/indsetup.c, src/spicelib/devices/ind/indtemp.c, src/spicelib/devices/ind/mutparam.c, src/spicelib/devices/ind/muttemp.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
+| `a` | `FluxLink` |
+| `b` | `FluxLink` |
+
+| Param | Type | Default | Where | Meaning |
+| --- | --- | --- | --- | --- |
+| `k` | `f64` | required | `k.abs() <= 1.0` | Coupling coefficient (ngspice: `k`, `coefficient`). |
+
+## I.7 `std::spice::source`
 
 The SPICE source: independent and behavioural sources and their waveforms (V, I, B). The independent sources are delivered.
 
-## I.7 `std::spice::source::voltage_source`
+## I.8 `std::spice::source::voltage_source`
 
 The independent voltage source of ngspice (`V`).
 
@@ -127,7 +191,7 @@ An independent voltage source. In the operating point and a DC sweep it forces `
 | `acmag` | `Option<f64>` | required | — | Small-signal magnitude [V] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0. |
 | `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
 
-## I.8 `std::spice::source::current_source`
+## I.9 `std::spice::source::current_source`
 
 The independent current source of ngspice (`I`).
 
@@ -148,11 +212,11 @@ An independent current source; the current flows from `p` through the source to 
 | `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.9 `std::spice::controlled`
+## I.10 `std::spice::controlled`
 
 The SPICE controlled: the linear controlled sources (E, G, F, H). All four are delivered.
 
-## I.10 `std::spice::controlled::voltage_controlled_voltage_source`
+## I.11 `std::spice::controlled::voltage_controlled_voltage_source`
 
 The voltage-controlled voltage source of ngspice (`E`).
 
@@ -171,7 +235,7 @@ A voltage-controlled voltage source: `v(p, n) = gain * v(cp, cn)`. From ngspice-
 | --- | --- | --- | --- | --- |
 | `gain` | `f64` | required | — | Voltage gain. |
 
-## I.11 `std::spice::controlled::voltage_controlled_current_source`
+## I.12 `std::spice::controlled::voltage_controlled_current_source`
 
 The voltage-controlled current source of ngspice (`G`).
 
@@ -191,7 +255,7 @@ A voltage-controlled current source: the current `m * gain * v(cp, cn)` flows fr
 | `gain` | `f64` | required | — | Transconductance [S]. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.12 `std::spice::controlled::current_controlled_current_source`
+## I.13 `std::spice::controlled::current_controlled_current_source`
 
 The current-controlled current source of ngspice (`F`).
 
@@ -211,7 +275,7 @@ A current-controlled current source: the device owns its sensing branch `(sp, sn
 | `gain` | `f64` | required | — | Current gain. |
 | `m` | `Option<f64>` | required | — | Parallel multiplier; left out, `multiplicity()`, else 1. |
 
-## I.13 `std::spice::controlled::current_controlled_voltage_source`
+## I.14 `std::spice::controlled::current_controlled_voltage_source`
 
 The current-controlled voltage source of ngspice (`H`).
 
@@ -230,43 +294,43 @@ A current-controlled voltage source: the device owns its sensing branch `(sp, sn
 | --- | --- | --- | --- | --- |
 | `gain` | `f64` | required | — | Transresistance [ohm]. |
 
-## I.14 `std::spice::switch`
+## I.15 `std::spice::switch`
 
 The SPICE switch: the voltage- and current-controlled switches (S, W). No module is delivered yet.
 
-## I.15 `std::spice::line`
+## I.16 `std::spice::line`
 
 The SPICE line: the transmission lines (T, O, Y, P, U). No module is delivered yet.
 
-## I.16 `std::spice::diode`
+## I.17 `std::spice::diode`
 
 The SPICE diode: the diodes (D). No module is delivered yet.
 
-## I.17 `std::spice::bipolar`
+## I.18 `std::spice::bipolar`
 
 The SPICE bipolar: the bipolar transistors (Q). No module is delivered yet.
 
-## I.18 `std::spice::jfet`
+## I.19 `std::spice::jfet`
 
 The SPICE jfet: the junction field-effect transistors (J). No module is delivered yet.
 
-## I.19 `std::spice::mesfet`
+## I.20 `std::spice::mesfet`
 
 The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
 
-## I.20 `std::spice::mosfet`
+## I.21 `std::spice::mosfet`
 
 The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). No module is delivered yet.
 
-## I.21 `std::spice::bsim`
+## I.22 `std::spice::bsim`
 
 The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
 
-## I.22 `std::spice::soi`
+## I.23 `std::spice::soi`
 
 The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
 
-## I.23 `std::spice::hisim`
+## I.24 `std::spice::hisim`
 
 The SPICE hisim: the HiSIM transistors (M). No module is delivered yet.
 
