@@ -177,7 +177,6 @@ spec-closure	C226	run lang-types-values names no test calls::call01_ac4_argument
 spec-closure	C227	run lang-types-values names no test calls::call01_ac5_consult_lift_only_argument_call_connection_placement
 spec-closure	C228	run lang-types-values names no test calls::call01_ac6_parameter_s_type_bare_type_parameter_argument
 spec-closure	C229	run lang-types-values names no test calls::call01_ac7_named_argument_given_function_value_fn_pointer
-spec-closure	C23	run api-session names no test value_input_instances::sm11_ac1_let_v1_voltagesource_dc_some_1_0
 spec-closure	C230	run lang-types-values names no test expected_types::call02_ac1_literal_none_closure_parameter_generic_constructor_trait
 spec-closure	C231	run lang-types-generics names no test generics::call02_ac2_infer_generic_const_arguments_arguments_param_block
 spec-closure	C232	run lang-types-values names no test expected_types::call02_ac3_type_none_float_literal_fixed_only_later

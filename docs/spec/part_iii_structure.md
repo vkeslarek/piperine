@@ -493,6 +493,12 @@ An **instance** is one elaborated copy of a module, with its own signals, state 
 **placement** is a syntactic occurrence of the `instance` production: a module name, or a template
 value (§8.4), called with connections.
 
+**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is written and
+elaborated, as a statement, bound by a `let`, or inside an expression. **An instance with a value input is named like any
+other**: bound by a `let` it has the `let`'s name, and `i(v1)` and `v1.dc` are read and swept by the host as for a module with
+no value input; whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are kept in the
+metadata, and the host is never answered `E0801` for them.
+
 **Static semantics**
 
 - **§8.3.1** **A value input is a `let` written by the caller.** `x: f64` in a port list names, at

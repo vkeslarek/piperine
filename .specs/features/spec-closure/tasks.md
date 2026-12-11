@@ -3020,7 +3020,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C23 (SM-11 AC 1): `value_input_instances::sm11_ac1_let_v1_voltagesource_dc_some_1_0` passes (`api-session`)
+- [x] C23 (SM-11 AC 1): `value_input_instances::sm11_ac1_let_voltage_source_dc_some_1_0` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/value_input_instances.rs`
 **Gate**: Build; Run api-session
@@ -11632,7 +11632,7 @@ Proof: run parity-behavior | test flow_inputs::sm10_ac1_value_input_placement_re
 Proof: run parity-behavior | test flow_inputs::sm10_ac2_ac_runs_such_design_source_linearized_sensed ... ok
 
 **C23** - WHEN `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);` is placed THEN the host SHALL read `i(v1)`, sweep `v1.dc` in a `dc` analysis and name `v1` as the input of a transfer, as for any other module (SM-20 AC 2 restates this for the source's final signature). (SM-11, AC 1)
-Proof: run api-session | test value_input_instances::sm11_ac1_let_v1_voltagesource_dc_some_1_0 ... ok
+Proof: run api-session | test value_input_instances::sm11_ac1_let_voltage_source_dc_some_1_0 ... ok
 
 **C24** - The system SHALL keep the path and the branch currents of an operator bound by a `let`, and of a device that still lists a value type before CALL-06 lands, in the metadata whatever the plan fuses, and SHALL NOT report `E0801` for them. (SM-11, AC 2)
 Proof: run plan-circuit | test fusion_names::sm11_ac2_keep_path_branch_currents_instance_value_input ... ok
