@@ -3207,7 +3207,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C9 (SM-04 AC 1): `bound_params::sm04_ac1_placement_binds_array_param_value_reads_param` passes (`lang-elab-structure`)
+- [x] C9 (SM-04 AC 1): `bound_params::sm04_ac1_placement_binds_array_param_value_reads_param` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/bound_params.rs`
 **Gate**: Build; Run lang-elab-structure
