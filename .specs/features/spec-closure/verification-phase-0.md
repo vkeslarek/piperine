@@ -341,3 +341,148 @@ Fix: also require that the named task's What contains "held back from phase 0". 
 
 design.md line 622 sanctions this ("phase 0 itself lands … the sections of phases 1 to 3"; `main` is consistent at the merge point after phase 3). Line 85 ("by more than the phase in progress") and ruling 1 ("never ahead") do not. Round 1 did not raise it, and the fix did not create it.
 Fix: the orchestrator confirms the phases 1 to 3 exception and amends line 85 to name it, or holds this text back to its phase tasks as well.
+
+## Round 3
+
+**Verifier**: Opus, independent; it wrote none of phase 0, of its fix or of the round 2 fix.
+**Head verified**: `a798b4620` on `sc-0-fix` (the fixes `6c10bccb4`, `1698f82d6`, `c8d2339ba`, `1ff891a76`, `2d8755661`, `61caddf9c`, `0dac5ee9f`, `cf05fe3d3`, `a798b4620` after `8faf04938`), in a detached worktree; base `c4cb78069`.
+**Rule applied**: the spec is never ahead of the code, in any phase; held text is restored to `c4cb78069` and named by the one task that changes the code; nothing of the reviewed amendment is lost, and each section has exactly one receiving task. Amendment A4 (in draft) is not judged.
+
+**Verdict: FAIL.** R2-1 to R2-7 and R2-9 are closed as written, the targets are green and the count of GAPS §10 is exact. Three findings block the phase: the SM-02 text is still ahead of the code (R3-1), about 45 draft sections have no receiving task (R3-2), and the R2-8 guard still passes the exact mutation that motivated it (R3-3).
+
+### Runs
+
+`CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify0c`, one at a time, each in `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`.
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | exit 0, 0 `warning`/`error` lines |
+| `piperine-repository-guards`, every target, `--no-fail-fast` | all green: lib 93, repoint 0, authoring 2, boundaries 27, documentation 29, naming 5, ownership 5, proof_ledger 4, structure 5, suite 41, worklists 9 |
+| `piperine-language --test spec_structure` / `msl` / `std` / `refusals` / `pom` | ok, 38 / 120 / 93 / 10 / 300 |
+| `piperine run` of a scratch design, `let y = limit(v(p, n), ..); i(p, n) +> y; i(q, n) +> y * y;` (`op`) | runs, `Bench.b = -1.0e3` |
+| the same with the second read `ddx(y * y, v(p, n))` | **`P0004`**: "limit site 0 is used by 2 expressions, once is allowed" (R3-1) |
+| an independent count of the error tables (every table row whose first cell is `` `Ennnn` ``) and of the non-comment spellings in `crates/*/src` | 190 codes, the same set as at `c4cb78069`; 9 not raised, equal to the 9 rows of `code_owners.tsv` |
+| a walk of the `Depends on` graph of `tasks.md` | `T154 → T152 → T144 → T143 → T132 → T131 → T127 → T119` |
+| `validate_tasks.py` | 0 errors, 0 warnings |
+
+### Mutations of the held-row guard (R2-8)
+
+Each was applied, `spec_structure text01_ac1` run, and the file restored; the tree was clean after the last.
+
+| # | Mutation | Result |
+| --- | --- | --- |
+| H1 | held cell `T348` set to `T347` (exists, its What does not say "held back") | FAIL, "the What of T347 does not say …" (bites) |
+| H2 | "held back from phase 0" deleted from the What of T348 | FAIL (bites) |
+| H3 | held cell `T94` set to `T99999` | FAIL, "names no task" (bites) |
+| H4 | the phrase moved to the Where line of T347, cell `T347` | FAIL (bites: the What alone is read) |
+| H5 | held cell `T348` set to `T85`, another receiver | **passes** |
+| H6 | held cell `T348` set to `T335`, round 2's N7 | **passes**: T335's What now reads "None of Part VIII lands here: … held back from phase 0" (R3-3) |
+
+### The judgement calls and the arguments
+
+- **§13 rule 11 and §14.6 to T205: sound.** Their codes are raised today (`types/carrier/event.rs:169` raises `E0442`, `elaboration/analog/delays.rs:44` raises `E0452`), and what the drafts add is the stage wording (T1 rows 14 and 15, "reached through a function, a `let` or a value input"), which is POS-03, phase 5, and falls under ruling 2. Two loose ends, both minor: T205's What names §13 rule 11 and §14.6 twice (once in the old sentence, once in the sentence `a798b4620` appended), and design.md's phase 0 row still lists "§14.6 and §13 rule 11 (value forms in an event argument)" among the phases 1 to 3 text, with no receiver in its list.
+- **"Sections covered by existing later-phase text tasks get no new receiver": unsound as applied.** Each later text task enumerates its sections after "the sections phase N implements:", and the design's "Spec amendment plan" lists the same. About 45 draft sections are in no enumeration (R3-2). For them, no task names a receiver.
+- **The cycle argument: sound.** T154 reaches T119 through the path above, so T119 cannot depend on T154. Moving the row to T154 is right. But T119 now says "§3.7.8 (without the ranks and the `E0164` row, which land with T154)", and T154's What names the row, row 28 and G.67, not the ranks of §3.7.8. As a result, the ranks have no receiver (part of R3-2).
+- **GAPS §10 "9 of 190": exact.** Both figures match the guard's counting rule, and the code set is unchanged from `c4cb78069`. Round 2's "195" was wrong: it trusted the stale 193/194 baseline.
+
+### The sweep of `c4cb78069..HEAD -- docs/`
+
+The sweep covered 20 files, +240/−183. Each change was checked against the code, or against the round 1 and round 2 checks of the same passage when those still hold.
+
+Restored to `c4cb78069`, as ruled:
+- Part III §8.3 (instance with a value input) and §8.3.5 to §8.3.6 (`last_accepted`).
+- Part IV §14.2.3, §14.8.1, §14.14.12, §14.15 and the `E0459` row.
+- Part I §1.2.3, §1.5.12, §3.9.5, §3.1.9, §3.6.4 and the `E0164` row.
+- Part VI rule 5 and rules 2, 4, 14 and 15 of §19.
+- G.38, G.67 and G.68.
+- Appendix C.2.3.
+- ABI Annexes C and D, §2.5, §6.1, §7.1, §7.5, §9.2 and Part I.
+
+The remaining changes are backed by code:
+- the parser's `E0142` and `E0101` for `await`;
+- `E0353` (`types/module/result.rs:155`);
+- `TEMPERATURE_GIVEN` and the first-field encoding (`circuit/bind.rs`);
+- the C.1 rows held by the named parity tests, which exist (`source_behavior/switch.rs:148`, `source_execution/landings.rs:96`).
+
+The one exception is R3-1.
+
+### Findings of round 3
+
+**R3-1 (major). The SM-02 text is ahead of the code.** These passages landed in phase 0 and stay landed at the head:
+- §8.3.2's added sentence ("a named value: the placer may read it any number of times and every read is the same value");
+- §14.7.2a (new: "one limiting site whatever the number of reads, and `ddx` of an expression that reads it is `ddx` with `limit` transparent");
+- §14.7.5's added clause;
+- the C.1 row "`let` and value inputs" ("… read any number of times with the same value; fused or not by the plan"), which lost its "gap (G.6)".
+
+Their code is SM-02, phase 1: T48 removes the check at `model/check/code.rs:221`, and T49 binds the result once. My run shows the check still fires: a `limit` result read once plainly and once under `ddx` is `P0004`, "limit site 0 is used by 2 expressions, once is allowed". T26 and T27 even name the code tasks ("SM-02, whose code is T48 and T49"). T49 already holds back §0.5 row 7 for this same claim. Round 2 listed §8.3.2 and §14.7.2a under R2-9, and the fix restored the rest of R2-9 but not these.
+Fix:
+1. Restore all four passages to their `c4cb78069` text. The C.1 paragraph "The six rows that said gap (G.6)" then counts five.
+2. Name the receivers: T48 for §14.7.2a and the §14.7.5 clause; T49 for the §8.3.2 sentence and the C.1 row. Each What says "held back from phase 0".
+3. Add the held rows (`SM-02 … T48`, `SM-02 … T49`) to `text_decisions.tsv`.
+4. Rewrite the Whats of T26, T27 and T34 to match.
+
+**R3-2 (major for the plan). Draft sections that no task receives.** I checked 195 draft entries:
+- every bold-headed section of Parts I to IV (169);
+- the 14 entries of Part VII;
+- the 12 entries of the ABI draft.
+
+For each, I searched every non-drafting What of `tasks.md`, ranges expanded, and read the zero hits by hand. Entries marked "unchanged" or that only restate were left out. **About 45 of the 195 have no receiving task.** None of them is in the design's "Spec amendment plan" either:
+- **Part I (18).** §1 rule 11, §1.2.8, §1.2.15, §1.3.10, §1.5.6, §1.5.10, §1.5.15, §1.5.24, §1.5.26, §1.5.27, §3.4.8 and §3.7.10 are NAME-*, phase 4, absent from T119. §1.2.10, §1.4.8, §3 rule 12, §3.1.1, §3.9.2 and §3.9.7 are EVAL/ELAB, phase 6, absent from T232. Add to these the ranks of §3.7.8, which T119 sends to T154 and T154 does not take. §1.1.5 and §1.1.9 are covered only if "§1.1 resolution" means them.
+- **Part II (11).**
+  - §4 rule 13 and §6 rule 5 are the statements of exceptions 2 and 9. They are EXC-01, phase 0, but T25 landed only the §7 production, and T392 only guards them.
+  - §5.1.7, §5.3.1, §5.3.2 and §6 rules 1, 10 and 11 are NAME-04/05, phase 4, absent from T120.
+  - §5.1.8 (CHK-01, phase 8) is absent from T330.
+  - §5.3.8 (EX-S-55) has no phase.
+  - §7 rule 13 (ELAB-07, phase 6) is absent from T233.
+- **Part III (5).** §8.1.18 (CALL-01/05), §8.1.21 (POS-01/02, phase 5), §8.3.3 (CALL-03, phase 7), §8.6.1 and §8.6.14 (CALL-05, phase 7). T308 lists "§8.6.2 to §8.6.11".
+- **Part IV (5).** §13 rule 5 (the guard sentence), §13 rule 10 (`cross`/`at` intrinsic, `E0443` retired; T235 holds only the row), §13 rule 12, §13 rule 21 (`cross` tolerances; T205 names only "the `cross` tolerance row") and §14.2.2 (NAME-03, phase 4).
+- **Part VII (5).** Entry 1 (§22 preamble rules 3, 4, 7, the tables), Entry 2 (the Index), Entry 11 (§22.7 traits), Entry 12 (§22.8 preamble and §22.8.1 declarations, except `last_accepted`, which T97 takes) and Entry 14 (§22.11 `Option`). T123 takes only `:2518`.
+- **ABI (1).** Entry 6 (§7.2, CD-114) is not landed: its text cites V1 to V4, and V4 is CD-24's. No task names it, and `amendment/abi.md`'s "Lands in" line skips Entries 6 and 8. design.md lines 557 and 628 still say phase 0 lands CD-114.
+
+Two items have **two** receivers:
+- The `E0459` row: T85 (phase 2) and T235 (phase 6, "rows `E0441`, `E0443`, `E0459`"; design line 631 also lists it).
+- G1 and G2: T333 (phase 8) and T442 (phase 11).
+
+Fix:
+1. Append each section above to the What of the text task of its requirement's phase:
+   - T119, T120 and T122, plus T126 or T123 for Part VII's phase 4 entries;
+   - T232 and T233 for phase 6;
+   - T204 for §8.1.21;
+   - T308 for §8.3.3, §8.6.1 and §8.6.14;
+   - T330 for §5.1.8;
+   - T154 for the ranks of §3.7.8.
+2. Name a receiver for the EXC-01 statements, ideally the code task of each exception (T164 for exception 2). Do the same for §5.3.8.
+3. Give ABI Entry 6 to T409 and correct design lines 557 and 628.
+4. Delete `E0459` from T235 and from design line 631.
+5. Keep G1 and G2 in one of T333 and T442.
+6. Mirror the phase of each entry in the draft headers, or in the design's amendment plan, so the plan has one list.
+
+**R3-3 (minor, but R2-8 is not closed in effect). The held-row guard accepts any task whose What contains the phrase.** H5 and H6 pass. H6 is round 2's N7 itself: T335, T397 and T441 now say "None … lands here … held back from phase 0", so they satisfy the check while landing nothing.
+Fix: require that the What contains "Lands" and also names the row's evidence: its code (`E0802`) or its draft file (`amendment/<file>`). Write each receiver's What to do so (T348 already names its draft; T85 names `E0459`). Alternatively, reject a What that begins "None of". H5 and H6 must then fail.
+
+**R3-4 (minor). Leftovers of the fix.**
+- T166 has its `**Where**` line twice (`c8d2339ba`).
+- The "Lands in" lines of four drafts still state the old plan:
+  - `amendment/part_iii_structure.md` (phase 0 for "the sections of phases 1 to 3");
+  - `amendment/part_vi_io.md` ("rules 2, 4 and 15 land in phase 0");
+  - `amendment/appendix_g_scope.md` ("G.67, G.68 … in phase 0"; "G.38 per item in phase 11 (T441, T444)");
+  - `amendment/appendix_c_implementation.md` ("C.2.3 per item in phase 11 (T441, T444)").
+- The draft of Part IV still says §14.6 lands with phases 1 to 3.
+
+Fix: delete the duplicate line, and rewrite those headers as `amendment/abi.md`'s was.
+
+**Process note.** I stopped a wait loop of mine (a `pgrep -f` whose pattern was on its own command line) after it was moved to the background. It touched nothing.
+
+### Closed
+
+| Finding | Closed by | Judgement |
+| --- | --- | --- |
+| R2-1 | `6c10bccb4` | closed: no `E0164` row in Part I, none in `code_owners.tsv` or GAPS §10; T154 lands the row with the code; the held row `NAME-06 … T154` guards it. T119 drops it (cycle argument sound); the ranks of §3.7.8 lost their receiver (R3-2) |
+| R2-2 | `1698f82d6` | closed: §3.2.12 says `E0142` (§3.2.4); the `E0145` row equals `c4cb78069`; the draft agrees |
+| R2-3 | `c8d2339ba` | closed: T166 lands §3.1.9 and the retirement; T158 claims nothing; T121 waits for T166 (T166 reaches T121, no order risk). Duplicate `Where` (R3-4) |
+| R2-4 | `2d8755661` | closed: the Whats of T24, T26, T27, T29, T35, T36, T40, T41, T42 say what landed and name each held item's receiver; T442 and T444 agree |
+| R2-5 | `0dac5ee9f` | closed: "9 of 190" is exact by an independent count |
+| R2-6 | `1ff891a76` | closed: `await` in §1 rule 2 and the `E0101` row |
+| R2-7 | `2d8755661` | closed for the items it named: rule 15 to T366 alone, `E0802` to T348, the ABI to T398/T409/T410/T412, C.2.3 and G.38 per item to T444; T335, T397, T441 hold nothing. New double receivers found elsewhere (R3-2) |
+| R2-8 | `61caddf9c` | **not closed in effect**: H1 to H4 bite, H5 and H6 pass (R3-3) |
+| R2-9 | `2d8755661` | closed for the passages restored (Parts I, III, IV, VI, ABI and the 15 held rows); design lines 85 and 622 agree. The SM-02 passages remain (R3-1) |
