@@ -543,3 +543,6 @@ piperine-parity	parity	the_behavioral_sources_match_ngspice_in_every_cell_of_the
 piperine-parity	parity	the_lossless_line_matches_ngspice_in_every_cell_of_its_matrix	kept: asserts every cell of the lossless line matrix passes against ngspice-47; its nearest test walks the passive matrices.
 piperine-parity	parity	a_param_an_msl_twin_sets_is_covered_and_one_it_leaves_out_is_listed	kept: asserts the coverage rule on a violating and a clean input, which the walk of the tree does not show.
 piperine-parity	parity	every_matrix_of_the_tree_sets_the_params_of_its_modules_up_to_its_ceiling	kept: asserts the params of every library module are set by a twin of its matrix up to the ratchet of coverage.tsv.
+piperine-language	std	a_list_of_one_corner_is_refused_by_the_where_on_its_length	kept: asserts the length where of piecewise_linear.
+piperine-language	std	a_where_of_the_library_refuses_its_value_and_allows_another	kept: asserts each value-refusing where of the library is E0317 on the forbidden value and elaborates on an allowed one.
+piperine-language	std	the_noise_params_not_made_yet_are_refused	kept: asserts the refusal by name of nalpha and namp.
