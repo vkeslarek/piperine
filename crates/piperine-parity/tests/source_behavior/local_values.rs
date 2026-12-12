@@ -63,3 +63,11 @@ fn ddx_of_a_last_accepted_product_moves_with_the_other_factor_only() {
     // default 2 and has the tangent 0, so the derivative is 2 (§14.15.4)
     LocalValues::assert_all(&[("Bench17", 2.0)]);
 }
+
+#[test]
+fn ddx_reads_the_locals_a_let_read_as_they_stood_at_the_let() {
+    // F26 `m = v; d = ddx(m * m, v); m = m * 10; ddx(d, v)` is `ddx(2 m)` = 2 (not 200); F27 `d = m * m` read after `m = 10 m` is
+    // `ddx(m * m)` = 2 * 0.7 = 1.4 (not 140); F28 the value `d * m` = 1.4 * 7 = 9.8; F29 with no assignment `d + ddx(d * m)` = 1.4 + 2.8 = 4.2;
+    // F18 `d + ddx(d * m)` after `m = 10 m`: d = 1.4 with the tangent 2 and m = 7 with the tangent 10, so 1.4 + 2 * 7 + 1.4 * 10 = 29.4
+    LocalValues::assert_all(&[("Bench26", 2.0), ("Bench27", 1.4), ("Bench28", 9.8), ("Bench29", 4.2), ("Bench18", 29.4)]);
+}
