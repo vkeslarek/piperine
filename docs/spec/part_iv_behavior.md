@@ -110,7 +110,10 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 
 - **§11 rule 1** `i(a, b) +> x;` adds `x` to the branch's flow. `v(a, b) +> x;` adds `x` to its
   potential, which makes the branch a potential source with its flow as an unknown. Contributions
-  add, from anywhere in the module.
+  add, from anywhere in the module. The flow of a branch that has no potential contribution is the
+  sum of the flow contributions to it, in a loop or a `match` arm or holding a `ddt` included; it is
+  read after them, and a read that a contribution to the branch follows, the read of a contribution
+  to that branch itself included, is `E0353`.
 - **§11 rule 3** **A branch's kind is constant during a solve.** For a branch that has a potential
   contribution anywhere in the module, the selector of every contribution to it, potential or flow,
   **MUST** depend only on what is constant during a solve: params, discrete carriers and the

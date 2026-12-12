@@ -98,11 +98,11 @@ fn a_flow_probe_of_a_branch_without_a_potential_contribution_is_the_sum_of_its_c
     // DIG-13 AC 3, C121, then EVAL-08 AC 6: `i(a, b)` of a branch that has only a flow contribution is that contribution
     let src = "module M(p: Electrical, n: Electrical) { }\nanalog for M { i(p, n) +> v(p, n); let x = i(p, n); v(p, gnd) +> x; }\nmodule Top() { signal s: Electrical; let m = M(s, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
-    assert!(ir.to_string().contains("(0.0 + probe(p, n))"), "{ir}");
+    assert!(ir.to_string().contains("flow$0 += probe(p, n)") && ir.to_string().contains("let x = flow$0"), "{ir}");
     // and of a pair of nodes with no contribution at all, the empty sum
     let src = "module M(p: Electrical, n: Electrical) { }\nanalog for M { v(p, n) +> 1.0; let x = i(p, gnd); v(n, gnd) +> x; }\nmodule Top() { signal s: Electrical; let m = M(s, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
-    assert!(ir.to_string().contains("real 0.0"), "{ir}");
+    assert!(ir.to_string().contains("let flow$0 = 0.0") && !ir.to_string().contains("+="), "{ir}");
 }
 
 #[test]

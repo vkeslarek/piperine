@@ -105,11 +105,11 @@ fn an_ac_stim_read_by_a_noise_density_a_delay_input_or_a_ddx_value_is_a_site_of_
 fn ddx_against_a_flow_with_no_potential_contribution_differentiates_the_expression() {
     // AO-01 AC 11 (§14.2.3): `ddx(5 i(a), i(a))` is the derivative of the expression, 5, not a literal chosen
     // for the branch; a derivative that still reads the value of that flow (`ddx(i * i, i)` is `2 i`) reads
-    // the sum of the contributions to it.
+    // the local that sums the contributions to it.
     let five = SourceElaboration::ir(&Sources::design("i(a, gnd) +> v(a, gnd) / 1k; v(o, gnd) +> ddx(5.0 * i(a, gnd), i(a, gnd));"), "Top");
     assert!(five.to_string().contains("potential +> direct 5.0"), "{five}");
     let squared = SourceElaboration::ir(&Sources::design("i(a, gnd) +> v(a, gnd) / 1k; v(o, gnd) +> ddx(i(a, gnd) * i(a, gnd), i(a, gnd));"), "Top");
-    assert!(squared.to_string().contains("potential +> direct ((0.0 + (probe(a, gnd) / 1000.0)) + e13)"), "{squared}");
+    assert!(squared.to_string().contains("potential +> direct (flow$0 + e"), "{squared}");
 }
 
 #[test]

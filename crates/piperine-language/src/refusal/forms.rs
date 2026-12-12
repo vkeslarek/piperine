@@ -1039,8 +1039,6 @@ pub enum AnalogForm {
     EventThatIsNotEventRead,
     /// a field of an element of an array of bundles that is no node
     FieldOfElementOfArrayOfBundles,
-    /// a flow probe of a branch without a potential contribution
-    FlowProbeOfBranchWithoutPotentialContribution,
     /// a `for` of more than 4096 iterations in {}
     ForOfMoreThanIterationsIn,
     /// a `for` that is not over a range with both bounds, in {}
@@ -1144,7 +1142,6 @@ impl AnalogForm {
         AnalogForm::EncodeOnValueWhoseLevelCountIs,
         AnalogForm::EventThatIsNotEventRead,
         AnalogForm::FieldOfElementOfArrayOfBundles,
-        AnalogForm::FlowProbeOfBranchWithoutPotentialContribution,
         AnalogForm::ForOfMoreThanIterationsIn,
         AnalogForm::ForThatIsNotOverRangeWith,
         AnalogForm::ForWhoseBoundsDoNotFoldTo,
@@ -1208,7 +1205,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EncodeOnValueWhoseLevelCountIs), text: "`encode` on a value whose level count is not known where it is lowered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EventThatIsNotEventRead), text: "an event that is not an event read", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FieldOfElementOfArrayOfBundles), text: "a field of an element of an array of bundles that is no node", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowProbeOfBranchWithoutPotentialContribution), text: "a flow probe of a branch without a potential contribution whose contributions sit in a loop or a `match`, or hold a site of the block", owner: RefusalOwner::Gap("L73") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForOfMoreThanIterationsIn), text: "a `for` of more than 4096 iterations in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForThatIsNotOverRangeWith), text: "a `for` that is not over a range with both bounds, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForWhoseBoundsDoNotFoldTo), text: "a `for` whose bounds do not fold to constants, in {}", owner: RefusalOwner::Unswept },

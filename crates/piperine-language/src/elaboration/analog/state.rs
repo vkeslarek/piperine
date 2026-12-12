@@ -104,9 +104,23 @@ pub(in crate::elaboration) struct AnalogScope {
     /// constant elements of an array of carriers only, each through its mirror (`elements.rs`), so an array read whole
     /// or at a run-time element is read there as the array of its elements.
     pub(in crate::elaboration) in_analog_block: bool,
-    /// The branches whose flow is being summed from the contributions (`branch_flows.rs`): a read of one of them in the
-    /// sum is a cycle with no unknown in it.
-    pub(in crate::elaboration) summing: Vec<(Terminal, Terminal)>,
+    /// The branches the module gives no potential contribution and reads the flow of: each is summed by a local of the
+    /// block that every flow contribution adds to (`branch_flows.rs`).
+    pub(in crate::elaboration) flow_sums: Vec<FlowSum>,
     /// The recursive calls being expanded, outermost first (`unroll.rs`).
     pub(in crate::elaboration) expanding: Vec<Expansion>,
+}
+
+/// The flow of a branch the module gives no potential contribution, kept as a local that the contributions to the branch
+/// add to where they stand (§11 rule 1).
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) struct FlowSum {
+    /// The terminals of the branch as the first read names them.
+    pub(in crate::elaboration) plus: Terminal,
+    /// The second terminal of the branch.
+    pub(in crate::elaboration) minus: Terminal,
+    /// The mutable local that holds the sum.
+    pub(in crate::elaboration) local: u32,
+    /// Whether the flow has been read: a contribution that follows the read is a cycle with no unknown in it.
+    pub(in crate::elaboration) read: bool,
 }

@@ -1,5 +1,6 @@
-//! The flow of a branch the module gives no potential contribution, read in `analog` (§11 rule 1, §14.2.3): the sum of the
-//! module's flow contributions to it, a leaf under `ddx`, and `E0353` for a contribution that reads its own branch flow.
+//! The flow of a branch the module gives no potential contribution, read in `analog` (§11 rule 1, §14.2.3): a local that
+//! each flow contribution to the branch adds to where it stands, a leaf under `ddx`, and `E0353` for a contribution that
+//! follows a read of its branch flow, its own read included.
 //! Each source is a module `M` placed by `Top`.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -16,21 +17,42 @@ impl Sources {
 
 #[test]
 fn eval08_ac6_flow_branch_no_potential_contribution_read_give() {
-    // `i(a, gnd)` has no potential contribution: its value is the sum of the two flow contributions, in the order written,
-    // wherever the read stands
+    // `i(a, gnd)` has no potential contribution: its value is a local of the block that each contribution adds to where it
+    // stands, and a read after them reads the local
     let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> v(a, gnd) / 1k; i(a, gnd) +> 3.0; v(o, gnd) +> i(a, gnd);"), "Top");
     let text = ir.to_string();
-    assert!(text.contains("((0.0 + (probe(a, gnd) / 1000.0)) + 3.0)"), "{text}");
-    // read before the contributions are written, and reversed: the sum of the branch, negated
-    let early = SourceElaboration::ir(&Sources::design("v(o, gnd) +> i(gnd, a); i(a, gnd) +> 3.0;"), "Top");
-    assert!(early.to_string().contains("(0.0 + (-3.0))"), "{early}");
-    // a contribution under an `if` counts where its condition holds
+    assert!(text.contains("let flow$0 = 0.0"), "{text}");
+    assert!(text.contains("flow$0 += (probe(a, gnd) / 1000.0)"), "{text}");
+    assert!(text.contains("flow$0 += 3.0"), "{text}");
+    assert!(text.contains("b1.potential +> direct flow$0"), "{text}");
+    // read the other way round: the sum, negated
+    let reversed = SourceElaboration::ir(&Sources::design("i(a, gnd) +> 3.0; v(o, gnd) +> i(gnd, a);"), "Top");
+    assert!(reversed.to_string().contains("b1.potential +> direct (-flow$0)"), "{reversed}");
+    // a contribution under an `if` adds where its condition holds
     let guarded = SourceElaboration::ir(&Sources::design("if v(a, gnd) > 0.0 { i(a, gnd) +> 3.0; } v(o, gnd) +> i(a, gnd);"), "Top");
-    assert!(guarded.to_string().contains("(0.0 + if"), "{guarded}");
-    // under `ddx` it is a leaf contributing 1 against itself, and a derivative that reads its value reads the sum
+    assert!(guarded.to_string().contains("flow$0 += 3.0"), "{guarded}");
+    // under `ddx` it is a leaf contributing 1 against itself, and a derivative that reads its value reads the local
     let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> 2.0 * v(a, gnd); v(o, gnd) +> ddx(i(a, gnd) * i(a, gnd), i(a, gnd));"), "Top");
     let text = ir.to_string();
-    assert!(text.contains("potential +> direct ((0.0 + (2.0 * probe(a, gnd))) + e13)"), "{text}");
+    assert!(text.contains("potential +> direct (flow$0 + e"), "{text}");
+}
+
+#[test]
+fn a_flow_sum_adds_contributions_in_a_loop_a_match_or_holding_a_site() {
+    // a loop adds once per iteration, where it stands
+    let looped = SourceElaboration::ir(&Sources::design("for j in 0..3 { i(a, gnd) +> 2.0; } v(o, gnd) +> ddx(i(a, gnd) * 3.0, i(a, gnd));"), "Top");
+    let text = looped.to_string();
+    assert_eq!(text.matches("flow$0 += ").count(), 3, "{text}");
+    assert!(text.contains("potential +> direct 3.0"), "{text}");
+    // an arm of a `match` adds in the arm
+    let matched = SourceElaboration::ir(&Sources::design("match k > 1.0 { true => { i(a, gnd) +> 5.0; }, false => { i(a, gnd) +> 7.0; } } v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd), i(a, gnd));"), "Top");
+    let text = matched.to_string();
+    assert!(text.contains("flow$0 += 5.0") && text.contains("flow$0 += 7.0"), "{text}");
+    // a contribution that holds a `ddt` makes its site once: the local adds the rate the contribution adds
+    let ddt = SourceElaboration::ir(&Sources::design("i(a, gnd) +> ddt(v(a, gnd)); v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd));"), "Top");
+    let text = ddt.to_string();
+    assert!(text.contains("flow$0 += rate(D0)") && !text.contains("D1"), "{text}");
+    assert!(text.contains("potential +> direct (flow$0 + flow$0)"), "{text}");
 }
 
 #[test]
@@ -44,6 +66,16 @@ fn edge8_contribution_branch_reads_flow_branch_branch_has() {
     assert!(SourceElaboration::codes(&around).iter().all(|code| *code == "E0353"), "{:?}", SourceElaboration::codes(&around));
     // a branch with a potential contribution has the flow of its unknown: no cycle
     assert!(SourceElaboration::run(&Sources::design("v(a, gnd) +> 1.0; i(o, gnd) +> 2.0 * i(a, gnd);"), "Top").is_ok());
+}
+
+#[test]
+fn a_flow_read_before_a_contribution_to_its_branch_is_e0353() {
+    // the flow is read after every contribution to it: a read that a contribution follows closes a loop with no unknown
+    let early = SourceElaboration::run(&Sources::design("v(o, gnd) +> i(gnd, a); i(a, gnd) +> 3.0;"), "Top").expect_err("a read before the contribution");
+    assert_eq!(SourceElaboration::codes(&early), ["E0353"]);
+    // in a loop the read that stands before the contribution of the next turn is the same
+    let looped = SourceElaboration::run(&Sources::design("for j in 0..2 { v(o, gnd) +> i(a, gnd); i(a, gnd) +> 1.0; }"), "Top").expect_err("a read in a loop");
+    assert_eq!(SourceElaboration::codes(&looped), ["E0353"]);
 }
 
 #[test]

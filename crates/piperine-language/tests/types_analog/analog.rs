@@ -38,7 +38,7 @@ fn potential_probes_are_f64() {
     assert!(t.iter().all(|t| *t == CheckedType::F64), "{t:?}");
 
     // A flow probe is a contribution target, and read as a value it is an `f64` like a potential probe (SM-10, §6 rule 5): whether a
-    // solve gives the branch a flow to read is the elaborator's (`FlowProbeOfBranchWithoutPotentialContribution`)
+    // solve gives the branch a flow to read is the elaborator's (`branch_flows.rs`)
     let t = ElectricalSource::local_types("", "let x = i(a, b);", &["x"]);
     assert_eq!(t, [CheckedType::F64]);
     let src = ElectricalSource::source("", "i(a, b) +> 1.0; flow(a, b) +> 2.0;");

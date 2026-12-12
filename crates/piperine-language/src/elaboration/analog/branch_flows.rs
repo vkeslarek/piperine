@@ -1,14 +1,15 @@
-//! The flow of a branch the module gives no potential contribution (§11 rule 1, §14.2.3): its value is the sum of the
-//! module's flow contributions to the branch, read where the `analog` block writes them, and a contribution to the
-//! branch that reads that flow is a cycle with no unknown in it (`E0353`).
+//! The flow of a branch the module gives no potential contribution (§11 rule 1, §14.2.3): a local of the `analog` block
+//! that every flow contribution to the branch adds to where it stands, in a loop, in a `match` arm or holding a site. A
+//! read of the flow reads the local, so it sees the contributions made before it; a contribution that follows a read of
+//! the branch, or that is the read's own, is a cycle with no unknown in it (`E0353`).
 
 use super::AnalogLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Terminal, UnaryOp, ValueType};
+use super::state::FlowSum;
+use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationKind, QuantityRole};
-use crate::refusal::forms::AnalogForm;
+use crate::pom::{BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, QuantityRole};
 
 /// The leaves of a derivative read as values: each flow leaf is replaced by the sum of the contributions it stands for.
 struct LeafValues {
@@ -16,16 +17,6 @@ struct LeafValues {
     sums: Vec<(u32, LoweredExpr)>,
     /// What each expression already visited was rewritten to.
     done: std::collections::HashMap<LoweredExpr, LoweredExpr>,
-}
-
-/// One flow contribution of the module to a branch, as the `analog` block writes it.
-struct FlowContribution {
-    /// The contributed expression.
-    value: BodyExpressionId,
-    /// Whether the contribution names the branch the other way round than the read does.
-    negated: bool,
-    /// The conditions of the arms the contribution sits in, outermost first, each with whether the arm is the `then` arm.
-    conditions: Vec<(BodyExpressionId, bool)>,
 }
 
 impl AnalogLowering<'_, '_, '_> {
@@ -72,136 +63,102 @@ impl AnalogLowering<'_, '_, '_> {
         self.emit(rebuilt, value_type, origin)
     }
 
-    /// The sum of the module's flow contributions to the branch between `plus` and `minus`, as one expression; a
-    /// contribution under an `if` counts where its condition holds and a branch nothing contributes to has the flow 0.
-    /// `None` after a diagnostic: `E0353` when a contribution reads the flow it contributes to.
+    /// The flow of the branch between `plus` and `minus` as a read of its local, negated when the branch was made the
+    /// other way round; the flow is read, so a contribution that follows is `E0353`. `None` after a diagnostic: the
+    /// module reads the flow where the `analog` block holds no local for it.
     pub(super) fn flow_sum(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal, span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
-        if scope.analog.summing.iter().any(|(a, b)| (*a, *b) == (plus, minus) || (*a, *b) == (minus, plus)) {
-            let message = "a contribution to a branch reads the flow of that branch, which has no potential contribution: the flow is the sum of the contributions that read it (§11 rule 1)".to_string();
-            self.report(scope.values.file, Diagnostic::new("E0353", message, span, "a cycle with no unknown in it"));
+        let Some(at) = scope.analog.flow_sums.iter().position(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))) else {
+            let message = "the flow of a branch without a potential contribution is read where the analog block holds no sum of it".to_string();
+            self.report(scope.values.file, Diagnostic::new("E0353", message, span, "no unknown holds the flow here"));
             return None;
+        };
+        scope.analog.flow_sums[at].read = true;
+        let local = scope.analog.flow_sums[at].local;
+        let value = self.emit(Expression::Local(local), ValueType::F64, origin.clone());
+        let reversed = scope.analog.branches.iter().find(|b| Self::same_branch((b.plus, b.minus), (plus, minus))).is_some_and(|b| b.plus != plus);
+        if !reversed {
+            return Some(value);
         }
-        let contributions = self.flow_contributions(scope, plus, minus, span)?;
-        scope.analog.summing.push((plus, minus));
-        let summed = self.sum_contributions(scope, &contributions, span, origin);
-        scope.analog.summing.pop();
-        summed
+        Some(self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: value }, ValueType::F64, origin.clone()))
     }
 
-    /// The sum of `contributions` as lowered values, each guarded by its conditions.
-    fn sum_contributions(&mut self, scope: &mut ElaboratorScope, contributions: &[FlowContribution], span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let mut total = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin.clone());
-        for contribution in contributions {
-            let before = self.state.builder.expression_count();
-            let mut value = self.values().lower_expression(scope, contribution.value)?;
-            if contribution.negated {
-                value = self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: value }, ValueType::F64, origin.clone());
-            }
-            for (condition, holds) in contribution.conditions.iter().rev() {
-                let condition = self.values().lower_expression(scope, *condition)?;
-                let zero = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin.clone());
-                let (then, otherwise) = if *holds { (value, zero) } else { (zero, value) };
-                value = self.emit(Expression::If { condition, then, otherwise }, ValueType::F64, origin.clone());
-            }
-            if self.adds_a_site(before) {
-                self.refuse(scope.values.file, span, AnalogForm::FlowProbeOfBranchWithoutPotentialContribution);
-                return None;
-            }
-            total = self.emit(Expression::Binary { operator: BinaryOp::Add, left: total, right: value }, ValueType::F64, origin.clone());
-        }
-        Some(total)
+    /// Whether the two pairs of terminals are one branch, named either way round.
+    fn same_branch(left: (Terminal, Terminal), right: (Terminal, Terminal)) -> bool {
+        left == right || left == (right.1, right.0)
     }
 
-    /// Whether an expression added since the builder held `before` expressions is a site of the block (a `ddt`, a delay, a
-    /// `limit`...): reading a contribution again would make the site twice.
-    fn adds_a_site(&self, before: usize) -> bool {
-        (before..self.state.builder.expression_count()).any(|at| {
-            let kind = self.state.builder.expression_kind(piperine_ir::ExpressionId(at as u32));
-            matches!(kind, Some(Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) | Expression::Limit { .. } | Expression::Stimulus { .. }))
-        })
-    }
-
-    /// The flow contributions to the branch between `plus` and `minus` in the `analog` blocks of the module; `None`
-    /// after a refusal when one sits where no condition of an `if` describes it (a loop, a `match`).
-    fn flow_contributions(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal, span: Span) -> Option<Vec<FlowContribution>> {
-        let module = self.state.structure.frames.get(scope.values.frame)?.module;
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
-        let mut found = Vec::new();
-        let mut written = 0;
-        for block in data.behaviors.clone() {
-            let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(block).kind.clone() else { continue };
-            if behavior.kind != BehaviorKind::Analog {
+    /// The locals that sum the flows `module` reads of branches it gives no potential contribution, each as the `let` that
+    /// starts it at 0.0; they stand first in the `analog` code, before any contribution.
+    pub(super) fn open_flow_sums(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Vec<LoweredStmt> {
+        let mut statements = Vec::new();
+        for (plus, minus) in self.flow_read_branches(scope, module) {
+            if scope.analog.flow_sums.iter().any(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))) || self.written_potential(scope, plus, minus).is_some() {
                 continue;
             }
-            self.collect_statements(scope, &behavior.body, &mut Vec::new(), (plus, minus), &mut found);
-            let nested = crate::pom::BodyWalk::new(self.state.design).nested_statements(&behavior.body);
-            for statement in nested {
-                written += usize::from(self.flow_contribution_sign(scope, statement, (plus, minus)).is_some());
-            }
+            let local = scope.values.locals.len() as u32;
+            scope.values.locals.push(Local { name: format!("flow${local}"), value_type: ValueType::F64, mutable: true });
+            scope.analog.flow_sums.push(FlowSum { plus, minus, local, read: false });
+            let origin = self.state.locator.origin(scope.values.file, self.state.design.declaration_data(module).span);
+            let zero = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin);
+            statements.push(self.statement(Statement::Let { local, initial_value: zero }));
         }
-        if written != found.len() {
-            self.refuse(scope.values.file, span, AnalogForm::FlowProbeOfBranchWithoutPotentialContribution);
-            return None;
-        }
-        Some(found)
+        statements
     }
 
-    /// Collect into `found` the contributions of `statements` to the branch `ends`, with the `conditions` they sit in.
-    fn collect_statements(&mut self, scope: &ElaboratorScope, statements: &[BodyStatementId], conditions: &mut Vec<(BodyExpressionId, bool)>, ends: (Terminal, Terminal), found: &mut Vec<FlowContribution>) {
-        for statement in statements {
-            match self.state.design.statement_node(*statement).kind.clone() {
-                BodyStatementKind::Contribution { right, .. } => {
-                    if let Some(negated) = self.flow_contribution_sign(scope, *statement, ends) {
-                        found.push(FlowContribution { value: right, negated, conditions: conditions.clone() });
-                    }
+    /// The branches whose flow an expression of `module` reads: a call of a flow quantity that is no left side of a
+    /// contribution.
+    fn flow_read_branches(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> Vec<(Terminal, Terminal)> {
+        let mut written = std::collections::BTreeSet::new();
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
+        for block in data.behaviors.clone() {
+            let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(block).kind.clone() else { continue };
+            for statement in crate::pom::BodyWalk::new(self.state.design).nested_statements(&behavior.body) {
+                if let BodyStatementKind::Contribution { left, .. } = self.state.design.statement_node(statement).kind {
+                    written.insert(left);
                 }
-                BodyStatementKind::Expression { expression, .. } => self.collect_expression(scope, expression, conditions, ends, found),
+            }
+        }
+        let mut found = Vec::new();
+        for expression in self.module_expressions(module) {
+            let BodyExpressionKind::Call { callee, arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
+            if written.contains(&expression) || self.quantity_role(callee) != Some(QuantityRole::Flow) {
+                continue;
+            }
+            let terminals: Option<Vec<Terminal>> = arguments.iter().map(|argument| self.lower_terminal(scope, argument.value)).collect();
+            match terminals.as_deref() {
+                Some([plus]) => found.push((*plus, Terminal::Ground)),
+                Some([plus, minus]) => found.push((*plus, *minus)),
                 _ => {}
             }
         }
+        found
     }
 
-    /// Collect the contributions of an `if` or a block expression.
-    fn collect_expression(&mut self, scope: &ElaboratorScope, expression: BodyExpressionId, conditions: &mut Vec<(BodyExpressionId, bool)>, ends: (Terminal, Terminal), found: &mut Vec<FlowContribution>) {
-        match self.state.design.expression_node(expression).kind.clone() {
-            BodyExpressionKind::Block(block) => self.collect_statements(scope, &block.statements, conditions, ends, found),
-            BodyExpressionKind::If { condition, then, else_ } => {
-                conditions.push((condition, true));
-                self.collect_statements(scope, &then.statements, conditions, ends, found);
-                conditions.pop();
-                if let Some(otherwise) = else_ {
-                    conditions.push((condition, false));
-                    self.collect_expression(scope, otherwise, conditions, ends, found);
-                    conditions.pop();
-                }
-            }
-            _ => {}
+    /// The statement that adds the `addends` of a flow contribution to the branch `(plus, minus)` to the local of its
+    /// sum, appended to `out`; `false` after `E0353` when the flow was read before this contribution.
+    pub(super) fn accumulate_flow(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, ends: (Terminal, Terminal), addends: &[Addend], span: Span) -> bool {
+        let Some(sum) = scope.analog.flow_sums.iter().find(|sum| Self::same_branch((sum.plus, sum.minus), ends)).copied() else { return true };
+        if sum.read {
+            let message = "a contribution to a branch follows a read of the flow of that branch, which has no potential contribution: the flow is read after every contribution to it (§11 rule 1)".to_string();
+            self.report(scope.values.file, Diagnostic::new("E0353", message, span, "a cycle with no unknown in it"));
+            return false;
         }
+        let origin = self.state.locator.origin(scope.values.file, span);
+        let mut total: Option<LoweredExpr> = None;
+        for addend in addends {
+            let value = if addend.negated { self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: addend.value }, ValueType::F64, origin.clone()) } else { addend.value };
+            total = Some(match total {
+                Some(so_far) => self.emit(Expression::Binary { operator: BinaryOp::Add, left: so_far, right: value }, ValueType::F64, origin.clone()),
+                None => value,
+            });
+        }
+        let Some(value) = total else { return true };
+        out.push(self.statement(Statement::Assign { place: Place { local: sum.local, path: Vec::new() }, operator: Some(BinaryOp::Add), value }));
+        true
     }
 
-    /// Whether `statement` is a flow contribution to the branch `ends`: `Some(negated)` when it is, `negated` for the
-    /// branch named the other way round.
-    fn flow_contribution_sign(&mut self, scope: &ElaboratorScope, statement: BodyStatementId, ends: (Terminal, Terminal)) -> Option<bool> {
-        let BodyStatementKind::Contribution { left, .. } = self.state.design.statement_node(statement).kind.clone() else { return None };
-        let BodyExpressionKind::Call { callee, arguments, .. } = self.state.design.expression_node(left).kind.clone() else { return None };
-        if self.quantity_role(callee) != Some(QuantityRole::Flow) {
-            return None;
-        }
-        let mut terminals = Vec::new();
-        for argument in &arguments {
-            terminals.push(self.lower_terminal(scope, argument.value)?);
-        }
-        let (plus, minus) = match terminals[..] {
-            [plus] => (plus, Terminal::Ground),
-            [plus, minus] => (plus, minus),
-            _ => return None,
-        };
-        if (plus, minus) == ends {
-            Some(false)
-        } else if (minus, plus) == ends {
-            Some(true)
-        } else {
-            None
-        }
+    /// Whether the flow of the branch `(plus, minus)` has a local that sums it.
+    pub(super) fn sums_flow(&self, scope: &ElaboratorScope, ends: (Terminal, Terminal)) -> bool {
+        scope.analog.flow_sums.iter().any(|sum| Self::same_branch((sum.plus, sum.minus), ends))
     }
 }

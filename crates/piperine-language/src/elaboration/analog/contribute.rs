@@ -59,9 +59,13 @@ impl AnalogLowering<'_, '_, '_> {
         // A potential contribution is split like a flow one: its `ddt` leaves are `Ddt` addends
         // (amendment A5; ABI §6.1 hoists them onto the branch's equation row).
         let mut leaves = Vec::new();
-        let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty(), lets: &scope.analog.addend_lets.clone() };
+        let summed = role == QuantityRole::Flow && self.sums_flow(scope, (plus, minus));
+        let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty() && !summed, lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
         let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
+        if summed && !self.accumulate_flow(scope, out, (plus, minus), &addends, span) {
+            return false;
+        }
         out.push(self.statement(Statement::Contribute { branch, quantity: role, addends }));
         true
     }

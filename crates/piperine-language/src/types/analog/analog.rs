@@ -109,8 +109,7 @@ impl AnalogTyping<'_, '_> {
             }
             return None;
         }
-        // a flow probe is a value like a potential probe (§6 rule 5, SM-10): whether a solve gives it a value is elaboration's
-        // (`FlowProbeOfBranchWithoutPotentialContribution`)
+        // a flow probe is a value like a potential probe (§6 rule 5, SM-10): whether a solve gives it a value is elaboration's (`branch_flows.rs`)
         Some(CheckedType::F64)
     }
 

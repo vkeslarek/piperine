@@ -17,6 +17,10 @@ impl AnalogLowering<'_, '_, '_> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         let blocks = data.behaviors.clone();
         let mut stmts = None;
+        let sums = self.open_flow_sums(scope, module);
+        if !sums.is_empty() {
+            stmts = Some(sums);
+        }
         for block in blocks {
             let decl = self.state.design.declaration_data(block).clone();
             let DeclarationKind::Behavior(behavior) = &decl.kind else { continue };
@@ -138,7 +142,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The ends, as the module's `analog` block writes them, of a potential contribution to the
     /// branch between `plus` and `minus`; `None` when the block has none.
-    fn written_potential(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal) -> Option<(Terminal, Terminal)> {
+    pub(super) fn written_potential(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal) -> Option<(Terminal, Terminal)> {
         let module = self.state.structure.frames.get(scope.values.frame)?.module;
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         for block in data.behaviors.clone() {
