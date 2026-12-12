@@ -193,7 +193,7 @@ impl Switching {
         let el = Devices::electrical(&mut b);
         let origin = IrOrigin { file: Self::FILE.into(), line: 1, column: 1 };
         let Written { analog, derivatives, limits, stimuli } = write(&mut b);
-        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, structural: false, origin: origin.clone() };
+        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, origin: origin.clone() };
         let body = b.body(BodySpec {
             name: "Sw".into(),
             origin: origin.clone(),
@@ -721,7 +721,7 @@ impl ParamEvents {
         let origin = IrOrigin { file: "param_events.msl".into(), line: 1, column: 1 };
         let value = value(&mut b);
         let commit = b.statement(Statement::Commit { carrier: 0, value, after: None, target: None });
-        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, structural: false, origin: origin.clone() };
+        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, origin: origin.clone() };
         let body = b.body(BodySpec { name: "Lag".into(), origin: origin.clone(), params: vec![tolerance], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         b.carrier(body, Carrier { name: "seen".into(), value_type: seen_ty.clone(), role: CarrierRole::Out, initial_value: None, origin: origin.clone(), count: None }).expect("a body this builder handed out");
         let event = b.event(body, Event { source, guard: None, origin: Self::at() }).expect("a body this builder handed out");

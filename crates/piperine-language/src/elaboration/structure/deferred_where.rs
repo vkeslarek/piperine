@@ -79,6 +79,13 @@ impl StructureLowering<'_, '_, '_> {
         self.report(file, Diagnostic::new("E0317", message, span, "`where` is false"));
     }
 
+    /// The name a check goes by for the deferred `where` `deferred` of the frame `frame`: the param it judges, by its path in the
+    /// body (`laplace_nd$0.den`).
+    pub(super) fn deferred_label(&self, frame: usize, deferred: &DeferredCondition) -> String {
+        let param = self.state.design.declaration_data(deferred.param).name.as_ref().map_or("", |name| name.text.as_str());
+        format!("{}{param}", self.state.structure.frames[frame].prefix)
+    }
+
     /// The indices of the params of the body that the lowered expression `expr` reads.
     pub(super) fn body_params_read(&self, expr: LoweredExpr) -> BTreeSet<u32> {
         let mut found = BTreeSet::new();

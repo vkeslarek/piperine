@@ -91,7 +91,9 @@ fn a_deferred_param_whose_where_holds_runs() {
 fn a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_keeps_it_true_is_read() {
     // `--param u.g=-5` breaks `k > 0.0`; `--param u.g=5` reads in place: 5
     let design = ScaleDesign::with("3.0");
-    ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("u.g", "-5")]), "u.g");
+    // the refusal names the check by the param it judges, `k` of `Scale`, not by the placer's `g` or its first param
+    let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("u.g", "-5")]), "u.g");
+    assert!(text.contains("check:Scale$0.k"), "{text}");
     let table = ScaleDesign::run(&design, &[("u.g", "5")]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 5.0).abs() < 1e-9, "{table:?}");
 }
@@ -104,5 +106,6 @@ fn a_laplace_denominator_that_ends_in_zero_is_refused() {
     let design = ScaleDesign::line("1.0e-9");
     let table = ScaleDesign::run(&design, &[]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 1.0).abs() < 1e-9, "{table:?}");
-    ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("line.c", "0")]), "line.c");
+    let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("line.c", "0")]), "line.c");
+    assert!(text.contains("check:laplace_nd$0.den") && !text.contains("check:r"), "{text}");
 }

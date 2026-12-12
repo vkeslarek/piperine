@@ -289,9 +289,12 @@ impl StructureLowering<'_, '_, '_> {
     /// each body param it reads, so a check that fails names a param it reads: a deferred value reads the placer's params, so the check
     /// runs when any of them is set and when the run starts. A placer with no param holds no deferred value, so none is left to judge.
     fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, params: &mut [BodyParam]) {
-        for (blamed, condition) in self.lower_deferred_conditions(scope) {
+        for (blamed, condition, label) in self.lower_deferred_conditions(scope) {
             for index in blamed {
                 let Some(param) = params.get_mut(index as usize) else { continue };
+                // the check judges the param's own `where` first, then each placed param's: its name says which
+                let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
+                param.check_label = Some(judged.map_or_else(|| label.clone(), |earlier| format!("{earlier}, {label}")));
                 param.check = Some(match param.check {
                     None => condition,
                     Some(own) => {
@@ -328,7 +331,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        Some(BodyParam { name: plan.name, value_type: ty, default, check, structural, origin: self.state.locator.declaration(param) })
+        Some(BodyParam { name: plan.name, value_type: ty, default, check, check_label: None, structural, origin: self.state.locator.declaration(param) })
     }
 
     /// The value inputs of `module`, in the order of its ports.
@@ -344,7 +347,7 @@ impl StructureLowering<'_, '_, '_> {
         let DeclarationKind::Port(port) = &data.kind else { return None };
         let value_type = self.lower_param_type(data.file, port.value_type)?;
         let structural = self.state.structure.keys.is_key(module, input);
-        Some(BodyParam { name: plan.name, value_type, default: plan.default, check: None, structural, origin: self.state.locator.declaration(input) })
+        Some(BodyParam { name: plan.name, value_type, default: plan.default, check: None, check_label: None, structural, origin: self.state.locator.declaration(input) })
     }
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`

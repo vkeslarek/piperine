@@ -121,6 +121,7 @@ impl Row {
             value_type: ValueType::F64,
             default: None,
             check: None,
+            check_label: None,
             structural: false,
             origin: Self::origin(),
         };

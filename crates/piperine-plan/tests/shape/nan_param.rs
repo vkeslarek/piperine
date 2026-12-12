@@ -12,7 +12,7 @@ impl NanBody {
     fn ir(value: f64) -> Ir {
         let origin = IrOrigin { file: "nan.msl".into(), line: 1, column: 1 };
         let mut builder = IrBuilder::new();
-        let param = BodyParam { name: "lo".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(value))), check: None, structural: false, origin: origin.clone() };
+        let param = BodyParam { name: "lo".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(value))), check: None, check_label: None, structural: false, origin: origin.clone() };
         let body = builder.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(IrReal::new(value))], origin });
         builder.finish(top)

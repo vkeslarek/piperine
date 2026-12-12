@@ -398,7 +398,7 @@ fn recursion_is_accepted_outside_analog() {
     let value = Shape::digital_expression_builder(&mut b, 4).real(0.0);
     let contribute = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
     let port = |name: &str| BodyNode { name: name.into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: Shape::origin() };
-    let tolerance = BodyParam { name: "n".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(3.0))), check: Some(check), structural: false, origin: Shape::origin() };
+    let tolerance = BodyParam { name: "n".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(3.0))), check: Some(check), check_label: None, structural: false, origin: Shape::origin() };
     let body = b.body(BodySpec {
         name: "Shape".into(),
         origin: Shape::origin(),

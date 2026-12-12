@@ -260,7 +260,7 @@ impl<'a> BodyPlanBuilder<'a> {
         for p in self.body.params() {
             checks.push(p.check.map(|_| {
                 let at = BodyPlan::origin_text(&p.origin);
-                let name = format!("check:{}", p.name);
+                let name = p.check_name();
                 let pin = DiscretePinSpecification::new(&name, &BIT, Linkage::private()).origin(&at);
                 self.shape.discrete_pin(pin.flag(DiscretePinFlag::WhereCondition))
             }));
@@ -409,7 +409,7 @@ impl<'a> BodyPlanBuilder<'a> {
             let p = p as u32;
             let set = ReadSet::target(body, Query::Check(p));
             let plan = BodyPlan::function(PlanMode::Check(p), &set, vec![(PlanTarget::Check(p), None)]);
-            BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("check:{}", param.name), &BodyPlan::origin_text(&param.origin), &plan);
+            BodyPlan::declare(&mut self.shape, pins, terms, body, &param.check_name(), &BodyPlan::origin_text(&param.origin), &plan);
             functions.push(plan);
         }
     }

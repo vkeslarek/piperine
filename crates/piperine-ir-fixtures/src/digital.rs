@@ -217,6 +217,7 @@ impl Buck {
             value_type: ValueType::F64,
             default: default.map(|v| TypeConstant::Real(IrReal::new(v))),
             check,
+            check_label: None,
             structural: false,
             origin: Buck::origin(file, line, 5),
         }

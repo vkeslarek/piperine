@@ -420,7 +420,7 @@ impl Constants {
             let mut data = AggregateData { value_type: ValueType::Struct(line), variant: None, parts: vec![TypeConstant::Aggregate(made_pair), TypeConstant::Aggregate(made_taps)] };
             mutate(&mut data);
             let made_line = b.aggregate(data);
-            let param = BodyParam { name: "line".into(), value_type: ValueType::Struct(line), default: Some(TypeConstant::Aggregate(made_line)), check: None, structural: false, origin: Types::origin(6) };
+            let param = BodyParam { name: "line".into(), value_type: ValueType::Struct(line), default: Some(TypeConstant::Aggregate(made_line)), check: None, check_label: None, structural: false, origin: Types::origin(6) };
             let value = Shape::digital_expression_builder(b, 40).real(0.0);
             (Written { locals: vec![], statements: vec![], value }, vec![param])
         })

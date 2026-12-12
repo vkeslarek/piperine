@@ -163,6 +163,7 @@ impl Devices {
             value_type: ValueType::F64,
             default: default.map(|v| TypeConstant::Real(IrReal::new(v))),
             check,
+            check_label: None,
             structural: false,
             origin: Self::origin(line, 5),
         }
@@ -618,6 +619,7 @@ impl Devices {
                     value_type: ValueType::Bool,
                     default: Some(TypeConstant::Bool(true)),
                     check: None,
+                    check_label: None,
                     structural: true,
                     origin: Self::everything_origin(),
                 },

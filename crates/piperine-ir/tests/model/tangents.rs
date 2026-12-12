@@ -179,7 +179,7 @@ impl Bench {
         let origin = Operators::at();
         let statement = if builder.expression_type(root) == Some(&ValueType::F64) { Operators::contribute(&mut builder, root) } else { builder.statement(Statement::Expression(root)) };
         let analog: Vec<StatementId> = prefix.into_iter().chain([statement]).collect();
-        let k = BodyParam { name: "k".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.5))), check: None, structural: false, origin: origin.clone() };
+        let k = BodyParam { name: "k".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.5))), check: None, check_label: None, structural: false, origin: origin.clone() };
         let node = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: origin.clone() };
         let body = builder.body(BodySpec {
             name: "Tangents".into(),

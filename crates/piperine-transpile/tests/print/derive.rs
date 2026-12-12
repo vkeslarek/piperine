@@ -20,7 +20,7 @@ impl ChainDesign {
     }
 
     fn param(name: &str) -> BodyParam {
-        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, structural: false, origin: ChainDesign::origin() }
+        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, check_label: None, structural: false, origin: ChainDesign::origin() }
     }
 
     fn body(b: &mut IrBuilder, name: &str, params: Vec<BodyParam>, children: Vec<Child>) -> BodyId {
