@@ -3,7 +3,7 @@
 //! (`shape`): an `f64` for an `f64`, a value of the same type for a struct, a tuple, an array, an enum or an `Option` that
 //! holds one, nothing for a type with no `f64` part.
 //!
-//! The variable `v` is a potential probe, a branch flow, or an argument of a function. The rule
+//! The variable `v` is a potential probe or a branch flow. The rule
 //! of each form is design.md "ddx is symbolic" mechanism 1:
 //!
 //! * a leaf the run supplies (a param, the environment, a session parameter, a carrier, a site's
@@ -11,8 +11,9 @@
 //! * `limit` is transparent (§18 rule 3): the derivative of its `x`;
 //! * the sum, product and quotient rules, the chain rule through `exp`, `ln`, `sqrt` and the
 //!   methods, and piecewise rules (`abs`, `min`, `max`, `clamp`, `if`);
-//! * a call is `Σ ∂f/∂argᵢ · ∂argᵢ`, where `∂f/∂argᵢ` is a derived function built once per
-//!   `(function, i)` and memoized by [`IrBuilder::derived_function`]; a function whose result holds no `f64` is constant;
+//! * a call `f(a)` is the call `f'(a, da)` of the tangent function of `f` (`functions`), made once per function and
+//!   kept by [`IrBuilder::tangent_function`], which returns the value with its tangent; a function whose result holds
+//!   no `f64` is constant;
 //! * the body of a function differentiates forward (`statements`): each statement gains a tangent statement beside
 //!   it, under the same control flow, so a loop, a `break`, a `continue`, an early `return` and an assignment run as
 //!   written, each carrying its tangent;
@@ -27,15 +28,16 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+mod functions;
 mod shape;
 mod statements;
 
 use shape::Tangent;
 use statements::TangentFrame;
 
-use crate::build::{BuildFunctionSpec, IrBuilder};
-use crate::ids::{BodyId, ExpressionId, FunctionId};
-use crate::model::{BinaryOp, Expression, MathFn, ValueMethod, IrOrigin, Statement, Terminal, UnaryOp, ValueType};
+use crate::build::IrBuilder;
+use crate::ids::{BodyId, ExpressionId};
+use crate::model::{BinaryOp, Expression, MathFn, ValueMethod, IrOrigin, Terminal, UnaryOp, ValueType};
 use crate::real::IrReal;
 
 /// What an expression is differentiated against.
@@ -56,9 +58,6 @@ pub enum Variable {
         /// Index of the branch in the body.
         branch: u32,
     },
-    /// The function argument held in local `argument` (the first locals of a function are its
-    /// arguments); the value is the argument's local index.
-    Argument(u32),
 }
 
 /// A form of an expression that has no derivative rule: `P0001` names it.
@@ -202,8 +201,8 @@ impl<'b> Differentiation<'b> {
         }
     }
 
-    /// The tangent of a read of local `local`: that of its tangent local, else 1 for the argument a derived function is
-    /// taken against, else 0. A local outside a function produces an error.
+    /// The tangent of a read of local `local`: that of its tangent local, else 0. A local outside a function produces
+    /// an error.
     fn local(&mut self, local: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let Some(frame) = &self.frame else {
             return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
@@ -211,9 +210,6 @@ impl<'b> Differentiation<'b> {
         if let Some(tangent) = frame.tangent_of.get(&local).copied() {
             let value_type = frame.locals.get(tangent as usize).map_or(ValueType::F64, |l| l.value_type.clone());
             return Ok(Tangent::Of(self.add_expression(Expression::Local(tangent), value_type, origin)));
-        }
-        if self.variable == Variable::Argument(local) {
-            return Ok(Tangent::Of(self.one(origin)));
         }
         Ok(Tangent::Zero)
     }
@@ -413,77 +409,6 @@ impl<'b> Differentiation<'b> {
         let factor = self.add_expression(Expression::Cast { expression: exponent, to: ValueType::F64 }, ValueType::F64, origin);
         let scaled = self.product(factor, reduced, origin);
         self.product(scaled, d_base, origin)
-    }
-
-    /// `Σ ∂f/∂argᵢ(args)·∂argᵢ`, one derived function per `(function, i)`; a function whose result holds no `f64`
-    /// is constant.
-    fn call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
-        let Some(return_type) = self.builder.function_data(function).map(|f| f.return_type.clone()) else {
-            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
-        };
-        let mut total = Tangent::Zero;
-        for (index, arg) in args.iter().enumerate() {
-            let Tangent::Of(inner) = self.tangent(*arg)? else { continue };
-            if self.type_of(*arg) != ValueType::F64 {
-                return Err(NotDifferentiable { form: "a composite argument of a function called under `ddx`", origin: origin.clone() });
-            }
-            let derived = self.derived_function(function, index as u32, origin)?;
-            let partial = self.add_expression(Expression::Call { function: derived, arguments: args.to_vec() }, return_type.clone(), origin);
-            let term = self.scale_tangent(partial, inner, &return_type, origin);
-            total = self.add_tangents(total, term, &return_type, origin);
-        }
-        Ok(total)
-    }
-
-    /// The function `∂function/∂argument`, built once: the body of `function` differentiated
-    /// against its local `argument`, with the same arguments; its result has the type of the function's.
-    fn derived_function(&mut self, function: FunctionId, argument: u32, origin: &IrOrigin) -> Result<FunctionId, NotDifferentiable> {
-        if let Some(built) = self.builder.derived_function(function, argument) {
-            return Ok(built);
-        }
-        if !self.builder.begin_derived(function, argument) {
-            return Err(NotDifferentiable { form: "a recursive function", origin: origin.clone() });
-        }
-        let Some(original) = self.builder.function_data(function).cloned() else {
-            self.builder.abandon_derived(function, argument);
-            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
-        };
-        let frame = TangentFrame::of_function(self.builder, original.locals.clone(), original.body);
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: Variable::Argument(argument), frame: Some(frame), limit_arguments: BTreeMap::new() };
-        let result = inner.argument_entry(original.params.len() as u32, argument, &original.origin).and_then(|entry| inner.function_body(original.body, entry, &original.return_type, &mut |_, _, tangent, _| tangent));
-        let locals = inner.frame.take().map(|f| f.locals).unwrap_or_default();
-        let body = match result {
-            Ok(body) => body,
-            Err(error) => {
-                self.builder.abandon_derived(function, argument);
-                return Err(error);
-            }
-        };
-        let derived = self.builder.function(BuildFunctionSpec { name: format!("{}$d{argument}", original.name), origin: original.origin, params: original.params, return_type: original.return_type, locals, body });
-        self.builder.end_derived(function, argument, derived);
-        Ok(derived)
-    }
-
-    /// The statements a derived function opens with: the tangent local of each param assigned in its body, bound to 1
-    /// for the argument it is taken against and 0 for the others.
-    fn argument_entry(&mut self, params: u32, argument: u32, origin: &IrOrigin) -> Result<Vec<crate::ids::StatementId>, NotDifferentiable> {
-        let mut entry = Vec::new();
-        for param in 0..params {
-            let held = self.frame.as_ref().is_some_and(|frame| frame.holds(param));
-            let value_type = self.frame.as_ref().and_then(|frame| frame.locals.get(param as usize)).map_or(ValueType::Unit, |l| l.value_type.clone());
-            if !held || !self.carries(&value_type) {
-                continue;
-            }
-            let read = self.add_expression(Expression::Local(param), value_type.clone(), origin);
-            let tangent = if param == argument { Tangent::Of(self.one(origin)) } else { Tangent::Zero };
-            let initial_value = self.written_tangent(tangent, read, origin);
-            let slot = self.fresh_local(format!("d{param}"), value_type, true, origin)?;
-            if let Some(frame) = self.frame.as_mut() {
-                frame.tangent_of.insert(param, slot);
-            }
-            entry.push(self.builder.statement(Statement::Let { local: slot, initial_value }));
-        }
-        Ok(entry)
     }
 
     /// The tangent of a block: that of its value. A function's statements are written out by its frame

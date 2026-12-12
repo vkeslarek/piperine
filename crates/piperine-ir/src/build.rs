@@ -170,9 +170,9 @@ pub struct IrBuilder {
     wides: Vec<WideData>,
     /// The merges `merge_nodes` asked for, applied by `finish`.
     union: NodeUnion,
-    /// The derived function of each `(function, argument)` the differentiation built; `None`
-    /// while it is being built (a recursive function has none).
-    derived: BTreeMap<(FunctionId, u32), Option<FunctionId>>,
+    /// The tangent function of each function the differentiation made; `None` while it is being
+    /// made (a recursive function has none).
+    tangents: BTreeMap<FunctionId, Option<FunctionId>>,
 }
 
 impl IrBuilder {
@@ -548,26 +548,26 @@ impl IrBuilder {
         self.functions.get(id.index())
     }
 
-    /// The derived function of `function` against its argument `argument` the differentiation
-    /// built (`None` when none is built or it is still being built).
-    pub fn derived_function(&self, function: FunctionId, argument: u32) -> Option<FunctionId> {
-        self.derived.get(&(function, argument)).copied().flatten()
+    /// The tangent function of `function` the differentiation made (`None` when none is made or
+    /// it is still being made).
+    pub fn tangent_function(&self, function: FunctionId) -> Option<FunctionId> {
+        self.tangents.get(&function).copied().flatten()
     }
 
-    /// Marks the derived function of `(function, argument)` as being built, replacing any entry.
-    /// Returns `false` if an entry was already present.
-    pub(crate) fn begin_derived(&mut self, function: FunctionId, argument: u32) -> bool {
-        self.derived.insert((function, argument), None).is_none()
+    /// Marks the tangent function of `function` as being made. Returns `false` if an entry was
+    /// already present: the function calls itself while its tangent function is made.
+    pub(crate) fn begin_tangent(&mut self, function: FunctionId) -> bool {
+        self.tangents.insert(function, None).is_none()
     }
 
-    /// Records the derived function of `(function, argument)` once built.
-    pub(crate) fn end_derived(&mut self, function: FunctionId, argument: u32, derived: FunctionId) {
-        self.derived.insert((function, argument), Some(derived));
+    /// Records the tangent function of `function` once made.
+    pub(crate) fn end_tangent(&mut self, function: FunctionId, tangent: FunctionId) {
+        self.tangents.insert(function, Some(tangent));
     }
 
-    /// Drops the mark of a derived function whose construction failed.
-    pub(crate) fn abandon_derived(&mut self, function: FunctionId, argument: u32) {
-        self.derived.remove(&(function, argument));
+    /// Drops the mark of a tangent function whose making failed.
+    pub(crate) fn abandon_tangent(&mut self, function: FunctionId) {
+        self.tangents.remove(&function);
     }
 
     /// Adds a statement to the IR and returns its id.

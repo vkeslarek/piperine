@@ -156,23 +156,6 @@ impl Differentiation<'_> {
         if self.is_zero(expression) { Tangent::Zero } else { Tangent::Of(expression) }
     }
 
-    /// The sum of the tangents `a` and `b` of one value of `value_type`.
-    pub(crate) fn add_tangents(&mut self, a: Tangent, b: Tangent, value_type: &ValueType, origin: &IrOrigin) -> Tangent {
-        match (a, b) {
-            (Tangent::Zero, other) | (other, Tangent::Zero) => other,
-            (Tangent::Of(a), Tangent::Of(b)) => {
-                let sum = self.rebuild_by_parts(&[a, b], value_type, origin, &mut |this, parts, origin| this.sum(parts[0], parts[1], origin));
-                Tangent::Of(sum)
-            }
-        }
-    }
-
-    /// The tangent `tangent` of a value of `value_type` with each `f64` part multiplied by the `f64` `factor`.
-    pub(crate) fn scale_tangent(&mut self, tangent: ExpressionId, factor: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Tangent {
-        let scaled = self.rebuild_by_parts(&[tangent], value_type, origin, &mut |this, parts, origin| this.product(parts[0], factor, origin));
-        self.tangent_expression(scaled)
-    }
-
     /// `values[0]` rebuilt part by part over `value_type`: each `f64` part is `leaf` of the parts of every value at that
     /// place, every other part is `values[0]`'s own, and an enum is rebuilt in the variant `values[0]` is.
     pub(crate) fn rebuild_by_parts(&mut self, values: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin, leaf: LeafRule<'_>) -> ExpressionId {

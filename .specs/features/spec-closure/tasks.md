@@ -3544,7 +3544,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C178 (EVAL-08 AC 3): `tangents::eval08_ac3_function_called_under_ddx_call_tangent_function` passes (`ir-model`)
+- [x] C178 (EVAL-08 AC 3): `tangents::eval08_ac3_function_called_under_ddx_call_tangent_function` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs`
 **Gate**: Build; Run ir-model

@@ -568,3 +568,98 @@ fn sm05_ac1_ddx_taken_through_fn_whose_body_has() {
         });
     }
 }
+
+
+/// The functions of the tangent function tests.
+struct Callees;
+
+impl Callees {
+    /// `f(u, w) = { let t = u * u; t * w }`.
+    fn product(s: &mut Writer<'_>) -> FunctionId {
+        let (u, v) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64));
+        let square = s.binary(BinaryOp::Mul, u, v);
+        let bind = s.bind(2, square);
+        let (t, w) = (s.local(2, ValueType::F64), s.local(1, ValueType::F64));
+        let value = s.binary(BinaryOp::Mul, t, w);
+        let body = s.block(vec![bind], Some(value), ValueType::F64);
+        s.function("f", &[("u", ValueType::F64), ("w", ValueType::F64)], &[("t", ValueType::F64, false)], ValueType::F64, body)
+    }
+
+    /// `g(u) = f(u, u) * u`.
+    fn caller(s: &mut Writer<'_>, f: FunctionId) -> FunctionId {
+        let (u, v, w) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64), s.local(0, ValueType::F64));
+        let called = s.call(f, vec![u, v], ValueType::F64);
+        let body = s.binary(BinaryOp::Mul, called, w);
+        s.function("g", &[("u", ValueType::F64)], &[], ValueType::F64, body)
+    }
+
+    /// `norm(p: Pair) = p.a * p.a`.
+    fn norm(s: &mut Writer<'_>, types: &Types) -> FunctionId {
+        let pair = ValueType::Struct(types.pair);
+        let (p, q) = (s.local(0, pair.clone()), s.local(0, pair.clone()));
+        let (a, b) = (s.field(p, 0, ValueType::F64), s.field(q, 0, ValueType::F64));
+        let body = s.binary(BinaryOp::Mul, a, b);
+        s.function("norm", &[("p", pair)], &[], ValueType::F64, body)
+    }
+}
+
+#[test]
+fn eval08_ac3_function_called_under_ddx_call_tangent_function() {
+    let x = 0.7f64;
+    let k = 1.5f64;
+    // `ddx(f(x, k))`: the tangent function of `f` is called once, `f` never, and it returns the value with its tangent
+    let mut b = IrBuilder::new();
+    let mut s = Writer::new(&mut b);
+    let f = Callees::product(&mut s);
+    let (argument, gain) = (s.variable(), s.gain());
+    let call = s.call(f, vec![argument, gain], ValueType::F64);
+    let tangent = Bench::tangent(&mut b, call);
+    let Some(Expression::Field { expression: pair, index: 1 }) = b.expression_kind(tangent).cloned() else { panic!("the tangent is the second half of the tangent function's result") };
+    let Some(Expression::Call { function: tangent_function, .. }) = b.expression_kind(pair).cloned() else { panic!("the pair is a call of the tangent function") };
+    let value = b.expression(Expression::Field { expression: pair, index: 0 }, ValueType::F64, Bench::origin());
+    let both = b.expression(Expression::Tuple(vec![value, tangent]), ValueType::Tuple(vec![ValueType::F64, ValueType::F64]), Bench::origin());
+    let ir = Bench::finished(b, both);
+    let machine = Machine::new(&ir, Bench::at(x));
+    assert_eq!(machine.value(tangent), Value::Real(2.0 * x * k), "d f(x, k) / dx = 2xk");
+    assert_eq!((machine.calls_of("f$tangent"), machine.calls_of("f")), (1, 0), "the tangent function runs once, the function never");
+    assert_eq!(machine.value(value), Value::Real(x * x * k), "the tangent function returns the value of f with its tangent");
+    let handle = ir.function(tangent_function);
+    assert_eq!(handle.return_type(), &ValueType::Tuple(vec![ValueType::F64, ValueType::F64]), "f'(args, dargs) returns the value and its tangent");
+    assert_eq!(handle.params().len(), 4, "f'(u, w, du, dw)");
+    // `ddx(g(x))`, `g(u) = f(u, u) * u` = u⁴: the tangent function of `g` calls that of `f` once, and neither function runs
+    let mut b = IrBuilder::new();
+    let mut s = Writer::new(&mut b);
+    let f = Callees::product(&mut s);
+    let g = Callees::caller(&mut s, f);
+    let argument = s.variable();
+    let call = s.call(g, vec![argument], ValueType::F64);
+    let tangent = Bench::tangent(&mut b, call);
+    let ir = Bench::finished(b, tangent);
+    let machine = Machine::new(&ir, Bench::at(x));
+    assert_eq!(machine.value(tangent), Value::Real(4.0 * x * x * x), "d g(x) / dx = 4x³");
+    let counts = ["g$tangent", "f$tangent", "g", "f"].map(|name| machine.calls_of(name));
+    assert_eq!(counts, [1, 1, 0, 0], "each tangent function runs once, no function runs beside it");
+    // two calls of `f` have one tangent function: `f(x, k) + f(k, x)` is 2xk + k²
+    let mut b = IrBuilder::new();
+    let mut s = Writer::new(&mut b);
+    let f = Callees::product(&mut s);
+    let (p, q, k1, k2) = (s.variable(), s.variable(), s.gain(), s.gain());
+    let (first, second) = (s.call(f, vec![p, k1], ValueType::F64), s.call(f, vec![k2, q], ValueType::F64));
+    let sum = s.binary(BinaryOp::Add, first, second);
+    let tangent = Bench::tangent(&mut b, sum);
+    let ir = Bench::finished(b, tangent);
+    let machine = Machine::new(&ir, Bench::at(x));
+    let made = ir.functions().filter(|function| function.name() == "f$tangent").count();
+    assert_eq!(made, 1, "one tangent function per function");
+    assert_eq!(machine.value(tangent), Value::Real(2.0 * x * k + k * k), "d (f(x, k) + f(k, x)) / dx = 2xk + k²");
+    assert_eq!(machine.calls_of("f$tangent"), 2, "each call site calls the tangent function once");
+    // a struct passed to a function carries its tangent in: `norm(Pair { a: x, n: 1 })` is 2x
+    Bench::agrees("norm(Pair { a: x, n: 1 })", x, 2.0 * x, |b| {
+        let types = Types::new(b);
+        let mut s = Writer::new(b);
+        let norm = Callees::norm(&mut s, &types);
+        let (argument, one) = (s.variable(), s.integer(1));
+        let pair = s.add(Expression::StructOf { value_type: types.pair, fields: vec![argument, one] }, ValueType::Struct(types.pair));
+        s.call(norm, vec![pair], ValueType::F64)
+    });
+}

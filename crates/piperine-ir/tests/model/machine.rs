@@ -124,6 +124,11 @@ impl<'a> Machine<'a> {
         }
     }
 
+    /// The number of times the function named `name` ran.
+    pub fn calls_of(&self, name: &str) -> usize {
+        self.calls.borrow().get(name).copied().unwrap_or(0)
+    }
+
     /// The potential of `terminal`.
     fn potential(&self, terminal: Terminal) -> f64 {
         match terminal {
@@ -390,10 +395,24 @@ impl<'a> Machine<'a> {
         Ok(Value::Real(match method {
             ValueMethod::Sin => x.sin(),
             ValueMethod::Cos => x.cos(),
+            ValueMethod::Tan => x.tan(),
+            ValueMethod::Asin => x.asin(),
+            ValueMethod::Acos => x.acos(),
+            ValueMethod::Atan => x.atan(),
+            ValueMethod::Atan2 => x.atan2(rest[0]),
+            ValueMethod::Sinh => x.sinh(),
+            ValueMethod::Cosh => x.cosh(),
+            ValueMethod::Tanh => x.tanh(),
             ValueMethod::Powf => x.powf(rest[0]),
             ValueMethod::Powi => x.powi(rest[0] as i32),
+            ValueMethod::Log10 => x.log10(),
+            ValueMethod::Log2 => x.log2(),
+            ValueMethod::Hypot => x.hypot(rest[0]),
             ValueMethod::Min => x.min(rest[0]),
             ValueMethod::Max => x.max(rest[0]),
+            ValueMethod::Clamp => x.clamp(rest[0], rest[1]),
+            ValueMethod::Floor => x.floor(),
+            ValueMethod::Signum => x.signum(),
             other => panic!("the evaluator has no rule for {other:?}"),
         }))
     }

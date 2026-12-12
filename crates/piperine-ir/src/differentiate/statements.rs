@@ -9,8 +9,9 @@
 //! The expression rules of the differentiator read an expression more than once (the product rule reads both
 //! factors), so they apply to a *pure* expression only: one with no statement and no control. [`Differentiation::flatten`]
 //! makes an expression pure by writing its statements and its control flow out to the statement list being written,
-//! before it, and binding what they yield to a local whose tangent local is bound beside it. A pattern `let` and an
-//! `if let` are `let`s of the parts of a composite and choices over them, so they need no rule of their own.
+//! before it, and binding what they yield to a local whose tangent local is bound beside it. A call of a function whose
+//! tangent function it calls is flattened too, so that call runs once and both halves of its pair are bound. A pattern
+//! `let` and an `if let` are `let`s of the parts of a composite and choices over them, so they need no rule of their own.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -124,8 +125,8 @@ impl Differentiation<'_> {
         Ok(self.add_expression(Expression::Block { statements, value: Some(value) }, body_type.clone(), &origin))
     }
 
-    /// Whether `expression` is pure: it holds no statement, no loop, no `break`, `continue` or `return` (a closure's body
-    /// is not read: it runs where the closure is called).
+    /// Whether `expression` is pure: it holds no statement, no loop, no `break`, `continue` or `return`, and inside a
+    /// frame no call that calls a tangent function (a closure's body is not read: it runs where the closure is called).
     pub(crate) fn is_pure(&self, expression: ExpressionId) -> bool {
         let mut open = vec![expression];
         while let Some(at) = open.pop() {
@@ -135,6 +136,7 @@ impl Differentiation<'_> {
                 // a closure is a value: its body runs where it is called
                 Expression::Closure { .. } => {}
                 Expression::Block { statements, .. } if !statements.is_empty() => return false,
+                Expression::Call { function, .. } if self.frame.is_some() && self.calls_a_tangent_function(*function) => return false,
                 _ => open.extend(kind.operands()),
             }
         }
@@ -207,6 +209,7 @@ impl Differentiation<'_> {
                 self.bind(joined, &origin)
             }
             Expression::Closure { .. } => Err(NotDifferentiable { form: "a closure or a call through a function value", origin }),
+            Expression::Call { function, .. } if self.calls_a_tangent_function(function) => self.called(&kind, &value_type, &origin),
             other => self.flatten_operands(&other, &value_type, &origin),
         }
     }
@@ -228,6 +231,17 @@ impl Differentiation<'_> {
         }
         let rebuilt = kind.with_operands(&flat).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone() })?;
         Ok(self.add_expression(rebuilt, value_type.clone(), origin))
+    }
+
+    /// A call of a function with a tangent function, its arguments made pure and bound with its tangent: the pair of the
+    /// call of the tangent function, bound once, or the call itself when its arguments have the tangent 0.
+    fn called(&mut self, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        let call = self.flatten_operands(kind, value_type, origin)?;
+        let Some(Expression::Call { function, arguments }) = self.builder.expression_kind(call).cloned() else { return self.bind(call, origin) };
+        match self.tangent_call(function, &arguments, origin)? {
+            Some(pair) => self.bind_result(pair, value_type, origin),
+            None => self.bind(call, origin),
+        }
     }
 
     /// The type a loop or a choice yields when its value carries a tangent: the value and its tangent, a pair.
@@ -317,7 +331,8 @@ impl Differentiation<'_> {
     }
 
     /// A `break`, a `continue` or a `return` written as a statement: a `break` out of a loop whose value carries a tangent
-    /// breaks with its value and its tangent, a `return` returns what the function being written returns. The
+    /// breaks with its value and its tangent, a `return` returns the value with its tangent, the pair a tangent function
+    /// returns. The
     /// expression stands for its own value, which no one reads: control has left first.
     fn exit(&mut self, expression: ExpressionId, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let exit = match kind {
@@ -331,7 +346,9 @@ impl Differentiation<'_> {
                 let value = self.flatten(*value)?;
                 let tangent = self.tangent(value)?;
                 let tangent = self.written_tangent(tangent, value, origin);
-                self.add_expression(Expression::Return(Some(tangent)), value_type.clone(), origin)
+                let pair_type = ValueType::Tuple(vec![self.type_of(value), self.type_of(value)]);
+                let pair = self.add_expression(Expression::Tuple(vec![value, tangent]), pair_type, origin);
+                self.add_expression(Expression::Return(Some(pair)), value_type.clone(), origin)
             }
             _ => expression,
         };
