@@ -51,7 +51,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 464 | 0 | 1 | 16651 | 135 |
-| `piperine-abi` | 2 | 89 | 101 | 0 | 4422 | 0 |
+| `piperine-abi` | 2 | 91 | 101 | 0 | 4482 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 76 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 79 | 45 | 0 | 2635 | 0 |
 | `piperine-api` | 6 | 258 | 92 | 1 | 8857 | 172 |
@@ -62,7 +62,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 170 | 1 | 0 | 8318 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 1523 | 2 | 0 | 37508 | 249 |
+| `piperine-language` | 17 | 1529 | 2 | 0 | 37622 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 25 | 0 | 0 | 2070 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -82,7 +82,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | Crate | Integration targets | Tests in them | Run s |
 |---|---|---|---|
 | `piperine` | -22 | +42 | -136 |
-| `piperine-abi` | -9 | +37 | +0 |
+| `piperine-abi` | -9 | +39 | +0 |
 | `piperine-abi-macros` | +1 | +4 | +0 |
 | `piperine-analog-solver` | -10 | +13 | +0 |
 | `piperine-api` | -20 | +30 | -211 |
@@ -93,7 +93,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +8 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | +3 | -39 |
+| `piperine-language` | -64 | +9 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +3 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
