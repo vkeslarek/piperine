@@ -221,3 +221,31 @@ fn a_loop_that_yields_a_value_in_the_argument_of_a_ddx_is_p0001_by_name() {
     assert!(loop_value[0].diagnostic.message.contains("binds a local inside the first argument of `ddx`"), "{}", loop_value[0].diagnostic.message);
     SourceElaboration::ir(&Sources::design("v(o, gnd) +> ddx({ let t = v(a, gnd) * 2.0; t * t }, v(a, gnd));"), "Top");
 }
+
+#[test]
+fn a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands() {
+    // §14.6.1: the input is any `f64` expression; a `let` of a block, a closure called where it is written and an `Option` bound by a
+    // `match` or an `if let` are read where they stand (the scope of a standalone input holds no local), one delay site each
+    for form in [
+        "{ let q = v(a, gnd); q * 2.0 }",
+        "v(a, gnd) + { let q = v(a, gnd); q * 2.0 }",
+        "{ let (p, q) = (v(a, gnd), 1.0); p * q }",
+        "(|x: f64| x * 2.0)(v(a, gnd))",
+        "match Some(v(a, gnd)) { Some(q) => q, None => 0.0 }",
+        "if let Some(q) = Some(v(a, gnd)) { q } else { 0.0 }",
+    ] {
+        let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay({form}, 1n);")), "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
+        assert_eq!(body.delays().len(), 1, "{form}");
+    }
+}
+
+#[test]
+fn a_delay_input_that_needs_a_local_of_its_own_is_p0001_naming_it() {
+    // an `Option` compared, a loop (`iter().sum()`) and a closure passed as a value each need a local the delay site does not keep
+    for form in ["if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) }", "[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
+        let err = SourceElaboration::run(&Sources::design(&format!("v(o, gnd) +> delay({form}, 1n);")), "Top").expect_err(form);
+        assert_eq!(SourceElaboration::codes(&err), ["P0001"], "{form}");
+        assert!(err[0].diagnostic.message.contains("a closure or an `Option` binding inside a `delay` input"), "{form}: {}", err[0].diagnostic.message);
+    }
+}

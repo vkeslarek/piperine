@@ -74,3 +74,35 @@ module DelayedStimulusBench() {
 analog for DelayedStimulusBench {
     v(o, gnd) +> delay(ac_stim(2.0, 0.5), 1u);
 }
+
+/// `delay` of `F + { let q = v(src); q * 2.0 }`: a block with a `let` is any `f64` expression (§14.6.1), so the input is `3 F`.
+module BlockLetDelayBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+}
+analog for BlockLetDelayBench {
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    v(o, gnd) +> delay(v(src, gnd) + { let q = v(src, gnd); q * 2.0 }, 1m);
+}
+
+/// `delay` of a closure called on the ramp, the closure bound by a `let`: the input is `2 F`.
+module ClosureDelayBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+}
+analog for ClosureDelayBench {
+    let twice = |x: f64| 2.0 * x;
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    v(o, gnd) +> delay(twice(v(src, gnd)), 1m);
+}
+
+/// `delay` of an `Option` param bound by a `match`: the input is `2 F`.
+module OptionDelayBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+    scale: Option<f64> = Some(2.0);
+}
+analog for OptionDelayBench {
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    v(o, gnd) +> delay(match scale { Some(k) => k * v(src, gnd), None => v(src, gnd) }, 1m);
+}
