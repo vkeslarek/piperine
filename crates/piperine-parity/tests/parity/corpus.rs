@@ -208,7 +208,7 @@ impl Tree {
 #[test]
 fn every_twin_has_a_circuit_and_a_test() {
     let twins = Tree::stems("msl");
-    assert!(twins.iter().filter(|t| *t != "devices").count() == 23, "the corpus holds 23 twins: {twins:?}");
+    assert!(twins.iter().filter(|t| *t != "devices").count() == 24, "the corpus holds 24 twins: {twins:?}");
     let failures = Guard::unmatched_twins(&twins, &Tree::stems("cir"), &Tree::parity_targets());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
