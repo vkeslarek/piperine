@@ -71,3 +71,9 @@ fn ddx_reads_the_locals_a_let_read_as_they_stood_at_the_let() {
     // F18 `d + ddx(d * m)` after `m = 10 m`: d = 1.4 with the tangent 2 and m = 7 with the tangent 10, so 1.4 + 2 * 7 + 1.4 * 10 = 29.4
     LocalValues::assert_all(&[("Bench26", 2.0), ("Bench27", 1.4), ("Bench28", 9.8), ("Bench29", 4.2), ("Bench18", 29.4)]);
 }
+
+#[test]
+fn ddx_reads_a_let_assigned_in_a_loop_that_stays_a_loop() {
+    // F15 `m = 1; n = 0; while n < 3 { m = m * v; n += 1 }` is `3 v^2` = 1.47; F25 `y = y * 3` twice is 9; F14 a `for` of three products is 1.47
+    LocalValues::assert_all(&[("Bench15", 1.47), ("Bench25", 9.0), ("Bench14", 1.47)]);
+}

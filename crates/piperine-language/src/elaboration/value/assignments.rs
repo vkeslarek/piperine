@@ -61,6 +61,9 @@ enum LoweredStep {
 impl ValueLowering<'_, '_, '_> {
     /// Notes the assignment `note`: the `let` it assigns holds a new value where code stands alone, or is unreadable there.
     pub(super) fn note_assignment(&mut self, scope: &mut ElaboratorScope, note: &AssignmentNote) {
+        if scope.values.replaying {
+            return;
+        }
         let Some((binding, steps)) = self.assigned_place(scope, note.target) else { return };
         self.freeze_dependents(scope, binding);
         let outcome = self.tracked_value(scope, binding, &steps, note);
@@ -184,6 +187,11 @@ impl ValueLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(note.target).span;
         let reported = self.state.diagnostics.len();
         if !scope.values.loops.is_empty() {
+            // the loop is replayed where it ends, unless it stands in code that holds no local (`replays.rs`)
+            if !scope.digital.no_locals {
+                let refused = scope.values.unreadable.contains_key(&binding);
+                scope.values.loop_assigned.entry(binding).or_insert(refused);
+            }
             let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
             let message = format!("`{name}` is assigned in a loop that stays a loop, so its value cannot be named for code that stands alone: give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
             self.report(scope.values.file, Diagnostic::new("E0416", message, span, "assigned in a loop that is not unrolled"));
@@ -230,7 +238,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The value the `let` `binding` holds before the assignment being noted, lowered in `standalone`: what the assignments
     /// before it left, the `limit` it bound, or its source expression.
-    fn value_before(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
+    pub(super) fn value_before(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
         if let Some(held) = standalone.values.assigned_values.get(&binding).copied() {
             return Some(held);
         }

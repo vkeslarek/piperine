@@ -49,8 +49,10 @@ impl<'a> DependencyWalk<'a> {
                 }
             }
             Expression::Block { statements, value } => {
+                next.push(Task::BlockStart);
                 next.extend(statements.iter().map(|&s| Task::Statement(s)));
                 next.extend(value.iter().map(|&v| Task::Expression(v)));
+                next.push(Task::BlockEnd { valued: value.is_some() });
                 // The block's `let`s end with it.
                 let outside = self.scope().locals.clone();
                 next.push(Task::Restore(outside));

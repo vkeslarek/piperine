@@ -138,7 +138,7 @@ every other row phase 2 added was filled by its task in the commit of the re-pin
   `TableModel::derivative`; value test `ddx_through_a_table_is_the_slope_of_the_table`, a cubic exact to its third
   derivative); a block that binds a `let` in the argument of a `ddx` (`P0004` today) is read as its source, as in the argument of
   an event (`inline_lets` of the standalone scope; value test `ddx_through_a_block_that_binds_a_let_reads_the_let_as_its_source`);
-  a `loop` that yields a value there needs a local the argument has nowhere to hold, and is `P0001` by the form
-  `LocalBindingInsideDdxArgument`, a row of the family `"binds a local" inputs` (phase 6, owner unswept like its peers).
-  Nothing else reaches the raise, so it is the elaborator's internal error `P0004`, and the form and its ledger row are deleted.
-  The refusal counts hold (512 rows, unswept 490).
+  a `loop` that yields a value there binds locals for its tangent statements, which the body declares after its own, and is
+  differentiated as written (verification V2-2); the form `LocalBindingInsideDdxArgument` and its ledger row are deleted.
+  Nothing else reaches the raise, so it is the elaborator's internal error `P0004`. The refusal counts fall to 511 rows,
+  unswept 489.

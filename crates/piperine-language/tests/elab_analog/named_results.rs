@@ -108,11 +108,11 @@ fn a_ddx_of_a_let_assigned_in_a_loop_with_a_constant_trip_count_elaborates() {
 }
 
 #[test]
-fn a_ddx_of_a_let_assigned_in_a_loop_with_no_constant_trip_count_is_e0416() {
-    // a `while` has no trip count: the value after it cannot be named, so the loop is refused by the code of a trip count that does not fold
+fn a_ddx_of_a_let_assigned_in_a_loop_with_no_constant_trip_count_runs_the_loop_as_written() {
+    // a `while` has no trip count to unroll: it stays a loop, replayed where it ends, and the `ddx` is the tangent of that loop
     let source = Sources::design("let y = v(a, gnd); let n = 0; while n < 2 { y = y * 3.0; n += 1; } v(o, gnd) +> ddx(y, v(a, gnd));");
-    let refused = SourceElaboration::run(&source, "Top").expect_err("a loop with no trip count that assigns a let a primitive reads is refused");
-    assert_eq!(SourceElaboration::codes(&refused), vec!["E0416".to_string()], "{refused:?}");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert!(ir.to_string().contains("while"), "{ir}");
 }
 
 #[test]

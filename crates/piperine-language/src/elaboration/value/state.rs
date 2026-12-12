@@ -99,6 +99,17 @@ pub(in crate::elaboration) struct ValueScope {
     /// The `let`s whose assigned value cannot be named where code stands alone (an assignment in a loop that stays a loop),
     /// each with the diagnostics a read of it is refused by.
     pub(in crate::elaboration) unreadable: BTreeMap<DeclarationId, Vec<crate::pom::DesignDiagnostic>>,
+    /// The `let`s assigned in the loop that stays a loop being lowered, each with whether it was already refused: the loop is
+    /// replayed where it ends to hold what they are after it (`replays.rs`).
+    pub(in crate::elaboration) loop_assigned: BTreeMap<DeclarationId, bool>,
+    /// The `let`s whose held value binds locals of its own (the replay of a loop), each with the diagnostics a read of it
+    /// is refused by where no local may be bound: code that stands alone in a core module's input holds none.
+    pub(in crate::elaboration) replay_held: BTreeMap<DeclarationId, Vec<crate::pom::DesignDiagnostic>>,
+    /// Whether the code being lowered is the replay of a loop: its locals are real, and the `let`s outside the loop are read
+    /// as their values.
+    pub(in crate::elaboration) replaying: bool,
+    /// Whether the value being lowered may bind locals of its own: the argument of a `ddx` the `analog` block holds.
+    pub(in crate::elaboration) may_bind_locals: bool,
     /// The value of each name a pattern bound (`if let`, `match`) that reads no local: a standalone scope
     /// (`derivatives.rs`) reads the name as this expression, as it reads a block-local `let` as its source.
     pub(in crate::elaboration) pattern_values: BTreeMap<DeclarationId, LoweredExpr>,
@@ -141,6 +152,10 @@ impl ValueScope {
             let_sources: BTreeMap::new(),
             assigned_values: BTreeMap::new(),
             unreadable: BTreeMap::new(),
+            loop_assigned: BTreeMap::new(),
+            replay_held: BTreeMap::new(),
+            replaying: false,
+            may_bind_locals: false,
             pattern_values: BTreeMap::new(),
             local_initializers: BTreeMap::new(),
             inline_lets: false,

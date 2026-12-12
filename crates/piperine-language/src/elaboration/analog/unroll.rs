@@ -128,12 +128,21 @@ impl AnalogLowering<'_, '_, '_> {
             _ => return None,
         };
         let held = self.held_by_loop(self.state.structure.frames[scope.values.frame].module, &body)?;
+        // a loop that holds nothing but an assignment to a `let` a primitive reads stays a loop when it has no constant trip count:
+        // the `let` holds what the loop leaves in it, the loop replayed where it ends (`value/replays.rs`)
+        let stays_a_loop = held == UnrollHeld::Assignment;
         let BodyExpressionKind::For { pattern: pat, iter, .. } = &node.kind else {
+            if stays_a_loop {
+                return None;
+            }
             self.not_constant(scope, node.span, held, "a `while` or a `loop` has no trip count");
             return Some(false);
         };
         let iter = self.peel_parentheses(*iter);
         let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(iter).kind else {
+            if stays_a_loop {
+                return None;
+            }
             self.not_constant(scope, node.span, held, "a `for` that is not over a range with both bounds has no constant trip count");
             return Some(false);
         };
@@ -145,7 +154,14 @@ impl AnalogLowering<'_, '_, '_> {
                 return Some(false);
             }
         };
-        let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, held, node.span) else { return Some(false) };
+        let reported = self.state.diagnostics.len();
+        let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, held, node.span) else {
+            if stays_a_loop {
+                self.state.diagnostics.truncate(reported);
+                return None;
+            }
+            return Some(false);
+        };
         Some(self.unroll(scope, out, variable, (first, end), &body))
     }
 

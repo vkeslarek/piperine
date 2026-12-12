@@ -16,6 +16,7 @@ mod methods;
 pub(super) mod patterns;
 mod repr;
 mod assignments;
+mod replays;
 mod returns;
 pub(super) mod state;
 mod table_model;

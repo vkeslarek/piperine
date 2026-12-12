@@ -272,7 +272,6 @@ Analog	LetInDiscretePartOfGuard	"binds a local" inputs	implemented	6
 Analog	LetInGuardOfHeadSplitPer	"binds a local" inputs	implemented	6
 Analog	LetOfPatternThatIsNoName	"binds a local" inputs	implemented	6
 Analog	LevelCastToTypeThatHasNo	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
-Analog	LocalBindingInsideDdxArgument	"binds a local" inputs	implemented	6
 Analog	LogicCallWhoseTypeIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	LogicOfPatternThatIsNoLiteral	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	MatchesBitsSubjectThatIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
