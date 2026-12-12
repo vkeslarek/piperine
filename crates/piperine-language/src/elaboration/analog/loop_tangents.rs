@@ -179,7 +179,7 @@ impl AnalogLowering<'_, '_, '_> {
         let origin = self.state.locator.origin(scope.values.file, span);
         let mut statements = Vec::with_capacity(chain.len());
         for link in chain {
-            let initial_value = *scope.values.bound_values.get(&link)?;
+            let initial_value = Self::held_value(scope, link)?;
             statements.push(self.state.builder.statement(Statement::Let { local: link, initial_value }));
         }
         let value_type = scope.values.locals[local as usize].value_type.clone();
@@ -199,14 +199,14 @@ impl AnalogLowering<'_, '_, '_> {
         if chain.is_empty() {
             return Some(value);
         }
-        let statements = chain.into_iter().map(|link| scope.values.bound_values.get(&link).map(|initial_value| self.state.builder.statement(Statement::Let { local: link, initial_value: *initial_value }))).collect::<Option<Vec<_>>>()?;
+        let statements = chain.into_iter().map(|link| Self::held_value(scope, link).map(|initial_value| self.state.builder.statement(Statement::Let { local: link, initial_value }))).collect::<Option<Vec<_>>>()?;
         let value_type = self.type_of(value);
         let origin = self.state.locator.origin(scope.values.file, span);
         Some(self.emit(Expression::Block { statements, value: Some(value) }, value_type, origin))
     }
 
-    /// `local` and the locals the value it was bound to reads, transitively, in the order they were bound; `None` when one of
-    /// them was assigned since it was bound, or bound to no value of its own.
+    /// `local` and the locals the value it holds reads, transitively, in the order they were bound; `None` when one of them
+    /// holds no value that can be named (`held_value`).
     fn bound_chain(&self, scope: &ElaboratorScope, local: u32) -> Option<Vec<u32>> {
         let mut chain = std::collections::BTreeSet::new();
         let mut open = vec![local];
@@ -214,10 +214,22 @@ impl AnalogLowering<'_, '_, '_> {
             if !chain.insert(link) {
                 continue;
             }
-            let value = *scope.values.bound_values.get(&link)?;
+            let value = Self::held_value(scope, link)?;
             open.extend(self.free_locals(value));
         }
         Some(chain.into_iter().collect())
+    }
+
+    /// The value the local `local` holds where the code being lowered stands: the value a statement bound it to, until an
+    /// assignment writes it; then, for a `let`, what the assignments written straight-line before left in it (`assignments.rs`,
+    /// a value that reads no local). `None` for a local assigned where that value cannot be named (in a loop, under a form the
+    /// assignments do not track).
+    fn held_value(scope: &ElaboratorScope, local: u32) -> Option<LoweredExpr> {
+        if let Some(bound) = scope.values.bound_values.get(&local) {
+            return Some(*bound);
+        }
+        let (binding, _) = scope.values.local_index.iter().find(|(_, index)| **index == local)?;
+        scope.values.assigned_values.get(binding).copied()
     }
 
     /// The locals the lowered `expression` reads that it does not bind itself (a `let` of a block inside it, a closure's

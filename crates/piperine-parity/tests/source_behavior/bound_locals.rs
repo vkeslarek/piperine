@@ -245,3 +245,16 @@ fn a_ddx_of_a_ddx_read_after_a_runtime_loop_is_the_second_derivative_of_what_the
         ("BenchDdxOfDdxFieldAfterLoop", 4.2),
     ]);
 }
+
+#[test]
+fn a_pattern_over_a_local_assigned_before_it_binds_what_the_assignment_left() {
+    // `t = (x^2, 3)` after `let t = (x, 2)` (`x` = 0.7), then `let (p, q) = t`: `ddx(p q)` = `6x` = 4.2, the value `3x^2` = 1.47; a
+    // struct whose field `b` became `2x`: `ddx(x 2x)` = `4x` = 2.8; summed in a runtime loop, `s` is `3x^2` then `6x^2`, so
+    // `r` = 4.2 + 8.4 = 12.6
+    BoundLocals::assert_all(&[
+        ("BenchPatternOverAssignedTuple", 4.2),
+        ("BenchPatternOverAssignedTupleValue", 1.47),
+        ("BenchPatternOverAssignedField", 2.8),
+        ("BenchPatternOverAssignedThenLoop", 12.6),
+    ]);
+}

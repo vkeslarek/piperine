@@ -419,3 +419,19 @@ module DdxOfDdxFieldAfterLoop(a: Electrical, o: Electrical) {}
 analog for DdxOfDdxFieldAfterLoop { let n = 0; let q = Carried { a: v(a, gnd), b: 1.0 }; while n < 3 { q.b = q.b * q.a; n += 1; } v(o, gnd) +> ddx(ddx(q.b, v(a, gnd)), v(a, gnd)); }
 module BenchDdxOfDdxFieldAfterLoop() { signal a: Electrical; signal o: Electrical; let m = DdxOfDdxFieldAfterLoop(a, o); }
 analog for BenchDdxOfDdxFieldAfterLoop { v(a, gnd) +> 0.7; }
+module PatternOverAssignedTuple(a: Electrical, o: Electrical) {}
+analog for PatternOverAssignedTuple { let t = (v(a, gnd), 2.0); t = (v(a, gnd) * v(a, gnd), 3.0); let (p, q) = t; v(o, gnd) +> ddx(p * q, v(a, gnd)); }
+module BenchPatternOverAssignedTuple() { signal a: Electrical; signal o: Electrical; let m = PatternOverAssignedTuple(a, o); }
+analog for BenchPatternOverAssignedTuple { v(a, gnd) +> 0.7; }
+module PatternOverAssignedTupleValue(a: Electrical, o: Electrical) {}
+analog for PatternOverAssignedTupleValue { let t = (v(a, gnd), 2.0); t = (v(a, gnd) * v(a, gnd), 3.0); let (p, q) = t; v(o, gnd) +> p * q; }
+module BenchPatternOverAssignedTupleValue() { signal a: Electrical; signal o: Electrical; let m = PatternOverAssignedTupleValue(a, o); }
+analog for BenchPatternOverAssignedTupleValue { v(a, gnd) +> 0.7; }
+module PatternOverAssignedField(a: Electrical, o: Electrical) {}
+analog for PatternOverAssignedField { let w = Pair { a: v(a, gnd), b: 2.0 }; w.b = w.b * v(a, gnd); let Pair { a: qa, b: qb } = w; v(o, gnd) +> ddx(qa * qb, v(a, gnd)); }
+module BenchPatternOverAssignedField() { signal a: Electrical; signal o: Electrical; let m = PatternOverAssignedField(a, o); }
+analog for BenchPatternOverAssignedField { v(a, gnd) +> 0.7; }
+module PatternOverAssignedThenLoop(a: Electrical, o: Electrical) {}
+analog for PatternOverAssignedThenLoop { let r = 0.0; let n = 0; let s = 0.0; let t = (v(a, gnd), 2.0); t = (v(a, gnd) * v(a, gnd), 3.0); let (p, q) = t; while n < 2 { s = s + p * q; r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchPatternOverAssignedThenLoop() { signal a: Electrical; signal o: Electrical; let m = PatternOverAssignedThenLoop(a, o); }
+analog for BenchPatternOverAssignedThenLoop { v(a, gnd) +> 0.7; }
