@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::model::{BodyData, BranchKind, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, Projection, Terminal};
+use crate::model::{BodyData, BranchKind, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, Projection, Terminal, UnlistedPlacement};
 
 use super::{PrintPiece, IrPrinter, PrintScope};
 
@@ -100,11 +100,16 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
-    /// The `unlisted` lines: the named `let`s of the body whose value places a primitive, which the host cannot read by path.
+    /// The `unlisted` lines: the named `let`s of the body whose value places a primitive or a module, which the host cannot read
+    /// by path, each with what it places.
     fn unlisted_observables(&mut self, body: &BodyData) {
         for unlisted in &body.unlisted_observables {
             let at = self.at(&unlisted.origin);
-            self.line(1, &format!("unlisted {:?}{at}", unlisted.name));
+            let placement = match &unlisted.placement {
+                UnlistedPlacement::Primitive => "primitive".to_string(),
+                UnlistedPlacement::Module(module) => format!("module {module:?}"),
+            };
+            self.line(1, &format!("unlisted {:?} {placement}{at}", unlisted.name));
         }
     }
 
