@@ -791,6 +791,8 @@ impl ValueLowering<'_, '_, '_> {
         scope.values.locals.push(Local { name: format!("{name}.val"), value_type: self.type_of(pair.value), mutable: false });
         out.push(self.statement(Statement::Let { local: is, initial_value: pair.is }));
         out.push(self.statement(Statement::Let { local: is + 1, initial_value: pair.value }));
+        let at = self.state.design.declaration_data(binding).span;
+        self.analog().bind_twins(scope, out, is + 1, pair.value, at);
         scope.values.options.insert(binding, (is, is + 1));
         self.bind_source(scope, binding, init);
         self.analog().note_option_observable(scope, binding, is, init);
@@ -830,11 +832,13 @@ impl ValueLowering<'_, '_, '_> {
             match self.state.design.pattern_node(*pat).kind.clone() {
                 BodyPatternKind::Identifier { binding, sub: None, .. } => {
                     let local = self.bind_local(scope, binding);
+                    self.bind_source(scope, binding, item);
                     let init = self.lower_expression(scope, item);
                     match (local, init) {
                         (Some(local), Some(init)) => {
                             scope.values.locals[local as usize].value_type = self.type_of(init);
                             out.push(self.statement(Statement::Let { local, initial_value: init }));
+                            self.analog().bind_twins(scope, out, local, init, span);
                         }
                         _ => ok = false,
                     }

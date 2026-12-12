@@ -215,3 +215,19 @@ module LimitInUnrolledLoop(a: Electrical, o: Electrical) {}
 analog for LimitInUnrolledLoop { let m = v(a, gnd); let s = 0.0; for j in 0..2 { let d = limit(m * m, |new, old| new); s = s + d + ddx(d, v(a, gnd)); m = m * 3.0; } v(o, gnd) +> s; }
 module BenchLimitInUnrolledLoop() { signal a: Electrical; signal o: Electrical; let m = LimitInUnrolledLoop(a, o); }
 analog for BenchLimitInUnrolledLoop { v(a, gnd) +> 0.7; }
+module LoopStruct(a: Electrical, o: Electrical) {}
+analog for LoopStruct { let g = Pr { k: v(a, gnd) }; let s = 0.0; let n = 0; while n < 2 { g.k = g.k * v(a, gnd); s = s + ddx(g.k, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopStruct() { signal a: Electrical; signal o: Electrical; let m = LoopStruct(a, o); }
+analog for BenchLoopStruct { v(a, gnd) +> 0.7; }
+module LoopArray(a: Electrical, o: Electrical) {}
+analog for LoopArray { let arr = [v(a, gnd), 0.0]; let s = 0.0; let n = 0; while n < 2 { arr[0] = arr[0] * v(a, gnd); s = s + ddx(arr[0], v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopArray() { signal a: Electrical; signal o: Electrical; let m = LoopArray(a, o); }
+analog for BenchLoopArray { v(a, gnd) +> 0.7; }
+module LoopOption(a: Electrical, o: Electrical) {}
+analog for LoopOption { let m = v(a, gnd); let s = 0.0; let n = 0; while n < 2 { let w = Some(m * m); m = m * v(a, gnd); s = s + ddx(w.unwrap_or(0.0), v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopOption() { signal a: Electrical; signal o: Electrical; let m = LoopOption(a, o); }
+analog for BenchLoopOption { v(a, gnd) +> 0.7; }
+module LoopOptionBefore(a: Electrical, o: Electrical) {}
+analog for LoopOptionBefore { let m = v(a, gnd); let w = Some(m * 3.0); let s = 0.0; let n = 0; while n < 2 { m = m * v(a, gnd); s = s + ddx(w.unwrap_or(0.0) * m, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopOptionBefore() { signal a: Electrical; signal o: Electrical; let m = LoopOptionBefore(a, o); }
+analog for BenchLoopOptionBefore { v(a, gnd) +> 0.7; }

@@ -152,6 +152,12 @@ impl<'b> Differentiation<'b> {
         result
     }
 
+    /// Whether a value of `value_type` has a tangent: it holds an `f64` part, in a field, an element or the payload of an `Option`
+    /// (§14.2.3).
+    pub fn has_tangent(builder: &IrBuilder, value_type: &ValueType) -> bool {
+        shape::TangentShape::carries(builder, value_type)
+    }
+
     /// `∂expression/∂variable` where `expression` reads the locals of a loop that stays a loop: `tangents` gives the local that
     /// holds the tangent of each of them (a mutable local the loop's own statements keep, `tangent(e)` written beside each
     /// assignment `m = e`). A local not listed is a value the leaf does not move. The statements the tangent needs bind the

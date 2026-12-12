@@ -109,3 +109,11 @@ fn a_limit_under_an_if_a_short_circuit_or_a_loop_runs_and_its_ddx_is_the_derivat
     // (`d + ddx(d)` for `m = x` then `m = 3 x`): `(0.49 + 1.4) + (4.41 + 12.6)` = 18.9
     BoundLocals::assert_all(&[("BenchLimitUnderIf", 1.89), ("BenchLimitAnd", 1.0), ("BenchLimitInLoop", 170.1), ("BenchLimitInUnrolledLoop", 18.9)]);
 }
+
+#[test]
+fn a_struct_an_array_and_an_option_carried_by_a_loop_have_a_tangent_to_read() {
+    // `g.k = g.k x` in a `while` of two, `s += ddx(g.k)`: `2x + 3x^2` = 2.87, and the same for `arr[0]`; an `Option` bound in the loop
+    // (`w = Some(m m); m = m x`, `s += ddx(w.unwrap_or(0))`): `2x + 4x^3` = 2.772; one bound before it (`w = Some(3 m)`, `ddx(w m)` with
+    // `m = m x`): `9 x^2 + 12 x^3` = 8.526
+    BoundLocals::assert_all(&[("BenchLoopStruct", 2.87), ("BenchLoopArray", 2.87), ("BenchLoopOption", 2.772), ("BenchLoopOptionBefore", 8.526)]);
+}

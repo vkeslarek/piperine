@@ -8,7 +8,7 @@
 //! by name, never read as constant.
 
 use super::AnalogLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Statement, StatementId as LoweredStmt, ValueType, Variable};
+use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, Variable};
 use std::collections::BTreeMap;
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -74,7 +74,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut twins = BTreeMap::new();
         for (binding, local) in reachable {
             let named = scope.values.let_sources.contains_key(&binding) && !scope.values.unreadable.contains_key(&binding);
-            if !named || scope.values.locals[local as usize].value_type != ValueType::F64 {
+            if !named || !Differentiation::has_tangent(&self.state.builder, &scope.values.locals[local as usize].value_type) {
                 continue;
             }
             let Some(started) = self.tangent_before_loop(scope, binding, variable) else { continue };
@@ -83,7 +83,48 @@ impl AnalogLowering<'_, '_, '_> {
             scope.values.pending.push(statement);
             twins.insert(local, twin);
         }
+        self.open_option_twins(scope, variable, &mut twins);
         scope.values.loop_tangents.push(LoopTangents { variable, twins });
+    }
+
+    /// The twins of the payload locals of the `Option` lets in reach: the payload is a local of its own, the tangent of the
+    /// payload of the value the `let` was bound to.
+    fn open_option_twins(&mut self, scope: &mut ElaboratorScope, variable: Variable, twins: &mut BTreeMap<u32, u32>) {
+        let options: Vec<(DeclarationId, u32)> = scope.values.options.iter().map(|(binding, (_, payload))| (*binding, *payload)).collect();
+        for (binding, payload) in options {
+            let carried = Differentiation::has_tangent(&self.state.builder, &scope.values.locals[payload as usize].value_type);
+            if !carried || !scope.values.let_sources.contains_key(&binding) {
+                continue;
+            }
+            let reported = self.state.diagnostics.len();
+            let started = self.option_payload_tangent(scope, binding, variable);
+            let Some(started) = started else {
+                self.state.diagnostics.truncate(reported);
+                continue;
+            };
+            let twin = self.new_twin(scope, payload);
+            let statement = self.state.builder.statement(Statement::Let { local: twin, initial_value: started });
+            scope.values.pending.push(statement);
+            twins.insert(payload, twin);
+        }
+    }
+
+    /// The tangent against `variable` of the payload of the `Option` the `let` `binding` was bound to, read where no local is
+    /// readable; `None` after a diagnostic.
+    fn option_payload_tangent(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, variable: Variable) -> Option<LoweredExpr> {
+        let source = scope.values.let_sources.get(&binding).copied()?;
+        let mut standalone = Self::standalone_scope(scope);
+        standalone.analog.differentiated = true;
+        standalone.analog.value_input = true;
+        standalone.analog.read_limit_sites = true;
+        let pair = self.values().lower_option(&mut standalone, source)?;
+        if !standalone.values.locals.is_empty() {
+            return None;
+        }
+        scope.adopt_standalone(&mut standalone);
+        let span = self.state.design.declaration_data(binding).span;
+        let origin = self.state.locator.origin(scope.values.file, span);
+        self.differentiated(scope, pair.value, variable, None, span, &origin)
     }
 
     /// The tangent against `variable` of the value the `let` `binding` holds before the loop, read where no local is
@@ -111,10 +152,10 @@ impl AnalogLowering<'_, '_, '_> {
         tangent
     }
 
-    /// A new mutable local, the tangent twin of `local`.
+    /// A new mutable local, the tangent twin of `local`: a value of its own type, whose `f64` parts are the tangents.
     fn new_twin(&mut self, scope: &mut ElaboratorScope, local: u32) -> u32 {
-        let name = format!("{}$tangent", scope.values.locals[local as usize].name);
-        scope.values.locals.push(Local { name, value_type: ValueType::F64, mutable: true });
+        let (name, value_type) = (format!("{}$tangent", scope.values.locals[local as usize].name), scope.values.locals[local as usize].value_type.clone());
+        scope.values.locals.push(Local { name, value_type, mutable: true });
         scope.values.locals.len() as u32 - 1
     }
 
@@ -126,7 +167,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The local `local` just bound to `initial`, in a loop that has twins: each gets the tangent of `initial`, bound
     /// beside it. Appended to `out`.
     pub(in crate::elaboration) fn bind_twins(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, local: u32, initial: LoweredExpr, span: Span) {
-        if scope.values.loop_tangents.is_empty() || scope.values.locals[local as usize].value_type != ValueType::F64 {
+        if scope.values.loop_tangents.is_empty() || !Differentiation::has_tangent(&self.state.builder, &scope.values.locals[local as usize].value_type) {
             return;
         }
         let origin = self.state.locator.origin(scope.values.file, span);
@@ -139,27 +180,40 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// The assignment of `place` the value `value` (through `operator` for `op=`), in a loop that has twins: each
-    /// twin of the local gets the tangent of the value assigned, written ahead of the assignment. Appended to `out`.
+    /// The assignment of `place` the value `value` (through `operator` for `op=`), in a loop that has twins: each twin of the local
+    /// gets the tangent of the value assigned at the same place (a field, an element, the whole local), written ahead of the
+    /// assignment. Appended to `out`.
     pub(in crate::elaboration) fn assign_twins(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, place: &Place, operator: Option<BinaryOp>, value: LoweredExpr, span: Span) {
-        if scope.values.loop_tangents.is_empty() || !place.path.is_empty() {
+        if scope.values.loop_tangents.is_empty() {
             return;
         }
         let origin = self.state.locator.origin(scope.values.file, span);
         let assigned = match operator {
-            None => value,
-            Some(operator) => {
-                let local_type = scope.values.locals[place.local as usize].value_type.clone();
-                let current = self.emit(Expression::Local(place.local), local_type.clone(), origin.clone());
-                self.emit(Expression::Binary { operator, left: current, right: value }, local_type, origin.clone())
-            }
+            None => Some(value),
+            Some(operator) => self.compound_value(scope, place, operator, value, &origin),
         };
+        let Some(assigned) = assigned else { return };
         for at in 0..scope.values.loop_tangents.len() {
             let (variable, held) = (scope.values.loop_tangents[at].variable, scope.values.loop_tangents[at].twins.clone());
             let Some(twin) = held.get(&place.local).copied() else { continue };
             let Some(tangent) = self.differentiated(scope, assigned, variable, Some(&held), span, &origin) else { continue };
-            out.push(self.state.builder.statement(Statement::Assign { place: Place { local: twin, path: Vec::new() }, operator: None, value: tangent }));
+            out.push(self.state.builder.statement(Statement::Assign { place: Place { local: twin, path: place.path.clone() }, operator: None, value: tangent }));
         }
+    }
+
+    /// The value `place op= value` assigns: the part of the local the place names, read, with `value` applied through `operator`.
+    fn compound_value(&mut self, scope: &mut ElaboratorScope, place: &Place, operator: BinaryOp, value: LoweredExpr, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let mut current = self.emit(Expression::Local(place.local), scope.values.locals[place.local as usize].value_type.clone(), origin.clone());
+        for step in 0..place.path.len() {
+            let reached = Place { local: place.local, path: place.path[..=step].to_vec() };
+            let part_type = self.values().place_type(scope, &reached)?;
+            current = match place.path[step] {
+                Projection::Field(index) => self.emit(Expression::Field { expression: current, index }, part_type, origin.clone()),
+                Projection::Index(index) => self.emit(Expression::Index { expression: current, index }, part_type, origin.clone()),
+            };
+        }
+        let value_type = self.type_of(current);
+        Some(self.emit(Expression::Binary { operator, left: current, right: value }, value_type, origin.clone()))
     }
 
     /// Whether a local the lowered `argument` reads, bound before it was lowered (`before` locals existed), holds a real value
@@ -167,14 +221,9 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn reads_local_without_twin(&self, scope: &ElaboratorScope, argument: LoweredExpr, before: usize, twins: &BTreeMap<u32, u32>) -> bool {
         let (expressions, _) = self.reached(argument);
         expressions.into_iter().any(|expression| match self.state.builder.expression_kind(expression) {
-            Some(Expression::Local(local)) => (*local as usize) < before && !twins.contains_key(local) && Self::holds_a_real(&scope.values.locals[*local as usize].value_type),
+            Some(Expression::Local(local)) => (*local as usize) < before && !twins.contains_key(local) && Differentiation::has_tangent(&self.state.builder, &scope.values.locals[*local as usize].value_type),
             _ => false,
         })
-    }
-
-    /// Whether a value of `value_type` holds a real number, or something that may.
-    fn holds_a_real(value_type: &ValueType) -> bool {
-        !matches!(value_type, ValueType::Bool | ValueType::Unit | ValueType::Fn(..) | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128)
     }
 
     /// `ddx` of the argument `argument` of the call `call`, read inside a loop that has twins against `variable`: the

@@ -234,7 +234,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The type of the place `place` of the local it starts at: the local's type, then through each
     /// field and element. `None` when a step does not apply.
-    pub(super) fn place_type(&self, scope: &ElaboratorScope, place: &Place) -> Option<ValueType> {
+    pub(in crate::elaboration) fn place_type(&self, scope: &ElaboratorScope, place: &Place) -> Option<ValueType> {
         let mut ty = scope.values.locals.get(place.local as usize)?.value_type.clone();
         for step in &place.path {
             ty = match (ty, step) {
