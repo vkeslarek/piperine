@@ -160,7 +160,7 @@ impl Probe {
         if let Some(inner) = entry.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')) {
             let instance = full(inner.trim()).into_iter().find_map(|p| ir.instance_at(&p));
             let Some(instance) = instance else { return Err(Probe::nothing(entry, "no instance of that path")) };
-            let Some(branch) = instance.body().branches().iter().position(|b| b.kind == BranchKind::Potential) else {
+            let Some(branch) = Probe::source_branch(instance.body().branches()) else {
                 // no potential contribution: the instance's single flow contribution is the flow
                 let flows: Vec<usize> = instance.body().branches().iter().enumerate().filter(|(_, b)| b.kind == BranchKind::Flow).map(|(i, _)| i).collect();
                 return match flows.as_slice() {
@@ -405,6 +405,13 @@ impl Probe {
     /// Resolves an analog variable to its circuit unknown column, if present.
     fn unknown(circuit: &CircuitInstance, variable: AnalogVariable) -> Option<Column> {
         circuit.netlist().reference_for(&variable)?.index().map(|index| Column::Unknown { index })
+    }
+
+    /// The branch whose private flow unknown is the current of a source among `branches`: its potential branch, else a branch whose
+    /// potential contribution is under a condition (`if is_static() { v(p, n) +> .. } else { v(p, n) +> .. }`, a `Switch`, §11
+    /// rule 2), whose private flow is shaped like a potential branch's. `None` when the body has neither.
+    pub(crate) fn source_branch(branches: &[piperine_ir::Branch]) -> Option<usize> {
+        branches.iter().position(|b| b.kind == BranchKind::Potential).or_else(|| branches.iter().position(|b| b.kind == BranchKind::Switch))
     }
 
     /// Reports why a requested probe cannot be resolved.

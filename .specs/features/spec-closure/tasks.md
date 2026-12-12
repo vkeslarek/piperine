@@ -4256,7 +4256,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] merge-point.md lists the eighteen fixtures, each green, with the command that ran it
+- [x] merge-point.md lists the eighteen fixtures, each green, with the command that ran it
 
 **Tests**: the fixtures of `spice-models` (cross-repository; listed in merge-point.md)
 **Gate**: Build; Run lang-spec

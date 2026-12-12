@@ -1,0 +1,43 @@
+//! spice-models SC21 (spec-closure SM-18): the value of an analog expression at the last accepted time point, read
+//! without a jump, as ngspice's Meyer charge `q = q₋ + (v − v₋)(c + c₋)/2` (`mos1load.c` 778-822) needs it. Here a
+//! capacitor of `c = 1 nF` integrates its charge that way (`c · v` where `last_accepted` is `None`); charged from a 1 V
+//! step through 1 kohm, `o` is `1 - exp(-t / 1 us)`. `seen`, driven on the node `s`, is 0 where no time point precedes (`op`, the transient's
+//! operating point) and 1 at every time point after it. The level 1 Meyer cell itself (spice-models T68's
+//! `gate_charging`) is `last_accepted::sm18_ac8_mos1_s_meyer_charge_written_q_q` of `piperine-parity`.
+
+/// A 1 V step at time 0 in a transient, 0 V in an operating point.
+module Step(p: Electrical) {}
+analog for Step { v(p, gnd) +> if analysis(Analysis::Transient) && !is_static() { 1.0 } else { 0.0 }; }
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A capacitor whose charge steps as ngspice's Meyer charge does.
+module AveragedCapacitor(p: Electrical, n: Electrical, s: Electrical) {
+    c: f64 = 1n;
+    let volts = v(p, n);
+    let charge = match (last_accepted(charge), last_accepted(volts)) {
+        (Some(q0), Some(v0)) => q0 + (volts - v0) * (c + c) / 2.0,
+        _ => c * volts,
+    };
+    let seen = match last_accepted(volts) {
+        Some(_) => 1.0,
+        None => 0.0,
+    };
+}
+analog for AveragedCapacitor {
+    i(p, n) +> ddt(charge);
+    v(s, gnd) +> seen;
+}
+
+module Bench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    signal s: Electrical;
+    let step = Step(a);
+    let r1 = Resistor { r: 1k }(a, o);
+    let c1 = AveragedCapacitor(o, gnd, s);
+}

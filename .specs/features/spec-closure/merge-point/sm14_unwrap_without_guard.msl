@@ -1,0 +1,25 @@
+//! spice-models SC14 (spec-closure SM-14): `Option::unwrap()` with no guard in the same expression, every `Option`
+//! param read as a value. `SomeBench` holds `r: Some(2 kohm)`: 1 mA into it gives 2 V. `NoneBench` leaves `r` out, so
+//! the run fails with `E0105` naming the instance and the time.
+
+/// A pull of one milliampere into a node.
+module Pull(p: Electrical) {}
+analog for Pull { i(p, gnd) +> -1m; }
+
+/// A resistor whose resistance is an `Option` param read with `unwrap`.
+module Resistor(p: Electrical, n: Electrical) {
+    r: Option<f64>;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r.unwrap(); }
+
+module SomeBench() {
+    signal a: Electrical;
+    let pull = Pull(a);
+    let r1 = Resistor { r: Some(2k) }(a, gnd);
+}
+
+module NoneBench() {
+    signal a: Electrical;
+    let pull = Pull(a);
+    let r1 = Resistor { }(a, gnd);
+}

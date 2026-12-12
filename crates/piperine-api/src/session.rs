@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_ir::{BodyId, BranchKind, CarrierRole, ChildValue, Ir};
+use piperine_ir::{BodyId, CarrierRole, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -590,7 +590,7 @@ impl Session {
                 }
                 let instance = full(input).into_iter().find_map(|path| ir.instance_at(&path));
                 let instance = instance.ok_or_else(|| Failure::Host { code: "E0801", message: format!("`input` names no instance of the design: `{input}`") })?;
-                let branch = instance.body().branches().iter().position(|b| b.kind == BranchKind::Potential).ok_or_else(|| Failure::Host {
+                let branch = Probe::source_branch(instance.body().branches()).ok_or_else(|| Failure::Host {
                     code: "P0010",
                     message: format!("`input` must be a voltage source: the instance `{}` has no potential contribution", instance.path()),
                 })?;

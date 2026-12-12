@@ -1,0 +1,60 @@
+//! spice-models SC10 (spec-closure SM-10): a flow probe read as a value in the value input of a placement,
+//! `BehavioralVoltageSource { }(y, gnd, 2000.0 * i(vin, mid))`, the criterion "an expression over a sensed current
+//! linearizes in AC" of spice-models T37. `BehavioralVoltageSource` is spice-models' (`std/spice/source/behavioral.msl`
+//! on `feature/spice-models-rest`, which this branch does not hold), copied with its temperature factor and its
+//! multiplier. The level `vin` drives 1 kohm through the zero-volt sensing branch `(vin, mid)`: `y = 2000 * vin / 1k`,
+//! 2 V at `vin = 1 V` in `op`, `2 * vin` across a `dc` sweep and a transient, and an AC gain of 2.
+
+use std::spice::temperature::device_kelvin;
+
+/// The temperature the coefficients of a behavioural source are taken against (`asrcload.c`).
+const BEHAVIORAL_REFERENCE_KELVIN: f64 = 300.15;
+
+/// The factor a behavioural source scales its expression by: `1 + tc1 ΔT + tc2 ΔT²`, its reciprocal when `reciproctc`,
+/// then `m`, or divided by `m` when `reciprocm`.
+fn behavioral_factor(temp: Option<f64>, dtemp: f64, tc1: f64, tc2: f64, reciproctc: bool, multiplier: f64, reciprocm: bool) -> f64 {
+    let difference = device_kelvin(temp, dtemp) - BEHAVIORAL_REFERENCE_KELVIN;
+    let temperature_factor = 1.0 + tc1 * difference + tc2 * difference * difference;
+    let by_temperature = if reciproctc { 1.0 / temperature_factor } else { temperature_factor };
+    if reciprocm { by_temperature / multiplier } else { by_temperature * multiplier }
+}
+
+/// A voltage that is an expression, as spice-models writes it.
+module BehavioralVoltageSource(p: Electrical, n: Electrical, value: f64) {
+    temp: Option<f64>;
+    dtemp: f64 = 0.0;
+    tc1: f64 = 0.0;
+    tc2: f64 = 0.0;
+    reciproctc: bool = false;
+    m: Option<f64>;
+    reciprocm: bool = false;
+}
+analog for BehavioralVoltageSource {
+    let stepped = if analysis(Analysis::Transient) && is_static() { source_scale() } else { 1.0 };
+    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    v(p, n) +> behavioral_factor(temp, dtemp, tc1, tc2, reciproctc, multiplier, reciprocm) * stepped * value;
+}
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A level: `dc` volts, a unit AC stimulus, and in a transient a ramp of `slope` volts per second on top.
+module Level(p: Electrical) {
+    dc: f64 = 1.0;
+    slope: f64 = 0.0;
+}
+analog for Level { v(p, gnd) +> dc + slope * now() + ac_stim(1.0); }
+
+module Bench() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    signal y: Electrical;
+    let level = Level { slope: 1e6 }(vin);
+    let load = Resistor { r: 1k }(mid, gnd);
+    let source = BehavioralVoltageSource { }(y, gnd, 2000.0 * i(vin, mid));
+    let output = Resistor { r: 1k }(y, gnd);
+}
+analog for Bench { v(vin, mid) +> 0.0; }

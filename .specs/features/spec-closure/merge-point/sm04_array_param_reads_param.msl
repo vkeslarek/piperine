@@ -1,0 +1,28 @@
+//! spice-models SC4 (spec-closure SM-04, GAPS L101): an array param of a placed module whose value reads a param.
+//! The rational approximation of `txl` and `cpl` in its smallest form: `laplace_nd::<1, 2>(x) { num: [1.0],
+//! den: [1.0, tau] }` with `tau` a body `let` of the line's params. With `r = 1 kohm` and `c = 1.5915494309189535 nF`
+//! the pole is at 100 kHz: the AC gain there is `1 / sqrt(2)` (-3.0103 dB), and the DC gain is 1.
+
+/// An ideal voltage source with an AC magnitude.
+module Vsource(p: Electrical, n: Electrical) {
+    dc: f64 = 0.0;
+    ac: f64 = 0.0;
+}
+analog for Vsource { v(p, n) +> dc + ac_stim(ac); }
+
+/// A one-pole line whose filter coefficients are computed from its params.
+module Line(i: Electrical, o: Electrical) {
+    r: f64 = 1k;
+    c: f64 = 1.5915494309189535e-9;
+    let tau = r * c;
+}
+analog for Line {
+    v(o, gnd) +> laplace_nd::<1, 2>(v(i, gnd)) { num: [1.0], den: [1.0, tau] };
+}
+
+module Bench() {
+    signal a: Electrical;
+    signal y: Electrical;
+    let s = Vsource { dc: 1.0, ac: 1.0 }(a, gnd);
+    let line = Line(a, y);
+}

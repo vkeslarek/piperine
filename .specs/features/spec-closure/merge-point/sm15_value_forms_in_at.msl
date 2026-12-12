@@ -1,0 +1,39 @@
+//! spice-models SC15 (spec-closure SM-15): a `let`, an `if` and a `match` in the argument of `at(...)`, the corners of
+//! `pulse` and `piecewise_linear`: the next time is computed from carriers the reaction re-arms. A pulse of `delay =
+//! 1 us`, `width = 2 us` and `period = 5 us` is high on [1, 3), [6, 8) and [11, 13) us. The `phase` (0 low, 1 high) and the
+//! `cycle` choose the next corner; the reaction moves them on.
+
+/// A pulse whose corners are armed by a computed `at`.
+module Pulse(o: Electrical) {
+    delay: f64 = 1u;
+    width: f64 = 2u;
+    period: f64 = 5u;
+    signal phase: Bit<u8> = 0;
+    signal cycle: Bit<u32> = 0;
+}
+digital for Pulse {
+    on at({
+        let start = delay + (cycle as f64) * period;
+        if period > 0.0 {
+            match phase {
+                0 => start,
+                _ => start + width,
+            }
+        } else {
+            start
+        }
+    }) {
+        if phase == 0 {
+            phase <- 1;
+        } else {
+            phase <- 0;
+            cycle <- cycle + 1;
+        }
+    }
+}
+analog for Pulse { v(o, gnd) +> if phase == 1 { 1.0 } else { 0.0 }; }
+
+module Bench() {
+    signal o: Electrical;
+    let p = Pulse(o);
+}

@@ -1,0 +1,51 @@
+//! spice-models SC5 (spec-closure SM-05, GAPS L74): `ddx` through a `fn` whose body iterates (`while`, `loop`,
+//! `break`, an early `return`), as the surface-potential solves of HiSIM and the charge iteration of HICUM do. The
+//! device's current is `k * sqrt(v)` with the root found by Newton's iteration; its reported conductance is
+//! `g = ddx(i, v(a, k))`. At 4 V and `k = 1e-3`: `i = 2e-3`, `g = k / (2 sqrt(v)) = 2.5e-4`.
+
+/// An ideal DC voltage source.
+module Vdc(p: Electrical, n: Electrical) {
+    dc: f64;
+}
+analog for Vdc { v(p, n) +> dc; }
+
+/// The square root of `x >= 0` by Newton's iteration: a `while` with a `break`, a `loop` and an early `return`.
+fn newton_root(x: f64) -> f64 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+    let r = if x > 1.0 { x } else { 1.0 };
+    let steps = 0;
+    while steps < 100 {
+        let next = 0.5 * (r + x / r);
+        if (next - r).abs() < 1e-15 * r {
+            r = next;
+            break;
+        }
+        r = next;
+        steps = steps + 1;
+    }
+    loop {
+        let next = 0.5 * (r + x / r);
+        if next >= r {
+            return r;
+        }
+        r = next;
+    }
+}
+
+/// A device whose current solves an iteration, with its reported conductance.
+module Root(a: Electrical, k: Electrical) {
+    gain: f64 = 1e-3;
+}
+analog for Root {
+    let current = gain * newton_root(v(a, k));
+    let g = ddx(current, v(a, k));
+    i(a, k) +> current;
+}
+
+module Bench() {
+    signal a: Electrical;
+    let s = Vdc { dc: 4.0 }(a, gnd);
+    let d = Root(a, gnd);
+}

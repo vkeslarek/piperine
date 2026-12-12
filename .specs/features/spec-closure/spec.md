@@ -1398,6 +1398,9 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | A `let` of a name or of a tuple, an `if` and a `match` in the argument of an `at` (`P0001`, "a `let` in the argument of an event", today) | SM-15 | SM-15 |
 | A carrier's initial value in generation that reads both the loop variable and a param, `for j in 0..2 { signal s: Bit<u8> = (j as u8) + n; }` (`P0001`, "a carrier's initial value that reads a param", today, GAPS L97) | SM-09 | SM-09 |
 | A library function that calls an `f64` method (`.sin()`, `.ln()`, `.powi(n)`, `.is_nan()` and the rest of Appendix H.2) read by a `const` or by the value bound to a param of a placed module (`P0001`, "this method in a const expression", today): it is evaluated at elaboration, bit for bit with the same call in a run | SM-17 | SM-17 |
+| A param value of an inlined placement (a module with a result, `laplace_nd` among them) that reads a param or a body `let` of its placer, `laplace_nd::<1, 2>(v(inp)) { num: [1.0], den: [1.0, tau] }` with `tau = r * c` (`P0001`, "a param value of a placed module that reads a param", today, GAPS L101): it is read in place, over the placer's params | SM-04 | SM-04 |
+| A `ddx` through a `fn` whose body ends in a `loop` that only a `return` leaves (a Newton iteration, `loop { let next = ..; if next >= r { return r; } r = next; }`; `rustc` refused the generated source today, "type annotations needed"): it compiles and gives the slope | SM-05 | SM-05 |
+| The host's `i(v1)` and a transfer whose input is `v1`, for a source whose only potential contributions are under a condition (`if dc.is_some() && !analysis(Analysis::Transient) { v(p, n) +> .. } else { v(p, n) +> .. }`, a switch branch; `E0801` "the instance has no potential branch" and `P0010` "`input` must be a voltage source" today): the switch branch's private flow is read | SM-11 | SM-11 |
 
 ### Not a change
 

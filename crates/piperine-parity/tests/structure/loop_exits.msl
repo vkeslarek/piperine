@@ -64,3 +64,27 @@ module ExitsLow() {
     let m = Values(a, o1, o2, o3, o4, o5);
     let d = Slopes(a, s1, s2, s4);
 }
+
+/// The square root of `x` by Newton's iteration (0 at and below 0, where the Newton solve of the circuit starts), the body ending in a `loop` that only a `return` leaves: its tangent function's
+/// pair is the value of that `loop`, which Rust types as never returning unless the `let` that holds it names its type.
+fn newton_root(x: f64) -> f64 {
+    if x <= 0.0 { return 0.0; }
+    let r = if x > 1.0 { x } else { 1.0 };
+    loop {
+        let next = 0.5 * (r + x / r);
+        if next >= r { return r; }
+        r = next;
+    }
+}
+
+/// `a` at 4 V: `o` holds `newton_root(v(a))`, 2 V, and `s` its `ddx` against `v(a)`, `1 / (2 sqrt 4)` = 0.25.
+module LoopReturn() {
+    signal a: Electrical;
+    signal o: Electrical;
+    signal s: Electrical;
+    let source = Src(a, gnd) { dc: 4.0 };
+}
+analog for LoopReturn {
+    v(o, gnd) +> newton_root(v(a, gnd));
+    v(s, gnd) +> ddx(newton_root(v(a, gnd)), v(a, gnd));
+}

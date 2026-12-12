@@ -1,5 +1,5 @@
-//! N11 (design §8, part VII §22.2.14): a `laplace_nd` filter whose coefficients are body `let`s over params. The elaborator refuses it by name (GAPS L101);
-//! the test holds the refusal, and is rewritten as the AC check of `1 / (1 + s tau)`, `tau = r * c`, when L101 closes.
+//! N11 (design §8, part VII §22.2.14): a `laplace_nd` filter whose coefficients are body `let`s over params, read in place in the
+//! inlined placement (SM-04, GAPS L101 closed): the AC response is `1 / (1 + s tau)`, `tau = r * c`.
 
 /// A unit AC stimulus on a node.
 module Stimulus(p: Electrical) {}

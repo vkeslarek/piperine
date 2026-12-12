@@ -1,10 +1,11 @@
 //! The params a placement binds in its module (§8.1.16, edge case 5): the value the placement's param block (or its template) gives,
 //! else the default over the params before it. One fold serves the two frames that read a placed module's params outside its own
-//! body: a hoisted frame (`hoist.rs`), whose params must all fold, and a reach frame (`reach/fields.rs`), which reads a child's `let`s in
+//! body: a hoisted frame (`hoist.rs`) and a reach frame (`reach/fields.rs`), which reads a child's `let`s in
 //! the parent's context (§8.2.25).
 //!
 //! The fold reports nothing itself: it returns what it folded, what it could not (`DeferredParam`), and what is wrong with the
-//! placement (`ParamFault`). A hoisted frame reports the faults and is refused on any. A reach frame stands for a child whose own
+//! placement (`ParamFault`). A hoisted frame reports the faults but a value over a param of the caller that does not fold, which it reads
+//! in place, and is refused on any it reports. A reach frame stands for a child whose own
 //! placement already reported them, so it reports none, and a param it could not fold (a value over a param of the reader that is
 //! not a key, `Cell(a) { k: m * 2.0 }`) is read where a `let` of the child reads it, lowered in its place (`lower_deferred_param`).
 
@@ -119,18 +120,22 @@ impl StructureLowering<'_, '_, '_> {
         folded
     }
 
-    /// The params of a placed module that must all fold (a hoisted frame's): each fault reported (`E0319`, `E0317`, the fold's own),
-    /// at `span` of `file`. `None` after a diagnostic.
-    pub(in crate::elaboration) fn placement_params(&mut self, module: DeclarationId, site: &PlacementSite, file: FileId, span: Span) -> Option<BTreeMap<DeclarationId, TypeConstant>> {
-        let folded = self.fold_placement_params(module, site);
-        for fault in &folded.faults {
+    /// The params of a hoisted placement of `module` (`hoist.rs`): a param whose value reads a param of the caller that does not fold
+    /// (`laplace_nd::<1, 2>(x) { den: [1.0, tau] }`, `tau` a body `let` over the caller's params; §8.1.19) is deferred and read in place,
+    /// as a reach frame reads it; every other fault is reported at `span` of `file`. `None` after a diagnostic.
+    pub(in crate::elaboration) fn hoisted_placement_params(&mut self, module: DeclarationId, site: &PlacementSite, file: FileId, span: Span) -> Option<PlacementParams> {
+        let mut folded = self.fold_placement_params(module, site);
+        let faults = std::mem::take(&mut folded.faults);
+        let reported = faults.iter().filter(|fault| !matches!(fault, ParamFault::NotFolded(ConstFault::UnboundParam { .. }, _))).count();
+        for fault in faults {
             match fault {
-                ParamFault::NotFolded(fault, position) => self.const_fault(fault, position),
+                ParamFault::NotFolded(ConstFault::UnboundParam { .. }, _) => {}
+                ParamFault::NotFolded(fault, position) => self.const_fault(&fault, position),
                 ParamFault::Required(name) => self.report(file, Diagnostic::new("E0319", format!("the placement leaves the required param `{name}` unbound"), span, "required param not bound")),
                 ParamFault::WhereFalse(name) => self.report(file, Diagnostic::new("E0317", format!("the `where` of the param `{name}` is false for this placement"), span, "`where` is false")),
             }
         }
-        folded.faults.is_empty().then_some(folded.values)
+        (reported == 0).then_some(folded)
     }
 
     /// The param `decl` of the frame `scope.frame` that its placement left to be read in place (`DeferredParam`): the given value

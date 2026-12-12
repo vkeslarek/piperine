@@ -71,11 +71,11 @@ impl StatementPrinter {
     }
 
     /// `let name = init;`: `let mut` for a local declared so, an annotation for a function value.
-    fn let_statement(&self, expressions: &ExpressionPrinter<'_>, local: u32, init: ExpressionId) -> Result<String, TranspileError> {
+    fn let_statement(&self, expressions: &ExpressionPrinter<'_>, local: u32, init_id: ExpressionId) -> Result<String, TranspileError> {
         let Some(name) = expressions.local(local) else {
-            return Err(expressions.unsupported(init, "a let of a local out of range"));
+            return Err(expressions.unsupported(init_id, "a let of a local out of range"));
         };
-        let init = expressions.expression(init)?;
+        let init = expressions.expression(init_id)?;
         // a deferred `let x;` starts at a placeholder its first assignment overwrites
         // a temporary the elaborator makes for a `match` (`match$0.val`) is unread when its arm binds nothing (`Some(_)`)
         let keyword = if self.mutable.get(local as usize).copied().unwrap_or(false) {
@@ -85,12 +85,23 @@ impl StatementPrinter {
         } else {
             "let"
         };
-        // a function value has no type of its own to infer: the local is the `Rc<dyn Fn>` it holds
+        // a function value has no type of its own to infer: the local is the `Rc<dyn Fn>` it holds; a value that ends in a `loop`
+        // may leave only by `return` (the tangent of `loop { .. return r; }`), so Rust types it `!` and the local needs its own type
         let annotation = match self.local_types.get(local as usize) {
             Some(ty @ ValueType::Fn(..)) => format!(": {}", expressions.rust_type(ty, &expressions.path)?),
+            Some(ty) if Self::ends_in_loop(expressions.ir, init_id) => format!(": {}", expressions.rust_type(ty, &expressions.path)?),
             _ => String::new(),
         };
         Ok(format!("{keyword} {name}{annotation} = {init};"))
+    }
+
+    /// Whether the value of `e` is the value of a `loop`: the loop itself, or a block whose result ends in one.
+    fn ends_in_loop(ir: &piperine_ir::Ir, e: ExpressionId) -> bool {
+        match ir.expression(e) {
+            Expression::Loop { .. } => true,
+            Expression::Block { value: Some(value), .. } => Self::ends_in_loop(ir, *value),
+            _ => false,
+        }
     }
 
     /// `e` as a statement: an `if` closes with its brace; anything else takes a `;`.

@@ -364,9 +364,10 @@ impl StructureLowering<'_, '_, '_> {
             }
         };
         let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller_values, caller_substitution: &outer };
-        let bound = self.placement_params(module, &site, file, node.span);
+        let folded = self.hoisted_placement_params(module, &site, file, node.span);
         self.state.constants.set_substitution(outer);
-        let bound = bound?;
+        let folded = folded?;
+        let bound = folded.values;
         // a placement written in generation is named by its iteration too: `y[1]`, `idt$0[1]`
         let name = format!("{}{}", self.hoisted_name(parent, call, module), key.subscripts());
         let prefix = format!("{}{name}.", self.state.structure.frames[parent].prefix);
@@ -376,6 +377,7 @@ impl StructureLowering<'_, '_, '_> {
         frame.call = Some(call);
         frame.prefix = prefix;
         frame.params = bound;
+        frame.deferred_params = folded.deferred;
         frame.unrolled = scope.values.unrolled.clone();
         frame.ordinals = scope.digital.ordinals.clone();
         frame.substitution = substitution.clone();

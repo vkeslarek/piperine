@@ -1,0 +1,52 @@
+//! spice-models SC9 (spec-closure SM-09, GAPS L97): a carrier's initial value given by a pattern over an enum param,
+//! the switches' `initial`: `signal state: Bit = match initial { SwitchInitial::On => true, SwitchInitial::Off =>
+//! false };` read by `analog`. A 1 V source drives the switch through 1 kohm: on (`ron = 1 kohm`) the switch node
+//! sits at 0.5 V, off (`roff = 1 Gohm`) at `1e9 / (1e9 + 1e3)` V.
+
+/// The state a switch starts in.
+pub enum SwitchInitial {
+    On,
+    Off,
+}
+
+/// An ideal DC voltage source.
+module Vdc(p: Electrical, n: Electrical) {
+    dc: f64;
+}
+analog for Vdc { v(p, n) +> dc; }
+
+/// A resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A switch whose state starts as `initial` selects.
+module Switch(p: Electrical, n: Electrical) {
+    initial: SwitchInitial = SwitchInitial::Off;
+    ron: f64 = 1k;
+    roff: f64 = 1G;
+    signal state: Bit = match initial {
+        SwitchInitial::On => true,
+        SwitchInitial::Off => false,
+    };
+}
+analog for Switch {
+    i(p, n) +> v(p, n) / (if state { ron } else { roff });
+}
+
+module OnBench() {
+    signal a: Electrical;
+    signal s: Electrical;
+    let source = Vdc { dc: 1.0 }(a, gnd);
+    let r1 = Resistor { r: 1k }(a, s);
+    let sw = Switch { initial: SwitchInitial::On }(s, gnd);
+}
+
+module OffBench() {
+    signal a: Electrical;
+    signal s: Electrical;
+    let source = Vdc { dc: 1.0 }(a, gnd);
+    let r1 = Resistor { r: 1k }(a, s);
+    let sw = Switch { initial: SwitchInitial::Off }(s, gnd);
+}

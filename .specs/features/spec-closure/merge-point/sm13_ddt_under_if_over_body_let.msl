@@ -1,0 +1,55 @@
+//! spice-models SC13 (spec-closure SM-13): a `ddt` state under an `if` over a module-level `let` that calls a function
+//! or reads an `Option`, the `Capacitor` and `Inductor` of `std::spice::passive` with `m` inside the `ddt`. The body
+//! `let` `capacitance` calls `device_kelvin` (a temperature factor of zero coefficients) and binds the `Option` params
+//! `c` and `m`; the `ddt` is under `if capacitance > 0.0`. With 1 kohm and `c = 0.5 * 3.183098861837907 nF`, `m = 2`,
+//! the pole is at 50 kHz: the AC gain there is `1 / sqrt(2)`; a 1 V step charges `o` to `1 - exp(-1)` at one `tau = 3.183 us`.
+
+use std::spice::temperature::device_kelvin;
+
+/// A voltage source: `dc` in the operating point, a unit AC stimulus, `step` volts from time 0 in a transient.
+module Source(p: Electrical) {
+    step: f64 = 1.0;
+}
+analog for Source {
+    let level = if analysis(Analysis::Transient) && !is_static() { step } else { 0.0 };
+    v(p, gnd) +> level + ac_stim(1.0);
+}
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// The temperature factor of a capacitance: `1 + tc1 dT + tc2 dT^2` against 300.15 K.
+fn temperature_factor(kelvin: f64, tc1: f64, tc2: f64) -> f64 {
+    let difference = kelvin - 300.15;
+    1.0 + tc1 * difference + tc2 * difference * difference
+}
+
+/// A capacitor whose capacitance is a body `let` over a function and two `Option` params, its `ddt` under an `if`.
+module Capacitor(p: Electrical, n: Electrical) {
+    c: Option<f64>;
+    m: Option<f64>;
+    temp: Option<f64>;
+    dtemp: f64 = 0.0;
+    tc1: f64 = 0.0;
+    tc2: f64 = 0.0;
+    let capacitance = match c {
+        Some(value) => value * temperature_factor(device_kelvin(temp, dtemp), tc1, tc2) * m.unwrap_or(1.0),
+        None => 0.0,
+    };
+}
+analog for Capacitor {
+    if capacitance > 0.0 {
+        i(p, n) +> ddt(capacitance * v(p, n));
+    }
+}
+
+module Bench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let source = Source(a);
+    let r1 = Resistor { r: 1k }(a, o);
+    let c1 = Capacitor { c: Some(1.5915494309189535e-9), m: Some(2.0) }(o, gnd);
+}

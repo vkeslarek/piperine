@@ -1,0 +1,32 @@
+//! spice-models SC16 (spec-closure SM-16): the `%` operator on `f64`, the repeat of `piecewise_linear`. In `analog`,
+//! `v(a) % 2.0` at `v(a) = 7.5` is 1.5 and its `ddx` against `v(a)` is 1; the `const` `FOLDED = 7.5 % 2.0` is 1.5; in a
+//! reaction the same remainder is emitted as 1.5; and a sawtooth `1e6 * (now() % 2 us)` repeats every 2 us.
+
+/// `7.5 % 2.0`, folded at elaboration.
+const FOLDED: f64 = 7.5 % 2.0;
+
+/// A level of 7.5 V.
+module Level(p: Electrical) {}
+analog for Level { v(p, gnd) +> 7.5; }
+
+/// The remainder of its input by 2, its slope against the input, the folded constant, and the sawtooth.
+module Remainder(a: Electrical, r: Electrical, c: Electrical, s: Electrical) {}
+analog for Remainder {
+    let remainder = v(a, gnd) % 2.0;
+    let slope = ddx(remainder, v(a, gnd));
+    v(r, gnd) +> remainder;
+    v(c, gnd) +> FOLDED;
+    v(s, gnd) +> 1e6 * (now() % 2u);
+}
+digital for Remainder {
+    on settle() { emit("remainder", value: 7.5 % 2.0); }
+}
+
+module Bench() {
+    signal a: Electrical;
+    signal r: Electrical;
+    signal c: Electrical;
+    signal s: Electrical;
+    let level = Level(a);
+    let x = Remainder(a, r, c, s);
+}

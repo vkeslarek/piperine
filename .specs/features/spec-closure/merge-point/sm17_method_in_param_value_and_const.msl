@@ -1,0 +1,40 @@
+//! spice-models SC17 (spec-closure SM-17): a function of the library that calls a method (`.sin()`, `.ln()`),
+//! evaluated in the param value of a placed module and in a `const`, as the density of the bank of 1/f sections that
+//! `FlickerRun::density_source` writes. `density(4.0)` is folded at elaboration into the `const` `FOLDED` and into the
+//! param `g` of the placed `Load`; the same call made in the run (its argument `4.0 + 0.0 * v(a)`, which no fold reads)
+//! gives the same bits, so `v(d) = 1 + 1e12 (FOLDED - density(..))` and `v(e) = 1 + 1e12 (g - density(..))` are exactly 1.
+//! `density(4.0) = |sin(8 pi / 3)| + ln(4) = 2.2523197649...`, and the pull of 1 A leaves `a` at `1 / 2.2523197649` V.
+
+/// A section density: a method of `f64` in a library function.
+fn density(f: f64) -> f64 {
+    (2.0 * PI * f / 3.0).sin().abs() + f.ln()
+}
+
+/// `density(4.0)`, folded at elaboration.
+const FOLDED: f64 = density(4.0);
+
+/// A conductance `g` that also reports `g` against the same call made in the run.
+module Load(p: Electrical, e: Electrical) {
+    g: f64 = 1.0;
+}
+analog for Load {
+    i(p, gnd) +> v(p, gnd) * g;
+    v(e, gnd) +> 1.0 + 1e12 * (g - density(4.0 + 0.0 * v(p, gnd)));
+}
+
+/// A pull of one ampere into a node.
+module Pull(p: Electrical) {}
+analog for Pull { i(p, gnd) +> -1.0; }
+
+module Bench() {
+    signal a: Electrical;
+    signal d: Electrical;
+    signal e: Electrical;
+    signal k: Electrical;
+    let pull = Pull(a);
+    let load = Load { g: density(4.0) }(a, e);
+}
+analog for Bench {
+    v(d, gnd) +> 1.0 + 1e12 * (FOLDED - density(4.0 + 0.0 * v(a, gnd)));
+    v(k, gnd) +> FOLDED;
+}

@@ -1,0 +1,70 @@
+//! spice-models SC1 (spec-closure SM-01): a `noise` density is an expression like any. The resistor of
+//! `std::spice::passive` as spice-models writes it: its thermal density calls a `fn` of the file and of `std`,
+//! reads a `let` that calls `device_kelvin`, binds an `Option` with `match` and reads `multiplicity()`.
+//! Each bench feeds a 1 kohm resistor's noise into node `o`; the output density is `sqrt(4 k T R)` at 300.15 K.
+
+use std::spice::temperature::device_kelvin;
+
+/// The conductance of a resistance, a `fn` of the file.
+fn helper(r: f64) -> f64 {
+    1.0 / r
+}
+
+/// `white_noise(4.0 * K_B * T * helper(r), ..)`: a `fn` of the file in the density.
+module HelperResistor(p: Electrical, n: Electrical) {
+    r: f64 = 1k;
+}
+analog for HelperResistor {
+    i(p, n) +> v(p, n) / r;
+    i(p, n) +> white_noise(4.0 * K_B * 300.15 * helper(r), "thermal");
+}
+
+/// `white_noise(2.0 * Q * vt(T) * 2.0 / r, ..)`: a `fn` of `std` in the density (`2 q vt` is `2 k T`).
+module VtResistor(p: Electrical, n: Electrical) {
+    r: f64 = 1k;
+}
+analog for VtResistor {
+    i(p, n) +> v(p, n) / r;
+    i(p, n) +> white_noise(2.0 * Q * vt(300.15) * 2.0 / r, "thermal");
+}
+
+/// A density that reads `let kelvin = device_kelvin(temp, dtemp);`.
+module KelvinResistor(p: Electrical, n: Electrical) {
+    r: f64 = 1k;
+    temp: Option<f64> = Some(27.0);
+    dtemp: f64 = 0.0;
+}
+analog for KelvinResistor {
+    let kelvin = device_kelvin(temp, dtemp);
+    i(p, n) +> v(p, n) / r;
+    i(p, n) +> white_noise(4.0 * K_B * kelvin / r, "thermal");
+}
+
+/// A density scaled by `multiplicity().unwrap_or(1.0)` (one instance: the factor is 1).
+module MultiplicityResistor(p: Electrical, n: Electrical) {
+    r: f64 = 1k;
+}
+analog for MultiplicityResistor {
+    i(p, n) +> v(p, n) / r;
+    i(p, n) +> white_noise(multiplicity().unwrap_or(1.0) * 4.0 * K_B * 300.15 / r, "thermal");
+}
+
+/// A density that reads a `let` holding `match temp { Some(c) => .. }`.
+module MatchResistor(p: Electrical, n: Electrical) {
+    r: f64 = 1k;
+    temp: Option<f64> = Some(27.0);
+}
+analog for MatchResistor {
+    let kelvin = match temp {
+        Some(c) => c + 273.15,
+        None => 300.15,
+    };
+    i(p, n) +> v(p, n) / r;
+    i(p, n) +> white_noise(4.0 * K_B * kelvin / r, "thermal");
+}
+
+module HelperBench() { signal o: Electrical; let x = HelperResistor(o, gnd); }
+module VtBench() { signal o: Electrical; let x = VtResistor(o, gnd); }
+module KelvinBench() { signal o: Electrical; let x = KelvinResistor(o, gnd); }
+module MultiplicityBench() { signal o: Electrical; let x = MultiplicityResistor(o, gnd); }
+module MatchBench() { signal o: Electrical; let x = MatchResistor(o, gnd); }

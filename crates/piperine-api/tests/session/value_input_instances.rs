@@ -175,3 +175,31 @@ fn a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name() {
         other => panic!("a plain module in a placer with a result is P0001 (L95), found {other:?}"),
     }
 }
+
+/// `Top`: `DESIGN` with the source as `std::spice` writes it on `feature/spice-models-rest`: its potential contribution under
+/// an `if` over the analysis (a switch branch, §11 rule 2), so no contribution is unconditional.
+const CONDITIONAL_SOURCE: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) { dc: Option<f64>; }\n\
+    analog for VoltageSource {\n    if dc.is_some() && !analysis(Analysis::Transient) { v(p, n) +> dc.unwrap_or(0.0) * source_scale(); }\n\
+    \x20   else { v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)); }\n}\n\
+    module Top() {\n    signal a: Electrical;\n    signal mid: Electrical;\n    let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);\n    let r1 = Resistor(a, mid) { r: 1k };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
+
+#[test]
+fn a_source_whose_potential_contribution_is_conditional_is_read_and_named_as_the_input_of_a_transfer() {
+    // SM-11 AC 1 (spice-models SC11): the branch of `v1` is a switch branch, whose private flow is shaped like a potential
+    // branch's, so `i(v1)` is that flow (0.25 mA, negative from `p` to `n` inside the source) and `v1` is the input of a
+    // transfer of gain 3/4 and input impedance 4 kOhm; both were E0801 and P0010 for want of a potential branch
+    let op = PlacerRun::open(CONDITIONAL_SOURCE, &["i(v1)", "mid"]).unwrap_or_else(|f| panic!("i(v1): {f}"));
+    assert!((ValueInputRun::value(&op, "i(Top.v1)") + 0.25e-3).abs() < 1e-12, "{op:?}");
+    assert!((ValueInputRun::value(&op, "Top.mid") - 0.75).abs() < 1e-9, "{op:?}");
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("conditional.msl");
+    std::fs::write(&file, CONDITIONAL_SOURCE).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let transfer = RequestOverrides { top: Some("Top".into()), analysis: Some("tf".into()), input: Some("v1".into()), output: Some("mid".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &transfer).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("tf input v1: {f}"));
+    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "gain") - 0.75).abs() < 1e-9, "{table:?}");
+    assert!((ValueInputRun::value(&table, "input_impedance") - 4000.0).abs() < 1e-6, "{table:?}");
+}

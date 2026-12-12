@@ -1,0 +1,25 @@
+//! spice-models SC7 (spec-closure SM-07, GAPS L102): the derivative of a result against a param through a
+//! `CONVOLUTION` term, as the host's `sens` asks it of a param of `LossyTransmissionLine`. A one-pole RC line of
+//! series resistance `r` into a load `rl` passes the steady gain `rl / (r + rl)`; driven at 3 V,
+//! `v(o) = 3 rl / (r + rl)` and `d v(o) / d r = -3 rl / (r + rl)^2 = -7.5e-4` V/ohm at `r = rl = 1 kohm`.
+
+/// A one-pole RC line into a load, written as the convolution of its input with its step response.
+module RcLine(a: Electrical, b: Electrical) {
+    r: f64 = 1k;
+    rl: f64 = 1k;
+    tau: f64 = 1u;
+    let y = convolve(v(a),
+        |lag| rl / (r + rl) * (lag - tau * (1.0 - (-lag / tau).exp())),
+        rl / (r + rl),
+        |f| { let wt = 2.0 * PI * f * tau; let g = rl / (r + rl); (g / (1.0 + wt * wt), -g * wt / (1.0 + wt * wt)) });
+}
+analog for RcLine { v(b) +> y; }
+
+module Bench() {
+    signal src: Electrical;
+    signal o: Electrical;
+    let line = RcLine(src, o);
+}
+analog for Bench {
+    v(src, gnd) +> 3.0;
+}

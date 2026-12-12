@@ -35,12 +35,16 @@ fn a_pub_node_of_an_instance_connects_to_a_sibling() {
 }
 
 #[test]
-fn a_laplace_filter_with_coefficients_over_params_is_refused_by_name() {
-    // N11 (§22.2.14): the denominator `[1, r * c]`, a body `let` over params, is a param value of a placed module that reads a
-    // param, which the elaborator refuses by name (`P0001`, GAPS L101); a literal denominator runs (`tests/stdlib_generic/`)
-    let refusal = RUN.refusal("laplace_coefficients.msl", "Rig");
-    assert!(refusal.contains("P0001"), "a named refusal: {refusal}");
-    assert!(refusal.contains("a param value of a placed module that reads a param is not supported yet"), "the form is named: {refusal}");
+fn a_laplace_filter_with_coefficients_over_params_is_its_rc_low_pass() {
+    // N11 (§22.2.14), SM-04 AC 1: the denominator `[1, r * c]`, a body `let` over params, is a param value of an inlined placement
+    // read in place (GAPS L101 closed): with r = 1 kOhm and c = 1 uF, |v(o)| = 1 / sqrt(1 + (2 pi f r c)^2), 1 / sqrt 2 at the pole
+    let pole = 1.0 / (2.0 * std::f64::consts::PI * 1e3 * 1e-6);
+    let magnitudes = OutputProbe::new(RUN.project("laplace_coefficients.msl")).ac_magnitudes("Rig", pole / 10.0, pole * 10.0, 3);
+    assert_eq!(magnitudes.len(), 3, "{magnitudes:?}");
+    for (frequency, magnitude) in magnitudes {
+        let wanted = 1.0 / (1.0 + (frequency / pole).powi(2)).sqrt();
+        ToleranceContract::AC_MAGNITUDE.assert(&Point::new("laplace over params", "|v(o)|", Coordinate::Frequency(frequency)), wanted, magnitude);
+    }
 }
 
 #[test]

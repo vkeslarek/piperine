@@ -1,0 +1,37 @@
+//! spice-models SC12 (spec-closure SM-12): an array carrier read in `analog` and an element assignment, the memory of
+//! a 1/f source of `transient_noise` as a filter bank over an array: `signal history: Bit<[f64; 4]>` read as
+//! `history[k]`, and `r#out[k] = x` in a `fn`. The bank holds `[1, 2, 3, 4]`; `shifted` writes each element of a
+//! local array from the one before; the conductance is the sum of `history` weighted by `shifted`'s elements,
+//! `1*0 + 2*1 + 3*2 + 4*3 = 20` S, so a pull of 1 A leaves the node at `1 / 20` V.
+
+/// A pull of one ampere into a node.
+module Pull(p: Electrical) {}
+analog for Pull { i(p, gnd) +> -1.0; }
+
+/// `[0, 1, 2, 3]` written element by element into a local array named `out` (`r#out`, `out` being reserved).
+fn shifted() -> [f64; 4] {
+    let r#out = [0.0; 4];
+    for k in 1..4 {
+        r#out[k] = r#out[k - 1] + 1.0;
+    }
+    r#out
+}
+
+/// A filter bank whose memory is an array carrier read in `analog`.
+module Bank(p: Electrical) {
+    signal history: Bit<[f64; 4]> = [1.0, 2.0, 3.0, 4.0];
+}
+analog for Bank {
+    let weights = shifted();
+    let total = 0.0;
+    for k in 0..4 {
+        total = total + history[k] * weights[k];
+    }
+    i(p, gnd) +> v(p) * total;
+}
+
+module Bench() {
+    signal a: Electrical;
+    let pull = Pull(a);
+    let bank = Bank(a);
+}

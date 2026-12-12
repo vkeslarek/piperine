@@ -1,0 +1,33 @@
+//! spice-models SC3 (spec-closure SM-03): the host reads an operating-point variable, a named `let` of an
+//! `analog` block, by its path. A square-law MOSFET reports `id`, `gm` and `gds`; `--print B.m1.id` names them in
+//! `op` and in a `dc` sweep. Closed form at `vgs = 1.5`, `vds = 2.0`, `vto = 0.5`, `kp = 2e-4`, `lambda = 0.01`:
+//! `id = kp / 2 (vgs - vto)^2 (1 + lambda vds) = 1.02e-4`, `gm = kp (vgs - vto)(1 + lambda vds) = 2.04e-4`,
+//! `gds = kp / 2 (vgs - vto)^2 lambda = 1e-6`.
+
+/// An ideal DC voltage source.
+module Vdc(p: Electrical, n: Electrical) {
+    dc: f64;
+}
+analog for Vdc { v(p, n) +> dc; }
+
+/// A level 1 MOSFET in saturation, its operating-point variables named.
+module Mos(d: Electrical, g: Electrical, s: Electrical) {
+    vto: f64 = 0.5;
+    kp: f64 = 2e-4;
+    lambda: f64 = 0.01;
+}
+analog for Mos {
+    let vgst = v(g, s) - vto;
+    let id = if vgst > 0.0 { kp / 2.0 * vgst * vgst * (1.0 + lambda * v(d, s)) } else { 0.0 };
+    let gm = ddx(id, v(g, s));
+    let gds = ddx(id, v(d, s));
+    i(d, s) +> id;
+}
+
+module B() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Vdc { dc: 2.0 }(d, gnd);
+    let vg = Vdc { dc: 1.5 }(g, gnd);
+    let m1 = Mos(d, g, gnd);
+}

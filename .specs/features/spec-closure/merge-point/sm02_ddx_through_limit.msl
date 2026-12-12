@@ -1,0 +1,28 @@
+//! spice-models SC2 (spec-closure SM-02): `ddx` of a value that passes through a `limit`. The diode's reported
+//! conductance as spice-models writes it: `vd` limited by `pnjlim`, `id` read twice (the contribution and the
+//! `ddx`), `gd = ddx(id, v(a, k))`. At 0.6 V the closed form is `gd = is / nvt * exp(0.6 / nvt)`.
+
+/// An ideal DC voltage source.
+module Vdc(p: Electrical, n: Electrical) {
+    dc: f64;
+}
+analog for Vdc { v(p, n) +> dc; }
+
+/// A junction diode with its reported conductance `gd`.
+module Diode(a: Electrical, k: Electrical) {
+    is: f64 = 1e-14;
+}
+analog for Diode {
+    let nvt = vt(300.15);
+    let vcrit = nvt * (nvt / (2.0f64.sqrt() * is)).ln();
+    let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit));
+    let id = is * ((vd / nvt).exp() - 1.0);
+    let gd = ddx(id, v(a, k));
+    i(a, k) +> id;
+}
+
+module Bench() {
+    signal a: Electrical;
+    let s = Vdc { dc: 0.6 }(a, gnd);
+    let d = Diode(a, gnd);
+}

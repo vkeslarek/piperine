@@ -67,3 +67,14 @@ fn the_ddx_and_the_sens_of_a_value_after_a_conditional_exit_are_the_slope_of_the
         }
     }
 }
+
+#[test]
+fn the_ddx_through_a_fn_that_ends_in_a_loop_left_by_a_return_compiles_and_is_its_slope() {
+    // SM-05 AC 1 (spice-models SC5, the surface-potential solves of HiSIM): `newton_root` ends in a `loop` left only by a
+    // `return`; its tangent function compiles (`rustc` refused the `let` of its pair, typed as never returning) and gives the
+    // closed form: sqrt 4 = 2 and 1 / (2 sqrt 4) = 0.25 at 4 V
+    let seen = RUN.operating_point("loop_exits.msl", "LoopReturn", &["o", "s"]);
+    for ((name, wanted), actual) in ["newton_root", "ddx of newton_root"].into_iter().zip([2.0, 0.25]).zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("LoopReturn", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}

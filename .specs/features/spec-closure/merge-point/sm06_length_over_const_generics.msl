@@ -1,0 +1,25 @@
+//! spice-models SC6 (spec-closure SM-06): an array param whose length is an expression of a const generic, as `cpl`
+//! gives the triangle of an `N` by `N` matrix as one list: `l: [f64; N * (N + 1) / 2]`. Placed at `N = 3` with six
+//! values `1..6` (21 S in all) and pulled by 1 A, the node settles at `1 / 21` V.
+
+/// A pull of one ampere into a node.
+module Pull(p: Electrical) {}
+analog for Pull { i(p, gnd) +> -1.0; }
+
+/// A conductance that sums the triangle of an `N` by `N` matrix.
+module Triangle<const N: usize>(p: Electrical) {
+    l: [f64; N * (N + 1) / 2];
+}
+analog<N> for Triangle<N> {
+    let total = 0.0;
+    for k in 0..N * (N + 1) / 2 {
+        total = total + l[k];
+    }
+    i(p, gnd) +> v(p) * total;
+}
+
+module Bench() {
+    signal a: Electrical;
+    let pull = Pull(a);
+    let line = Triangle::<3> { l: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] }(a);
+}

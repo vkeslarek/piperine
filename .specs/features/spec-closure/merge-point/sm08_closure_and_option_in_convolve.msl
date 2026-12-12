@@ -1,0 +1,25 @@
+//! spice-models SC8 (spec-closure SM-08, GAPS L103): a closure or an `Option` binding inside the input or the
+//! `steady` of a `convolve`. A one-pole line whose input is scaled by a closure and whose steady gain is an `Option`
+//! param bound by `match`: driven at 3 V, `v(o) = 2 * 3 * 1.5 = 9` V at the operating point.
+
+/// A one-pole line with its input and steady gain computed through a closure and an `Option`.
+module Line(a: Electrical, b: Electrical) {
+    tau: f64 = 1m;
+    gain: Option<f64> = Some(1.5);
+}
+analog for Line {
+    let twice = |x: f64| 2.0 * x;
+    v(b) +> convolve(twice(v(a)),
+        |lag| lag - tau * (1.0 - (-lag / tau).exp()),
+        match gain { Some(g) => g, None => 1.0 },
+        |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+
+module Bench() {
+    signal src: Electrical;
+    signal o: Electrical;
+    let line = Line(src, o);
+}
+analog for Bench {
+    v(src, gnd) +> 3.0;
+}
