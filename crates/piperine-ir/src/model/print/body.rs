@@ -161,10 +161,13 @@ impl<'a> IrPrinter<'a> {
     /// The sites of the core operators the code refers to by index: `delay`, `last_accepted` and `convolution`.
     fn operator_sites(&mut self, scope: PrintScope<'_>, body: &BodyData) {
         for (i, site) in body.delays.iter().enumerate() {
-            let maximum = site.maximum.map_or(String::new(), |m| format!(", {}", self.render(scope, PrintPiece::Expression(m))));
-            let mut text = format!("delay{i}({}, {}{maximum}) {:?}", self.render(scope, PrintPiece::Expression(site.input)), self.render(scope, PrintPiece::Expression(site.time)), site.name);
+            // the input, the time and the maximum read the site's own locals
+            let own = PrintScope { locals: &site.locals, ..scope };
+            let maximum = site.maximum.map_or(String::new(), |m| format!(", {}", self.render(own, PrintPiece::Expression(m))));
+            let mut text = format!("delay{i}({}, {}{maximum}) {:?}", self.render(own, PrintPiece::Expression(site.input)), self.render(own, PrintPiece::Expression(site.time)), site.name);
             text.push_str(&self.at(&site.origin));
             self.line(1, &text);
+            self.locals(2, &site.locals);
         }
         for (i, site) in body.last_accepted.iter().enumerate() {
             let mut text = format!("last_accepted{i}({}) {:?}", self.render(scope, PrintPiece::Expression(site.input)), site.name);
@@ -172,13 +175,14 @@ impl<'a> IrPrinter<'a> {
             self.line(1, &text);
         }
         for (i, site) in body.convolutions.iter().enumerate() {
-            // the closures read the site's own locals
+            // the input, the steady gain and the closures read the site's own locals
             let closures = PrintScope { locals: &site.locals, ..scope };
-            let roots = [(Some(site.input), scope), (Some(site.second_integral), closures), (Some(site.steady), scope), (Some(site.response), closures), (site.relative_tolerance, scope), (site.absolute_tolerance, scope)];
+            let roots = [(Some(site.input), closures), (Some(site.second_integral), closures), (Some(site.steady), closures), (Some(site.response), closures), (site.relative_tolerance, scope), (site.absolute_tolerance, scope)];
             let parts: Vec<String> = roots.iter().map(|(root, at)| root.map_or_else(|| "_".to_string(), |id| self.render(*at, PrintPiece::Expression(id)))).collect();
             let mut text = format!("convolution{i}({}) {:?}", parts.join(", "), site.name);
             text.push_str(&self.at(&site.origin));
             self.line(1, &text);
+            self.locals(2, &site.locals);
         }
     }
 
