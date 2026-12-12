@@ -5,11 +5,12 @@
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, FileId, FnParamData};
+use crate::pom::{BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKind, BodyExpressionId, FileId, FnParamData};
 
 use crate::types::generics::bounds::BoundCheck;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
+use crate::types::generics::GenericsSolver;
 use crate::types::{Callee, GenericValue, Instantiation, CalleeMethod, Substitution, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
@@ -106,6 +107,15 @@ impl ExpressionTyping<'_, '_> {
             && self.state.design.declaration_data(function).parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)))
     }
 
+    /// Whether the generic arguments a method call writes (`x.m::<..>()`) fit the method's list, whatever the kind of method
+    /// (§3.8.5, §3.8.7): more than it takes is `E0187`, and `None` after the refusal.
+    pub(in crate::types) fn method_arguments_fit(&mut self, expr: BodyExpressionId, function: DeclarationId) -> Option<()> {
+        let BodyExpressionKind::MethodCall { generics, .. } = &self.state.design.expression_node(expr).kind else { return Some(()) };
+        let written = GenericsSolver::angle_arguments(generics.clone()).len();
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        self.generics().written_arguments_fit(function, written, file, span).then_some(())
+    }
+
     /// The function `name` that `recv_ty` has as a method: its inherent `impl`'s, else the one a trait
     /// gives it (§3.7.8). `None` when the project writes none for the type.
     pub(super) fn method_of(&mut self, recv_ty: &CheckedType, name: &str) -> Option<DeclarationId> {
@@ -121,6 +131,7 @@ impl ExpressionTyping<'_, '_> {
     /// argument, the arguments bind to the parameters after it, and the call records
     /// `Callee::Method(function)`. `None` after a refusal.
     pub(in crate::types) fn method_call_of(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        self.method_arguments_fit(expr, function)?;
         self.reach(function);
         if matches!(recv_ty, CheckedType::Param(_)) {
             let implementations = self.state.traits.implementations_of(function);
@@ -164,6 +175,7 @@ impl ExpressionTyping<'_, '_> {
             let file = self.file_of_expression(expr);
             return self.method_not_found(&node, recv_ty, file);
         }
+        self.method_arguments_fit(expr, function)?;
         let called = self.method_signature(expr, recv, recv_ty, function, args)?;
         let (params, result, under) = match self.state.design.declaration_data(function).generics_span {
             Some(_) => {

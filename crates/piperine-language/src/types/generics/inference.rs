@@ -246,7 +246,7 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// The arguments written in `<..>` on a path's segment; none for a segment without them.
-    fn angle_arguments(arguments: Option<GenericArgumentsNode>) -> Vec<GenericArgumentNode> {
+    pub(in crate::types) fn angle_arguments(arguments: Option<GenericArgumentsNode>) -> Vec<GenericArgumentNode> {
         match arguments {
             Some(GenericArgumentsNode::Angle { arguments, .. }) => arguments,
             _ => Vec::new(),

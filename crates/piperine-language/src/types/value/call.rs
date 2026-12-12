@@ -8,6 +8,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{BodyArgument, BuiltinId, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, ExpressionNode, FileId, LanguageItem, BodyPatternKind, PomResolution};
+use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
@@ -136,6 +137,7 @@ impl ExpressionTyping<'_, '_> {
     /// the declared result as the type.
     fn function_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let function = self.overload_of(function, args);
+        self.function_arguments_fit(callee, function)?;
         // `include_str` is typed by its own rules, not as a call of its declaration (§20)
         if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
             return self.include_str(expr, args);
@@ -167,6 +169,16 @@ impl ExpressionTyping<'_, '_> {
         }
         let (params, ret) = self.signature(function)?;
         self.finish_call(expr, callee, function, params, ret, args, true)
+    }
+
+    /// Whether the generic arguments a call writes after the function's name (`f::<..>(x)`) fit its list: more than it takes,
+    /// none at all for a function with no list, is `E0187` (§3.8.7); `None` after the refusal.
+    fn function_arguments_fit(&mut self, callee: BodyExpressionId, function: DeclarationId) -> Option<()> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return Some(()) };
+        let segment = self.state.design.path_node(*path).segments.last();
+        let written = GenericsSolver::angle_arguments(segment.and_then(|segment| segment.arguments.clone())).len();
+        let (file, span) = (self.file_of_expression(callee), self.state.design.expression_node(callee).span);
+        self.generics().written_arguments_fit(function, written, file, span).then_some(())
     }
 
     /// The typing of a call of `function` once its parameter types and result are known (a generic
@@ -426,7 +438,7 @@ impl ExpressionTyping<'_, '_> {
         };
         let Some((function, receiver)) = found else { return self.method_not_found(node, &recv_ty, file) };
         match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
-            Some(row) if row.is_typed_by_contract() => self.sequence_row(expr, row, &receiver, args),
+            Some(row) if row.is_typed_by_contract() => self.sequence_row(expr, function, row, &receiver, args),
             Some(row) => self.intrinsic_method_call(expr, *recv, &receiver, function, row, args),
             None => self.method_call_of(expr, *recv, &receiver, function, args),
         }

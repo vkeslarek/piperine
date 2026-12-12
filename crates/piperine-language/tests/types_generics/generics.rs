@@ -585,3 +585,21 @@ fn a_callee_length_not_yet_substituted_is_compared_by_value_at_the_instantiation
     let source = "fn f<const N: usize>(x: [f64; N + 1]) -> f64 { x[0] }\nfn g<const M: usize>(y: [f64; 1 + M]) -> f64 { f::<M>(y) }\n";
     assert_eq!(GenericSources::standard_codes(source), Vec::<String>::new());
 }
+
+#[test]
+fn written_generic_arguments_on_an_item_with_no_generics_are_e0187_for_every_call_kind() {
+    // §3.8.5, §3.8.7: one rule for a `std` method, a sequence method, a project method, a bound method and a `fn`
+    let project = "struct G { g: f64 }\nimpl G { fn twice(self, x: f64) -> f64 { 2.0 * x * self.g } }\n";
+    let bound = "trait Plain { fn plain(self, x: f64) -> f64; }\nstruct H { h: f64 }\nimpl Plain for H { fn plain(self, x: f64) -> f64 { x * self.h } }\n";
+    let cases = [
+        ("std method", "fn f(x: f64) -> f64 { x.abs::<3>() }\n".to_string()),
+        ("sequence method", "fn f(a: [f64; 2]) -> f64 { a.iter().sum::<u8>() }\n".to_string()),
+        ("project method", format!("{project}fn f(g: G) -> f64 {{ g.twice::<2>(1.0) }}\n")),
+        ("bound method", format!("{bound}fn f<T: Plain>(t: T) -> f64 {{ t.plain::<2>(1.0) }}\n")),
+        ("function", "fn twice(x: f64) -> f64 { 2.0 * x }\nfn f(x: f64) -> f64 { twice::<2>(x) }\n".to_string()),
+    ];
+    for (kind, source) in cases {
+        let found = GenericSources::model_errors(&source);
+        assert_eq!(GenericSources::codes_of(&found), ["E0187"], "{kind}: {found:?}");
+    }
+}

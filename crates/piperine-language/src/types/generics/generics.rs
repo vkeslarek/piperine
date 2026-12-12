@@ -254,6 +254,20 @@ impl GenericsSolver<'_, '_> {
         }
     }
 
+    /// Whether a call of `item` that writes `written` generic arguments after its name gives the list room for them: a
+    /// callee with no list takes none, one with a list at most its length (§3.5, §3.8.7). More is `E0187` at `span` and `false`.
+    /// The one rule of every call kind: functions, project, `std` and bound methods, and sequence methods.
+    pub(in crate::types) fn written_arguments_fit(&mut self, item: DeclarationId, written: usize, file: FileId, span: Span) -> bool {
+        let high = GenericSignature::of(self.state.design, item).parameters.len();
+        if written <= high {
+            return true;
+        }
+        let name = self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let takes = if high == 0 { "no generic arguments".to_string() } else { format!("at most {high} generic arguments") };
+        self.coded(file, "E0187", span, format!("`{name}` takes {takes}, found {written} (§3.8.7)"), "the wrong number of generic arguments");
+        false
+    }
+
     /// Whether a use of `item` writes `written` generic arguments where its list takes
     /// `required..=all` (§3.8.7); a wrong number is `E0187` at `span`, naming the item.
     pub(in crate::types) fn generic_argument_count(&mut self, item: DeclarationId, written: usize, file: FileId, span: Span) -> bool {
