@@ -733,3 +733,45 @@ fn eval08_ac1_compute_ddx_e_p_forward_tangent_residual() {
     let other = Variable::Potential { plus: Terminal::Node(1), minus: Terminal::Ground };
     assert_eq!(Block::tangent(other, x).0, 0.0, "another probe is a constant");
 }
+
+#[test]
+fn eval08_ac4_ddx_applied_name_holds_ddx_give_second() {
+    let (x, k) = (0.7f64, 1.5f64);
+    let own = Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground };
+    // u = x²k + x²k², so u'' = 2k + 2k²
+    let closed = 2.0 * k + 2.0 * k * k;
+    let local = |name: &str, mutable: bool| Local { name: name.into(), value_type: ValueType::F64, mutable };
+    // `ddx(ddx(u, v(a)), v(a))`: the second tangent takes the tangent of the tangent statements of the first
+    let mut builder = IrBuilder::new();
+    let block = Block::new(&mut builder);
+    let mut differentiation = Differentiation::new(&mut builder, BodyId(0), own).with_locals(block.locals.clone());
+    let first = differentiation.of_after(&block.prefix, block.value).expect("the first derivative");
+    let second = differentiation.of_after(&[], first).expect("the second derivative");
+    let locals: Vec<Local> = block.locals.iter().cloned().chain(differentiation.added_locals().iter().cloned()).collect();
+    let count = locals.len();
+    let ir = Bench::finished_in(builder, second, locals, block.prefix.clone());
+    let actual = Machine::new(&ir, Bench::at(x)).value_in_block(second, count).real();
+    assert!((actual - closed).abs() <= 1e-12 * closed, "ddx(ddx(u)): {actual}, closed form {closed}");
+    // `let d = ddx(u, v(a)); ddx(d, v(a))`: a name that holds a `ddx`
+    let mut builder = IrBuilder::new();
+    let block = Block::new(&mut builder);
+    let mut base = block.locals.clone();
+    base.push(local("d", false));
+    let mut differentiation = Differentiation::new(&mut builder, BodyId(0), own).with_locals(base.clone());
+    let first = differentiation.of_after(&block.prefix, block.value).expect("the first derivative");
+    let mut all = base;
+    all.extend(differentiation.added_locals().iter().cloned());
+    let (bind, held) = {
+        let mut s = Writer::new(&mut builder);
+        (s.bind(3, first), s.local(3, ValueType::F64))
+    };
+    let mut prefix = block.prefix.clone();
+    prefix.push(bind);
+    let mut differentiation = Differentiation::new(&mut builder, BodyId(0), own).with_locals(all.clone());
+    let second = differentiation.of_after(&prefix, held).expect("the derivative of the name");
+    let locals: Vec<Local> = all.iter().cloned().chain(differentiation.added_locals().iter().cloned()).collect();
+    let count = locals.len();
+    let ir = Bench::finished_in(builder, second, locals, prefix);
+    let actual = Machine::new(&ir, Bench::at(x)).value_in_block(second, count).real();
+    assert!((actual - closed).abs() <= 1e-12 * closed, "let d = ddx(u); ddx(d): {actual}, closed form {closed}");
+}

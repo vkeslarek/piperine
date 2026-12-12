@@ -3582,7 +3582,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C179 (EVAL-08 AC 4): `tangents::eval08_ac4_ddx_applied_name_holds_ddx_give_second` passes (`ir-model`)
+- [x] C179 (EVAL-08 AC 4): `tangents::eval08_ac4_ddx_applied_name_holds_ddx_give_second` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs`
 **Gate**: Build; Run ir-model

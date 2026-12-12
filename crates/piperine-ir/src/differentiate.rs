@@ -17,6 +17,9 @@
 //! * the body of a function differentiates forward (`statements`): each statement gains a tangent statement beside
 //!   it, under the same control flow, so a loop, a `break`, a `continue`, an early `return` and an assignment run as
 //!   written, each carrying its tangent;
+//! * the unit of differentiation is the statement prefix of the `analog` block ([`Differentiation::of_after`]): the same
+//!   tangent statements are written beside the prefix, once per leaf, and a derivative is an ordinary expression, so
+//!   differentiating one (a second derivative, or a name that holds a `ddx`) takes the tangent of its tangent statements;
 //! * a composite written out is the same form over the tangents of its parts, and a part read from a composite is that
 //!   part of the composite's tangent (`shape`);
 //! * a form with no rule (a closure, a call through a value, a statement outside a function) is

@@ -113,7 +113,6 @@ spec-closure	C172	run lang-elab-structure names no test instances::eval07_ac2_ne
 spec-closure	C173	run lang-elab-values names no test recursion::eval07_ac3_recursion_makes_no_structure_analog_included_lower
 spec-closure	C174	run lang-elab-structure names no test structure::eval07_ac4_recursion_s_body_makes_structure_depth_not
 spec-closure	C175	run lang-elab-values names no test number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation
-spec-closure	C179	run ir-model names no test tangents::eval08_ac4_ddx_applied_name_holds_ddx_give_second
 spec-closure	C180	run lang-types-analog names no test derivatives::eval08_ac5_argument_tangent_not_identically_zero_passes_through
 spec-closure	C181	run lang-elab-analog names no test branch_flows::eval08_ac6_flow_branch_no_potential_contribution_read_give
 spec-closure	C182	run lang-elab-analog names no test branch_flows::eval08_ac7_i_b_reads_flow_potential_branch_declared
