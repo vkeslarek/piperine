@@ -144,3 +144,18 @@ fn a_block_a_closure_or_an_option_binding_in_a_delay_input_gives_what_the_inline
         }
     }
 }
+
+#[test]
+fn an_option_comparison_an_array_sum_or_an_option_map_in_a_delay_input_gives_what_the_inline_form_gives() {
+    // §14.6.1: the input is any `f64` expression, however many locals it binds. The ramp is `F = 1 + 1000 t`; `Some(F) == None` makes the
+    // input `F`, `[F, 2].iter().sum()` makes `F + 2`, `Some(F).map(|y| 2 y)` makes `2 F`, and the three together under a `ddx` of the
+    // delayed value (held constant) make `4 F + 2`: the operating point's value until 1 ms, then the value as it was 1 ms ago.
+    for (top, factor, offset) in [("OptionComparedDelayBench", 1.0, 0.0), ("ArraySumDelayBench", 1.0, 2.0), ("OptionMapDelayBench", 2.0, 0.0), ("MixedDelayDdxBench", 4.0, 2.0)] {
+        let points = Delayed::output(top, 2e-3, 20e-6);
+        assert!(points.len() > 20, "{top}: the transient takes steps");
+        for (t, v) in points {
+            let wanted = factor * if t <= 1e-3 { 1.0 } else { 1.0 + 1000.0 * (t - 1e-3) } + offset;
+            ToleranceContract::TRAN_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::Time(t)), wanted, v);
+        }
+    }
+}

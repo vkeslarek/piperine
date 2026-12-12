@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use super::walk::{CodeWalk, Owner, WalkPosition, WalkStep};
 use super::{ClassCheck, TypeCheck};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BodyData, CarrierRole, ChildValue, ConvolutionSite, EventSource, Expression, ObservableScope, Projection, ValueType};
+use crate::model::{BodyData, CarrierRole, ChildValue, ConvolutionSite, EventSource, Expression, Local, ObservableScope, Projection, ValueType};
 
 impl TypeCheck<'_> {
     /// Walks the code of every body, then of every function, then checks the recursion `analog`
@@ -185,7 +185,7 @@ impl TypeCheck<'_> {
         }
         for (k, site) in body.delays.iter().enumerate() {
             let roots: Vec<ExpressionId> = [site.input, site.time].into_iter().chain(site.maximum).collect();
-            self.value_input(body, format!("body {} delay {k}", body.name), &roots);
+            self.value_input_over(body, format!("body {} delay {k}", body.name), &roots, &site.locals);
         }
         for (k, site) in body.last_accepted.iter().enumerate() {
             self.value_input(body, format!("body {} last_accepted {k}", body.name), &[site.input]);
@@ -196,7 +196,7 @@ impl TypeCheck<'_> {
         for (k, site) in body.convolutions.iter().enumerate() {
             let roots: Vec<ExpressionId> = [site.input, site.steady].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance).collect();
             let item = format!("body {} convolution {k}", body.name);
-            self.value_input(body, item.clone(), &roots);
+            self.value_input_over(body, item.clone(), &roots, &site.locals);
             self.kernel_closures(body, item, site);
         }
     }
@@ -218,6 +218,19 @@ impl TypeCheck<'_> {
     /// may read an `ac_stim` site.
     fn value_input(&mut self, body: &BodyData, item: String, roots: &[ExpressionId]) {
         let owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
+        self.walk_value_roots(owner, roots);
+    }
+
+    /// As `value_input`, over the site's own table of `locals` in place of the body's.
+    fn value_input_over(&mut self, body: &BodyData, item: String, roots: &[ExpressionId], locals: &[Local]) {
+        let mut owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
+        owner.locals = locals.iter().map(|l| l.value_type.clone()).collect();
+        owner.mutable = locals.iter().map(|l| l.mutable).collect();
+        self.walk_value_roots(owner, roots);
+    }
+
+    /// The `f64` roots walked as one owner's code.
+    fn walk_value_roots(&mut self, owner: Owner, roots: &[ExpressionId]) {
         let mut walk = CodeWalk::new(owner, 0);
         for &root in roots {
             self.require_type(&walk, root, &ValueType::F64);

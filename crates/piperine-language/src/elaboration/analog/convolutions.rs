@@ -2,9 +2,8 @@
 //! call per frame, whose output is the private pin `convolution<k>.value`; every read of the call is
 //! `Expr::Convolution(k)`, as a `delay`'s is `Expr::Delay(k)`.
 //!
-//! `x` and `steady` are lowered *standalone*, as a delay's input is (§14 rule 9). The two closures
-//! are lowered standalone too, their parameters and `let`s locals of the site's own table, as a
-//! reaction's are; the backends call them with the lag and the frequency. What `steady` and the closures read besides
+//! `x`, `steady` and the two closures are lowered *standalone*, as a delay's input is (§14 rule 9), their
+//! parameters, `let`s and bindings locals of the site's own table, as a reaction's are; the backends call them with the lag and the frequency. What `steady` and the closures read besides
 //! their own parameters and `let`s must be constant during an analysis (§14.14.1): judged on the
 //! lowered forms of each frame, after the value inputs are substituted, else `E0458` at the call.
 //! `reltol` and `abstol` are discrete pins on the parameter cone, as a `delay`'s `max` is (§14.14.2).
@@ -17,7 +16,6 @@ use piperine_ir::{ConvolutionSite, Expression, ExpressionId as LoweredExpr, IrOr
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
 use crate::pom::BodyExpressionId;
-use crate::refusal::forms::AnalogForm;
 
 /// The arguments of one `convolve` call, in the order of its ports; `None` for an optional one left out.
 pub(super) struct ConvolveArguments {
@@ -58,7 +56,6 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].convolutions.get(&call).copied() {
             return Some(self.emit(Expression::Convolution(site), ValueType::F64, origin));
         }
-        let span = self.state.design.expression_node(call).span;
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
@@ -66,18 +63,12 @@ impl AnalogLowering<'_, '_, '_> {
         let steady = self.values().lower_expression(&mut standalone, args.steady)?;
         let relative_tolerance = self.digital().optional_constant(&mut standalone, args.relative_tolerance, "a `convolve` reltol")?;
         let absolute_tolerance = self.digital().optional_constant(&mut standalone, args.absolute_tolerance, "a `convolve` abstol")?;
+        // the closures are lowered in the same standalone scope: what the input, the `steady` and the closures bind is kept
+        // with the site in one table, wherever the call is read (a `ddx`, a delay's input), and a `Local` indexes it
+        let second_integral = self.values().lower_expression(&mut standalone, args.second_integral)?;
+        let response = self.values().lower_expression(&mut standalone, args.response)?;
         scope.adopt_standalone(&mut standalone);
-        if !standalone.values.locals.is_empty() {
-            self.refuse(scope.values.file, span, AnalogForm::ClosureOrOptionBindingInsideConvolveInput);
-            return None;
-        }
-        // the closures bind locals of their own, kept with the site: lowered standalone wherever the call is read
-        // (a `ddx`, a delay's input), their parameters index the site's table
-        let mut closures = Self::standalone_scope(scope);
-        let second_integral = self.values().lower_expression(&mut closures, args.second_integral)?;
-        let response = self.values().lower_expression(&mut closures, args.response)?;
-        scope.adopt_standalone(&mut closures);
-        let locals = std::mem::take(&mut closures.values.locals);
+        let locals = std::mem::take(&mut standalone.values.locals);
         for (argument, lowered, what, writing) in [
             (args.steady, steady, "`steady`", "params and constants"),
             (args.second_integral, second_integral, "`second_integral`", "its own argument, params and constants"),

@@ -2163,6 +2163,8 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 **Gate**: Build; `cargo test -p piperine-language --test elab_analog`; `cargo test -p piperine-parity --test source_behavior convolve`
 **Commit**: `feat(language): locals inside a convolve input`
 
+**Done (T151)**: closed by `spec-closure` (lane p3-delay, `sc-3-delay`): the convolution site keeps the locals its input, `steady` and closures bind in one table; the refusal and the L103 row are gone, with value tests in `source_behavior/convolve.rs`. The boxes above stay unticked until this task's own named tests pass.
+
 ---
 
 

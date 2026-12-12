@@ -96,3 +96,43 @@ module ClosureFormBench() { signal src: Electrical; signal o: Electrical; let f 
 analog for ClosureFormBench { v(src, gnd) +> 3.0; }
 module OptionFormBench() { signal src: Electrical; signal o: Electrical; let f = OptionForm(src, o); }
 analog for OptionFormBench { v(src, gnd) +> 3.0; }
+
+/// The low-pass (steady gain 1) of an input that binds locals of its own, a constant 3 V in: the output at the
+/// operating point is the input itself (§14.14.12).
+module CompareOptionForm(a: Electrical, b: Electrical) {
+    tau: f64 = 1m;
+}
+analog for CompareOptionForm {
+    v(b) +> convolve(if Some(v(a)) == None { 1.0 } else { v(a) }, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+module CompareOptionBench() { signal src: Electrical; signal o: Electrical; let f = CompareOptionForm(src, o); }
+analog for CompareOptionBench { v(src, gnd) +> 3.0; }
+
+module ArraySumForm(a: Electrical, b: Electrical) {
+    tau: f64 = 1m;
+}
+analog for ArraySumForm {
+    v(b) +> convolve([v(a), 2.0].iter().sum(), |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+module ArraySumBench() { signal src: Electrical; signal o: Electrical; let f = ArraySumForm(src, o); }
+analog for ArraySumBench { v(src, gnd) +> 3.0; }
+
+module OptionMapForm(a: Electrical, b: Electrical) {
+    tau: f64 = 1m;
+}
+analog for OptionMapForm {
+    v(b) +> convolve(Some(v(a)).map(|y: f64| y * 2.0).unwrap_or(0.0), |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+module OptionMapBench() { signal src: Electrical; signal o: Electrical; let f = OptionMapForm(src, o); }
+analog for OptionMapBench { v(src, gnd) +> 3.0; }
+
+/// The three forms in one input, the convolved value read under a `ddx` (held constant, §14.14.4): the input is `4 F + 2`, 14 V.
+module MixedForm(a: Electrical, b: Electrical) {
+    tau: f64 = 1m;
+}
+analog for MixedForm {
+    let y = convolve(Some(v(a)).map(|y: f64| y * 2.0).unwrap_or(0.0) + [v(a), 2.0].iter().sum() + (if Some(v(a)) == None { 1.0 } else { v(a) }), |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    v(b) +> ddx(y * v(a), v(a));
+}
+module MixedBench() { signal src: Electrical; signal o: Electrical; let f = MixedForm(src, o); }
+analog for MixedBench { v(src, gnd) +> 3.0; }

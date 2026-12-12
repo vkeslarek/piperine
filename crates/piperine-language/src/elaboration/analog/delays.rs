@@ -13,7 +13,6 @@ use super::AnalogLowering;
 use piperine_ir::{DelaySite, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::AnalogForm;
 use crate::msl::Diagnostic;
 use crate::pom::BodyExpressionId;
 
@@ -24,7 +23,6 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].delays.get(&call).copied() {
             return Some(self.emit(Expression::Delay(site), ValueType::F64, origin));
         }
-        let span = self.state.design.expression_node(call).span;
         let [input, time, rest @ ..] = args else { return None };
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
@@ -34,10 +32,8 @@ impl AnalogLowering<'_, '_, '_> {
         let time = self.values().lower_expression(&mut standalone, *time)?;
         let maximum = self.digital().optional_constant(&mut standalone, rest.first().copied(), "a `delay` max")?;
         scope.adopt_standalone(&mut standalone);
-        if !standalone.values.locals.is_empty() {
-            self.refuse(scope.values.file, span, AnalogForm::ClosureOrOptionBindingInsideDelayInput);
-            return None;
-        }
+        // what the three bind is kept with the site: a `Local` read in them indexes its table
+        let locals = std::mem::take(&mut standalone.values.locals);
         if maximum.is_none() && !self.constant_during_an_analysis(time) {
             let module = self.state.design.declaration_data(self.state.structure.frames[scope.values.frame].module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             let message = format!("`delay` in module `{module}` has no `max` and its `td` is not constant during an analysis (§14.6.2): give it a `max`, or write `td` over params and constants");
@@ -45,7 +41,7 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         let site = self.state.digital.structure.delays.len() as u32;
-        self.state.digital.structure.delays.push(DelaySite { name: format!("delay{site}"), input, time, maximum, origin: origin.clone() });
+        self.state.digital.structure.delays.push(DelaySite { name: format!("delay{site}"), input, time, maximum, locals, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].delays.insert(call, site);
         Some(self.emit(Expression::Delay(site), ValueType::F64, origin))
     }

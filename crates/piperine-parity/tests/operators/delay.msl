@@ -106,3 +106,48 @@ analog for OptionDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
     v(o, gnd) +> delay(match scale { Some(k) => k * v(src, gnd), None => v(src, gnd) }, 1m);
 }
+
+/// `delay` of an `Option` compared with `None`: the input is `F`, the ramp (`Some(F) == None` is false).
+module OptionComparedDelayBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+}
+analog for OptionComparedDelayBench {
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    v(o, gnd) +> delay(if Some(v(src, gnd)) == None { 1.0 } else { v(src, gnd) }, 1m);
+}
+
+/// `delay` of a sum over an array: the input is `F + 2`.
+module ArraySumDelayBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+}
+analog for ArraySumDelayBench {
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    v(o, gnd) +> delay([v(src, gnd), 2.0].iter().sum(), 1m);
+}
+
+/// `delay` of an `Option` mapped by a closure: the input is `2 F`.
+module OptionMapDelayBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+}
+analog for OptionMapDelayBench {
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    v(o, gnd) +> delay(Some(v(src, gnd)).map(|y: f64| y * 2.0).unwrap_or(0.0), 1m);
+}
+
+/// The three forms in one input, the delayed value read under a `ddx`: the input is `4 F + 2` and the `ddx` of
+/// the delayed value times `F` by `F` holds the delayed value constant, so `v(o)` is the delayed input.
+module MixedDelayDdxBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+}
+analog for MixedDelayDdxBench {
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    let held = delay(
+        Some(v(src, gnd)).map(|y: f64| y * 2.0).unwrap_or(0.0) + [v(src, gnd), 2.0].iter().sum() + (if Some(v(src, gnd)) == None { 1.0 } else { v(src, gnd) }),
+        1m,
+    );
+    v(o, gnd) +> ddx(held * v(src, gnd), v(src, gnd));
+}

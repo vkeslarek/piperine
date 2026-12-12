@@ -609,10 +609,6 @@
   "family": "Analog",
   "name": "ClosureOrOptionBindingInsideDdtState"
  },
- "a closure or an `Option` binding inside a `delay` input": {
-  "family": "Analog",
-  "name": "ClosureOrOptionBindingInsideDelayInput"
- },
  "a closure or an `Option` binding inside a `noise` density": {
   "family": "Analog",
   "name": "ClosureOrOptionBindingInsideNoiseDensity"

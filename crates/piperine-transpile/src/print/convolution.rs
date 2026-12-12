@@ -17,7 +17,7 @@ use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
-use crate::print::{AnalogPrinter, ExpressionPrinter, Text};
+use crate::print::{AnalogPrinter, Text};
 
 /// The bindings of a body's convolution inputs: the lines, and the reads they use.
 #[derive(Debug, Default)]
@@ -95,8 +95,8 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         Text::generated(&format!("convolution{k}_input"))
     }
 
-    /// The `let` of each site's input, in site order, and what it reads. None reads a local: the elaborator lowers
-    /// the input standalone.
+    /// The `let` of each site's input, in site order, and what it reads. The locals it binds are the
+    /// site's own, printed over its table.
     pub fn states(&self) -> Result<ConvolutionStates, TranspileError> {
         let body = self.printer.body;
         let mut states = ConvolutionStates::default();
@@ -104,10 +104,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
             let k = k as u32;
             let mut locals = BTreeSet::new();
             self.printer.reads(site.input, PlanMode::Terms, &mut locals, &mut states.sources);
-            if !locals.is_empty() {
-                return Err(self.printer.unsupported(&format!("the input of convolution site {k}, which reads a local")));
-            }
-            states.lines.push(format!("let {} = {};", Self::input_name(k), self.printer.values.expression(site.input)?));
+            states.lines.push(format!("let {} = {};", Self::input_name(k), self.printer.site_values(&site.locals).expression(site.input)?));
         }
         Ok(states)
     }
@@ -116,8 +113,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
     /// signature types its parameter: `{ let call_: &dyn Fn(R) -> R = &(move |lag| ..); call_(kernel_lag_) }`,
     /// printed over the site's own locals.
     fn called(&self, site: &ConvolutionSite, e: ExpressionId, argument: &str) -> Result<String, TranspileError> {
-        let body = self.printer.body;
-        let values = ExpressionPrinter::of_body(self.printer.ir, body).with_reads(AnalogPrinter::expression_reads(body)).with_locals(body, &site.locals);
+        let values = self.printer.site_values(&site.locals);
         let callee = match self.printer.ir.expression(e) {
             Expression::Closure { .. } => values.closure(e)?,
             _ => values.expression(e)?,
@@ -140,7 +136,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         let expression = part.expression(site);
         let value = match part.argument(f) {
             Some(argument) => self.called(site, expression, &printer.read_name(argument))?,
-            None => printer.values.expression(expression)?,
+            None => printer.site_values(&site.locals).expression(expression)?,
         };
         let name = format!("convolution{index}_{}", part.suffix());
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
