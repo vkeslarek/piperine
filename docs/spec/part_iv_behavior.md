@@ -868,7 +868,7 @@ entering the module at its port `p`.
   - *The tangent of a value* against a leaf has the shape of the value over its `f64` parts: an `f64` for an `f64`; a struct,
     tuple, array, enum or `f64?` of tangents for a composite; for an elaboration value, the tangent of its environment; nothing for an
     integer, a `bool`, a text or a float of another width, which are constant. A conversion out of `f64` is a rounding function whose
-    derivative, 0, is declared in the derivative column of Appendix H. No form yields a silent 0.
+    derivative, 0, is stated beside the derivative column of Appendix H.2. No form yields a silent 0.
   - *The tangent of a statement* is a statement beside it, under the same control flow: `let x = e` gains `let dx = de`; `x = e` gains
     `dx = de`; a pattern binds the tangents of what it binds; a loop, `break`, `continue` and an early `return` run as written. A
     `while`, a `loop`, an `if let`, a `let` of a pattern, an assignment to a field or an element, an array read by an index and a

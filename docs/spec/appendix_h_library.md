@@ -50,7 +50,7 @@ Every `f64` method has its derivative in the last column. `dx` is the tangent of
 arguments of the same name; "against `p`" is understood (P3.9: the tangent is taken against one leaf at a time). A derivative is
 a statement beside the value, under the same control flow. **A method is not added to this table without its derivative**, and
 no method yields a silent 0: where the tangent is 0, the cell says 0 and the reason is stated by the rule. The column belongs to
-`f64`: a float of another width, an integer and a `bool` are constant under `ddx` (P3.9). [EVAL-08; CD-59, SM-05, SM-16]
+`f64`: a float of another width, an integer and a `bool` are constant under `ddx` (P3.9). A conversion out of `f64`, `x as T` of §1.5 to a float width, an integer or `bool`, is a rounding or truncating function and has the derivative `0`: it is no method, so it has no row, and this sentence is its cell. [EVAL-08; CD-59, SM-05, SM-16]
 
 | Name | Signature | Note | Derivative |
 | --- | --- | --- | --- |
@@ -86,7 +86,6 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 | `is_nan` | `fn is_nan(self) -> bool` |  | none: a `bool` is constant |
 | `is_finite` | `fn is_finite(self) -> bool` |  | none |
 | `is_infinite` | `fn is_infinite(self) -> bool` |  | none |
-| conversion out of `f64` | `x as T`, for a float width, an integer or `bool` (§1.5) | a rounding or truncating function | `0` |
 
 **Dynamic semantics**
 
