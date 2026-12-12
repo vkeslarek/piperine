@@ -1,0 +1,94 @@
+//! Locals read by `ddx` and flows read by value, run from source (Part IV §11 rule 1, §14.2.3). Each `F<n>` is a module whose output
+//! is forced to one value or one derivative at `v(a)` = 0.7; the closed form of each is written in `local_values.rs`.
+
+fn sq(u: f64) -> f64 { u * u }
+fn clip(u: f64) -> f64 { if u > 0.5 { return u * u * u; } u * 3.0 }
+
+module F1(a: Electrical, o: Electrical) {}
+analog for F1 { let x = 1.0; v(o, gnd) +> i(a, gnd); x = 5.0; i(a, gnd) +> x; }
+module Bench1() { signal a: Electrical; signal o: Electrical; let m = F1(a, o); }
+analog for Bench1 { v(a, gnd) +> 0.7; }
+module F2(a: Electrical, o: Electrical) {}
+analog for F2 { v(o, gnd) +> i(a, gnd); if v(a, gnd) > 0.5 { i(a, gnd) +> 2.0; } i(a, gnd) +> 3.0; }
+module Bench2() { signal a: Electrical; signal o: Electrical; let m = F2(a, o); }
+analog for Bench2 { v(a, gnd) +> 0.7; }
+module F7(a: Electrical, o: Electrical) {}
+analog for F7 { i(a, gnd) +> 2.0 * v(a, gnd); v(o, gnd) +> ddx(i(a, gnd) * i(a, gnd), i(a, gnd)); }
+module Bench7() { signal a: Electrical; signal o: Electrical; let m = F7(a, o); }
+analog for Bench7 { v(a, gnd) +> 0.7; }
+module F8(a: Electrical, o: Electrical) {}
+analog for F8 { let y = i(a, gnd) * 2.0; i(a, gnd) +> 3.0; v(o, gnd) +> y; }
+module Bench8() { signal a: Electrical; signal o: Electrical; let m = F8(a, o); }
+analog for Bench8 { v(a, gnd) +> 0.7; }
+module F9(a: Electrical, o: Electrical) {}
+analog for F9 { let k = i(a, gnd); let f = |x: f64| x * k; i(a, gnd) +> 3.0; v(o, gnd) +> f(2.0); }
+module Bench9() { signal a: Electrical; signal o: Electrical; let m = F9(a, o); }
+analog for Bench9 { v(a, gnd) +> 0.7; }
+module F10(a: Electrical, o: Electrical) {}
+analog for F10 { v(o, gnd) +> sq(i(a, gnd)); i(a, gnd) +> 3.0; }
+module Bench10() { signal a: Electrical; signal o: Electrical; let m = F10(a, o); }
+analog for Bench10 { v(a, gnd) +> 0.7; }
+module F11(a: Electrical, o: Electrical) {}
+analog for F11 { let y = v(a, gnd) * v(a, gnd); v(o, gnd) +> ddx(i(a, gnd) * y, v(a, gnd)); i(a, gnd) +> y; }
+module Bench11() { signal a: Electrical; signal o: Electrical; let m = F11(a, o); }
+analog for Bench11 { v(a, gnd) +> 0.7; }
+module F12(a: Electrical, o: Electrical) {}
+analog for F12 { let m = v(a, gnd); m = m * 3.0; v(o, gnd) +> ddx(m, v(a, gnd)); }
+module Bench12() { signal a: Electrical; signal o: Electrical; let m = F12(a, o); }
+analog for Bench12 { v(a, gnd) +> 0.7; }
+module F13(a: Electrical, o: Electrical) {}
+analog for F13 { let m = v(a, gnd); if v(a, gnd) > 0.5 { m = m * m; } v(o, gnd) +> ddx(m, v(a, gnd)); }
+module Bench13() { signal a: Electrical; signal o: Electrical; let m = F13(a, o); }
+analog for Bench13 { v(a, gnd) +> 0.7; }
+module F14(a: Electrical, o: Electrical) {}
+analog for F14 { let m = 1.0; for j in 0..3 { m = m * v(a, gnd); } v(o, gnd) +> ddx(m, v(a, gnd)); }
+module Bench14() { signal a: Electrical; signal o: Electrical; let m = F14(a, o); }
+analog for Bench14 { v(a, gnd) +> 0.7; }
+module F15(a: Electrical, o: Electrical) {}
+analog for F15 { let m = 1.0; let n = 0; while n < 3 { m = m * v(a, gnd); n += 1; } v(o, gnd) +> ddx(m, v(a, gnd)); }
+module Bench15() { signal a: Electrical; signal o: Electrical; let m = F15(a, o); }
+analog for Bench15 { v(a, gnd) +> 0.7; }
+module F16(a: Electrical, o: Electrical) {}
+analog for F16 { v(o, gnd) +> ddx(clip(v(a, gnd)), v(a, gnd)); }
+module Bench16() { signal a: Electrical; signal o: Electrical; let m = F16(a, o); }
+analog for Bench16 { v(a, gnd) +> 0.7; }
+module F17(a: Electrical, o: Electrical) {}
+analog for F17 { v(o, gnd) +> ddx(last_accepted(v(a, gnd)).unwrap_or(2.0) * v(a, gnd), v(a, gnd)); }
+module Bench17() { signal a: Electrical; signal o: Electrical; let m = F17(a, o); }
+analog for Bench17 { v(a, gnd) +> 0.7; }
+module F18(a: Electrical, o: Electrical) {}
+analog for F18 { let m = v(a, gnd); let d = ddx(m * m, v(a, gnd)); m = m * 10.0; v(o, gnd) +> d + ddx(d * m, v(a, gnd)); }
+module Bench18() { signal a: Electrical; signal o: Electrical; let m = F18(a, o); }
+analog for Bench18 { v(a, gnd) +> 0.7; }
+module F19(a: Electrical, o: Electrical) {}
+analog for F19 { v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd)); i(a, gnd) +> ddt(v(a, gnd)) + 3.0; }
+module Bench19() { signal a: Electrical; signal o: Electrical; let m = F19(a, o); }
+analog for Bench19 { v(a, gnd) +> 0.7; }
+module F20(a: Electrical, o: Electrical) {}
+analog for F20 { let s = 0.0; for j in 0..3 { s = s + i(a, gnd); i(a, gnd) +> 1.0; } v(o, gnd) +> s; }
+module Bench20() { signal a: Electrical; signal o: Electrical; let m = F20(a, o); }
+analog for Bench20 { v(a, gnd) +> 0.7; }
+module F24(a: Electrical, o: Electrical) {}
+analog for F24 { v(o, gnd) +> ddt(i(a, gnd)) + delay(i(a, gnd), 1n); i(a, gnd) +> 1.0; }
+module Bench24() { signal a: Electrical; signal o: Electrical; let m = F24(a, o); }
+analog for Bench24 { v(a, gnd) +> 0.7; }
+module F25(a: Electrical, o: Electrical) {}
+analog for F25 { let y = v(a, gnd); let n = 0; while n < 2 { y = y * 3.0; n += 1; } v(o, gnd) +> ddx(y, v(a, gnd)); }
+module Bench25() { signal a: Electrical; signal o: Electrical; let m = F25(a, o); }
+analog for Bench25 { v(a, gnd) +> 0.7; }
+module F26(a: Electrical, o: Electrical) {}
+analog for F26 { let m = v(a, gnd); let d = ddx(m * m, v(a, gnd)); m = m * 10.0; v(o, gnd) +> ddx(d, v(a, gnd)); }
+module Bench26() { signal a: Electrical; signal o: Electrical; let m = F26(a, o); }
+analog for Bench26 { v(a, gnd) +> 0.7; }
+module F27(a: Electrical, o: Electrical) {}
+analog for F27 { let m = v(a, gnd); let d = m * m; m = m * 10.0; v(o, gnd) +> ddx(d, v(a, gnd)); }
+module Bench27() { signal a: Electrical; signal o: Electrical; let m = F27(a, o); }
+analog for Bench27 { v(a, gnd) +> 0.7; }
+module F28(a: Electrical, o: Electrical) {}
+analog for F28 { let m = v(a, gnd); let d = ddx(m * m, v(a, gnd)); m = m * 10.0; v(o, gnd) +> d * m; }
+module Bench28() { signal a: Electrical; signal o: Electrical; let m = F28(a, o); }
+analog for Bench28 { v(a, gnd) +> 0.7; }
+module F29(a: Electrical, o: Electrical) {}
+analog for F29 { let m = v(a, gnd); let d = ddx(m * m, v(a, gnd)); v(o, gnd) +> d + ddx(d * m, v(a, gnd)); }
+module Bench29() { signal a: Electrical; signal o: Electrical; let m = F29(a, o); }
+analog for Bench29 { v(a, gnd) +> 0.7; }

@@ -1,0 +1,65 @@
+//! Locals read by `ddx` and flows read by value, run from source (Part IV §11 rule 1, §14.2.3): the design is in
+//! `tests/operators/local_values.msl`; each bench reads `v(o)` at its operating point with `v(a)` = 0.7, and each expected value
+//! is the closed form written beside it.
+#![cfg(unix)]
+
+use std::path::{Path, PathBuf};
+
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::project::ParityProject;
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
+
+/// The project of `tests/operators/local_values.msl`.
+struct LocalValues;
+
+impl LocalValues {
+    /// The project of the model file.
+    fn project() -> ParityProject {
+        let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/operators/local_values.msl");
+        ParityProject::new(&path)
+    }
+
+    /// `v(o)` of the bench `top` at its operating point.
+    fn output(top: &str) -> f64 {
+        let mut running = Self::project().compile(top).unwrap_or_else(|report| panic!("{report}"));
+        let o = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.o")).expect("node o").id().index());
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+        solved.get_node(&o).expect("v(o)")
+    }
+
+    /// Checks each bench of `cases` against its closed form.
+    fn assert_all(cases: &[(&str, f64)]) {
+        for (top, wanted) in cases {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::OperatingPoint), *wanted, Self::output(top));
+        }
+    }
+}
+
+#[test]
+fn a_flow_with_no_potential_contribution_reads_the_sum_wherever_the_read_stands() {
+    // F1 `x = 1; v(o) +> i(a); x = 5; i(a) +> x` is 5 (a local read by a contribution that stands after the read); F2 a read, then 2 under a
+    // true `if`, then 3: 5; F20 `s = s + i(a)` and an add of 1 in a loop of three: each read is the whole sum, 3, and `s` adds it
+    // three times: 9; F8 `let y = 2 i(a)` then the add of 3: 6; F9 a closure over `k = i(a)`, then 3: `2 * 3` = 6;
+    // F10 `sq(i(a))` before the add of 3: 9
+    LocalValues::assert_all(&[("Bench1", 5.0), ("Bench2", 5.0), ("Bench20", 9.0), ("Bench8", 6.0), ("Bench9", 6.0), ("Bench10", 9.0)]);
+}
+
+#[test]
+fn ddx_against_a_flow_leaf_reads_the_sum_for_the_value() {
+    // F7 `ddx(i * i, i)` with `i(a) +> 2 v(a)` is `2 i` = 2.8; F11 `ddx(i * y, v)` with `y = v * v` and `i +> y` is `y` = 0.49 plus
+    // `i * 2 v` = 0.49 * 1.4 = 0.686; F19 `i + ddx(i * v, v)` with `i +> ddt(v) + 3` is 3 + 3 = 6 at the operating point
+    LocalValues::assert_all(&[("Bench7", 2.8), ("Bench11", 0.686), ("Bench19", 6.0)]);
+}
+
+#[test]
+fn ddx_follows_a_let_a_conditional_a_function_and_a_remainder() {
+    // F12 `m = 3 m` is 3; F13 `m = m * m` under a true `if` is 1.4; F16 `clip` taken at 0.7 is `3 v^2` = 1.47
+    LocalValues::assert_all(&[("Bench12", 3.0), ("Bench13", 1.4), ("Bench16", 1.47)]);
+}
+
+#[test]
+fn ddx_of_a_last_accepted_product_moves_with_the_other_factor_only() {
+    // F17 `ddx(last_accepted(v).unwrap_or(2) * v, v)` at the operating point, where `last_accepted` is `None`: the read is the
+    // default 2 and has the tangent 0, so the derivative is 2 (§14.15.4)
+    LocalValues::assert_all(&[("Bench17", 2.0)]);
+}

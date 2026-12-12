@@ -31,7 +31,7 @@ fn eval08_ac6_flow_branch_no_potential_contribution_read_give() {
     assert!(text.contains("flow$0 += (-3.0)") && text.contains("b1.potential +> direct flow$0"), "{text}");
     // a contribution under an `if` adds where its condition holds
     let guarded = SourceElaboration::ir(&Sources::design("if v(a, gnd) > 0.0 { i(a, gnd) +> 3.0; } v(o, gnd) +> i(a, gnd);"), "Top");
-    assert!(guarded.to_string().contains("flow$0 += 3.0"), "{guarded}");
+    assert!(guarded.to_string().contains("if (probe(a, gnd) > 0.0) { flow$0 += 3.0;"), "the add stands under the condition: {guarded}");
     // under `ddx` it is a leaf contributing 1 against itself, and a derivative that reads its value reads the local
     let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> 2.0 * v(a, gnd); v(o, gnd) +> ddx(i(a, gnd) * i(a, gnd), i(a, gnd));"), "Top");
     let text = ir.to_string();
@@ -92,7 +92,7 @@ fn a_read_and_an_add_on_one_path_give_the_sum_and_only_a_true_cycle_is_e0353() {
     let src = Sources::design("if v(a, gnd) > 0.5 { i(o, gnd) +> i(a, gnd); i(a, gnd) +> 2.0; } i(a, gnd) +> 3.0;");
     let text = SourceElaboration::ir(&src, "Top").to_string();
     let (second, first, read) = (text.rfind("flow$0 += 2.0").expect(&text), text.find("flow$0 += 3.0").expect(&text), text.find("direct flow$0").expect(&text));
-    assert!(first < read && second < read || first < second && second < read, "{text}");
+    assert!(first < second && second < read, "the add outside the arm, then the add in the arm, then the read in the arm: {text}");
     // a nested loop of contributions around the read
     let nested = Sources::design("for j in 0..2 { for k in 0..2 { i(a, gnd) +> 1.0; } } i(o, gnd) +> i(a, gnd);");
     let text = SourceElaboration::ir(&nested, "Top").to_string();
