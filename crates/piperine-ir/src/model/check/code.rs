@@ -196,7 +196,7 @@ impl TypeCheck<'_> {
         for (k, site) in body.convolutions.iter().enumerate() {
             let roots: Vec<ExpressionId> = [site.input, site.steady].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance).collect();
             let item = format!("body {} convolution {k}", body.name);
-            self.value_input(body, item.clone(), &roots);
+            self.value_input_over(body, item.clone(), &roots, &site.locals);
             self.kernel_closures(body, item, site);
         }
     }

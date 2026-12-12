@@ -40,9 +40,9 @@ impl<'a> DependencyWalk<'a> {
             .convolutions
             .iter()
             .map(|c| {
-                let [input, steady, relative, absolute] = [Some(c.input), Some(c.steady), c.relative_tolerance, c.absolute_tolerance].map(|root| walk.root_sources(data, &owner, root));
-                // the closures read the site's own locals
-                let [second_integral, response] = [c.second_integral, c.response].map(|root| walk.closure_sources(&owner, root, c.locals.len()));
+                let [relative, absolute] = [c.relative_tolerance, c.absolute_tolerance].map(|root| walk.root_sources(data, &owner, root));
+                // the input, the steady gain and the closures read the site's own locals
+                let [input, second_integral, steady, response] = [c.input, c.second_integral, c.steady, c.response].map(|root| walk.closure_sources(&owner, root, c.locals.len()));
                 [input, second_integral, steady, response, relative, absolute]
             })
             .collect();

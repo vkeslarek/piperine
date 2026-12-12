@@ -83,8 +83,8 @@ pub struct ConvolutionSite {
     pub relative_tolerance: Option<ExpressionId>,
     /// The absolute compaction tolerance, an `f64` on the parameter cone; `None` takes the run's.
     pub absolute_tolerance: Option<ExpressionId>,
-    /// The locals the two closures bind, their parameters and the `let`s inside them: a `Local` read in
-    /// `second_integral` or `response` indexes this list, not the body's, as a reaction's reads its own.
+    /// The locals the input, the steady gain and the two closures bind, their parameters, `let`s and bindings: a
+    /// `Local` read in them indexes this list, not the body's, as a reaction's reads its own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locals: Vec<Local>,
     /// Source location of the convolution site.

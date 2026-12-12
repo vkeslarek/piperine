@@ -174,3 +174,13 @@ fn sm08_ac1_a_closure_or_an_option_in_the_input_and_the_steady_gain_runs_as_the_
         ToleranceContract::DC_VOLTAGE.assert(&at(top), inline, Convolved::operating_output(top));
     }
 }
+
+#[test]
+fn an_option_comparison_an_array_sum_or_an_option_map_in_a_convolve_input_gives_what_the_inline_form_gives() {
+    // §14.14.12: the input is any `f64` expression. A constant 3 V through a steady gain of 1 comes out as the input: `Some(F) == None`
+    // makes it 3 V, `[F, 2].iter().sum()` 5 V, `Some(F).map(|y| 2 y)` 6 V, and the three together under a `ddx` of the convolved
+    // value (held constant) `6 + 5 + 3 = 14` V
+    for (top, wanted) in [("CompareOptionBench", 3.0), ("ArraySumBench", 5.0), ("OptionMapBench", 6.0), ("MixedBench", 14.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::OperatingPoint), wanted, Convolved::operating_output(top));
+    }
+}
