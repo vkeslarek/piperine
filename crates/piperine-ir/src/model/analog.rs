@@ -54,6 +54,10 @@ pub struct DelaySite {
     /// `delay(x, td, max)`: the longest delay the history keeps, an `f64` on the parameter cone.
     /// `None` bounds the history by `time` itself.
     pub maximum: Option<ExpressionId>,
+    /// The locals the input, time and maximum bind (a closure's parameters, an `Option` method's bindings, their
+    /// `let`s): a `Local` read in them indexes this list, not the body's, as a convolution site's closures do.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locals: Vec<Local>,
     /// Source location of the delay site.
     pub origin: IrOrigin,
 }

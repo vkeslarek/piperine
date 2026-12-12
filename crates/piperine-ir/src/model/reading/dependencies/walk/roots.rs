@@ -32,9 +32,10 @@ impl<'a> DependencyWalk<'a> {
         let events = walk.event_sources(data, &owner);
         let derivative_states: Vec<Sources> = data.derivatives.iter().map(|d| walk.root_sources(data, &owner, Some(d.state))).collect();
         let derivative_abstols: Vec<Sources> = data.derivatives.iter().map(|d| walk.root_sources(data, &owner, d.abstol)).collect();
-        let delay_inputs: Vec<Sources> = data.delays.iter().map(|d| walk.root_sources(data, &owner, Some(d.input))).collect();
-        let delay_times: Vec<Sources> = data.delays.iter().map(|d| walk.root_sources(data, &owner, Some(d.time))).collect();
-        let delay_maxima: Vec<Sources> = data.delays.iter().map(|d| walk.root_sources(data, &owner, d.maximum)).collect();
+        // a delay's expressions read the site's own locals
+        let delay_inputs: Vec<Sources> = data.delays.iter().map(|d| walk.closure_sources(&owner, d.input, d.locals.len())).collect();
+        let delay_times: Vec<Sources> = data.delays.iter().map(|d| walk.closure_sources(&owner, d.time, d.locals.len())).collect();
+        let delay_maxima: Vec<Sources> = data.delays.iter().map(|d| d.maximum.map_or_else(Sources::default, |m| walk.closure_sources(&owner, m, d.locals.len()))).collect();
         let convolutions: Vec<[Sources; 6]> = data
             .convolutions
             .iter()

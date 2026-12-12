@@ -60,7 +60,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
     }
 
     /// The `let`s of each site's input, time and bound, in site order, and what they read. None
-    /// reads a local: the elaborator inlines every block-local `let` they read.
+    /// reads a local of the body; the locals they bind are the site's own, printed over its table.
     pub fn states(&self) -> Result<DelayStates, TranspileError> {
         let body = self.printer.body;
         let mut states = DelayStates::default();
@@ -71,11 +71,9 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
             for expr in [site.input, site.time, bound] {
                 self.printer.reads(expr, PlanMode::Terms, &mut locals, &mut states.sources);
             }
-            if !locals.is_empty() {
-                return Err(self.printer.unsupported(&format!("the arguments of delay site {k}, which read a local")));
-            }
+            let values = self.printer.site_values(&site.locals);
             for (name, expr) in [(Self::input_name(k), site.input), (Self::time_name(k), site.time), (Self::maximum_name(k), bound)] {
-                let value = self.printer.values.expression(expr)?;
+                let value = values.expression(expr)?;
                 states.lines.push(format!("let {name} = {value};"));
             }
         }
@@ -103,7 +101,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
             return Err(printer.unsupported(&format!("delay site {site}, which the body does not have")));
         };
         let explicit = delay.maximum.is_some();
-        let value = printer.values.expression(delay.maximum.unwrap_or(delay.time))?;
+        let value = printer.site_values(&delay.locals).expression(delay.maximum.unwrap_or(delay.time))?;
         let name = format!("delay{site}_maximum");
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();

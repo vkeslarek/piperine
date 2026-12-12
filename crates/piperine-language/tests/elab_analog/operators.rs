@@ -241,11 +241,13 @@ fn a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands() {
 }
 
 #[test]
-fn a_delay_input_that_needs_a_local_of_its_own_is_p0001_naming_it() {
-    // an `Option` compared, a loop (`iter().sum()`) and a closure passed as a value each need a local the delay site does not keep
+fn a_delay_input_that_needs_a_local_of_its_own_keeps_it_with_the_site() {
+    // an `Option` compared, a loop (`iter().sum()`) and a closure passed as a value each bind a local the standalone input holds: the
+    // delay site keeps them in its own table (§14.6.1)
     for form in ["if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) }", "[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
-        let err = SourceElaboration::run(&Sources::design(&format!("v(o, gnd) +> delay({form}, 1n);")), "Top").expect_err(form);
-        assert_eq!(SourceElaboration::codes(&err), ["P0001"], "{form}");
-        assert!(err[0].diagnostic.message.contains("a closure or an `Option` binding inside a `delay` input"), "{form}: {}", err[0].diagnostic.message);
+        let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay({form}, 1n);")), "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
+        assert_eq!(body.delays().len(), 1, "{form}");
+        assert!(!body.delays()[0].locals.is_empty(), "{form}: the site keeps the locals the input binds");
     }
 }

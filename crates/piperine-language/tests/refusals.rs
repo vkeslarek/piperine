@@ -269,7 +269,7 @@ impl RefusalLedger {
 
     /// How many rows of the table each family declares, in the order of the design's sum.
     fn family_sums() -> [(&'static str, usize); 9] {
-        [("Value", 211), ("Constant", 99), ("Analog", 60), ("Structure", 42), ("Digital", 31), ("Pattern", 24), ("Item", 24), ("EventFunction", 11), ("Generics", 10)]
+        [("Value", 211), ("Constant", 99), ("Analog", 59), ("Structure", 42), ("Digital", 31), ("Pattern", 24), ("Item", 24), ("EventFunction", 11), ("Generics", 10)]
     }
 }
 
@@ -286,7 +286,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 512, "the table of spec-closure has 512 rows");
+    assert_eq!(ledger.rows.len(), 511, "the table of spec-closure has 511 rows");
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 512, "the nine sums add up to 512 = 211 + 99 + 60 + 42 + 31 + 24 + 24 + 11 + 10");
+    assert_eq!(total, 511, "the nine sums add up to 511 = 211 + 99 + 59 + 42 + 31 + 24 + 24 + 11 + 10");
 }
 
 /// The twenty-one rows no sub-family of the design's refusal map names (design item D-1), each with the outcome and the task that

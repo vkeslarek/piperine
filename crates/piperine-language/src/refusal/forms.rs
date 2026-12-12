@@ -1013,8 +1013,6 @@ pub enum AnalogForm {
     CallAsEvent,
     /// a closure or an `Option` binding inside a `ddt` state
     ClosureOrOptionBindingInsideDdtState,
-    /// a closure or an `Option` binding inside a `delay` input
-    ClosureOrOptionBindingInsideDelayInput,
     /// a closure or an `Option` binding inside a `noise` density
     ClosureOrOptionBindingInsideNoiseDensity,
     /// a closure or an `Option` binding inside a `convolve` input
@@ -1131,7 +1129,6 @@ impl AnalogForm {
         AnalogForm::BreakContinueOrNestedWhileInLoop,
         AnalogForm::CallAsEvent,
         AnalogForm::ClosureOrOptionBindingInsideDdtState,
-        AnalogForm::ClosureOrOptionBindingInsideDelayInput,
         AnalogForm::ClosureOrOptionBindingInsideNoiseDensity,
         AnalogForm::ClosureOrOptionBindingInsideConvolveInput,
         AnalogForm::CommitOutsideReactionBody,
@@ -1195,7 +1192,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrNestedWhileInLoop), text: "a `break`, a `continue` or a nested `while` in a loop of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDdtState), text: "a closure or an `Option` binding inside a `ddt` state", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDelayInput), text: "a closure or an `Option` binding inside a `delay` input", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideNoiseDensity), text: "a closure or an `Option` binding inside a `noise` density", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideConvolveInput), text: "a closure or an `Option` binding inside a `convolve` input", owner: RefusalOwner::Gap("L103") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CommitOutsideReactionBody), text: "commit `<-` outside a reaction body", owner: RefusalOwner::Unswept },

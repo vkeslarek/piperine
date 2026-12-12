@@ -67,6 +67,12 @@ impl<'a> AnalogPrinter<'a> {
         AnalogPrinter { ir: body.ir(), body, plan, values, sums }
     }
 
+    /// The expression printer of a site's own code over `locals`, the site's table of locals (a delay's, a
+    /// convolution's closures'): a `Local` read indexes it.
+    pub(crate) fn site_values(&self, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
+        ExpressionPrinter::of_body(self.ir, self.body).with_reads(Self::expression_reads(self.body)).with_locals(self.body, locals)
+    }
+
     /// The names of the analog read forms of `body`'s expression printers: each site's output, pin or input variable.
     pub(crate) fn expression_reads(body: Body<'a>) -> ExpressionReads {
         ExpressionReads {

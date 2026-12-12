@@ -17,7 +17,7 @@ use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
-use crate::print::{AnalogPrinter, ExpressionPrinter, Text};
+use crate::print::{AnalogPrinter, Text};
 
 /// The bindings of a body's convolution inputs: the lines, and the reads they use.
 #[derive(Debug, Default)]
@@ -116,8 +116,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
     /// signature types its parameter: `{ let call_: &dyn Fn(R) -> R = &(move |lag| ..); call_(kernel_lag_) }`,
     /// printed over the site's own locals.
     fn called(&self, site: &ConvolutionSite, e: ExpressionId, argument: &str) -> Result<String, TranspileError> {
-        let body = self.printer.body;
-        let values = ExpressionPrinter::of_body(self.printer.ir, body).with_reads(AnalogPrinter::expression_reads(body)).with_locals(body, &site.locals);
+        let values = self.printer.site_values(&site.locals);
         let callee = match self.printer.ir.expression(e) {
             Expression::Closure { .. } => values.closure(e)?,
             _ => values.expression(e)?,

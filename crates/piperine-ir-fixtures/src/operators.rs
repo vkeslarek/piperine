@@ -131,7 +131,7 @@ impl Operators {
         let input = Self::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let time = b.expression(Expression::Param(0), ValueType::F64, Self::at());
         let maximum = maximum.map(|m| Self::expression_builder(b).real(m));
-        DelaySite { name: "d".into(), input, time, maximum, origin: Self::at() }
+        DelaySite { name: "d".into(), input, time, maximum, locals: vec![], origin: Self::at() }
     }
 }
 
