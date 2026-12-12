@@ -144,7 +144,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   takes potential contributions only, from exactly one module (§6).
 - **§11 rule 12** An `analog` block holds value statements (`let`, assignments to locals,
   `if`, `match`, `for`, calls, `bound_step` among them, §14.10), contributions and `emit` (§19). A loop that
-  contains a contribution or a placement **MUST** have a constant trip count (§8.3.4).
+  contains a contribution, a placement or a site (a `limit`, a `delay`, a `convolve`, a `last_accepted`) **MUST** have a
+  constant trip count (§8.3.4); it is unrolled, one copy per iteration.
 - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of
   `bool`, an integer, a float or an enum is read directly, and a `Logic` through a function that
   returns an `f64` or a `bool`. The same holds for the value inputs of `ddt`, `delay`, `limit`

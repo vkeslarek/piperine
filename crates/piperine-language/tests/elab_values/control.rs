@@ -262,3 +262,15 @@ fn a_limit_in_a_loop_that_is_not_unrolled_is_e0416_and_in_an_unrolled_loop_is_a_
     let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let m = v(a); for j in 0..2u8 { let d = limit(m * m, |new, old| new); i(o) +> d; m = m * 3.0; } }";
     assert!(SourceElaboration::run(src, "Top").is_ok());
 }
+
+#[test]
+fn a_for_with_a_constant_trip_count_that_holds_only_a_limit_unrolls_to_a_site_each() {
+    // §14.7.5a: a `limit` is a reason to unroll, as a `delay` is; the `for` holds nothing else, two copies are two sites
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let s = 0.0; for j in 0..2 { s = s + limit(v(a) * (j as f64 + 1.0), |new, old| new); } v(o) +> s; }";
+    let printed = format!("{}", SourceElaboration::run(src, "Top").expect("a limit in a constant-trip for unrolls"));
+    assert!(printed.contains("limit L0 \"limit0\"") && printed.contains("limit L1 \"limit1\"") && !printed.contains("limit L2"), "{printed}");
+    // a `while` that holds only a `limit` has no trip count: `E0416`
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let s = 0.0; let n = 0; while n < 2 { s = s + limit(v(a), |new, old| new); n += 1; } v(o) +> s; }";
+    let refused = SourceElaboration::run(src, "Top").expect_err("a limit in a while is no site");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0416"]);
+}

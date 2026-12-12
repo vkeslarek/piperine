@@ -344,3 +344,8 @@ module LoopAssignsClosureCall(a: Electrical, o: Electrical) {}
 analog for LoopAssignsClosureCall { let r = 0.0; let n = 0; let m = 1.0; let c = v(a, gnd); let f = |u: f64| u * c; c = 5.0; while n < 2 { m = f(m); r = ddx(f(m), v(a, gnd)); n += 1; } v(o, gnd) +> r; }
 module BenchLoopAssignsClosureCall() { signal a: Electrical; signal o: Electrical; let m = LoopAssignsClosureCall(a, o); }
 analog for BenchLoopAssignsClosureCall { v(a, gnd) +> 0.7; }
+
+module LimitInConstantFor(a: Electrical, o: Electrical) {}
+analog for LimitInConstantFor { let s = 0.0; for j in 0..2 { s = s + limit(v(a, gnd) * (j as f64 + 1.0), |new, old| new); } v(o, gnd) +> s; }
+module BenchLimitInConstantFor() { signal a: Electrical; signal o: Electrical; let m = LimitInConstantFor(a, o); }
+analog for BenchLimitInConstantFor { v(a, gnd) +> 0.7; }

@@ -181,3 +181,9 @@ fn a_ddx_after_a_loop_that_holds_a_ddx_and_a_closure_call_assigned_in_it_run() {
     // bound before the loop (`f(u) = u c`, `c = x` there) assigned in it, `m = f(m)` twice, `r = ddx(f(m))` = `3x^2` = 1.47
     BoundLocals::assert_all(&[("BenchLoopDdxThenDdxAfter", 2.94), ("BenchLoopSumThenDdxAfter", 14.126), ("BenchLoopAssignsClosureCall", 1.47)]);
 }
+
+#[test]
+fn a_limit_in_a_for_with_a_constant_trip_count_runs_one_site_per_copy() {
+    // the `for` holds only the `limit`, so it unrolls: `limit(x) + limit(2x)` = 0.7 + 1.4 = 2.1
+    BoundLocals::assert_all(&[("BenchLimitInConstantFor", 2.1)]);
+}

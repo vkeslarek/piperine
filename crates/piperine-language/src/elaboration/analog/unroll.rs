@@ -48,6 +48,8 @@ pub(in crate::elaboration) enum UnrollHeld {
     Convolve,
     /// A `last_accepted` (§14.15): each call is a site of its own.
     LastAccepted,
+    /// A `limit` (§14.7.5a): each call is a site of its own, one per iteration.
+    Limit,
     /// An assignment to a `let` that a `ddx`, a `ddt`, a `delay`, a `noise`, a `convolve` or a `limit` reads: those read the value
     /// the `let` holds where code stands alone, which is the value of each iteration (`value/assignments.rs`).
     Assignment,
@@ -57,7 +59,7 @@ impl UnrollHeld {
     /// The code of a trip count that does not fold.
     fn code(self) -> &'static str {
         match self {
-            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay | UnrollHeld::Convolve | UnrollHeld::LastAccepted | UnrollHeld::Assignment => "E0416",
+            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay | UnrollHeld::Convolve | UnrollHeld::LastAccepted | UnrollHeld::Limit | UnrollHeld::Assignment => "E0416",
             UnrollHeld::Placement => "E0351",
         }
     }
@@ -71,6 +73,7 @@ impl UnrollHeld {
             UnrollHeld::Delay => "a `delay`",
             UnrollHeld::Convolve => "a `convolve`",
             UnrollHeld::LastAccepted => "a `last_accepted`",
+            UnrollHeld::Limit => "a `limit`",
             UnrollHeld::Assignment => "an assignment to a `let` that a primitive reads",
         }
     }
@@ -194,6 +197,10 @@ impl AnalogLowering<'_, '_, '_> {
         let last_accepted = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::LastAccepted)));
         if self.body_expressions(body).iter().any(last_accepted) {
             return Some(UnrollHeld::LastAccepted);
+        }
+        let limit = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Limit)));
+        if self.body_expressions(body).iter().any(limit) {
+            return Some(UnrollHeld::Limit);
         }
         self.assigns_a_let_a_primitive_reads(module, body).then_some(UnrollHeld::Assignment)
     }
