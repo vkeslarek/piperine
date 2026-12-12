@@ -432,13 +432,15 @@ impl Probe {
         }
     }
 
-    /// The node the terminal `terminal` of the body of `instance` is bound to, as the solver names it (`gnd` for ground).
+    /// The node the terminal `terminal` of the body of `instance` is bound to, as the solver names it (`gnd` for ground). A
+    /// terminal the instance does not bind is refused by name (`P0010`), never read as ground.
     pub(crate) fn node_of_terminal(instance: &piperine_ir::InstanceHandle<'_>, terminal: piperine_ir::Terminal) -> Result<NodeIdentifier, Failure> {
         match terminal {
             piperine_ir::Terminal::Ground => Ok(NodeIdentifier::Gnd),
-            piperine_ir::Terminal::Node(index) => match instance.node(index as usize) {
-                Some(node) => Ok(NodeIdentifier::Anonymous(node.id().index())),
-                None => Ok(NodeIdentifier::Gnd),
+            piperine_ir::Terminal::Node(index) => match instance.binding(index as usize) {
+                Some(piperine_ir::NodeRef::Node(node)) => Ok(NodeIdentifier::Anonymous(node.index())),
+                Some(piperine_ir::NodeRef::Ground) => Ok(NodeIdentifier::Gnd),
+                None => Err(Failure::Host { code: "P0010", message: format!("the instance `{}` has a branch on its node {index}, which it does not bind ({} bound), so no transfer input names it", instance.path(), instance.bindings().len()) }),
             },
             piperine_ir::Terminal::Own(_) => Err(Failure::Host { code: "P0010", message: format!("the instance `{}` has a branch on a terminal of a child, which no transfer input names", instance.path()) }),
         }
@@ -447,5 +449,32 @@ impl Probe {
     /// Reports why a requested probe cannot be resolved.
     fn nothing(entry: &str, why: &str) -> Failure {
         Failure::Host { code: "E0801", message: format!("`{entry}` names nothing in the design: {why}") }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use piperine_ir::{BodyNode, BodySpec, InstanceSpec, IrBuilder, IrOrigin, IrQuantity, IrReal, NodeRef, NodeRole, Terminal};
+
+    #[test]
+    fn a_terminal_the_instance_does_not_bind_is_refused_by_name_never_read_as_ground() {
+        // code rule 2: a body node the instance binds to ground is ground; one it does not bind at all (an IR built through the
+        // API with fewer bindings than nodes) is `P0010` naming the instance, never the ground node
+        let origin = IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
+        let mut b = IrBuilder::new();
+        let voltage = IrQuantity { name: "Voltage".into(), access: "v".into(), units: "V".into(), abstol: IrReal::new(1e-6) };
+        let current = IrQuantity { name: "Current".into(), access: "i".into(), units: "A".into(), abstol: IrReal::new(1e-12) };
+        let electrical = b.nature("Electrical", voltage, Some(current));
+        let node = |name: &str| BodyNode { name: name.into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: origin.clone() };
+        let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![], nodes: vec![node("p"), node("n")], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
+        let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![NodeRef::Ground], params: vec![], origin });
+        let ir = b.finish(top);
+        let instance = ir.top();
+        assert_eq!(Probe::node_of_terminal(&instance, Terminal::Node(0)).expect("node 0 is bound to ground"), NodeIdentifier::Gnd);
+        match Probe::node_of_terminal(&instance, Terminal::Node(1)) {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`Top`") && message.contains("node 1"), "{message}"),
+            other => panic!("an unbound node is refused by name: {other:?}"),
+        }
     }
 }
