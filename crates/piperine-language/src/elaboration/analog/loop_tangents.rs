@@ -25,9 +25,10 @@ pub(in crate::elaboration) struct LoopTangents {
     pub(in crate::elaboration) twins: BTreeMap<u32, u32>,
     /// The `let`s bound before the loop opened: a closure among them captured its values there (§1.5.14).
     pub(in crate::elaboration) outer_lets: std::collections::BTreeSet<DeclarationId>,
-    /// How many `ddx` calls the loop's body holds: the highest order of tangent a `ddx` there can read. A twin is a local
-    /// like any other and has twins of its own, up to this order, so a `ddx` of a value that read a `ddx` (written inside it,
-    /// or stored in a local an earlier iteration wrote) reads the tangent of that tangent.
+    /// The highest order of tangent a `ddx` of the loop's body reads (`tangent_order.rs`): the deepest nesting of `ddx`, through
+    /// the arguments of a `ddx` and the locals the loop writes from one. A twin is a local like any other and has twins of its
+    /// own, up to this order, so a `ddx` of a value that read a `ddx` (written inside it, or stored in a local an earlier
+    /// iteration wrote) reads the tangent of that tangent; a loop whose calls are all first order has first-order twins only.
     pub(in crate::elaboration) depth: usize,
 }
 
@@ -38,7 +39,14 @@ impl AnalogLowering<'_, '_, '_> {
         if !scope.values.loops.is_empty() || scope.digital.no_locals {
             return;
         }
-        let (variables, depth) = self.ddx_variables_of(scope, body);
+        let variables = self.ddx_variables_of(scope, body);
+        let reach = super::tangent_order::TangentOrder::new(self.state.design, self.state.types).of_body(body);
+        if reach.unbounded {
+            // a `ddx` that reads, through what the loop carries, a value made from its own result reads a tangent one order
+            // higher each iteration: no twins of a fixed order hold it, and the read is refused by name, never cut off
+            self.refuse(scope.values.file, body.span, ValueForm::NameWithNoValueHere);
+        }
+        let depth = reach.order;
         let mut opened = Vec::new();
         for variable in variables {
             opened.extend(self.open_twins(scope, variable, body.span, depth));
@@ -92,8 +100,8 @@ impl AnalogLowering<'_, '_, '_> {
         scope.values.loop_tangents.clear();
     }
 
-    /// The distinct probes the `ddx` calls written in `body` name, in order, and how many such calls it holds.
-    fn ddx_variables_of(&mut self, scope: &mut ElaboratorScope, body: &BlockNode) -> (Vec<Variable>, usize) {
+    /// The distinct probes the `ddx` calls written in `body` name, in order.
+    fn ddx_variables_of(&mut self, scope: &mut ElaboratorScope, body: &BlockNode) -> Vec<Variable> {
         let walk = crate::pom::BodyWalk::new(self.state.design);
         let mut expressions = Vec::new();
         for statement in walk.nested_statements(&body.statements) {
@@ -102,12 +110,10 @@ impl AnalogLowering<'_, '_, '_> {
             }
         }
         let mut variables: Vec<Variable> = Vec::new();
-        let mut calls = 0;
         for expression in expressions {
             if !matches!(self.state.types.callee(expression), Some(Callee::CoreFunction(crate::pom::LanguageItem::Ddx))) {
                 continue;
             }
-            calls += 1;
             let BodyExpressionKind::Call { arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
             let Some(probe) = arguments.get(1) else { continue };
             let reported = self.state.diagnostics.len();
@@ -117,7 +123,7 @@ impl AnalogLowering<'_, '_, '_> {
                 variables.push(variable);
             }
         }
-        (variables, calls)
+        variables
     }
 
     /// The twins against `variable` of every `f64` local in reach whose value before the loop can be named; `span` is the loop

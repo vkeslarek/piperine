@@ -374,3 +374,11 @@ module PatternIfLetDdx(a: Electrical, o: Electrical) {}
 analog for PatternIfLetDdx { let w = Some(v(a, gnd) * v(a, gnd)); let r = 0.0; if let Some(p) = w { r = ddx(p, v(a, gnd)); } v(o, gnd) +> r; }
 module BenchPatternIfLetDdx() { signal a: Electrical; signal o: Electrical; let m = PatternIfLetDdx(a, o); }
 analog for BenchPatternIfLetDdx { v(a, gnd) +> 0.7; }
+module LoopOneDdx(a: Electrical, b: Electrical, o: Electrical) {}
+analog for LoopOneDdx { let r = 0.0; let n = 0; let m = 1.0; let u = v(a, gnd); let w = v(b, gnd); while n < 2 { m = m * u * w + u; r = r + ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopOneDdx() { signal a: Electrical; signal b: Electrical; signal o: Electrical; let m = LoopOneDdx(a, b, o); }
+analog for BenchLoopOneDdx { v(a, gnd) +> 0.7; v(b, gnd) +> 0.5; }
+module LoopTwelveDdx(a: Electrical, b: Electrical, o: Electrical) {}
+analog for LoopTwelveDdx { let r = 0.0; let n = 0; let m = 1.0; let u = v(a, gnd); let w = v(b, gnd); while n < 2 { m = m * u * w + u; r = r + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopTwelveDdx() { signal a: Electrical; signal b: Electrical; signal o: Electrical; let m = LoopTwelveDdx(a, b, o); }
+analog for BenchLoopTwelveDdx { v(a, gnd) +> 0.7; v(b, gnd) +> 0.5; }

@@ -23,6 +23,7 @@ mod session;
 pub(super) mod signal_flow;
 pub(super) mod state;
 pub(super) mod symbolic;
+mod tangent_order;
 pub(super) mod unroll;
 
 use std::ops::{Deref, DerefMut};
