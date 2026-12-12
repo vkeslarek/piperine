@@ -242,7 +242,6 @@ Analog	BoundStepUnderConditionWhoseStepBinds	"binds a local" inputs	implemented	
 Analog	BreakContinueOrNestedWhileInLoop	loops	a run-time loop that makes no structure is lowered as a loop; else E0416, E0351	6
 Analog	BreakContinueOrReturnWithNoValue	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
 Analog	CallAsEvent	event forms	implemented	6
-Analog	CallInsideDdxThatExpandsToNo	fn under ddx, flow of a branch with no potential contribution	implemented; no probe E0451; a function pointer E0459	2
 Analog	ClosureOrOptionBindingInsideDdtState	"binds a local" inputs	implemented	6
 Analog	ClosureOrOptionBindingInsideDelayInput	"binds a local" inputs	implemented	6
 Analog	ClosureOrOptionBindingInsideNoiseDensity	"binds a local" inputs	implemented	6

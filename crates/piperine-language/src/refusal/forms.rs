@@ -1013,8 +1013,6 @@ pub enum AnalogForm {
     BreakContinueOrReturnWithNoValue,
     /// this call as an event
     CallAsEvent,
-    /// a call inside a `ddx` that expands to no expression
-    CallInsideDdxThatExpandsToNo,
     /// a closure or an `Option` binding inside a `ddt` state
     ClosureOrOptionBindingInsideDdtState,
     /// a closure or an `Option` binding inside a `delay` input
@@ -1147,7 +1145,6 @@ impl AnalogForm {
         AnalogForm::BreakContinueOrNestedWhileInLoop,
         AnalogForm::BreakContinueOrReturnWithNoValue,
         AnalogForm::CallAsEvent,
-        AnalogForm::CallInsideDdxThatExpandsToNo,
         AnalogForm::ClosureOrOptionBindingInsideDdtState,
         AnalogForm::ClosureOrOptionBindingInsideDelayInput,
         AnalogForm::ClosureOrOptionBindingInsideNoiseDensity,
@@ -1219,7 +1216,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrNestedWhileInLoop), text: "a `break`, a `continue` or a nested `while` in a loop of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrReturnWithNoValue), text: "a `break`, a `continue` or a `return` with no value in a `fn` called inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::CallInsideDdxThatExpandsToNo), text: "a call inside a `ddx` that expands to no expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDdtState), text: "a closure or an `Option` binding inside a `ddt` state", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDelayInput), text: "a closure or an `Option` binding inside a `delay` input", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideNoiseDensity), text: "a closure or an `Option` binding inside a `noise` density", owner: RefusalOwner::Unswept },

@@ -479,6 +479,11 @@ impl IrBuilder {
         FunctionId(self.functions.len() as u32 - 1)
     }
 
+    /// How many functions the builder holds: the id the next one takes, a tangent function's included.
+    pub fn function_count(&self) -> usize {
+        self.functions.len()
+    }
+
     /// Records that `body` lowers `instance` of a generic module; the body's name must be the instance's, then
     /// its key params' suffix (`Ir::check`). Set after `body` so that a module as written needs no extra field in its
     /// `BodySpec`.

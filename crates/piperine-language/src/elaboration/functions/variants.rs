@@ -92,6 +92,18 @@ impl Variants {
         id
     }
 
+    /// The ids from `from` up to `count` that the builder gave to functions of its own (the tangent functions a derivative
+    /// built): each takes a place in every table, so the next variant requested takes the id after them.
+    pub(in crate::elaboration) fn skip_to(&mut self, count: usize) {
+        while self.results.len() < count {
+            self.generic.push(None);
+            self.results.push(None);
+            self.assumed.push(ValueType::Unit);
+            self.continuous.push(false);
+            self.specs.push(None);
+        }
+    }
+
     /// The lowered functions in id order; `None` for one that failed (its diagnostics are out).
     pub(in crate::elaboration) fn take(&mut self) -> Vec<Option<BuildFunctionSpec>> {
         std::mem::take(&mut self.specs)
@@ -181,6 +193,30 @@ impl FunctionLowering<'_, '_, '_> {
         };
         self.state.constants.set_substitution(outer);
         lowered
+    }
+
+    /// Adds to the IR the variants lowered so far, so that a pass that reads the functions of the builder (the derivative of
+    /// a call, `Differentiation`) finds the body of each; the ids already handed out are the ones the builder gives. After
+    /// a diagnostic nothing is added. Each added variant leaves its place, so `add_functions` adds the later ones only.
+    pub(in crate::elaboration) fn flush_functions(&mut self) {
+        if !self.state.diagnostics.is_empty() {
+            return;
+        }
+        for k in 0..self.state.functions.variants.specs.len() {
+            let Some(spec) = self.state.functions.variants.specs[k].take() else { continue };
+            let id = self.state.builder.function(spec);
+            debug_assert_eq!(id, FunctionId(k as u32), "a flush adds the variants in id order, after every function the builder holds");
+            if let Some(Some(generic)) = self.state.functions.variants.generic.get(k).cloned() {
+                self.state.builder.mark_instance(id, generic);
+            }
+        }
+    }
+
+    /// Gives the functions the builder made on its own since the last variant (the tangent functions of a derivative) their
+    /// places among the ids.
+    pub(in crate::elaboration) fn skip_builder_functions(&mut self) {
+        let count = self.state.builder.function_count();
+        self.state.functions.variants.skip_to(count);
     }
 
     /// Add the lowered variants to the IR, in the order of their ids. After a diagnostic no IR

@@ -56,21 +56,21 @@ fn a_fn_with_statements_is_run_symbolically_inside_a_ddx() {
 }
 
 #[test]
-fn a_fn_form_with_no_finite_symbolic_reading_is_p0001_naming_it_inside_a_ddx() {
-    // GAPS L74: a loop with no constant bound, a `break`, an `if let`, a `let` of a pattern and an expression
-    // statement made for its effect have no finite symbolic reading, so each is `P0001` naming the form.
+fn a_fn_form_with_no_finite_symbolic_reading_is_a_call_of_the_differentiator_inside_a_ddx() {
+    // GAPS L74, then SM-05: a loop with no constant bound, a `break`, an `if let`, a `let` of a pattern have no finite
+    // symbolic reading, so the call is left to the differentiator: it elaborates, the derivative a call of the tangent
+    // function of `f`
     let forms = [
-        ("fn f(x: f64) -> f64 { let s = x; let n = 0; while n < 3 { n += 1; } s }", "a `while` or `loop`"),
-        ("fn f(x: f64) -> f64 { let s = x; for k in 0..3 { if k == 1 { break; } s += x; } s }", "a `break`, a `continue` or a nested `while`"),
-        ("fn f(x: f64) -> f64 { let s = x; for k in 0..(x as u8) { s += x; } s }", "a `for` whose bounds do not fold"),
-        ("fn f(x: f64) -> f64 { let o = Some(x); if let Some(g) = o { g * x } else { x } }", "an `if let`"),
-        ("fn f(x: f64) -> f64 { let (a, b) = (x, x); a + b }", "a `let` of a pattern that is no name"),
+        "fn f(x: f64) -> f64 { let s = x; let n = 0; while n < 3 { n += 1; } s }",
+        "fn f(x: f64) -> f64 { let s = x; for k in 0..3 { if k == 1 { break; } s += x; } s }",
+        "fn f(x: f64) -> f64 { let s = x; for k in 0..(x as u8) { s += x; } s }",
+        "fn f(x: f64) -> f64 { let o = Some(x); if let Some(g) = o { g * x } else { x } }",
+        "fn f(x: f64) -> f64 { let (a, b) = (x, x); a + b }",
     ];
-    for (function, form) in forms {
+    for function in forms {
         let src = format!("{function}\n{}", Sources::design("v(o, gnd) +> ddx(f(v(a, gnd)), v(a, gnd));"));
-        let err = SourceElaboration::run(&src, "Top").map(|_| ()).expect_err(form);
-        assert_eq!(SourceElaboration::codes(&err), ["P0001"], "{form}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        assert!(err[0].diagnostic.message.contains(form), "{form}: {}", err[0].diagnostic.message);
+        let ir = SourceElaboration::ir(&src, "Top");
+        assert!(ir.functions().any(|found| found.name() == "f$tangent"), "{function}: {ir}");
     }
 }
 

@@ -160,3 +160,10 @@ fn eval08_ac9_value_input_differentiated_differentiate_placer_s_expression() {
     // differentiated, so the output is 5
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("operand", "v(o)", Coordinate::Time(0.0)), 5.0, DerivativeOperatingPoint::output("OperandDerivativeBench"));
 }
+
+#[test]
+fn ddx_through_a_fn_with_a_loop_is_the_closed_form() {
+    // a `while` and a `for` with an early `return` have no symbolic unrolling: the differentiator gives each a tangent
+    // function. The sum is 3 x² + 2 x at x = 0.7
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("looped", "v(o)", Coordinate::Time(0.0)), 3.0 * 0.49 + 1.4, DerivativeOperatingPoint::output("LoopedDerivativeBench"));
+}

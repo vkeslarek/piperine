@@ -99,6 +99,28 @@ impl AnalogLowering<'_, '_, '_> {
     /// probe, a core primitive, an `extern` function, a module) and is lowered as it always is. `Some(None)` after a
     /// diagnostic.
     pub(in crate::elaboration) fn expand_function_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<Option<LoweredExpr>> {
+        let before = self.state.diagnostics.len();
+        let expanded = self.expand_function_call_symbolically(scope, call)?;
+        Some(expanded.or_else(|| self.call_for_the_differentiator(scope, call, before)))
+    }
+
+    /// The call `call` of a `fn` as a call of the IR function: what a body the symbolic run has no reading of (a loop, an
+    /// early return, a `break`, an `if let`, a pattern `let`) is left to, the differentiator, which gives the function a
+    /// tangent function. It replaces the refusals of the run, when every diagnostic the run made is a refusal by name; any other
+    /// diagnostic is the call's. `None` after a diagnostic.
+    fn call_for_the_differentiator(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, before: usize) -> Option<LoweredExpr> {
+        if !self.state.diagnostics[before..].iter().all(|found| crate::refusal::Refusal::is_refusal(&found.diagnostic)) {
+            return None;
+        }
+        self.state.diagnostics.truncate(before);
+        scope.analog.differentiated = false;
+        let lowered = self.values().lower_expression(scope, call);
+        scope.analog.differentiated = true;
+        lowered
+    }
+
+    /// `expand_function_call`, the symbolic run itself.
+    fn expand_function_call_symbolically(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<Option<LoweredExpr>> {
         let Some(Callee::Function(function)) = self.state.types.callee(call) else { return None };
         if matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some()) {
             return None;
@@ -121,7 +143,9 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn expand_method_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], instance: Vec<ConcreteValue>) -> Option<LoweredExpr> {
         let slots: Vec<Option<BodyExpressionId>> = std::iter::once(receiver).chain(arguments.iter().copied()).map(Some).collect();
         let substitution = (!instance.is_empty()).then(|| self.instance_substitution(function, &instance));
-        self.expand_under(scope, call, function, slots, substitution)
+        let before = self.state.diagnostics.len();
+        let expanded = self.expand_under(scope, call, function, slots, substitution);
+        expanded.or_else(|| self.call_for_the_differentiator(scope, call, before))
     }
 
     /// `expand` under the substitution of the instance, when there is one.

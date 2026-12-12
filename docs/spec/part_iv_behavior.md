@@ -866,8 +866,9 @@ entering the module at its port `p`.
   > `Option`, `str` or a handle, a method, a generic function, and a struct or tuple written out and
   > read by field. A `while`, a `loop`, a `break`, a `continue`, a `for` whose bounds are not
   > constant, an `if let`, a `let` of a pattern, an assignment to a field or an element, an array
-  > read by an index, and a call made for its effect have no finite symbolic reading and are
-  > `P0001` (GAPS L74). The flow of a branch the module gives no potential contribution is a probe
+  > read by an index, and a call made for its effect have no finite symbolic reading: the call is
+  > left to the differentiator, which differentiates the body as it runs, and a form it has no rule
+  > for is `P0001` naming it. The flow of a branch the module gives no potential contribution is a probe
   > like any other: it contributes 1 against itself; a derivative that still reads the value of
   > that flow reads the sum of the module's flow contributions to the branch (§11 rule 1), and a
   > contribution that reads the flow of its own branch is `E0353`.

@@ -824,6 +824,7 @@ differentiate
 differentiated
 differentiates
 differentiation
+differentiator
 differently
 differing
 differs

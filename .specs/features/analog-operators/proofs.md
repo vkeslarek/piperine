@@ -117,7 +117,7 @@
 | C73 | `run spartial / test an_integer_cast_in_an_analog_term_runs_without_a_digital_form ... ok` | pass |
 | C73 | `run elabops / test ddx_through_a_fn_call_expands_the_call_and_differentiates_its_body ... ok` | pass |
 | C73 | `run elabops / test a_fn_with_statements_is_run_symbolically_inside_a_ddx ... ok` | pass |
-| C73 | `run elabops / test a_fn_form_with_no_finite_symbolic_reading_is_p0001_naming_it_inside_a_ddx ... ok` | pass |
+| C73 | `run elabops / test a_fn_form_with_no_finite_symbolic_reading_is_a_call_of_the_differentiator_inside_a_ddx ... ok` | pass |
 | C74 | `run spartial / test ddx_against_the_flow_of_a_branch_with_no_potential_contribution_is_zero ... ok` | pass |
 | C74 | `run spartial / test ddx_against_a_flow_with_no_potential_contribution_reads_the_expression ... ok` | pass |
 | C74 | `run elabops / test ddx_against_the_flow_of_a_branch_with_no_potential_contribution_is_the_literal_zero ... ok` | pass |
@@ -263,7 +263,7 @@ test operators::a_fn_with_statements_is_run_symbolically_inside_a_ddx ... ok
 test operators::ddx_against_a_flow_with_no_potential_contribution_differentiates_the_expression ... ok
 test operators::a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_the_checker ... ok
 test operators::simparam_lowers_to_one_session_parameter_per_name ... ok
-test operators::a_fn_form_with_no_finite_symbolic_reading_is_p0001_naming_it_inside_a_ddx ... ok
+test operators::a_fn_form_with_no_finite_symbolic_reading_is_a_call_of_the_differentiator_inside_a_ddx ... ok
 test operators::an_ac_stim_read_by_a_noise_density_a_delay_input_or_a_ddx_value_is_a_site_of_the_body ... ok
 test operators::a_delay_without_max_whose_delay_varies_is_e0452 ... ok
 

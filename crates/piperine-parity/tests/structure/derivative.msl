@@ -186,3 +186,38 @@ module OperandDerivativeBench() {
     let g = OperandDerivative(a, o, v(a, gnd) * 5.0);
 }
 analog for OperandDerivativeBench { v(a, gnd) +> 0.7; }
+
+// -- SM-05: `ddx` through a `fn` whose body has a loop the symbolic run cannot unroll
+
+/// `x` to the third power by a `while`, and a sum that stops at a `break` and returns early.
+fn cube_by_while(x: f64) -> f64 {
+    let r = 1.0;
+    let n = 0;
+    while n < 3 {
+        r = r * x;
+        n += 1;
+    }
+    r
+}
+
+fn square_early(x: f64) -> f64 {
+    for k in 0..4 {
+        if k == 2 {
+            return x * x;
+        }
+    }
+    0.0
+}
+
+/// `ddx(cube_by_while(v(a)), v(a)) + ddx(square_early(v(a)), v(a))` is `3 x² + 2 x`: at 0.7, 1.47 + 1.4 = 2.87.
+module LoopedDerivative(a: Electrical, o: Electrical) {}
+analog for LoopedDerivative {
+    v(o, gnd) +> ddx(cube_by_while(v(a, gnd)), v(a, gnd)) + ddx(square_early(v(a, gnd)), v(a, gnd));
+}
+
+module LoopedDerivativeBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let l = LoopedDerivative(a, o);
+}
+analog for LoopedDerivativeBench { v(a, gnd) +> 0.7; }

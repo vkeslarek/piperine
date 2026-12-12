@@ -31,12 +31,11 @@ impl AnalogLowering<'_, '_, '_> {
         // closure a `limit` takes are never read, `limit` being transparent
         let expr = self.values().lower_expression(&mut standalone, *value)?;
         scope.adopt_standalone(&mut standalone);
-        if self.reads_a_function(expr) {
-            self.refuse(scope.values.file, span, AnalogForm::CallInsideDdxThatExpandsToNo);
-            return None;
-        }
         // the body of the derivative is the one being lowered: it has no id yet and the pass reads none of it
         let limit_arguments = self.state.analog.limit_tangents.clone();
+        // a function the expansion left to the differentiator is a call: its body is in the builder before the pass reads it,
+        // and the tangent functions the pass makes take the ids after the variants lowered so far
+        self.functions().flush_functions();
         let derivative = match Differentiation::new(&mut self.state.builder, BodyId(0), unknown).with_limit_arguments(limit_arguments).of(expr) {
             Ok(derivative) => derivative,
             Err(refused) if refused.form == Differentiation::FN_POINTER_CALL => {
@@ -49,6 +48,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
         };
+        self.functions().skip_builder_functions();
         self.adopt_built_expressions();
         let derivative = self.with_leaf_values(scope, derivative, span, &origin)?;
         let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, ValueType::F64, origin.clone()) } else { derivative };
@@ -87,24 +87,6 @@ impl AnalogLowering<'_, '_, '_> {
             }
             _ => Some((Variable::Potential { plus, minus }, false)),
         }
-    }
-
-    /// Whether the lowered expression `expr` calls an IR function (a function used as a value is the callee of a call through
-    /// a value, which the differentiator reads itself).
-    fn reads_a_function(&self, expr: LoweredExpr) -> bool {
-        let mut open = vec![expr];
-        let mut seen = std::collections::HashSet::new();
-        while let Some(e) = open.pop() {
-            if !seen.insert(e) {
-                continue;
-            }
-            let Some(kind) = self.state.builder.expression_kind(e) else { continue };
-            if matches!(kind, Expression::Call { .. }) {
-                return true;
-            }
-            open.extend(kind.operands());
-        }
-        false
     }
 
     /// Catches the metadata of the expressions a pass built straight in the IR (`Differentiation`)

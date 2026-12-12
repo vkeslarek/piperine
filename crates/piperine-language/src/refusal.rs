@@ -112,8 +112,16 @@ impl Refusal {
         }
     }
 
+    /// The code of a refusal by name.
+    pub const CODE: &'static str = "P0001";
+
+    /// Whether `diagnostic` is a refusal by name (`P0001`): the code is worded here and nowhere else.
+    pub fn is_refusal(diagnostic: &Diagnostic) -> bool {
+        diagnostic.code == Self::CODE
+    }
+
     /// The `P0001` diagnostic at `span`: the one place the code is worded.
     pub fn diagnostic(&self, span: Span) -> Diagnostic {
-        Diagnostic::new("P0001", format!("{} is not supported yet", self.subject()), span, "not supported yet")
+        Diagnostic::new(Self::CODE, format!("{} is not supported yet", self.subject()), span, "not supported yet")
     }
 }

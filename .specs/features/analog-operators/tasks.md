@@ -1410,7 +1410,7 @@ Proof: run spartial | test ddx_through_a_method_of_a_struct_reads_the_field_of_i
 Proof: run spartial | test an_integer_cast_in_an_analog_term_runs_without_a_digital_form ... ok
 Proof: run elabops | test ddx_through_a_fn_call_expands_the_call_and_differentiates_its_body ... ok
 Proof: run elabops | test a_fn_with_statements_is_run_symbolically_inside_a_ddx ... ok
-Proof: run elabops | test a_fn_form_with_no_finite_symbolic_reading_is_p0001_naming_it_inside_a_ddx ... ok
+Proof: run elabops | test a_fn_form_with_no_finite_symbolic_reading_is_a_call_of_the_differentiator_inside_a_ddx ... ok
 
 **C74** - `ddx(e, i(a, gnd))` of a branch with no potential contribution differentiates `e`: 5 for `5 i(a, gnd)`, -5 against the reversed branch, 5 when no contribution reaches the branch, 0 for `3 v(a, gnd)`, and `P0001` naming the value read when the derivative still reads it. (AO-01, AC 11; closing round, round 2 finding 36)
 Proof: run spartial | test ddx_against_the_flow_of_a_branch_with_no_potential_contribution_is_zero ... ok
