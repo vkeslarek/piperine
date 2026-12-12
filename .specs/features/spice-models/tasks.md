@@ -2136,13 +2136,13 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 
 **Done when**:
 - [ ] the derivative of an RC `convolve` filter's DC and transient result against its resistance equals the analytic one
-- [ ] the refusal and the L102 row are gone, and a test shows no other analysis refuses a `CONVOLUTION` term by that text
+- [x] the refusal and the L102 row are gone, and a test shows no other analysis refuses a `CONVOLUTION` term by that text
 
 **Tests**: `crates/piperine-analog-solver/tests/boundary/convolution.rs`; `crates/piperine-parity/tests/source_behavior/convolve.rs`
 **Gate**: Build; `cargo test -p piperine-analog-solver`; `cargo test -p piperine-solver`; `cargo test -p piperine-parity --test source_behavior convolve`
 **Commit**: `feat(solver): sensitivity through a convolution term`
 
-**Done (T150, by `spec-closure` T55)**: GAPS L102 was closed by `spec-closure` T55 (`feat(analog): the sensitivity of a param through a convolution`): the analog solver assembles the derivative of a param through an instance with a `CONVOLUTION` term, the refusal text and the L102 row are gone, and `convolve::sm07_ac1_sens_asks_derivative_param_through_instance_convolution` (`crates/piperine-parity/tests/source_behavior/convolve.rs`) holds the derivative to the finite difference and to the closed form. This task has nothing left to do; a `spice-models` lane does not redo it.
+**Done (T150, by `spec-closure` T55)**: GAPS L102 was closed by `spec-closure` T55 (`feat(analog): the sensitivity of a param through a convolution`): the analog solver assembles the derivative of a param through an instance with a `CONVOLUTION` term, the refusal text and the L102 row are gone, and `convolve::sm07_ac1_sens_asks_derivative_param_through_instance_convolution` (`crates/piperine-parity/tests/source_behavior/convolve.rs`) holds the derivative to the finite difference and to the closed form. Checked at `spec-closure` phase 1 round 4 (R4-4): the second box holds (the text is in no source; no L102 row; `convolve::sm07_ac1_…`, `convolve::the_adjoint_through_a_convolution_names_the_instance_whose_steady_gain_it_steps` and `crates/piperine-analog-solver/tests/boundary/convolution.rs` `a_parameter_derivative_through_a_convolution_is_computed_not_refused` pass). The first box does not: no test takes the derivative of an RC `convolve` filter's DC and transient result against its resistance and holds it to the analytic one (the source test differentiates against `gain`, at the operating point only), so it stays open.
 
 ---
 

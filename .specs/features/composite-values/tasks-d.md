@@ -1037,7 +1037,7 @@ Proof: run irw | test number_width_types_and_constants_are_checked_printed_and_s
 Proof: run planw | test each_new_scalar_has_its_leaf_count_and_bytes ... ok
 
 **C186** - A design that uses no new width gets today's runtime files and cache key. (CV-35, AC 1; T113)
-Proof: run tw | test a_design_without_number_widths_gets_todays_runtime_files ... ok
+Proof: run tw | test every_design_gets_the_whole_runtime ... ok
 
 **C187** - The printed Rust of each width compiles with `rustc` and computes what its library computes; a zero divisor panics naming it. (CV-29 to CV-32, the printer half; T116)
 Proof: run tw | test number_widths_compile_and_compute_as_their_library ... ok

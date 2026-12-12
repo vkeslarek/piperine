@@ -47,7 +47,7 @@
 | C183 | `run precision / test ziv_rounding_raises_precision_until_the_bounds_agree ... ok` | pass |
 | C184 | `run irw / test number_width_types_and_constants_are_checked_printed_and_serialized ... ok` | pass |
 | C185 | `run planw / test each_new_scalar_has_its_leaf_count_and_bytes ... ok` | pass |
-| C186 | `run tw / test a_design_without_number_widths_gets_todays_runtime_files ... ok` | pass |
+| C186 | `run tw / test every_design_gets_the_whole_runtime ... ok` | pass |
 | C187 | `run tw / test number_widths_compile_and_compute_as_their_library ... ok` | pass |
 | C188 | `run book / test a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it ... ok` | pass |
 | C188 | `run book / test floats_of_every_width_and_wide_integers_run ... ok` | pass |

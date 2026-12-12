@@ -6,6 +6,7 @@ mod bound_params;
 mod convolve;
 mod delay;
 mod element_assignment;
+mod enum_payload;
 mod derivative;
 mod environment;
 mod flow_inputs;

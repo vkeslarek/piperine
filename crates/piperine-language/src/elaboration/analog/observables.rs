@@ -78,9 +78,9 @@ impl AnalogLowering<'_, '_, '_> {
         let mut listed = Vec::new();
         let mut unlisted = Vec::new();
         for child in bindings {
-            // §21 rule 5 lists a top-level, named `let` of a type with `Repr`, and no other: a generated `let`, a placement (its path
-            // names the instance), a type with no `Repr` and a binding with no name are no operating-point variable, and a host path
-            // to one names nothing, `E0801`; these are the rule's own exclusions, not skips
+            // §21 rule 5 lists a top-level, named `let` of a type with `Repr`, and no other: a generated `let`, a type with no `Repr`
+            // (a placement of a module with no result among them: its path names the instance) and a binding with no name are no
+            // operating-point variable, and a host path to one names nothing, `E0801`; these are the rule's own exclusions, not skips
             let Some(value) = self.listed_body_let(child) else { continue };
             let Some(checked) = self.typed_local(child).filter(|checked| self.checked_has_repr(checked)) else { continue };
             let Some(name) = self.state.design.declaration_data(child).name.as_ref().map(|name| name.text.clone()) else { continue };
@@ -160,15 +160,15 @@ impl AnalogLowering<'_, '_, '_> {
         written || self.state.types.derives(declaration, LanguageItem::Repr)
     }
 
-    /// The value of `child` when it is a `let` written at the top level of its module, not generated and not a placement.
+    /// The value of `child` when it is a `let` written at the top level of its module and not generated. A `let` bound to a
+    /// placement of a module with a result (`let l = Load(d);`) is one: its value places that module, so `placement_in` names it
+    /// unlisted, and the host's path to it is refused by name (L104), as `let viaload = 2.0 * Load(d);` is.
     fn listed_body_let(&mut self, child: DeclarationId) -> Option<crate::pom::BodyExpressionId> {
         let value = self.body_let_value(child)?;
         let parent = self.state.design.declaration_data(child).parent?;
         let DeclarationKind::Let(_) = &self.state.design.declaration_data(parent).kind else { return None };
         let generated = self.state.design.declaration_data(parent).parent.is_some_and(|owner| self.state.structure.generated.of(owner).is_some());
-        let peeled = self.peel_parentheses(value);
-        let placement = matches!(self.state.design.expression_node(peeled).kind, BodyExpressionKind::Call { .. }) && self.structure().result_callee(peeled).is_some();
-        (!generated && !placement).then_some(value)
+        (!generated).then_some(value)
     }
 
     /// Names on the built `body` the `let`s that are not listed because their value places a primitive or a module.

@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
+use piperine_ir::{Body, BodyId, Broken, Ir};
 use piperine_plan::{BodyPlan, FusionPlan};
 
 use crate::abi_source::AbiSource;
@@ -16,8 +16,8 @@ use crate::compiled::{Compiled, CompiledReport};
 use crate::error::TranspileError;
 use crate::load::Loaded;
 use crate::print::fused::FusedUnits;
-use crate::print::{self, LibraryPrinter};
-use crate::runtime::{Runtime, RuntimeForms};
+use crate::print::LibraryPrinter;
+use crate::runtime::Runtime;
 use crate::rustc::Rustc;
 use crate::settings::Settings;
 
@@ -89,67 +89,6 @@ impl Transpiler {
             && body.streams().is_empty())
     }
 
-    /// Whether the design holds a digital form in any body, so its runtime is the three files
-    /// of `runtime` and not `real.rs` alone.
-    pub fn digital(&self) -> bool {
-        self.ir.bodies().any(Transpiler::has_digital_form)
-    }
-
-    /// Whether the design holds a loop or a recursive function, whose printed forms count with
-    /// `runtime::Trips` and `runtime::ControlDepth` (`runtime/control.rs`): its runtime is the files of `runtime` and not
-    /// `real.rs` alone.
-    pub fn loops(&self) -> bool {
-        self.ir.expressions().any(|e| matches!(e, Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. }))
-            || self.ir.functions().any(|f| print::ExpressionPrinter::is_recursive(&self.ir, f.id()))
-    }
-
-    /// Whether a param of the design holds a type the pin carries beyond `f64` and `bool`: an
-    /// integer, an enum or an `Option`. Its generated reads spell `runtime::UnsignedInteger` and
-    /// `runtime::Carried`, so its runtime is the files of `runtime` and not `real.rs` alone.
-    pub fn carried_params(&self) -> bool {
-        self.ir.bodies().any(|body| body.params().iter().any(|param| !matches!(param.value_type, ValueType::F64 | ValueType::Bool)))
-    }
-
-    /// Whether the design holds an integer value: a constant, a cast or an operation of `runtime::UnsignedInteger` or `runtime::Integer`, which
-    /// an analog term spells too (`k as f64` of a loop variable), so its runtime is the files of `runtime` and not
-    /// `real.rs` alone.
-    pub fn integers(&self) -> bool {
-        self.ir.expression_types().any(|ty| matches!(ty, ValueType::Integer(_) | ValueType::UnsignedInteger(_)))
-    }
-
-    /// Whether the design reads a session parameter, writes a trace or writes an operating-point variable that is no
-    /// `f64`: a trace's record and such a variable are written by `runtime::Carried`, and a session parameter's pin holds
-    /// an `Option<f64>` the design reads as one, so its runtime is the files of `runtime` and not `real.rs` alone.
-    pub fn carried_sites(&self) -> bool {
-        let carried_variable = |body: Body<'_>| {
-            BodyPlan::carried_observables(body).into_iter().any(|k| *self.ir.expression_type(body.observables()[k as usize].expression) != ValueType::F64)
-        };
-        self.ir.bodies().any(|body| !body.session_parameters().is_empty() || !body.traces().is_empty() || carried_variable(body))
-    }
-
-    /// Whether the design unwraps an `Option` (`unwrap`, `expect`): the printed `runtime::Unwrap` and the panic it raises live
-    /// in the files of `runtime`, whatever else the design holds, so a design with no digital form still gets them.
-    pub fn has_unwrap(&self) -> bool {
-        self.ir.expressions().any(|e| matches!(e, Expression::Unwrap { .. }))
-    }
-
-    /// Whether the design derives a param from another: its derive functions read pins through `runtime::Carried`.
-    pub fn derives(&self) -> bool {
-        !piperine_plan::DerivePlan::of(&self.ir).bindings().is_empty()
-    }
-
-    /// Whether the design uses a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits), whose
-    /// generated code compiles the embedded numeric library (`runtime/numbers/*.rs`) and `runtime/widths.rs`: `f32` computes
-    /// as Rust's own `f32`, but its pin bytes (`Carried`) and its `as` (`Convert`) live in that runtime.
-    pub fn number_widths(&self) -> bool {
-        crate::print::expression::widths::NumberTypes::used_by(&self.ir)
-    }
-
-    /// Whether the design holds a `table_model`, whose generated code builds an `runtime::TableModel`.
-    pub fn tables(&self) -> bool {
-        self.ir.expressions().any(|e| matches!(e, Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. }))
-    }
-
     /// The design as one Rust source text (`design.rs`); a form with no lowering is
     /// `Error::Unsupported` and gives no text. The same `Ir` always gives the same bytes.
     pub fn source(&self) -> Result<String, TranspileError> {
@@ -178,8 +117,7 @@ impl Transpiler {
 
         let rustc = Rustc::locate(settings)?;
         let cache = Cache::at(&settings.cache)?;
-        let numbers = self.number_widths();
-        let runtime = Runtime::files_for(RuntimeForms { digital: numbers || self.digital() || self.loops() || self.integers() || self.carried_params() || self.carried_sites() || self.tables() || self.derives() || self.has_unwrap(), numbers, fused: self.units.any() });
+        let runtime = Runtime::files();
         let (key, abi_key) = Self::cache_keys(&source, &runtime, rustc.version_text(), AbiSource::FILES);
 
         // RS-04 AC 5: an entry that is incomplete or fails to open is not what it recorded; it

@@ -66,8 +66,13 @@ pub(crate) struct ExpressionPiece {
 }
 
 impl ExpressionPiece {
-    /// The printed `text`, binding as strongly as `prec`.
+    /// The printed `text`, binding as strongly as `prec`. A text that begins as a Rust statement does (a block, a `match`, an
+    /// `if`, a loop) binds as `Low` whatever `prec` says: as the left operand of an operator at the start of a statement or a
+    /// block's tail, Rust would read it as a statement and the operator as a leading one (`match m { .. } + 1e-9`), so it is
+    /// parenthesized wherever it is an operand.
     pub(crate) fn new(text: String, precedence: Precedence) -> ExpressionPiece {
+        let statement_like = ["{", "match ", "if ", "loop ", "while ", "for ", "unsafe "].iter().any(|head| text.starts_with(head));
+        let precedence = if statement_like { Precedence::Low } else { precedence };
         ExpressionPiece { text, precedence }
     }
 
