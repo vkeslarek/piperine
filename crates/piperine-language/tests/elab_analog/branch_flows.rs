@@ -87,13 +87,29 @@ fn a_flow_read_stands_wherever_the_contributions_do() {
 }
 
 #[test]
+fn a_read_and_an_add_on_one_path_give_the_sum_and_only_a_true_cycle_is_e0353() {
+    // a read then an add in one arm: the add runs first inside the arm, and the other contributions come before the arm
+    let src = Sources::design("if v(a, gnd) > 0.5 { i(o, gnd) +> i(a, gnd); i(a, gnd) +> 2.0; } i(a, gnd) +> 3.0;");
+    let text = SourceElaboration::ir(&src, "Top").to_string();
+    let (second, first, read) = (text.rfind("flow$0 += 2.0").expect(&text), text.find("flow$0 += 3.0").expect(&text), text.find("direct flow$0").expect(&text));
+    assert!(first < read && second < read || first < second && second < read, "{text}");
+    // a nested loop of contributions around the read
+    let nested = Sources::design("for j in 0..2 { for k in 0..2 { i(a, gnd) +> 1.0; } } i(o, gnd) +> i(a, gnd);");
+    let text = SourceElaboration::ir(&nested, "Top").to_string();
+    assert_eq!(text.matches("flow$0 += 1.0").count(), 4, "{text}");
+    // the condition reads the flow the arm adds to: a true cycle
+    let cycle = SourceElaboration::run(&Sources::design("if i(a, gnd) > 0.5 { i(a, gnd) +> 2.0; }"), "Top").expect_err("a cycle");
+    assert_eq!(SourceElaboration::codes(&cycle), ["E0353"]);
+}
+
+#[test]
 fn a_contribution_that_must_pass_a_trace_is_refused_by_name() {
-    // the add moves ahead of the statements that read the flow, and a trace is never moved across another one
-    let src = Sources::design("emit(\"t\", v: 1.0); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; } i(o, gnd) +> i(a, gnd);");
+    // the trace that reads the flow needs the add before it, and the add stands in a statement that traces after it: a trace is never moved across another one
+    let src = Sources::design("emit(\"t\", v: i(a, gnd)); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; }");
     let err = SourceElaboration::run(&src, "Top").expect_err("an effect between the adds");
     assert_eq!(SourceElaboration::codes(&err), ["P0001"]);
-    // a trace that no add depends on stays where it stands
-    assert!(SourceElaboration::run(&Sources::design("emit(\"t\", v: 1.0); i(a, gnd) +> 1.0; i(o, gnd) +> i(a, gnd);"), "Top").is_ok());
+    // a trace that no add depends on stays where it stands, and an add among traces moves only past what reads it
+    assert!(SourceElaboration::run(&Sources::design("emit(\"t\", v: 1.0); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; } i(o, gnd) +> i(a, gnd);"), "Top").is_ok());
 }
 
 #[test]

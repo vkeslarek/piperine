@@ -1,8 +1,8 @@
 //! The order of the statements of an `analog` block whose code adds to the local of a flow sum (`branch_flows.rs`): the
 //! contributions commute (§11 rule 1), so a read of the flow sees every contribution to the branch wherever it stands.
-//! The statements that add to a flow, and the statements they depend on, move ahead of the rest, each statement kept
-//! once. A statement that reads the flow it adds to, or a read that stands among its own adds, is a cycle with no
-//! unknown in it (`E0353`).
+//! Each block of statements, the block of the analog code and the arms of an `if` or a `match` inside it, is put in the
+//! order its dependences ask for: a statement that adds to a flow runs before every statement that reads it, and each
+//! statement is kept once. Only a true cycle of dependences is `E0353`.
 
 use std::collections::BTreeSet;
 
@@ -113,68 +113,130 @@ impl FactsWalk<'_> {
     }
 }
 
+/// The dependences between the statements of one block: `edges[i][j]` when statement `i` must run before statement `j`.
+struct BlockEdges {
+    /// The edges of the data and the flow dependences.
+    values: Vec<Vec<bool>>,
+    /// The edges that keep the effects in their order.
+    effects: Vec<Vec<bool>>,
+}
+
+impl BlockEdges {
+    /// The edges between `facts`, in the order the statements stand.
+    fn of(facts: &[StatementFacts]) -> BlockEdges {
+        let n = facts.len();
+        let mut values = vec![vec![false; n]; n];
+        let mut effects = vec![vec![false; n]; n];
+        for later in 0..n {
+            for earlier in 0..later {
+                values[earlier][later] |= !facts[earlier].writes.is_disjoint(&facts[later].reads) || !facts[earlier].writes.is_disjoint(&facts[later].writes) || !facts[earlier].reads.is_disjoint(&facts[later].writes);
+                effects[earlier][later] = facts[earlier].effects && facts[later].effects;
+            }
+        }
+        for adder in 0..n {
+            for reader in 0..n {
+                if adder != reader && !facts[adder].adds.is_disjoint(&facts[reader].flow_reads) {
+                    values[adder][reader] = true;
+                }
+            }
+        }
+        BlockEdges { values, effects }
+    }
+
+    /// The statements in an order that keeps the edges, the smallest index first, `None` when the edges close a cycle.
+    fn order(&self, with_effects: bool) -> Option<Vec<usize>> {
+        let n = self.values.len();
+        let mut placed = vec![false; n];
+        let mut order = Vec::with_capacity(n);
+        while order.len() < n {
+            let next = (0..n).find(|k| !placed[*k] && (0..n).all(|before| placed[before] || before == *k || !(self.values[before][*k] || (with_effects && self.effects[before][*k]))))?;
+            placed[next] = true;
+            order.push(next);
+        }
+        Some(order)
+    }
+}
+
 impl AnalogLowering<'_, '_, '_> {
-    /// `statements` with those that add to a flow sum, and those they depend on, ahead of the rest, each in its own
-    /// order; `None` after a diagnostic. `fixed` statements, the openings of the sums, stay first.
+    /// `statements` in the order of their dependences, the openings of the sums (`fixed`) first; `None` after a
+    /// diagnostic.
     pub(super) fn order_flow_sums(&mut self, scope: &ElaboratorScope, statements: Vec<LoweredStmt>, fixed: usize, span: Span) -> Option<Vec<LoweredStmt>> {
         if scope.analog.flow_sums.is_empty() {
             return Some(statements);
         }
         let flows: Vec<u32> = scope.analog.flow_sums.iter().map(|sum| sum.local).collect();
         let (head, body) = statements.split_at(fixed);
-        let facts: Vec<StatementFacts> = body.iter().map(|id| FactsWalk::of(&self.state.builder, &flows, *id)).collect();
-        let slice = Self::flow_slice(&facts);
-        let order: Vec<usize> = (0..body.len()).filter(|k| slice[*k]).chain((0..body.len()).filter(|k| !slice[*k])).collect();
-        if !self.flow_order_holds(scope, &facts, &order, &slice, span) {
+        let ordered = self.order_block(scope, &flows, body, span)?;
+        Some(head.iter().copied().chain(ordered).collect())
+    }
+
+    /// The statements of one block in the order of their dependences, each nested block ordered first.
+    fn order_block(&mut self, scope: &ElaboratorScope, flows: &[u32], statements: &[LoweredStmt], span: Span) -> Option<Vec<LoweredStmt>> {
+        let mut inside = Vec::with_capacity(statements.len());
+        for statement in statements {
+            inside.push(self.order_inside(scope, flows, *statement, span)?);
+        }
+        let facts: Vec<StatementFacts> = inside.iter().map(|id| FactsWalk::of(&self.state.builder, flows, *id)).collect();
+        if facts.iter().all(|fact| fact.adds.is_empty()) {
+            return Some(inside);
+        }
+        if facts.iter().any(|fact| fact.cycle) {
+            self.report_flow_cycle(scope, span);
             return None;
         }
-        Some(head.iter().copied().chain(order.into_iter().map(|k| body[k])).collect())
-    }
-
-    /// Which statements move ahead: those that add to a flow sum and, closed under what they need, the earlier statements
-    /// they read from, write after, or are read by.
-    fn flow_slice(facts: &[StatementFacts]) -> Vec<bool> {
-        let mut slice: Vec<bool> = facts.iter().map(|f| !f.adds.is_empty()).collect();
-        loop {
-            let mut grown = false;
-            for later in 0..facts.len() {
-                if !slice[later] {
-                    continue;
-                }
-                for earlier in 0..later {
-                    if !slice[earlier] && Self::depends(&facts[earlier], &facts[later]) {
-                        slice[earlier] = true;
-                        grown = true;
-                    }
-                }
-            }
-            if !grown {
-                return slice;
-            }
+        let edges = BlockEdges::of(&facts);
+        if edges.order(false).is_none() {
+            self.report_flow_cycle(scope, span);
+            return None;
         }
-    }
-
-    /// Whether `later` cannot run before `earlier`: it reads what `earlier` writes, writes what it reads or writes.
-    fn depends(earlier: &StatementFacts, later: &StatementFacts) -> bool {
-        !earlier.writes.is_disjoint(&later.reads) || !earlier.writes.is_disjoint(&later.writes) || !earlier.reads.is_disjoint(&later.writes)
-    }
-
-    /// Whether the new `order` keeps the effects in their order and lets every read of a flow sum follow every add to it;
-    /// reports `E0353` or the refusal when not.
-    fn flow_order_holds(&mut self, scope: &ElaboratorScope, facts: &[StatementFacts], order: &[usize], slice: &[bool], span: Span) -> bool {
-        let moved_effect = (0..facts.len()).any(|late| slice[late] && facts[late].effects && (0..late).any(|early| !slice[early] && facts[early].effects));
-        if moved_effect {
+        let Some(order) = edges.order(true) else {
             self.refuse(scope.values.file, span, AnalogForm::FlowContributionMovesAheadOfEffect);
-            return false;
+            return None;
+        };
+        Some(order.into_iter().map(|k| inside[k]).collect())
+    }
+
+    /// `statement` with the blocks nested in it ordered; itself when it adds to no flow.
+    fn order_inside(&mut self, scope: &ElaboratorScope, flows: &[u32], statement: LoweredStmt, span: Span) -> Option<LoweredStmt> {
+        if FactsWalk::of(&self.state.builder, flows, statement).adds.is_empty() {
+            return Some(statement);
         }
-        let position = |statement: usize| order.iter().position(|k| *k == statement).unwrap_or(usize::MAX);
-        let cycle = facts.iter().enumerate().any(|(at, fact)| {
-            fact.cycle || fact.flow_reads.iter().any(|flow| facts.iter().enumerate().any(|(other, added)| other != at && added.adds.contains(flow) && position(other) > position(at)))
-        });
-        if cycle {
-            let message = "a contribution to a branch depends on the flow of that branch, which has no potential contribution: the flow is the sum of every contribution to it (§11 rule 1)".to_string();
-            self.report(scope.values.file, Diagnostic::new("E0353", message, span, "a cycle with no unknown in it"));
+        let Some(Statement::Expression(expression)) = self.state.builder.statement_kind(statement).cloned() else { return Some(statement) };
+        let ordered = self.order_expression(scope, flows, expression, span)?;
+        if ordered == expression {
+            return Some(statement);
         }
-        !cycle
+        Some(self.statement(Statement::Expression(ordered)))
+    }
+
+    /// `expression` with the blocks of its arms ordered; itself when none changes.
+    fn order_expression(&mut self, scope: &ElaboratorScope, flows: &[u32], expression: LoweredExpr, span: Span) -> Option<LoweredExpr> {
+        let kind = self.state.builder.expression_kind(expression).cloned()?;
+        let rebuilt = match kind {
+            Expression::Block { statements, value } => {
+                let ordered = self.order_block(scope, flows, &statements, span)?;
+                if ordered == statements {
+                    return Some(expression);
+                }
+                Expression::Block { statements: ordered, value }
+            }
+            Expression::If { condition, then, otherwise } => {
+                let (then_ordered, otherwise_ordered) = (self.order_expression(scope, flows, then, span)?, self.order_expression(scope, flows, otherwise, span)?);
+                if (then_ordered, otherwise_ordered) == (then, otherwise) {
+                    return Some(expression);
+                }
+                Expression::If { condition, then: then_ordered, otherwise: otherwise_ordered }
+            }
+            _ => return Some(expression),
+        };
+        let value_type = self.state.builder.expression_type(expression).cloned()?;
+        let origin = self.state.builder.expression_origin(expression).cloned()?;
+        Some(self.emit(rebuilt, value_type, origin))
+    }
+
+    /// `E0353` for a contribution that depends on the flow of its own branch.
+    fn report_flow_cycle(&mut self, scope: &ElaboratorScope, span: Span) {
+        let message = "a contribution to a branch depends on the flow of that branch, which has no potential contribution: the flow is the sum of every contribution to it (§11 rule 1)".to_string();
+        self.report(scope.values.file, Diagnostic::new("E0353", message, span, "a cycle with no unknown in it"));
     }
 }
