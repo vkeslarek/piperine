@@ -7955,7 +7955,7 @@ Lowpass.vout  7.500000e0</pre>
 
 <p>Beyond <code>op</code>, <code>dc</code>, <code>ac</code> and <code>transient</code>, a run can ask for the small-signal transfer function, the poles and zeros, the sensitivity of a node to params, and the periodic steady state. Each reads its own keys, and the table has its own shape (the table of shapes above).</p>
 
-<p><strong><code>tf</code></strong> excites a source and measures a node: the gain, the input resistance seen by the source and the output resistance seen at the node. The source is named by its instance, <code>v1</code> or in full, <code>Lowpass.v1</code>; a source that is not a voltage source is excited by a unit current across its two nodes, and the gain it gives is in volts per ampere.</p>
+<p><strong><code>tf</code></strong> excites a source and measures a node: the gain, the input resistance seen by the source and the output resistance seen at the node. The source is named by its instance, <code>v1</code> or in full, <code>Lowpass.v1</code>; the run drives the instance's potential branch, else its switch branch (a potential contribution under a condition), as a voltage source, else its one flow contribution by a unit current across that contribution's two nodes, the gain then in volts per ampere, and refuses with <code>E0801</code> an instance with neither branch and no flow contribution or several.</p>
 
 <pre data-lang="sh">piperine run lowpass.msl --analysis tf --input v1 --output vout</pre>
 

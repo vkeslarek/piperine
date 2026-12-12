@@ -314,8 +314,11 @@ fn the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider() {
 
 #[test]
 fn tf_names_its_source_by_instance_or_in_full_and_drives_an_instance_with_no_voltage_branch_by_a_unit_current() {
-    // cli~8f3b3bcc "The source is named by its instance, v1 or in full, Lowpass.v1; a source that is not a
-    // voltage source is excited by a unit current across its two nodes, and the gain it gives is in volts per ampere."; the chapter: "The divider has gain 3/4, and the source sees 1 kΩ in
+    // cli~05818106 "The source is named by its instance, v1 or in full, Lowpass.v1; the run drives the instance's potential branch,
+    // else its switch branch (a potential contribution under a condition), as a voltage source, else its one flow contribution by
+    // a unit current across that contribution's two nodes, the gain then in volts per ampere, and refuses with E0801 an instance
+    // with neither branch and no flow contribution or several." (the switch branch and the E0801 refusal are held by
+    // `piperine-api/session::value_input_instances`); the chapter: "The divider has gain 3/4, and the source sees 1 kΩ in
     // series with 3 kΩ"
     let chapter = Chapter::read();
     let transfer = |input: &str| Lowpass::model(&chapter).run(RequestOverrides { input: Some(input.to_string()), output: Some("vout".to_string()), ..Lowpass::overrides("tf") });
