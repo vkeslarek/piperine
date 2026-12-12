@@ -263,3 +263,169 @@ The H.2 cell is `signum(x) · dx`, where `signum(-0.0)` = −1 and `signum(NaN)`
 ## Phase 1 regressions seen
 
 No phase 1 target is red at this head; every gate target that holds phase 1 work (language, parity `source_behavior` with `the_derivative_of_limexp_is_limexp`, `parity` noise, api, integrated) passes. V2-1 is in the family of phase 1 V-10 (`ddx` and a re-assigned `let`, fixed for the `let` itself by `5f599b1f9`): the fix covers `let y = ..; y = 3y; ddx(y)` (probe F12, 3) but not a `let` whose source reads a local assigned after it (F27). The phase 1 verifier should know of it.
+
+## Round 2
+
+**Verifier**: Opus, independent. It wrote none of phase 2 and none of the round 1 fixes (author != verifier).
+**Head verified**: `5e3ecefe1` (branch `sc-verify2r2`, worktree `~/Git/piperine-sc-verify2r2`).
+**Commits judged**: the round 1 fixes, `671df4dd1` to `5e3ecefe1`, on top of round 1's head `8c7fcb337`.
+**Evidence**: the code, my own runs and my own probes. I used no implementer report as evidence. I hand-computed every expected value below.
+
+**Verdict: FAIL.** The build is clean and every gate target passes. V2-4 to V2-10 are closed. V2-1, V2-2 and V2-3 are not:
+- The V2-1 fix does not cover a `let` that holds a `limit`, an `Option` or a closure. Each still gives a silent wrong value.
+- The same fix adds a new silent wrong value: a `let` bound inside a loop keeps the value of its first iteration.
+- Two loops that the V2-2 ruling says run are still refused.
+- A flow read that reaches a core-module input through an assignment is an internal error, `P0004`.
+
+| Finding | Round 1 item | What is wrong |
+| --- | --- | --- |
+| V2R2-1 | V2-1 | `ddx` or a `delay` input that reads a `let` holding a `limit`, an `Option` or a closure reads the locals as they stand later. It gives 140 for 1.4, 14 for 1.4, and 49 for 0.49. |
+| V2R2-2 | V2-1 (a regression of `4ac72dec0`) | A `let` bound inside a loop body keeps the value its first iteration froze. `ddx` gives 2.8 for 14 in a `for` and in a `while`. The replay of a `while` computes 11.2 for 11.088. |
+| V2R2-3 | V2-2 | Two loops the ruling says run are refused. A `while` that assigns a `let` whose source reads another local the loop assigns is `E0416`. A `while` inside a block in the `ddx` argument is a `P0001` whose ledger row is about something else. |
+| V2R2-4 | V2-3 | A flow read that reaches a `delay` input through an assignment to a `let` gives `P0004` (ill-formed IR), not the sum. |
+| V2R2-5 (minor) | V2-2 | Replaying a `while` that holds an `emit` declares a second trace site that never fires. |
+
+### Runs
+
+Every run used `CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify2r2`, with `CACHEDIR.TAG` copied in. Each ran alone inside `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`, with ngspice-47 on `PATH` and `PIPERINE_NGSPICE` set. Book ran with `--test-threads=4`.
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | clean: exit 0, 0 `warning`/`error` lines |
+| `cargo test -p piperine-ir` | ok: 1, 171, 14, 0 |
+| `cargo test -p piperine-plan` | ok: 6, 38, 75, 0 |
+| `cargo test -p piperine-solver` | ok: 40, 27, 26, 1, 55, 6, 81, 122, 0 |
+| `cargo test -p piperine-analog-solver` | ok: 45, 50, 22, 7, 0 |
+| `cargo test -p piperine-abi` | ok: 101, 43, 48, 3 |
+| `cargo test -p piperine-api --lib` | ok: 92 |
+| `cargo test -p piperine-api --test session` | ok: 103 |
+| `cargo test -p piperine-language` | ok: 1601 passed across its lib, doc and integration targets, 0 failed |
+| `cargo test -p piperine-transpile` | ok: 78, 43, 1, 53, 52, 7, 19, 0 |
+| `cargo test -p piperine-numbers` | ok: 0, 21, 4, 0 |
+| `cargo test -p piperine-device-fixtures` | ok: 0, 4, 0 |
+| `cargo test -p piperine-parity --test source_behavior` | ok: 114 |
+| `cargo test -p piperine-parity --test parity` | ok: 65 |
+| `cargo test -p piperine-parity --test source_values` | ok: 117 |
+| `cargo test -p piperine-cli --test twins` | ok: 5 |
+| `cargo test -p piperine --test integrated` | ok: 42 |
+| `cargo test -p piperine --test book -- --test-threads=4` | ok: 401 |
+| `cargo test -p piperine-repository-guards` (every guard target) | ok: 93, 0, 2, 27, 29, 5, 5, 4, 5, 41, 9, 0 |
+
+No test failed.
+
+### Round 1 findings, judged
+
+| Item | Judgement |
+| --- | --- |
+| V2-1 | **Not closed** (V2R2-1, V2R2-2). The extension of V-10 is accepted, as ruled. `freeze_readers` (`value/assignments.rs:88`) makes every plain `let` that reads an assigned local hold its own value before the assignment. Those cases now give the hand values: round 1's F18, F26 and F27 (29.4, 2, 1.4), and probes G1 to G9, G11 to G13, G17 to G20, G33 to G37, G39 to G41 and G65 (table below). The cases it leaves out, and the loops it breaks, are wrong. |
+| V2-2 | **Not closed** (V2R2-3). The replay (`value/replays.rs`) runs most `while` and `loop` forms that assign a local a `ddx` reads: F15 1.47, F25 9, G6 2.772, G25 2.8, G28 4, G29 1.47, G30 4, G32 4.2, G43 1.4, G45 1.4, G47 1.813, G49 147, G59 2.8 and G60 5.47. `LocalBindingInsideDdxArgument` is gone from the code and from the ledger. Two forms are still refused. |
+| V2-3 | **Not closed** (V2R2-4). A flow read inside a core-module input now gives the sum when it is written there or in a `let` initializer: F24 1, H1 1, H2 2, H3 1.4, H5 1.7, H6 1.4 and H7 9. E0353 is raised for a true cycle only: H4 is a direct read, and H8 reads through `delay` (the patched sum would contain itself). `FlowSumContributionThatBindsLocal` is accepted as ruled: L108 is in `GAPS.md`, owner T291 (a real task, "core-module inputs through the evaluator"), and the ledger row is phase 6. A read that reaches the input through an assignment is `P0004`. |
+| V2-4 | Closed. `std/core.msl:70` marks `ac_stim` `#[stage(linearized)]`, and so does the copy in `part_vii_stdlib.md`. The test is re-pinned on the shipped library (`types_analog/analog.rs:278`). My probe F22, `last_accepted(ac_stim(1.0, None))`, is now `E0450` at typeck. It is the only item marked, as §14.3.1 says. |
+| V2-5 | Closed. §14.15.9 now says the jump solve replaces the recorded point and is accepted, and that it reads what the step read. My probe settles it by putting `last_accepted` on the stepping source node `p`, whose value changes across the jump; round 1 sampled the capacitor node `m`. Over 362 points and 9 jumps, every point holds exactly `v(p)` of the point before it, worst 0. If the jump were not accepted, the point after it would hold the pre-jump `v(p)`. `sm18_ac8_a_jump_solve_*` and `sm18_ac8_a_reaction_*` (§14.15.8) exist and pass. |
+| V2-6 | Closed. Every total row is now its column sums: Before 374, 4059, 306, 89, 135466, 2202; After 83, 4516, 608, 6, 147579, 1377; Difference −291, +457, −825, each equal to After minus Before. `assert_total_is_the_sum` checks every column of all three tables. |
+| V2-7 | Closed. `local_values.rs` pins F1, F2, F7, F8 to F11, F19 and F20 by value at the operating point. |
+| V2-8 | Closed. The early-return row is at x = 2 (closed form 4, against 3 untaken). The `last_accepted` product asserts its IR and pins the value 2 (Bench17). |
+| V2-9 | Closed. H.2 rule 11 now says "built-in operator", and H.10 rule 5 does give the arithmetic operators no trait. §14.2.3 cites H.2 rule 11. The conversion cell is a sentence of H.2. ABI §6.1.2 says the solver keeps whether the real was written, which the device cannot read. That matches `Option<f64>`. §14.15.2 says a `fn` that calls `last_accepted` is `E0350`. |
+| V2-10 | Closed. The `abs` tangent is `signum(x) · dx` (`differentiate.rs:335-338`). |
+
+### Probes
+
+The probes were a temporary target, `crates/piperine-parity/tests/verify2r2_probe.rs`, over scratchpad MSL files (`verify2r2-probe/`, generated by `verify2r2-gen.py` and `verify2r2-gen2.py`). They read `v(o)` at the operating point, with `x` = `v(a)` = 0.7, and every source sits in `analog`. I removed the target before the gate, and again before the commit; the tree was clean. I reran round 1's F1 to F29: every value matches its hand value, and F3 to F5 are the refusals expected. The table lists the probes I added this round that bear on a finding.
+
+| Probe | Source | Hand value | Result |
+| --- | --- | --- | --- |
+| G1 | `m = x; q = 2m; d = q·m; m = 10m; ddx(d)` (a chain) | 2.8 | 2.8 |
+| G2 | the chain with `q` reassigned, `ddx(d) + ddx(q)` | 11.2 | 11.2 |
+| G3, G4, G24 | `m = 10m` in an `if` arm; `d` bound in an arm | 1.4 | 1.4 |
+| G5 | `m` doubled in a `for` after `let d = m·m` | 9.4 | 9.4 |
+| **G7** | **`for j in 0..2 { let d = m·m; m = 3m; s += ddx(d) }`** | **14** | **2.8** |
+| G8, G9 | `m *= 10`; then `d += m` | 1.4, 11.4 | 1.4, 11.4 |
+| **G10** | **`let d = limit(m·m, \|new, old\| new); m = 10m; ddx(d)`** | **1.4** | **140** |
+| G11, G12, G13 | a tuple, an array and a struct bound from `m`, then `m = 10m` | 2.4, 2.4, 1.4 | 2.4, 2.4, 1.4 |
+| **G14** | **`let w = Some(m·m); m = 10m; ddx(w.unwrap_or(0))`** | **1.4** | **140** |
+| **G15** | **`let f = \|u\| u·m; m = 10m; ddx(f(x))`; the value `f(x)` is 0.49 (capture by value, §1.5.14)** | **1.4** | **14** |
+| G17, G34 | `d` reassigned between two assignments of `m` | 14.7 | 14.7 |
+| G18, G19 | `d` assigned in an arm, or after an `if`/`else` that assigns `m` | 2.4, 2.94 | 2.4, 2.94 |
+| **G26** | **G7 with `while n < 2`** | **14** | **2.8** |
+| G35 | `d = ddx(m³)`, then `m = 10m`, `ddx(d) + d` | 5.67 | 5.67 |
+| **G38** | **`let d = m·m; while k < 2 { d = d·m; m = 2m; k += 1 }; ddx(d)`** | **2.744** | **`E0416`** |
+| **G42, G62** | **`ddx({ let m = x; let n = 0; while n < 2 { m = m·x; n += 1 } m }, x)`** | **1.47** | **`P0001` "an assignment to a local that is not mutable here"** |
+| **G50** | **`while n < 2 { let k = 2m; s = s + k·k; m = m·x; n += 1 }; ddx(s)`** | **11.088** | **11.2** |
+| G51, G56 | the values of G7's and G50's loops, `s` | 4.9, 2.9204 | 4.9, 2.9204 |
+| **G52** | **G7 with the `ddx` before `m = 3m` in the body** | **14** | **2.8** |
+| **G57** | **`for j in 0..2 { let d = m; d = 2d; s += ddx(d); m = 3m }`** | **8** | **6** |
+| G54, G55 | the values of G10's `d` and G14's `w` | 0.49 | 0.49 |
+| G63 | `delay(m, 1n)` of a `while`-assigned `m` | 0.343 | `E0416` (see the note) |
+| **G66** | **`let d = limit(m·m, ..); m = 10m; delay(d, 1n)`** | **0.49** | **49** |
+| G68 | an `emit` in a replayed `while` | 1.4 | 1.4; a second trace site (V2R2-5) |
+| **H11, H12** | **`let k = 0; k = 2·i(a); .. delay(k, 1n); i(a) +> 1.5`** | **3** | **`P0004`** |
+| **H15** | **`k = i(a)` under a true `if`, `delay(k, 1n)`** | **1.5** | **`P0004`** |
+| **H16** | **`let k = i(a); k = 2k; delay(k, 1n)`** | **3** | **`P0004`** |
+| H13, H14 | the flow in a frozen `let`, or in an assignment, read by `ddx` | 2 | 2 |
+
+Note on G63: replays.rs refuses a core-module input that reads a `while`-assigned local by `E0416`, though §11 rule 12 asks a constant trip count only of a loop that holds a contribution or a placement. The case is outside the V2-2 ruling (which is about `ddx`) and older than phase 2. Phase 6's ledger row `BreakContinueOrNestedWhileInLoop` ("else E0416") owns it, so I raise no finding.
+
+### Findings
+
+#### V2R2-1 (blocking; V2-1, §14.2.3 "The unit"): a `let` that holds a `limit`, an `Option` or a closure still reads later locals
+
+`holds_a_value_read_from` (`crates/piperine-language/src/elaboration/value/assignments.rs:110-113`) decides which `let`s `freeze_readers` holds. It leaves out a candidate of type `Option` or `Fn`, and one in `scope.analog.limit_results`. A standalone read of such a `let` still inlines its source over the locals as they stand at the read.
+
+**Failure scenarios**, with x = 0.7:
+- G10, `let m = x; let d = limit(m * m, |new, old| new); m = m * 10.0; ddx(d, x)`, gives 140. The right value is 1.4.
+- G66, the same `d` read as `delay(d, 1n)`, gives 49 at the operating point. The right value is 0.49. This is a silent wrong value, not just a wrong derivative.
+- G14, `let w = Some(m * m); m = m * 10.0; ddx(w.unwrap_or(0.0), x)`, gives 140. The right value is 1.4.
+- G15, `let f = |u: f64| u * m; m = m * 10.0; ddx(f(x), x)`, gives 14. The right value is 1.4. The value `f(x)` is 0.49, so the derivative disagrees with the value. A closure captures by value where it is made (§1.5.14, Part I l. 531).
+
+**Fix**: hold those `let`s too, so each keeps the value it was bound to. Pin G10, G14, G15 and G66 by value in `parity-behavior`.
+
+#### V2R2-2 (blocking; a regression of `4ac72dec0`): a `let` bound inside a loop keeps its first iteration's frozen value
+
+`freeze_readers` (`value/assignments.rs:88-104`) writes the held value of a reader into `scope.values.assigned_values`. Nothing removes that entry when the `let` is bound again. `lower_let` (`value/expressions.rs:778-781`) only re-inserts `let_sources`. The only writers of `assigned_values` are `assignments.rs:74, 78, 96, 101` and `replays.rs:77`. So in every unrolled iteration after the first, and in the replay of a `while`, the `let` reads the value frozen in iteration 0.
+
+**Failure scenarios**, with x = 0.7:
+- G7, `let m = x; let s = 0.0; for j in 0..2 { let d = m * m; m = m * 3.0; s = s + ddx(d, x); }`, gives 2.8. The right value is 2x + 18x = 14.
+- G52 moves the `ddx` before `m = m * 3.0` in the body, and still gives 2.8.
+- G26 is G7 as a `while`: 2.8, where 14 is right.
+- G50, `while n < 2 { let k = m * 2.0; s = s + k * k; m = m * x; n += 1; } ddx(s, x)`, gives 11.2. The right value is 8x + 16x³ = 11.088. The replay itself computes `s` from the frozen `k`, while the loop that runs gives the right value of `s` (G56: 2.9204).
+
+Before `4ac72dec0` no reader was frozen, so G7 and G52 read the source over the current `m`, which is right in each iteration. That is why I call this a regression.
+
+G57, `for j in 0..2 { let d = m; d = d * 2.0; s = s + ddx(d, x); m = m * 3.0; }`, gives 6. The right value is 2 + 6 = 8. It is the same missing reset on the V-10 path, where the assignment's own value is held, and I do not attribute it to one commit.
+
+**Fix**: when a `let` is bound, unrolled iteration or replay alike, drop what it held: its `assigned_values`, `unreadable` and `replay_held` entries. Pin G7, G26, G50, G52 and G57 by value.
+
+#### V2R2-3 (blocking; V2-2, §14.2.3, §11 rule 12): two loops the ruling says run are refused
+
+- G38: `let m = x; let d = m * m; let k = 0; while k < 2 { d = d * m; m = m * 2.0; k += 1; } v(o, gnd) +> ddx(d, x);` gives `E0416`. The right value is 8x³ = 2.744.
+  - The loop holds no contribution or placement, so the ruling says it runs as written.
+  - With `let d = 1.0` (G59, 2.8) the same loop runs, so the refusal comes from `d`'s source reading `m`, which the loop also assigns.
+  - The `E0416` is the one `tracked_value` reports (`value/assignments.rs:186-199`). It survives because the replay of the loop does not take `d`.
+- G62 (and G42): `ddx({ let m = x; let n = 0; while n < 2 { m = m * x; n += 1; } m }, x)` gives `P0001` "an assignment to a local that is not mutable here is not supported yet". The right value is 3x² = 1.47.
+  - The raise is at `value/control.rs:93`: in the `ddx` argument a block's `let` is inlined (`inline_lets`), so it binds no local the loop can assign.
+  - That ledger row (`AssignmentToLocalThatIsNotMutable`, phase 4) is about "a field or element of a local is a place; anything else E0183". It does not cover this case.
+  - `spec.md` (the row of `ddx` of a block) and `compat/phase-2.md` both say a loop that yields a value there "is differentiated as written". §14.2.3 says a `while` is differentiated like any other form. Only `(loop { break 1.0; })` is tested.
+
+**Fix**: run both forms through the replay, or through the locals the argument now may bind, as written. Pin G38 and G62 by value.
+
+#### V2R2-4 (blocking; V2-3, §11 rule 1, the ruling "a flow read inside a core-module input gives the sum"): a flow read reached through an assignment is `P0004`
+
+- H16, `let k = i(a, gnd); k = k * 2.0; v(o, gnd) +> delay(k, 1n); i(a, gnd) +> 1.5;`, gives `P0004`: "internal error: elaboration produced an ill-formed IR: flow of branch 0, which the body does not drive with a potential contribution (body H16 delay 0 …)". The right value is 3.
+- So do H11 and H12 (`let k = 0.0; k = i(a, gnd) * 2.0;` read by `delay`, with or without `ddt`; the right value is 3), and H15 (`k = i(a, gnd)` under a true `if`; the right value is 1.5).
+- The assigned value of a `let` is lowered where code stands alone, so it reads the flow there. That read does not become the patched sum (`branch_flows.rs:118-148` collects the read branches from core-module arguments and `let` initializers only, and `patch_flow_read` at `:259-273` patches only placeholders that its terms cover), so the raw flow reaches the IR check.
+- `P0004` is an internal error, not a named refusal, and the ruling asks for the sum.
+
+**Fix**: lower the assigned value's flow read as a patched placeholder whose branch is recorded, so its terms are collected. Pin H11, H15 and H16 by value.
+
+#### V2R2-5 (minor; V2-2): the replay of a loop that holds an `emit` declares a second trace site
+
+For G68, `while n < 2 { m = m * x; emit("t", v: m); n += 1; } v(o, gnd) +> ddx(m, x);`, the IR declares `trace0 "t"` and `trace1 "t"`. The replay lowers the loop body again (`value/replays.rs:66-67`), and `trace1` stands only in the replayed block, which the tangent block does not keep. So the body lists a trace site that never fires. The value is right (1.4).
+
+**Fix**: lower the replay without making the sites of the loop body again (reuse them), or check that no trace site is added. Pin with an IR test that counts the trace sites.
+
+### Regressions and the spec
+
+- **Phase 1** (passed round 5 at `c70244c78`, an ancestor of this head) and **phase 2**: every gate target is green. The new silent values are V2R2-2.
+- **The spec is never ahead of the code.** I checked every sentence the fixes landed in `docs/spec/`, `docs/abi/` and `docs/book/` (the Book was not touched):
+  - These hold against the code and my probes: H.2 (conversion cell and rule 11), §14.2.3 (the H.2 citations), §14.3.1, §14.15.2, §14.15.9, ABI §6.1.2 and the `std` copy in Part VII.
+  - Two sentences are still ahead of the code: §14.2.3's "a `while` … is differentiated like any other form" (V2R2-3, G62) and "the tangent statements of the statement prefix … exist" (V2R2-1, V2R2-2).
