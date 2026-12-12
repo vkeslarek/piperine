@@ -3701,7 +3701,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C182 (EVAL-08 AC 7): `branch_flows::eval08_ac7_i_b_reads_flow_potential_branch_declared` passes (`lang-elab-analog`)
+- [x] C182 (EVAL-08 AC 7): `branch_flows::eval08_ac7_i_b_reads_flow_potential_branch_declared` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/branch_flows.rs`
 **Gate**: Build; Run lang-elab-analog

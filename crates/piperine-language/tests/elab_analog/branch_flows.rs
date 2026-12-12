@@ -45,3 +45,12 @@ fn edge8_contribution_branch_reads_flow_branch_branch_has() {
     // a branch with a potential contribution has the flow of its unknown: no cycle
     assert!(SourceElaboration::run(&Sources::design("v(a, gnd) +> 1.0; i(o, gnd) +> 2.0 * i(a, gnd);"), "Top").is_ok());
 }
+
+#[test]
+fn eval08_ac7_i_b_reads_flow_potential_branch_declared() {
+    // the branch `(a, o)` is declared by the potential contribution; `i(o, a)` reads its flow the other way round, the
+    // negated flow, and `i(a, o)` the flow itself
+    let ir = SourceElaboration::ir(&Sources::design("v(a, o) +> 1.0; v(o, gnd) +> i(o, a) + 10.0 * i(a, o);"), "Top");
+    let text = ir.to_string();
+    assert!(text.contains("b1.potential +> direct ((-flow(b0)) + (10.0 * flow(b0)))"), "{text}");
+}
