@@ -48,7 +48,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Block { statements, value } => self.block(walk, visit, statements, *value),
             Expression::Call { function, arguments: args } => self.call(walk, visit, *function, args),
             Expression::Math { arguments: args, .. } => self.math(walk, visit, args),
-            Expression::Table { abscissa: x, table, .. } | Expression::TableSlope { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
+            Expression::Table { abscissa: x, table, .. } | Expression::TableSlope { abscissa: x, table, .. } | Expression::TableDerivative { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
             Expression::Closure { params, body } => self.closure(walk, visit, params, *body),
             Expression::Probe { plus, minus } => self.probe(walk, visit, [*plus, *minus]),
             Expression::Flow { branch } => self.flow_read(walk, visit, *branch),

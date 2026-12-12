@@ -325,8 +325,12 @@ impl<'a> IrPrinter<'a> {
             Expression::OptionPack { is, value } => next.extend([text("option(".into()), PrintPiece::Expression(*is), text(", ".into()), PrintPiece::Expression(*value), text(")".into())]),
             Expression::OptionPart { option, part } => next.extend([PrintPiece::Expression(*option), text(if *part == LevelPart::Is { ".is" } else { ".value" }.into())]),
             Expression::Default(value_type) => next.push(text(format!("{value_type}::default()"))),
-            Expression::Table { abscissa: x, table, control } | Expression::TableSlope { abscissa: x, table, control } => {
-                let name = if matches!(data.kind, Expression::Table { .. }) { "table" } else { "table_slope" };
+            Expression::Table { abscissa: x, table, control } | Expression::TableSlope { abscissa: x, table, control } | Expression::TableDerivative { abscissa: x, table, control, .. } => {
+                let name = match data.kind {
+                    Expression::TableSlope { .. } => "table_slope".to_string(),
+                    Expression::TableDerivative { order, .. } => format!("table_derivative{order}"),
+                    _ => "table".to_string(),
+                };
                 next.extend([text(format!("{name}(")), PrintPiece::Expression(*x), text(format!(", \"{}\", {})", control.text(), IrPrinter::samples(table)))]);
             }
             Expression::Math { function: f, arguments: args } => {
@@ -508,7 +512,7 @@ impl<'a> IrPrinter<'a> {
         let value_type = |id: &ExpressionId| ir.expressions.get(id.index()).map(|e| e.value_type.clone());
         match kind {
             Expression::Environment(ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven) | Expression::Fired(_) => Some(ValueType::Bool),
-            Expression::Real(_) | Expression::Math { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::Probe { .. } | Expression::Environment(_) | Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) => {
+            Expression::Real(_) | Expression::Math { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::Probe { .. } | Expression::Environment(_) | Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) => {
                 Some(ValueType::F64)
             }
             Expression::SessionParameter { .. } => Some(ValueType::Option(Box::new(ValueType::F64))),

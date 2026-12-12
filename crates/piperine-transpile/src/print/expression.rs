@@ -155,6 +155,17 @@ pub struct ExpressionReads {
     pub driving: Vec<String>,
 }
 
+/// Which part of the interpolant of a `table_model` a printed piece reads.
+#[derive(Clone, Copy)]
+enum TablePart {
+    /// The value, with the slope as its tangent.
+    Value,
+    /// The slope, with the second derivative as its tangent.
+    Slope,
+    /// The derivative of the given order (2 or more), with the next order as its tangent.
+    Derivative(u32),
+}
+
 impl<'a> ExpressionPrinter<'a> {
     /// The printer of `function`'s code.
     pub fn of_function(ir: &'a Ir, function: FunctionId) -> ExpressionPrinter<'a> {
@@ -571,7 +582,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// The expressions `expr` holds, statements included.
     pub(crate) fn children(ir: &Ir, expr: &Expression, out: &mut Vec<ExpressionId>) {
         match expr {
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } => out.push(*expr),
+            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } | Expression::TableDerivative { abscissa: expr, .. } => out.push(*expr),
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => out.push(*index),
             Expression::Unwrap { is, value, .. } => out.extend([*is, *value]),
             Expression::Same { first: a, second: b } => out.extend([*a, *b]),
@@ -711,10 +722,14 @@ impl<'a> ExpressionPrinter<'a> {
     /// A `table_model` (or its slope) as a block: the model is built once, in a `static` of its own, from the samples and
     /// the control; the value and the slope are read at the value of `x`, and the tangent of `x` goes through the slope
     /// (`Real::compose`), so the derivative of a contribution is that of the interpolant (§22.2.15 rule 5).
-    fn table_piece(&self, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, slope_only: bool) -> Result<ExpressionPiece, TranspileError> {
+    fn table_piece(&self, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
         let samples: Vec<String> = table.iter().map(|(a, v)| format!("({}, {})", Text::real(a.get()), Text::real(v.get()))).collect();
         let at = self.piece(x)?.at(Precedence::Atom);
-        let result = if slope_only { "x_.compose(model_.slope(x_.value()), 0.0)" } else { "x_.compose(model_.value(x_.value()), model_.slope(x_.value()))" };
+        let result = match part {
+            TablePart::Value => "x_.compose(model_.value(x_.value()), model_.slope(x_.value()))".to_string(),
+            TablePart::Slope => "x_.compose(model_.slope(x_.value()), model_.derivative(x_.value(), 2))".to_string(),
+            TablePart::Derivative(order) => format!("x_.compose(model_.derivative(x_.value(), {order}), model_.derivative(x_.value(), {}))", order + 1),
+        };
         Ok(ExpressionPiece::new(
             format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\")); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
             Precedence::Atom,
@@ -796,8 +811,9 @@ impl<'a> ExpressionPrinter<'a> {
                 };
                 atom(format!("{}.{name}()", self.piece(*arg)?.at(Precedence::Atom)))
             }
-            Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, false),
-            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, true),
+            Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Value),
+            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Slope),
+            Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(*x, table, control, TablePart::Derivative(*order)),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is
             Expression::Closure { .. } => self.closure_value(e),
             Expression::Probe { plus, minus } => self.probe_piece(*plus, *minus).ok_or_else(|| self.unsupported(e, "probe")),

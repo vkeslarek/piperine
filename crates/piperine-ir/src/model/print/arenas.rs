@@ -212,6 +212,7 @@ impl<'a> IrPrinter<'a> {
             Expression::Call { function, arguments: args } => format!("call fn {} ({})", function.0, ids(args)),
             Expression::Math { function: f, arguments: args } => format!("{} ({})", IrPrinter::math_name(*f), ids(args)),
             Expression::Table { abscissa: x, table, control } => format!("table {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
+            Expression::TableDerivative { abscissa: x, order, table, control } => format!("table_derivative {order} {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
             Expression::TableSlope { abscissa: x, table, control } => format!("table_slope {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
             Expression::Closure { params, body } => {
                 let params: Vec<String> = params.iter().map(u32::to_string).collect();

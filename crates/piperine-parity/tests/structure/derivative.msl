@@ -250,3 +250,34 @@ analog for BodyOptionMixer {
 
 module BodyFnBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = BodyFnMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
 module BodyOptionBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = BodyOptionMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
+
+// -- EVAL-08: `ddx` through a `table_model` (§22.2.15 rule 5) and a block that binds a `let`
+
+/// The cubic table of `y = x^3` at 0, 1, 2 and 3 is reproduced exactly by the spline, so its first, second and third
+/// derivatives at 1.5 are `3 x^2 = 6.75`, `6 x = 9` and `6`.
+module TableDerivative(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical) {}
+analog for TableDerivative {
+    v(o1, gnd) +> ddx(table_model(v(a, gnd), [(0.0, 0.0), (1.0, 1.0), (2.0, 8.0), (3.0, 27.0)], "3L"), v(a, gnd));
+    v(o2, gnd) +> ddx(ddx(table_model(v(a, gnd), [(0.0, 0.0), (1.0, 1.0), (2.0, 8.0), (3.0, 27.0)], "3L"), v(a, gnd)), v(a, gnd));
+    v(o3, gnd) +> ddx(ddx(ddx(table_model(v(a, gnd), [(0.0, 0.0), (1.0, 1.0), (2.0, 8.0), (3.0, 27.0)], "3L"), v(a, gnd)), v(a, gnd)), v(a, gnd));
+}
+
+module TableDerivativeBench() {
+    signal a: Electrical;
+    signal o1: Electrical;
+    signal o2: Electrical;
+    signal o3: Electrical;
+    let t = TableDerivative(a, o1, o2, o3);
+}
+analog for TableDerivativeBench { v(a, gnd) +> 1.5; }
+
+/// `ddx({ let t = 2 v(a); t * t }, v(a))` is `8 v(a)`: 5.6 at 0.7.
+module BlockLet(a: Electrical, o: Electrical) {}
+analog for BlockLet { v(o, gnd) +> ddx({ let t = v(a, gnd) * 2.0; t * t }, v(a, gnd)); }
+
+module BlockLetBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let l = BlockLet(a, o);
+}
+analog for BlockLetBench { v(a, gnd) +> 0.7; }

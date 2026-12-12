@@ -215,9 +215,23 @@ impl<'b> Differentiation<'b> {
             // variable, it is constant
             Expression::Cast { expression: inner, .. } if self.type_of(inner) == ValueType::F64 => self.scalar(inner)?,
             Expression::Cast { .. } => self.zero(origin),
+            Expression::Table { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableSlope { abscissa, table, control }, origin)?,
+            Expression::TableSlope { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: 2, table, control }, origin)?,
+            Expression::TableDerivative { abscissa, order, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: order + 1, table, control }, origin)?,
             other => return Err(NotDifferentiable { form: Self::form_name(&other), origin: origin.clone() }),
         };
         Ok(self.tangent_expression(derivative))
+    }
+
+    /// The tangent of a form of the interpolant of a `table_model` (§22.2.15 rule 5): the next derivative of the
+    /// interpolant, `next`, at the abscissa times the tangent of the abscissa; 0 when the abscissa does not move.
+    fn table_tangent(&mut self, abscissa: ExpressionId, next: Expression, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        let moved = self.scalar(abscissa)?;
+        if self.is_zero(moved) {
+            return Ok(moved);
+        }
+        let slope = self.add_expression(next, ValueType::F64, origin);
+        Ok(self.product(slope, moved, origin))
     }
 
     /// The tangent of the `f64` `expression` as an `f64` expression: the literal `0.0` for a zero tangent.
@@ -488,7 +502,6 @@ impl<'b> Differentiation<'b> {
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => "a loop",
             Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
             Expression::Closure { .. } | Expression::FunctionRef(_) => "a closure or a function used as a value",
-            Expression::Table { .. } | Expression::TableSlope { .. } => "a `table`",
             Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
             _ => "this form",
         }

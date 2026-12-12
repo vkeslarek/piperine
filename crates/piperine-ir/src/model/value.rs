@@ -339,6 +339,19 @@ pub enum Expression {
         /// Interpolation and extrapolation rules.
         control: TableControl
     },
+    /// The derivative of order `order` (2 or more) of the interpolant of a `Table` at `x`: it is the derivative of a
+    /// `TableSlope` for the second order and of the one below for the next. It is 0 for the closest sample and the line,
+    /// and outside the table under `C` and `L`. An `f64`.
+    TableDerivative {
+        /// The point at which to evaluate the derivative.
+        abscissa: ExpressionId,
+        /// The order of the derivative, 2 or more.
+        order: u32,
+        /// The ordered sample pairs.
+        table: Vec<(IrReal, IrReal)>,
+        /// Interpolation and extrapolation rules.
+        control: TableControl
+    },
     /// The derivative of the `Table` with the same `table` and `control` with respect to `x`: the slope of
     /// its interpolant at `x` (§22.2.15 rule 5). An `f64`.
     TableSlope {
@@ -469,7 +482,7 @@ impl Expression {
             Expression::OptionPack { is, value } => vec![*is, *value],
             Expression::OptionPart { option, .. } => vec![*option],
             Expression::Default(_) => Vec::new(),
-            Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } => vec![*x],
+            Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => vec![*x],
             Expression::Index { expression, index } => vec![*expression, *index],
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => vec![*index],
             Expression::Others(_) | Expression::Resolve { .. } => Vec::new(),
@@ -525,6 +538,7 @@ impl Expression {
             Expression::OptionPart { part, .. } => Expression::OptionPart { option: at(0), part: *part },
             Expression::Table { table, control, .. } => Expression::Table { abscissa: at(0), table: table.clone(), control: *control },
             Expression::TableSlope { table, control, .. } => Expression::TableSlope { abscissa: at(0), table: table.clone(), control: *control },
+            Expression::TableDerivative { table, control, order, .. } => Expression::TableDerivative { abscissa: at(0), order: *order, table: table.clone(), control: *control },
             Expression::Index { .. } => Expression::Index { expression: at(0), index: at(1) },
             Expression::CarrierElement { carrier, .. } => Expression::CarrierElement { carrier: *carrier, index: at(0) },
             Expression::ElementPrevious { carrier, .. } => Expression::ElementPrevious { carrier: *carrier, index: at(0) },

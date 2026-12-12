@@ -191,6 +191,29 @@ impl TableModel {
         self.slope_at(x)
     }
 
+    /// The derivative of order `order` (2 or more) of the interpolant at `x`: the segment polynomial's, so 0 for the closest
+    /// sample, for a line and from the fourth order on, and outside the table 0 for `C` and `L`, `E0705` for `E`.
+    pub fn derivative(&self, x: f64, order: u32) -> f64 {
+        let last = self.abscissae.len() - 1;
+        let outside = if x < self.abscissae[0] { Some(self.low) } else if x > self.abscissae[last] { Some(self.high) } else { None };
+        match outside {
+            Some(TableExtrapolation::Error) => return self.outside(x),
+            Some(_) => return 0.0,
+            None => {}
+        }
+        if self.degree == Degree::Closest {
+            return 0.0;
+        }
+        let i = self.segment_of(x);
+        let [_, _, c, d] = self.segments[i];
+        let t = x - self.abscissae[i];
+        match order {
+            2 => 2.0 * c + 6.0 * d * t,
+            3 => 6.0 * d,
+            _ => 0.0,
+        }
+    }
+
     /// The slope at an `x` inside the table.
     fn slope_at(&self, x: f64) -> f64 {
         if self.degree == Degree::Closest {

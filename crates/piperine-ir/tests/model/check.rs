@@ -35,8 +35,10 @@ impl Shape {
             let table: Vec<(IrReal, IrReal)> = samples.iter().map(|(a, v)| (IrReal::new(*a), IrReal::new(*v))).collect();
             let control = TableControl { degree: TableDegree::Linear, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
             let value = b.expression(Expression::Table { abscissa: x, table: table.clone(), control }, ValueType::F64, Shape::origin());
-            let slope = b.expression(Expression::TableSlope { abscissa: x, table, control }, ValueType::F64, Shape::origin());
+            let slope = b.expression(Expression::TableSlope { abscissa: x, table: table.clone(), control }, ValueType::F64, Shape::origin());
+            let curvature = b.expression(Expression::TableDerivative { abscissa: x, order: 2, table, control }, ValueType::F64, Shape::origin());
             let sum = Shape::expression_builder(b).binary(BinaryOp::Add, value, slope);
+            let sum = Shape::expression_builder(b).binary(BinaryOp::Add, sum, curvature);
             (vec![], sum)
         })
     }
@@ -560,12 +562,12 @@ fn a_recursive_call_or_an_unbound_local_is_named() {
 
 #[test]
 fn a_table_expression_is_built_checked_and_printed() {
-    // PI-10 AC 8 (T40): `Table` and `TableSlope` build, check clean, print with their control string and samples, and a table whose
+    // PI-10 AC 8 (T40): `Table`, `TableSlope` and `TableDerivative` build, check clean, print with their control string and samples, and a table whose
     // abscissae do not strictly increase is a broken item.
     let ir = Shape::table_ir(&[(0.0, 0.0), (1.0, 2.0), (2.0, 3.0)]);
     assert_eq!(ir.check(), vec![], "a table of increasing abscissae checks clean");
     let printed = ir.print_structural();
-    assert!(printed.contains("table(") && printed.contains("table_slope(") && printed.contains("\"1CC\"") && printed.contains("[(0.0, 0.0), (1.0, 2.0), (2.0, 3.0)]"), "{printed}");
+    assert!(printed.contains("table(") && printed.contains("table_slope(") && printed.contains("table_derivative2(") && printed.contains("\"1CC\"") && printed.contains("[(0.0, 0.0), (1.0, 2.0), (2.0, 3.0)]"), "{printed}");
     for bad in [&[(0.0, 0.0), (0.0, 1.0)][..], &[(0.0, 0.0), (2.0, 1.0), (1.0, 3.0)], &[(0.0, 0.0)]] {
         let broken = Shape::table_ir(bad).check();
         assert!(broken.iter().any(|entry| entry.what.contains("strictly increasing")), "{bad:?}: {broken:?}");

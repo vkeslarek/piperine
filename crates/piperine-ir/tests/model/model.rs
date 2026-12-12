@@ -292,7 +292,7 @@ impl Reach {
                 }
             }
             Expression::Closure { body, .. } => Reach::expression(ir, *body, out),
-            Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } => Reach::expression(ir, *x, out),
+            Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => Reach::expression(ir, *x, out),
             Expression::Limit { unlimited: x, limiter: f, seed, .. } => {
                 Reach::expression(ir, *x, out);
                 Reach::expression(ir, *f, out);

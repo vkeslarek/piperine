@@ -147,7 +147,7 @@ impl Transpiler {
 
     /// Whether the design holds a `table_model`, whose generated code builds an `runtime::TableModel`.
     pub fn tables(&self) -> bool {
-        self.ir.expressions().any(|e| matches!(e, Expression::Table { .. } | Expression::TableSlope { .. }))
+        self.ir.expressions().any(|e| matches!(e, Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. }))
     }
 
     /// The design as one Rust source text (`design.rs`); a form with no lowering is

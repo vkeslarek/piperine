@@ -5,8 +5,8 @@
 //! are evaluated at every accepted solution whatever control flow surrounds the call, §14 rule 9:
 //! a scope with no locals, a block-local `let` it reads inlined from its source expression), then
 //! `piperine_ir::Differentiation` builds `∂e/∂probe` as ordinary expressions next to it, so the
-//! transpiler learns no new form. A form it has no rule for (a loop, an assignment, a closure, a
-//! call through a value) is `P0001` naming it. A `ddx` is also recorded on the body
+//! transpiler learns no new form. A type the rule does not cover is refused by the checker (`E0180`), a
+//! form that binds a local is `P0001`, and a form with no rule is an internal error (`P0004`). A `ddx` is also recorded on the body
 //! (`BodyData::partial_derivatives`), so a reader sees where one was.
 //! A call of a `fn` inside `e` is expanded where it stands (`expansion.rs`).
 
@@ -36,15 +36,25 @@ impl AnalogLowering<'_, '_, '_> {
         // a function the expansion left to the differentiator is a call: its body is in the builder before the pass reads it,
         // and the tangent functions the pass makes take the ids after the variants lowered so far
         self.functions().flush_functions();
-        let derivative = match Differentiation::new(&mut self.state.builder, BodyId(0), unknown).with_limit_arguments(limit_arguments).of(expr) {
+        let mut differentiation = Differentiation::new(&mut self.state.builder, BodyId(0), unknown).with_limit_arguments(limit_arguments);
+        let derived = differentiation.of(expr);
+        // a tangent statement of a loop binds locals that the argument, read at every solution, has nowhere to hold
+        let needs_locals = !differentiation.added_locals().is_empty();
+        let derivative = match derived {
+            Ok(_) if needs_locals => {
+                self.refuse(scope.values.file, span, AnalogForm::LocalBindingInsideDdxArgument);
+                return None;
+            }
             Ok(derivative) => derivative,
             Err(refused) if refused.form == Differentiation::FN_POINTER_CALL => {
                 let message = "the first argument of `ddx` depends on the probe through a call of a `fn` pointer, which has no tangent function to call (§14.2.3)".to_string();
                 self.report(scope.values.file, Diagnostic::new("E0459", message, span, "a call through a `fn` pointer"));
                 return None;
             }
+            // every form the argument can hold has a rule: a type the rule does not cover is refused by the checker (`E0180`), a
+            // `table_model` and a value the lowering reads are differentiated, a form that binds a local is refused above
             Err(refused) => {
-                self.refuse_with(scope.values.file, span, AnalogForm::FormWithNoDerivativeRule, [refused.form.to_string()]);
+                self.internal_error(&format!("the differentiator has no rule for {} in the first argument of `ddx`", refused.form));
                 return None;
             }
         };

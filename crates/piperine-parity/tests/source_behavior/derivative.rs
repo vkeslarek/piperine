@@ -141,8 +141,13 @@ struct DerivativeOperatingPoint;
 impl DerivativeOperatingPoint {
     /// `v(o)` of the bench `top` at its operating point.
     fn output(top: &str) -> f64 {
+        Self::output_of(top, "o")
+    }
+
+    /// The node `node` of the bench `top` at its operating point.
+    fn output_of(top: &str, node: &str) -> f64 {
         let mut running = DerivativeModels::project().compile(top).unwrap_or_else(|report| panic!("{report}"));
-        let o = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.o")).expect("node o").id().index());
+        let o = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.{node}")).expect("the node").id().index());
         let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.get_node(&o).expect("v(o)")
     }
@@ -172,4 +177,18 @@ fn ddx_through_a_fn_with_a_loop_is_the_closed_form() {
 fn ddx_through_an_option_local_is_its_payloads() {
     // `held` is `Some(v(a)^2)`: the derivative of the option is that of its payload, 2 x at x = 0.7
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("option", "v(o)", Coordinate::Time(0.0)), 1.4, DerivativeOperatingPoint::output("OptionLocalBench"));
+}
+
+#[test]
+fn ddx_through_a_table_is_the_slope_of_the_table() {
+    // §22.2.15 rule 5: the cubic spline of y = x^3 is exact, so at 1.5 the three derivatives are 3 x^2, 6 x and 6
+    for (output, expected) in [("v(o1)", 6.75), ("v(o2)", 9.0), ("v(o3)", 6.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("table", output, Coordinate::Time(0.0)), expected, DerivativeOperatingPoint::output_of("TableDerivativeBench", &output[2..output.len() - 1]));
+    }
+}
+
+#[test]
+fn ddx_through_a_block_that_binds_a_let_reads_the_let_as_its_source() {
+    // `{ let t = 2 v(a); t * t }` is `4 v(a)^2`, whose derivative at 0.7 is 8 x = 5.6
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("block", "v(o)", Coordinate::Time(0.0)), 5.6, DerivativeOperatingPoint::output("BlockLetBench"));
 }

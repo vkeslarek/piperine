@@ -130,6 +130,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn standalone_scope(scope: &ElaboratorScope) -> ElaboratorScope {
         let mut standalone = ElaboratorScope::sub_scope(scope);
         standalone.digital.no_locals = true;
+        standalone.values.inline_lets = true;
         standalone.analog.in_analog_code = scope.analog.in_analog_code;
         standalone.analog.at_solution = scope.analog.at_solution;
         standalone.analog.value_input = scope.analog.value_input;

@@ -1051,8 +1051,6 @@ pub enum AnalogForm {
     ForWhoseVariableIsNoNameIn,
     /// this form of an event
     FormOfEvent,
-    /// {}
-    FormWithNoDerivativeRule,
     /// a function of §22.1 called with the wrong number of arguments
     FunctionOfCalledWithWrongNumberOf,
     /// a generated node outside the generation that declares it, without an index
@@ -1075,6 +1073,8 @@ pub enum AnalogForm {
     LetOfPatternThatIsNoName,
     /// a level cast to a type that has no value type in the IR
     LevelCastToTypeThatHasNo,
+    /// a form that binds a local inside the first argument of `ddx`
+    LocalBindingInsideDdxArgument,
     /// a `logic` call whose type is not a `Logic<N>` of known width
     LogicCallWhoseTypeIsNotLogic,
     /// `logic` of a pattern that is no literal where no `Logic<N>` is expected
@@ -1150,7 +1150,6 @@ impl AnalogForm {
         AnalogForm::ForWhoseBoundsDoNotFoldTo,
         AnalogForm::ForWhoseVariableIsNoNameIn,
         AnalogForm::FormOfEvent,
-        AnalogForm::FormWithNoDerivativeRule,
         AnalogForm::FunctionOfCalledWithWrongNumberOf,
         AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt,
         AnalogForm::GuardedAcStimWhoseInputBindsLocal,
@@ -1162,6 +1161,7 @@ impl AnalogForm {
         AnalogForm::LetInGuardOfHeadSplitPer,
         AnalogForm::LetOfPatternThatIsNoName,
         AnalogForm::LevelCastToTypeThatHasNo,
+        AnalogForm::LocalBindingInsideDdxArgument,
         AnalogForm::LogicCallWhoseTypeIsNotLogic,
         AnalogForm::LogicOfPatternThatIsNoLiteral,
         AnalogForm::MatchesBitsSubjectThatIsNotLogic,
@@ -1214,7 +1214,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForWhoseBoundsDoNotFoldTo), text: "a `for` whose bounds do not fold to constants, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForWhoseVariableIsNoNameIn), text: "a `for` whose variable is no name, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FormOfEvent), text: "this form of an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FormWithNoDerivativeRule), text: "{}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FunctionOfCalledWithWrongNumberOf), text: "a function of §22.1 called with the wrong number of arguments", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt), text: "a generated node outside the generation that declares it, without an index", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GuardedAcStimWhoseInputBindsLocal), text: "a guarded `ac_stim` whose input binds a local", owner: RefusalOwner::Unswept },
@@ -1226,6 +1225,7 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInGuardOfHeadSplitPer), text: "a `let` in the guard of a head split per disjunct", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetOfPatternThatIsNoName), text: "a `let` of a pattern that is no name in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LevelCastToTypeThatHasNo), text: "a level cast to a type that has no value type in the IR", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::LocalBindingInsideDdxArgument), text: "a form that binds a local inside the first argument of `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicCallWhoseTypeIsNotLogic), text: "a `logic` call whose type is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicOfPatternThatIsNoLiteral), text: "`logic` of a pattern that is no literal where no `Logic<N>` is expected", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MatchesBitsSubjectThatIsNotLogic), text: "a `matches_bits` subject that is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },

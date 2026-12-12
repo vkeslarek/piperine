@@ -131,9 +131,14 @@ every other row phase 2 added was filled by its task in the commit of the re-pin
   name (`P0001`, ledger row `Analog FlowContributionMovesAheadOfEffect`, phase `outside`).
 - The `Value` row `OperatorRemainder` is deleted; GAPS counts and the refusal counts were recounted from the merged ledger
   (512 rows: Analog 60, Structure 42; unswept count 490).
-- **One row of phase 2 is left, and it is not moved:** `Analog FormWithNoDerivativeRule` (phase 2, sub-family "fn under ddx, flow
-  of a branch with no potential contribution"). It is the refusal T84 keeps on purpose ("a form with no row is a named error"):
-  the differentiator's own `P0001` naming a form that has no derivative rule, raised in
-  `elaboration/analog/partial.rs`, with the owner `Unswept`. Deleting the row would delete a refusal the spec requires to stay
-  loud; the phase closes with this one row for the user to rule on (re-own it to the feature that gives the last form its rule, or
-  accept it as the standing "named error" row).
+- **The phase 2 rows are empty.** The last one, `Analog FormWithNoDerivativeRule`, was classified by what can reach the raise in
+  `elaboration/analog/partial.rs` (every `NotDifferentiable` the differentiator can return): a type the rule does not cover
+  (`str`, `bool`, an integer, `f16`, a function) is `E0180` from the checker; a `table_model` was the one legal form with no rule,
+  and now has one (the slope of the interpolant, then each next derivative, `Expression::TableDerivative`, the runtime's
+  `TableModel::derivative`; value test `ddx_through_a_table_is_the_slope_of_the_table`, a cubic exact to its third
+  derivative); a block that binds a `let` in the argument of a `ddx` (`P0004` today) is read as its source, as in the argument of
+  an event (`inline_lets` of the standalone scope; value test `ddx_through_a_block_that_binds_a_let_reads_the_let_as_its_source`);
+  a `loop` that yields a value there needs a local the argument has nowhere to hold, and is `P0001` by the form
+  `LocalBindingInsideDdxArgument`, a row of the family `"binds a local" inputs` (phase 6, owner unswept like its peers).
+  Nothing else reaches the raise, so it is the elaborator's internal error `P0004`, and the form and its ledger row are deleted.
+  The refusal counts hold (512 rows, unswept 490).

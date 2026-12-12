@@ -481,14 +481,40 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
     });
     assert_eq!(through_value.form, "a call through a `fn` pointer with a tangent");
     assert_eq!(through_value.origin, Operators::at());
-    // a form with no row is a named error, never a silent 0: a `table` of the leaf
-    let tabulated = refused(&|b| {
-        let abscissa = Calculus::variable(b);
-        let control = TableControl { degree: TableDegree::Linear, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
-        b.expression(Expression::Table { abscissa, table: vec![(IrReal::new(0.0), IrReal::new(0.0)), (IrReal::new(1.0), IrReal::new(2.0))], control }, ValueType::F64, Operators::at())
+    // a form with no row is a named error, never a silent 0: a closure used as a value, which has no tangent
+    let closure = refused(&|b| {
+        let body = Calculus::variable(b);
+        b.expression(Expression::Closure { params: vec![], body }, ValueType::F64, Operators::at())
     });
-    assert_eq!(tabulated.form, "a `table`");
-    assert_eq!(tabulated.origin, Operators::at());
+    assert_eq!(closure.form, "a closure or a function used as a value");
+    assert_eq!(closure.origin, Operators::at());
+}
+
+#[test]
+fn the_derivative_of_a_table_is_its_slope_then_each_next_derivative() {
+    // §22.2.15 rule 5: the derivative of `table_model(x, ..)` is the slope of its interpolant at `x`, and the derivative of
+    // a slope is the derivative of the next order, each times the tangent of the abscissa
+    let mut b = IrBuilder::new();
+    let abscissa = Calculus::variable(&mut b);
+    let control = TableControl { degree: TableDegree::Cubic, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
+    let table = vec![(IrReal::new(0.0), IrReal::new(0.0)), (IrReal::new(1.0), IrReal::new(2.0)), (IrReal::new(2.0), IrReal::new(3.0))];
+    let value = b.expression(Expression::Table { abscissa, table: table.clone(), control }, ValueType::F64, Operators::at());
+    let mut current = value;
+    let mut orders = Vec::new();
+    for _ in 0..3 {
+        current = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(current).expect("a table differentiates");
+        orders.push(match b.expression_kind(current) {
+            Some(Expression::TableSlope { .. }) => 1,
+            Some(Expression::TableDerivative { order, .. }) => *order,
+            other => panic!("the derivative is not an interpolant derivative: {other:?}"),
+        });
+    }
+    assert_eq!(orders, [1, 2, 3]);
+    // the abscissa that does not move with the variable has the derivative 0
+    let fixed = Calculus::gain(&mut b);
+    let still = b.expression(Expression::Table { abscissa: fixed, table, control }, ValueType::F64, Operators::at());
+    let zero = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(still).expect("a fixed table");
+    assert!(matches!(b.expression_kind(zero), Some(Expression::Real(r)) if r.get() == 0.0));
 }
 
 #[test]

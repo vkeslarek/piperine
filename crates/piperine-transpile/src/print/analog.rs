@@ -346,7 +346,7 @@ impl<'a> AnalogPrinter<'a> {
                     stack.extend(value);
                 }
                 Expression::Math { arguments: args, .. } => stack.extend(args),
-                Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } => stack.push(*x),
+                Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => stack.push(*x),
                 Expression::Closure { body, .. } => stack.push(*body),
                 control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. }) => {
                     stack.extend(control.operands());
