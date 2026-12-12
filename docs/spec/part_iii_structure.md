@@ -544,7 +544,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   | the event of an `on` | yes | one instance per reaction |
   | a `fn`, a method, a closure | no | a function places no instance (§3 rule 4) |
   | a reaction body | no | a reaction reads a named result instead |
-  | a loop whose trip count is not a constant | no | loops over params and constants are unrolled, one instance each |
+  | a loop whose trip count is not a constant | no | loops over params and constants are unrolled, one instance each; any other loop is `E0416` (§11 rule 12) |
   | a const context (§8.1); a bound param value | no | a result is not fixed during a solve |
 
   A param block applies to a placement as to any instance:
@@ -615,12 +615,16 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0350` | a placement in a `fn`, a method, a closure or a reaction body (§8.3.4) | elaboration |
-| `E0351` | a placement in a loop whose trip count is not a constant (§8.3.4) | elaboration |
 | `E0352` | a placement in a const context or a bound param value (§8.3.4) | elaboration |
 | `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that depends on the flow of its own branch when the branch has no potential contribution (§11 rule 1) | elaboration |
 | `E0354` | a result read where its expression could not be written (§8.3.10) | elaboration |
 | §3.2 | a missing non-optional argument (`E0141`); a named argument that is not a trailing `Option` (`E0140`) | elaboration |
 | §15.2 | an equilibrium solve that leaves an `idt` without `ic` undetermined (`E0503`) | run |
+| §11 | a placement in a loop whose trip count is not a constant (§8.3.4, §11 rule 12: `E0416`) | elaboration |
+
+> **Resolution.** `E0351` is retired. It reported a placement in a loop whose trip count is not a
+> constant. §11 rule 12 states one rule for a loop that holds a contribution, a placement or a site, and
+> a site is a placement (§8.3.6), so the rule has one code: `E0416`.
 
 **Examples**
 

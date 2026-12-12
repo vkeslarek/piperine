@@ -7,7 +7,7 @@
 //!   variables of the loops around it), and each iteration is the body lowered again with the loop
 //!   variable bound to its constant (`ValueScope::unrolled`). A placement in iteration `k` is a distinct
 //!   instance, hoisted by the existing rule and numbered in unrolled order (D16). A trip count that
-//!   does not fold is `E0416` for a contribution or a site and `E0351` for a placement. A loop that holds
+//!   does not fold is `E0416`, the one code of §11 rule 12, whatever the loop holds. A loop that holds
 //!   none of them stays a loop in the IR.
 //! * A call from an `analog` block of a function that reaches a call cycle is expanded where it
 //!   stands, its parameters bound to the constants its arguments fold to, so each decision the
@@ -52,14 +52,6 @@ pub(in crate::elaboration) enum UnrollHeld {
 }
 
 impl UnrollHeld {
-    /// The code of a trip count that does not fold.
-    fn code(self) -> &'static str {
-        match self {
-            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Site(_) | UnrollHeld::Assignment => "E0416",
-            UnrollHeld::Placement => "E0351",
-        }
-    }
-
     /// What the loop holds, as the diagnostic names it.
     fn noun(self) -> &'static str {
         match self {
@@ -328,8 +320,8 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The first value and the end (exclusive) a loop over `(lo, hi)` counts, folded over the
-    /// frame's params and the loop variables around it; `None` after a diagnostic: `E0416` or
-    /// `E0351` when a bound does not fold, `E0104` when one panics or the trips pass 2^24.
+    /// frame's params and the loop variables around it; `None` after a diagnostic: `E0416`
+    /// when a bound does not fold, `E0104` when one panics or the trips pass 2^24.
     fn trip_range(&mut self, scope: &ElaboratorScope, (lo, hi): (BodyExpressionId, BodyExpressionId), inclusive: bool, held: UnrollHeld, span: Span) -> Option<(i128, i128)> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let (low, high) = (self.state.constants.value(lo, &bindings), self.state.constants.value(hi, &bindings));
@@ -353,10 +345,10 @@ impl AnalogLowering<'_, '_, '_> {
         Some((first, end.max(first)))
     }
 
-    /// `E0416` or `E0351`: the loop at `span` holds `held` and `why` its trip count is not constant.
+    /// `E0416`, the one code of §11 rule 12: the loop at `span` holds `held` and `why` its trip count is not constant.
     fn not_constant(&mut self, scope: &ElaboratorScope, span: Span, held: UnrollHeld, why: &str) {
         let message = format!("a loop that holds {} must have a constant trip count: {why} (§11 rule 12, §8.3.4)", held.noun());
-        self.report(scope.values.file, Diagnostic::new(held.code(), message, span, "not a constant trip count"));
+        self.report(scope.values.file, Diagnostic::new("E0416", message, span, "not a constant trip count"));
     }
 
     /// The body of a loop lowered once per value of its variable, the statements of every

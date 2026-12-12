@@ -117,13 +117,14 @@ fn a_contributing_analog_loop_without_a_constant_trip_count_is_e0416() {
     let refused = SourceElaboration::run(src, "Top").expect_err("a while has no trip count");
     assert_eq!(SourceElaboration::codes(&refused), ["E0416"]);
 
-    // §8.3.4: the same for a placement is E0351.
+    // §11 rule 12: the same for a placement is the same code, `E0416` (`E0351` is retired).
     let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ for k in 0..(v(a) as u8) {{ i(o) +> Lag(v(a)); }} }}");
     let refused = SourceElaboration::run(&src, "Top").expect_err("a placement in a loop over a probe");
     assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "a contribution in the body is named first");
     let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ for k in 0..(v(a) as u8) {{ let y = Lag(v(a)); }} }}");
     let refused = SourceElaboration::run(&src, "Top").expect_err("a placement in a loop over a probe");
-    assert_eq!(SourceElaboration::codes(&refused), ["E0351"]);
+    assert_eq!(SourceElaboration::codes(&refused), ["E0416"]);
+    assert_eq!(refused[0].diagnostic.message, "a loop that holds a placement must have a constant trip count: a bound reads something that is not known at elaboration (a probe, a carrier or a local); a bound may read only params, constants and the loop variables of the loops around it (§11 rule 12, §8.3.4)");
 }
 
 #[test]
@@ -288,11 +289,28 @@ fn a_ddx_that_reads_its_own_result_through_a_runtime_loop_is_refused_by_name() {
 #[test]
 fn a_ddt_or_a_noise_in_a_loop_with_no_trip_count_is_e0416_naming_the_site() {
     // §11 rule 12: a `ddt` and a `noise` are sites, so a `while` that holds one has no trip count to unroll by
+    // and so has a `loop`, even one that a `break` leaves after its first pass
     for (call, noun) in [("ddt(v(a) * 1m)", "a `ddt`"), ("noise(1e-16, None)", "a `noise`")] {
-        let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; let n = 0; while n < 2 {{ s = s + {call}; n += 1; }} v(o) +> s; }}");
-        let refused = SourceElaboration::run(&src, "Top").expect_err("a site in a while has no trip count");
-        assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{call}");
-        assert_eq!(refused[0].diagnostic.message, format!("a loop that holds {noun} must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)"));
+        for looped in [format!("let n = 0; while n < 2 {{ s = s + {call}; n += 1; }}"), format!("loop {{ s = s + {call}; break; }}")] {
+            let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} v(o) +> s; }}");
+            let refused = SourceElaboration::run(&src, "Top").expect_err("a site in a loop with no trip count");
+            assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{looped}");
+            assert_eq!(refused[0].diagnostic.message, format!("a loop that holds {noun} must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)"));
+        }
+    }
+}
+
+#[test]
+fn a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_code() {
+    // §11 rule 12 is one rule, so its one code: a `while` or a `loop` that holds a placement of a module, a core site (a
+    // placement too, §8.3.6) or a contribution is `E0416`, each naming what the loop holds (`E0351` is retired)
+    for (statement, noun) in [("let y = Lag(v(a)); s = s + y;", "a placement"), ("s = s + ddt(v(a) * 1m);", "a `ddt`"), ("i(a) +> 1.0;", "a contribution")] {
+        for looped in [format!("let n = 0; while n < 2 {{ {statement} n += 1; }}"), format!("loop {{ {statement} break; }}")] {
+            let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} v(o) +> s; }}");
+            let refused = SourceElaboration::run(&src, "Top").expect_err("a loop with no trip count that makes structure");
+            assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{looped}");
+            assert_eq!(refused[0].diagnostic.message, format!("a loop that holds {noun} must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)"));
+        }
     }
 }
 

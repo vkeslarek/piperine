@@ -7479,7 +7479,7 @@ T461 -> T462
 
 #### T266: The unroller reads a structural param
 
-**What**: A loop whose trip count reads a param elaborates, the param structural; a later trip count is `E0351` (places), `E0416` (contributes) or `E0340` (generation); a loop that places, contributes and declares nothing lowers as a run-time loop; `UnrollHeld`'s five reasons become one.
+**What**: A loop whose trip count reads a param elaborates, the param structural; a later trip count is `E0416` (places or contributes; `E0351` is retired, §11 rule 12 having one code) or `E0340` (generation); a loop that places, contributes and declares nothing lowers as a run-time loop; `UnrollHeld`'s five reasons become one.
 **Where**: `crates/piperine-language/src/elaboration/analog/unroll.rs`
 **Depends on**: T243, T246
 **Requirement**: ELAB-04
@@ -12277,7 +12277,7 @@ Proof: run lang-elab-structure | test structure_choice::elab03_ac2_let_s_sink_p_
 **C116** - IF `Sink(if sig { a } else { a })` is written with `sig` a signal THEN the system SHALL report `E0133`, although both arms name one node. (ELAB-03, AC 3)
 Proof: run lang-elab-structure | test structure_choice::elab03_ac3_sink_sig_else_written_sig_signal_report ... ok
 
-**C117** - IF the trip count of a loop whose body places, contributes or declares an item is later than `const` THEN the system SHALL report `E0351` (places), `E0416` (contributes) or `E0340` (generation). (ELAB-04, AC 1)
+**C117** - IF the trip count of a loop whose body places, contributes or declares an item is later than `const` THEN the system SHALL report `E0416` (places or contributes; `E0351` is retired, §11 rule 12 having one code) or `E0340` (generation). (ELAB-04, AC 1)
 Proof: run lang-elab-structure | test structure::elab04_ac1_trip_count_loop_whose_body_places_contributes ... ok
 
 **C118** - WHEN the trip count of such a loop reads a param THEN the system SHALL elaborate the loop and the param SHALL be structural. (ELAB-04, AC 2)

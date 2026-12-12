@@ -400,7 +400,7 @@ which become a derived print of it).
 | argument of `at` | `discrete` | no | yes | `E0442` |
 | `td` of `delay` when `max` is left out (exception 8) | `analysis` | no | yes | `E0452` |
 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural (exception 11) and two kinds enabled together are `E0415`; else `E0418` in the run |
-| trip count of a loop whose body places or contributes (P2.5) † | `const` | no | n/a | `E0351` (places), `E0416` (contributes) |
+| trip count of a loop whose body places or contributes (P2.5) † | `const` | no | n/a | `E0416` (places or contributes; `E0351` retired) |
 | `second_integral`, `steady`, `response` of `convolve` | `analysis` | no | no | `E0458` |
 | body `let`; operand of a module with a result (amendment A4; "argument of a value input" before it); result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` |
 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
@@ -619,7 +619,7 @@ body (the no-body cases of `Call*InsideDdx` and of the recursion rows). A row is
 | | event forms | P2, P3.6 | implemented |
 | | node and probe arguments | P2.7 | implemented; misuse `E0180`, `E0206`, `E0413`; out of reach `E0244`; a target that is no probe `E0410` |
 | | `str` readers | P4.5, P5.2, P1.14 | implemented; not `const` `E0188`; malformed `E0702`, `E0703`, `E0706` |
-| | loops | P3.6, P2.5 | a run-time loop that makes no structure is lowered as a loop; else `E0416`, `E0351` |
+| | loops | P3.6, P2.5 | a run-time loop that makes no structure is lowered as a loop; else `E0416` (`E0351` retired) |
 | | `AnalysisOf…`, `CorePrimitive`, `EncodeOn…`, `LevelCast…`, wrong argument count | P4, P1.2, P5.1 | implemented; `E0141` |
 | Digital (31) | arrays of carriers | T2, P3.5 | implemented, element by element; a length not `const` `E0188` |
 | | `LetInsideDefinition`, `DriveValue`, `Field*`, `Element*`, `Index*PastIts` | P3.6 | implemented; out of range `E0342` or `E0105` |
