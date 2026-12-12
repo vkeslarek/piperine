@@ -75,7 +75,7 @@ impl Bistable {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, Bistable::text()).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), reltol: Some(Bistable::TIGHT), vntol: Some(Bistable::TIGHT), print: vec!["a".into()], ..overrides };
+        let overrides = RequestOverrides { top: Some("Top".into()), reltol: Some(Bistable::TIGHT), vntol: Some(Bistable::TIGHT), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
@@ -102,31 +102,32 @@ impl Bistable {
     }
 
     fn op() -> RequestOverrides {
-        RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some("op".into()), print: vec!["a".into()], ..RequestOverrides::default() }
     }
 
     fn dc() -> RequestOverrides {
-        RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.v1.dc".into()), from: Some(0.0), to: Some(0.0), step: Some(1.0), ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some("dc".into()), print: vec!["a".into()], sweep: Some("Top.v1.dc".into()), from: Some(0.0), to: Some(0.0), step: Some(1.0), ..RequestOverrides::default() }
     }
 
     fn ac() -> RequestOverrides {
-        RequestOverrides { analysis: Some("ac".into()), from: Some(1e-3), to: Some(1e-2), per_decade: Some(1), ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some("ac".into()), print: vec!["a".into()], from: Some(1e-3), to: Some(1e-2), per_decade: Some(1), ..RequestOverrides::default() }
     }
 
     fn transient() -> RequestOverrides {
-        RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(5e-7), ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some("transient".into()), print: vec!["a".into()], stop: Some(1e-6), print_step: Some(5e-7), ..RequestOverrides::default() }
     }
 
+    /// A `tf` or a `pz` run from `v1` to `a`: it reports its transfer table, never a print entry, so it names none.
     fn transfer(analysis: &str) -> RequestOverrides {
         RequestOverrides { analysis: Some(analysis.into()), input: Some("v1".into()), output: Some("a".into()), print: Vec::new(), ..RequestOverrides::default() }
     }
 
     fn sensitivity() -> RequestOverrides {
-        RequestOverrides { analysis: Some("sens".into()), with_respect_to: vec!["Top.v1.dc".into()], ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some("sens".into()), print: vec!["a".into()], with_respect_to: vec!["Top.v1.dc".into()], ..RequestOverrides::default() }
     }
 
     fn pss() -> RequestOverrides {
-        RequestOverrides { analysis: Some("pss".into()), period: Some(1e-6), tstab: Some(0.0), print_step: Some(5e-7), ..RequestOverrides::default() }
+        RequestOverrides { analysis: Some("pss".into()), print: vec!["a".into()], period: Some(1e-6), tstab: Some(0.0), print_step: Some(5e-7), ..RequestOverrides::default() }
     }
 
     /// The value in the column `at` of the last row.

@@ -327,19 +327,29 @@ fn a_refused_value_is_e0802_and_nothing_runs() {
 /// `Top`: 10 V over 1 kOhm then 3 kOhm, built from the shared parts.
 const DIVIDER: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal vin: Electrical;\n    signal mid: Electrical;\n    let v1 = Vsource(vin, gnd) { dc: 10.0 };\n    let r1 = Resistor(vin, mid) { r: 1k };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
 
+/// `Top`: 10 V over 1 kOhm into `mid`, where an instance `x` of a module with no `analog` block hangs to ground.
+const OPEN_INPUT: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module Open(p: Electrical, n: Electrical) {}\nmodule Top() {\n    signal vin: Electrical;\n    signal mid: Electrical;\n    let v1 = Vsource(vin, gnd) { dc: 10.0 };\n    let r1 = Resistor(vin, mid) { r: 1k };\n    let x = Open(mid, gnd);\n}\n";
+
 #[test]
-fn tf_input_must_be_a_voltage_source() {
-    // HII-04 AC 4: a resistor has no potential contribution: P0010 naming the instance and saying
-    // that the input must be a voltage source
-    let tf = |input: &str| RequestOverrides { input: Some(input.into()), output: Some("mid".into()), ..AnalysisOverrides::small_signal("tf") };
-    let Err(Failure::Host { code, message }) = AnalysisRun::run_text(DIVIDER, tf("r1")) else { panic!("a resistor input is a P0010") };
-    assert_eq!(code, "P0010");
-    assert!(message.contains("Top.r1") && message.contains("voltage source"), "{message}");
+fn tf_input_is_a_voltage_source_or_an_instance_driven_by_a_unit_current() {
+    // HII-04 AC 4, as Part III 8.3 and the Book's tf sentence now state: an input with no potential contribution is excited by a
+    // unit current across its one flow contribution. `r1` has only that flow: the current leaves its `p` (held by `v1`) and enters
+    // `mid`, which sees 1 kOhm in parallel with 3 kOhm, so gain, input and output resistance are all 750 Ohm (volts per ampere)
+    let tf = |text: &str, input: &str| AnalysisRun::run_text(text, RequestOverrides { input: Some(input.into()), output: Some("mid".into()), ..AnalysisOverrides::small_signal("tf") });
+    let table = tf(DIVIDER, "r1").unwrap_or_else(|f| panic!("r1: {f}"));
+    for (quantity, wanted) in [("gain", 750.0), ("input_impedance", 750.0), ("output_impedance", 750.0)] {
+        let got = TableReading::real(TableReading::value(&table, quantity));
+        assert!((got - wanted).abs() <= 1e-9 * wanted, "r1: {quantity} = {got}, wanted {wanted}");
+    }
+
+    // an instance with neither a potential branch nor a flow contribution has no flow to drive: E0801, named
+    let Err(Failure::Host { code, message }) = tf(OPEN_INPUT, "x") else { panic!("an instance with no branch is no input") };
+    assert_eq!((code, message.as_str()), ("E0801", "`x` names nothing in the design: the instance has no potential branch and no flow contribution, so no flow to read"));
 
     // and a voltage source is accepted by its entry or by its design path alike: 10 V over 1 kOhm
     // then 3 kOhm gives gain 3/4, input resistance 4 kOhm, output resistance 750 Ohm
     for input in ["v1", "Top.v1"] {
-        let table = AnalysisRun::run_text(DIVIDER, tf(input)).unwrap_or_else(|f| panic!("{input}: {f}"));
+        let table = tf(DIVIDER, input).unwrap_or_else(|f| panic!("{input}: {f}"));
         for (quantity, wanted) in [("gain", 0.75), ("input_impedance", 4000.0), ("output_impedance", 750.0)] {
             let got = TableReading::real(TableReading::value(&table, quantity));
             assert!((got - wanted).abs() <= 1e-9 * wanted, "{input}: {quantity} = {got}, wanted {wanted}");

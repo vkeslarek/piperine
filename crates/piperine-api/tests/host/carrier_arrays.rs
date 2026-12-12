@@ -201,7 +201,7 @@ fn an_internal_net_is_no_name_a_probe_can_print() {
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec![entry.to_string()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         match Session::open(&project, &spec, &CompileCache::shared().settings()) {
-            Err(Failure::Host { code: "E0801", message }) => assert_eq!(message, format!("`{entry}` names nothing in the design: no node, net, param or `i(<instance>)` of that path")),
+            Err(Failure::Host { code: "E0801", message }) => assert_eq!(message, format!("`{entry}` names nothing in the design: no node, net, param, operating-point variable or `i(<instance>)` of that path")),
             other => panic!("{entry}: E0801 expected, found {:?}", other.map(|_| "a session")),
         }
     }
