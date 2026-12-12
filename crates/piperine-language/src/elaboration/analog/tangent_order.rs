@@ -49,6 +49,9 @@ impl<'d, 't> TangentOrder<'d, 't> {
                 walk.descendants_depth_first(own, &mut expressions);
             }
         }
+        // a nested statement's expressions are met under the statement around it and again as its own
+        expressions.sort_unstable();
+        expressions.dedup();
         let calls: Vec<BodyExpressionId> = expressions.iter().copied().filter(|expression| self.is_ddx(*expression)).collect();
         for expression in &expressions {
             writes.extend(self.writes_of(*expression));
