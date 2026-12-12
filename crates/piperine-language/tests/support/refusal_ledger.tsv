@@ -238,6 +238,7 @@ Pattern	WildcardPattern	all	implemented; a pattern over a type it cannot match E
 Analog	AnalysisOfSomethingOtherThanAnAnalysisVariant	event forms	implemented	6
 Analog	AssignmentToSomethingThatIsNoName	"binds a local" inputs	implemented	6
 Analog	BoundStepInsideClosureOrOptionMethod	"binds a local" inputs	implemented	6
+Analog	FlowSumContributionThatBindsLocal	"binds a local" inputs	unimplemented; L108	6
 Analog	BoundStepUnderConditionWhoseStepBinds	"binds a local" inputs	implemented	6
 Analog	BreakContinueOrNestedWhileInLoop	loops	a run-time loop that makes no structure is lowered as a loop; else E0416, E0351	6
 Analog	CallAsEvent	event forms	implemented	6
@@ -270,7 +271,6 @@ Analog	LetInDiscretePartOfGuard	"binds a local" inputs	implemented	6
 Analog	LetInGuardOfHeadSplitPer	"binds a local" inputs	implemented	6
 Analog	LetOfPatternThatIsNoName	"binds a local" inputs	implemented	6
 Analog	LevelCastToTypeThatHasNo	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
-Analog	LocalBindingInsideDdxArgument	"binds a local" inputs	implemented	6
 Analog	LogicCallWhoseTypeIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	LogicOfPatternThatIsNoLiteral	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	MatchesBitsSubjectThatIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6

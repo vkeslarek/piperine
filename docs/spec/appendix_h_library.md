@@ -50,7 +50,7 @@ Every `f64` method has its derivative in the last column. `dx` is the tangent of
 arguments of the same name; "against `p`" is understood (P3.9: the tangent is taken against one leaf at a time). A derivative is
 a statement beside the value, under the same control flow. **A method is not added to this table without its derivative**, and
 no method yields a silent 0: where the tangent is 0, the cell says 0 and the reason is stated by the rule. The column belongs to
-`f64`: a float of another width, an integer and a `bool` are constant under `ddx` (P3.9). [EVAL-08; CD-59, SM-05, SM-16]
+`f64`: a float of another width, an integer and a `bool` are constant under `ddx` (P3.9). A conversion out of `f64`, `x as T` of §1.5 to a float width, an integer or `bool`, is a rounding or truncating function and has the derivative `0`: it is no method, so it has no row, and this sentence is its cell. [EVAL-08; CD-59, SM-05, SM-16]
 
 | Name | Signature | Note | Derivative |
 | --- | --- | --- | --- |
@@ -100,8 +100,8 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 9. `rem_euclid` is the remainder `r = x - d · q`, with `q` the integer that makes `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
 10. `is_nan` is true for NaN. `is_infinite` is true for the two infinities. `is_finite` is true for every other value.
 11. **Float `%`.** `a % b` on floats is the remainder of the division truncated toward zero: `a - b · trunc(a / b)`, with the sign
-    of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the function of `Rem` for the four
-    float widths (H.10), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const
+    of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the built-in operator of the four
+    float widths (§1.5; H.10 rule 5 gives the arithmetic operators no trait), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const
     context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`.
 
 ## H.3 `bool`

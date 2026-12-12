@@ -213,12 +213,9 @@ fn a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_
 }
 
 #[test]
-fn a_loop_that_yields_a_value_in_the_argument_of_a_ddx_is_p0001_by_name() {
-    // the argument is read at every solution with no local to bind: a form that needs one is refused naming the `ddx`, never
-    // an ill-formed IR (P0004); a block that binds a `let` is read as its source and elaborates
-    let loop_value = SourceElaboration::run(&Sources::design("v(o, gnd) +> ddx((loop { break 1.0; }) * v(a, gnd), v(a, gnd));"), "Top").expect_err("a loop in a ddx");
-    assert_eq!(SourceElaboration::codes(&loop_value), ["P0001"], "{loop_value:?}");
-    assert!(loop_value[0].diagnostic.message.contains("binds a local inside the first argument of `ddx`"), "{}", loop_value[0].diagnostic.message);
+fn a_loop_that_yields_a_value_in_the_argument_of_a_ddx_elaborates() {
+    // the tangent statements of the loop bind locals the body declares; a block that binds a `let` is read as its source
+    SourceElaboration::ir(&Sources::design("v(o, gnd) +> ddx((loop { break 1.0; }) * v(a, gnd), v(a, gnd));"), "Top");
     SourceElaboration::ir(&Sources::design("v(o, gnd) +> ddx({ let t = v(a, gnd) * 2.0; t * t }, v(a, gnd));"), "Top");
 }
 

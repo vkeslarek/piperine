@@ -62,6 +62,17 @@ impl SuiteReport {
     }
 }
 
+impl SuiteReport {
+    /// Checks that each column of the `total` row of `table` is the sum of the same column of its crate rows.
+    fn assert_total_is_the_sum(title: &str, table: &BTreeMap<String, ReportRow>) {
+        let total = &table["total"];
+        for column in 0..total.numbers.len() {
+            let sum: i64 = table.iter().filter(|(name, _)| *name != "total").map(|(_, row)| row.numbers[column]).sum();
+            assert_eq!(total.numbers[column], sum, "the {title} total of column {column} is the sum of its rows");
+        }
+    }
+}
+
 #[test]
 fn the_suite_report_has_before_and_after() {
     let report = SuiteReport::read();
@@ -84,6 +95,7 @@ fn the_suite_report_has_before_and_after() {
         let written: Vec<usize> = row.numbers[..5].iter().map(|&value| value as usize).collect();
         assert_eq!(written, counted, "{}: the after row is the census of the sources", crate_census.crate_name);
     }
-    let seconds: i64 = after.iter().filter(|(name, _)| *name != "total").map(|(_, row)| row.numbers[5]).sum();
-    assert_eq!(after["total"].numbers[5], seconds, "the after total run time is the sum of its rows");
+    for (title, table) in [("before", &before), ("after", &after), ("difference", &difference)] {
+        SuiteReport::assert_total_is_the_sum(title, table);
+    }
 }

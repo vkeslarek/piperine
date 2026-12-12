@@ -33,12 +33,15 @@ pub(super) struct WalkScope {
     /// How many conditions of `DependencyWalk::enclosing` held when this owner's walk began: a `return`
     /// or an assignment reads only the conditions inside the owner.
     enclosed_from: usize,
+    /// What the `let`s of the blocks being walked were initialized from, innermost block last: a `let` no later code reads
+    /// is still evaluated where the block runs, so what it reads belongs to the block's value.
+    bound: Vec<Sources>,
 }
 
 impl WalkScope {
     /// A scope of `owner`, with `locals` unbound locals; `in_body` when the owner is a body.
     fn new(owner: String, in_body: bool, locals: usize) -> Self {
-        WalkScope { owner, in_body, locals: vec![None; locals], memo: HashMap::new(), returned: None, enclosed_from: 0 }
+        WalkScope { owner, in_body, locals: vec![None; locals], memo: HashMap::new(), returned: None, enclosed_from: 0, bound: Vec::new() }
     }
 }
 
@@ -68,6 +71,11 @@ pub(super) enum Task {
     Leave,
     /// A closure's parameters are bound before its body is walked.
     BindParams(ExpressionId),
+    /// A block begins: what its `let`s are initialized from is collected from here (`BlockEnd`).
+    BlockStart,
+    /// A block ends, its value on the stack when `valued`: the value also reads what the `let`s of the block read, and the
+    /// enclosing block, if any, reads it too.
+    BlockEnd { valued: bool },
     /// A block or a closure ends: the locals it bound go out of scope.
     Restore(Vec<Option<SourceValue>>),
     /// A callee's body has been walked (its value on the stack): leave its scope.
@@ -165,8 +173,13 @@ impl<'a> DependencyWalk<'a> {
                 Task::Expression(id) => self.expression(id, &mut next),
                 Task::Finish(id) => self.finish(id, &mut next),
                 Task::Statement(id) => self.statement(id, &mut next),
+                Task::BlockStart => self.scope().bound.push(Sources::default()),
+                Task::BlockEnd { valued } => self.end_block(valued),
                 Task::Bind(local, at) => {
                     let value = self.pop();
+                    if let Some(bound) = self.scope().bound.last_mut() {
+                        bound.join(&value.sources);
+                    }
                     self.bind(local, value, at);
                 }
                 Task::Discard => {
@@ -208,6 +221,19 @@ impl<'a> DependencyWalk<'a> {
             }
             // `next` holds the follow-up tasks in evaluation order.
             stack.extend(next.drain(..).rev());
+        }
+    }
+
+    /// A block ends: its value reads what its `let`s read, and so does the block around it.
+    fn end_block(&mut self, valued: bool) {
+        let Some(bound) = self.scope().bound.pop() else { return };
+        if let Some(outer) = self.scope().bound.last_mut() {
+            outer.join(&bound);
+        }
+        if valued {
+            if let Some(value) = self.values.last_mut() {
+                value.sources.join(&bound);
+            }
         }
     }
 

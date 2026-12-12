@@ -332,12 +332,10 @@ impl<'b> Differentiation<'b> {
                 let twice = self.product(two, whole, origin);
                 self.quotient(digital_expression_builder, twice, origin)
             }
-            // |x|' = x' for x >= 0, -x' below
+            // |x|' = signum(x)·x' (Appendix H.2): -x' at -0.0 and NaN at NaN, as `signum` is
             MathFn::Abs => {
-                let zero = self.zero(origin);
-                let cond = self.add_expression(Expression::Binary { operator: BinaryOp::GreaterEqual, left: x, right: zero }, ValueType::Bool, origin);
-                let negative = self.negate(digital_expression_builder, origin);
-                self.add_expression(Expression::If { condition: cond, then: digital_expression_builder, otherwise: negative }, ValueType::F64, origin)
+                let sign = self.method_of(ValueMethod::Signum, x, &[], origin);
+                self.product(sign, digital_expression_builder, origin)
             }
         })
     }

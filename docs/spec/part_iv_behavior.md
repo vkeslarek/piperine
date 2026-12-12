@@ -868,7 +868,7 @@ entering the module at its port `p`.
   - *The tangent of a value* against a leaf has the shape of the value over its `f64` parts: an `f64` for an `f64`; a struct,
     tuple, array, enum or `f64?` of tangents for a composite; for an elaboration value, the tangent of its environment; nothing for an
     integer, a `bool`, a text or a float of another width, which are constant. A conversion out of `f64` is a rounding function whose
-    derivative, 0, is declared in the derivative column of Appendix H. No form yields a silent 0.
+    derivative, 0, is stated beside the derivative column of Appendix H.2. No form yields a silent 0.
   - *The tangent of a statement* is a statement beside it, under the same control flow: `let x = e` gains `let dx = de`; `x = e` gains
     `dx = de`; a pattern binds the tangents of what it binds; a loop, `break`, `continue` and an early `return` run as written. A
     `while`, a `loop`, an `if let`, a `let` of a pattern, an assignment to a field or an element, an array read by an index and a
@@ -883,7 +883,7 @@ entering the module at its port `p`.
     `E0459`; otherwise its tangent is 0. A callee that is an elaboration value is dispatched first (P2.3) and each leaf has its `f'`.
 
   The result of an instance is a named value read any number of times (§8.3.5; P5.4), so the `limit` inside `e` and inside `de` is one
-  site. `a % b` has the tangent `da − db · trunc(a / b)` (H.6).
+  site. `a % b` has the tangent `da − db · trunc(a / b)` (H.2 rule 11).
 
 > **Resolution.** §14.2.3 defines the derivative over probe leaves. `ddx(v(g) - v(s), v(g, s))` is
 > therefore 0: the two single-node probes are other branches.
@@ -896,7 +896,7 @@ entering the module at its port `p`.
 
 **Static semantics**
 
-- **§14.3.1** `ac_stim` is allowed where `ddx` is (§14.2.1). `phase` is in radians; left out, it is 0.
+- **§14.3.1** `ac_stim` is allowed where `ddx` is (§14.2.1). `phase` is in radians; left out, it is 0. Its result is of stage `linearized` (`#[stage(linearized)]`, §3 rule 10), the only item of the library whose result is: it has a value in a small-signal sweep alone, so a core module that evaluates its input at every accepted solution refuses it (`last_accepted`, §14.15.1).
 - **§14.3.2** Several calls in one contribution add as phasors.
 
 **Dynamic semantics.** Per solve: the `ac_stim` row of §16.2. The phasor is `mag·exp(j·phase)`,
@@ -1186,8 +1186,8 @@ the module.
 - **§14.15.1** `x` is a value input, an `f64` expression; a `linearized` input is `E0450`. The result has the stage `solve`:
   it is read where a probe may be read, a body `let`, a value input or an `analog` statement among them, and not in a
   definition (`E0336`) or the argument of `at` (`E0442`).
-- **§14.15.2** It is a core module (§14 rule 3): placed in a reaction body or in a `fn` it is `E0350`. A `fn` that calls it
-  is callable only where a module is placed.
+- **§14.15.2** It is a core module (§14 rule 3): placed in a reaction body or in a `fn` it is `E0350`. A `fn` that calls it is
+  therefore `E0350` itself, and no `fn` reads it.
 - **§14.15.3** The result has **no direct dependence** on `x` (§8.3.5): the result is the value of a previous point, so a
   model that reads its own accepted past is not a loop with no unknown. A body `let` **MAY** read itself through it
   (§8.2.16): `let q = charge(last_accepted(q), ..);` is legal feedback, and the read has the type `f64` of the input, so the
@@ -1204,8 +1204,10 @@ the module.
   8). A step that is rejected and retried, and the internal TR stage of the integrator, read the value of the last accepted
   point. Reading it makes no jump and does not restart the integrator (§15.2).
 - **§14.15.8** Read in a reaction or an event argument, the result is the value read in the solution `t` (§14 rule 7).
-- **§14.15.9** A jump solve lies inside the instant of its time point and accepts nothing, so it reads what the step of
-  that point reads.
+- **§14.15.9** A jump solve (the zero-width solve at a breakpoint, §15.2 rule 4) lies inside the instant of its time point
+  and is the last solution of that point: it replaces the point's recorded solution and is accepted, so it stores the
+  value `x` had in it, and the next step reads that value (§14.15.6). The jump solve itself reads what the step of that
+  point read.
 
 ```rust,complete
 /// The Meyer gate charge as ngspice's `mos1load.c` steps it: the charge moves by the average capacitance times the voltage step.

@@ -1005,6 +1005,8 @@ pub enum AnalogForm {
     AssignmentToSomethingThatIsNoName,
     /// a `bound_step` inside a closure or an `Option` method
     BoundStepInsideClosureOrOptionMethod,
+    /// a contribution to a flow a primitive's input reads that binds a local
+    FlowSumContributionThatBindsLocal,
     /// a `bound_step` under a condition whose step binds a local
     BoundStepUnderConditionWhoseStepBinds,
     /// a `break`, a `continue` or a nested `while` in a loop of {}
@@ -1069,8 +1071,6 @@ pub enum AnalogForm {
     LetOfPatternThatIsNoName,
     /// a level cast to a type that has no value type in the IR
     LevelCastToTypeThatHasNo,
-    /// a form that binds a local inside the first argument of `ddx`
-    LocalBindingInsideDdxArgument,
     /// a `logic` call whose type is not a `Logic<N>` of known width
     LogicCallWhoseTypeIsNotLogic,
     /// `logic` of a pattern that is no literal where no `Logic<N>` is expected
@@ -1123,6 +1123,7 @@ impl AnalogForm {
         AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant,
         AnalogForm::AssignmentToSomethingThatIsNoName,
         AnalogForm::BoundStepInsideClosureOrOptionMethod,
+        AnalogForm::FlowSumContributionThatBindsLocal,
         AnalogForm::BoundStepUnderConditionWhoseStepBinds,
         AnalogForm::BreakContinueOrNestedWhileInLoop,
         AnalogForm::CallAsEvent,
@@ -1155,7 +1156,6 @@ impl AnalogForm {
         AnalogForm::LetInGuardOfHeadSplitPer,
         AnalogForm::LetOfPatternThatIsNoName,
         AnalogForm::LevelCastToTypeThatHasNo,
-        AnalogForm::LocalBindingInsideDdxArgument,
         AnalogForm::LogicCallWhoseTypeIsNotLogic,
         AnalogForm::LogicOfPatternThatIsNoLiteral,
         AnalogForm::MatchesBitsSubjectThatIsNotLogic,
@@ -1185,6 +1185,7 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant), text: "`analysis` of something other than a variant of `Analysis`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AssignmentToSomethingThatIsNoName), text: "an assignment to something that is no name of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepInsideClosureOrOptionMethod), text: "a `bound_step` inside a closure or an `Option` method", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowSumContributionThatBindsLocal), text: "the flow of a branch is read in the input of a primitive, and a contribution to it binds a local that input has nowhere to hold", owner: RefusalOwner::Gap("L108") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepUnderConditionWhoseStepBinds), text: "a `bound_step` under a condition whose step binds a local", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrNestedWhileInLoop), text: "a `break`, a `continue` or a nested `while` in a loop of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },
@@ -1217,7 +1218,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInGuardOfHeadSplitPer), text: "a `let` in the guard of a head split per disjunct", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetOfPatternThatIsNoName), text: "a `let` of a pattern that is no name in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LevelCastToTypeThatHasNo), text: "a level cast to a type that has no value type in the IR", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::LocalBindingInsideDdxArgument), text: "a form that binds a local inside the first argument of `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicCallWhoseTypeIsNotLogic), text: "a `logic` call whose type is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicOfPatternThatIsNoLiteral), text: "`logic` of a pattern that is no literal where no `Logic<N>` is expected", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MatchesBitsSubjectThatIsNotLogic), text: "a `matches_bits` subject that is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },

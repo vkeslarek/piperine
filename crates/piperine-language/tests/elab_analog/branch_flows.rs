@@ -31,7 +31,7 @@ fn eval08_ac6_flow_branch_no_potential_contribution_read_give() {
     assert!(text.contains("flow$0 += (-3.0)") && text.contains("b1.potential +> direct flow$0"), "{text}");
     // a contribution under an `if` adds where its condition holds
     let guarded = SourceElaboration::ir(&Sources::design("if v(a, gnd) > 0.0 { i(a, gnd) +> 3.0; } v(o, gnd) +> i(a, gnd);"), "Top");
-    assert!(guarded.to_string().contains("flow$0 += 3.0"), "{guarded}");
+    assert!(guarded.to_string().contains("if (probe(a, gnd) > 0.0) { flow$0 += 3.0;"), "the add stands under the condition: {guarded}");
     // under `ddx` it is a leaf contributing 1 against itself, and a derivative that reads its value reads the local
     let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> 2.0 * v(a, gnd); v(o, gnd) +> ddx(i(a, gnd) * i(a, gnd), i(a, gnd));"), "Top");
     let text = ir.to_string();
@@ -92,7 +92,7 @@ fn a_read_and_an_add_on_one_path_give_the_sum_and_only_a_true_cycle_is_e0353() {
     let src = Sources::design("if v(a, gnd) > 0.5 { i(o, gnd) +> i(a, gnd); i(a, gnd) +> 2.0; } i(a, gnd) +> 3.0;");
     let text = SourceElaboration::ir(&src, "Top").to_string();
     let (second, first, read) = (text.rfind("flow$0 += 2.0").expect(&text), text.find("flow$0 += 3.0").expect(&text), text.find("direct flow$0").expect(&text));
-    assert!(first < read && second < read || first < second && second < read, "{text}");
+    assert!(first < second && second < read, "the add outside the arm, then the add in the arm, then the read in the arm: {text}");
     // a nested loop of contributions around the read
     let nested = Sources::design("for j in 0..2 { for k in 0..2 { i(a, gnd) +> 1.0; } } i(o, gnd) +> i(a, gnd);");
     let text = SourceElaboration::ir(&nested, "Top").to_string();
@@ -119,4 +119,27 @@ fn eval08_ac7_i_b_reads_flow_potential_branch_declared() {
     let ir = SourceElaboration::ir(&Sources::design("v(a, o) +> 1.0; v(o, gnd) +> i(o, a) + 10.0 * i(a, o);"), "Top");
     let text = ir.to_string();
     assert!(text.contains("b1.potential +> direct ((-flow(b0)) + (10.0 * flow(b0)))"), "{text}");
+}
+
+#[test]
+fn a_flow_read_inside_the_input_of_a_core_module_is_the_sum_and_a_true_cycle_stays_e0353() {
+    // the input of `ddt` and of `delay` reads the sum the block holds of the flow, as the block does: no cycle, no `E0353`
+    let read = SourceElaboration::run(&Sources::design("v(o, gnd) +> ddt(i(a, gnd)) + delay(i(a, gnd), 1n); i(a, gnd) +> 1.0;"), "Top");
+    assert!(read.is_ok(), "{:?}", read.err().map(|found| found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
+    // the contribution to the branch reads, in the input of `ddt`, the flow it adds to: a cycle with no unknown in it
+    let cycle = SourceElaboration::run(&Sources::design("i(a, gnd) +> ddt(i(a, gnd));"), "Top").expect_err("a cycle through a core module");
+    assert_eq!(SourceElaboration::codes(&cycle), ["E0353"]);
+}
+
+#[test]
+fn a_flow_read_in_a_guard_of_a_contribution_to_the_same_branch_is_e0353() {
+    let cycle = SourceElaboration::run(&Sources::design("if i(a, gnd) > 0.5 { i(a, gnd) +> 2.0; } v(o, gnd) +> ddt(i(a, gnd));"), "Top").expect_err("a guard that reads the sum it guards");
+    assert!(!SourceElaboration::codes(&cycle).is_empty() && SourceElaboration::codes(&cycle).iter().all(|code| code == "E0353"), "{cycle:?}");
+}
+
+#[test]
+fn a_contribution_to_a_flow_a_primitive_reads_that_binds_a_local_is_refused_by_name() {
+    let refused = SourceElaboration::run(&Sources::design("i(a, gnd) +> { let t = 1.0; let n = 0; while n < 3 { t = t * 2.0; n += 1; } t }; v(o, gnd) +> delay(i(a, gnd), 1n);"), "Top").expect_err("a contribution that binds a local, read in a delay input");
+    assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{refused:?}");
+    assert!(refused[0].diagnostic.message.contains("binds a local that input has nowhere to hold"), "{}", refused[0].diagnostic.message);
 }

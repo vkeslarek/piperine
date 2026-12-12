@@ -162,9 +162,21 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::If { condition: cond, then, else_ } => self.lower_if(scope, expr, *cond, &then.statements, *else_, ty, origin),
             BodyExpressionKind::Block(block) => self.lower_block_expression(scope, file, &block.statements, node.span),
             BodyExpressionKind::Assign { .. } => self.lower_assignment_expression(scope, expr, origin),
-            BodyExpressionKind::While { condition: cond, body } => self.lower_while(scope, *cond, body, origin),
-            BodyExpressionKind::Loop { body } => self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin),
-            BodyExpressionKind::For { pattern: pat, iter, body } => self.lower_for(scope, *pat, *iter, body, origin),
+            BodyExpressionKind::While { condition: cond, body } => {
+                let lowered = self.lower_while(scope, *cond, body, origin);
+                self.hold_loop_assignments(scope, expr, lowered.is_some());
+                lowered
+            }
+            BodyExpressionKind::Loop { body } => {
+                let lowered = self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin);
+                self.hold_loop_assignments(scope, expr, lowered.is_some());
+                lowered
+            }
+            BodyExpressionKind::For { pattern: pat, iter, body } => {
+                let lowered = self.lower_for(scope, *pat, *iter, body, origin);
+                self.hold_loop_assignments(scope, expr, lowered.is_some());
+                lowered
+            }
             BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
             BodyExpressionKind::Continue => self.lower_continue(scope, node.span, origin),
             BodyExpressionKind::Return(value) => self.lower_return(scope, *value, node.span, origin),
@@ -472,15 +484,16 @@ impl ValueLowering<'_, '_, '_> {
             // A block-local `let` in a standalone scope is its source expression (`derivatives.rs`), or the value it holds
             // after the assignments written before the read (`assignments.rs`); one assigned where that value cannot be named
             // is refused.
-            None if scope.digital.no_locals && scope.values.assigned_values.contains_key(&decl) => scope.values.assigned_values.get(&decl).copied(),
-            None if scope.digital.no_locals && scope.values.unreadable.contains_key(&decl) => self.refuse_unreadable(scope, decl),
+            None if scope.reads_lets_as_values() && scope.values.replay_held.contains_key(&decl) && !scope.values.may_bind_locals => self.refuse_replay(scope, decl),
+            None if scope.reads_lets_as_values() && scope.values.assigned_values.contains_key(&decl) => scope.values.assigned_values.get(&decl).copied(),
+            None if scope.reads_lets_as_values() && scope.values.unreadable.contains_key(&decl) => self.refuse_unreadable(scope, decl),
             // The result of a `limit` is a named value: a read in a `ddx` value reads the expression the `let` bound, one site
             // (a named result), and the derivative of its argument is taken where no local is readable (`results.rs`). Code evaluated on
             // its own at a solution (a `noise` density, a `delay` input, even inside a `ddx`) reads the source, whose `limit` is
             // its argument there (§14.7.4): the site itself stands only in the `analog` block.
-            None if scope.digital.no_locals && scope.analog.differentiated && !scope.analog.at_solution && scope.analog.limit_results.contains_key(&decl) => self.analog().bound_limit_result(scope, decl),
-            None if scope.digital.no_locals && scope.values.pattern_values.contains_key(&decl) => scope.values.pattern_values.get(&decl).copied(),
-            None if (scope.digital.no_locals || scope.values.inline_lets) && scope.values.let_sources.contains_key(&decl) => {
+            None if scope.reads_lets_as_values() && scope.analog.differentiated && !scope.analog.at_solution && scope.analog.limit_results.contains_key(&decl) => self.analog().bound_limit_result(scope, decl),
+            None if scope.reads_lets_as_values() && scope.values.pattern_values.contains_key(&decl) => scope.values.pattern_values.get(&decl).copied(),
+            None if (scope.reads_lets_as_values() || scope.values.inline_lets) && scope.values.let_sources.contains_key(&decl) => {
                 let source = scope.values.let_sources[&decl];
                 self.lower_expression(scope, source)
             }

@@ -569,7 +569,7 @@ fn sm05_ac1_ddx_taken_through_fn_whose_body_has() {
         ("a while", |s, _| Bodies::power(s), 0.7, 3.0 * 0.49),
         ("a loop and a break with a value", |s, _| Bodies::grow(s), 1.5, 8.0 * 1.5f64.powi(3)),
         ("a for and a continue", |s, _| Bodies::skip(s), 0.7, 6.0 * 0.7),
-        ("an early return, taken", |s, _| Bodies::clip(s), 1.5, 3.0),
+        ("an early return, taken (2 x = 4, where the other branch gives 3)", |s, _| Bodies::clip(s), 2.0, 4.0),
         ("an early return, not taken", |s, _| Bodies::clip(s), 0.7, 3.0),
         ("a pattern let", |s, _| Bodies::unpack(s), 0.7, 3.0 * 0.49),
         ("an if let, Some", |s, _| Bodies::maybe(s), 0.7, 3.0 * 0.49),
@@ -1072,6 +1072,21 @@ fn eval08_ac8_give_f64_method_appendix_h_derivative_column() {
             assert!((actual - closed).abs() <= bound, "{}: tangent {actual}, central difference {closed}", row.name);
         }
     }
+}
+
+#[test]
+fn the_tangent_of_abs_is_signum_times_the_tangent_at_negative_zero_and_nan() {
+    // H.2: `abs` has the derivative `signum(x) · dx`, and rule 5 gives `signum(-0.0)` = -1.0 and NaN for NaN
+    let tangent = |x: f64| Bench::value(x, |b| {
+        let mut s = Writer::new(b);
+        let argument = s.variable();
+        s.add(Expression::Math { function: MathFn::Abs, arguments: vec![argument] }, ValueType::F64)
+    }).real();
+    assert_eq!(tangent(2.0), 1.0);
+    assert_eq!(tangent(-2.0), -1.0);
+    assert_eq!(tangent(0.0), 1.0);
+    assert_eq!(tangent(-0.0), -1.0, "signum(-0.0) is -1.0");
+    assert!(tangent(f64::NAN).is_nan(), "signum(NaN) is NaN");
 }
 
 #[test]

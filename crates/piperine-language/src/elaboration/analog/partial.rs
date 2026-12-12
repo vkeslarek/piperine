@@ -5,8 +5,9 @@
 //! are evaluated at every accepted solution whatever control flow surrounds the call, §14 rule 9:
 //! a scope with no locals, a block-local `let` it reads inlined from its source expression), then
 //! `piperine_ir::Differentiation` builds `∂e/∂probe` as ordinary expressions next to it, so the
-//! transpiler learns no new form. A type the rule does not cover is refused by the checker (`E0180`), a
-//! form that binds a local is `P0001`, and a form with no rule is an internal error (`P0004`). A `ddx` is also recorded on the body
+//! transpiler learns no new form. A type the rule does not cover is refused by the checker (`E0180`) and a form with no rule is
+//! an internal error (`P0004`). The tangent statements of a loop bind locals, which the body declares after its own (a `ddx` that
+//! stands in the input of a core module has no local to hold, and that input is refused by its own check). A `ddx` is also recorded on the body
 //! (`BodyData::partial_derivatives`), so a reader sees where one was.
 //! A call of a `fn` inside `e` is expanded where it stands (`expansion.rs`).
 
@@ -27,6 +28,9 @@ impl AnalogLowering<'_, '_, '_> {
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.differentiated = true;
         standalone.analog.value_input = true;
+        // the block holds locals the value may bind (a loop that stays a loop it reads, a `loop` that yields a value), where
+        // the argument of a core module's input holds none
+        standalone.values.may_bind_locals = !scope.digital.no_locals;
         // a local the derivative would read is refused by the pass, naming it; the locals of the
         // closure a `limit` takes are never read, `limit` being transparent
         let expr = self.values().lower_expression(&mut standalone, *value)?;
@@ -36,15 +40,13 @@ impl AnalogLowering<'_, '_, '_> {
         // a function the expansion left to the differentiator is a call: its body is in the builder before the pass reads it,
         // and the tangent functions the pass makes take the ids after the variants lowered so far
         self.functions().flush_functions();
-        let mut differentiation = Differentiation::new(&mut self.state.builder, BodyId(0), unknown).with_limit_arguments(limit_arguments);
+        let mut differentiation = Differentiation::new(&mut self.state.builder, BodyId(0), unknown).with_locals(scope.values.locals.clone()).with_limit_arguments(limit_arguments);
         let derived = differentiation.of(expr);
-        // a tangent statement of a loop binds locals that the argument, read at every solution, has nowhere to hold
-        let needs_locals = !differentiation.added_locals().is_empty();
+        // the tangent statements of a loop bind locals of their own: the body declares them after its own (a core module's
+        // input, which holds none, is refused by the check of that input)
+        let added = differentiation.added_locals().to_vec();
+        scope.values.locals.extend(added);
         let derivative = match derived {
-            Ok(_) if needs_locals => {
-                self.refuse(scope.values.file, span, AnalogForm::LocalBindingInsideDdxArgument);
-                return None;
-            }
             Ok(derivative) => derivative,
             Err(refused) if refused.form == Differentiation::FN_POINTER_CALL => {
                 let message = "the first argument of `ddx` depends on the probe through a call of a `fn` pointer, which has no tangent function to call (§14.2.3)".to_string();
@@ -52,7 +54,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
             // every form the argument can hold has a rule: a type the rule does not cover is refused by the checker (`E0180`), a
-            // `table_model` and a value the lowering reads are differentiated, a form that binds a local is refused above
+            // `table_model` and a value the lowering reads are differentiated
             Err(refused) => {
                 self.internal_error(&format!("the differentiator has no rule for {} in the first argument of `ddx`", refused.form));
                 return None;

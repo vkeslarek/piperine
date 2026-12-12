@@ -128,12 +128,21 @@ impl AnalogLowering<'_, '_, '_> {
             _ => return None,
         };
         let held = self.held_by_loop(self.state.structure.frames[scope.values.frame].module, &body)?;
+        // a loop that holds nothing but an assignment to a `let` a primitive reads stays a loop when it has no constant trip count:
+        // the `let` holds what the loop leaves in it, the loop replayed where it ends (`value/replays.rs`)
+        let stays_a_loop = held == UnrollHeld::Assignment;
         let BodyExpressionKind::For { pattern: pat, iter, .. } = &node.kind else {
+            if stays_a_loop {
+                return None;
+            }
             self.not_constant(scope, node.span, held, "a `while` or a `loop` has no trip count");
             return Some(false);
         };
         let iter = self.peel_parentheses(*iter);
         let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(iter).kind else {
+            if stays_a_loop {
+                return None;
+            }
             self.not_constant(scope, node.span, held, "a `for` that is not over a range with both bounds has no constant trip count");
             return Some(false);
         };
@@ -145,7 +154,14 @@ impl AnalogLowering<'_, '_, '_> {
                 return Some(false);
             }
         };
-        let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, held, node.span) else { return Some(false) };
+        let reported = self.state.diagnostics.len();
+        let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, held, node.span) else {
+            if stays_a_loop {
+                self.state.diagnostics.truncate(reported);
+                return None;
+            }
+            return Some(false);
+        };
         Some(self.unroll(scope, out, variable, (first, end), &body))
     }
 
@@ -213,7 +229,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The bindings read inside the arguments of a primitive of `module` that evaluates them where code stands alone, and
     /// inside the initializer of every `let` among them.
-    fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
+    pub(in crate::elaboration) fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
         let mut read = BTreeSet::new();
         for expr in self.module_expressions(module) {
             let reads_alone = matches!(self.state.types.callee(expr), Some(Callee::CoreModule(LanguageItem::Limit | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Noise | LanguageItem::Convolve | LanguageItem::LastAccepted) | Callee::CoreFunction(LanguageItem::Ddx)));
@@ -236,7 +252,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Adds to `out` every binding read inside `expr`.
-    fn collect_bindings_read(&self, expr: BodyExpressionId, out: &mut BTreeSet<DeclarationId>) {
+    pub(in crate::elaboration) fn collect_bindings_read(&self, expr: BodyExpressionId, out: &mut BTreeSet<DeclarationId>) {
         let mut inside = vec![expr];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
         for node in inside {
@@ -248,7 +264,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The `let`s written in the behaviors of `module` that bind a name, each with its initializer.
-    fn initializers_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
+    pub(in crate::elaboration) fn initializers_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let mut lets = Vec::new();
         for block in &data.behaviors {

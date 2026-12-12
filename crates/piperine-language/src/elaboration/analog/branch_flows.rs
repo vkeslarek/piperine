@@ -4,12 +4,12 @@
 //! (`flow_order.rs`), so the read sees the sum of every contribution wherever it stands.
 
 use super::AnalogLowering;
-use super::state::FlowSum;
+use super::state::{FlowRead, FlowSum, FlowTerm};
 use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, QuantityRole};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, QuantityRole};
 
 /// The leaves of a derivative read as values: each flow leaf is replaced by the sum of the contributions it stands for.
 struct LeafValues {
@@ -73,7 +73,14 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         };
         let local = scope.analog.flow_sums[at].local;
-        let value = self.emit(Expression::Local(local), ValueType::F64, origin.clone());
+        // where code stands alone the sum is no local: a pending, patched when every contribution is known
+        let value = if scope.analog.flow_reads_pending {
+            let pending = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin.clone());
+            self.state.analog.flow_reads.push(FlowRead { pending, plus: scope.analog.flow_sums[at].plus, minus: scope.analog.flow_sums[at].minus, span, file: scope.values.file });
+            pending
+        } else {
+            self.emit(Expression::Local(local), ValueType::F64, origin.clone())
+        };
         if scope.analog.flow_sums[at].plus == plus {
             return Some(value);
         }
@@ -100,7 +107,169 @@ impl AnalogLowering<'_, '_, '_> {
             let zero = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin);
             statements.push(self.statement(Statement::Let { local, initial_value: zero }));
         }
+        self.state.analog.flow_reads.clear();
+        self.state.analog.flow_terms.clear();
+        self.state.analog.standalone_flows = self.flows_read_where_code_stands_alone(scope, module);
         statements
+    }
+
+    /// The branches whose flow `module` reads in the input of a primitive that evaluates it where code stands alone, or in
+    /// the initializer of a `let` such an input reads.
+    fn flows_read_where_code_stands_alone(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> Vec<(Terminal, Terminal)> {
+        let bindings = self.bindings_read_where_code_stands_alone(module);
+        let mut roots: Vec<BodyExpressionId> = self.initializers_of_lets(module).into_iter().filter(|(binding, _)| bindings.contains(binding)).map(|(_, initializer)| initializer).collect();
+        for expression in self.module_expressions(module) {
+            let reads_alone = matches!(self.state.types.callee(expression), Some(crate::types::Callee::CoreModule(crate::pom::LanguageItem::Limit | crate::pom::LanguageItem::Ddt | crate::pom::LanguageItem::Delay | crate::pom::LanguageItem::Noise | crate::pom::LanguageItem::Convolve | crate::pom::LanguageItem::LastAccepted)));
+            if let (true, BodyExpressionKind::Call { arguments, .. }) = (reads_alone, &self.state.design.expression_node(expression).kind) {
+                roots.extend(arguments.iter().map(|argument| argument.value));
+            }
+        }
+        let mut found = Vec::new();
+        for root in roots {
+            let mut inside = vec![root];
+            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(root, &mut inside);
+            for expression in inside {
+                let BodyExpressionKind::Call { callee, arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
+                if self.quantity_role(callee) != Some(QuantityRole::Flow) {
+                    continue;
+                }
+                let terminals: Option<Vec<Terminal>> = arguments.iter().map(|argument| self.lower_terminal(scope, argument.value)).collect();
+                match terminals.as_deref() {
+                    Some([plus]) => found.push((*plus, Terminal::Ground)),
+                    Some([plus, minus]) => found.push((*plus, *minus)),
+                    _ => {}
+                }
+            }
+        }
+        found
+    }
+
+    /// Records what the contribution `rhs` to the branch `(plus, minus)` adds to the flow sum as code that stands alone reads
+    /// it: the right side lowered with no local in reach, under the conditions the contribution sits in, in the
+    /// orientation of the sum. A contribution that does not lower there is recorded as such, and refused where a read needs it.
+    pub(super) fn record_flow_term(&mut self, scope: &ElaboratorScope, rhs: BodyExpressionId, plus: Terminal, minus: Terminal, span: Span) {
+        if !self.state.analog.standalone_flows.iter().any(|ends| Self::same_branch(*ends, (plus, minus))) {
+            return;
+        }
+        let Some(sum) = scope.analog.flow_sums.iter().find(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))).copied() else { return };
+        let reported = self.state.diagnostics.len();
+        let term = self.standalone_term(scope, rhs, span, sum.plus != plus);
+        self.state.diagnostics.truncate(reported);
+        self.state.analog.flow_terms.push(FlowTerm { plus: sum.plus, minus: sum.minus, term });
+    }
+
+    /// The right side `rhs` of a contribution lowered with no local in reach, guarded, negated when `negated`.
+    fn standalone_term(&mut self, scope: &ElaboratorScope, rhs: BodyExpressionId, span: Span, negated: bool) -> Option<LoweredExpr> {
+        let guard = self.standalone_guard(scope, span, "a flow sum")?;
+        let mut standalone = Self::standalone_scope(scope);
+        let value = self.values().lower_expression(&mut standalone, rhs)?;
+        if !standalone.values.locals.is_empty() {
+            return None;
+        }
+        let origin = self.expression_origin(rhs);
+        let signed = if negated { self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: value }, ValueType::F64, origin.clone()) } else { value };
+        let Some(condition) = guard else { return Some(signed) };
+        let zero = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin.clone());
+        Some(self.emit(Expression::If { condition, then: signed, otherwise: zero }, ValueType::F64, origin))
+    }
+
+    /// Patches every read of a flow sum made where code stands alone into the sum of the contributions to its branch: `E0353`
+    /// when the sum reads itself, or a contribution to the branch does not lower where code stands alone.
+    pub(super) fn patch_flow_reads(&mut self) {
+        let reads = std::mem::take(&mut self.state.analog.flow_reads);
+        let terms = std::mem::take(&mut self.state.analog.flow_terms);
+        let pending_reads: std::collections::BTreeMap<LoweredExpr, usize> = reads.iter().enumerate().map(|(at, read)| (read.pending, at)).collect();
+        let mut broken = vec![false; reads.len()];
+        for (at, read) in reads.iter().enumerate() {
+            let own: Vec<&FlowTerm> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).collect();
+            if own.iter().any(|term| term.term.is_none()) {
+                self.refuse(read.file, read.span, crate::refusal::forms::AnalogForm::FlowSumContributionThatBindsLocal);
+                broken[at] = true;
+                continue;
+            }
+            if self.sum_reads_itself(read, &terms, &reads, &pending_reads) {
+                let message = "the flow of a branch without a potential contribution is read where code stands alone, inside a contribution to the same branch: the sum would read itself".to_string();
+                self.report(read.file, Diagnostic::new("E0353", message, read.span, "a cycle through the flow"));
+                broken[at] = true;
+            }
+        }
+        for (at, read) in reads.iter().enumerate() {
+            if !broken[at] {
+                self.patch_flow_read(read, &terms);
+            }
+        }
+    }
+
+    /// Whether the terms of the branch `read` names reach, through the pending_reads they hold, a read of the same branch.
+    fn sum_reads_itself(&self, read: &FlowRead, terms: &[FlowTerm], reads: &[FlowRead], pending_reads: &std::collections::BTreeMap<LoweredExpr, usize>) -> bool {
+        let mut pending = vec![(read.plus, read.minus)];
+        let mut visited: Vec<(Terminal, Terminal)> = Vec::new();
+        while let Some(ends) = pending.pop() {
+            for term in terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), ends)).filter_map(|term| term.term) {
+                for reached in self.pending_reads_in(term, pending_reads) {
+                    let next = (reads[reached].plus, reads[reached].minus);
+                    if Self::same_branch(next, (read.plus, read.minus)) {
+                        return true;
+                    }
+                    if !visited.iter().any(|seen| Self::same_branch(*seen, next)) {
+                        visited.push(next);
+                        pending.push(next);
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// What the site `expression` names evaluates at every solution (a `last_accepted` reads the previous solution: no input).
+    fn site_inputs(&self, expression: LoweredExpr) -> Vec<LoweredExpr> {
+        let sites = &self.state.digital.structure;
+        let at = |site: &u32| *site as usize;
+        match self.state.builder.expression_kind(expression) {
+            Some(Expression::Derivative(site)) => sites.derivatives.get(at(site)).map(|derivative| vec![derivative.state]).unwrap_or_default(),
+            Some(Expression::Delay(site)) => sites.delays.get(at(site)).map(|delay| [delay.input, delay.time].into_iter().chain(delay.maximum).collect()).unwrap_or_default(),
+            Some(Expression::Convolution(site)) => sites.convolutions.get(at(site)).map(|convolution| vec![convolution.input]).unwrap_or_default(),
+            Some(Expression::Noise(site)) => sites.noise_sources.get(at(site)).map(|noise| vec![noise.density]).unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The reads whose pending stands inside `root`.
+    fn pending_reads_in(&self, root: LoweredExpr, pending_reads: &std::collections::BTreeMap<LoweredExpr, usize>) -> Vec<usize> {
+        let mut found = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut stack = vec![root];
+        while let Some(at) = stack.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            if let Some(read) = pending_reads.get(&at) {
+                found.push(*read);
+            }
+            if let Some(kind) = self.state.builder.expression_kind(at) {
+                stack.extend(kind.operands());
+            }
+            stack.extend(self.site_inputs(at));
+        }
+        found
+    }
+
+    /// Gives the pending of `read` the sum of the terms of its branch, negated when the read names the branch the other
+    /// way round than the sum.
+    fn patch_flow_read(&mut self, read: &FlowRead, terms: &[FlowTerm]) {
+        let origin = self.state.builder.expression_origin(read.pending).cloned();
+        let Some(origin) = origin else { return };
+        let own: Vec<(Terminal, LoweredExpr)> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).filter_map(|term| term.term.map(|value| (term.plus, value))).collect();
+        let mut total: Option<LoweredExpr> = None;
+        for (_, value) in own {
+            total = Some(match total {
+                Some(so_far) => self.emit(Expression::Binary { operator: BinaryOp::Add, left: so_far, right: value }, ValueType::F64, origin.clone()),
+                None => value,
+            });
+        }
+        let Some(sum) = total else { return };
+        let Some(kind) = self.state.builder.expression_kind(sum).cloned() else { return };
+        self.state.builder.replace_expression(read.pending, kind);
     }
 
     /// The branches whose flow an expression of `module` reads: a call of a flow quantity that is no left side of a

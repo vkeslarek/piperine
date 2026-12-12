@@ -1,0 +1,103 @@
+//! The `let`s a loop that stays a loop assigns (§14.2.3, §11 rule 12): code that stands alone reads a block-local `let` as the
+//! value it holds, and a `while`, a `loop` or a `for` over a run-time range has no value to name without its iterations.
+//! Where the loop ends, it is *replayed*: lowered again in a scope whose locals are real, the `let`s it assigns bound there as
+//! locals that start from the value they held before the loop, and every `let` outside it read as its value. A `let` the loop
+//! assigned then holds a block, `{ let m = <before>; <the loop>; m }`, which runs as written wherever it is read, and a `ddx`
+//! of it is the tangent of that block (the tangent statements of the loop, `Differentiation`).
+//!
+//! The block binds locals of its own, so it is read only where the code may bind them: the argument of a `ddx` the `analog`
+//! block holds. Anywhere else (the input of a core module) the read is refused by the diagnostic the assignment would have
+//! been refused with (`E0416`), and so is a loop whose replay cannot be lowered.
+
+use super::ValueLowering;
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Statement};
+
+use crate::elaboration::analog::AnalogLowering;
+use crate::elaboration::elaborator::ElaboratorScope;
+use crate::pom::{BodyExpressionId, DeclarationId};
+use crate::types::CheckedType;
+
+impl ValueLowering<'_, '_, '_> {
+    /// Holds what the loop `looped` left in each `let` it assigned, when it is the outermost loop being lowered and has ended.
+    /// A loop that cannot be replayed leaves them refused when read, by the diagnostic of the assignment.
+    pub(super) fn hold_loop_assignments(&mut self, scope: &mut ElaboratorScope, looped: BodyExpressionId, lowered: bool) {
+        if !scope.values.loops.is_empty() || scope.values.in_replay {
+            return;
+        }
+        let assigned: Vec<DeclarationId> = std::mem::take(&mut scope.values.loop_assigned).into_iter().filter(|(_, refused)| !refused).map(|(binding, _)| binding).collect();
+        if !lowered || assigned.is_empty() || scope.digital.no_locals {
+            return;
+        }
+        let reported = self.state.diagnostics.len();
+        if self.replay_loop(scope, looped, &assigned).is_none() {
+            self.state.diagnostics.truncate(reported);
+        }
+    }
+
+    /// Whether the `let` `binding` holds a value a replay can bind to a local: no sequence, text, node, function or `Option`.
+    fn can_replay(&self, binding: DeclarationId) -> bool {
+        !self.is_sequence_binding(binding) && !matches!(self.typed_local(binding), Some(CheckedType::Str | CheckedType::Fn(..) | CheckedType::Option(_) | CheckedType::Node(_) | CheckedType::AnyNode))
+    }
+
+    /// The replay of the loop `looped` over the `let`s `assigned`; `None` after a diagnostic or a form it cannot hold.
+    fn replay_loop(&mut self, scope: &mut ElaboratorScope, looped: BodyExpressionId, assigned: &[DeclarationId]) -> Option<()> {
+        if !assigned.iter().all(|binding| self.can_replay(*binding)) {
+            return None;
+        }
+        let mut initial = Self::alone(scope);
+        let mut starts = Vec::new();
+        for binding in assigned {
+            starts.push((*binding, self.value_before(&mut initial, *binding)?));
+        }
+        if !initial.values.locals.is_empty() {
+            return None;
+        }
+        let mut replay = Self::alone(scope);
+        replay.digital.no_locals = false;
+        replay.values.in_replay = true;
+        replay.values.may_bind_locals = true;
+        replay.values.locals = scope.values.locals.clone();
+        let mut statements = Vec::new();
+        let mut bound = Vec::new();
+        for (binding, initial_value) in starts {
+            let local = self.bind_local(&mut replay, binding)?;
+            statements.push(self.statement(Statement::Let { local, initial_value }));
+            bound.push((binding, local));
+        }
+        let origin = self.expression_origin(looped);
+        let ran = self.lower_expression(&mut replay, looped)?;
+        statements.push(self.statement(Statement::Expression(ran)));
+        scope.adopt_standalone(&mut initial);
+        scope.adopt_standalone(&mut replay);
+        for (binding, local) in bound {
+            let value_type = replay.values.locals[local as usize].value_type.clone();
+            let read = self.emit(Expression::Local(local), value_type.clone(), origin.clone());
+            let held = self.emit(Expression::Block { statements: statements.clone(), value: Some(read) }, value_type, origin.clone());
+            let refusals = scope.values.unreadable.remove(&binding).unwrap_or_default();
+            scope.values.assigned_values.insert(binding, held);
+            scope.values.replay_held.insert(binding, refusals);
+        }
+        scope.values.locals = replay.values.locals;
+        Some(())
+    }
+
+    /// A scope that reads what `scope` names where code stands alone, as a value the loop's assignments are read in.
+    fn alone(scope: &ElaboratorScope) -> ElaboratorScope {
+        let mut standalone = AnalogLowering::standalone_scope(scope);
+        standalone.analog.differentiated = true;
+        standalone.analog.value_input = true;
+        standalone.analog.read_limit_sites = true;
+        standalone
+    }
+
+    /// Refuses the read of a `let` whose held value binds locals, where none may be bound, by the diagnostics of the
+    /// assignment that made it (`E0416`).
+    pub(super) fn refuse_replay(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
+        for refusal in scope.values.replay_held.get(&binding).cloned().unwrap_or_default() {
+            if !self.state.diagnostics.contains(&refusal) {
+                self.state.diagnostics.push(refusal);
+            }
+        }
+        None
+    }
+}

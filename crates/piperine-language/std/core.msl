@@ -65,7 +65,9 @@ pub mod analog {
     /// The partial derivative of `e` with respect to the branch quantity `probe` reads (§14.2).
     pub extern "intrinsic" fn ddx<P: Probe>(e: f64, probe: P) -> f64;
 
-    /// A small-signal stimulus of magnitude `mag` and phase `phase` in radians, 0 left out (§14.3).
+    /// A small-signal stimulus of magnitude `mag` and phase `phase` in radians, 0 left out (§14.3). Its result is of stage
+    /// `linearized`: it has a value only in a small-signal sweep.
+    #[stage(linearized)]
     pub extern "intrinsic" fn ac_stim(mag: f64, phase: Option<f64>) -> f64;
 
     /// Caps the next transient step at `dt` (§14.10).

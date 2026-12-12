@@ -240,9 +240,6 @@ impl MarkedCore {
     /// The line of `ddt` in `core.msl`, which names no stage.
     const DDT: &'static str = "pub extern \"intrinsic\" module ddt(";
 
-    /// The line of `ac_stim` in `core.msl`, which names no stage.
-    const AC_STIM: &'static str = "pub extern \"intrinsic\" fn ac_stim(";
-
     /// The diagnostics of checking `Top` of `src` over the library whose `ddt` is written with `attribute` in front.
     fn diagnostics(attribute: &str, src: &str) -> Vec<DesignDiagnostic> {
         Self::with_attribute(MarkedCore::DDT, attribute, src)
@@ -278,11 +275,11 @@ fn a_declared_stage_is_the_result_stage() {
 fn last_accepted_is_refused_where_a_core_module_is() {
     // §14.15.1: a `linearized` input is `E0450`
     let src = "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(ac_stim(1.0, None)); }";
-    let found = MarkedCore::with_attribute(MarkedCore::AC_STIM, "#[stage(linearized)]", src);
+    let found = CheckedSource::standard_expected_diagnostics(src);
     assert_eq!(CheckedSource::codes(&found), ["E0450"], "{found:?}");
     // an input of an earlier stage is clean
     let src = "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(v(p, gnd)); }";
-    assert!(MarkedCore::with_attribute(MarkedCore::AC_STIM, "#[stage(linearized)]", src).is_empty());
+    assert_eq!(CheckedSource::standard_outcome(&src), Vec::new());
     // a placement in a reaction body or a `fn` is `E0350`, by the class of the core modules (§8.3.4)
     let (src, d) = ElectricalSource::diagnostics("fn f(x: f64) -> f64 { last_accepted(x).unwrap_or(0.0) }", "let y = f(1.0);");
     assert_eq!(CheckedSource::codes(&d), ["E0350"], "{d:?}");

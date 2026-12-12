@@ -20,10 +20,12 @@ fn sm18_ac5_ddx_taken_expression_reads_last_accepted_x() {
     let src = LastAcceptedDesign::design("v(o, gnd) +> ddx(last_accepted(v(a, gnd)).unwrap_or(0.0), v(a, gnd));");
     let ir = SourceElaboration::ir(&src, "Top");
     assert!(ir.to_string().contains("potential +> direct 0.0"), "{ir}");
-    // the same read inside a product: only the other factor moves with the probe
+    // the same read inside a product: only the other factor moves with the probe (the run value is `ddx_of_a_last_accepted_product_moves_with_the_other_factor_only`)
     let product = LastAcceptedDesign::design("v(o, gnd) +> ddx(last_accepted(v(a, gnd)).unwrap_or(0.0) * v(a, gnd), v(a, gnd));");
     let ir = SourceElaboration::ir(&product, "Top");
     assert!(ir.check().is_empty(), "{ir}");
+    // `d(l · v)/dv` is `l`: the read itself, `Some` only in a transient step (§14.15.6), the default 0 elsewhere
+    assert!(ir.to_string().contains("potential +> direct if (analysis(Transient) && (!static())) { last_accepted0.value } else { 0.0 }"), "{ir}");
     // no direct dependence on its input (§8.3.5): a quantity defined from its own last value is legal feedback
     let feedback = LastAcceptedDesign::design("v(o, gnd) +> last_accepted(v(o, gnd)).unwrap_or(0.0) + v(a, gnd);");
     let ir = SourceElaboration::ir(&feedback, "Top");
