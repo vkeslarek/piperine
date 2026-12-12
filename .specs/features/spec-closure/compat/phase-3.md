@@ -48,3 +48,33 @@ refuses becomes a row of "Accepted today, refused after" the same way:
 | a placement that binds an array param of a computed length with a value of another length (`E0180`) | Accepted today, refused after | T110 |
 | two lengths of one generic definition written with other tokens (`E0180`) | Accepted today, refused after | T111 |
 | a library function that calls an `f64` method, read by a `const` or a bound param value | Refused today, legal after | T113 |
+
+## Close (T116): what phase 3 changed against this census
+
+Read against the census above, over the head of phase 3 (`e4b8451fc`) merged with the delay lane (`f6e61deac`) and the phase 2
+verification fixes (`5e3ecefe1`). Every row below has its pinning test in `compat_ledger.tsv`; the ledger guard
+(`every_filled_row_names_a_test_that_exists`) holds them.
+
+- **The census held for two of its three programs, and was partly a false premise for T109, T112 and T114.**
+  - T109 (`6e476816f`): the folder already read const generics, so the test of the criterion passed before the commit; the change
+    is that the placement now sees the length folded at its arguments (`E0180` for five values against `[f64; 6]`).
+  - T112 (`c167608a4`): the elaboration needed no change for a computed-length param; the module with six values elaborated once
+    the lengths folded. What landed is the text (Part I §1.2.3, §1.2.4, §1.4.8), the released row of the text ledger and one
+    glossary word.
+  - T114 (`f15df7265`): the bound param value reads the evaluator T113 completed, so the test of the criterion is the change and
+    no code moved.
+- **The token rule of T111 is narrower than the census says.** Two lengths are the same type by tokens only between two lengths
+  of the definition being checked. A callee's length met by a caller's (`std::zi_nd` places such a pair) is still compared by
+  value at the instantiation, as `Length::fits` keeps it; `N + 1` met by `1 + N` inside one definition is `E0180` naming both.
+- **T115 fixed three defects the eighteen fixtures found, each with a row of "Refused today, legal after":** GAPS L101 closed
+  (an inlined placement reads a param value over its placer's params in place; `a_laplace_filter_with_coefficients_over_params_is_its_rc_low_pass`);
+  the transpiler names the type of the `let` of the tangent of a `fn` ending in a `loop` left only by `return`
+  (`the_ddx_through_a_fn_that_ends_in_a_loop_left_by_a_return_compiles_and_is_its_slope`); the host reads the flow of a switch
+  branch (`a_source_whose_potential_contribution_is_conditional_is_read_and_named_as_the_input_of_a_transfer`).
+- **The delay and convolve sites keep their locals** (`f6e61deac`, GAPS L103 closed). The two refusal forms of the census's
+  "Not a change" first line (`ClosureOrOptionBindingInsideDelayInput` and its convolution twin) are deleted: that line no longer
+  holds. Two rows of "Refused today, legal after" pin it (one elaboration test each; the by-value parity tests `an_option_comparison_an_array_sum_or_an_option_map_in_a_delay_input_…` and `…_in_a_convolve_input_…` hold the values). The refusal counts
+  are recounted from the merged ledger: unswept 488.
+- **R5-1 closed (verification of phase 1a).** `Idle` is removed from `run_errors/divide.msl`: the whole runtime is every design's,
+  so the digital placeholder and its doc comment were false.
+- **The refusal rows of this phase are empty.** No row of `refusal_ledger.tsv` carries phase 3, before or after.
