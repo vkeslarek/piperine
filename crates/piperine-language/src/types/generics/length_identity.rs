@@ -3,7 +3,7 @@
 //! evaluate equal at every `N`. Each length expression is stood for by the first expression of the definition that has the
 //! same tokens and names, so two equal lengths hold one id and the derived equality of a type reads the identity.
 
-use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, BodyStatementKind, Design, LiteralKind, PomResolution};
+use crate::pom::{DeclarationId, BodyTypeId, BodyTypeKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, Design, LiteralKind, PomResolution};
 
 use super::GenericsSolver;
 use crate::types::{ConstTerm, GenericSignature, Length};
@@ -26,17 +26,38 @@ impl LengthTokens<'_> {
             BodyExpressionKind::Path(path) => {
                 let segments = &self.design.path_node(*path).segments;
                 match segments.last().map(|segment| segment.resolution) {
-                    Some(PomResolution::Declaration(declaration)) if segments.len() == 1 => format!("name:{}", declaration.0),
+                    Some(PomResolution::Declaration(declaration)) if segments.iter().all(|segment| segment.arguments.is_none()) => format!("name:{}", declaration.0),
                     _ => self.unique(expr),
                 }
             }
             BodyExpressionKind::Parenthesized(inner) => format!("({})", self.key(*inner)),
             BodyExpressionKind::Unary { op, expression } => format!("{op:?}[{}]", self.key(*expression)),
             BodyExpressionKind::Binary { op, left, right } => format!("{op:?}[{},{}]", self.key(*left), self.key(*right)),
-            BodyExpressionKind::Cast { expression, value_type } => format!("as[{},{}]", self.key(*expression), value_type.0),
+            BodyExpressionKind::Cast { expression, value_type } => format!("as[{},{}]", self.key(*expression), self.type_key(*value_type)),
             BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression, semi: false } = &self.design.statement_node(*only).kind => format!("{{{}}}", self.key(*expression)),
             _ => self.unique(expr),
         }
+    }
+
+    /// The key of the type a cast names: its resolved declaration or built-in, so the same type written at two sites has one key.
+    fn type_key(&self, written: BodyTypeId) -> String {
+        match &self.design.type_node(written).kind {
+            BodyTypeKind::Path(path) => {
+                let segments = &self.design.path_node(*path).segments;
+                match segments.last().map(|segment| segment.resolution) {
+                    Some(PomResolution::Declaration(declaration)) if segments.iter().all(|segment| segment.arguments.is_none()) => format!("type:{}", declaration.0),
+                    Some(PomResolution::Builtin(builtin)) if segments.iter().all(|segment| segment.arguments.is_none()) => format!("builtin:{builtin:?}"),
+                    _ => format!("written:{}", written.0),
+                }
+            }
+            _ => format!("written:{}", written.0),
+        }
+    }
+
+    /// Whether every form of `expr` has tokens a key can read: a form that has none (a call, a field) is no written length to compare
+    /// token for token, and is judged by value at the instantiation instead.
+    fn is_written_in_tokens(&self, expr: BodyExpressionId) -> bool {
+        !self.key(expr).contains("expression:")
     }
 
     /// A key that no other expression has.
@@ -78,7 +99,7 @@ impl GenericsSolver<'_, '_> {
         let Some(current) = self.state.generics.generic_item() else { return false };
         let own: Vec<DeclarationId> = GenericSignature::of(self.state.design, current).parameters().iter().map(|parameter| parameter.declaration).collect();
         let tokens = LengthTokens { design: self.state.design };
-        let written_here = |length: &Length| matches!(length, Length::Generic(ConstTerm::Expression(expr)) if tokens.names(*expr).iter().any(|name| own.contains(name)));
+        let written_here = |length: &Length| matches!(length, Length::Generic(ConstTerm::Expression(expr)) if tokens.is_written_in_tokens(*expr) && tokens.names(*expr).iter().any(|name| own.contains(name)));
         matches!((found, expected), (Length::Generic(_), Length::Generic(_))) && found != expected && written_here(found) && written_here(expected)
     }
 }

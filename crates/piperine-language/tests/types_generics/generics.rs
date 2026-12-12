@@ -549,3 +549,24 @@ fn sm06_ac3_while_length_read_inside_generic_definition_hold() {
     let message = &same[0].diagnostic.message;
     assert!(message.contains("N + 1") && message.contains("1 + N"), "both lengths are named: {message}");
 }
+
+#[test]
+fn v3_3_two_lengths_with_a_cast_in_the_same_tokens_are_one_type() {
+    // §1.2.3: `N as usize + 1` written twice is the same expression token for token, the type `u8` named at two sites alike
+    let source = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as usize + 1] { a }\n";
+    assert_eq!(GenericSources::standard_codes(source), Vec::<String>::new());
+}
+
+#[test]
+fn v3_3_two_lengths_with_a_path_of_two_segments_in_the_same_tokens_are_one_type() {
+    // `k::K` resolves to one const, whatever its segment count
+    let source = "mod k { pub const K: usize = 2; }\nfn f<const N: usize>(a: [f64; N + k::K]) -> [f64; N + k::K] { a }\n";
+    assert_eq!(GenericSources::standard_codes(source), Vec::<String>::new());
+}
+
+#[test]
+fn v3_3_a_cast_to_another_type_is_another_length() {
+    // the key reads the type, so `as usize` and `as u64` are two lengths
+    let source = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as u64 + 1] { a }\n";
+    assert_eq!(GenericSources::standard_codes(source), ["E0180"]);
+}
