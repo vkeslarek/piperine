@@ -1,0 +1,434 @@
+//! A reference evaluator of the forms a tangent is built from: the value forms of a function body (locals, blocks, loops,
+//! assignments, returns, calls, composites) over a fixed point of the leaves, counting the calls of each function.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
+use piperine_ir::{BinaryOp, Expression, ExpressionId, FunctionId, Ir, LevelPart, MathFn, Place, Projection, Statement, StatementId, Terminal, UnaryOp, ValueMethod, ValueType};
+
+/// A value the evaluator computes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    /// An `f64`.
+    Real(f64),
+    /// An integer of any width.
+    Integer(i128),
+    /// A `bool`.
+    Bool(bool),
+    /// `()`.
+    Unit,
+    /// A tuple, a struct or an array: its parts in order.
+    Parts(Vec<Value>),
+    /// A variant of an enum and its fields.
+    Variant(u32, Vec<Value>),
+    /// An `Option`.
+    Optional(Option<Box<Value>>),
+    /// A function used as a value.
+    Function(FunctionId),
+}
+
+impl Value {
+    /// The `f64` this value is.
+    pub fn real(&self) -> f64 {
+        match self {
+            Value::Real(r) => *r,
+            Value::Integer(i) => *i as f64,
+            Value::Bool(b) => f64::from(*b),
+            other => panic!("not a real: {other:?}"),
+        }
+    }
+
+    /// The integer this value is.
+    fn integer(&self) -> i128 {
+        match self {
+            Value::Integer(i) => *i,
+            Value::Real(r) => *r as i128,
+            Value::Bool(b) => i128::from(*b),
+            other => panic!("not an integer: {other:?}"),
+        }
+    }
+
+    /// The `bool` this value is.
+    fn truth(&self) -> bool {
+        match self {
+            Value::Bool(b) => *b,
+            Value::Real(r) => *r != 0.0,
+            Value::Integer(i) => *i != 0,
+            other => panic!("not a bool: {other:?}"),
+        }
+    }
+
+    /// The part `index` of a tuple, a struct or an array.
+    fn part(&self, index: usize) -> Value {
+        match self {
+            Value::Parts(parts) => parts[index].clone(),
+            other => panic!("no part {index} in {other:?}"),
+        }
+    }
+
+    /// The place `path` of this value, to be written.
+    fn place(&mut self, path: &[usize]) -> &mut Value {
+        match path.split_first() {
+            None => self,
+            Some((first, rest)) => match self {
+                Value::Parts(parts) => parts[*first].place(rest),
+                other => panic!("no part {first} in {other:?}"),
+            },
+        }
+    }
+}
+
+/// How evaluation leaves an expression early.
+#[derive(Debug)]
+enum Leave {
+    /// A `break`, with its value.
+    Break(Value),
+    /// A `continue`.
+    Continue,
+    /// A `return`, with its value.
+    Return(Value),
+}
+
+/// The point the leaves are read at: the potential of node `a` and of node `b`, the param `k` and the flow of branch 0.
+#[derive(Debug, Clone, Copy)]
+pub struct Point {
+    /// The potential of node `a`, the variable of every `ddx` here.
+    pub abscissa: f64,
+    /// The potential of node `b`.
+    pub other: f64,
+    /// The value of the param `k`.
+    pub factor: f64,
+    /// The flow of branch 0.
+    pub flow: f64,
+}
+
+/// The evaluator over one design.
+pub struct Machine<'a> {
+    ir: &'a Ir,
+    point: Point,
+    /// The number of calls of each function, by name.
+    calls: RefCell<BTreeMap<String, usize>>,
+}
+
+impl<'a> Machine<'a> {
+    /// An evaluator of `ir` at `point`.
+    pub fn new(ir: &'a Ir, point: Point) -> Self {
+        Machine { ir, point, calls: RefCell::new(BTreeMap::new()) }
+    }
+
+    /// The value of the standalone expression `id`.
+    pub fn value(&self, id: ExpressionId) -> Value {
+        match self.eval(id, &mut Vec::new()) {
+            Ok(value) => value,
+            Err(leave) => panic!("left a standalone expression by {leave:?}"),
+        }
+    }
+
+    /// The number of times the function named `name` ran.
+    pub fn calls_of(&self, name: &str) -> usize {
+        self.calls.borrow().get(name).copied().unwrap_or(0)
+    }
+
+    /// The potential of `terminal`.
+    fn potential(&self, terminal: Terminal) -> f64 {
+        match terminal {
+            Terminal::Node(0) => self.point.abscissa,
+            Terminal::Node(_) => self.point.other,
+            Terminal::Ground | Terminal::Own(_) => 0.0,
+        }
+    }
+
+    /// The value of `id` with the locals `locals`.
+    fn eval(&self, id: ExpressionId, locals: &mut Vec<Value>) -> Result<Value, Leave> {
+        Ok(match self.ir.expression(id) {
+            Expression::Real(r) => Value::Real(r.get()),
+            Expression::Integer(v) => Value::Integer(*v),
+            Expression::Bool(b) => Value::Bool(*b),
+            Expression::Unit => Value::Unit,
+            Expression::Param(_) => Value::Real(self.point.factor),
+            Expression::Flow { .. } => Value::Real(self.point.flow),
+            Expression::Probe { plus, minus } => Value::Real(self.potential(*plus) - self.potential(*minus)),
+            Expression::Local(i) => locals[*i as usize].clone(),
+            Expression::Limit { unlimited, .. } => self.eval(*unlimited, locals)?,
+            Expression::Unary { operator, expression } => {
+                let value = self.eval(*expression, locals)?;
+                match operator {
+                    UnaryOp::Neg => match value {
+                        Value::Integer(i) => Value::Integer(-i),
+                        other => Value::Real(-other.real()),
+                    },
+                    UnaryOp::Not => Value::Bool(!value.truth()),
+                }
+            }
+            Expression::Binary { operator, left, right } => self.binary(*operator, *left, *right, locals)?,
+            Expression::If { condition, then, otherwise } => {
+                if self.eval(*condition, locals)?.truth() { self.eval(*then, locals)? } else { self.eval(*otherwise, locals)? }
+            }
+            Expression::Math { function, arguments } => {
+                let x = self.eval(arguments[0], locals)?.real();
+                Value::Real(match function {
+                    MathFn::Exp => x.exp(),
+                    MathFn::Ln => x.ln(),
+                    MathFn::Sqrt => x.sqrt(),
+                    MathFn::Abs => x.abs(),
+                })
+            }
+            Expression::Method { method, receiver, arguments } => self.method(*method, *receiver, arguments, locals)?,
+            Expression::Cast { expression, to } => {
+                let value = self.eval(*expression, locals)?;
+                match to {
+                    ValueType::F64 => Value::Real(value.real()),
+                    _ => Value::Integer(value.integer()),
+                }
+            }
+            Expression::Block { statements, value } => {
+                self.run(statements, locals)?;
+                match value {
+                    Some(value) => self.eval(*value, locals)?,
+                    None => Value::Unit,
+                }
+            }
+            Expression::Call { function, arguments } => self.call(*function, arguments, locals)?,
+            Expression::FunctionRef(function) => Value::Function(*function),
+            _ => self.composite_or_control(id, locals)?,
+        })
+    }
+
+    /// The value of a composite form or of a control form.
+    fn composite_or_control(&self, id: ExpressionId, locals: &mut Vec<Value>) -> Result<Value, Leave> {
+        Ok(match self.ir.expression(id) {
+            Expression::Tuple(parts) | Expression::Array(parts) | Expression::StructOf { fields: parts, .. } => Value::Parts(self.all(parts, locals)?),
+            Expression::VariantOf { variant, fields, .. } => Value::Variant(*variant, self.all(fields, locals)?),
+            Expression::ArrayRepeat { element, count } => Value::Parts(vec![self.eval(*element, locals)?; *count as usize]),
+            Expression::Field { expression, index } => self.eval(*expression, locals)?.part(*index as usize),
+            Expression::Index { expression, index } => {
+                let base = self.eval(*expression, locals)?;
+                base.part(self.eval(*index, locals)?.integer() as usize)
+            }
+            Expression::Length(expression) => match self.eval(*expression, locals)? {
+                Value::Parts(parts) => Value::Integer(parts.len() as i128),
+                other => panic!("no length of {other:?}"),
+            },
+            Expression::IsVariant { expression, variant } => match self.eval(*expression, locals)? {
+                Value::Variant(at, _) => Value::Bool(at == *variant),
+                other => panic!("not an enum: {other:?}"),
+            },
+            Expression::VariantField { expression, variant, field } => match self.eval(*expression, locals)? {
+                Value::Variant(at, fields) if at == *variant => fields[*field as usize].clone(),
+                other => panic!("the value {other:?} is not the variant {variant}"),
+            },
+            Expression::OptionPack { is, value } => {
+                let is = self.eval(*is, locals)?.truth();
+                let value = self.eval(*value, locals)?;
+                Value::Optional(is.then(|| Box::new(value)))
+            }
+            Expression::OptionPart { option, part } => match (self.eval(*option, locals)?, part) {
+                (Value::Optional(inner), LevelPart::Is) => Value::Bool(inner.is_some()),
+                (Value::Optional(Some(inner)), LevelPart::Value) => *inner,
+                (Value::Optional(None), LevelPart::Value) => Value::Real(0.0),
+                (other, _) => panic!("not an option: {other:?}"),
+            },
+            Expression::Unwrap { is, value, .. } => {
+                assert!(self.eval(*is, locals)?.truth(), "an unwrap of None");
+                self.eval(*value, locals)?
+            }
+            Expression::Loop { body } => self.repeat(body, locals)?,
+            Expression::While { condition, body } => {
+                while self.eval(*condition, locals)?.truth() {
+                    if self.iteration(body, locals)? {
+                        break;
+                    }
+                }
+                Value::Unit
+            }
+            Expression::ForRange { local, low, high, inclusive, reverse, body } => {
+                let (low, high) = (self.eval(*low, locals)?.integer(), self.eval(*high, locals)?.integer());
+                let end = if *inclusive { high + 1 } else { high };
+                let order: Vec<i128> = if *reverse { (low..end).rev().collect() } else { (low..end).collect() };
+                for at in order {
+                    locals[*local as usize] = Value::Integer(at);
+                    if self.iteration(body, locals)? {
+                        break;
+                    }
+                }
+                Value::Unit
+            }
+            Expression::Break(value) => return Err(Leave::Break(self.optional(*value, locals)?)),
+            Expression::Continue => return Err(Leave::Continue),
+            Expression::Return(value) => return Err(Leave::Return(self.optional(*value, locals)?)),
+            Expression::CallValue { callee, arguments } => match self.eval(*callee, locals)? {
+                Value::Function(function) => self.call(function, arguments, locals)?,
+                other => panic!("not a function: {other:?}"),
+            },
+            other => panic!("the evaluator has no rule for {other:?}"),
+        })
+    }
+
+    /// The values of `parts`, in order.
+    fn all(&self, parts: &[ExpressionId], locals: &mut Vec<Value>) -> Result<Vec<Value>, Leave> {
+        parts.iter().map(|part| self.eval(*part, locals)).collect()
+    }
+
+    /// The value of an optional operand: `()` when absent.
+    fn optional(&self, value: Option<ExpressionId>, locals: &mut Vec<Value>) -> Result<Value, Leave> {
+        match value {
+            Some(value) => self.eval(value, locals),
+            None => Ok(Value::Unit),
+        }
+    }
+
+    /// `loop { body }`: its value is that of the `break` that leaves it.
+    fn repeat(&self, body: &[StatementId], locals: &mut Vec<Value>) -> Result<Value, Leave> {
+        loop {
+            match self.run(body, locals) {
+                Ok(()) | Err(Leave::Continue) => {}
+                Err(Leave::Break(value)) => return Ok(value),
+                Err(other) => return Err(other),
+            }
+        }
+    }
+
+    /// One iteration of a `while` or a `for`: whether it broke out.
+    fn iteration(&self, body: &[StatementId], locals: &mut Vec<Value>) -> Result<bool, Leave> {
+        match self.run(body, locals) {
+            Ok(()) | Err(Leave::Continue) => Ok(false),
+            Err(Leave::Break(_)) => Ok(true),
+            Err(other) => Err(other),
+        }
+    }
+
+    /// Runs `statements` in order.
+    fn run(&self, statements: &[StatementId], locals: &mut Vec<Value>) -> Result<(), Leave> {
+        for statement in statements {
+            match self.ir.statement(*statement) {
+                Statement::Let { local, initial_value } => {
+                    let value = self.eval(*initial_value, locals)?;
+                    locals[*local as usize] = value;
+                }
+                Statement::Expression(e) => {
+                    self.eval(*e, locals)?;
+                }
+                Statement::Assign { place, operator, value } => self.assign(place, *operator, *value, locals)?,
+                other => panic!("the evaluator has no rule for {other:?}"),
+            }
+        }
+        Ok(())
+    }
+
+    /// `place = value` or `place op= value`.
+    fn assign(&self, place: &Place, operator: Option<BinaryOp>, value: ExpressionId, locals: &mut Vec<Value>) -> Result<(), Leave> {
+        let value = self.eval(value, locals)?;
+        let mut path = Vec::with_capacity(place.path.len());
+        for step in &place.path {
+            path.push(match step {
+                Projection::Field(index) => *index as usize,
+                Projection::Index(index) => self.eval(*index, locals)?.integer() as usize,
+            });
+        }
+        let target = locals[place.local as usize].place(&path);
+        *target = match operator {
+            None => value,
+            Some(op) => Self::arithmetic(op, target.clone(), value),
+        };
+        Ok(())
+    }
+
+    /// `left op right` on two values.
+    fn arithmetic(op: BinaryOp, left: Value, right: Value) -> Value {
+        if let (Value::Integer(a), Value::Integer(b)) = (&left, &right) {
+            let (a, b) = (*a, *b);
+            return match op {
+                BinaryOp::Add => Value::Integer(a + b),
+                BinaryOp::Sub => Value::Integer(a - b),
+                BinaryOp::Mul => Value::Integer(a * b),
+                BinaryOp::Div => Value::Integer(a / b),
+                BinaryOp::Rem => Value::Integer(a % b),
+                BinaryOp::LessThan => Value::Bool(a < b),
+                BinaryOp::LessEqual => Value::Bool(a <= b),
+                BinaryOp::GreaterThan => Value::Bool(a > b),
+                BinaryOp::GreaterEqual => Value::Bool(a >= b),
+                BinaryOp::Eq => Value::Bool(a == b),
+                BinaryOp::Ne => Value::Bool(a != b),
+                other => panic!("the evaluator has no integer rule for {other:?}"),
+            };
+        }
+        if let (Value::Bool(a), Value::Bool(b)) = (&left, &right) {
+            match op {
+                BinaryOp::And => return Value::Bool(*a && *b),
+                BinaryOp::Or => return Value::Bool(*a || *b),
+                _ => {}
+            }
+        }
+        let (a, b) = (left.real(), right.real());
+        match op {
+            BinaryOp::Add => Value::Real(a + b),
+            BinaryOp::Sub => Value::Real(a - b),
+            BinaryOp::Mul => Value::Real(a * b),
+            BinaryOp::Div => Value::Real(a / b),
+            BinaryOp::Rem => Value::Real(a % b),
+            BinaryOp::LessThan => Value::Bool(a < b),
+            BinaryOp::LessEqual => Value::Bool(a <= b),
+            BinaryOp::GreaterThan => Value::Bool(a > b),
+            BinaryOp::GreaterEqual => Value::Bool(a >= b),
+            BinaryOp::Eq => Value::Bool(a == b),
+            BinaryOp::Ne => Value::Bool(a != b),
+            other => panic!("the evaluator has no real rule for {other:?}"),
+        }
+    }
+
+    /// A binary operator; `&&` and `||` evaluate their right side only when needed.
+    fn binary(&self, op: BinaryOp, left: ExpressionId, right: ExpressionId, locals: &mut Vec<Value>) -> Result<Value, Leave> {
+        let left = self.eval(left, locals)?;
+        match (op, &left) {
+            (BinaryOp::And, Value::Bool(false)) => return Ok(Value::Bool(false)),
+            (BinaryOp::Or, Value::Bool(true)) => return Ok(Value::Bool(true)),
+            _ => {}
+        }
+        let right = self.eval(right, locals)?;
+        Ok(Self::arithmetic(op, left, right))
+    }
+
+    /// A value method of the `f64` methods the tangents read.
+    fn method(&self, method: ValueMethod, receiver: ExpressionId, arguments: &[ExpressionId], locals: &mut Vec<Value>) -> Result<Value, Leave> {
+        let x = self.eval(receiver, locals)?.real();
+        let rest: Vec<f64> = self.all(arguments, locals)?.iter().map(Value::real).collect();
+        Ok(Value::Real(match method {
+            ValueMethod::Sin => x.sin(),
+            ValueMethod::Cos => x.cos(),
+            ValueMethod::Tan => x.tan(),
+            ValueMethod::Asin => x.asin(),
+            ValueMethod::Acos => x.acos(),
+            ValueMethod::Atan => x.atan(),
+            ValueMethod::Atan2 => x.atan2(rest[0]),
+            ValueMethod::Sinh => x.sinh(),
+            ValueMethod::Cosh => x.cosh(),
+            ValueMethod::Tanh => x.tanh(),
+            ValueMethod::Powf => x.powf(rest[0]),
+            ValueMethod::Powi => x.powi(rest[0] as i32),
+            ValueMethod::Log10 => x.log10(),
+            ValueMethod::Log2 => x.log2(),
+            ValueMethod::Hypot => x.hypot(rest[0]),
+            ValueMethod::Min => x.min(rest[0]),
+            ValueMethod::Max => x.max(rest[0]),
+            ValueMethod::Clamp => x.clamp(rest[0], rest[1]),
+            ValueMethod::Floor => x.floor(),
+            ValueMethod::Signum => x.signum(),
+            other => panic!("the evaluator has no rule for {other:?}"),
+        }))
+    }
+
+    /// A call of `function`: its body in its own locals, counted.
+    fn call(&self, function: FunctionId, arguments: &[ExpressionId], locals: &mut Vec<Value>) -> Result<Value, Leave> {
+        let values = self.all(arguments, locals)?;
+        let callee = self.ir.function(function);
+        *self.calls.borrow_mut().entry(callee.name().to_string()).or_default() += 1;
+        let mut own = vec![Value::Unit; callee.locals().len()];
+        for (slot, value) in own.iter_mut().zip(values) {
+            *slot = value;
+        }
+        match self.eval(callee.body(), &mut own) {
+            Ok(value) | Err(Leave::Return(value)) => Ok(value),
+            Err(other) => panic!("left the function {} by {other:?}", callee.name()),
+        }
+    }
+}

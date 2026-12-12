@@ -3506,7 +3506,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C177 (EVAL-08 AC 2): `tangents::eval08_ac2_e_reads_struct_tuple_array_enum_option` passes (`ir-model`)
+- [x] C177 (EVAL-08 AC 2): `tangents::eval08_ac2_e_reads_struct_tuple_array_enum_option` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs`
 **Gate**: Build; Run ir-model
@@ -3525,7 +3525,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C11 (SM-05 AC 1): `tangents::sm05_ac1_ddx_taken_through_fn_whose_body_has` passes (`ir-model`)
+- [x] C11 (SM-05 AC 1): `tangents::sm05_ac1_ddx_taken_through_fn_whose_body_has` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs` (closed forms)
 **Gate**: Build; Run ir-model
@@ -3544,7 +3544,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C178 (EVAL-08 AC 3): `tangents::eval08_ac3_function_called_under_ddx_call_tangent_function` passes (`ir-model`)
+- [x] C178 (EVAL-08 AC 3): `tangents::eval08_ac3_function_called_under_ddx_call_tangent_function` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs`
 **Gate**: Build; Run ir-model

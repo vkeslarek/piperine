@@ -19,9 +19,11 @@ impl RoundTrip {
 }
 
 use devices::Devices;
+
+use crate::machine::{Machine, Point};
 use piperine_ir::{
     BodySpec, Branch, BranchKind, ConvolutionSite, TypeConstant, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, BodyParam, IrReal, Statement, DependencyTarget, Terminal, ValueType,
-    BodyNode, BodyId, PartialDerivative, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Place, FunctionId, Local,
+    BodyNode, BodyId, PartialDerivative, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, FunctionId, Local,
 };
 
 #[test]
@@ -222,129 +224,12 @@ fn a_trace_out_of_range_in_a_function_or_mistyped_is_broken() {
 /// an `analog` block and evaluated by a small reference evaluator against its closed form.
 struct Calculus;
 
-/// The point the evaluator reads: the potential of node `a` (`x`) and of node `b`, the param `k`
-/// and the flow of branch 0.
-#[derive(Clone, Copy)]
-struct Point {
-    abscissa: f64,
-    other: f64,
-    factor: f64,
-    flow: f64,
-}
-
-/// A reference evaluator of the `f64` forms differentiation produces and reads.
-struct Evaluator<'a> {
-    ir: &'a Ir,
-    point: Point,
-}
-
-impl<'a> Evaluator<'a> {
-    fn potential(&self, terminal: Terminal) -> f64 {
-        match terminal {
-            Terminal::Node(0) => self.point.abscissa,
-            Terminal::Node(_) => self.point.other,
-            Terminal::Ground | Terminal::Own(_) => 0.0,
-        }
-    }
-
-    /// The value of `id`; `locals` holds the locals of the function being evaluated.
-    fn eval(&self, id: ExpressionId, locals: &mut Vec<f64>) -> f64 {
-        match self.ir.expression(id) {
-            Expression::Real(r) => r.get(),
-            Expression::Integer(v) => *v as f64,
-            Expression::Bool(b) => f64::from(*b),
-            Expression::Param(_) => self.point.factor,
-            Expression::Flow { .. } => self.point.flow,
-            Expression::Probe { plus, minus } => self.potential(*plus) - self.potential(*minus),
-            Expression::Local(i) => locals[*i as usize],
-            Expression::Unary { operator: UnaryOp::Neg, expression } => -self.eval(*expression, locals),
-            Expression::Unary { operator: UnaryOp::Not, expression } => f64::from(self.eval(*expression, locals) == 0.0),
-            Expression::Binary { operator: op, left: lhs, right: rhs } => {
-                let (a, b) = (self.eval(*lhs, locals), self.eval(*rhs, locals));
-                match op {
-                    Op2::Add => a + b,
-                    Op2::Sub => a - b,
-                    Op2::Mul => a * b,
-                    Op2::Div => a / b,
-                    Op2::LessThan => f64::from(a < b),
-                    Op2::LessEqual => f64::from(a <= b),
-                    Op2::GreaterThan => f64::from(a > b),
-                    Op2::GreaterEqual => f64::from(a >= b),
-                    other => panic!("evaluator has no rule for {other:?}"),
-                }
-            }
-            Expression::If { condition: cond, then, otherwise } => {
-                if self.eval(*cond, locals) != 0.0 {
-                    self.eval(*then, locals)
-                } else {
-                    self.eval(*otherwise, locals)
-                }
-            }
-            Expression::Math { function: f, arguments: args } => {
-                let x = self.eval(args[0], locals);
-                match f {
-                    MathFn::Exp => x.exp(),
-                    MathFn::Ln => x.ln(),
-                    MathFn::Sqrt => x.sqrt(),
-                    MathFn::Abs => x.abs(),
-                }
-            }
-            Expression::Method { method, receiver, arguments: args } => {
-                let x = self.eval(*receiver, locals);
-                let rest: Vec<f64> = args.iter().map(|a| self.eval(*a, locals)).collect();
-                match method {
-                    ValueMethod::Sin => x.sin(),
-                    ValueMethod::Cos => x.cos(),
-                    ValueMethod::Tan => x.tan(),
-                    ValueMethod::Asin => x.asin(),
-                    ValueMethod::Acos => x.acos(),
-                    ValueMethod::Atan => x.atan(),
-                    ValueMethod::Atan2 => x.atan2(rest[0]),
-                    ValueMethod::Sinh => x.sinh(),
-                    ValueMethod::Cosh => x.cosh(),
-                    ValueMethod::Tanh => x.tanh(),
-                    ValueMethod::Powf => x.powf(rest[0]),
-                    ValueMethod::Powi => x.powi(rest[0] as i32),
-                    ValueMethod::Log10 => x.log10(),
-                    ValueMethod::Log2 => x.log2(),
-                    ValueMethod::Hypot => x.hypot(rest[0]),
-                    ValueMethod::Min => x.min(rest[0]),
-                    ValueMethod::Max => x.max(rest[0]),
-                    ValueMethod::Clamp => x.clamp(rest[0], rest[1]),
-                    ValueMethod::Floor => x.floor(),
-                    ValueMethod::Signum => x.signum(),
-                    other => panic!("evaluator has no rule for {other:?}"),
-                }
-            }
-            Expression::Cast { expression, .. } => self.eval(*expression, locals),
-            Expression::Limit { unlimited: x, .. } => self.eval(*x, locals),
-            Expression::Block { statements, value } => {
-                for statement in statements {
-                    if let Statement::Let { local, initial_value } = self.ir.statement(*statement) {
-                        let v = self.eval(*initial_value, locals);
-                        locals[*local as usize] = v;
-                    }
-                }
-                value.map_or(0.0, |v| self.eval(v, locals))
-            }
-            Expression::Call { function, arguments: args } => {
-                let values: Vec<f64> = args.iter().map(|a| self.eval(*a, locals)).collect();
-                let function = self.ir.function(*function);
-                let mut own = vec![0.0; function.locals().len()];
-                own[..values.len()].copy_from_slice(&values);
-                self.eval(function.body(), &mut own)
-            }
-            other => panic!("evaluator has no rule for {other:?}"),
-        }
-    }
-}
-
 impl Calculus {
     /// The design with `expression` as the value of a contribution, so `ir.check()` reads it, plus the
     /// evaluator's reading of `expression` at `point`.
     fn value_of(b: IrBuilder, expression: ExpressionId, point: Point) -> f64 {
         let ir = Calculus::finished(b, expression);
-        Evaluator { ir: &ir, point }.eval(expression, &mut Vec::new())
+        Machine::new(&ir, point).value(expression).real()
     }
 
     /// Finishes `b` with one body whose `analog` block contributes `expression`.
@@ -379,7 +264,7 @@ impl Calculus {
         let derivative = Differentiation::new(&mut b, BodyId(0), variable).of(expression).expect("differentiable");
         let ir = Calculus::finished(b, derivative);
         assert_eq!(ir.check(), vec![], "{ir}");
-        Evaluator { ir: &ir, point }.eval(derivative, &mut Vec::new())
+        Machine::new(&ir, point).value(derivative).real()
     }
 
     /// The potential variable of the probe `v(a, gnd)`.
@@ -543,7 +428,7 @@ fn results_of_other_instances_are_held_constant() {
 
 #[test]
 fn a_call_a_block_with_lets_and_a_second_derivative_differentiate() {
-    // g(u, w) = u * u * w; d g(x, k) / dx = 2·x·k, through ∂g/∂u of the derived function
+    // g(u, w) = u * u * w; d g(x, k) / dx = 2·x·k, through the tangent function of g
     let call = Calculus::derivative_at(Calculus::with_respect_to_a(), Calculus::at(0.7), |b| {
         let mut e = Operators::expression_builder(b);
         let (u1, u2, w) = (e.local(0), e.local(0), e.local(1));
@@ -601,21 +486,6 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
     // a local in the standalone expression of a body
     let local = refused(&|b| Operators::expression_builder(b).local(0));
     assert_eq!(local.form, "a local outside a function");
-    // an assignment inside a function the call reaches
-    let assignment = refused(&|b| {
-        let mut e = Operators::expression_builder(b);
-        let initial_value = e.real(0.0);
-        let bind = b.statement(Statement::Let { local: 1, initial_value });
-        let value = Operators::expression_builder(b).real(1.0);
-        let assign = b.statement(Statement::Assign { place: Place { local: 1, path: vec![] }, operator: None, value });
-        let result = Operators::expression_builder(b).local(1);
-        let body = Operators::expression_builder(b).block(vec![bind, assign], Some(result), ValueType::F64);
-        let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: true };
-        let f = b.function(BuildFunctionSpec { name: "bump".into(), origin: Operators::at(), params: vec![local("u")], return_type: ValueType::F64, locals: vec![local("u"), local("t")], body });
-        let x = Calculus::variable(b);
-        Operators::expression_builder(b).call(f, vec![x])
-    });
-    assert_eq!(assignment.form, "an assignment");
     // a recursive function: f(u) = f(u)
     let recursion = refused(&|b| {
         let again_arg = Operators::expression_builder(b).local(0);

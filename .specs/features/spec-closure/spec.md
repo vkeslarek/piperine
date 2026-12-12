@@ -1379,6 +1379,7 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | A closure called, or an `Option` bound by a `match`, in the input or the steady gain of a `convolve` (`P0001` today, GAPS L103) | SM-08 | SM-08 |
 | The sensitivity of a param through a convolution (refused naming the term and `L102` today) | SM-07 | SM-07 |
 | `ddx(e, p)` of an `e` that reads the result of a `limit` (`P0004` today, in a noise density and a delay input too) | SM-02 | SM-02 |
+| A `ddx` through a `fn` whose body has a `while`, a `loop`, a `break`, a `continue`, an early `return`, a pattern `let`, an `if let`, or an assignment to a local, a field or an element (`P0001` today naming the form, GAPS L74; the IR's differentiator refused `an assignment`) | SM-05 | SM-05 |
 
 ### Not a change
 

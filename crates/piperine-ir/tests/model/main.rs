@@ -1,4 +1,4 @@
-//! The model of `piperine-ir`: the storage, the node set, the handles and the body tables, `Ir::check`, the dependency sets, and the IR forms of each feature (aggregates, amendments, arrays of carriers, control, digital nodes, generics, number widths, analog operators, resolved nets, analog structure), all on hand-built IRs. Each former target is a module of this one.
+//! The model of `piperine-ir`: the storage, the node set, the handles and the body tables, `Ir::check`, the dependency sets, and the IR forms of each feature (aggregates, amendments, arrays of carriers, control, digital nodes, generics, number widths, analog operators, resolved nets, analog structure, the tangents of `ddx`), all on hand-built IRs, with `machine`, the reference evaluator of what a tangent is built from. Each former target is a module of this one.
 
 mod aggregates;
 mod amendments;
@@ -8,6 +8,7 @@ mod control;
 mod dependencies;
 mod digital;
 mod generics;
+mod machine;
 mod model;
 mod observables;
 mod number_widths;
@@ -16,3 +17,4 @@ mod printed;
 mod resolved;
 mod shape;
 mod structure;
+mod tangents;

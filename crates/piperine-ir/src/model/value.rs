@@ -480,6 +480,55 @@ impl Expression {
             _ => &[],
         }
     }
+
+    /// The form with its operands replaced by `operands`, given in the order [`Expression::operands`] lists them; the
+    /// statements of a block or a loop body are kept. `None` when `operands` has another count than the form's.
+    pub fn with_operands(&self, operands: &[ExpressionId]) -> Option<Expression> {
+        if operands.len() != self.operands().len() {
+            return None;
+        }
+        let at = |index: usize| operands[index];
+        let after = |index: usize| operands[index..].to_vec();
+        Some(match self {
+            Expression::Unary { operator, .. } => Expression::Unary { operator: *operator, expression: at(0) },
+            Expression::Cast { to, .. } => Expression::Cast { expression: at(0), to: to.clone() },
+            Expression::LevelCast { to, tags, .. } => Expression::LevelCast { expression: at(0), to: to.clone(), tags: tags.clone() },
+            Expression::Binary { operator, .. } => Expression::Binary { operator: *operator, left: at(0), right: at(1) },
+            Expression::Unwrap { message, .. } => Expression::Unwrap { is: at(0), value: at(1), message: message.clone() },
+            Expression::Same { .. } => Expression::Same { first: at(0), second: at(1) },
+            Expression::If { .. } => Expression::If { condition: at(0), then: at(1), otherwise: at(2) },
+            Expression::Block { statements, .. } => Expression::Block { statements: statements.clone(), value: operands.first().copied() },
+            Expression::Call { function, .. } => Expression::Call { function: *function, arguments: after(0) },
+            Expression::Math { function, .. } => Expression::Math { function: *function, arguments: after(0) },
+            Expression::Closure { params, .. } => Expression::Closure { params: params.clone(), body: at(0) },
+            Expression::Method { method, .. } => Expression::Method { method: *method, receiver: at(0), arguments: after(1) },
+            Expression::Limit { site, seed, .. } => Expression::Limit { site: *site, unlimited: at(0), limiter: at(1), seed: seed.map(|_| at(2)) },
+            Expression::Stimulus { site, phase, .. } => Expression::Stimulus { site: *site, magnitude: at(0), phase: phase.map(|_| at(1)) },
+            Expression::While { body, .. } => Expression::While { condition: at(0), body: body.clone() },
+            Expression::ForRange { local, inclusive, reverse, body, .. } => Expression::ForRange { local: *local, low: at(0), high: at(1), inclusive: *inclusive, reverse: *reverse, body: body.clone() },
+            Expression::Break(_) => Expression::Break(operands.first().copied()),
+            Expression::Return(_) => Expression::Return(operands.first().copied()),
+            Expression::CallValue { .. } => Expression::CallValue { callee: at(0), arguments: after(1) },
+            Expression::Tuple(_) => Expression::Tuple(after(0)),
+            Expression::Array(_) => Expression::Array(after(0)),
+            Expression::StructOf { value_type, .. } => Expression::StructOf { value_type: *value_type, fields: after(0) },
+            Expression::VariantOf { value_type, variant, .. } => Expression::VariantOf { value_type: *value_type, variant: *variant, fields: after(0) },
+            Expression::ArrayRepeat { count, .. } => Expression::ArrayRepeat { element: at(0), count: *count },
+            Expression::Field { index, .. } => Expression::Field { expression: at(0), index: *index },
+            Expression::Length(_) => Expression::Length(at(0)),
+            Expression::IsVariant { variant, .. } => Expression::IsVariant { expression: at(0), variant: *variant },
+            Expression::VariantField { variant, field, .. } => Expression::VariantField { expression: at(0), variant: *variant, field: *field },
+            Expression::OptionPack { .. } => Expression::OptionPack { is: at(0), value: at(1) },
+            Expression::OptionPart { part, .. } => Expression::OptionPart { option: at(0), part: *part },
+            Expression::Table { table, control, .. } => Expression::Table { abscissa: at(0), table: table.clone(), control: *control },
+            Expression::TableSlope { table, control, .. } => Expression::TableSlope { abscissa: at(0), table: table.clone(), control: *control },
+            Expression::Index { .. } => Expression::Index { expression: at(0), index: at(1) },
+            Expression::CarrierElement { carrier, .. } => Expression::CarrierElement { carrier: *carrier, index: at(0) },
+            Expression::ElementPrevious { carrier, .. } => Expression::ElementPrevious { carrier: *carrier, index: at(0) },
+            Expression::ElementChanged { carrier, .. } => Expression::ElementChanged { carrier: *carrier, index: at(0) },
+            leaf => leaf.clone(),
+        })
+    }
 }
 
 /// Which half of a packed option an `Expression::OptionPart` reads.
