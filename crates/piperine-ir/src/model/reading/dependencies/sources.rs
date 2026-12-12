@@ -52,6 +52,10 @@ pub(super) struct Sources {
     pub(super) element_changed: BTreeSet<(u32, u64)>,
     /// The array carriers whose `changed` byte is read at a run-time element (`mem[i].changed()`).
     pub(super) whole_changed: BTreeSet<u32>,
+    /// What the statements of the `analog` block that wrote a value this one reads read beyond what flows into it: the device
+    /// code runs each of them whole, so the function that computes this value reads it too (`Sources::flattened`), but it is
+    /// never a partial. It holds no `ran` of its own.
+    pub(super) ran: Option<Box<Sources>>,
 }
 
 impl Sources {
@@ -79,6 +83,28 @@ impl Sources {
         self.element_previous.extend(&other.element_previous);
         self.element_changed.extend(&other.element_changed);
         self.whole_changed.extend(&other.whole_changed);
+        if let Some(ran) = &other.ran {
+            self.ran.get_or_insert_with(Box::default).join(ran);
+        }
+    }
+
+    /// Adds what `reads` reads, all of it, to what only runs with this value (`Sources::ran`).
+    pub(super) fn run_with(&mut self, reads: &Sources) {
+        let reads = reads.clone().flattened();
+        self.ran.get_or_insert_with(Box::default).join(&reads);
+    }
+
+    /// This set with what only runs with it joined into what it reads: what the function that computes the value reads.
+    pub(super) fn flattened(mut self) -> Sources {
+        if let Some(ran) = self.ran.take() {
+            self.join(&ran);
+        }
+        self
+    }
+
+    /// This set without what only runs with it: what flows into the value, the reads its partials are taken against.
+    pub(super) fn flowing(&self) -> Sources {
+        Sources { ran: None, ..self.clone() }
     }
 
     /// The sorted public form of this set.

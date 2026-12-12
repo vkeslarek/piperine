@@ -27,6 +27,13 @@ impl PartialEq for DependenciesMemo {
 pub(crate) struct BodyDependencies {
     pub(super) flow: Vec<Sources>,
     pub(super) charge: Vec<Sources>,
+    /// Per branch: what flows into its direct sum, without the reads of the statements that only run with it: the reads its
+    /// partials are taken against.
+    pub(super) flow_partials: Vec<Sources>,
+    /// Per branch: what flows into its charge sum, the same way.
+    pub(super) charge_partials: Vec<Sources>,
+    /// Per `limit` site: what flows into its input, the same way.
+    pub(super) limit_partials: Vec<Sources>,
     pub(super) affine: Vec<bool>,
     pub(super) limits: Vec<Sources>,
     pub(super) stimuli: Vec<Sources>,

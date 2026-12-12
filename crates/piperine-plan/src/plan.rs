@@ -392,6 +392,20 @@ impl ReadSet {
         self.0.extend(other.0.iter().copied());
     }
 
+    /// The differentiable reads that flow into `target` (`Body::partial_dependencies`): the reads a write of it takes a partial
+    /// against. A function still reads all of `ReadSet::target`.
+    pub(crate) fn partials(body: Body<'_>, target: Query) -> ReadSet {
+        let flowing = body.partial_dependencies(target);
+        let mut set = ReadSet::of(&flowing);
+        set.0.extend(body.partial_flow_reads(target).into_iter().map(PlanSource::BranchFlow));
+        set.0.extend(body.partial_derivative_reads(target).into_iter().map(PlanSource::Derivative));
+        set.0.extend(flowing.delays.iter().map(|k| PlanSource::Delay(*k)));
+        set.0.extend(flowing.convolutions.iter().map(|k| PlanSource::Convolution(*k)));
+        set.0.extend(flowing.last_accepted.iter().map(|k| PlanSource::LastAccepted(*k)));
+        set.0.extend(flowing.noise_sources.iter().map(|k| PlanSource::NoiseValue(*k)));
+        set
+    }
+
     /// The whole dependency set of `target`: its `Dependencies`, the carriers it reads, the flows of
     /// potential branches it reads (`i(a, b)`, msl-digital A5: the branch's private flow pin, a
     /// differentiable read) and the carriers whose previous value it reads (`c.prev()`, A7).
@@ -749,10 +763,11 @@ impl BodyPlan {
         if terms.is_empty() && body.traces().is_empty() {
             return;
         }
-        let sets: Vec<ReadSet> = terms.iter().map(|t| Self::term_set(body, *t)).collect();
+        // a term takes partials against what flows into it, and the function reads all it runs (`ReadSet::partials`)
+        let sets: Vec<ReadSet> = terms.iter().map(|t| Self::term_set(body, *t, ReadSet::partials)).collect();
         let mut all = ReadSet::default();
-        for set in &sets {
-            all.union(set);
+        for term in terms {
+            all.union(&Self::term_set(body, *term, ReadSet::target));
         }
         // `terms` also writes the `TIME` of each delay, `min(td, max)`: it reads what `td` and
         // `max` read, like any other input
@@ -805,22 +820,22 @@ impl BodyPlan {
             .collect()
     }
 
-    /// What term `t` reads.
-    fn term_set(body: Body<'_>, t: PlanTerm) -> ReadSet {
+    /// What term `t` reads, each target's reads given by `reads` (`ReadSet::target`, or `ReadSet::partials` for what flows into it).
+    fn term_set(body: Body<'_>, t: PlanTerm, reads: fn(Body<'_>, Query) -> ReadSet) -> ReadSet {
         match t {
-            PlanTerm::Flow(b) => ReadSet::target(body, Query::Flow(b)),
-            PlanTerm::Charge(b) => ReadSet::target(body, Query::Charge(b)),
+            PlanTerm::Flow(b) => reads(body, Query::Flow(b)),
+            PlanTerm::Charge(b) => reads(body, Query::Charge(b)),
             PlanTerm::Current(b) => ReadSet([PlanSource::BranchFlow(b)].into_iter().collect()),
             PlanTerm::DerivativeRate(k) => ReadSet([PlanSource::Derivative(k)].into_iter().collect()),
-            PlanTerm::DerivativeState(k) => ReadSet::target(body, Query::Derivative(k)),
+            PlanTerm::DerivativeState(k) => reads(body, Query::Derivative(k)),
             PlanTerm::DelayOutput(k) => ReadSet([PlanSource::Delay(k)].into_iter().collect()),
-            PlanTerm::DelayHistory(k) => ReadSet::target(body, Query::DelayInput(k)),
+            PlanTerm::DelayHistory(k) => reads(body, Query::DelayInput(k)),
             PlanTerm::ConvolutionOutput(k) => ReadSet([PlanSource::Convolution(k)].into_iter().collect()),
-            PlanTerm::ConvolutionHistory(k) => ReadSet::target(body, Query::ConvolutionInput(k)),
+            PlanTerm::ConvolutionHistory(k) => reads(body, Query::ConvolutionInput(k)),
             PlanTerm::LastAcceptedOutput(k) => ReadSet([PlanSource::LastAccepted(k)].into_iter().collect()),
-            PlanTerm::LastAcceptedHistory(k) => ReadSet::target(body, Query::LastAcceptedInput(k)),
+            PlanTerm::LastAcceptedHistory(k) => reads(body, Query::LastAcceptedInput(k)),
             PlanTerm::Eq(b) => {
-                let mut set = ReadSet::target(body, Query::Flow(b));
+                let mut set = reads(body, Query::Flow(b));
                 let branch = &body.branches()[b as usize];
                 // a switch branch's equation is `f - Σ flow` or `f` when no potential is enabled
                 if branch.kind == BranchKind::Switch {

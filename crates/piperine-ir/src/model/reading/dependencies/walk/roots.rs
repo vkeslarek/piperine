@@ -52,12 +52,17 @@ impl<'a> DependencyWalk<'a> {
         walk.limit_conditions(data, &owner);
         walk.analog_block(data, owner.clone());
         let observables = walk.observable_sources(data, &owner);
+        let flowing = |values: &[Sources]| values.iter().map(Sources::flowing).collect();
+        let flattened = |values: Vec<Sources>| values.into_iter().map(Sources::flattened).collect();
         BodyDependencies {
-            flow: walk.flow,
-            charge: walk.charge,
+            flow_partials: flowing(&walk.flow),
+            charge_partials: flowing(&walk.charge),
+            limit_partials: flowing(&walk.limits),
+            flow: flattened(walk.flow),
+            charge: flattened(walk.charge),
             affine: walk.affine,
-            limits: walk.limits,
-            stimuli: walk.stimuli,
+            limits: flattened(walk.limits),
+            stimuli: flattened(walk.stimuli),
             checks,
             drives: drives.values,
             drive_afters: drives.afters,
@@ -65,7 +70,7 @@ impl<'a> DependencyWalk<'a> {
             crosses: events.crosses,
             times: events.times,
             reactions,
-            caps: walk.caps,
+            caps: flattened(walk.caps),
             ttols: events.time_tolerances,
             etols: events.error_tolerances,
             derivative_states,
@@ -76,8 +81,8 @@ impl<'a> DependencyWalk<'a> {
             convolutions,
             last_accepted_inputs,
             noise_densities,
-            traces: walk.traces,
-            observables,
+            traces: flattened(walk.traces),
+            observables: flattened(observables),
         }
     }
 
@@ -212,9 +217,8 @@ impl<'a> DependencyWalk<'a> {
     }
 
     /// The statements of the `analog` block, walked in one scope. The device code runs a statement whole when it needs
-    /// anything the statement writes (a loop, an `if` or a block that assigns a local read later is kept as one), so what
-    /// the statement reads anywhere reaches everything it writes: each local it assigns, each branch it contributes to and
-    /// each trace site it records.
+    /// anything the statement writes (a loop, an `if` or a block that assigns a local read later is kept as one), so the
+    /// function that computes anything the statement writes reads what the statement reads anywhere (`reach_writes`).
     fn analog_block(&mut self, data: &BodyData, owner: String) {
         if let Some(analog) = &data.analog {
             self.scopes = vec![WalkScope::new(owner, true, data.locals.len())];
@@ -223,14 +227,16 @@ impl<'a> DependencyWalk<'a> {
                 self.written = super::StatementWrites::default();
                 self.run(Task::Statement(statement));
                 let evaluated = self.evaluated.take().unwrap_or_default();
-                self.reach_writes(statement, &evaluated);
+                self.reach_writes(statement, evaluated);
             }
         }
     }
 
-    /// What the top-level statement `statement` read, `evaluated`, joins what it wrote: its locals' values (sources only:
-    /// a read that does not move a value leaves its class as it is), its branches' sums and its trace sites.
-    fn reach_writes(&mut self, statement: StatementId, evaluated: &Sources) {
+    /// What the top-level statement `statement` read, `evaluated`, runs with what it wrote: its locals' values (a read that
+    /// does not move a value leaves its class as it is), its branches' sums and its trace sites (`Sources::run_with`). What
+    /// flows into each of them is what the walk joined there, path by path and arm by arm; the statement's other reads are
+    /// read by the function that computes them, never a partial.
+    fn reach_writes(&mut self, statement: StatementId, evaluated: Sources) {
         let written: Vec<u32> = match &self.ir.statements[statement.index()] {
             Statement::Let { local, .. } => vec![*local],
             Statement::Assign { place, .. } => vec![place.local],
@@ -239,7 +245,7 @@ impl<'a> DependencyWalk<'a> {
         };
         for local in written {
             let Some(Some(mut value)) = self.scope().locals.get(local as usize).cloned() else { continue };
-            value.sources.join(evaluated);
+            value.sources.run_with(&evaluated);
             self.scope().locals[local as usize] = Some(value);
             self.scope().memo.clear();
         }
@@ -247,13 +253,14 @@ impl<'a> DependencyWalk<'a> {
         for (branch, direct) in writes.contributed {
             let sums = if direct { &mut self.flow } else { &mut self.charge };
             if let Some(sum) = sums.get_mut(branch as usize) {
-                sum.join(evaluated);
+                sum.run_with(&evaluated);
             }
         }
         for site in writes.traced {
             if let Some(slot) = self.traces.get_mut(site as usize) {
-                slot.join(evaluated);
+                slot.run_with(&evaluated);
             }
         }
     }
 }
+

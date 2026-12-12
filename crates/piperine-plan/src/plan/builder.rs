@@ -374,8 +374,9 @@ impl<'a> BodyPlanBuilder<'a> {
         let body = self.body;
         for (k, site) in body.limits().iter().enumerate() {
             let k = k as u32;
-            let set = ReadSet::target(body, Query::Limit(k));
-            let mut plan = BodyPlan::function(PlanMode::Limit(k), &set, vec![(PlanTarget::Proposed(k), Some(&set)), (PlanTarget::Limited(k), None)]);
+            // the proposal takes partials against what flows into it, and the function reads all it runs
+            let (set, flowing) = (ReadSet::target(body, Query::Limit(k)), ReadSet::partials(body, Query::Limit(k)));
+            let mut plan = BodyPlan::function(PlanMode::Limit(k), &set, vec![(PlanTarget::Proposed(k), Some(&flowing)), (PlanTarget::Limited(k), None)]);
             plan.reads.extend([PlanSource::LimitLast(k), PlanSource::LimitAge(k)]);
             // a site that reads `static()` itself already has the ambient among its reads
             if !plan.reads.contains(&PlanSource::Static) {

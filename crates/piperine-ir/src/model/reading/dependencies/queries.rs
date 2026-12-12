@@ -171,6 +171,39 @@ impl<'a> Body<'a> {
         self.sources_of(target).fired.iter().copied().collect()
     }
 
+    /// What flows into `target`, the reads its partials are taken against: for a branch's flow or charge and a `limit` site's
+    /// input, its `dependencies` without the reads of the statements of the `analog` block that only run with it (a statement
+    /// kept whole for one local runs every arm, but an arm that feeds another branch moves nothing into this one); for any other
+    /// target, its `dependencies`.
+    pub fn partial_dependencies(&self, target: DependencyTarget) -> Dependencies {
+        self.partial_sources_of(target).to_dependencies()
+    }
+
+    /// The branches whose flow flows into `target` (`partial_dependencies`), sorted.
+    pub fn partial_flow_reads(&self, target: DependencyTarget) -> Vec<u32> {
+        self.partial_sources_of(target).flows.iter().copied().collect()
+    }
+
+    /// The derivative sites whose rate flows into `target` (`partial_dependencies`), sorted.
+    pub fn partial_derivative_reads(&self, target: DependencyTarget) -> Vec<u32> {
+        self.partial_sources_of(target).derivatives.iter().copied().collect()
+    }
+
+    /// The sources that flow into `target` (`partial_dependencies`), by the memo of the body walk.
+    fn partial_sources_of(&self, target: DependencyTarget) -> &'a Sources {
+        let dependencies = self.body_dependencies();
+        let (list, i, what) = match target {
+            DependencyTarget::Flow(i) => (&dependencies.flow_partials, i, "branch"),
+            DependencyTarget::Charge(i) => (&dependencies.charge_partials, i, "branch"),
+            DependencyTarget::Limit(i) => (&dependencies.limit_partials, i, "limit site"),
+            _ => return self.sources_of(target),
+        };
+        match list.get(i as usize) {
+            Some(sources) => sources,
+            None => panic!("body {}: {what} {i} out of range ({} in the body)", self.name(), list.len()),
+        }
+    }
+
     /// The sources of `target`, by the memo of the body walk.
     fn sources_of(&self, target: DependencyTarget) -> &'a Sources {
         let dependencies = self.body_dependencies();

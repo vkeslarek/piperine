@@ -34,6 +34,14 @@ impl BoundLocals {
         transpiler.source().unwrap_or_else(|error| panic!("{error}")).len()
     }
 
+    /// The partials the `terms` function of the body `body` of the bench `top` declares, as `(write, read)` names of its plan.
+    fn term_partials(top: &str, body: &str) -> Vec<(String, String)> {
+        let ir = Self::project().elaborate(top).unwrap_or_else(|report| panic!("{report}"));
+        let planned = ir.bodies().find(|each| each.name() == body).map(|each| piperine_plan::BodyPlan::build(each).unwrap_or_else(|refused| panic!("{refused}"))).expect("the body");
+        let terms = planned.functions().iter().find(|function| function.mode == piperine_plan::PlanMode::Terms).expect("a terms function");
+        terms.partials.iter().map(|(write, read)| (format!("{:?}", terms.writes[*write]), format!("{:?}", terms.reads[*read]))).collect()
+    }
+
     /// `v(o)` of the bench `top` at the end of a transient to `stop`.
     fn output_after(top: &str, stop: f64) -> f64 {
         let mut running = Self::project().compile(top).unwrap_or_else(|report| panic!("{report}"));
@@ -282,4 +290,14 @@ fn every_site_in_a_for_with_a_constant_trip_count_is_one_site_per_copy() {
     ]);
     let at = Point::new("BenchLastAcceptedInConstantFor", "v(o)", Coordinate::Time(10e-9));
     ToleranceContract::TRAN_VOLTAGE.assert(&at, 2.1, BoundLocals::output_after("BenchLastAcceptedInConstantFor", 10e-9));
+}
+
+#[test]
+fn an_if_whose_arms_feed_two_branches_declares_only_the_partials_that_flow_into_each() {
+    // `i(a) +> x` with `x = v(a)^2` and `i(b) +> y` with `y = 2 v(b)` under `v(c) > 0.1`, `v(a)` and `v(b)` in the other arm: the
+    // flow of `a` reads `a` and the condition's `c`, the flow of `b` reads `b` and `c`; the device code runs the `if` whole, but
+    // no read of `b` flows into the first branch nor one of `a` into the second, so the cross partials are not declared
+    let partials = BoundLocals::term_partials("BenchRegionTwoBranches", "RegionTwoBranches");
+    let flow = |branch: u32, node: u32| (format!("{:?}", piperine_plan::PlanTarget::Term(piperine_plan::PlanTerm::Flow(branch))), format!("{:?}", piperine_plan::PlanSource::Node(node)));
+    assert_eq!(partials, [flow(0, 0), flow(0, 2), flow(1, 1), flow(1, 2)], "four partials, no cross pair");
 }

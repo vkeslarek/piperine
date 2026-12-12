@@ -455,3 +455,7 @@ module LastAcceptedInConstantFor(a: Electrical, o: Electrical) {}
 analog for LastAcceptedInConstantFor { let s = 0.0; for j in 0..2 { s = s + last_accepted(v(a, gnd) * (j as f64 + 1.0)).unwrap_or(5.0); } v(o, gnd) +> s; }
 module BenchLastAcceptedInConstantFor() { signal a: Electrical; signal o: Electrical; let m = LastAcceptedInConstantFor(a, o); }
 analog for BenchLastAcceptedInConstantFor { v(a, gnd) +> 0.7; }
+module RegionTwoBranches(a: Electrical, b: Electrical, c: Electrical) {}
+analog for RegionTwoBranches { if v(c, gnd) > 0.1 { let x = v(a, gnd) * v(a, gnd); i(a, gnd) +> x; let y = v(b, gnd) * 2.0; i(b, gnd) +> y; } else { i(a, gnd) +> v(a, gnd); i(b, gnd) +> v(b, gnd); } }
+module BenchRegionTwoBranches() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let m = RegionTwoBranches(a, b, c); }
+analog for BenchRegionTwoBranches { i(a, gnd) +> 1m; i(b, gnd) +> 1m; v(c, gnd) +> 1.0; }
