@@ -459,3 +459,11 @@ module RegionTwoBranches(a: Electrical, b: Electrical, c: Electrical) {}
 analog for RegionTwoBranches { if v(c, gnd) > 0.1 { let x = v(a, gnd) * v(a, gnd); i(a, gnd) +> x; let y = v(b, gnd) * 2.0; i(b, gnd) +> y; } else { i(a, gnd) +> v(a, gnd); i(b, gnd) +> v(b, gnd); } }
 module BenchRegionTwoBranches() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let m = RegionTwoBranches(a, b, c); }
 analog for BenchRegionTwoBranches { i(a, gnd) +> 1m; i(b, gnd) +> 1m; v(c, gnd) +> 1.0; }
+module DdtOfLoopVariable(a: Electrical, o: Electrical) {}
+analog for DdtOfLoopVariable { let s = 0.0; for j in 0..2 { s = s + ddt(v(a, gnd) * 1m * (j as f64 + 1.0)); } v(o, gnd) +> s; }
+module BenchDdtOfLoopVariable() { signal a: Electrical; signal o: Electrical; let m = DdtOfLoopVariable(a, o); }
+analog for BenchDdtOfLoopVariable { v(a, gnd) +> 1.0 + 1000.0 * now(); }
+module DdtOfLetOfLoopVariable(a: Electrical, o: Electrical) {}
+analog for DdtOfLetOfLoopVariable { let s = 0.0; for j in 0..3 { let k = j as f64 + 1.0; s = s + ddt(v(a, gnd) * 1m * k); } v(o, gnd) +> s; }
+module BenchDdtOfLetOfLoopVariable() { signal a: Electrical; signal o: Electrical; let m = DdtOfLetOfLoopVariable(a, o); }
+analog for BenchDdtOfLetOfLoopVariable { v(a, gnd) +> 1.0 + 1000.0 * now(); }

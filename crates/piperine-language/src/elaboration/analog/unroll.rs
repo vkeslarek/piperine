@@ -1,13 +1,14 @@
 //! Analog loops and recursions that cannot stay what they are are expanded at elaboration
 //! (part IV §11 rule 12, part III §8.3.4, part I §3 rule 12).
 //!
-//! * A loop in an `analog` block that holds a contribution or a placement is its unrolling: the
+//! * A loop in an `analog` block that holds a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a
+//!   `convolve`, a `last_accepted`: the one list of `core_sites.rs`) is its unrolling: the
 //!   trip count is folded by `ConstEval` over the params and constants of the frame (and the loop
 //!   variables of the loops around it), and each iteration is the body lowered again with the loop
 //!   variable bound to its constant (`ValueScope::unrolled`). A placement in iteration `k` is a distinct
 //!   instance, hoisted by the existing rule and numbered in unrolled order (D16). A trip count that
-//!   does not fold is `E0416` for a contribution and `E0351` for a placement. A loop that holds
-//!   neither stays a loop in the IR.
+//!   does not fold is `E0416` for a contribution or a site and `E0351` for a placement. A loop that holds
+//!   none of them stays a loop in the IR.
 //! * A call from an `analog` block of a function that reaches a call cycle is expanded where it
 //!   stands, its parameters bound to the constants its arguments fold to, so each decision the
 //!   recursion hangs on folds and only the arm it selects is lowered. A decision that does not fold,
@@ -20,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt};
 
 use crate::elaboration::constants::{Bindings, ConstFault};
+use super::core_sites::CoreSite;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::state::{RuntimeExit, UnrolledExit, UnrolledLoop};
 use crate::elaboration::value::ValueLowering;
@@ -42,14 +44,8 @@ pub(in crate::elaboration) enum UnrollHeld {
     Placement,
     /// An element `w[k]` of an array of nodes: the node an index names is fixed at elaboration (`elements.rs`).
     NodeElement,
-    /// A `delay` (§22.2.1): each call is a site of its own, and its delay folds at elaboration.
-    Delay,
-    /// A `convolve` (§14.14): each call is a site of its own.
-    Convolve,
-    /// A `last_accepted` (§14.15): each call is a site of its own.
-    LastAccepted,
-    /// A `limit` (§14.7.5a): each call is a site of its own, one per iteration.
-    Limit,
+    /// A placement that is a site of its own (§14): one copy per iteration, so its trip count folds at elaboration.
+    Site(CoreSite),
     /// An assignment to a `let` that a `ddx`, a `ddt`, a `delay`, a `noise`, a `convolve` or a `limit` reads: those read the value
     /// the `let` holds where code stands alone, which is the value of each iteration (`value/assignments.rs`).
     Assignment,
@@ -59,7 +55,7 @@ impl UnrollHeld {
     /// The code of a trip count that does not fold.
     fn code(self) -> &'static str {
         match self {
-            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay | UnrollHeld::Convolve | UnrollHeld::LastAccepted | UnrollHeld::Limit | UnrollHeld::Assignment => "E0416",
+            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Site(_) | UnrollHeld::Assignment => "E0416",
             UnrollHeld::Placement => "E0351",
         }
     }
@@ -70,10 +66,7 @@ impl UnrollHeld {
             UnrollHeld::Contribution => "a contribution",
             UnrollHeld::Placement => "a placement",
             UnrollHeld::NodeElement => "an element of an array of nodes",
-            UnrollHeld::Delay => "a `delay`",
-            UnrollHeld::Convolve => "a `convolve`",
-            UnrollHeld::LastAccepted => "a `last_accepted`",
-            UnrollHeld::Limit => "a `limit`",
+            UnrollHeld::Site(site) => site.noun(),
             UnrollHeld::Assignment => "an assignment to a `let` that a primitive reads",
         }
     }
@@ -186,21 +179,9 @@ impl AnalogLowering<'_, '_, '_> {
         if self.body_expressions(body).iter().any(node_element) {
             return Some(UnrollHeld::NodeElement);
         }
-        let delay = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Delay)));
-        if self.body_expressions(body).iter().any(delay) {
-            return Some(UnrollHeld::Delay);
-        }
-        let convolve = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Convolve)));
-        if self.body_expressions(body).iter().any(convolve) {
-            return Some(UnrollHeld::Convolve);
-        }
-        let last_accepted = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::LastAccepted)));
-        if self.body_expressions(body).iter().any(last_accepted) {
-            return Some(UnrollHeld::LastAccepted);
-        }
-        let limit = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Limit)));
-        if self.body_expressions(body).iter().any(limit) {
-            return Some(UnrollHeld::Limit);
+        let sites: Vec<CoreSite> = self.body_expressions(body).into_iter().filter_map(|expr| CoreSite::of(self.state.types.callee(expr))).collect();
+        if let Some(site) = CoreSite::ALL.into_iter().find(|site| sites.contains(site)) {
+            return Some(UnrollHeld::Site(site));
         }
         self.assigns_a_let_a_primitive_reads(module, body).then_some(UnrollHeld::Assignment)
     }
@@ -239,7 +220,8 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
         let mut read = BTreeSet::new();
         for expr in self.module_expressions(module) {
-            let reads_alone = matches!(self.state.types.callee(expr), Some(Callee::CoreModule(LanguageItem::Limit | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Noise | LanguageItem::Convolve | LanguageItem::LastAccepted) | Callee::CoreFunction(LanguageItem::Ddx)));
+            let callee = self.state.types.callee(expr);
+            let reads_alone = CoreSite::of(callee).is_some() || matches!(callee, Some(Callee::CoreFunction(LanguageItem::Ddx)));
             if let (true, BodyExpressionKind::Call { arguments, .. }) = (reads_alone, &self.state.design.expression_node(expr).kind) {
                 arguments.iter().for_each(|argument| self.collect_bindings_read(argument.value, &mut read));
             }

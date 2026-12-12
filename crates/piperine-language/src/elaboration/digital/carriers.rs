@@ -14,6 +14,7 @@ use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildVa
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
+use crate::elaboration::analog::core_sites::CoreSite;
 use crate::refusal::forms::{DigitalForm, ValueForm};
 use crate::pom::{DeclarationId, DeclarationKind, Direction, BodyExpressionId};
 use crate::types::{Length, Nominal, CheckedType};
@@ -160,15 +161,26 @@ impl CarrierFrame {
     }
 
     /// Starts a new copy of an unrolled loop's body whose expressions are `inside`: each core site a call of the body made in
-    /// the copy before (a `ddt`, a `delay`, a `convolve`, a `last_accepted`, a `noise`) is forgotten, so the copy makes its own,
-    /// over its own input (§11 rule 12, "one copy per iteration"). A call read again in the same copy still reads its site.
+    /// the copy before (every [`CoreSite`] that keeps a table here) is forgotten, so the copy makes its own, over its own input
+    /// (§11 rule 12, "one copy per iteration"). A call read again in the same copy still reads its site.
     pub(in crate::elaboration) fn forget_sites_of(&mut self, inside: &[BodyExpressionId]) {
-        for call in inside {
-            self.derivatives.remove(call);
-            self.delays.remove(call);
-            self.convolutions.remove(call);
-            self.last_accepted.remove(call);
-            self.noise_sources.remove(call);
+        for site in CoreSite::ALL {
+            if let Some(table) = self.site_table(site) {
+                table.retain(|call, _| !inside.contains(call));
+            }
+        }
+    }
+
+    /// The site each call of the kind `site` read in the frame made, by call; `None` for a `limit`, whose site is made
+    /// afresh each time its call is lowered (`ElaboratorScope::analog`'s `limits`), so it keeps no table to forget.
+    fn site_table(&mut self, site: CoreSite) -> Option<&mut BTreeMap<BodyExpressionId, u32>> {
+        match site {
+            CoreSite::Derivative => Some(&mut self.derivatives),
+            CoreSite::Noise => Some(&mut self.noise_sources),
+            CoreSite::Delay => Some(&mut self.delays),
+            CoreSite::Convolution => Some(&mut self.convolutions),
+            CoreSite::LastAccepted => Some(&mut self.last_accepted),
+            CoreSite::Limit => None,
         }
     }
 

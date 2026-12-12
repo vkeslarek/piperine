@@ -48,3 +48,41 @@ module CallBench() { signal o: Electrical; let s = CallSource(o, gnd); let l = L
 module LetBench() { signal o: Electrical; let s = LetSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
 module OptionBench() { signal o: Electrical; let s = OptionSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
 module MultiplicityBench() { signal o: Electrical; let s = MultiplicitySource(o, gnd); let l = Load { r: 1k }(o, gnd); }
+
+/// Two copies of a `noise` of `3e-18` in a `for` with a constant trip count: two independent sources (§11 rule 12, §14.8.2), so the
+/// densities add, `2 * 3e-18`.
+module LoopSource(p: Electrical, n: Electrical) {}
+analog for LoopSource {
+    let s = 0.0;
+    for j in 0..2 { s = s + noise(3.0 * 1e-18, "hiss"); }
+    i(p, n) +> s;
+}
+
+/// Three copies: `3 * 3e-18`.
+module ThreeCopySource(p: Electrical, n: Electrical) {}
+analog for ThreeCopySource {
+    let s = 0.0;
+    for j in 0..3 { s = s + noise(3.0 * 1e-18, "hiss"); }
+    i(p, n) +> s;
+}
+
+/// Two copies under an `if` that holds in each: `2 * 3e-18`.
+module GuardedLoopSource(p: Electrical, n: Electrical) {}
+analog for GuardedLoopSource {
+    let s = 0.0;
+    for j in 0..2 { if v(p, n) > -1.0 { s = s + noise(3.0 * 1e-18, "hiss"); } }
+    i(p, n) +> s;
+}
+
+/// Two copies whose density reads the loop variable, `1e-18` then `2e-18`: independent, they add to `3e-18`.
+module LoopVariableSource(p: Electrical, n: Electrical) {}
+analog for LoopVariableSource {
+    let s = 0.0;
+    for j in 0..2 { s = s + noise(1e-18 * (j as f64 + 1.0), "hiss"); }
+    i(p, n) +> s;
+}
+
+module LoopBench() { signal o: Electrical; let s = LoopSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
+module ThreeCopyBench() { signal o: Electrical; let s = ThreeCopySource(o, gnd); let l = Load { r: 1k }(o, gnd); }
+module GuardedLoopBench() { signal o: Electrical; let s = GuardedLoopSource(o, gnd); let l = Load { r: 1k }(o, gnd); }
+module LoopVariableBench() { signal o: Electrical; let s = LoopVariableSource(o, gnd); let l = Load { r: 1k }(o, gnd); }

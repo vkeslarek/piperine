@@ -144,8 +144,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   takes potential contributions only, from exactly one module (§6).
 - **§11 rule 12** An `analog` block holds value statements (`let`, assignments to locals,
   `if`, `match`, `for`, calls, `bound_step` among them, §14.10), contributions and `emit` (§19). A loop that
-  contains a contribution, a placement or a site (a `limit`, a `delay`, a `convolve`, a `last_accepted`) **MUST** have a
-  constant trip count (§8.3.4); it is unrolled, one copy per iteration.
+  contains a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`)
+  **MUST** have a constant trip count (§8.3.4); it is unrolled, one copy per iteration, and each copy is a site of its own.
 - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of
   `bool`, an integer, a float or an enum is read directly, and a `Logic` through a function that
   returns an `f64` or a `bool`. The same holds for the value inputs of `ddt`, `delay`, `limit`
@@ -209,7 +209,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 | `E0414` | a selector of a potential-capable branch depends on a probe (§11 rule 3) | elaboration |
 | `E0415` | potential and flow contributions to one branch both enabled, the selectors being params only (§11 rule 2) | elaboration |
 | `E0418` | potential and flow contributions to one branch enabled in one solve (§11 rule 2) | run |
-| `E0416` | a contribution, or a site (a `limit`, §14.7.5a), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
+| `E0416` | a contribution, or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`; §14.7.5a), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
 | `E0417` | the right side of `+>` is not `f64` | elaboration |
 | §6 | a second potential driver of a signal-flow node (`E0242`) | elaboration |
 | §17.1 | a non-finite value in a solve (`E0507`) | run |

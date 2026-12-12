@@ -99,3 +99,14 @@ fn sm01_ac2_compile_design_ac_1_without_rustc_error() {
         }
     }
 }
+
+#[test]
+fn each_copy_of_a_noise_in_an_unrolled_for_is_a_source_of_its_own() {
+    // §11 rule 12 and §14.8.2: a `noise` in a `for` with a constant trip count is one instance per copy, and correlation is instance
+    // identity, so the copies add in power: two copies of `3e-18` give `6e-18` (one source read twice would give `12e-18`), three give
+    // `9e-18`, two under an `if` that holds `6e-18`, and densities `1e-18` and `2e-18` read through the loop variable `3e-18`
+    DensityBenches::assert_density_at_multiplicity("LoopBench", None, 2.0);
+    DensityBenches::assert_density_at_multiplicity("ThreeCopyBench", None, 3.0);
+    DensityBenches::assert_density_at_multiplicity("GuardedLoopBench", None, 2.0);
+    DensityBenches::assert_density_at_multiplicity("LoopVariableBench", None, 1.0);
+}

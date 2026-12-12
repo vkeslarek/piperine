@@ -293,6 +293,16 @@ fn every_site_in_a_for_with_a_constant_trip_count_is_one_site_per_copy() {
 }
 
 #[test]
+fn each_copy_of_a_ddt_in_an_unrolled_for_reads_the_loop_variable_as_its_constant() {
+    // §11 rule 12: a `ddt` is a site, so the `for` unrolls and each copy's input reads its own `j`. Under the ramp `v(a)` = 1 + 1000 t,
+    // `ddt(1m * v(a) * (j + 1))` is `j + 1`: two copies give 1 + 2 = 3, three copies through `let k = j + 1` give 1 + 2 + 3 = 6
+    for (top, wanted) in [("BenchDdtOfLoopVariable", 3.0), ("BenchDdtOfLetOfLoopVariable", 6.0)] {
+        let at = Point::new(top, "v(o)", Coordinate::Time(10e-3));
+        ToleranceContract::TRAN_VOLTAGE.assert(&at, wanted, BoundLocals::output_after(top, 10e-3));
+    }
+}
+
+#[test]
 fn an_if_whose_arms_feed_two_branches_declares_only_the_partials_that_flow_into_each() {
     // `i(a) +> x` with `x = v(a)^2` and `i(b) +> y` with `y = 2 v(b)` under `v(c) > 0.1`, `v(a)` and `v(b)` in the other arm: the
     // flow of `a` reads `a` and the condition's `c`, the flow of `b` reads `b` and `c`; the device code runs the `if` whole, but

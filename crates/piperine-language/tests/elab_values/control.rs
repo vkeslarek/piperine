@@ -285,6 +285,28 @@ fn a_ddx_that_reads_its_own_result_through_a_runtime_loop_is_refused_by_name() {
 }
 
 #[test]
+fn a_ddt_or_a_noise_in_a_loop_with_no_trip_count_is_e0416_naming_the_site() {
+    // §11 rule 12: a `ddt` and a `noise` are sites, so a `while` that holds one has no trip count to unroll by
+    for (call, noun) in [("ddt(v(a) * 1m)", "a `ddt`"), ("noise(1e-16, None)", "a `noise`")] {
+        let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; let n = 0; while n < 2 {{ s = s + {call}; n += 1; }} v(o) +> s; }}");
+        let refused = SourceElaboration::run(&src, "Top").expect_err("a site in a while has no trip count");
+        assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{call}");
+        assert_eq!(refused[0].diagnostic.message, format!("a loop that holds {noun} must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)"));
+    }
+}
+
+#[test]
+fn each_copy_of_an_unrolled_for_makes_its_own_ddt_and_noise_reading_the_loop_variable() {
+    // §11 rule 12 and §14.8.2: each copy is an instance of its own, its input read with the copy's constant `j`
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let s = 0.0; for j in 0..2 { s = s + ddt(v(a) * 1m * (j as f64 + 1.0)) + noise(1e-16 * (j as f64 + 1.0), None); } v(o) +> s; }";
+    let printed = format!("{}", SourceElaboration::run(src, "Top").unwrap_or_else(|report| panic!("{report:?}")));
+    for site in ["d0", "d1", "noise0", "noise1"] {
+        assert!(printed.contains(&format!("\"{site}\"")), "{site}: {printed}");
+    }
+    assert!(!printed.contains("\"d2\"") && !printed.contains("\"noise2\""), "{printed}");
+}
+
+#[test]
 fn each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_site() {
     // §11 rule 12, "one copy per iteration": a site is made per copy over that copy's input, never the first copy's read by both
     let sites = [("delay(v(a) * (j as f64 + 1.0), 1n)", "delay"), ("convolve(v(a) * (j as f64 + 1.0), |lag| lag, 1.0, |f| (1.0, 0.0))", "convolution"), ("last_accepted(v(a) * (j as f64 + 1.0)).unwrap_or(0.0)", "last_accepted")];
