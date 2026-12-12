@@ -188,3 +188,16 @@ fn an_option_arm_with_a_block_body_is_refused_once() {
     let refusals: Vec<&str> = found.iter().map(|d| d.diagnostic.message.as_str()).filter(|m| m.contains("this form of an `Option` value")).collect();
     assert_eq!(refusals.len(), 1, "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
 }
+
+#[test]
+fn a_plain_module_placed_inside_an_analog_block_is_p0001_by_name() {
+    // §8.3.4 and §10 rule 9 allow it as an anonymous instance; the instance tree holds the placements of a module body only, so
+    // the placement, as a statement or bound by a `let`, is refused by name (GAPS.md L95, owner spec-closure T310)
+    let statement = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+        pub module Placer(p: Electrical) { }\nanalog for Placer { Resistor { r: 1k }(p, gnd); }\nmodule Top() { signal a: Electrical; let x = Placer(a); }\n";
+    let bound = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+        pub module Placer(p: Electrical) { }\nanalog for Placer { let r1 = Resistor { r: 1k }(p, gnd); }\nmodule Top() { signal a: Electrical; let x = Placer(a); }\n";
+    for source in [statement, bound] {
+        Row { form: "a plain module placed inside an analog block", source, names: "a placement inside a behavior block of a module with neither a result nor a value input", at: "Resistor { r: 1k }(p, gnd)" }.check();
+    }
+}

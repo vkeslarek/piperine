@@ -507,7 +507,8 @@ named under the placement's name, but it has no instance of its own, so a host r
 inlined: it is an instance wherever its placer keeps one, a placer with a value input included (`let r1 = Resistor { r: 1k }(p, gnd);` in
 `module Placer(p: Electrical, g: f64)`, placed as `let x = Placer(a, 1m);`, is read as `i(x.r1)` and `x.r1.r`). In a placer that is itself
 inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a placement has no body to live in, and it is refused, `P0001`
-(`GAPS.md` L95).
+(`GAPS.md` L95). Written inside a behavior block, where §8.3.4 and §10 rule 9 make it an anonymous instance
+(`analog for Placer { Resistor { r: 1k }(p, gnd); }`), it is refused too, `P0001` (`GAPS.md` L95).
 
 **Static semantics**
 
