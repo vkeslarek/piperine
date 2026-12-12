@@ -15,6 +15,7 @@ pub mod environment;
 pub mod failure_rules;
 pub mod host_set;
 pub mod jump_retake;
+pub mod last_accepted;
 pub mod lifecycle;
 pub mod limiting_report;
 pub mod live_params;

@@ -1,7 +1,12 @@
 //! The structs and the constants of the specification, pinned to its text: every listing of `docs/abi/` against the
 //! Rust type that stands for it, every table of constants against the constants, and the symbol and the version.
 
-use piperine_abi::raw::{MAJOR, MINOR, SYMBOL, SpecifiedConstants, SpecifiedStructs};
+use std::mem::size_of;
+
+use piperine_abi::raw::{MAJOR, MINOR, RawTerm, SYMBOL, SpecifiedConstants, SpecifiedStructs, term_operator};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::view::ShapeView;
 
 use crate::specification_tables::SpecificationTables;
 
@@ -60,4 +65,37 @@ fn the_symbol_is_piperine_abi_1_at_major_1_minor_0() {
     let specification = SpecificationTables::read();
     assert!(specification.part_one.contains("`piperine_abi_1`"), "the specification names the symbol");
     assert!(specification.part_four.contains("at major 1 and minor 0"), "the specification fixes the version");
+}
+
+/// A device with one port and one `LAST_ACCEPTED` term whose function writes the value (ABI §6.1.2).
+struct LastAcceptedDevice;
+
+impl LastAcceptedDevice {
+    /// The device frozen: the port `p`, the term `q` from `p` to ground, and the function that writes the term's value.
+    fn frozen() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let pin = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)).origin("memory.msl:1:1"));
+        let term = builder.term(TermSpecification::new("q", TermOperator::LastAccepted, TermEnd::Pin(pin), TermEnd::Ground).origin("memory.msl:2:1"));
+        let mut value = FunctionSpecification::new("value").origin("memory.msl:3:1");
+        value.read::<f64>(Read::continuous_pin_value(pin));
+        value.write::<f64>(Write::term_value(term));
+        builder.function(value);
+        builder.freeze().expect("a last-accepted term freezes")
+    }
+}
+
+#[test]
+fn the_last_accepted_term_has_the_annex_c_layout() {
+    // the term kind is the fifth operator; `Term` keeps the size and the offsets of ABI §6, so the one real the solver
+    // keeps per instance is no field of the shape (Annex C, "Term histories")
+    assert_eq!((term_operator::LAST_ACCEPTED, TermOperator::LastAccepted.value()), (5, 5));
+    assert_eq!(size_of::<RawTerm<'static>>(), 64);
+    let shape = LastAcceptedDevice::frozen();
+    // SAFETY: the pointer stays valid while `shape` lives, which outlives the borrow.
+    let raw = unsafe { &*shape.as_raw() };
+    let term = raw.terms.get(0).expect("one term");
+    assert_eq!(term.operator, 5);
+    let view = ShapeView::of(raw).expect("the view reads the shape");
+    let (_, read) = view.terms().next().expect("one term");
+    assert_eq!(read.operator, TermOperator::LastAccepted);
 }

@@ -62,3 +62,37 @@ module GainBench() {
 analog for GainBench {
     v(src, gnd) +> 3.0;
 }
+
+/// The low-pass written with its input and its steady gain inline: `3 V * 2` in, a steady gain of `2 * 1.5`.
+module InlineForm(a: Electrical, b: Electrical) {
+    tau: f64 = 1m;
+}
+analog for InlineForm {
+    v(b) +> convolve(2.0 * v(a), |lag| lag - tau * (1.0 - (-lag / tau).exp()), 2.0 * 1.5, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+
+/// The same, the input and the steady gain through a closure bound by a `let`.
+module ClosureForm(a: Electrical, b: Electrical) {
+    tau: f64 = 1m;
+}
+analog for ClosureForm {
+    let twice = |x: f64| 2.0 * x;
+    v(b) +> convolve(twice(v(a)), |lag| lag - tau * (1.0 - (-lag / tau).exp()), twice(1.5), |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+
+/// The same, the input and the steady gain through an `Option` param bound by a `match`.
+module OptionForm(a: Electrical, b: Electrical) {
+    tau: f64 = 1m;
+    scale: Option<f64> = Some(2.0);
+}
+analog for OptionForm {
+    v(b) +> convolve(match scale { Some(k) => k * v(a), None => v(a) }, |lag| lag - tau * (1.0 - (-lag / tau).exp()), match scale { Some(k) => k * 1.5, None => 1.5 }, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+
+/// A constant 3 V through each form: the output at the operating point is `3 * 2 * (2 * 1.5) = 18 V`.
+module InlineFormBench() { signal src: Electrical; signal o: Electrical; let f = InlineForm(src, o); }
+analog for InlineFormBench { v(src, gnd) +> 3.0; }
+module ClosureFormBench() { signal src: Electrical; signal o: Electrical; let f = ClosureForm(src, o); }
+analog for ClosureFormBench { v(src, gnd) +> 3.0; }
+module OptionFormBench() { signal src: Electrical; signal o: Electrical; let f = OptionForm(src, o); }
+analog for OptionFormBench { v(src, gnd) +> 3.0; }

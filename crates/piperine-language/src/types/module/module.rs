@@ -751,7 +751,7 @@ impl ModuleTyping<'_, '_> {
 
 impl ModuleTyping<'_, '_> {
     /// A bound param value is fixed at stage `param` (§8.1.19): it reads the parent's params, constants and const generics.
-    /// What it reads that is later is `E0321` (a port, a signal or a probe), and an `analysis`-stage function is `E0323`.
+    /// What it reads that is later is `E0321` (a port, a signal or a probe), and an environment function is `E0323`.
     fn require_param_stage(&mut self, value: BodyExpressionId) {
         if let Some(read) = self.runtime_read(value) {
             let (file, span) = (self.file_of_expression(value), self.state.design.expression_node(value).span);

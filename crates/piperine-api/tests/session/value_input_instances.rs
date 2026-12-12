@@ -69,8 +69,8 @@ fn sm11_ac1_let_voltage_source_dc_some_1_0() {
 }
 
 /// `Top`: a source of 1 V at `vin`, 1 kOhm to `mid` and 3 kOhm to ground, and a behavioural source at `y` whose value input
-/// reads the voltage across the first resistor, over 1 kOhm to ground. (A flow probe there, `2000.0 * i(vin, mid)`, is refused
-/// at check today, `P0001` "flow probe read as a value", a refusal of its own.)
+/// reads the voltage across the first resistor, over 1 kOhm to ground. (A flow probe there, `2000.0 * i(vin, mid)`, is a
+/// legal value input too, §8.3.1; this design reads the voltage so the placement is inlined for the value input alone.)
 const SENSED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
     pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) { dc: Option<f64>; }\n\
     analog for VoltageSource { v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)); }\n\
@@ -102,4 +102,24 @@ fn a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801() {
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
     assert!((ValueInputRun::value(&table, "Top.y") - 0.5).abs() < 1e-9, "{table:?}");
+}
+
+/// `Top`: a source of 1 V at `a` over a placement `let l = Load(a);` of a module with a result, its param `r` of 1 kOhm.
+const WITH_RESULT: &str = "pub module Load(p: Electrical) -> f64 { r: f64 = 1k; v(p) / r }\n\
+    pub module VoltageSource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for VoltageSource { v(p, n) +> dc; }\n\
+    module Top() {\n    signal a: Electrical;\n    let v1 = VoltageSource(a, gnd);\n    let l = Load(a);\n}\n";
+
+#[test]
+fn a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801() {
+    // GAPS L104: a module with a result is inlined into its placer, so `l.r` names no instance until T310
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("with_result.msl");
+    std::fs::write(&file, WITH_RESULT).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["l.r".into()], ..RequestOverrides::default() };
+    let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
+    match refused {
+        Err(Failure::Host { code, message }) => assert_eq!(code, "E0801", "{message}"),
+        other => panic!("`l.r` is E0801 while the placement is inlined, found {other:?}"),
+    }
 }

@@ -136,6 +136,8 @@ pub struct ExpressionReads {
     pub delays: Vec<String>,
     /// By convolution site: the variable of its output pin (`convolution<k>.value`).
     pub convolutions: Vec<String>,
+    /// By last-accepted site: the variable of its output pin (`last_accepted<k>.value`).
+    pub last_accepted: Vec<String>,
     /// By noise source: the variable of its input's `VALUE` (`noise<k>.value`). A body
     /// printed with none reads 0 where a source is read: a reaction or a guard (§14.8.5).
     pub noises: Vec<String>,
@@ -605,6 +607,7 @@ impl<'a> ExpressionPrinter<'a> {
             | Expression::Derivative(_)
             | Expression::Delay(_)
             | Expression::Convolution(_)
+            | Expression::LastAccepted(_)
             | Expression::Noise(_)
             | Expression::SessionParameter { .. }
             | Expression::ParamPrevious(_)
@@ -805,6 +808,10 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Delay(k) => match self.analog.as_ref().and_then(|r| r.delays.get(*k as usize)) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "the output of a delay site")),
+            },
+            Expression::LastAccepted(k) => match self.analog.as_ref().and_then(|r| r.last_accepted.get(*k as usize)) {
+                Some(name) => atom(self.read(name)),
+                None => Err(self.unsupported(e, "the output of a last-accepted site")),
             },
             Expression::Convolution(k) => match self.analog.as_ref().and_then(|r| r.convolutions.get(*k as usize)) {
                 Some(name) => atom(self.read(name)),

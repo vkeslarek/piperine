@@ -65,6 +65,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `limit` | §22.8.4 | a body only the simulator has (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
 | `convolve` | §22.8.4 | a body only the simulator has (§14) |
+| `last_accepted` | §22.8.4 | the value at the last accepted point, a state only the solver keeps (§14.15) |
 | `emit` | §22.9.2 | writes a record to a stream of the run |
 | `finish` | §22.6.2 | writes the reserved stream `sim` |
 | `check` | §22.6.3 | writes the reserved stream `checks` |
@@ -145,6 +146,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
 | `ddt`, `delay`, `limit`, `noise`, `convolve` | core module, result `f64` | §22.8.4 | §14.5 to §14.8, §14.14 |
+| `last_accepted` | core module, result `Option<f64>` | §22.8.4 | §14.15 |
 | `RecordValue`, `RecordFields` | traits | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
 | `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
@@ -2425,7 +2427,21 @@ pub mod structure {
         reltol: Option<f64>,
         abstol: Option<f64>,
     ) -> f64 {}
+
+    /// The value `x` had at the last accepted time point (§14.15): `None` where no time point precedes. The result is at
+    /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
+    #[stage(solve)]
+    pub extern "intrinsic" module last_accepted(x: f64) -> Option<f64> {}
 }
+```
+
+#### 22.8.5 `last_accepted`
+
+`last_accepted(x)` is the intrinsic module declared above: `x` at the last accepted time point of a transient, `None` where no time
+point precedes. Its rules are §14.15, stated there once; the solver keeps it as a term of its own kind (ABI §6.1.2, Annex C).
+
+```rust,fragment
+let q = if last_accepted(q).is_some() { last_accepted(q).unwrap() + (v - v_prev) * (c + c_prev) / 2.0 } else { c * v };
 ```
 
 ### 22.9 Records

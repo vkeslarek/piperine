@@ -143,6 +143,14 @@ impl ToleranceContract {
                     own power-law rule; the floor (V or A per root hertz) is far under every density a twin prints",
     };
 
+    /// Agreement bound for a density a model computes in closed form (a `noise` source of a known power into a known load), read from a
+    /// noise run: the same number written two ways, so the bound is rounding alone.
+    pub const NOISE_CLOSED_FORM: Self = Self {
+        reltol: 1e-9,
+        abstol: 0.0,
+        rationale: "the closed form and the solved density are one expression evaluated in two orders; only rounding separates them",
+    };
+
     /// The relative factor applied to the larger compared magnitude.
     pub fn reltol(&self) -> f64 {
         self.reltol

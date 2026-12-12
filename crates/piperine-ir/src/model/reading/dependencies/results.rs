@@ -47,6 +47,8 @@ pub(crate) struct BodyDependencies {
     pub(super) delay_maxima: Vec<Sources>,
     /// Per convolution site: its input, second integral, steady gain, response and two tolerances.
     pub(super) convolutions: Vec<[Sources; 6]>,
+    /// Per last-accepted site: what its input reads.
+    pub(super) last_accepted_inputs: Vec<Sources>,
     pub(super) noise_densities: Vec<Sources>,
     pub(super) traces: Vec<Sources>,
     /// Per observable `let` (`Body::observables`): what its value reads.

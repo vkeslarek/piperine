@@ -127,6 +127,12 @@ impl Transpiler {
         self.ir.bodies().any(|body| !body.session_parameters().is_empty() || !body.traces().is_empty() || carried_variable(body))
     }
 
+    /// Whether the design unwraps an `Option` (`unwrap`, `expect`): the printed `runtime::Unwrap` and the panic it raises live
+    /// in the files of `runtime`, whatever else the design holds, so a design with no digital form still gets them.
+    pub fn has_unwrap(&self) -> bool {
+        self.ir.expressions().any(|e| matches!(e, Expression::Unwrap { .. }))
+    }
+
     /// Whether the design derives a param from another: its derive functions read pins through `runtime::Carried`.
     pub fn derives(&self) -> bool {
         !piperine_plan::DerivePlan::of(&self.ir).bindings().is_empty()
@@ -173,7 +179,7 @@ impl Transpiler {
         let rustc = Rustc::locate(settings)?;
         let cache = Cache::at(&settings.cache)?;
         let numbers = self.number_widths();
-        let runtime = Runtime::files_for(RuntimeForms { digital: numbers || self.digital() || self.loops() || self.integers() || self.carried_params() || self.carried_sites() || self.tables() || self.derives(), numbers, fused: self.units.any() });
+        let runtime = Runtime::files_for(RuntimeForms { digital: numbers || self.digital() || self.loops() || self.integers() || self.carried_params() || self.carried_sites() || self.tables() || self.derives() || self.has_unwrap(), numbers, fused: self.units.any() });
         let (key, abi_key) = Self::cache_keys(&source, &runtime, rustc.version_text(), AbiSource::FILES);
 
         // RS-04 AC 5: an entry that is incomplete or fails to open is not what it recorded; it

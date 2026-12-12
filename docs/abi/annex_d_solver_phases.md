@@ -50,6 +50,8 @@ pin, or fires an `IRREVERSIBLE` reaction or a host waiter. The analog solver att
 the values from before the instant. A rejection restores the checkpoint. On acceptance the instant
 runs, its changes are delivered with a restart mode, and the observations are flushed. The device is
 called by the two sub-solvers only, and is never told of a checkpoint, a rejection or a restore.
+A `LAST_ACCEPTED` term contributes the real it kept at the last acceptance; at acceptance the solver
+replaces it with the value its function wrote in the accepted solution (6.1.2).
 
 **A convolution in a transient step.** At the operating point the history of a `CONVOLUTION` term
 holds one sample, the operating point's value. Before the Newton iterations of a step of size *h*,

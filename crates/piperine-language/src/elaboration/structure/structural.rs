@@ -434,6 +434,18 @@ impl StructureLowering<'_, '_, '_> {
                 self.state.structure.keys.add(*module, param, &order);
             }
         }
+        // A param read by the range of an `analog` loop that is unrolled is structural too: each iteration is lowered at elaboration (§11 rule 12).
+        for module in modules {
+            let order = self.params_of(*module);
+            let mut read = Vec::new();
+            for (low, high) in self.analog().unrolled_loop_ranges(*module) {
+                self.collect_params(low, &mut read);
+                self.collect_params(high, &mut read);
+            }
+            for param in read {
+                self.state.structure.keys.add(*module, param, &order);
+            }
+        }
         // A param read by a const generic argument of a placement is structural too (`Taps::<{ count }>`, GN-20).
         for module in modules {
             let order = self.params_of(*module);

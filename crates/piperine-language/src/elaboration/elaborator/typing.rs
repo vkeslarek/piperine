@@ -30,6 +30,13 @@ impl<'d, 't> Elaboration<'d, 't> {
         ValueTypes { arena: &self.state.values.type_arena }.of(ty)
     }
 
+    /// The IR type of a value of `ty` held as one value: [`Self::value_type`], and for an `Option` the packed pair
+    /// (`ValueType::Option`), as a carrier, a param or an observable holds it.
+    pub(in crate::elaboration) fn stored_value_type(&self, ty: &CheckedType) -> Option<ValueType> {
+        let types = ValueTypes { arena: &self.state.values.type_arena };
+        types.of(ty).or_else(|| types.packed_option(ty))
+    }
+
     /// `ty` with each `[_; T::WIDTH]` that is still generic (the consts evaluator folds the built-in layouts) folded
     /// to the `WIDTH` of the hand-written `impl Repr` of the type `T` is given.
     pub(in crate::elaboration) fn with_hand_written_widths(&self, ty: &CheckedType) -> CheckedType {

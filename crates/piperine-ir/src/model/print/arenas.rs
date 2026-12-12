@@ -241,6 +241,7 @@ impl<'a> IrPrinter<'a> {
             Expression::Derivative(k) => format!("derivative D{k}"),
             Expression::Delay(k) => format!("delay {k}"),
             Expression::Convolution(k) => format!("convolution {k}"),
+            Expression::LastAccepted(k) => format!("last_accepted {k}"),
             Expression::Noise(k) => format!("noise {k}"),
             Expression::SessionParameter { parameter } => format!("simparam {parameter}"),
             Expression::ParamPrevious(i) => format!("param_previous {i}"),

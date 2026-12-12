@@ -98,7 +98,7 @@ impl<'s> Validator<'s> {
             Entry::Continuous(pin) => Self::unknown_bits("present", pin.present, 0b111),
             Entry::Discrete(pin) => Self::unknown_bits("present", pin.present, 0b11)
                 .or_else(|| Self::unknown_bits("flags", pin.flags, Self::all_discrete_pin_flags())),
-            Entry::Term(term) => Self::unknown_value("operator", term.operator, term_operator::DIRECT, term_operator::CONVOLUTION),
+            Entry::Term(term) => Self::unknown_value("operator", term.operator, term_operator::DIRECT, term_operator::LAST_ACCEPTED),
             Entry::Source(source) => Self::unknown_value(
                 "small_signal_source_kind",
                 source.small_signal_source_kind,

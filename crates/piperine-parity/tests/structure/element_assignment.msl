@@ -1,0 +1,16 @@
+//! An element of a local array is a place (Part I §1.5.12), run: `fill(2.0)` writes one element, then every element, then adds to one.
+
+/// `[0; 4]`, the element 2 set to `x`, every element set to `x`, the element 1 raised by `x`: `[x, 2x, x, x]`, and the sum of the
+/// elements 0, 1 and 3 is `4x`.
+fn fill(x: f64) -> f64 {
+    let r#out = [0.0; 4];
+    r#out[2] = x;
+    for k in 0..4 { r#out[k] = x; }
+    r#out[1] += x;
+    r#out[0] + r#out[3] + r#out[1]
+}
+
+module Source(o: Electrical) {}
+analog for Source { v(o, gnd) +> fill(2.0); }
+
+module Top() { signal o: Electrical; let s = Source(o); }

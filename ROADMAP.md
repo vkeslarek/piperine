@@ -102,7 +102,7 @@ Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI 
 | `host-analyses` | S-parameters, Fourier, distortion, operating-point variables (H2) | spec |
 | `live-param-defaults` | A param default recomputed on a host `set` of the param it reads (via `Params`/`Derive`, MD-69), so that param stays live — relaxes `E0803`; option 2 of the 2026-11-24 structural-param decision | spec (user, 2026-11-24) |
 | `sweeps-montecarlo-optimization` | Multi-axis sweeps, Monte Carlo, optimization (H2, H7) | spec |
-| `gradients` | Adjoint gradients (H8, `E0807`–`E0809`) | spec |
+| `gradients` | Adjoint gradients (H8, `E0807`–`E0809`). It receives SM-18 AC 6 of `spec-closure` (the sensitivity of `last_accepted(x)` along a transient trajectory is that of `x` at the previous accepted point) and ABI §6.1.2 rule 4 | spec |
 | `cli-packages` | Packages from the command line (H10) | spec |
 | `conformance` | The galleries and conformance on the compiled backend (U1, U2, U4, U6, U8, U9) | spec |
 | `foreign-models` | Foreign and OSDI models, linking (L12, L33); writes its own Book chapter and listings | spec |

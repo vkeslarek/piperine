@@ -1,0 +1,28 @@
+//! An array param bound from the placer's params and from a body `let` (Part III §8.1.19), run: the value is fixed at stage
+//! `param`, so the conductance `den[1]` of the placed `Pole` is `r * c` and the node it loads settles at `1 / (r * c)` volts.
+
+/// A pull of one ampere into a node.
+module Pull(p: Electrical) {}
+analog for Pull { i(p, gnd) +> -1.0; }
+
+/// A conductance of `den[1]` siemens.
+module Pole(p: Electrical, n: Electrical) { den: [f64; 2] = [1.0, 1.0]; }
+analog for Pole { i(p, n) +> v(p, n) * den[1]; }
+
+/// `den: [1.0, r * c]`, a value that reads two params of the placer: 6 S.
+module FromParams() {
+    r: f64 = 2.0;
+    c: f64 = 3.0;
+    signal a: Electrical;
+    let pull = Pull(a);
+    let pole = Pole(a, gnd) { den: [1.0, r * c] };
+}
+
+/// `den: [1.0, k]`, a value that reads a body `let` of the placer: 8 S.
+module FromLet() {
+    r: f64 = 2.0;
+    signal a: Electrical;
+    let k = r * 4.0;
+    let pull = Pull(a);
+    let pole = Pole(a, gnd) { den: [1.0, k] };
+}

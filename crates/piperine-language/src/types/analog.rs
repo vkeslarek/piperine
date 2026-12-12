@@ -2,6 +2,7 @@
 
 mod analog;
 mod convolve;
+mod last_accepted;
 pub(super) mod continuity;
 pub(super) mod nature;
 pub(super) mod nature_rules;

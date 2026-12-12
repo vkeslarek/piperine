@@ -298,7 +298,7 @@ before the redesign of the front end, and their tests are final: a later phase m
 
 **Acceptance Criteria**:
 1. WHEN `signal history: Bit<[f64; 4]>` is read as `history[k]` in an `analog` block THEN the system SHALL compile the design without a `rustc` error and give the element's value.
-2. WHEN `out[k] = x;` is written in a `fn` with `out` a local array THEN the system SHALL assign the element and SHALL NOT report `E0900`.
+2. WHEN `r#out[k] = x;` is written in a `fn` with `r#out` a local array (`out` is a reserved word) THEN the system SHALL assign the element and SHALL NOT report `E0900`.
 
 **SM-13. A `ddt` input under an `if` over a body `let` (SM-SC13; P3.6).**
 
@@ -334,7 +334,7 @@ before the redesign of the front end, and their tests are final: a later phase m
 3. WHEN a transient solves its time point `n ≥ 1` THEN `last_accepted(x)` SHALL be `Some` of the value `x` had at the last solution of point `n − 1`, the operating point being point 0 (so the first step reads the DC solution).
 4. WHEN a step is rejected and retried, or the integrator takes its internal TR stage THEN the value SHALL stay that of the last accepted point, and reading it SHALL NOT make a jump or restart the integrator (§15.2).
 5. WHEN `ddx` is taken of an expression that reads `last_accepted(x)` THEN its tangent SHALL be 0 against every leaf, and its result SHALL have no direct dependence on `x` (§8.3.5), so a charge defined from its own last value (`charge(q) +> f(last_accepted(q), ..);`) is legal feedback.
-6. WHEN a transient's sensitivity to a param is computed along the trajectory (§23.3) THEN the sensitivity of `last_accepted(x)` SHALL be that of `x` at the previous accepted point, as for the history of a `delay` term.
+*AC 6 (the sensitivity of `last_accepted(x)` along a transient trajectory, §23.3) moved to the `gradients` feature (ROADMAP) with H8, because a sensitivity along a transient trajectory is that feature's analysis (the orchestrator's ruling of 2026-12-11 under the user's delegation, for the user's review); AC 7 and AC 8 keep their numbers.*
 7. IF `last_accepted` is called with an `f64` expression in the place of the carrier THEN the system SHALL report `E0187`, and WHEN a `fn` or a closure that receives a carrier calls it THEN the system SHALL accept it.
 8. WHEN `Mos1`'s Meyer charge is written `q = q₋ + (v − v₋)(c + c₋)/2` with `last_accepted` of the charge signal, of the branch and of the capacitance signal, starting at `c · v` when it is `None` THEN the `gate_charging` cell of T68 SHALL match ngspice (`mos1load.c` 778-822) within `ToleranceContract`.
 
@@ -1389,6 +1389,8 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | An `Option` `let` of the `analog` block read in a `ddx` value (`let held = Some(v(a) * v(a)); ddx(held.unwrap_or(0.0), v(a))`; `P0001` "this form of an `Option` value" today) elaborates: the `let` is read as its source there, so its tangent is that of its payload | EVAL-08 | EVAL-08 |
 | A `ddx` through a float `%` (`ddx(x % y, x)`; `P0001` "a form of the derivative with no rule" naming `a remainder` today) elaborates: its derivative is `da - db * trunc(a / b)`, the rule of the runtime's `RealDual` | SM-16 | SM-16 |
 | A call through a `fn` pointer chosen at run time under `ddx`, whose arguments do not move with the probe (`ddx(f(2.0) * v(a), v(a))` with `f = if v(a) > 0.0 { sq } else { cube }`; `P0001` "a call inside a `ddx` that expands to no expression" today) has the tangent 0 and elaborates; one whose argument moves is refused by the new `E0459`, where it was the same `P0001` | EVAL-08 | EVAL-08 |
+| A `let` of a name or of a tuple, an `if` and a `match` in the argument of an `at` (`P0001`, "a `let` in the argument of an event", today) | SM-15 | SM-15 |
+| A carrier's initial value in generation that reads both the loop variable and a param, `for j in 0..2 { signal s: Bit<u8> = (j as u8) + n; }` (`P0001`, "a carrier's initial value that reads a param", today, GAPS L97) | SM-09 | SM-09 |
 
 ### Not a change
 

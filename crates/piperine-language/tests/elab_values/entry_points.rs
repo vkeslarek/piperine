@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::observable_lines::ObservableLines;
 
 /// The six twins of `tests/e2e/twins/` and the module each places.
 const TWINS: &[(&str, &str)] = &[("divider", "Divider"), ("diode_iv", "DiodeIv"), ("diode_series", "DiodeSeries"), ("ac_rc", "AcRc"), ("tran_rc", "TranRc"), ("isrc_r", "IsrcR")];
@@ -108,23 +109,6 @@ fn elaborating_twice_prints_the_same_text() {
         let second = Elaborator::new(&design).run(top).unwrap_or_else(|d| panic!("{file}: {d:?}"));
         assert_eq!(first.print_structural(), second.print_structural(), "{file}");
         assert_eq!(first.to_string(), second.to_string(), "{file}: the full text, origins included");
-    }
-}
-
-/// The `observable` lines of a structural print, which the hand-built goldens (written before the IR listed named `let`s) do
-/// not have: the print without them, and them.
-struct ObservableLines;
-
-impl ObservableLines {
-    /// The print with its `observable` lines taken out, and those lines in order.
-    fn split(text: &str) -> (String, Vec<String>) {
-        let (observables, rest): (Vec<&str>, Vec<&str>) = text.lines().partition(|line| line.trim_start().starts_with("observable "));
-        (rest.join("\n") + "\n", observables.into_iter().map(str::to_string).collect())
-    }
-
-    /// The `let`s of the `analog` block of the diode of `devices.msl`, listed once each, in source order.
-    fn diode() -> Vec<String> {
-        ["nvt", "vcrit", "vd", "id"].iter().map(|name| format!("  observable \"{name}\" Analog = {name}")).collect()
     }
 }
 

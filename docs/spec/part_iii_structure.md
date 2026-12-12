@@ -187,7 +187,7 @@ argument, a generation range or condition, an array length, a param default and 
   A name **MUST** be a param of the module and **MUST NOT** repeat.
 - **§8.1.19** A bound value is an expression over the parent's params, constants and const
   generics (stage `param`). A value later than `param` is `E0321`, and `E0323` when what it reads is
-  an `analysis`-stage function. It **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result.
+  an environment function (§14.4: `temperature()`, `now()`, `simparam(..)`). It **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result.
 - **§8.1.20** Params **MUST** be declared at the top level of the body, never inside generation.
 - **§8.1.21** The environment functions of §14.4 **MUST NOT** appear in a const context.
 
@@ -494,14 +494,15 @@ An **instance** is one elaborated copy of a module, with its own signals, state 
 **placement** is a syntactic occurrence of the `instance` production: a module name, or a template
 value (§8.4), called with connections.
 
-**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is written and
-elaborated, as a statement, bound by a `let`, or inside an expression. **An instance with a value input is named like any
-other** when each value input it is given is a param value (a literal, a const, a param of the placer, `None`, or `Some` of
-one) and the placer has neither a result nor a value input of its own: bound by a `let` it has the `let`'s name, it keeps its
-path, its params (each value input one of them) and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for
-a module with no value input. A placement whose value input reads what the placer computes (a probe, a carrier or a result) is
-inlined into the placer: its nodes are named under the placement's name, but it has no instance of its own, so a host read of
-its branch current or of its params by that name is `E0801` (`GAPS.md` L104).
+**A placement written as a statement or bound by a `let` is an instance of `M`**, with its own path, signals, state and params, when
+`M` declares no result, the placement is written in the body of a module and not in a behavior block, and the placer has neither a
+result nor a value input of its own. **An instance with a value input is named like any other** when, besides, each value input it is given is a
+param value (a literal, a const, a param of the placer, `None`, or `Some` of one): bound by a `let` it has the `let`'s name, it keeps
+its path, its params (each value input one of them) and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for a
+module with no value input. Every other placement is inlined into the placer: a placement of a module with a result (`let l = Load(a);`),
+a placement written inside a behavior block, a placement in a placer that has a result or a value input, and a placement whose value input
+reads what the placer computes (a probe, a carrier or a result). Its nodes are named under the placement's name, but it has no instance
+of its own, so a host read of its branch current or of its params by that name is `E0801` (`GAPS.md` L104).
 
 **Static semantics**
 

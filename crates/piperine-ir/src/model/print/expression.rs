@@ -392,6 +392,7 @@ impl<'a> IrPrinter<'a> {
             Expression::Derivative(k) => next.push(text(format!("rate(D{k})"))),
             Expression::Delay(k) => next.push(text(format!("delay{k}.value"))),
             Expression::Convolution(k) => next.push(text(format!("convolution{k}.value"))),
+            Expression::LastAccepted(k) => next.push(text(format!("last_accepted{k}.value"))),
             Expression::Noise(k) => next.push(text(format!("noise{k}.value"))),
             Expression::SessionParameter { parameter } => {
                 let name = scope.session_parameters.get(*parameter as usize).map_or(format!("<bad session parameter {parameter}>"), |p| format!("{:?}", p.name));
@@ -507,7 +508,7 @@ impl<'a> IrPrinter<'a> {
         let value_type = |id: &ExpressionId| ir.expressions.get(id.index()).map(|e| e.value_type.clone());
         match kind {
             Expression::Environment(ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven) | Expression::Fired(_) => Some(ValueType::Bool),
-            Expression::Real(_) | Expression::Math { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::Probe { .. } | Expression::Environment(_) | Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) => {
+            Expression::Real(_) | Expression::Math { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::Probe { .. } | Expression::Environment(_) | Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) => {
                 Some(ValueType::F64)
             }
             Expression::SessionParameter { .. } => Some(ValueType::Option(Box::new(ValueType::F64))),

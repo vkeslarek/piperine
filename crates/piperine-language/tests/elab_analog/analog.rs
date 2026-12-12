@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::observable_lines::ObservableLines;
 
 
 /// One function block of a golden text of `piperine-ir`: the `fn` line and its indented lines.
@@ -282,23 +283,6 @@ module Top() { signal s: Electrical; let m = M { }(s, gnd); }";
     assert_eq!(Block::contributions(&text, "M"), ["b0.flow +> direct (probe(p, n) / r)"], "{text}");
 }
 
-/// The `observable` lines of a structural print, which the hand-built goldens (written before the IR listed named `let`s) do
-/// not have: the print without them, and them.
-struct ObservableLines;
-
-impl ObservableLines {
-    /// The print with its `observable` lines taken out, and those lines in order.
-    fn split(text: &str) -> (String, Vec<String>) {
-        let (observables, rest): (Vec<&str>, Vec<&str>) = text.lines().partition(|line| line.trim_start().starts_with("observable "));
-        (rest.join("\n") + "\n", observables.into_iter().map(str::to_string).collect())
-    }
-
-    /// The `let`s of the `analog` block of the diode of `devices.msl`, listed once each, in source order.
-    fn diode() -> Vec<String> {
-        ["nvt", "vcrit", "vd", "id"].iter().map(|name| format!("  observable \"{name}\" Analog = {name}")).collect()
-    }
-}
-
 #[test]
 fn the_device_bodies_equal_the_structural_goldens() {
     // The five devices of the M1 library, placed once each, printed in structural form: each
@@ -455,4 +439,17 @@ fn equal_access_names_are_e0205() {
     let err = SourceElaboration::run(&HeatNature::source("access: same", "access: same"), "Top").expect_err("equal access names");
     assert_eq!(SourceElaboration::codes(&err), ["E0205"]);
     assert!(err[0].diagnostic.message.contains("`same`") && err[0].diagnostic.message.contains("`Heat`"), "{}", err[0].diagnostic.message);
+}
+
+#[test]
+fn last_accepted_lowers_to_its_term() {
+    // §14.15, ABI §6.1.2: one call is one site, whose input is lowered standalone and whose value is the pin
+    // `last_accepted<k>.value`; the `Option` is present in a transient analysis away from the equilibrium solve
+    let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(v(a, gnd)); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.last_accepted().len(), 1);
+    let text = ir.to_string();
+    assert!(text.contains("last_accepted0(probe(a, gnd)"), "{text}");
+    assert!(text.contains("last_accepted0.value"), "{text}");
 }

@@ -185,6 +185,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             LanguageItem::Ddt => self.lower_derivative(scope, expr, &args, origin),
             LanguageItem::Delay => self.lower_delay(scope, expr, &args, origin),
+            LanguageItem::LastAccepted => self.lower_last_accepted_option(scope, expr, &args, ty, origin),
             LanguageItem::Noise => self.lower_noise(scope, expr, &args, origin),
             // `reltol` may be left out while `abstol` is given: the arguments are read slot by slot
             LanguageItem::Convolve => {

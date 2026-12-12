@@ -118,6 +118,7 @@ impl ClassCheck<'_> {
         let mut roots: Vec<ExpressionId> = body.params.iter().filter_map(|p| p.check).collect();
         roots.extend(body.derivatives.iter().flat_map(|d| [d.state].into_iter().chain(d.abstol)));
         roots.extend(body.noise_sources.iter().map(|n| n.density));
+        roots.extend(body.last_accepted.iter().map(|site| site.input));
         roots.extend(body.delays.iter().flat_map(|d| [d.input, d.time].into_iter().chain(d.maximum)));
         roots.extend(body.convolutions.iter().flat_map(|c| [c.input, c.second_integral, c.steady, c.response].into_iter().chain(c.relative_tolerance).chain(c.absolute_tolerance)));
         roots.extend(body.drives.iter().flat_map(|d| [d.value].into_iter().chain(d.after)));
@@ -316,7 +317,7 @@ impl ClassCheck<'_> {
             out_e.push(e);
             match &data.kind {
                 Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) => {}
-                Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
+                Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
                 Expression::Unwrap { is, value, .. } => stack_e.extend([*is, *value]),
                 Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => stack_e.push(*expression),
                 Expression::Binary { left: lhs, right: rhs, .. } => stack_e.extend([*lhs, *rhs]),

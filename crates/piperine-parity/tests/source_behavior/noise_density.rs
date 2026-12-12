@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use piperine_api::{ApiProject, Failure, Record, RecordSink, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 
 /// A sink that keeps nothing: these tests read the report.
 struct Ignore;
@@ -31,21 +32,33 @@ impl DensityBenches {
 
     /// The output density at each sweep frequency of the noise run of `top`, or the failure.
     fn density(top: &str) -> Result<Vec<f64>, Failure> {
+        Self::density_at_multiplicity(top, None)
+    }
+
+    /// The output density at each sweep frequency of the noise run of `top`, with the session parameter `multiplicity` set to `multiplicity`
+    /// when it is given.
+    fn density_at_multiplicity(top: &str, multiplicity: Option<f64>) -> Result<Vec<f64>, Failure> {
         let project = ApiProject::file(&Self::path())?;
-        let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("noise".into()), output: Some("o".into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("noise".into()), output: Some("o".into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), simparam: multiplicity.map(|m| vec![("multiplicity".to_string(), m)]).unwrap_or_default(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
         session.run(Rc::new(RefCell::new(Ignore)))?;
         Ok(session.noise_report().expect("a report").output.clone())
     }
 
-    /// Asserts the density of `top` is the closed form `1 kohm * sqrt(3e-18)` at every frequency.
+    /// Asserts the density of `top` is the closed form `1 kohm * sqrt(3e-18 * m)` at every frequency, `m` the multiplicity the run sets (1 when
+    /// it sets none).
     fn assert_matches_the_inline_density(top: &str) {
-        let wanted = 1e3 * (3e-18_f64).sqrt();
-        let got = Self::density(top).unwrap_or_else(|failure| panic!("{top}: {failure}"));
+        Self::assert_density_at_multiplicity(top, None, 1.0);
+    }
+
+    /// Asserts the density of `top` run with `multiplicity` is the closed form for `scale` times `3e-18` at every frequency.
+    fn assert_density_at_multiplicity(top: &str, multiplicity: Option<f64>, scale: f64) {
+        let wanted = 1e3 * (3e-18_f64 * scale).sqrt();
+        let got = Self::density_at_multiplicity(top, multiplicity).unwrap_or_else(|failure| panic!("{top}: {failure}"));
         assert_eq!(got.len(), Self::POINTS, "{top}");
         for (index, density) in got.iter().enumerate() {
-            assert!((density - wanted).abs() <= 1e-9 * wanted, "{top} at point {index}: {density:e}, inline {wanted:e}");
+            ToleranceContract::NOISE_CLOSED_FORM.assert(&Point::new(top, "output density", Coordinate::Frequency(1e3 * 10f64.powi(index as i32))), wanted, *density);
         }
     }
 }
@@ -65,6 +78,13 @@ fn sm01_ac1_psd_noise_calls_fn_reads_let_calls() {
     for top in ["LetBench", "OptionBench", "MultiplicityBench"] {
         DensityBenches::assert_matches_the_inline_density(top);
     }
+}
+
+#[test]
+fn a_density_that_reads_the_multiplicity_scales_with_it() {
+    // SM-01 AC 1: `multiplicity()` in the `psd` is read, not dropped: at m = 2 the density is that of `2 * 3e-18`, at m = 4 of `4 * 3e-18`
+    DensityBenches::assert_density_at_multiplicity("MultiplicityBench", Some(2.0), 2.0);
+    DensityBenches::assert_density_at_multiplicity("MultiplicityBench", Some(4.0), 4.0);
 }
 
 #[test]

@@ -42,6 +42,13 @@ impl Convolved {
         running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves").get_node(&output).expect("v(o)")
     }
 
+    /// The operating-point `v(o)` of `top`.
+    fn operating_output(top: &str) -> f64 {
+        let mut running = Self::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
+        let output = Self::node(&running.ir, top, "o");
+        running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves").get_node(&output).expect("v(o)")
+    }
+
     /// `(frequency, v(first), v(second))` of the AC sweep of `top` at each of `frequencies`, as `(re, im)`.
     fn sweep(top: &str, nodes: [&str; 2], frequencies: &[f64]) -> Vec<(f64, (f64, f64), (f64, f64))> {
         let mut running = Self::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
@@ -154,4 +161,16 @@ fn the_adjoint_through_a_convolution_names_the_instance_whose_steady_gain_it_ste
     let at = Point::new("convolve gained low-pass, adjoint", "d v(o) / d gain", Coordinate::OperatingPoint);
     ToleranceContract::SENSITIVITY.assert(&at, 12.0, actual);
     assert!(result.fallback_users.contains("GainBench.low"), "the differenced instance is named: {:?}", result.fallback_users);
+}
+
+#[test]
+fn sm08_ac1_a_closure_or_an_option_in_the_input_and_the_steady_gain_runs_as_the_inline_twin() {
+    // §14.14.12: the input and the steady gain through a closure, and through an `Option` bound by a `match`, give what the
+    // same expression written inline gives: 3 V * 2 through a steady gain of 2 * 1.5 is 18 V at the operating point
+    let at = |top: &'static str| Point::new(top, "v(o)", Coordinate::OperatingPoint);
+    let inline = Convolved::operating_output("InlineFormBench");
+    ToleranceContract::DC_VOLTAGE.assert(&at("inline form"), 18.0, inline);
+    for top in ["ClosureFormBench", "OptionFormBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&at(top), inline, Convolved::operating_output(top));
+    }
 }

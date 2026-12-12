@@ -234,6 +234,9 @@ impl AnalogTyping<'_, '_> {
         if item == LanguageItem::Convolve {
             self.convolution_content(expr, args);
         }
+        if item == LanguageItem::LastAccepted {
+            self.last_accepted_input(expr, args);
+        }
         Some(result)
     }
 

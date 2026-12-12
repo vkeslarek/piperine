@@ -32,6 +32,16 @@ pub struct Observable {
     pub observed: bool,
 }
 
+/// A named `let` the body does not list, because its value places a primitive (a `ddt`, a `delay`, a `convolve`) and listing it would
+/// add a site of its own to every design that never reads it: the host that names it is refused by name, not answered "names nothing".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnlistedObservable {
+    /// The name of the `let`.
+    pub name: String,
+    /// Source location of the `let`.
+    pub origin: IrOrigin,
+}
+
 /// What a named `let` of an `analog` block may not take the name of: the names of the other items of its module.
 pub(crate) struct ObservableNames<'a> {
     /// The params, ports, signals and arrays of the body, by name.

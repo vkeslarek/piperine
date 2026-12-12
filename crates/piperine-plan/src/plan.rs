@@ -34,6 +34,7 @@ use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, Val
 mod authored;
 mod builder;
 mod convolutions;
+mod last_accepted;
 mod observables;
 
 pub(crate) use authored::PlanShape;
@@ -82,6 +83,12 @@ pub enum PlanTerm {
     /// kernel is written by the site's three kernel functions, its compaction tolerances are the pins
     /// `convolution<k>.reltol` and `convolution<k>.abstol` or the session's (ABI §6.1.1).
     ConvolutionHistory(u32),
+    /// A last-accepted site's `FLOW {u, GROUND}` term, `u` being its output pin `last_accepted<k>.value` (ABI
+    /// §6.1: the row `u - op(x) = 0`).
+    LastAcceptedOutput(u32),
+    /// A last-accepted site's `LAST_ACCEPTED {u, GROUND}` term of value `-x`, `x` being the site's input
+    /// (ABI §6.1.2).
+    LastAcceptedHistory(u32),
 }
 
 /// What a function computes: one walk of the `analog` block in one mode.
@@ -161,6 +168,9 @@ pub enum PlanSource {
     /// A convolution site's output pin `convolution<k>.value` (ABI §6.1's private pin `u`): a continuous
     /// unknown that is `steady·x` in an equilibrium solve.
     Convolution(u32),
+    /// A last-accepted site's output pin `last_accepted<k>.value` (ABI §6.1's private pin `u`): a continuous
+    /// unknown that is the value the site's input had at the last accepted solution.
+    LastAccepted(u32),
     /// A `limit` site's input `VALUE`.
     LimitValue(u32),
     /// An `ac_stim` site's input `VALUE`.
@@ -249,12 +259,12 @@ impl PlanSource {
 
     /// A continuous pin: read as 0 by the affine rule.
     pub fn is_pin(self) -> bool {
-        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Convolution(_))
+        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Convolution(_) | PlanSource::LastAccepted(_))
     }
 
     /// A read the walk carries a tangent for.
     pub fn is_differentiable(self) -> bool {
-        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Convolution(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_))
+        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Convolution(_) | PlanSource::LastAccepted(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_))
     }
 }
 
@@ -402,9 +412,10 @@ impl ReadSet {
         set.0.extend(body.derivative_reads(target).into_iter().map(PlanSource::Derivative));
         set.0.extend(body.delay_reads(target).into_iter().map(PlanSource::Delay));
         set.0.extend(body.convolution_reads(target).into_iter().map(PlanSource::Convolution));
+        set.0.extend(body.last_accepted_reads(target).into_iter().map(PlanSource::LastAccepted));
         // A noise source's input is read by the analog evaluation alone (ABI §7.1): a check, an
         // event, a drive or a reaction reads 0 there, which is the value at every accepted solution.
-        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::NoiseDensity(_) | Query::Trace(_) | Query::Observable(_)) {
+        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::LastAcceptedInput(_) | Query::NoiseDensity(_) | Query::Trace(_) | Query::Observable(_)) {
             set.0.extend(body.noise_reads(target).into_iter().map(PlanSource::NoiseValue));
         }
         set.0.extend(body.session_parameter_reads(target).into_iter().map(PlanSource::SessionParameter));
@@ -480,6 +491,8 @@ pub struct PlanPins {
     /// Per convolution site, its private `F64` pins `convolution<k>.reltol` and `convolution<k>.abstol`, after
     /// the delay `max` pins; `None` for a tolerance the site does not give.
     pub convolution_tolerances: Vec<(Option<u32>, Option<u32>)>,
+    /// The output pin `last_accepted<k>.value` of each last-accepted site, after the convolution output pins.
+    pub last_accepted: Vec<u32>,
     /// The `GLOBAL` `SETTLE` pin, after the delay `max` pins, when the body has a `settle`
     /// event (§13 rule 17): the engine fires it in the settle phase (§15 step 4).
     pub settle: Option<u32>,
@@ -590,6 +603,11 @@ impl PlanPins {
     /// The output pin of convolution site `k`; `GROUND` out of range.
     pub fn convolution(&self, k: u32) -> u32 {
         self.convolutions.get(k as usize).copied().unwrap_or(GROUND)
+    }
+
+    /// The output pin of last-accepted site `k`; `GROUND` out of range.
+    pub fn last_accepted(&self, k: u32) -> u32 {
+        self.last_accepted.get(k as usize).copied().unwrap_or(GROUND)
     }
 
     /// The `reltol` pin of convolution site `k`; `SESSION_DEFAULT` when it gives none.
@@ -763,8 +781,8 @@ impl BodyPlan {
                 PlanTerm::Flow(b) => body.is_affine(*b),
                 // which kind a switch branch's equation takes is decided per solve (§11 rule 2)
                 PlanTerm::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),
-                PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) | PlanTerm::ConvolutionOutput(_) => true,
-                PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) => false,
+                PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) | PlanTerm::ConvolutionOutput(_) | PlanTerm::LastAcceptedOutput(_) => true,
+                PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) | PlanTerm::LastAcceptedHistory(_) => false,
             })
             .chain(std::iter::repeat_n(false, times.len() + traced.len()))
             .collect();
@@ -799,6 +817,8 @@ impl BodyPlan {
             PlanTerm::DelayHistory(k) => ReadSet::target(body, Query::DelayInput(k)),
             PlanTerm::ConvolutionOutput(k) => ReadSet([PlanSource::Convolution(k)].into_iter().collect()),
             PlanTerm::ConvolutionHistory(k) => ReadSet::target(body, Query::ConvolutionInput(k)),
+            PlanTerm::LastAcceptedOutput(k) => ReadSet([PlanSource::LastAccepted(k)].into_iter().collect()),
+            PlanTerm::LastAcceptedHistory(k) => ReadSet::target(body, Query::LastAcceptedInput(k)),
             PlanTerm::Eq(b) => {
                 let mut set = ReadSet::target(body, Query::Flow(b));
                 let branch = &body.branches()[b as usize];
@@ -916,6 +936,7 @@ impl BodyPlan {
             PlanSource::Derivative(k) => s.pin_read(pins.derivative(k), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Delay(k) => s.pin_read(pins.delay(k), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Convolution(k) => s.pin_read(pins.convolution(k), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::LastAccepted(k) => s.pin_read(pins.last_accepted(k), aspect::DISCRETE_PIN_VALUE),
             PlanSource::KernelLag(term) => Read::term_kernel_lag(TermIndex::at(term)),
             PlanSource::LimitValue(k) => s.input_read(k, aspect::LIMIT_VALUE),
             PlanSource::StimulusValue(k) => s.input_read(limits + k, aspect::LIMIT_VALUE),
@@ -1057,6 +1078,7 @@ impl BodyPlan {
             .chain(n(body.traces().len()).map(Query::Trace))
             .chain(Self::carried_observables(body).into_iter().map(Query::Observable))
             .chain(n(body.delays().len()).flat_map(|k| [Query::DelayInput(k), Query::DelayTime(k), Query::DelayMaximum(k)]))
+            .chain(n(body.last_accepted().len()).map(Query::LastAcceptedInput))
             .chain(n(body.convolutions().len()).flat_map(|k| {
                 [
                     Query::ConvolutionInput(k),

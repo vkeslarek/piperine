@@ -137,7 +137,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 **Dynamic semantics**
 
 1. `is_some` is true for a `Some`, `is_none` for `None`.
-2. `unwrap` and `expect` yield the payload of a `Some` and panic on `None`. The diagnostic of `expect` carries `msg`.
+2. `unwrap` and `expect` yield the payload of a `Some` and panic on `None`. The diagnostic of `expect` carries `msg`. At elaboration the panic is `E0104`; in a run it is `E0105` naming the instance and the time, whether or not a guard stands in the same expression.
 3. `unwrap_or(d)` yields the payload of a `Some`, and `d` on `None`; `d` is always evaluated. `unwrap_or_else(f)` yields `f()` on `None` and calls `f` only then.
 4. `map(f)` is `Some(f(v))` for `Some(v)` and `None` for `None`. `and_then(f)` is `f(v)` for `Some(v)` and `None` for `None`.
 5. `a.or(b)` is `a` when `a` is a `Some`, and `b` otherwise.

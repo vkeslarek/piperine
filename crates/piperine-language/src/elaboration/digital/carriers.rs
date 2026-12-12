@@ -57,6 +57,8 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) delays: Vec<piperine_ir::DelaySite>,
     /// The convolution sites of the body, in the order their `Expr::Convolution` reads number them.
     pub(in crate::elaboration) convolutions: Vec<piperine_ir::ConvolutionSite>,
+    /// The last-accepted sites of the body, in the order their `Expr::LastAccepted` reads number them.
+    pub(in crate::elaboration) last_accepted: Vec<piperine_ir::LastAcceptedSite>,
     /// The noise sources of the body, in the order their `Expr::Noise` reads number them.
     pub(in crate::elaboration) noise_sources: Vec<piperine_ir::NoiseSource>,
     /// The session parameters the body reads, one per name, in the order they were first read.
@@ -122,6 +124,8 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) delays: BTreeMap<BodyExpressionId, u32>,
     /// The convolution site of each `convolve` call read in the frame (`convolutions.rs`): one call, one site.
     pub(in crate::elaboration) convolutions: BTreeMap<BodyExpressionId, u32>,
+    /// The last-accepted site of each `last_accepted` call read in the frame (`last_accepted.rs`): one call, one site.
+    pub(in crate::elaboration) last_accepted: BTreeMap<BodyExpressionId, u32>,
     /// The noise source of each `noise` call read in the frame (`noise.rs`): one call, one source.
     pub(in crate::elaboration) noise_sources: BTreeMap<BodyExpressionId, u32>,
     /// For a reach frame (`reach/fields.rs`), the index of the child it stands for in the body's children.
@@ -152,7 +156,7 @@ impl CarrierFrame {
 
     /// The frame of the body's own module.
     pub(in crate::elaboration) fn root(module: DeclarationId) -> CarrierFrame {
-        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), last_accepted: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 
@@ -474,6 +478,10 @@ impl DigitalLowering<'_, '_, '_> {
         }
         for convolution in std::mem::take(&mut structure.convolutions) {
             let built = self.state.builder.convolution(body, convolution);
+            self.built(built);
+        }
+        for site in std::mem::take(&mut structure.last_accepted) {
+            let built = self.state.builder.last_accepted(body, site);
             self.built(built);
         }
         for trace in std::mem::take(&mut structure.traces) {

@@ -23,6 +23,7 @@ use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
+use crate::terms::last_accepted::{LastAccepted, LastAcceptedStamp};
 
 /// The coordinates of one solve (ABI §7.1, ambient inputs).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,6 +111,8 @@ pub(crate) struct InstanceState {
     pub delay: Vec<Delayed>,
     /// Per term; used by `CONVOLUTION` terms only.
     pub convolution: Vec<Convolved>,
+    /// Per term; used by `LAST_ACCEPTED` terms only.
+    pub last_accepted: Vec<LastAccepted>,
     /// The crossings' and operating-point variables' values at the last accepted solution.
     pub watched: Watched,
 }
@@ -158,6 +161,10 @@ impl InstanceState {
                 if !gain.is_finite() {
                     return Self::not_finite(inst, format!("the steady gain of term `{}`", t.name), &t.origin, gain);
                 }
+            }
+            if t.operator == TermOperator::LastAccepted {
+                // the solver ignores the partials a `LAST_ACCEPTED` term's function declares (ABI §6.1.2)
+                continue;
             }
             for p in t.direct.iter().map(|(p, _)| p).chain(t.via.iter().map(|(p, _)| p)) {
                 if !fs.jacobian[*p].is_finite() {
@@ -289,6 +296,7 @@ pub struct AssemblySnapshot {
     held: Vec<Vec<AssemblyHeld>>,
     delay: Vec<Vec<Delayed>>,
     convolution: Vec<Vec<Convolved>>,
+    last_accepted: Vec<Vec<LastAccepted>>,
     watched: Vec<Watched>,
 }
 
@@ -339,6 +347,7 @@ impl Assembly {
                 ddt: vec![History::default(); inst.terms.len()],
                 delay: vec![Delayed::default(); inst.terms.len()],
                 convolution: vec![Convolved::default(); inst.terms.len()],
+                last_accepted: vec![LastAccepted::default(); inst.terms.len()],
                 watched: Watched::of(inst),
             })
             .collect();
@@ -427,7 +436,8 @@ impl Assembly {
     /// Accepts the solution `x` at `amb.time`: evaluates there, with the
     /// functions writing `VAR`, `CROSS` and `CAP` watches; every written
     /// limit's `LAST` becomes its `x̂` with `AGE = 1`; every `DELAY` term's
-    /// history gains its value; the watches report (see `watch`).
+    /// history gains its value, and every `LAST_ACCEPTED` term keeps its value in place
+    /// of the one it kept (ABI §6.1.2); the watches report (see `watch`).
     pub fn accept(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<WatchAccepted, AnalogError> {
         self.evaluate_for(x, amb, Need::ACCEPT)?;
         self.iteration = 0;
@@ -444,6 +454,10 @@ impl Assembly {
                 if t.operator == TermOperator::Convolution {
                     let v = Limits::new(inst).linear(t, st).value;
                     st.convolution[ti].accept(amb.time, v, amb.is_static, self.jump_read, slots.compaction_of(t, self.compaction));
+                }
+                if t.operator == TermOperator::LastAccepted {
+                    let v = Limits::new(inst).linear(t, st).value;
+                    st.last_accepted[ti].accept(v);
                 }
             }
         }
@@ -532,8 +546,8 @@ impl Assembly {
 
 impl Assembly {
     /// The stamps of an equilibrium solve at iterate `x`: every `FLOW` and
-    /// `DELAY` term in its Norton form; a `DDT` term adds nothing (its
-    /// positions carry 0).
+    /// `DELAY` term in its Norton form; a `DDT` or `LAST_ACCEPTED` term adds
+    /// nothing (its positions carry 0).
     pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
         self.assemble(x, amb, None, &mut out)?;
@@ -542,7 +556,8 @@ impl Assembly {
 
     /// The stamps of transient stage `stage` at iterate `x`: `FLOW` terms in
     /// their Norton form, `DDT` terms through the TR-BDF2 companion over
-    /// their own history, `DELAY` terms at `amb.time − td` of theirs.
+    /// their own history, `DELAY` terms at `amb.time − td` of theirs, `LAST_ACCEPTED`
+    /// terms the value they kept at the last acceptance.
     /// Kept for a transient driver that stamps one stage by itself; the assembly tests are its first host.
     pub fn assemble_tran(
         &mut self,
@@ -597,6 +612,9 @@ impl Assembly {
                     }
                     (TermOperator::TimeDerivative, Some(stage)) => DdtStamp { term: t, linear, history: &st.ddt[ti], stage }.stamp(x, out),
                     (TermOperator::TimeDerivative, None) => FlowStamp::new(t, linear).rows(0.0, 0.0, out),
+                    (TermOperator::LastAccepted, stage) => {
+                        LastAcceptedStamp { term: t, linear, kept: &st.last_accepted[ti], transient: stage.is_some() }.stamp(out);
+                    }
                     (TermOperator::Delay, Some(_)) => {
                         let td = t.delay.map_or(0.0, |(f, w)| st.functions[f].f64(w));
                         let delay = DelayStamp {
@@ -814,6 +832,7 @@ impl Assembly {
             held: self.state.iter().map(|s| s.held.clone()).collect(),
             delay: self.state.iter().map(|s| s.delay.clone()).collect(),
             convolution: self.state.iter().map(|s| s.convolution.clone()).collect(),
+            last_accepted: self.state.iter().map(|s| s.last_accepted.clone()).collect(),
             watched: self.state.iter().map(|s| s.watched.clone()).collect(),
         }
     }
@@ -825,6 +844,7 @@ impl Assembly {
             st.held.clone_from(&snap.held[i]);
             st.delay.clone_from(&snap.delay[i]);
             st.convolution.clone_from(&snap.convolution[i]);
+            st.last_accepted.clone_from(&snap.last_accepted[i]);
             st.watched.clone_from(&snap.watched[i]);
         }
     }

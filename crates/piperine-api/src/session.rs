@@ -584,6 +584,10 @@ impl Session {
         let full = |entry: &str| [entry.to_string(), format!("{top}.{entry}")];
         match &spec.analysis {
             RequestAnalysis::Tf { input, output } | RequestAnalysis::Pz { input, output } => {
+                if let Some(entry) = spec.print.first() {
+                    let message = format!("`{entry}` is named by `print`, but a `{}` run reports its transfer and its poles and zeros, not probes: an entry of `print` is refused rather than dropped", spec.analysis.name());
+                    return Err(Failure::Host { code: "P0010", message });
+                }
                 let instance = full(input).into_iter().find_map(|path| ir.instance_at(&path));
                 let instance = instance.ok_or_else(|| Failure::Host { code: "E0801", message: format!("`input` names no instance of the design: `{input}`") })?;
                 let branch = instance.body().branches().iter().position(|b| b.kind == BranchKind::Potential).ok_or_else(|| Failure::Host {

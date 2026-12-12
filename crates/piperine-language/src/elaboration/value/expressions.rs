@@ -30,7 +30,7 @@ pub(in crate::elaboration) struct ValueTypes<'a> {
 impl ValueTypes<'_> {
     /// The IR type of an `Option` held as one value (`ValueType::Option`) where it is an element of an array or an item of a
     /// tuple, as it is a field of a struct; `None` for any other type. An `Option` of value code is the pair of its halves.
-    fn packed_option(&self, ty: &CheckedType) -> Option<ValueType> {
+    pub(in crate::elaboration) fn packed_option(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
             CheckedType::Option(inner) => self.of(inner).or_else(|| self.packed_option(inner)).map(|payload| ValueType::Option(Box::new(payload))),
             _ => None,
@@ -166,7 +166,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Loop { body } => self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin),
             BodyExpressionKind::For { pattern: pat, iter, body } => self.lower_for(scope, *pat, *iter, body, origin),
             BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
-            BodyExpressionKind::Continue => Some(self.lower_continue(origin)),
+            BodyExpressionKind::Continue => self.lower_continue(scope, node.span, origin),
             BodyExpressionKind::Return(value) => self.lower_return(scope, *value, node.span, origin),
             BodyExpressionKind::Try(inner) => self.lower_try(scope, *inner, node.span, origin),
             BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
@@ -656,37 +656,14 @@ impl ValueLowering<'_, '_, '_> {
         let mut value = None;
         let mut ok = true;
         let outer = std::mem::take(&mut scope.values.pending);
+        let mut after_exits: Vec<(usize, Vec<super::state::RuntimeExit>)> = Vec::new();
         for (i, stmt) in stmts.iter().enumerate() {
             let start = out.len();
+            let exits_before = Self::recorded_exits(scope);
             let node = self.state.design.statement_node(*stmt).clone();
             let file = self.state.design.declaration_data(node.owner).file;
             let carried = std::mem::replace(&mut ok, true);
-            match &node.kind {
-                BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => ok &= self.lower_let(scope, &mut out, *pat, *init, file, node.span),
-                // `let x;`: a local first assigned later (§1.7.5, `control.rs`).
-                BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: Some(otherwise), .. } => ok &= self.lower_let_else(scope, &mut out, *pat, *init, otherwise, file),
-                BodyStatementKind::Let { pattern: pat, initial_value: None, else_: None, .. } => ok &= self.lower_deferred_let(scope, &mut out, *pat, file, node.span),
-                // `place = value;` and `place op= value;` (§1.5.12, `control.rs`).
-                BodyStatementKind::Expression { expression: expr, .. } if matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Assign { .. }) => ok &= self.lower_assignment(scope, &mut out, *expr),
-                // A loop of an `analog` block that contributes or places is its unrolling (`unroll.rs`).
-                BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_analog_loop(scope, &mut out, *expr) => ok &= lowered,
-                // `emit` and a call of a function that emits are statements (`records.rs`).
-                BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.digital().lower_record_statement(scope, &mut out, *expr) => ok &= lowered,
-                // `bound_step(dt);` is a statement of the analog block (`analog.rs`).
-                BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, &mut out, *expr) => ok &= lowered,
-                BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {
-                    Some(lowered) if i + 1 == stmts.len() && !semi => value = Some(lowered),
-                    Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
-                    None => ok = false,
-                },
-                BodyStatementKind::Empty => {}
-                BodyStatementKind::Contribution { left: lhs, right: rhs } => ok &= self.analog().lower_contribution(scope, &mut out, *lhs, *rhs, node.span),
-                BodyStatementKind::Commit { place, value, after } => ok &= self.digital().lower_commit(scope, &mut out, *place, *value, *after),
-                _ => {
-                    self.refuse(file, node.span, ValueForm::Statement);
-                    ok = false;
-                }
-            }
+            ok &= self.lower_statement(scope, &mut out, &node, (i, stmts.len()), &mut value);
             // a statement that failed to lower while nothing was reported is refused by name: nothing vanishes silently (a failure that rests on an earlier diagnostic, such as an unreadable file, keeps that one)
             if !ok && self.state.diagnostics.is_empty() {
                 self.refuse_silent_failure(file, node.span, ValueForm::Statement);
@@ -699,9 +676,54 @@ impl ValueLowering<'_, '_, '_> {
             }
             let declared = std::mem::take(&mut scope.values.pending);
             out.splice(start..start, declared);
+            // a `break` or `continue` of an unrolled loop was decided in this statement: the statements after it are not lowered
+            if scope.values.unrolled_exit.is_some() {
+                break;
+            }
+            // one decided in the run was met: the statements after it are lowered in the arm where it did not happen
+            let entered = self.enter_after_exits(scope, exits_before, false);
+            if !entered.is_empty() {
+                after_exits.push((out.len(), entered));
+            }
         }
+        self.guard_statements_after_exits(scope, &mut out, after_exits);
         scope.values.pending = outer;
         ok.then_some((out, value))
+    }
+
+    /// One statement of a block lowered into `out`: `position` is its index and the count of the statements of the block, `value`
+    /// takes the tail expression a block ends with. `false` after a diagnostic.
+    fn lower_statement(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, node: &crate::pom::StatementNode, position: (usize, usize), value: &mut Option<LoweredExpr>) -> bool {
+        let file = self.state.design.declaration_data(node.owner).file;
+        let (i, count) = position;
+        let mut ok = true;
+        match &node.kind {
+            BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => ok &= self.lower_let(scope, out, *pat, *init, file, node.span),
+            // `let x;`: a local first assigned later (§1.7.5, `control.rs`).
+            BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: Some(otherwise), .. } => ok &= self.lower_let_else(scope, out, *pat, *init, otherwise, file),
+            BodyStatementKind::Let { pattern: pat, initial_value: None, else_: None, .. } => ok &= self.lower_deferred_let(scope, out, *pat, file, node.span),
+            // `place = value;` and `place op= value;` (§1.5.12, `control.rs`).
+            BodyStatementKind::Expression { expression: expr, .. } if matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Assign { .. }) => ok &= self.lower_assignment(scope, out, *expr),
+            // A loop of an `analog` block that contributes or places is its unrolling (`unroll.rs`).
+            BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_analog_loop(scope, out, *expr) => ok &= lowered,
+            // `emit` and a call of a function that emits are statements (`records.rs`).
+            BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.digital().lower_record_statement(scope, out, *expr) => ok &= lowered,
+            // `bound_step(dt);` is a statement of the analog block (`analog.rs`).
+            BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, out, *expr) => ok &= lowered,
+            BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {
+                Some(lowered) if i + 1 == count && !semi => *value = Some(lowered),
+                Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
+                None => ok = false,
+            },
+            BodyStatementKind::Empty => {}
+            BodyStatementKind::Contribution { left: lhs, right: rhs } => ok &= self.analog().lower_contribution(scope, out, *lhs, *rhs, node.span),
+            BodyStatementKind::Commit { place, value, after } => ok &= self.digital().lower_commit(scope, out, *place, *value, *after),
+            _ => {
+                self.refuse(file, node.span, ValueForm::Statement);
+                ok = false;
+            }
+        }
+        ok
     }
 
     /// `let pat = init;`: a name, an `Option` (a flag local and a payload local) or a tuple
@@ -754,6 +776,8 @@ impl ValueLowering<'_, '_, '_> {
             }
             // `let (a, b) = (x, y);` is one local per component; any other value is bound once and
             // taken apart by its pattern (`aggregate.rs`).
+            // In the argument of an event a tuple `let` of names stands for the source expression of each name (SM-15)
+            BodyPatternKind::Tuple(pats) if scope.values.inline_lets && self.is_component_let(&pats, init) => self.inline_tuple_let(scope, &pats, init),
             BodyPatternKind::Tuple(pats) if self.is_component_let(&pats, init) => self.lower_tuple_let(scope, out, &pats, init, file, span),
             BodyPatternKind::Tuple(_) | BodyPatternKind::TupleStruct { .. } | BodyPatternKind::Struct { .. } | BodyPatternKind::Array(_) => self.lower_destructuring_let(scope, out, pat, init),
             _ => {
