@@ -47,7 +47,6 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run plan-circuit**: `cargo test -p piperine-plan --test circuit`
 **Run plan-shape**: `cargo test -p piperine-plan --test shape`
 **Run project**: `cargo test -p piperine-project --test project`
-**Run solver-analyses**: `cargo test -p piperine-solver --test analyses`
 **Run solver-protocol**: `cargo test -p piperine-solver --test protocol`
 **Run solver-transient**: `cargo test -p piperine-solver --test transient`
 **Run transpile-analog**: `cargo test -p piperine-transpile --test analog`
@@ -538,7 +537,7 @@ T91 -> T94
 
 ### Phase 2c: `last_accepted` (SM-18)
 
-The `#[stage]` attribute on a `std` item, the declaration, the term kind in the ABI and the analog solver, the lowering, the tangent, the sensitivity, and the Meyer cell against ngspice. Amendment A4 (A4.7) makes `last_accepted` a function over a carrier in sub-phase 7d: this sub-phase runs as written, over a value. T97, T101, T103, T105 and T106 are marked **Rework** (the declaration, the lowering of the call, the feedback fixture, the position rule and the Meyer source are re-pinned by T497 and T500); T95, T96, T98 to T100, T102, T104 and T107 are final.
+The `#[stage]` attribute on a `std` item, the declaration, the term kind in the ABI and the analog solver, the lowering, the tangent and the Meyer cell against ngspice (the sensitivity along a trajectory, SM-18 AC 6, moved to `gradients` and T104 is withdrawn). Amendment A4 (A4.7) makes `last_accepted` a function over a carrier in sub-phase 7d: this sub-phase runs as written, over a value. T97, T101, T103, T105 and T106 are marked **Rework** (the declaration, the lowering of the call, the feedback fixture, the position rule and the Meyer source are re-pinned by T497 and T500); T95, T96, T98 to T100, T102 and T107 are final.
 
 ```
 starts: T95, T98
@@ -548,15 +547,15 @@ T96 -> T97
 T76 -> T98
 T98 -> T99
 T99 -> T100
+T100 -> T104
 T97 -> T101
 T98 -> T101
 T101 -> T102
 T102 -> T103
 T80 -> T103
-T100 -> T104
 T97 -> T105
 T103 -> T106
-T104 -> T106
+T100 -> T106
 T105 -> T106
 T81 -> T107
 T82 -> T107
@@ -577,11 +576,11 @@ T105 -> T107
 | std | T97 | T96 |
 | piperine-abi | T98 | — |
 | piperine-analog-solver | T99 | T98 |
-| piperine-solver | T100, T104 | T99 |
+| piperine-solver | T100, T104 (withdrawn) | T99 |
 | front end: elaboration | T101 | T97, T98 |
 | piperine-transpile | T102 | T101 |
 | piperine-ir | T103 | T102 |
-| piperine-parity | T106 | T103, T104, T105 |
+| piperine-parity | T106 | T100, T103, T105 |
 | front-end tests and ledgers | T107 | T105, T106 |
 
 **Merge point 2c**: after T107, every lane of 2c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
@@ -2721,7 +2720,7 @@ T461 -> T462
 
 #### T42: Land the term kind of `last_accepted` (D-19)
 
-**What**: Hold the term kind of `last_accepted` (D-19): nothing lands in `docs/abi/` here. Its text (the `LAST_ACCEPTED` operator, §6.1.2, the row of the term histories in Annex C and the sentence of Annex D) is held back from phase 0 to T104, the last task that changes the code of the term.
+**What**: Hold the term kind of `last_accepted` (D-19): nothing lands in `docs/abi/` here. Its text (the `LAST_ACCEPTED` operator, §6.1.2, the row of the term histories in Annex C and the sentence of Annex D) is held back from phase 0 to T104, the last task that changes the code of the term (T104 is withdrawn: the text landed with T98, T99 and T100, and §6.1.2 rule 4 is held for `gradients`).
 **Where**: `docs/abi/annex_c_runtime_areas.md`
 **Depends on**: T21
 **Requirement**: SM-18
@@ -4027,22 +4026,22 @@ T461 -> T462
 
 ---
 
-#### T104: The sensitivity along a trajectory
+#### T104: The sensitivity along a trajectory (withdrawn)
 
-**What**: In a transient sensitivity (§23.3) the sensitivity of `last_accepted(x)` is that of `x` at the previous accepted point, as for a `delay` history. Lands the ABI text of the last-accepted term: `LAST_ACCEPTED` among the term operators (Part II §6.1, its row and its term of the equation), the new §6.1.2, the row of the term histories in Annex C and the sentence of Annex D (D-19, SM-18; draft `amendment/abi.md`, Entries 4 and 11), held back from phase 0. Lands too (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) Entry 5's sentence of §7.1 that `EQUILIBRIUM` tells a `LAST_ACCEPTED` term's function, no aspect added (draft `amendment/abi.md`), held back from phase 0.
-**Where**: `crates/piperine-solver/src/analyses/trajectory_sensitivity.rs`
+**What**: Withdrawn (the orchestrator's ruling of 2026-12-11 under the user's delegation, for the user's review). SM-18 AC 6 asks for the sensitivity of `last_accepted(x)` along a transient trajectory (§23.3), and the solver has no sensitivity along a trajectory: only the DC `sens` and the DC adjoint. That analysis is the `gradients` feature's (H8), which this feature's scope boundary puts outside it, so AC 6 moved to `gradients` (ROADMAP) and this task builds nothing. The text it was to land has landed with T98, T99 and T100 (the `LAST_ACCEPTED` operator, its row and its term of the equation, §6.1.2, the row of Annex C, the sentence of Annex D and the §7.1 sentence on `EQUILIBRIUM`), except §6.1.2 rule 4 (sensitivity), which is held for `gradients`.
+**Where**: nothing
 **Depends on**: T100
 **Requirement**: SM-18
-**Touches**: SOLVER (owner, analog)
-**Executor**: Opus
+**Touches**: none
+**Executor**: none
 
 **Done when**:
 
-- [ ] C38 (SM-18 AC 6): `sensitivity::sm18_ac6_transient_s_sensitivity_param_computed_along_trajectory` passes (`solver-analyses`)
+- [x] withdrawn: no check; C38 left with SM-18 AC 6
 
-**Tests**: integration: `crates/piperine-solver/tests/analyses/sensitivity.rs`
-**Gate**: Build; Run solver-analyses
-**Commit**: `feat(solver): the trajectory sensitivity of last_accepted`
+**Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); withdrawn, it changes only the records under `.specs/`
+**Gate**: Build
+**Commit**: none: withdrawn (the withdrawal is the commit `docs(specs): move sm-18 ac 6 to gradients`)
 
 ---
 
@@ -4070,7 +4069,7 @@ T461 -> T462
 
 **What**: A `Mos1` Meyer gate charge `q = q₋ + (v − v₋)(c + c₋)/2` written with `last_accepted`, starting at `c · v` on `None`, matches ngspice (`mos1load.c` 778-822) in the `gate_charging` cell of `spice-models`' T68, under `ToleranceContract`. Lands the text of Part IV §14.15 and its row of the §14 table (draft `amendment/part_iv_behavior.md`), held back from phase 0.
 **Where**: `crates/piperine-parity/tests/source_behavior/last_accepted.rs`
-**Depends on**: T103, T104, T105
+**Depends on**: T100, T103, T105
 **Requirement**: SM-18
 **Touches**: SOLVER (proof)
 **Rework**: amendment A4 (A4.7): the Meyer source is written with a body `let` here and re-pinned by T500 to the charge and capacitance signals; the numbers and the test stay
@@ -12044,9 +12043,6 @@ Proof: run solver-transient | test last_accepted::sm18_ac4_step_rejected_retried
 **C37** - WHEN `ddx` is taken of an expression that reads `last_accepted(x)` THEN its tangent SHALL be 0 against every leaf, and its result SHALL have no direct dependence on `x` (§8.3.5), so a charge defined from its own last value (`charge(q) +> f(last_accepted(q), ..);`) is legal feedback. (SM-18, AC 5)
 Proof: run lang-elab-analog | test last_accepted::sm18_ac5_ddx_taken_expression_reads_last_accepted_x ... ok
 
-**C38** - WHEN a transient's sensitivity to a param is computed along the trajectory (§23.3) THEN the sensitivity of `last_accepted(x)` SHALL be that of `x` at the previous accepted point, as for the history of a `delay` term. (SM-18, AC 6)
-Proof: run solver-analyses | test sensitivity::sm18_ac6_transient_s_sensitivity_param_computed_along_trajectory ... ok
-
 **C39** - IF `last_accepted` is called with an `f64` expression in the place of the carrier THEN the system SHALL report `E0187`, and WHEN a `fn` or a closure that receives a carrier calls it THEN the system SHALL accept it. (SM-18, AC 7)
 Proof: run lang-types-analog | test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier ... ok
 
@@ -13310,7 +13306,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | SM-15 | 1 | C30–C30 | T74, T270 | 1b, 6e |
 | SM-16 | 1 | C31–C31 | T92, T93, T94 | 2b |
 | SM-17 | 1 | C32–C32 | T113, T114, T295 | 3, 6g |
-| SM-18 | 8 | C33–C40 | T42, T95, T97, T98, T99, T100, T101, T102, T103, T104, T105, T106, T115, T497, T500 | 0c, 2c, 3, 7d |
+| SM-18 | 7 (AC 6 moved to `gradients`) | C33–C37, C39–C40 | T42, T95, T97, T98, T99, T100, T101, T102, T103, T105, T106, T115, T497, T500 | 0c, 2c, 3, 7d |
 | SM-19 | 5 | C391–C394, C450 | T481, T500 | 7c, 7d |
 | SM-20 | 3 | C395–C397 | T482 | 7c |
 | SM-21 | 3 | C398–C400 | T467 | 4c |

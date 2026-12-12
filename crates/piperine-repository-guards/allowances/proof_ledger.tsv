@@ -314,7 +314,6 @@ spec-closure	C376	run lang-elab-values names no test closures::compat02_ac2_whil
 spec-closure	C377	run parity-values names no test number_widths::edge1_0_0_uint_1_1_9999_uint
 spec-closure	C378	run parity-values names no test number_widths::edge2_0_0_i8_computed_give_0
 spec-closure	C379	run lang-elab-values names no test number_widths::edge3_shift_amount_equals_n_1_give_ordinary
-spec-closure	C38	run solver-analyses names no test sensitivity::sm18_ac6_transient_s_sensitivity_param_computed_along_trajectory
 spec-closure	C380	run lang-elab-structure names no test generation::edge4_generated_array_has_no_element_k_0
 spec-closure	C381	run lang-elab-structure names no test anonymous::edge5_module_holds_two_anonymous_placements_filter_x
 spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_holds_let_idt_under_anonymous_idt
