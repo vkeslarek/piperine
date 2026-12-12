@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::observable_lines::ObservableLines;
 
 
 /// One function block of a golden text of `piperine-ir`: the `fn` line and its indented lines.
@@ -280,23 +281,6 @@ module Top() { signal s: Electrical; let m = M { }(s, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     let text = ir.print_structural();
     assert_eq!(Block::contributions(&text, "M"), ["b0.flow +> direct (probe(p, n) / r)"], "{text}");
-}
-
-/// The `observable` lines of a structural print, which the hand-built goldens (written before the IR listed named `let`s) do
-/// not have: the print without them, and them.
-struct ObservableLines;
-
-impl ObservableLines {
-    /// The print with its `observable` lines taken out, and those lines in order.
-    fn split(text: &str) -> (String, Vec<String>) {
-        let (observables, rest): (Vec<&str>, Vec<&str>) = text.lines().partition(|line| line.trim_start().starts_with("observable "));
-        (rest.join("\n") + "\n", observables.into_iter().map(str::to_string).collect())
-    }
-
-    /// The `let`s of the `analog` block of the diode of `devices.msl`, listed once each, in source order.
-    fn diode() -> Vec<String> {
-        ["nvt", "vcrit", "vd", "id"].iter().map(|name| format!("  observable \"{name}\" Analog = {name}")).collect()
-    }
 }
 
 #[test]

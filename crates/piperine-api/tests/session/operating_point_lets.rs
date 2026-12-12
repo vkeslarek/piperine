@@ -118,13 +118,18 @@ fn sm03_ac2_path_names_let_nested_block_let_elaboration() {
 /// body; `Wrap` has no `analog` block and binds `w = r / 2` beside the `H` it places. `Top` holds `a` at 1.5 V.
 const TYPED_SOURCE: &str = "#[derive(Repr, PartialEq)]
 struct Pt { x: f64, n: i32 }
+struct Plain { x: f64 }
 #[derive(Repr, PartialEq)]
 enum Mode { Low, High }
 pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
-pub module H(d: Electrical) { k: f64 = 2.0; let pair = (k, k > 1.0); }
+pub module H(d: Electrical) { k: f64 = 2.0; g: Option<f64> = Some(4.0); let pair = (k, k > 1.0); let held = Some(k); let late = 2.0 * delay(v(d), 1n); }
 analog for H {
     let up = v(d) > 1.0;
+    let opt = if v(d) > 1.0 { Some(v(d)) } else { None };
+    let given = g;
+    let absent: Option<f64> = None;
+    let plain = Plain { x: 1.5 };
     let count: i32 = -7;
     let pt = Pt { x: v(d), n: 4 };
     let arr = [v(d), 2.0 * v(d)];
@@ -174,6 +179,13 @@ fn sm03_ac1_a_let_of_every_type_with_repr_is_read_by_path() {
     assert_eq!(TypedLets::leaves(value(3)), [("[0]".to_string(), TableCell::Real(1.5)), ("[1]".to_string(), TableCell::Real(3.0))]);
     assert_eq!(value(4), &TableCell::Text("High".into()), "`mode`: a unit enum is its variant's name");
     assert_eq!(TypedLets::leaves(value(5)), [("0".to_string(), TableCell::Real(2.0)), ("1".to_string(), TableCell::Bool(true))]);
+    // an `Option` is its payload when it is `Some` and none when `None`, an analog `let` and a body `let` alike
+    let options: Vec<String> = ["x.h.opt", "x.h.given", "x.h.absent", "x.h.held"].iter().map(|entry| entry.to_string()).collect();
+    let table = TypedLets::table(RequestOverrides { analysis: Some("op".into()), print: options, ..RequestOverrides::default() });
+    assert_eq!(TypedLets::leaves(&table.rows[0][1]), [("some".to_string(), TableCell::Bool(true)), ("value".to_string(), TableCell::Real(1.5))], "`opt`: Some(1.5): {:?}", table.rows[0]);
+    assert_eq!(TypedLets::leaves(&table.rows[1][1]), [("some".to_string(), TableCell::Bool(true)), ("value".to_string(), TableCell::Real(4.0))], "`given` copies the param: {:?}", table.rows[1]);
+    assert_eq!(TypedLets::leaves(&table.rows[2][1])[0], ("some".to_string(), TableCell::Bool(false)), "`absent`: None: {:?}", table.rows[2]);
+    assert_eq!(TypedLets::leaves(&table.rows[3][1]), [("some".to_string(), TableCell::Bool(true)), ("value".to_string(), TableCell::Real(2.0))], "`held` (a body let): {:?}", table.rows[3]);
     // `w` is a body `let` of `Wrap`, which has no `analog` block: its own `operating_point` writes it
     assert_eq!(value(6), &TableCell::Real(2.0), "`w` = r / 2");
 
@@ -221,5 +233,57 @@ fn sm03_ac1_a_let_that_reads_an_array_carrier_is_p0001_by_name() {
         Err(Failure::Host { code, message }) => assert!(code == "P0001" && message.contains("`Top.r.first`") && message.contains("H20"), "{code}: {message}"),
         Err(other) => panic!("not the P0001 of H20: {other}"),
         Ok(_) => panic!("`Top.r.first` reads an array carrier"),
+    }
+}
+
+#[test]
+fn sm03_ac2_a_struct_that_derives_no_repr_is_no_operating_point_variable() {
+    // §21 rule 5: only a value with a `Repr` is a variable; `plain` is a `Plain { x: 1.5 }` whose struct derives none, so its path names nothing
+    let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["x.h.plain".into()], ..RequestOverrides::default() };
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("typed.msl");
+    std::fs::write(&file, TYPED_SOURCE).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+    match Session::open(&project, &spec, &CompileCache::shared().settings()) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("x.h.plain"), "{message}"),
+        Err(other) => panic!("E0801 for `x.h.plain`, found {other}"),
+        Ok(_) => panic!("`x.h.plain` has no `Repr`"),
+    }
+}
+
+#[test]
+fn sm03_ac2_sens_refuses_an_operating_point_variable_and_tf_and_pz_refuse_a_print_entry() {
+    // a `sens` run differentiates nodes and flows; an operating-point variable among the printed signals is `P0010`
+    let sens = RequestOverrides { analysis: Some("sens".into()), with_respect_to: vec!["v1.dc".into()], print: vec!["g.id".into()], ..RequestOverrides::default() };
+    match LetSession::open(sens) {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("Top.g.id"), "{message}"),
+        Err(other) => panic!("P0010 for the variable in `sens`, found {other}"),
+        Ok(_) => panic!("`sens` differentiates no operating-point variable"),
+    }
+    // a `tf` and a `pz` run report their transfer and their poles: a printed entry is refused, never dropped
+    for analysis in ["tf", "pz"] {
+        let overrides = RequestOverrides { analysis: Some(analysis.into()), input: Some("v1".into()), output: Some("a".into()), print: vec!["g.id".into()], ..RequestOverrides::default() };
+        match LetSession::open(overrides) {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("g.id") && message.contains(analysis), "{message}"),
+            Err(other) => panic!("P0010 for a printed entry of `{analysis}`, found {other}"),
+            Ok(_) => panic!("`{analysis}` prints no probe"),
+        }
+    }
+}
+
+#[test]
+fn sm03_ac2_a_body_let_that_places_a_delay_is_p0001_by_name_never_names_nothing() {
+    // GAPS.md L105: `late = 2.0 * delay(v(d), 1n)` places a site, so it is not listed; the path is refused by name
+    let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["x.h.late".into()], ..RequestOverrides::default() };
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("typed.msl");
+    std::fs::write(&file, TYPED_SOURCE).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+    match Session::open(&project, &spec, &CompileCache::shared().settings()) {
+        Err(Failure::Host { code: "P0001", message }) => assert!(message.contains("x.h.late") && message.contains("L105"), "{message}"),
+        Err(other) => panic!("P0001 for `x.h.late`, found {other}"),
+        Ok(_) => panic!("`x.h.late` places a delay"),
     }
 }

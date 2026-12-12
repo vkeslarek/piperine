@@ -117,7 +117,7 @@ fn sm13_ac1_input_ddt_under_whose_condition_arms_read() {
     // gives the current of the same expression written inline: on a 1 kV/s ramp it is 3e-3 * 1000 = 3 A into 1 ohm,
     // so `v(o)` is 3 V after the first step (the operating point has no derivative).
     let mut inline = Vec::new();
-    for top in ["InlineIfBench", "FnIfBench", "OptionIfBench", "HeldIfBench"] {
+    for top in ["InlineIfBench", "FnIfBench", "OptionIfBench", "HeldIfBench", "BodyFnBench", "BodyOptionBench"] {
         let built = BuiltDesign::of(&DerivativeModels::project(), top);
         let o = OutputProbe::node(&built.ir, top, "o");
         let (_, result) = built.run_with(1e-3, 0.1e-3);

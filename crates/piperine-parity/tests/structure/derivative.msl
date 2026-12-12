@@ -156,3 +156,16 @@ analog for HeldIfMixer {
 }
 
 module HeldIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = HeldIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
+
+/// The same through a body `let` (§8.2.12) that calls a `fn`, read by the condition and an arm of an `if`.
+module BodyFnMixer(a: Electrical, o: Electrical) { let gain = gain_of(3.0); }
+analog for BodyFnMixer { i(gnd, o) +> ddt(if gain > 0.0 { gain * v(a) } else { v(a) }); }
+
+/// The same through a body `let` that binds an `Option`, read by a `match` under the `if`.
+module BodyOptionMixer(a: Electrical, o: Electrical) { factor: Option<f64> = Some(3.0); let held = factor; }
+analog for BodyOptionMixer {
+    i(gnd, o) +> ddt(if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) });
+}
+
+module BodyFnBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = BodyFnMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
+module BodyOptionBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = BodyOptionMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }

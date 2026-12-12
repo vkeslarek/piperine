@@ -8,12 +8,13 @@ const SCALER: &str = "nature E { potential: V { access: v, units: \"V\", abstol:
 
 #[test]
 fn sm04_ac2_bound_param_value_reads_anything_later_than() {
-    // SM-04 AC 2: a bound value that reads a probe or a carrier is later than `param`: `E0321`; one that reads an `analysis`-stage
-    // function (`temperature()`) is `E0323`
+    // SM-04 AC 2: a bound value that reads a probe or a carrier is later than `param`: `E0321`; one that reads an environment
+    // function (`temperature()`, `now()`, §8.1.19) is `E0323`
     let cases = [
         ("v(a)", "E0321"),
         ("c", "E0321"),
         ("temperature()", "E0323"),
+        ("now()", "E0323"),
     ];
     for (value, code) in cases {
         let src = format!("{SCALER}module Top(a: E, in c: Bit<f64>) {{ let s = Scaler(a, gnd) {{ gain: {value} }}; }}");

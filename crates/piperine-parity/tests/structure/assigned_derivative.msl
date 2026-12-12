@@ -1,0 +1,44 @@
+//! `ddx` of a `let` that is assigned again (Part IV §14.2, §11 rule 12), run: the derivative of the value the `let` holds after the
+//! assignment, under a condition, a `match` and loops that are unrolled. The source holds `a` at 0.7 V, and each `let` starts as `v(a)`, so the
+//! derivative against `v(a)` is the product of the factors that were applied.
+
+/// A source of `dc` volts.
+pub module Src(p: Electrical, n: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(p, n) +> dc; }
+
+/// Each output holds the derivative of one `let`.
+module M(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical) {
+    n: i32 = 3;
+}
+analog for M {
+    let y = v(a, gnd);
+    if v(a, gnd) > 0.0 { y = y * 3.0; }
+    v(o1, gnd) +> ddx(y, v(a, gnd));
+    let z = v(a, gnd);
+    match v(a, gnd) > 0.5 { true => { z = z * 5.0; }, false => { z = z * 7.0; } }
+    v(o2, gnd) +> ddx(z, v(a, gnd));
+    let w = v(a, gnd);
+    for k in 0..2 { for j in 0..2 { w = w * 2.0; } }
+    v(o3, gnd) +> ddx(w, v(a, gnd));
+    let b = v(a, gnd);
+    for k in 0..4 { if k == 2 { break; } b = b * 2.0; }
+    v(o4, gnd) +> ddx(b, v(a, gnd));
+    let c = v(a, gnd);
+    for k in 0..4 { if k == 1 { continue; } c = c * 2.0; }
+    v(o5, gnd) +> ddx(c, v(a, gnd));
+    let d = v(a, gnd);
+    for k in 0..n { d = d * 2.0; }
+    v(o6, gnd) +> ddx(d, v(a, gnd));
+}
+
+module Top() {
+    signal a: Electrical;
+    signal o1: Electrical;
+    signal o2: Electrical;
+    signal o3: Electrical;
+    signal o4: Electrical;
+    signal o5: Electrical;
+    signal o6: Electrical;
+    let s = Src(a, gnd);
+    let m = M(a, o1, o2, o3, o4, o5, o6);
+}

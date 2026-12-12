@@ -1,0 +1,19 @@
+//! `ddx` of a `let` assigned again, run from source (Part IV §14.2, §11 rule 12): the design is in
+//! `tests/structure/assigned_derivative.msl`; each output holds the product of the factors the assignments applied.
+#![cfg(unix)]
+
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::source::run::SourceRun;
+
+/// The model file of `tests/structure/`.
+const RUN: SourceRun = SourceRun::in_directory("tests/structure");
+
+#[test]
+fn a_ddx_of_a_let_assigned_under_a_condition_a_match_and_a_loop_follows_the_arm_taken() {
+    // `if v(a) > 0` takes `* 3`; the `match` takes the `true` arm, `* 5`; two nested loops of two apply `* 2` four times; a `break` at the
+    // third iteration leaves two `* 2`; a `continue` at the second leaves three; a loop bounded by the param `n = 3` applies three
+    let seen = RUN.operating_point("assigned_derivative.msl", "Top", &["o1", "o2", "o3", "o4", "o5", "o6"]);
+    for ((name, wanted), actual) in [("y", 3.0), ("z", 5.0), ("w", 16.0), ("b", 4.0), ("c", 8.0), ("d", 8.0)].into_iter().zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("assigned derivative", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}
