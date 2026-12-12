@@ -1,6 +1,7 @@
 //! Lowering of module structure (§8): [`StructureLowering`] and the state it keeps.
 
 pub(super) mod body;
+mod deferred_where;
 mod bundles;
 mod children;
 pub(super) mod generation;

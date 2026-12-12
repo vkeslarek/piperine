@@ -167,7 +167,13 @@ argument, a generation range or condition, an array length, a param default and 
 
 - **§8.1.1** `where` is a `bool` expression over this param and params declared earlier in the
   body. It is checked at elaboration and on every host `set`. The host reads it as the param's
-  bounds (§23.2).
+  bounds (§23.2). When the value of a placed param reads a param of the placer that is not a
+  constant (`Scale(x) { k: g }`, `g` a param of the placer), the `where` of the placed param cannot
+  be decided where the placement is written. It is then judged twice: at elaboration, over the
+  default values of the placer's params, where a false `where` is `E0317` naming the placed param
+  (`Scale.k`, not the placer's); and again when the run starts, over the values the run starts
+  with, which differ from the defaults only if a `--param` or a host `set` changed a param the
+  `where` reads (a refused `set` is `E0802`).
 - **§8.1.2** A param is **structural** when one of the following reads it: generation (§8.2.7), a
   const generic argument, an array length, a template (§8.4), the default of a later param
   (§8.1.16), the condition of a node chosen at elaboration (§1.4.7), or the trip count of a loop
@@ -223,7 +229,7 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0314` | an expression, or a carrier the parent cannot hand over, connected to an `out` port (§8.1.11) | elaboration |
 | `E0315` | an expression connected to a carrier port that is not an `in` port | elaboration |
 | `E0316` | a continuous expression connected to an `in` port (§8.1.12) | elaboration |
-| `E0317` | `where` is false at elaboration | elaboration |
+| `E0317` | `where` is false at elaboration: for the values the placement gives, or, when a value reads a param of the placer, for the defaults of the placer's params; judged again when the run starts, if a `--param` or a host `set` changed one | elaboration |
 | `E0318` | `where` is not `bool`, or reads a later param or anything that is not a param or constant | elaboration |
 | `E0319` | a required param is not bound (§8.1.17) | elaboration |
 | `E0320` | a param block names no param of the module, or names one twice | elaboration |

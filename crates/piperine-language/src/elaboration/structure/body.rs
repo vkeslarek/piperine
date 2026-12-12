@@ -285,19 +285,22 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches });
     }
 
-    /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of the
-    /// body's first param, which reads them: a deferred value reads the placer's params, so the check runs when any of them is
-    /// set and when the run starts. A placer with no param holds no deferred value, so none is left to judge.
+    /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of
+    /// each body param it reads, so a check that fails names a param it reads: a deferred value reads the placer's params, so the check
+    /// runs when any of them is set and when the run starts. A placer with no param holds no deferred value, so none is left to judge.
     fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, params: &mut [BodyParam]) {
-        let Some(condition) = self.lower_deferred_conditions(scope) else { return };
-        let Some(first) = params.first_mut() else { return };
-        first.check = Some(match first.check {
-            None => condition,
-            Some(own) => {
-                let origin = first.origin.clone();
-                self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
+        for (blamed, condition) in self.lower_deferred_conditions(scope) {
+            for index in blamed {
+                let Some(param) = params.get_mut(index as usize) else { continue };
+                param.check = Some(match param.check {
+                    None => condition,
+                    Some(own) => {
+                        let origin = param.origin.clone();
+                        self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
+                    }
+                });
             }
-        });
+        }
     }
 
     /// The param `param` of `module` as the body has it: its type, its `where` lowered over the
