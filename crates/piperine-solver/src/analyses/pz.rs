@@ -185,7 +185,7 @@ impl<'a> PoleZeroSolver<'a> {
                 b[[i, j]] = self.capacitance_matrix[[i, j]];
             }
         }
-        for (row, value) in self.input.excitation_column() {
+        for (row, value) in self.input.drive_column() {
             a[[row, n]] += value;
         }
         if let Some(idx) = self.output_ref.index() {

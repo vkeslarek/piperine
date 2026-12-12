@@ -287,7 +287,7 @@ const CURRENT_INTO: &str = "pub module Resistor(p: Electrical, n: Electrical) { 
     module Top() {\n    signal a: Electrical;\n    let s = Isource(gnd, a);\n    let r1 = Resistor(a, gnd) { r: 2k };\n    let r2 = Resistor(a, gnd) { r: 3k };\n    let c1 = Capacitor(a, gnd) { c: 1u };\n}\n";
 
 #[test]
-fn a_current_source_is_the_input_of_a_transfer_excited_at_its_two_nodes() {
+fn a_current_source_is_the_input_of_a_transfer_driven_at_its_two_nodes() {
     // the unit current enters `a` through the source `s`: 1.2 kOhm in volts per ampere, and the same input and output resistance
     let table = TransferRun::open(CURRENT_INTO, "s").unwrap_or_else(|f| panic!("{f}"));
     for quantity in ["gain", "input_impedance", "output_impedance"] {

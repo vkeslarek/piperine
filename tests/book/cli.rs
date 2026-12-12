@@ -313,7 +313,7 @@ fn the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider() {
 }
 
 #[test]
-fn tf_names_its_source_by_instance_or_in_full_and_excites_an_instance_with_no_voltage_branch_by_a_unit_current() {
+fn tf_names_its_source_by_instance_or_in_full_and_drives_an_instance_with_no_voltage_branch_by_a_unit_current() {
     // cli~8f3b3bcc "The source is named by its instance, v1 or in full, Lowpass.v1; a source that is not a
     // voltage source is excited by a unit current across its two nodes, and the gain it gives is in volts per ampere."; the chapter: "The divider has gain 3/4, and the source sees 1 kΩ in
     // series with 3 kΩ"

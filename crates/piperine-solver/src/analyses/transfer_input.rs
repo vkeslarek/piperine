@@ -61,7 +61,7 @@ impl ResolvedTransferInput {
 
     /// The right-hand side of the unit excitation: 1 on the branch row of a voltage source; for a current source -1 at the node the
     /// current leaves and +1 at the node it enters (a node row with no index, ground, takes nothing).
-    pub fn unit_excitation(&self) -> Vec<Stamp<AnalogReference, f64>> {
+    pub fn unit_drive(&self) -> Vec<Stamp<AnalogReference, f64>> {
         match self {
             ResolvedTransferInput::Voltage(branch) => vec![Stamp::RightHandSide(branch.clone(), 1.0)],
             ResolvedTransferInput::Current { plus, minus } => vec![Stamp::RightHandSide(plus.clone(), -1.0), Stamp::RightHandSide(minus.clone(), 1.0)],
@@ -69,7 +69,7 @@ impl ResolvedTransferInput {
     }
 
     /// The entries `(row, value)` of the unit excitation column that have a row.
-    pub fn excitation_column(&self) -> Vec<(usize, f64)> {
+    pub fn drive_column(&self) -> Vec<(usize, f64)> {
         let rows: Vec<(&AnalogReference, f64)> = match self {
             ResolvedTransferInput::Voltage(branch) => vec![(branch, 1.0)],
             ResolvedTransferInput::Current { plus, minus } => vec![(plus, -1.0), (minus, 1.0)],

@@ -262,7 +262,7 @@ impl<'a> TransferFunctionSolver<'a> {
         system.apply_stamps(matrix_only_stamps);
 
         // Now apply ONLY the unit excitation at input: 1 V on a voltage source's branch row, 1 A injected at a current source's nodes
-        system.apply_stamps(self.input.unit_excitation());
+        system.apply_stamps(self.input.unit_drive());
 
         // Solve: Y × V = RHS
         let solution = system.solve_with_backend(&self.symbolic_matrix)?;

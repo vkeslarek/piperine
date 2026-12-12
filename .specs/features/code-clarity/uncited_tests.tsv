@@ -639,3 +639,10 @@ piperine-cli	commands	check_refuses_a_deferred_where_that_is_false_on_the_defaul
 piperine-cli	commands	run_param_that_makes_a_deferred_where_false_is_refused_naming_the_param_it_changed	kept: asserts check passes on good defaults and a --param that breaks the deferred where is refused naming that param
 piperine-language	types_generics	lengths_over_the_params_of_an_impl_are_one_type_only_token_for_token	kept: asserts the token rule covers lengths over an impl's const params in a signature and a body let
 piperine-language	types_generics	written_generic_arguments_on_an_item_with_no_generics_are_e0187_for_every_call_kind	kept: asserts written generic arguments on an item with no generics are E0187 for a std, sequence, project and bound method and a fn
+piperine	tests/scenarios	tf_current	kept: asserts the host's tf of the twin with a current-source input prints the three rows ngspice prints
+piperine-api	session	a_current_source_is_the_input_of_a_pole_zero_run	kept: asserts a pz run takes a current source as its input: the pole of the unit current into R || C and no zero
+piperine-api	session	a_current_source_is_the_input_of_a_transfer_driven_at_its_two_nodes	kept: asserts a tf from a current source gives R1 || R2 for gain and both resistances, and the gain changes sign with the orientation
+piperine-ir	text	a_check_label_round_trips_and_names_the_check	kept: asserts the check label survives the JSON round trip, names the check, and reads as none in an IR written without it
+piperine-parity	parity	tf_current	kept: asserts the solver's tf with a current-source input against the three rows ngspice prints
+piperine-parity	parity	tf_current_through_a_session	kept: asserts the session's tf with a current-source input against the three rows ngspice prints
+piperine-plan	shape	the_check_of_a_param_goes_by_its_own_name_or_by_the_label_it_judges	kept: asserts the check pin and function of a param are named by its own name, or by the label of the param it judges
