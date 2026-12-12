@@ -1340,7 +1340,7 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | `limit` of an expression (`limit(polarity * v(b, e), pnjlim)`); `limit(v(a, k), f)` is written `limit(a, f, b: k)`, and any other expression is contributed to a signal first | amendment A4 (A4.7), `E0187` | HIST-01 |
 | The tolerance argument of `ddt` (`ddt(x, 1e-9)`); the tolerance is the `ABSTOL` of the nature of the signal | amendment A4 (A4.7) | HIST-01 |
 | A placement that binds an array param of a computed length with a value of another length: `c: [f64; N * (N + 1) / 2]` at `N = 3` given five values (accepted today, the length not checked against the folded one); `E0180` naming both lengths | SM-06 AC 2, `E0180` | SM-06 |
-| Two lengths of one generic definition written with other tokens that evaluate equal at every instantiation: `[f64; 1 + N]` returned where `[f64; N + 1]` is declared (accepted today, compared by value only at an instantiation); `E0180` naming both | SM-06 AC 3, `E0180` | SM-06 |
+| Two lengths of one generic definition written with other tokens that evaluate equal at every instantiation: `[f64; 1 + N]` returned where `[f64; N + 1]` is declared, or `[f64; N]` where `[f64; N + 0]` is (accepted today, compared by value only at an instantiation); `E0180` naming both | SM-06 AC 3, `E0180` | SM-06 |
 
 ### Runs today, behaves otherwise after
 
@@ -1379,7 +1379,7 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | `ddt`, `delay`, `last_accepted`, `convolve`, `cross` and `limit` over a carrier in a `fn` or a closure: `fn rate_of(a: Electrical) -> f64 { ddt(a) }`, and a closure over a control net that calls `ddt` as the `value` of a behavioural source (`E0350` today) | amendment A4 (A4.7) | HIST-01, SM-19 |
 | A flow probe read as a value, `let x = i(a, b);` or `Sink(i(a, b))` (`P0001`, "flow probe read as a value is not supported yet", today): it is an `f64`, and the flow of a branch without a potential contribution is refused by name | SM-10 | SM-10 |
 | A closure called, or an `Option` bound by a `match`, in the input or the steady gain of a `convolve` (`P0001` today, GAPS L103) | SM-08 | SM-08 |
-| A `delay` input that binds a local of its own (an `Option` compared, an array summed, an `Option` mapped, a loop, a closure passed as a value; `P0001` today, `ClosureOrOptionBindingInsideDelayInput`): the delay site keeps those locals in its own table and the input elaborates, by value the delayed inline form | spec-closure phase 3, GAPS L103 | SM-08 |
+| A `delay` input that binds a local of its own (an `Option` compared, an array summed, an `Option` mapped, a closure passed as a value; `P0001` today, `ClosureOrOptionBindingInsideDelayInput`): the delay site keeps those locals in its own table and the input elaborates, by value the delayed inline form | spec-closure phase 3, GAPS L103 | SM-08 |
 | A `convolve` input that binds a local of its own (an `Option` compared, an array summed, an `Option` mapped; `P0001` today, GAPS L103): the convolution site keeps those locals in its own table and the input elaborates, by value the input itself through a unit steady gain | spec-closure phase 3, GAPS L103 | SM-08 |
 | The sensitivity of a param through a convolution (refused naming the term and `L102` today) | SM-07 | SM-07 |
 | `ddx(e, p)` of an `e` that reads the result of a `limit` (`P0004` today, in a noise density and a delay input too) | SM-02 | SM-02 |

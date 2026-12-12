@@ -608,16 +608,33 @@ impl EngineDigital {
         if let Some(instance) = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone(here, &ambient)? {
             return Ok(EngineShadow::Reshape { instance });
         }
+        Ok(self.first_false_check(&store).map_or(EngineShadow::Accept, |check| EngineShadow::Refused { check }))
+    }
+
+    /// The path of the first `check` pin of the design that reads false in `store`, if any.
+    fn first_false_check(&self, store: &Store) -> Option<String> {
         for (inst, reading) in self.plan.instances.iter().zip(&self.plan.readings) {
             for (place, pin) in reading.pins.iter().filter(|(_, pin)| pin.where_condition) {
                 if let DigitalBinding::Net(c) = inst.pins[place]
                     && store.value(c).first() == Some(&0)
                 {
-                    return Ok(EngineShadow::Refused { check: format!("{}.{}", inst.path, pin.name) });
+                    return Some(format!("{}.{}", inst.path, pin.name));
                 }
             }
         }
-        Ok(EngineShadow::Accept)
+        None
+    }
+
+    /// The first `check` pin that is false for the params the run starts with (every `where` is judged once, before the first
+    /// instant: a `where` a placement could not fold, over a param of its placer, is judged here, §8.1.16): its path. The
+    /// parameter cone runs on a copy of the store, so nothing of the engine changes.
+    pub fn failed_check_at_start(&self) -> Result<Option<String>, DigitalError> {
+        let mut store = self.store.clone();
+        let mut dirty = self.dirty.clone();
+        let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
+        let ambient = self.ambient(self.now);
+        FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone((self.now, 0), &ambient)?;
+        Ok(self.first_false_check(&store))
     }
 
     /// The name of `net` as the user reads it, for error reports.

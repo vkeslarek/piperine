@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::pom::{BodyExpressionId, DeclarationId};
 
-use crate::types::Substitution;
+use crate::types::{ConstTerm, Substitution};
 
 /// What typing generic items (§3.8) is under: the generic item being checked and the substitutions in force.
 #[derive(Default)]
@@ -18,6 +18,10 @@ pub(in crate::types) struct GenericsTables {
     pub(super) bound_substitution: Option<Substitution>,
     /// The expression that stands for each length written over const parameters, by its tokens (`length_identity.rs`).
     pub(super) canonical_lengths: BTreeMap<String, BodyExpressionId>,
+    /// What the const params of the generic module being placed stand for in the definition being checked, while a value given to
+    /// one of its params is checked (`Tri::<M> { c: .. }`): a length written in that module over its own params is judged under
+    /// them at each instantiation of the definition (`Obligation::SameLength`).
+    pub(in crate::types) length_under: Vec<(DeclarationId, ConstTerm)>,
 }
 
 impl GenericsTables {
@@ -34,6 +38,12 @@ impl GenericsTables {
     /// Set the arguments of the generic module whose placement is being connected, and give the ones it replaces.
     pub(in crate::types) fn replace_placement_substitution(&mut self, substitution: Option<Substitution>) -> Option<Substitution> {
         std::mem::replace(&mut self.placement_substitution, substitution)
+    }
+
+    /// Set what the const params of the callee being met stand for (`length_under`), and give the terms it replaces: a call, a method
+    /// call and a placement meet a callee's lengths under the arguments they give it, and put the old terms back after.
+    pub(in crate::types) fn replace_length_under(&mut self, terms: Vec<(DeclarationId, ConstTerm)>) -> Vec<(DeclarationId, ConstTerm)> {
+        std::mem::replace(&mut self.length_under, terms)
     }
 
     /// Take the arguments a bound writes for its trait, once.

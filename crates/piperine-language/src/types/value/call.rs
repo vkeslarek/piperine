@@ -356,13 +356,9 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        let BodyExpressionKind::MethodCall { receiver: recv, method, generics, arguments: args, resolution: res, .. } = &node.kind else { return None };
+        let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, resolution: res, .. } = &node.kind else { return None };
         let name = method.text.as_str();
         if self.refuse_forward(file, *recv, args) {
-            return None;
-        }
-        if generics.is_some() {
-            self.refuse_with(file, node.span, ValueForm::Method, [name.to_string()]);
             return None;
         }
         let carrier_method = match res {
@@ -439,13 +435,13 @@ impl ExpressionTyping<'_, '_> {
     /// The built-in a stdlib item resolved to, or the built-in row of the language: `Continue` with it (`None` for a method
     /// typed from a signature or from the catalogue), or `Break` with the type of a call that is read or refused here.
     fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId) -> ControlFlow<Option<CheckedType>, Option<Builtin>> {
-        let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, resolution: res, .. } = &node.kind else { return ControlFlow::Continue(None) };
-        let (recv, name, span) = (*recv, method.text.as_str(), node.span);
+        let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, resolution: res, .. } = &node.kind else { return ControlFlow::Continue(None) };
+        let (recv, span) = (*recv, node.span);
         let builtin = match res {
             // a method written in an `impl` or a trait, the project's or `std`'s, is typed from its signature
             PomResolution::Declaration(f) if self.is_project_method(*f) => None,
             PomResolution::Declaration(_) => {
-                self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
+                self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
                 return ControlFlow::Break(None);
             }
             PomResolution::Builtin(id) => match Builtin::of(*id) {
@@ -454,13 +450,13 @@ impl ExpressionTyping<'_, '_> {
                 Some(Builtin::Inflow) => return ControlFlow::Break(self.analog().inflow_read(expr, recv, args)),
                 Some(Builtin::Others) => return ControlFlow::Break(self.carriers().others_read(expr, recv, args)),
                 None => {
-                    self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
+                    self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
                     return ControlFlow::Break(None);
                 }
             },
             PomResolution::Deferred(DeferReason::ReceiverTypeUnknown) | PomResolution::Unresolved => None,
             PomResolution::Deferred(_) => {
-                self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
+                self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
                 return ControlFlow::Break(None);
             }
         };

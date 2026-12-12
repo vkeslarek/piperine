@@ -260,7 +260,10 @@ impl DigitalSide for DigitalSolverAdapter {
                 self.digital.host_commit(*net, 0, bytes, DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
             }
         }
-        Ok(())
+        match self.digital.failed_check_at_start().map_err(DigitalSolverAdapter::digital_error)? {
+            Some(check) => Err(AnalogError::simple(SolverDomain::Digital, format!("E0317: the where condition {check} is false for the params the run starts with"))),
+            None => Ok(()),
+        }
     }
 
     fn next_due(&self) -> Option<Tick> {

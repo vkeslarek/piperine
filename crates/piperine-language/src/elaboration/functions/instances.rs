@@ -226,8 +226,9 @@ impl FunctionLowering<'_, '_, '_> {
                         holds = false;
                     }
                 },
-                Obligation::SameLength { file, span, expected, found } => {
-                    let (wanted, given) = (self.fold_length(instance, &expected, &values), self.fold_length(instance, &found, &values));
+                Obligation::SameLength { file, span, expected, found, under } => {
+                    let wanted_values = self.values_under(&under, &values);
+                    let (wanted, given) = (self.fold_length(instance, &expected, &wanted_values), self.fold_length(instance, &found, &values));
                     if let (Some(wanted), Some(given)) = (wanted, given)
                         && wanted != given
                     {
@@ -235,8 +236,8 @@ impl FunctionLowering<'_, '_, '_> {
                         holds = false;
                     }
                 }
-                Obligation::Constant { expression: expr, file, span } => {
-                    if self.state.types.fold_with(expr, values.clone()).is_none() {
+                Obligation::Constant { expression: expr, file, span, under } => {
+                    if self.state.types.fold_with(expr, self.values_under(&under, &values)).is_none() {
                         self.report(file, Diagnostic::new("E0104", format!("a const expression of `{name}` does not fold: it underflows, overflows or divides by zero for these arguments"), span, "panics"));
                         holds = false;
                     }
@@ -244,6 +245,24 @@ impl FunctionLowering<'_, '_, '_> {
             }
         }
         holds.then_some(())
+    }
+
+    /// `values` with the const params of the callee or the placed module added, from what the call or the placement gives them
+    /// (`under`) read over the instance's own `values` (`Obligation::SameLength`).
+    fn values_under(&self, under: &[(DeclarationId, ConstTerm)], values: &BTreeMap<DeclarationId, u128>) -> BTreeMap<DeclarationId, u128> {
+        let mut merged = values.clone();
+        for (parameter, term) in under {
+            let value = match term {
+                ConstTerm::Value(value) => u128::try_from(*value).ok(),
+                ConstTerm::Param(own) => values.get(own).copied(),
+                ConstTerm::Expression(expr) => self.state.types.fold_with(*expr, values.clone()),
+                _ => None,
+            };
+            if let Some(value) = value {
+                merged.insert(*parameter, value);
+            }
+        }
+        merged
     }
 
     /// The number of elements `length` stands for when the const parameters have `values`, `None` when it does not fold.

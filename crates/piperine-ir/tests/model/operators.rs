@@ -51,6 +51,36 @@ fn a_delay_site_is_built_checked_printed_and_round_tripped() {
 }
 
 #[test]
+fn a_delay_input_that_reads_a_site_local_prints_over_the_site_locals_and_round_trips() {
+    // the input of a delay site indexes the site's own table: the printer names its local, lists it, and serde keeps it
+    let ir = Operators::ir(|b| {
+        let mut site = Operators::delay_site(b, Some(2e-9));
+        site.input = b.expression(Expression::Local(0), ValueType::F64, Operators::at());
+        site.locals = vec![Local { name: "held".into(), value_type: ValueType::F64, mutable: false }];
+        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+    });
+    let text = ir.to_string();
+    assert!(text.contains("delay0(held, td, 2e-9) \"d\""), "{text}");
+    assert!(text.contains("local held: f64"), "the site's local is listed: {text}");
+    assert!(!text.contains("<bad local"), "{text}");
+    assert_eq!(RoundTrip::of(&ir), ir);
+}
+
+#[test]
+fn a_convolution_input_prints_over_the_site_locals() {
+    // the input and the steady gain of a convolution site index the site's table too, as its closures do
+    let ir = Operators::ir(|b| {
+        let mut site = Operators::convolution_site(b, None);
+        site.input = b.expression(Expression::Local(0), ValueType::F64, Operators::at());
+        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], convolutions: vec![site], ..OperatorWrites::default() }
+    });
+    let text = ir.to_string();
+    assert!(text.contains("convolution0(lag, |lag| (lag * td)"), "{text}");
+    assert!(text.contains("local lag: f64") && text.contains("local f: f64"), "the site's locals are listed: {text}");
+    assert_eq!(RoundTrip::of(&ir), ir);
+}
+
+#[test]
 fn a_delay_read_out_of_range_or_in_a_function_is_broken() {
     // `delay1` with one site, and `delay0` in a body with none.
     let one_site = Operators::ir(|b| {

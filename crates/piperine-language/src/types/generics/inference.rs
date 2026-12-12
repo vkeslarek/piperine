@@ -177,7 +177,11 @@ impl GenericsSolver<'_, '_> {
         let params: Vec<CheckedType> = params.iter().map(|param| self.substitute(&substitution, param)).collect();
         let ret = self.substitute(&substitution, &ret);
         self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone())));
-        self.expressions().finish_call(expr, callee, function, params, ret, args, false)
+        // a length of the callee over its own params meets the arguments under what this call gives those params
+        let outer = self.state.generics.replace_length_under(substitution.const_terms());
+        let finished = self.expressions().finish_call(expr, callee, function, params, ret, args, false);
+        self.state.generics.replace_length_under(outer);
+        finished
     }
 
     /// The arguments a call of the generic method `function` gives its own parameters (§3.8.5): learnt from the arguments
@@ -188,6 +192,11 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn method_arguments(&mut self, expr: BodyExpressionId, function: DeclarationId, (params, ret): (&[CheckedType], &CheckedType), outer: &Substitution, args: &[BodyArgument], (file, span): (FileId, Span)) -> Option<(Substitution, Vec<GenericValue>)> {
         let signature = self.generic_signature(function);
         let mut inference = Inference::new(&signature);
+        // the arguments written after the method's name, `x.m::<N>(..)`, as for a function (§3.8.5)
+        if let BodyExpressionKind::MethodCall { generics, .. } = &self.state.design.expression_node(expr).kind {
+            let nodes = Self::angle_arguments(generics.clone());
+            self.give_written_arguments(&mut inference, &signature, &nodes, function, (&Substitution::new(), file, span))?;
+        }
         self.argument_types(&mut inference, params, args);
         self.callable_arguments(&mut inference, params, args, outer);
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {

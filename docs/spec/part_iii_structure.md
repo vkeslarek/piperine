@@ -499,7 +499,10 @@ value (§8.4), called with connections.
 result nor a value input of its own. **An instance with a value input is named like any other** when, besides, each value input it is given is a
 param value (a literal, a const, a param of the placer, `None`, or `Some` of one): bound by a `let` it has the `let`'s name, it keeps
 its path, its params (each value input one of them) and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for a
-module with no value input. Every other placement of a module that has a result or takes a value input is inlined into the placer: a
+module with no value input. `i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the instance's source branch: its
+potential branch, else its switch branch (a potential contribution under a condition, whose private flow is shaped like a potential
+branch's, [§11](part_iv_behavior.md) rule 2), else its one flow contribution, the first in the body's order when it has several of
+the first two; a body with none of the three, or with several flow contributions and neither branch, is `E0801` naming them. Every other placement of a module that has a result or takes a value input is inlined into the placer: a
 placement of a module with a result (`let l = Load(a);`), a placement written inside a behavior block, a placement in a placer that has a
 result or a value input, and a placement whose value input reads what the placer computes (a probe, a carrier or a result). Its nodes are
 named under the placement's name, but it has no instance of its own, so a host read of its branch current or of its params by that name is

@@ -53,6 +53,9 @@ pub(in crate::elaboration) struct StructureTables {
     /// How many placements of a module an unrolled loop has hoisted so far, by the frame that
     /// places them (`unroll.rs`).
     pub(super) unrolled_names: BTreeMap<(usize, DeclarationId), u32>,
+    /// The `where` of each param a hoisted placement defers, by the frame of the placement: a condition that does not fold, checked
+    /// when the run starts (`hoist.rs`, `PlacementParams::deferred_conditions`).
+    pub(in crate::elaboration) deferred_conditions: Vec<(usize, BodyExpressionId)>,
 }
 
 impl StructureTables {
@@ -75,6 +78,7 @@ impl StructureTables {
             nested_demands: NestedDemands::known(demands),
             refused_modules: BTreeSet::new(),
             unrolled_names: BTreeMap::new(),
+            deferred_conditions: Vec::new(),
         }
     }
 }

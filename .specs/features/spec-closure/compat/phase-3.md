@@ -63,9 +63,11 @@ verification fixes (`5e3ecefe1`). Every row below has its pinning test in `compa
     glossary word.
   - T114 (`f15df7265`): the bound param value reads the evaluator T113 completed, so the test of the criterion is the change and
     no code moved.
-- **The token rule of T111 is narrower than the census says.** Two lengths are the same type by tokens only between two lengths
-  of the definition being checked. A callee's length met by a caller's (`std::zi_nd` places such a pair) is still compared by
-  value at the instantiation, as `Length::fits` keeps it; `N + 1` met by `1 + N` inside one definition is `E0180` naming both.
+- **The token rule of T111 is narrower than the census says, and the spec now says so.** Two lengths are the same type by tokens
+  between two lengths of the definition being checked (a bare param is one token, so `N` against `N + 0` is `E0180`, and so is `N + 1`
+  against `1 + N`). A callee's length not yet given its arguments (`std::zi_nd` places such a pair) is compared by value at the
+  instantiation, as `Length::fits` keeps it. Part I §1.2.3 and §1.4.8 are amended to state exactly that (verification V3-4; an
+  amendment decided by the orchestrator, for the user's review).
 - **T115 fixed three defects the eighteen fixtures found, each with a row of "Refused today, legal after":** GAPS L101 closed
   (an inlined placement reads a param value over its placer's params in place; `a_laplace_filter_with_coefficients_over_params_is_its_rc_low_pass`);
   the transpiler names the type of the `let` of the tangent of a `fn` ending in a `loop` left only by `return`
