@@ -286,3 +286,48 @@ module IfWritesUnreadLocal(a: Electrical, o: Electrical) {}
 analog for IfWritesUnreadLocal { let r = 0.0; let n = 0; let s = 0.0; let k = 0.0; if n < 2 { s = s + v(a, gnd); k = k + 1.0; } v(o, gnd) +> k; }
 module BenchIfWritesUnreadLocal() { signal a: Electrical; signal o: Electrical; let m = IfWritesUnreadLocal(a, o); }
 analog for BenchIfWritesUnreadLocal { v(a, gnd) +> 0.7; }
+
+module LoopDestructuringLet(a: Electrical, o: Electrical) {}
+analog for LoopDestructuringLet { let r = 0.0; let n = 0; let s = 0.0; while n < 2 { let Pair { a: qa, b: qb } = Pair { a: v(a, gnd), b: 2.0 }; s = s + qa * qb; r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopDestructuringLet() { signal a: Electrical; signal o: Electrical; let m = LoopDestructuringLet(a, o); }
+analog for BenchLoopDestructuringLet { v(a, gnd) +> 0.7; }
+module LoopTuplePattern(a: Electrical, o: Electrical) {}
+analog for LoopTuplePattern { let r = 0.0; let n = 0; let s = 0.0; let t = (v(a, gnd), 2.0); while n < 2 { let (u, z) = t; s = s + u * z; r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopTuplePattern() { signal a: Electrical; signal o: Electrical; let m = LoopTuplePattern(a, o); }
+analog for BenchLoopTuplePattern { v(a, gnd) +> 0.7; }
+module LoopMatchArm(a: Electrical, o: Electrical) {}
+analog for LoopMatchArm { let r = 0.0; let n = 0; let s = 0.0; let w = Some(v(a, gnd)); while n < 2 { match w { Some(q) => { s = s + q * q; } None => {} } r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopMatchArm() { signal a: Electrical; signal o: Electrical; let m = LoopMatchArm(a, o); }
+analog for BenchLoopMatchArm { v(a, gnd) +> 0.7; }
+module LoopIfLet(a: Electrical, o: Electrical) {}
+analog for LoopIfLet { let r = 0.0; let n = 0; let s = 0.0; let w = Some(v(a, gnd)); while n < 2 { if let Some(q) = w { s = s + q; } r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopIfLet() { signal a: Electrical; signal o: Electrical; let m = LoopIfLet(a, o); }
+analog for BenchLoopIfLet { v(a, gnd) +> 0.7; }
+module LoopForElement(a: Electrical, o: Electrical) {}
+analog for LoopForElement { let r = 0.0; let n = 0; let s = 0.0; let arr = [v(a, gnd), 2.0 * v(a, gnd)]; while n < 1 { for e in arr { s = s + e * e; } r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopForElement() { signal a: Electrical; signal o: Electrical; let m = LoopForElement(a, o); }
+analog for BenchLoopForElement { v(a, gnd) +> 0.7; }
+module LoopPatternBefore(a: Electrical, o: Electrical) {}
+analog for LoopPatternBefore { let r = 0.0; let n = 0; let Pair { a: qa, b: qb } = Pair { a: v(a, gnd), b: 2.0 }; let s = 0.0; while n < 2 { s = s + qa * qb; r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopPatternBefore() { signal a: Electrical; signal o: Electrical; let m = LoopPatternBefore(a, o); }
+analog for BenchLoopPatternBefore { v(a, gnd) +> 0.7; }
+module LoopDeferredLet(a: Electrical, o: Electrical) {}
+analog for LoopDeferredLet { let r = 0.0; let n = 0; let m = v(a, gnd); let s = 0.0; while n < 2 { let d; d = m * m; s = s + d; r = r + ddx(s, v(a, gnd)); m = m * v(a, gnd); n += 1; } v(o, gnd) +> r; }
+module BenchLoopDeferredLet() { signal a: Electrical; signal o: Electrical; let m = LoopDeferredLet(a, o); }
+analog for BenchLoopDeferredLet { v(a, gnd) +> 0.7; }
+module LoopLetElse(a: Electrical, o: Electrical) {}
+analog for LoopLetElse { let r = 0.0; let n = 0; let w = Some(v(a, gnd)); let s = 0.0; while n < 2 { let Some(q) = w else { break; }; s = s + q * q; r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopLetElse() { signal a: Electrical; signal o: Electrical; let m = LoopLetElse(a, o); }
+analog for BenchLoopLetElse { v(a, gnd) +> 0.7; }
+module LoopDdxOfDdx(a: Electrical, o: Electrical) {}
+analog for LoopDdxOfDdx { let r = 0.0; let n = 0; let m = v(a, gnd); while n < 2 { m = m * v(a, gnd); r = ddx(ddx(m, v(a, gnd)), v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopDdxOfDdx() { signal a: Electrical; signal o: Electrical; let m = LoopDdxOfDdx(a, o); }
+analog for BenchLoopDdxOfDdx { v(a, gnd) +> 0.7; }
+module LoopDdxOfStoredDdx(a: Electrical, o: Electrical) {}
+analog for LoopDdxOfStoredDdx { let r = 0.0; let n = 0; let m = v(a, gnd); let s = 0.0; while n < 2 { m = m * v(a, gnd); let d = ddx(m, v(a, gnd)); s = s + ddx(d * d, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopDdxOfStoredDdx() { signal a: Electrical; signal o: Electrical; let m = LoopDdxOfStoredDdx(a, o); }
+analog for BenchLoopDdxOfStoredDdx { v(a, gnd) +> 0.7; }
+module LoopNestedBreak(a: Electrical, o: Electrical) {}
+analog for LoopNestedBreak { let r = 0.0; let n = 0; let m = 1.0; while n < 2 { let j = 0; while j < 2 { m = m * v(a, gnd); if m < 0.3 { break; } j += 1; } r = r + ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> r + m; }
+module BenchLoopNestedBreak() { signal a: Electrical; signal o: Electrical; let m = LoopNestedBreak(a, o); }
+analog for BenchLoopNestedBreak { v(a, gnd) +> 0.7; }

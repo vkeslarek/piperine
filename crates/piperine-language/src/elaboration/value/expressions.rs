@@ -625,6 +625,17 @@ impl ValueLowering<'_, '_, '_> {
         ok.then_some(lowered)
     }
 
+    /// `let local = init;` appended to `out` and, in a loop that has tangent twins, the twin of `local` bound beside it
+    /// (§14.2.3). Every local the lowering binds as a statement is bound here, a `let` of a name and each name a pattern binds
+    /// alike (an `if let`, a `match` arm, a destructuring `let`, a `for` element), so each carries its tangent the same way.
+    pub(in crate::elaboration) fn bind_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, local: u32, init: LoweredExpr, span: Span) {
+        out.push(self.statement(Statement::Let { local, initial_value: init }));
+        if !scope.values.locals[local as usize].mutable {
+            scope.values.bound_values.insert(local, init);
+        }
+        self.analog().bind_twins(scope, out, local, init, span);
+    }
+
     /// Allocate the local a `Binding` declaration names: its name and its type, in declaration
     /// order, assignable exactly when the body assigns it (§1.5.12). `None` after a diagnostic
     /// when the checker typed it with a non-value type.
@@ -801,8 +812,7 @@ impl ValueLowering<'_, '_, '_> {
                         if !mutable {
                             scope.values.local_initializers.insert(local, init);
                         }
-                        out.push(self.statement(Statement::Let { local, initial_value: init }));
-                        self.analog().bind_twins(scope, out, local, init, span);
+                        self.bind_let(scope, out, local, init, span);
                         true
                     }
                     _ => false,

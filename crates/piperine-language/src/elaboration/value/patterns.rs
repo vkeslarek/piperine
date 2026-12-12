@@ -359,7 +359,7 @@ impl ValueLowering<'_, '_, '_> {
     /// A name a loop's pattern binds that the body assigns (§1.5.12, §1.6.9): `let name = variable;`
     /// into a fresh assignable local at the head of the loop body, which the name then stands
     /// for, so the loop's own variable is never written. `None` when the body does not assign it.
-    pub(super) fn assignable_copy(&mut self, scope: &mut ElaboratorScope, binding: Option<DeclarationId>, variable: u32) -> Option<LoweredStmt> {
+    pub(super) fn assignable_copy(&mut self, scope: &mut ElaboratorScope, binding: Option<DeclarationId>, variable: u32) -> Option<Vec<LoweredStmt>> {
         let binding = binding.filter(|binding| self.state.types.is_assigned(*binding))?;
         let held = scope.values.locals[variable as usize].clone();
         let copy = scope.values.locals.len() as u32;
@@ -367,7 +367,10 @@ impl ValueLowering<'_, '_, '_> {
         scope.values.local_index.insert(binding, copy);
         let origin = self.state.locator.origin(scope.values.file, self.state.design.declaration_data(binding).span);
         let init = self.emit(Expression::Local(variable), held.value_type, origin);
-        Some(self.statement(Statement::Let { local: copy, initial_value: init }))
+        let span = self.state.design.declaration_data(binding).span;
+        let mut bound = Vec::new();
+        self.bind_let(scope, &mut bound, copy, init, span);
+        Some(bound)
     }
 
     /// A local for each name of `bindings`, holding the type of its value: the pairs of (local,
@@ -421,10 +424,14 @@ impl ValueLowering<'_, '_, '_> {
         Some(vec![(first, is), (first + 1, val)])
     }
 
-    /// `let name = value;` for each name: a fresh statement each time, so a guard and an arm's
-    /// body (two blocks) both bind them.
-    pub(super) fn binding_lets(&mut self, names: &[(u32, LoweredExpr)]) -> Vec<LoweredStmt> {
-        names.iter().map(|(local, init)| self.statement(Statement::Let { local: *local, initial_value: *init })).collect()
+    /// `let name = value;` for each name, each with its tangent twin in a loop that has them (`bind_let`; `span` is where the
+    /// pattern stands): a fresh statement each time, so a guard and an arm's body (two blocks) both bind them.
+    pub(super) fn binding_lets(&mut self, scope: &mut ElaboratorScope, names: &[(u32, LoweredExpr)], span: Span) -> Vec<LoweredStmt> {
+        let mut lets = Vec::with_capacity(names.len());
+        for (local, init) in names {
+            self.bind_let(scope, &mut lets, *local, *init, span);
+        }
+        lets
     }
 
     // ---- refutable patterns in conditions ---------------------------------------------------
@@ -449,9 +456,11 @@ impl ValueLowering<'_, '_, '_> {
             let is = scope.values.locals.len() as u32;
             scope.values.locals.push(Local { name: format!("match${k}.is"), value_type: is_ty.clone(), mutable: false });
             scope.values.locals.push(Local { name: format!("match${k}.val"), value_type: val_ty.clone(), mutable: false });
-            let first = self.statement(Statement::Let { local: is, initial_value: pair.is });
-            let second = self.statement(Statement::Let { local: is + 1, initial_value: pair.value });
-            return Some((PatternSubject::Pair { is: (is, is_ty), value: (is + 1, val_ty) }, vec![first, second]));
+            let span = self.state.design.expression_node(scrutinee).span;
+            let mut bound = Vec::new();
+            self.bind_let(scope, &mut bound, is, pair.is, span);
+            self.bind_let(scope, &mut bound, is + 1, pair.value, span);
+            return Some((PatternSubject::Pair { is: (is, is_ty), value: (is + 1, val_ty) }, bound));
         }
         if scope.digital.no_locals || self.simple_read(scrutinee) {
             return Some((PatternSubject::Reread(scrutinee), Vec::new()));
@@ -461,7 +470,10 @@ impl ValueLowering<'_, '_, '_> {
         let index = scope.values.locals.len() as u32;
         let name = format!("match${}", scope.values.locals.iter().filter(|l| l.name.starts_with("match$")).count());
         scope.values.locals.push(Local { name, value_type: ty.clone(), mutable: false });
-        Some((PatternSubject::Local(index, ty), vec![self.statement(Statement::Let { local: index, initial_value: lowered })]))
+        let span = self.state.design.expression_node(scrutinee).span;
+        let mut bound = Vec::new();
+        self.bind_let(scope, &mut bound, index, lowered, span);
+        Some((PatternSubject::Local(index, ty), bound))
     }
 
     /// The block `stmts` under the `lets` that bind the names of its pattern, as one expression.
@@ -513,7 +525,8 @@ impl ValueLowering<'_, '_, '_> {
         let test = self.condition_of(&matched, &origin);
         let arm = AnalogLowering::enter_arm(scope, Some(test), true);
         scope.analog.guards.push(ArmCondition::IfLet);
-        let lets = self.binding_lets(&names);
+        let span = self.state.design.pattern_node(pat).span;
+        let lets = self.binding_lets(scope, &names, span);
         let taken = match half {
             Some(half) => self.bound_half(scope, lets, &then.statements, then.span, half),
             None => self.bound_block(scope, lets, &then.statements, then.span),
@@ -561,7 +574,8 @@ impl ValueLowering<'_, '_, '_> {
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
         let test = self.condition_of(&matched, origin);
-        let lets = self.binding_lets(&names);
+        let span = self.state.design.pattern_node(pat).span;
+        let lets = self.binding_lets(scope, &names, span);
         let taken = self.bound_block(scope, lets, &body.statements, body.span)?;
         let taken = self.fit_to(taken, &ValueType::Unit);
         let leave = self.emit_exit(Expression::Break(None), origin.clone());
@@ -587,7 +601,9 @@ impl ValueLowering<'_, '_, '_> {
             let guard = self.emit(Expression::If { condition: failed, then: leave, otherwise: nothing }, ValueType::Unit, origin);
             out.push(self.statement(Statement::Expression(guard)));
         }
-        out.extend(self.binding_lets(&names));
+        let span = self.state.design.pattern_node(pat).span;
+        let lets = self.binding_lets(scope, &names, span);
+        out.extend(lets);
         true
     }
 }

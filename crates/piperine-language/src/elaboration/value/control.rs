@@ -37,7 +37,7 @@ impl ValueLowering<'_, '_, '_> {
         let slot = &mut scope.values.locals[local as usize];
         slot.value_type = ty;
         slot.mutable = true;
-        out.push(self.statement(Statement::Let { local, initial_value: init }));
+        self.bind_let(scope, out, local, init, span);
         true
     }
 
@@ -157,7 +157,7 @@ impl ValueLowering<'_, '_, '_> {
         scope.values.locals[variable as usize].value_type = self.type_of(low);
         let copy = self.assignable_copy(scope, binding, variable);
         let mut body = self.lower_loop_body(scope, body)?;
-        body.splice(0..0, copy);
+        body.splice(0..0, copy.into_iter().flatten());
         Some(self.emit(Expression::ForRange { local: variable, low, high, inclusive, reverse: false, body }, ValueType::Unit, origin))
     }
 

@@ -147,3 +147,29 @@ fn a_loop_or_an_if_kept_for_one_local_runs_whole_with_every_local_it_writes_and_
     // `k = k + 1` twice: 2; an `if` writes `s` beside `k = k + 1`: 1
     BoundLocals::assert_all(&[("BenchLoopWritesUnreadLocal", 1.4), ("BenchLoopReadsForUnreadLocal", 2.0), ("BenchIfWritesUnreadLocal", 1.0)]);
 }
+
+#[test]
+fn a_name_a_pattern_binds_in_or_before_a_runtime_loop_carries_its_tangent() {
+    // each name a pattern binds has a twin, bound beside it: `s += qa qb` with `qa = x`, `qb = 2` (a destructuring `let`, a tuple
+    // pattern over a local, a destructuring `let` before the loop) twice gives `r = 2 + 4` = 6; a `match` arm `s += q^2` twice
+    // `r = 2x + 4x` = 4.2; an `if let` `s += q` twice `r = 1 + 2` = 3; a `for` element over `[x, 2x]` once `s = 5x^2`, `r = 10x` = 7;
+    // a deferred `let d; d = m^2` with `m = x` then `x^2`: `r = 2x + (2x + 4x^3)` = 4.172; a `let`-`else` like the `match` arm, 4.2
+    BoundLocals::assert_all(&[
+        ("BenchLoopDestructuringLet", 6.0),
+        ("BenchLoopTuplePattern", 6.0),
+        ("BenchLoopPatternBefore", 6.0),
+        ("BenchLoopMatchArm", 4.2),
+        ("BenchLoopIfLet", 3.0),
+        ("BenchLoopForElement", 7.0),
+        ("BenchLoopDeferredLet", 4.172),
+        ("BenchLoopLetElse", 4.2),
+    ]);
+}
+
+#[test]
+fn a_twin_has_twins_of_its_own_so_a_ddx_of_a_ddx_in_a_runtime_loop_is_the_second_derivative() {
+    // `m = x^3` after two iterations, `ddx(ddx(m))` = `6x` = 4.2; `d = ddx(m)` stored in a local and read by a later `ddx`: with
+    // `m = x^2` then `x^3`, `ddx(d^2)` = `2 d d'` = `8x + 36x^3` = 17.948; nested runtime loops with a `break` under a condition
+    // (`m` reaches `x^2`, then `x^4` where the inner loop leaves): `r = 2x + 4x^3`, plus `m` = 2.772 + 0.2401 = 3.0121
+    BoundLocals::assert_all(&[("BenchLoopDdxOfDdx", 4.2), ("BenchLoopDdxOfStoredDdx", 17.948), ("BenchLoopNestedBreak", 3.0121)]);
+}

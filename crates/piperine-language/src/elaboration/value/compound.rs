@@ -146,7 +146,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The body of an arm under the `let`s of the names its pattern binds.
     fn arm_body(&mut self, scope: &mut ElaboratorScope, names: &[(u32, LoweredExpr)], body: BodyExpressionId, half: Option<LevelPart>) -> Option<LoweredExpr> {
-        let lets = self.binding_lets(names);
+        let span = self.state.design.expression_node(body).span;
+        let lets = self.binding_lets(scope, names, span);
         let lowered = self.lower_arm_value(scope, body, half)?;
         if lets.is_empty() {
             return Some(lowered);
@@ -190,7 +191,7 @@ impl ValueLowering<'_, '_, '_> {
             // The names of a guarded arm are bound before the first test, so its guard reads them;
             // those of any other arm are bound at the head of its body.
             let body = if arm.guard.is_some() {
-                prelude.extend(self.binding_lets(&tested.names));
+                prelude.extend(self.binding_lets(scope, &tested.names, self.state.design.pattern_node(arm.pattern).span));
                 self.lower_arm_value(scope, arm.body, half)
             } else {
                 self.arm_body(scope, &tested.names, arm.body, half)
@@ -789,10 +790,9 @@ impl ValueLowering<'_, '_, '_> {
         let is = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name: format!("{name}.is"), value_type: self.type_of(pair.is), mutable: false });
         scope.values.locals.push(Local { name: format!("{name}.val"), value_type: self.type_of(pair.value), mutable: false });
-        out.push(self.statement(Statement::Let { local: is, initial_value: pair.is }));
-        out.push(self.statement(Statement::Let { local: is + 1, initial_value: pair.value }));
         let at = self.state.design.declaration_data(binding).span;
-        self.analog().bind_twins(scope, out, is + 1, pair.value, at);
+        self.bind_let(scope, out, is, pair.is, at);
+        self.bind_let(scope, out, is + 1, pair.value, at);
         scope.values.options.insert(binding, (is, is + 1));
         self.bind_source(scope, binding, init);
         self.analog().note_option_observable(scope, binding, is, init);
@@ -837,8 +837,7 @@ impl ValueLowering<'_, '_, '_> {
                     match (local, init) {
                         (Some(local), Some(init)) => {
                             scope.values.locals[local as usize].value_type = self.type_of(init);
-                            out.push(self.statement(Statement::Let { local, initial_value: init }));
-                            self.analog().bind_twins(scope, out, local, init, span);
+                            self.bind_let(scope, out, local, init, span);
                         }
                         _ => ok = false,
                     }
