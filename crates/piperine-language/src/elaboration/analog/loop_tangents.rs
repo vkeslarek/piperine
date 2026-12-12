@@ -128,7 +128,7 @@ impl AnalogLowering<'_, '_, '_> {
         let reachable: Vec<(DeclarationId, u32)> = scope.values.local_index.iter().map(|(binding, local)| (*binding, *local)).collect();
         let mut twins = BTreeMap::new();
         for (binding, local) in reachable {
-            let named = scope.values.let_sources.contains_key(&binding) && !scope.values.unreadable.contains_key(&binding);
+            let named = (scope.values.let_sources.contains_key(&binding) || scope.values.pattern_values.contains_key(&binding)) && !scope.values.unreadable.contains_key(&binding);
             if !named || !Differentiation::has_tangent(&self.state.builder, &scope.values.locals[local as usize].value_type) {
                 continue;
             }
@@ -180,6 +180,23 @@ impl AnalogLowering<'_, '_, '_> {
         let read = self.emit(Expression::Local(local), value_type.clone(), origin.clone());
         let block = self.emit(Expression::Block { statements, value: Some(read) }, value_type, origin.clone());
         self.differentiated(scope, block, variable, None, span, &origin)
+    }
+
+    /// The lowered `value` as it reads where no local is held: `value` itself when it reads none, else a block that binds again, in
+    /// order, every local it reads (each still holds the value it was bound to) and whose value is `value`. `None` when one of them
+    /// was assigned since it was bound, or bound to no value of its own.
+    pub(in crate::elaboration) fn standing_value(&mut self, scope: &ElaboratorScope, value: LoweredExpr, span: Span) -> Option<LoweredExpr> {
+        let mut chain = std::collections::BTreeSet::new();
+        for local in self.free_locals(value) {
+            chain.extend(self.bound_chain(scope, local)?);
+        }
+        if chain.is_empty() {
+            return Some(value);
+        }
+        let statements = chain.into_iter().map(|link| scope.values.bound_values.get(&link).map(|initial_value| self.state.builder.statement(Statement::Let { local: link, initial_value: *initial_value }))).collect::<Option<Vec<_>>>()?;
+        let value_type = self.type_of(value);
+        let origin = self.state.locator.origin(scope.values.file, span);
+        Some(self.emit(Expression::Block { statements, value: Some(value) }, value_type, origin))
     }
 
     /// `local` and the locals the value it was bound to reads, transitively, in the order they were bound; `None` when one of

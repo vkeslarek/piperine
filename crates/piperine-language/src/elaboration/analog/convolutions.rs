@@ -132,12 +132,6 @@ impl AnalogLowering<'_, '_, '_> {
         })
     }
 
-    /// Whether the lowered `expr` reads no local: it means the same where the code holds no locals.
-    pub(in crate::elaboration) fn reads_no_local(&self, expr: LoweredExpr) -> bool {
-        let (expressions, statements) = self.reached(expr);
-        statements.is_empty() && expressions.iter().all(|e| !matches!(self.state.builder.expression_kind(*e), Some(Expression::Local(_))))
-    }
-
     /// Every expression and statement `expr` reaches through operands and the statements of its blocks and loops.
     pub(super) fn reached(&self, expr: LoweredExpr) -> (Vec<LoweredExpr>, Vec<piperine_ir::StatementId>) {
         let (mut expressions, mut statements) = (Vec::new(), Vec::new());

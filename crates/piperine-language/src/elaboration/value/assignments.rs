@@ -122,7 +122,7 @@ impl ValueLowering<'_, '_, '_> {
                 BodyExpressionKind::Path(path) => {
                     steps.reverse();
                     return match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution)? {
-                        PomResolution::Declaration(binding) if scope.values.let_sources.contains_key(&binding) => Some((binding, steps)),
+                        PomResolution::Declaration(binding) if scope.values.let_sources.contains_key(&binding) || scope.values.pattern_values.contains_key(&binding) => Some((binding, steps)),
                         _ => None,
                     };
                 }
@@ -224,13 +224,17 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The value the `let` `binding` holds before the assignment being noted, lowered in `standalone`: what the assignments
-    /// before it left, the `limit` it bound, or its source expression.
+    /// before it left, the `limit` it bound, the part a pattern bound it to, or its source expression.
     pub(in crate::elaboration) fn value_before(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
         if let Some(held) = standalone.values.assigned_values.get(&binding).copied() {
             return Some(held);
         }
         if standalone.analog.limit_results.contains_key(&binding) {
             return self.analog().bound_limit_result(standalone, binding);
+        }
+        // a name a pattern bound holds the part of the value it was bound to
+        if let Some(bound) = standalone.values.pattern_values.get(&binding).copied() {
+            return Some(bound);
         }
         let source = standalone.values.let_sources.get(&binding).copied()?;
         let entered = standalone.enter_environment_of(binding);

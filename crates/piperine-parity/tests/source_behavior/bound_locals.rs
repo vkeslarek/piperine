@@ -187,3 +187,18 @@ fn a_limit_in_a_for_with_a_constant_trip_count_runs_one_site_per_copy() {
     // the `for` holds only the `limit`, so it unrolls: `limit(x) + limit(2x)` = 0.7 + 1.4 = 2.1
     BoundLocals::assert_all(&[("BenchLimitInConstantFor", 2.1)]);
 }
+
+#[test]
+fn a_ddx_reads_a_name_a_pattern_binds_as_the_part_it_was_bound_to_and_what_assignments_left() {
+    // `Pair { a: qa, b: qb } = Pair { a: x, b: 2 }`: ddx(qa qb) = 2; after `qa = qa x`, ddx(2 x^2) = 4x = 2.8; summed twice in a
+    // runtime loop, r = ddx(2 x^2) + ddx(4 x^2) = 2.8 + 5.6 = 8.4; `(p, q) = (x^2, 3)`: ddx(3 x^2) = 4.2; a match arm `(p, q)` of
+    // `(x, 2)`: ddx(2 p^2) = 2.8; `if let Some(p) = Some(x^2)`: ddx(p) = 1.4
+    BoundLocals::assert_all(&[
+        ("BenchPatternStructDdx", 2.0),
+        ("BenchPatternAssignedDdx", 2.8),
+        ("BenchPatternAssignedBeforeLoop", 8.4),
+        ("BenchPatternTupleDdx", 4.2),
+        ("BenchPatternMatchArmDdx", 2.8),
+        ("BenchPatternIfLetDdx", 1.4),
+    ]);
+}

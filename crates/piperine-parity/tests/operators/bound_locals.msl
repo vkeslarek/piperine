@@ -349,3 +349,28 @@ module LimitInConstantFor(a: Electrical, o: Electrical) {}
 analog for LimitInConstantFor { let s = 0.0; for j in 0..2 { s = s + limit(v(a, gnd) * (j as f64 + 1.0), |new, old| new); } v(o, gnd) +> s; }
 module BenchLimitInConstantFor() { signal a: Electrical; signal o: Electrical; let m = LimitInConstantFor(a, o); }
 analog for BenchLimitInConstantFor { v(a, gnd) +> 0.7; }
+
+module PatternStructDdx(a: Electrical, o: Electrical) {}
+analog for PatternStructDdx { let Pair { a: qa, b: qb } = Pair { a: v(a, gnd), b: 2.0 }; v(o, gnd) +> ddx(qa * qb, v(a, gnd)); }
+module BenchPatternStructDdx() { signal a: Electrical; signal o: Electrical; let m = PatternStructDdx(a, o); }
+analog for BenchPatternStructDdx { v(a, gnd) +> 0.7; }
+module PatternAssignedDdx(a: Electrical, o: Electrical) {}
+analog for PatternAssignedDdx { let Pair { a: qa, b: qb } = Pair { a: v(a, gnd), b: 2.0 }; qa = qa * v(a, gnd); v(o, gnd) +> ddx(qa * qb, v(a, gnd)); }
+module BenchPatternAssignedDdx() { signal a: Electrical; signal o: Electrical; let m = PatternAssignedDdx(a, o); }
+analog for BenchPatternAssignedDdx { v(a, gnd) +> 0.7; }
+module PatternAssignedBeforeLoop(a: Electrical, o: Electrical) {}
+analog for PatternAssignedBeforeLoop { let r = 0.0; let n = 0; let Pair { a: qa, b: qb } = Pair { a: v(a, gnd), b: 2.0 }; qa = qa * v(a, gnd); let s = 0.0; while n < 2 { s = s + qa * qb; r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchPatternAssignedBeforeLoop() { signal a: Electrical; signal o: Electrical; let m = PatternAssignedBeforeLoop(a, o); }
+analog for BenchPatternAssignedBeforeLoop { v(a, gnd) +> 0.7; }
+module PatternTupleDdx(a: Electrical, o: Electrical) {}
+analog for PatternTupleDdx { let (p, q) = (v(a, gnd) * v(a, gnd), 3.0); v(o, gnd) +> ddx(p * q, v(a, gnd)); }
+module BenchPatternTupleDdx() { signal a: Electrical; signal o: Electrical; let m = PatternTupleDdx(a, o); }
+analog for BenchPatternTupleDdx { v(a, gnd) +> 0.7; }
+module PatternMatchArmDdx(a: Electrical, o: Electrical) {}
+analog for PatternMatchArmDdx { let t = (v(a, gnd), 2.0); let r = match t { (p, q) => ddx(p * p * q, v(a, gnd)) }; v(o, gnd) +> r; }
+module BenchPatternMatchArmDdx() { signal a: Electrical; signal o: Electrical; let m = PatternMatchArmDdx(a, o); }
+analog for BenchPatternMatchArmDdx { v(a, gnd) +> 0.7; }
+module PatternIfLetDdx(a: Electrical, o: Electrical) {}
+analog for PatternIfLetDdx { let w = Some(v(a, gnd) * v(a, gnd)); let r = 0.0; if let Some(p) = w { r = ddx(p, v(a, gnd)); } v(o, gnd) +> r; }
+module BenchPatternIfLetDdx() { signal a: Electrical; signal o: Electrical; let m = PatternIfLetDdx(a, o); }
+analog for BenchPatternIfLetDdx { v(a, gnd) +> 0.7; }
