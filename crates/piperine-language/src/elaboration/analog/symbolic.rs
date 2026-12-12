@@ -12,7 +12,8 @@
 //! * a `return` ends the run with its value; the last expression of the body without a `;` is the value too.
 //!
 //! A form with no finite symbolic reading (a `while`, a `loop`, a `break`, a `match` statement, a `let` that takes
-//! a pattern, a call made for its effect) is `P0001` naming it (GAPS L74), never a wrong value.
+//! a pattern, a call made for its effect) ends the run with no value and no diagnostic: the call is left to the
+//! differentiator (`expansion.rs`), which differentiates the body as it runs, never a wrong value.
 
 use super::AnalogLowering;
 use crate::elaboration::value::ValueLowering;
@@ -100,7 +101,6 @@ impl AnalogLowering<'_, '_, '_> {
                 return Some(value);
             }
         }
-        self.refuse(scope.values.file, at, AnalogForm::FnWithNoValueInsideDdx);
         None
     }
 
@@ -118,7 +118,6 @@ impl AnalogLowering<'_, '_, '_> {
     /// A statement that is no expression: a `let` of a name, or a lone `;`.
     fn run_statement(&mut self, scope: &mut ElaboratorScope, stmt: BodyStatementId) -> Option<SymbolicFlow> {
         let node = self.state.design.statement_node(stmt).clone();
-        let file = self.state.design.declaration_data(node.owner).file;
         match &node.kind {
             BodyStatementKind::Empty => Some(SymbolicFlow::Next),
             BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => {
@@ -126,7 +125,6 @@ impl AnalogLowering<'_, '_, '_> {
                 Some(SymbolicFlow::Next)
             }
             _ => {
-                self.refuse(file, node.span, AnalogForm::StatementThatIsNoLetOfName);
                 None
             }
         }
@@ -170,7 +168,6 @@ impl AnalogLowering<'_, '_, '_> {
     fn run_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, value: bool, steps: &mut Vec<SymbolicStep>, at: Span) -> Option<SymbolicFlow> {
         let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.state.design.declaration_data(node.owner).file;
         match &node.kind {
             BodyExpressionKind::Return(Some(returned)) => Some(SymbolicFlow::Done(self.values().lower_expression(scope, *returned)?)),
             BodyExpressionKind::Assign { .. } => {
@@ -187,16 +184,13 @@ impl AnalogLowering<'_, '_, '_> {
                 Some(SymbolicFlow::Next)
             }
             BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } => {
-                self.refuse(file, node.span, AnalogForm::WhileOrLoopInFnCalledInside);
                 None
             }
             BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(None) => {
-                self.refuse(file, node.span, AnalogForm::BreakContinueOrReturnWithNoValue);
                 None
             }
             _ if value => Some(SymbolicFlow::Done(self.values().lower_expression(scope, expr)?)),
             _ => {
-                self.refuse(file, node.span, AnalogForm::ExpressionStatementThatIsNoAssignmentIf);
                 None
             }
         }
@@ -235,9 +229,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// `if cond { then } else { else_ }` in the body. A condition that folds takes its branch; one that does not forks
     /// the run into the two branches, each followed by the rest of the body.
     fn run_if(&mut self, scope: &mut ElaboratorScope, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>, value: bool, steps: &mut Vec<SymbolicStep>, at: Span) -> Option<SymbolicFlow> {
-        let span = self.state.design.expression_node(cond).span;
         if matches!(self.state.design.expression_node(cond).kind, BodyExpressionKind::Let { .. }) {
-            self.refuse(scope.values.file, span, AnalogForm::IfLetInFnCalledInsideDdx);
             return None;
         }
         if let Some(holds) = self.folded_decision(scope, cond) {
@@ -250,7 +242,6 @@ impl AnalogLowering<'_, '_, '_> {
         }
         scope.analog.forks += 1;
         if scope.analog.forks > FORKS {
-            self.refuse(scope.values.file, span, AnalogForm::FnCalledInsideDdxThatForksInto);
             return None;
         }
         let test = self.values().lower_expression(scope, cond)?;

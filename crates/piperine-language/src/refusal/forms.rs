@@ -1009,8 +1009,6 @@ pub enum AnalogForm {
     BoundStepUnderConditionWhoseStepBinds,
     /// a `break`, a `continue` or a nested `while` in a loop of {}
     BreakContinueOrNestedWhileInLoop,
-    /// a `break`, a `continue` or a `return` with no value in a `fn` called inside a `ddx`
-    BreakContinueOrReturnWithNoValue,
     /// this call as an event
     CallAsEvent,
     /// a closure or an `Option` binding inside a `ddt` state
@@ -1039,16 +1037,10 @@ pub enum AnalogForm {
     EncodeOnValueWhoseLevelCountIs,
     /// an event that is not an event read
     EventThatIsNotEventRead,
-    /// an expression statement that is no assignment, `if` or `for` in a `fn` called inside a `ddx`
-    ExpressionStatementThatIsNoAssignmentIf,
     /// a field of an element of an array of bundles that is no node
     FieldOfElementOfArrayOfBundles,
     /// a flow probe of a branch without a potential contribution
     FlowProbeOfBranchWithoutPotentialContribution,
-    /// a `fn` called inside a `ddx` that forks into more than 4096 paths
-    FnCalledInsideDdxThatForksInto,
-    /// a `fn` with no value inside a `ddx`
-    FnWithNoValueInsideDdx,
     /// a `for` of more than 4096 iterations in {}
     ForOfMoreThanIterationsIn,
     /// a `for` that is not over a range with both bounds, in {}
@@ -1069,8 +1061,6 @@ pub enum AnalogForm {
     GuardedAcStimWhoseInputBindsLocal,
     /// a guarded `limit` whose input binds a local
     GuardedLimitWhoseInputBindsLocal,
-    /// an `if let` in a `fn` called inside a `ddx`
-    IfLetInFnCalledInsideDdx,
     /// an index of a value that is no array of nodes
     IndexOfValueThatIsNoArray,
     /// a `{}` inside an `Option` method
@@ -1121,16 +1111,12 @@ pub enum AnalogForm {
     ProbeThroughUnresolvedName,
     /// a receiver that is not a carrier of this module
     ReceiverThatIsNotCarrierOfThis,
-    /// a statement that is no `let` of a name, assignment, `if` or `for` in a `fn` called inside a `ddx`
-    StatementThatIsNoLetOfName,
     /// a `table_model` called with other than three arguments
     TableModelCalledWithOtherThanThree,
     /// a `table_model` table that is not an array of `(f64, f64)` pairs known at elaboration
     TableModelTableThatIsNotArray,
     /// {} that is not a constant or a param
     ThatIsNotConstantOrParam,
-    /// a `while` or `loop` in a `fn` called inside a `ddx`: it has no finite symbolic reading
-    WhileOrLoopInFnCalledInside,
     /// `{}` whose result type is not written (the array type is the `const`'s, §22.6.4 rule 2)
     WhoseResultTypeIsNotWrittenArray,
 }
@@ -1143,7 +1129,6 @@ impl AnalogForm {
         AnalogForm::BoundStepInsideClosureOrOptionMethod,
         AnalogForm::BoundStepUnderConditionWhoseStepBinds,
         AnalogForm::BreakContinueOrNestedWhileInLoop,
-        AnalogForm::BreakContinueOrReturnWithNoValue,
         AnalogForm::CallAsEvent,
         AnalogForm::ClosureOrOptionBindingInsideDdtState,
         AnalogForm::ClosureOrOptionBindingInsideDelayInput,
@@ -1158,11 +1143,8 @@ impl AnalogForm {
         AnalogForm::ElseThatIsNoBlockOrIf,
         AnalogForm::EncodeOnValueWhoseLevelCountIs,
         AnalogForm::EventThatIsNotEventRead,
-        AnalogForm::ExpressionStatementThatIsNoAssignmentIf,
         AnalogForm::FieldOfElementOfArrayOfBundles,
         AnalogForm::FlowProbeOfBranchWithoutPotentialContribution,
-        AnalogForm::FnCalledInsideDdxThatForksInto,
-        AnalogForm::FnWithNoValueInsideDdx,
         AnalogForm::ForOfMoreThanIterationsIn,
         AnalogForm::ForThatIsNotOverRangeWith,
         AnalogForm::ForWhoseBoundsDoNotFoldTo,
@@ -1173,7 +1155,6 @@ impl AnalogForm {
         AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt,
         AnalogForm::GuardedAcStimWhoseInputBindsLocal,
         AnalogForm::GuardedLimitWhoseInputBindsLocal,
-        AnalogForm::IfLetInFnCalledInsideDdx,
         AnalogForm::IndexOfValueThatIsNoArray,
         AnalogForm::InsideOptionMethod,
         AnalogForm::LetInArgumentOfEvent,
@@ -1199,11 +1180,9 @@ impl AnalogForm {
         AnalogForm::ProbeThroughThisName,
         AnalogForm::ProbeThroughUnresolvedName,
         AnalogForm::ReceiverThatIsNotCarrierOfThis,
-        AnalogForm::StatementThatIsNoLetOfName,
         AnalogForm::TableModelCalledWithOtherThanThree,
         AnalogForm::TableModelTableThatIsNotArray,
         AnalogForm::ThatIsNotConstantOrParam,
-        AnalogForm::WhileOrLoopInFnCalledInside,
         AnalogForm::WhoseResultTypeIsNotWrittenArray,
     ];
 
@@ -1214,7 +1193,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepInsideClosureOrOptionMethod), text: "a `bound_step` inside a closure or an `Option` method", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepUnderConditionWhoseStepBinds), text: "a `bound_step` under a condition whose step binds a local", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrNestedWhileInLoop), text: "a `break`, a `continue` or a nested `while` in a loop of {}", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrReturnWithNoValue), text: "a `break`, a `continue` or a `return` with no value in a `fn` called inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDdtState), text: "a closure or an `Option` binding inside a `ddt` state", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDelayInput), text: "a closure or an `Option` binding inside a `delay` input", owner: RefusalOwner::Unswept },
@@ -1229,11 +1207,8 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ElseThatIsNoBlockOrIf), text: "an `else` that is no block or `if` in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EncodeOnValueWhoseLevelCountIs), text: "`encode` on a value whose level count is not known where it is lowered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EventThatIsNotEventRead), text: "an event that is not an event read", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ExpressionStatementThatIsNoAssignmentIf), text: "an expression statement that is no assignment, `if` or `for` in a `fn` called inside a `ddx`", owner: RefusalOwner::Gap("L74") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FieldOfElementOfArrayOfBundles), text: "a field of an element of an array of bundles that is no node", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowProbeOfBranchWithoutPotentialContribution), text: "a flow probe of a branch without a potential contribution whose contributions sit in a loop or a `match`, or hold a site of the block", owner: RefusalOwner::Gap("L73") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FnCalledInsideDdxThatForksInto), text: "a `fn` called inside a `ddx` that forks into more than 4096 paths", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FnWithNoValueInsideDdx), text: "a `fn` with no value inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForOfMoreThanIterationsIn), text: "a `for` of more than 4096 iterations in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForThatIsNotOverRangeWith), text: "a `for` that is not over a range with both bounds, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForWhoseBoundsDoNotFoldTo), text: "a `for` whose bounds do not fold to constants, in {}", owner: RefusalOwner::Unswept },
@@ -1244,7 +1219,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt), text: "a generated node outside the generation that declares it, without an index", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GuardedAcStimWhoseInputBindsLocal), text: "a guarded `ac_stim` whose input binds a local", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GuardedLimitWhoseInputBindsLocal), text: "a guarded `limit` whose input binds a local", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::IfLetInFnCalledInsideDdx), text: "an `if let` in a `fn` called inside a `ddx`", owner: RefusalOwner::Gap("L74") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::IndexOfValueThatIsNoArray), text: "an index of a value that is no array of nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::InsideOptionMethod), text: "a `{}` inside an `Option` method", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInArgumentOfEvent), text: "a `let` in the argument of an event", owner: RefusalOwner::Unswept },
@@ -1270,11 +1244,9 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeThroughThisName), text: "probe through this name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeThroughUnresolvedName), text: "probe through an unresolved name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ReceiverThatIsNotCarrierOfThis), text: "a receiver that is not a carrier of this module", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::StatementThatIsNoLetOfName), text: "a statement that is no `let` of a name, assignment, `if` or `for` in a `fn` called inside a `ddx`", owner: RefusalOwner::Gap("L74") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::TableModelCalledWithOtherThanThree), text: "a `table_model` called with other than three arguments", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::TableModelTableThatIsNotArray), text: "a `table_model` table that is not an array of `(f64, f64)` pairs known at elaboration", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ThatIsNotConstantOrParam), text: "{} that is not a constant or a param", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::WhileOrLoopInFnCalledInside), text: "a `while` or `loop` in a `fn` called inside a `ddx`: it has no finite symbolic reading", owner: RefusalOwner::Gap("L74") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::WhoseResultTypeIsNotWrittenArray), text: "`{}` whose result type is not written (the array type is the `const`'s, §22.6.4 rule 2)", owner: RefusalOwner::Unswept },
     ];
 
