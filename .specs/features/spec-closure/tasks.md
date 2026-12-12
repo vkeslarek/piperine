@@ -3740,7 +3740,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C12 (SM-05 AC 2): `tangents::sm05_ac2_fn_emits_record_record_written_once_per` passes (`ir-model`)
+- [x] C12 (SM-05 AC 2): `tangents::sm05_ac2_fn_emits_record_record_written_once_per` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs`
 **Gate**: Build; Run ir-model

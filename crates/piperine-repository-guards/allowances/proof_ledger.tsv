@@ -53,7 +53,6 @@ spec-closure	C116	run lang-elab-structure names no test structure_choice::elab03
 spec-closure	C117	run lang-elab-structure names no test structure::elab04_ac1_trip_count_loop_whose_body_places_contributes
 spec-closure	C118	run lang-elab-structure names no test structure::elab04_ac2_trip_count_such_loop_reads_param_elaborate
 spec-closure	C119	run lang-elab-structure names no test structure::elab04_ac3_loop_s_body_places_nothing_contributes_nothing
-spec-closure	C12	run ir-model names no test tangents::sm05_ac2_fn_emits_record_record_written_once_per
 spec-closure	C120	run lang-types-analog names no test stages::elab05_ac1_give_elaboration_value_latest_stage_selector_values
 spec-closure	C121	run lang-types-analog names no test convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis
 spec-closure	C122	run lang-types-analog names no test convolve::elab05_ac3_lag_k_v_given_second_integral_convolve

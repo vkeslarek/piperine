@@ -5,7 +5,7 @@
 
 use crate::machine::{Machine, Point, Value};
 use piperine_ir::{
-    BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, LevelPart, Local, MathFn,
+    BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, LevelPart, Local, MathFn,
     ModelTypeKind, NodeRef, NodeRole, BodyParam, Place, Projection, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueMethod, ValueType, Variable,
 };
 use piperine_ir_fixtures::devices::Devices;
@@ -1084,4 +1084,32 @@ fn a_call_through_a_fn_pointer_has_a_tangent_only_when_no_argument_moves() {
         s.add(Expression::CallValue { callee, arguments: vec![argument] }, ValueType::F64)
     });
     assert_eq!(constant, 0.0, "a call whose arguments do not move has the tangent 0");
+}
+
+#[test]
+fn sm05_ac2_fn_emits_record_record_written_once_per() {
+    // f(u) = { emit u; u * u }: the tangent function computes the value and its tangent in one body, so the record is
+    // written once by it, not once for the value and once more for the derivative
+    let mut b = IrBuilder::new();
+    let mut s = Writer::new(&mut b);
+    let u = s.local(0, ValueType::F64);
+    let record = s.builder.statement(Statement::Emit { stream: 0, fields: vec![EmitField::Value { field: 0, value: u }] });
+    let (again, square) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64));
+    let product = s.binary(BinaryOp::Mul, again, square);
+    let body = s.block(vec![record], Some(product), ValueType::F64);
+    let f = s.function("f", &[("u", ValueType::F64)], &[], ValueType::F64, body);
+    let argument = s.variable();
+    let call = s.call(f, vec![argument], ValueType::F64);
+    let tangent = Bench::tangent(&mut b, call);
+    let ir = Bench::design(b, tangent, vec![], vec![]);
+    let emits = |name: &str| {
+        let function = ir.functions().find(|function| function.name() == name).unwrap_or_else(|| panic!("the function {name}"));
+        let Expression::Block { statements, .. } = ir.expression(function.body()) else { panic!("the body of {name} is a block") };
+        statements.iter().filter(|statement| matches!(ir.statement(**statement), Statement::Emit { .. })).count()
+    };
+    assert_eq!((emits("f"), emits("f$tangent")), (1, 1), "the function and its tangent function write the record once each, and the analog block calls only the tangent");
+    let machine = Machine::new(&ir, Bench::at(3.0));
+    assert_eq!(machine.value(tangent), Value::Real(6.0), "d (u * u) / du at 3");
+    assert_eq!((machine.calls_of("f$tangent"), machine.calls_of("f")), (1, 0), "the function itself does not run beside its tangent");
+    assert_eq!(machine.records(), [[Value::Real(3.0)]], "a record is written once per evaluation, not once more for the derivative");
 }

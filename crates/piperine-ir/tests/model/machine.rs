@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId, FunctionId, Ir, LevelPart, MathFn, Place, Projection, Statement, StatementId, Terminal, UnaryOp, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, EmitField, Expression, ExpressionId, FunctionId, Ir, LevelPart, MathFn, Place, Projection, Statement, StatementId, Terminal, UnaryOp, ValueMethod, ValueType};
 
 /// A value the evaluator computes.
 #[derive(Debug, Clone, PartialEq)]
@@ -111,12 +111,14 @@ pub struct Machine<'a> {
     point: Point,
     /// The number of calls of each function, by name.
     calls: RefCell<BTreeMap<String, usize>>,
+    /// The records written, each the values of its fields in order.
+    records: RefCell<Vec<Vec<Value>>>,
 }
 
 impl<'a> Machine<'a> {
     /// An evaluator of `ir` at `point`.
     pub fn new(ir: &'a Ir, point: Point) -> Self {
-        Machine { ir, point, calls: RefCell::new(BTreeMap::new()) }
+        Machine { ir, point, calls: RefCell::new(BTreeMap::new()), records: RefCell::new(Vec::new()) }
     }
 
     /// The value of the standalone expression `id`.
@@ -138,6 +140,11 @@ impl<'a> Machine<'a> {
     /// The number of times the function named `name` ran.
     pub fn calls_of(&self, name: &str) -> usize {
         self.calls.borrow().get(name).copied().unwrap_or(0)
+    }
+
+    /// The records written so far, each the values of its fields in order.
+    pub fn records(&self) -> Vec<Vec<Value>> {
+        self.records.borrow().clone()
     }
 
     /// The potential of `terminal`.
@@ -316,6 +323,18 @@ impl<'a> Machine<'a> {
         }
     }
 
+    /// Writes the record whose value fields are `fields`.
+    fn write_record(&self, fields: &[EmitField], locals: &mut Vec<Value>) -> Result<(), Leave> {
+        let mut values = Vec::new();
+        for field in fields {
+            if let EmitField::Value { value, .. } = field {
+                values.push(self.eval(*value, locals)?);
+            }
+        }
+        self.records.borrow_mut().push(values);
+        Ok(())
+    }
+
     /// Runs `statements` in order.
     fn run(&self, statements: &[StatementId], locals: &mut Vec<Value>) -> Result<(), Leave> {
         for statement in statements {
@@ -328,6 +347,7 @@ impl<'a> Machine<'a> {
                     self.eval(*e, locals)?;
                 }
                 Statement::Assign { place, operator, value } => self.assign(place, *operator, *value, locals)?,
+                Statement::Emit { fields, .. } => self.write_record(fields, locals)?,
                 other => panic!("the evaluator has no rule for {other:?}"),
             }
         }
