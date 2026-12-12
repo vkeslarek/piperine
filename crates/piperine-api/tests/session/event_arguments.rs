@@ -14,13 +14,9 @@ use piperine_parity::sinks::Kept;
 struct ArmedDesign;
 
 impl ArmedDesign {
-    /// The instants, in seconds, at which `fired` was emitted by a transient of 60 ns over the design with `argument`.
-    fn fired(argument: &str) -> Vec<f64> {
-        Self::fired_after("", argument)
-    }
-
-    /// [`ArmedDesign::fired`], with the items `declared` written before `Top` (an `enum` the argument matches on, and the params
-    /// of `Top` it reads are `m: Mode = Mode::After(2n)` when `declared` names `Mode`).
+    /// The instants, in seconds, at which `fired` was emitted by a transient of 60 ns over the design with `argument`, the items
+    /// `declared` written before `Top` (an `enum` the argument matches on; `Top` holds the param `m: Mode = Mode::After(2n)` when
+    /// `declared` names `Mode`).
     fn fired_after(declared: &str, argument: &str) -> Vec<f64> {
         let params = if declared.contains("enum Mode") { "    m: Mode = Mode::After(2n);\n" } else { "" };
         let source = format!(
