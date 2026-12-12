@@ -1,0 +1,35 @@
+//! `last_accepted` across breakpoints (Part IV §14.15.8, §14.15.9): a 50 MHz clock commits a step into the source of an RC
+//! stage, so every edge is a breakpoint that runs a jump solve. `Hold` writes `last_accepted` of the capacitor voltage, and
+//! `Sample` reads the same named result in a reaction on the clock.
+
+pub module Osc(out clk: Bit = false) { f: f64 = 50M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.changed() { lv <- if clk { 1.0 } else { 0.0 }; } }
+
+module Src(p: Electrical, in lv: Bit<f64>) {}
+analog for Src { v(p, gnd) +> lv + now() * 1e7; }
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+module Cap(p: Electrical, n: Electrical) { c: f64; }
+analog for Cap { i(p, n) +> ddt(c * v(p, n)); }
+
+module Hold(p: Electrical, q: Electrical) {}
+analog for Hold { v(q, gnd) +> last_accepted(v(p, gnd)).unwrap_or(-1.0); }
+
+module Sample(p: Electrical, in clk: Bit, out s: Bit<f64> = -2.0) { let held = last_accepted(v(p, gnd)); }
+digital for Sample { on clk.changed() { s <- held.unwrap_or(-1.0); } }
+
+module JumpBench() {
+    signal p: Electrical; signal q: Electrical; signal m: Electrical; signal clk: Bit; signal lv: Bit<f64>; signal s: Bit<f64>;
+    let osc = Osc(clk);
+    let d = Drive(clk, lv);
+    let src = Src(p, lv);
+    let r = Resistor { r: 1k }(p, m);
+    let c = Cap { c: 1p }(m, gnd);
+    let h = Hold(m, q);
+    let sampler = Sample(m, clk, s);
+}

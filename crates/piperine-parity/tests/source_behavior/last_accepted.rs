@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Ngspice, NgspiceReference};
+use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::project::ParityProject;
 use piperine_parity::waveform::Waveform;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, TransientAnalysisOptions};
@@ -67,5 +68,55 @@ fn sm18_ac8_mos1_s_meyer_charge_written_q_q() {
         let actual = twin.at(time).unwrap_or_else(|| panic!("the time {time:e} s lies outside the twin's result"));
         let at = Point::new(MeyerCharge::FIXTURE, "v(g)", Coordinate::Time(time)).with_ngspice(&version);
         ToleranceContract::TRAN_VOLTAGE.assert(&at, wanted, actual);
+    }
+}
+
+/// The design of `tests/operators/last_accepted_jump.msl`, run for 100 ns.
+struct JumpRun {
+    /// `(time, v(m), v(q))` at every point of the transient: the input of `last_accepted` and what `Hold` wrote from it.
+    points: Vec<(f64, f64, f64)>,
+    /// The jump solves the transient made.
+    jump_steps: usize,
+    /// What `Sample` committed on each clock edge: instant in ticks and the value.
+    sampled: Vec<(i64, f64)>,
+}
+
+impl JumpRun {
+    /// Runs `JumpBench`.
+    fn take() -> JumpRun {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/operators/last_accepted_jump.msl");
+        let built = BuiltDesign::of(&ParityProject::new(&path), "JumpBench");
+        let node = |name: &str| NodeIdentifier::Anonymous(built.ir.node_at(&format!("JumpBench.{name}")).expect("a node").id().index());
+        let (seen, result) = built.run_with(100e-9, 1e-9);
+        let (m, q) = (node("m"), node("q"));
+        let points = result.iter().map(|step| (step.time(), step.get_node(&m).expect("v(m)"), step.get_node(&q).expect("v(q)"))).collect();
+        let sampled = seen.series_of("JumpBench.s").into_iter().map(|(ticks, bytes)| (ticks, f64::from_le_bytes(bytes[..8].try_into().expect("an f64")))).collect();
+        JumpRun { points, jump_steps: result.stats.jump_steps, sampled }
+    }
+}
+
+#[test]
+fn sm18_ac8_a_jump_solve_is_accepted_and_the_next_point_reads_its_value() {
+    // §14.15.9: the zero-width solve at each clock edge is the last solution of its time point; it is accepted, so every
+    // recorded point holds exactly the input of the point before it, the operating point holding the `None` default -1
+    let run = JumpRun::take();
+    assert!(run.jump_steps >= 5, "the clock makes jump solves: {}", run.jump_steps);
+    assert_eq!(run.points[0].2, -1.0, "the operating point reads None");
+    for pair in run.points.windows(2) {
+        assert_eq!(pair[1].2, pair[0].1, "at {:e} s the held value is the input at {:e} s", pair[1].0, pair[0].0);
+    }
+}
+
+#[test]
+fn sm18_ac8_a_reaction_reads_the_value_of_the_solution_at_the_instant() {
+    // §14.15.8, §14 rule 7: a reaction on a clock edge at `t` reads the named result in the solution at `t`: the value of the
+    // last accepted point before `t`, which is what the analog read at `t` holds
+    let run = JumpRun::take();
+    let edges: Vec<&(i64, f64)> = run.sampled.iter().filter(|(ticks, _)| *ticks > 0).collect();
+    assert!(edges.len() >= 5, "the reaction ran on the clock edges: {:?}", run.sampled);
+    for (ticks, value) in edges {
+        let time = *ticks as f64 * 1e-15;
+        let before = run.points.iter().filter(|point| point.0 < time - 1e-13).last().expect("a point before the edge");
+        assert_eq!(*value, before.1, "the edge at {time:e} s reads the input at {:e} s", before.0);
     }
 }

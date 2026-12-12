@@ -1204,8 +1204,10 @@ the module.
   8). A step that is rejected and retried, and the internal TR stage of the integrator, read the value of the last accepted
   point. Reading it makes no jump and does not restart the integrator (§15.2).
 - **§14.15.8** Read in a reaction or an event argument, the result is the value read in the solution `t` (§14 rule 7).
-- **§14.15.9** A jump solve lies inside the instant of its time point and accepts nothing, so it reads what the step of
-  that point reads.
+- **§14.15.9** A jump solve (the zero-width solve at a breakpoint, §15.2 rule 4) lies inside the instant of its time point
+  and is the last solution of that point: it replaces the point's recorded solution and is accepted, so it stores the
+  value `x` had in it, and the next step reads that value (§14.15.6). The jump solve itself reads what the step of that
+  point read.
 
 ```rust,complete
 /// The Meyer gate charge as ngspice's `mos1load.c` steps it: the charge moves by the average capacitance times the voltage step.
