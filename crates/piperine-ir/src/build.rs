@@ -263,6 +263,11 @@ impl IrBuilder {
         BodyId(self.bodies.len() as u32 - 1)
     }
 
+    /// The locals of the body `id`, empty for an id this builder has not handed out.
+    pub(crate) fn body_locals(&self, id: BodyId) -> Vec<Local> {
+        self.bodies.get(id.index()).map(|body| body.locals.clone()).unwrap_or_default()
+    }
+
     /// The body `id` added before; an id this builder never handed out is a [`BuildError`].
     fn body_data(&mut self, id: BodyId) -> Result<&mut BodyData, BuildError> {
         let count = self.bodies.len();

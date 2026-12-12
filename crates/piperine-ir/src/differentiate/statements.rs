@@ -22,8 +22,20 @@ use crate::model::{BinaryOp, EmitField, Expression, IrOrigin, Local, Place, Proj
 use super::shape::{Part, Tangent, TangentShape};
 use super::{Differentiation, NotDifferentiable};
 
-/// The locals of the function being written, and the statement list its tangent statements go to.
+/// What a frame writes tangent statements for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FrameKind {
+    /// The body of a function: its records are written, a call of a tangent function is bound once.
+    Function,
+    /// The statement prefix of the `analog` block, once per leaf: the unit computes values only, so a contribution, a
+    /// commit, a bound step and a record of the prefix are not written again.
+    Block,
+}
+
+/// The locals of the function or of the `analog` block being written, and the statement list its tangent statements go to.
 pub(crate) struct TangentFrame {
+    /// What the frame writes statements for.
+    pub(crate) kind: FrameKind,
     /// The locals of the function being written: the original's, then the tangent locals and the temporaries.
     pub(crate) locals: Vec<Local>,
     /// The tangent local of each local whose tangent is held in one.
@@ -40,9 +52,23 @@ pub(crate) struct TangentFrame {
 impl TangentFrame {
     /// The frame of a function with the locals `locals` whose body is `body`.
     pub(crate) fn of_function(builder: &IrBuilder, locals: Vec<Local>, body: ExpressionId) -> Self {
+        Self::scanned(builder, FrameKind::Function, locals, &[], body)
+    }
+
+    /// The frame of the `analog` block with the locals `locals`, for the expression `expression` read after the
+    /// statements `prefix`.
+    pub(crate) fn of_block(builder: &IrBuilder, locals: Vec<Local>, prefix: &[StatementId], expression: ExpressionId) -> Self {
+        Self::scanned(builder, FrameKind::Block, locals, prefix, expression)
+    }
+
+    /// The frame of `kind` with the locals `locals`, its held locals found in `prefix` and in `body`.
+    fn scanned(builder: &IrBuilder, kind: FrameKind, locals: Vec<Local>, prefix: &[StatementId], body: ExpressionId) -> Self {
         let mut bindings: BTreeMap<u32, usize> = BTreeMap::new();
         let mut held: BTreeSet<u32> = locals.iter().enumerate().filter(|(_, local)| local.mutable).map(|(index, _)| index as u32).collect();
         let mut open = vec![body];
+        for statement in prefix {
+            Self::note_statement(builder, *statement, &mut bindings, &mut held, &mut open);
+        }
         let mut seen = BTreeSet::new();
         while let Some(expression) = open.pop() {
             if !seen.insert(expression) {
@@ -54,18 +80,24 @@ impl TangentFrame {
             }
             open.extend(kind.operands());
             for statement in kind.statements() {
-                match builder.statement_kind(*statement) {
-                    Some(Statement::Let { local, .. }) => *bindings.entry(*local).or_default() += 1,
-                    Some(Statement::Assign { place, .. }) => {
-                        held.insert(place.local);
-                    }
-                    _ => {}
-                }
-                open.extend(builder.statement_kind(*statement).map(Statement::operands).unwrap_or_default());
+                Self::note_statement(builder, *statement, &mut bindings, &mut held, &mut open);
             }
         }
         held.extend(bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { locals, tangent_of: BTreeMap::new(), held, written: Vec::new(), loops: Vec::new() }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), held, written: Vec::new(), loops: Vec::new() }
+    }
+
+    /// Counts the binding of `statement` and queues its operands: a local assigned is held at once, one bound again later
+    /// is held from its first binding.
+    fn note_statement(builder: &IrBuilder, statement: StatementId, bindings: &mut BTreeMap<u32, usize>, held: &mut BTreeSet<u32>, open: &mut Vec<ExpressionId>) {
+        match builder.statement_kind(statement) {
+            Some(Statement::Let { local, .. }) => *bindings.entry(*local).or_default() += 1,
+            Some(Statement::Assign { place, .. }) => {
+                held.insert(place.local);
+            }
+            _ => {}
+        }
+        open.extend(builder.statement_kind(statement).map(Statement::operands).unwrap_or_default());
     }
 
     /// Whether the tangent of `local` is held in a local from its first binding.
@@ -125,6 +157,30 @@ impl Differentiation<'_> {
         Ok(self.add_expression(Expression::Block { statements, value: Some(value) }, body_type.clone(), &origin))
     }
 
+    /// Whether a call of a function with a tangent function is bound once with its tangent (the frame of a function): the
+    /// block frame reads both halves of a call where it stands.
+    fn binds_calls(&self) -> bool {
+        self.frame.as_ref().is_some_and(|frame| frame.kind == FrameKind::Function)
+    }
+
+    /// The tangent of `expression` read after the statements `prefix` of the `analog` block: its tangent statements,
+    /// the locals they bind, and the tangent as the value of the block they make. `expression` is made pure first.
+    pub(crate) fn block_value(&mut self, prefix: &[StatementId], expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        let origin = self.origin_of(expression);
+        for statement in prefix {
+            self.statement(*statement)?;
+        }
+        let value = self.flatten(expression)?;
+        let tangent = self.tangent(value)?;
+        let tangent = self.written_tangent(tangent, value, &origin);
+        let statements = std::mem::take(&mut self.frame_mut(&origin)?.written);
+        if statements.is_empty() {
+            return Ok(tangent);
+        }
+        let tangent_type = self.type_of(tangent);
+        Ok(self.add_expression(Expression::Block { statements, value: Some(tangent) }, tangent_type, &origin))
+    }
+
     /// Whether `expression` is pure: it holds no statement, no loop, no `break`, `continue` or `return`, and inside a
     /// frame no call that calls a tangent function (a closure's body is not read: it runs where the closure is called).
     pub(crate) fn is_pure(&self, expression: ExpressionId) -> bool {
@@ -136,7 +192,7 @@ impl Differentiation<'_> {
                 // a closure is a value: its body runs where it is called
                 Expression::Closure { .. } => {}
                 Expression::Block { statements, .. } if !statements.is_empty() => return false,
-                Expression::Call { function, .. } if self.frame.is_some() && self.calls_a_tangent_function(*function) => return false,
+                Expression::Call { function, .. } if self.binds_calls() && self.calls_a_tangent_function(*function) => return false,
                 _ => open.extend(kind.operands()),
             }
         }
@@ -396,6 +452,8 @@ impl Differentiation<'_> {
             Statement::Expression(expression) if self.is_pure(expression) => self.write(Statement::Expression(expression), &origin).map(|_| ()),
             // what an impure expression statement yields is dropped; its statements are written
             Statement::Expression(expression) => self.flatten(expression).map(|_| ()),
+            // the tangent unit of the `analog` block computes values: what the block does to the outside is not written again
+            Statement::Contribute { .. } | Statement::Commit { .. } | Statement::BoundStep { .. } | Statement::Trace { .. } | Statement::Emit { .. } if self.frame_mut(&origin)?.kind == FrameKind::Block => Ok(()),
             Statement::Trace { site, fields } => {
                 let fields = self.pure_fields(fields)?;
                 self.write(Statement::Trace { site, fields }, &origin).map(|_| ())

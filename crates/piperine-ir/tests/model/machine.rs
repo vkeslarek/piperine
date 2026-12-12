@@ -124,6 +124,14 @@ impl<'a> Machine<'a> {
         }
     }
 
+    /// The value of the expression `id` read in the `analog` block, whose `count` locals start unbound.
+    pub fn value_in_block(&self, id: ExpressionId, count: usize) -> Value {
+        match self.eval(id, &mut vec![Value::Unit; count]) {
+            Ok(value) => value,
+            Err(leave) => panic!("left an expression of the analog block by {leave:?}"),
+        }
+    }
+
     /// The number of times the function named `name` ran.
     pub fn calls_of(&self, name: &str) -> usize {
         self.calls.borrow().get(name).copied().unwrap_or(0)

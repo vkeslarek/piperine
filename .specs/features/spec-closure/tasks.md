@@ -3563,7 +3563,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C176 (EVAL-08 AC 1): `tangents::eval08_ac1_compute_ddx_e_p_forward_tangent_residual` passes (`ir-model`)
+- [x] C176 (EVAL-08 AC 1): `tangents::eval08_ac1_compute_ddx_e_p_forward_tangent_residual` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs`
 **Gate**: Build; Run ir-model

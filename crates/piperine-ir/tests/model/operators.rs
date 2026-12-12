@@ -467,25 +467,17 @@ fn a_call_a_block_with_lets_and_a_second_derivative_differentiate() {
 
 #[test]
 fn a_form_with_no_rule_is_not_differentiable_by_name() {
-    let origin = Operators::at();
     let refused = |build: &dyn Fn(&mut IrBuilder) -> ExpressionId| -> NotDifferentiable {
         let mut b = IrBuilder::new();
         let expression = build(&mut b);
         Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(expression).expect_err("refused")
     };
-    // a loop that yields an `f64`
-    let in_loop = refused(&|b| b.expression(Expression::Loop { body: vec![] }, ValueType::F64, Operators::at()));
-    assert_eq!(in_loop.form, "a loop");
-    assert_eq!(in_loop.origin, origin);
     // a call through a function value
     let through_value = refused(&|b| {
         let callee = b.expression(Expression::FunctionRef(FunctionId(0)), ValueType::Fn(vec![], Box::new(ValueType::F64)), Operators::at());
         b.expression(Expression::CallValue { callee, arguments: vec![] }, ValueType::F64, Operators::at())
     });
     assert_eq!(through_value.form, "a closure or a call through a function value");
-    // a local in the standalone expression of a body
-    let local = refused(&|b| Operators::expression_builder(b).local(0));
-    assert_eq!(local.form, "a local outside a function");
     // a recursive function: f(u) = f(u)
     let recursion = refused(&|b| {
         let again_arg = Operators::expression_builder(b).local(0);

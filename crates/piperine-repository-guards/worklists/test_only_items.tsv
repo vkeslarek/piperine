@@ -121,3 +121,4 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-parity/src/bench.rs::Bench::load_into	kept: the bench test that must see a build (`the_rust_bench_runs_loaded_modules`) hands the settings of a cache that holds no design (test-suite-speed T4)
+crates/piperine-ir/src/differentiate.rs::Differentiation::added_locals	kept: the locals the tangent statements of a `ddx` after the `analog` prefix bind, which the body that holds them declares; the elaboration reads them when it passes the prefix to the differentiator (T90)

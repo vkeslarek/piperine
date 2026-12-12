@@ -162,10 +162,16 @@ impl Bench {
     }
 
     /// The design whose `analog` block contributes `root` (an `f64`) or evaluates it (a composite), checked.
-    fn finished(mut builder: IrBuilder, root: ExpressionId) -> Ir {
+    fn finished(builder: IrBuilder, root: ExpressionId) -> Ir {
+        Self::finished_in(builder, root, vec![], vec![])
+    }
+
+    /// The design whose `analog` block runs `prefix`, then contributes or evaluates `root`, with the locals `locals`.
+    fn finished_in(mut builder: IrBuilder, root: ExpressionId, locals: Vec<Local>, prefix: Vec<StatementId>) -> Ir {
         let el = Devices::electrical(&mut builder);
         let origin = Operators::at();
         let statement = if builder.expression_type(root) == Some(&ValueType::F64) { Operators::contribute(&mut builder, root) } else { builder.statement(Statement::Expression(root)) };
+        let analog: Vec<StatementId> = prefix.into_iter().chain([statement]).collect();
         let k = BodyParam { name: "k".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.5))), check: None, structural: false, origin: origin.clone() };
         let node = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: origin.clone() };
         let body = builder.body(BodySpec {
@@ -176,8 +182,8 @@ impl Bench {
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
             limits: vec![],
             stimuli: vec![],
-            locals: vec![],
-            analog: Some(vec![statement]),
+            locals,
+            analog: Some(analog),
             children: vec![],
         });
         let top = builder.instance(InstanceSpec { path: "Tangents".into(), name: "Tangents".into(), body, parent: None, nodes: vec![NodeRef::Ground, NodeRef::Ground], params: vec![TypeConstant::Real(IrReal::new(1.5))], origin });
@@ -662,4 +668,68 @@ fn eval08_ac3_function_called_under_ddx_call_tangent_function() {
         let pair = s.add(Expression::StructOf { value_type: types.pair, fields: vec![argument, one] }, ValueType::Struct(types.pair));
         s.call(norm, vec![pair], ValueType::F64)
     });
+}
+
+/// The `analog` block of the block frame tests: `let t = v(a) * k; let mutable m = t; <contribute>; <bound_step>;
+/// m = m * v(a); let u = m + t * t;` with the locals `t` (0), `m` (1) and `u` (2).
+struct Block {
+    /// The statements the tangent is read after.
+    prefix: Vec<StatementId>,
+    /// `u`, the expression whose tangent is wanted.
+    value: ExpressionId,
+    /// The locals of the block.
+    locals: Vec<Local>,
+}
+
+impl Block {
+    /// The block, written into `builder`.
+    fn new(builder: &mut IrBuilder) -> Self {
+        let mut s = Writer::new(builder);
+        let (x, k) = (s.variable(), s.gain());
+        let product = s.binary(BinaryOp::Mul, x, k);
+        let bind_t = s.bind(0, product);
+        let t = s.local(0, ValueType::F64);
+        let bind_m = s.bind(1, t);
+        let (m, x) = (s.local(1, ValueType::F64), s.variable());
+        let squared = s.binary(BinaryOp::Mul, m, x);
+        let scale = s.assign(1, vec![], None, squared);
+        let (m, t, again) = (s.local(1, ValueType::F64), s.local(0, ValueType::F64), s.local(0, ValueType::F64));
+        let t_squared = s.binary(BinaryOp::Mul, t, again);
+        let sum = s.binary(BinaryOp::Add, m, t_squared);
+        let bind_u = s.bind(2, sum);
+        let contribute = Operators::contribute(builder, t);
+        let bound = builder.statement(Statement::BoundStep { site: 0, value: t, when: None });
+        let local = |name: &str, mutable: bool| Local { name: name.into(), value_type: ValueType::F64, mutable };
+        let u = Writer::new(builder).local(2, ValueType::F64);
+        Block { prefix: vec![bind_t, bind_m, contribute, bound, scale, bind_u], value: u, locals: vec![local("t", false), local("m", true), local("u", false)] }
+    }
+
+    /// The tangent of `u` against `variable` at `v(a) = x`, the design checked.
+    fn tangent(variable: Variable, x: f64) -> (f64, usize) {
+        let mut builder = IrBuilder::new();
+        let block = Block::new(&mut builder);
+        let mut differentiation = Differentiation::new(&mut builder, BodyId(0), variable).with_locals(block.locals.clone());
+        let tangent = differentiation.of_after(&block.prefix, block.value).expect("differentiable");
+        let added = differentiation.added_locals().to_vec();
+        let locals: Vec<Local> = block.locals.iter().cloned().chain(added.iter().cloned()).collect();
+        let ir = Bench::finished_in(builder, tangent, locals.clone(), block.prefix.clone());
+        (Machine::new(&ir, Bench::at(x)).value_in_block(tangent, locals.len()).real(), added.len())
+    }
+}
+
+#[test]
+fn eval08_ac1_compute_ddx_e_p_forward_tangent_residual() {
+    let (x, k) = (0.7f64, 1.5f64);
+    // u = x²k + x²k², so ddx(u, v(a)) = 2xk + 2xk²: the tangent of the prefix, a mutable local and a dropped contribution
+    let own = Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground };
+    let (same, added) = Block::tangent(own, x);
+    let closed = 2.0 * x * k + 2.0 * x * k * k;
+    assert!((same - closed).abs() <= 1e-12 * closed, "same branch: tangent {same}, closed form {closed}");
+    assert!(added > 0, "the tangent statements bind locals of their own, which the body declares");
+    // the reversed probe is -1: the leaf `v(gnd, a)` reads `v(a)` as -1 times itself
+    let reversed = Variable::Potential { plus: Terminal::Ground, minus: Terminal::Node(0) };
+    assert_eq!(Block::tangent(reversed, x).0, -closed, "reversed branch is -1");
+    // another probe is constant against the leaf: nothing moves
+    let other = Variable::Potential { plus: Terminal::Node(1), minus: Terminal::Ground };
+    assert_eq!(Block::tangent(other, x).0, 0.0, "another probe is a constant");
 }

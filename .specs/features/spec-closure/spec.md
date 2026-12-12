@@ -1380,6 +1380,7 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | The sensitivity of a param through a convolution (refused naming the term and `L102` today) | SM-07 | SM-07 |
 | `ddx(e, p)` of an `e` that reads the result of a `limit` (`P0004` today, in a noise density and a delay input too) | SM-02 | SM-02 |
 | A `ddx` through a `fn` whose body has a `while`, a `loop`, a `break`, a `continue`, an early `return`, a pattern `let`, an `if let`, or an assignment to a local, a field or an element (`P0001` today naming the form, GAPS L74; the IR's differentiator refused `an assignment`) | SM-05 | SM-05 |
+| A `ddx` of an expression read after statements of the `analog` block that bind locals (the IR's differentiator refused `a local outside a function`, and a `while` or a `loop` standing outside a function, `a loop`): the tangent of the statement prefix is written beside it, with the leaf rule of §14.2.3 unchanged | EVAL-08 | EVAL-08 |
 
 ### Not a change
 

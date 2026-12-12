@@ -140,7 +140,7 @@ impl Differentiation<'_> {
         let mut frame = TangentFrame::of_function(self.builder, parts.locals, body);
         frame.tangent_of.extend(parts.tangent_params.iter().copied());
         let pair_type = ValueType::Tuple(vec![original.return_type.clone(), original.return_type.clone()]);
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), limit_arguments: Default::default() };
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), block_locals: Vec::new(), body_locals: 0, limit_arguments: Default::default() };
         let tuple_type = pair_type.clone();
         let body = inner.function_body(body, Vec::new(), &pair_type, &mut |this, value, tangent, origin| this.add_expression(Expression::Tuple(vec![value, tangent]), tuple_type.clone(), origin))?;
         let locals = inner.frame.take().map(|frame| frame.locals).unwrap_or_default();
