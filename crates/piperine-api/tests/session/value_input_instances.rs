@@ -123,3 +123,55 @@ fn a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801() {
         other => panic!("`l.r` is E0801 while the placement is inlined, found {other:?}"),
     }
 }
+
+/// `Top`: a source of 1.5 V at `a`; a placer `x` that takes the value input `g` (given the param value `1m`) and places a plain
+/// resistor `r1` of 1 kOhm from its port to ground, besides its own conductance `g`.
+const PLAIN_IN_VALUE_INPUT_PLACER: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+    pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    pub module Placer(p: Electrical, g: f64) { let r1 = Resistor { r: 1k }(p, gnd); }\nanalog for Placer { i(p, gnd) +> g * v(p); }\n\
+    module Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let x = Placer(a, 1m);\n}\n";
+
+/// `Top`: the same resistor placed by a placer that has a result.
+const PLAIN_IN_RESULT_PLACER: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+    pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    pub module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }\n\
+    module Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let x = Placer(a);\n}\n";
+
+/// A session over one of the designs above, its file written to a temporary directory.
+struct PlacerRun;
+
+impl PlacerRun {
+    /// The session of `design`'s `Top`, run as an operating point printing `print`, or the failure that refuses it.
+    fn open(design: &str, print: &[&str]) -> Result<Table, Failure> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("placer.msl");
+        std::fs::write(&file, design).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: print.iter().map(|p| p.to_string()).collect(), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides)?;
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
+        session.run(Rc::new(RefCell::new(Ignore)))
+    }
+}
+
+#[test]
+fn a_plain_module_placed_in_a_value_input_placer_that_keeps_its_instance_is_an_instance() {
+    // §8.3: `Resistor` has neither a result nor a value input, so it is never inlined; `x` keeps its instance (its value input
+    // is a param value), so `r1` is an instance under it: 1.5 V over 1 kOhm, and its param read by path
+    let table = PlacerRun::open(PLAIN_IN_VALUE_INPUT_PLACER, &["i(x.r1)", "x.r1.r"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "i(Top.x.r1)") - 1.5e-3).abs() < 1e-12, "{table:?}");
+    assert!((ValueInputRun::value(&table, "Top.x.r1.r") - 1000.0).abs() < 1e-9, "{table:?}");
+}
+
+#[test]
+fn a_plain_module_placed_in_a_placer_with_a_result_is_p0001_under_l95() {
+    // §8.3, GAPS L95: the placer is inlined, and the plain module it places would need a body inside the inlined frame
+    match PlacerRun::open(PLAIN_IN_RESULT_PLACER, &["a"]) {
+        Err(Failure::Diagnostics { found, .. }) => {
+            let codes: Vec<String> = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect();
+            assert_eq!(codes.len(), 1, "{codes:?}");
+            assert!(codes[0].starts_with("P0001 a hoisted module that holds a placement of a module that is not hoisted"), "{codes:?}");
+        }
+        other => panic!("a plain module in a placer with a result is P0001 (L95), found {other:?}"),
+    }
+}
