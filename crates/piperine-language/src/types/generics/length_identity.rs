@@ -93,13 +93,18 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// Whether `found` and `expected`, two lengths a definition meets, are two lengths of the definition being checked that are
-    /// not the same expression token for token (§1.2.3): `N + 1` and `1 + N` are two types though they evaluate equal. A length
+    /// not the same expression token for token (§1.2.3): `N + 1` and `1 + N` are two types though they evaluate equal, and so are
+    /// `N` and `N + 0`, a bare param being one token. A length
     /// of another item (a callee's, before its arguments are folded) is compared by value at the instantiation instead.
     pub(in crate::types) fn lengths_of_the_definition_differ(&self, found: &Length, expected: &Length) -> bool {
         let Some(current) = self.state.generics.generic_item() else { return false };
         let own: Vec<DeclarationId> = GenericSignature::of(self.state.design, current).parameters().iter().map(|parameter| parameter.declaration).collect();
         let tokens = LengthTokens { design: self.state.design };
-        let written_here = |length: &Length| matches!(length, Length::Generic(ConstTerm::Expression(expr)) if tokens.is_written_in_tokens(*expr) && tokens.names(*expr).iter().any(|name| own.contains(name)));
+        let written_here = |length: &Length| match length {
+            Length::Generic(ConstTerm::Param(parameter)) => own.contains(parameter),
+            Length::Generic(ConstTerm::Expression(expr)) => tokens.is_written_in_tokens(*expr) && tokens.names(*expr).iter().any(|name| own.contains(name)),
+            _ => false,
+        };
         matches!((found, expected), (Length::Generic(_), Length::Generic(_))) && found != expected && written_here(found) && written_here(expected)
     }
 }

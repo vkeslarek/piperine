@@ -207,7 +207,10 @@ type           ::= path
   of the type: `[f64; 2]` and `[f64; 3]` are different types. Two lengths are the same type
   when they evaluate equal at an instantiation; inside a generic definition, where they have
   no value, they are the same when they are the same expression token for token (`N + N` and
-  `2 * N` are not).
+  `2 * N` are not, and neither are `N` and `N + 0`). The rule compares two lengths of the
+  definition being checked. A length of a callee that has not been given its arguments names the
+  callee's own params, so it has no tokens to compare with the caller's: it is compared by value
+  at the instantiation (`std::zi_nd` places such a pair).
 - **§1.2.4** An array expression is a list `[a, b, c]`, whose elements have one type, or a
   repetition `[x; N]`, which evaluates `x` once and holds `N` copies of it. In `[x; N]`,
   `N` is a const expression ([§1.2.3](#12-composite-types)).
@@ -414,7 +417,9 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   they are the same scalar type, the same struct, enum, nature or module with equal generic
   arguments, or the same composite form with equal parts. Const arguments and array lengths
   are compared by value, at each instantiation ([§3.8.9](#38-generics-and-bounds)), and token
-  for token inside a generic definition ([§1.2.3](#12-composite-types)).
+  for token between two lengths of the generic definition being checked, where a callee's length
+  not yet given its arguments is compared by value at the instantiation
+  ([§1.2.3](#12-composite-types)).
 
 > **Resolution.** The enum row of the table makes `Op::Sub as u8` the discriminant.
 > The float-to-integer row is total: no conversion panics.

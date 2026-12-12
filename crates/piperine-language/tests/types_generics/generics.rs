@@ -570,3 +570,18 @@ fn v3_3_a_cast_to_another_type_is_another_length() {
     let source = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as u64 + 1] { a }\n";
     assert_eq!(GenericSources::standard_codes(source), ["E0180"]);
 }
+
+#[test]
+fn v3_4_a_bare_param_and_the_same_param_plus_zero_are_two_lengths_of_the_definition() {
+    // §1.2.3 narrowed: two lengths of the definition being checked are one type only token for token; `N` is one token
+    let source = "fn f<const N: usize>(a: [f64; N]) -> [f64; N + 0] { a }\n";
+    assert_eq!(GenericSources::standard_codes(source), ["E0180"]);
+}
+
+#[test]
+fn v3_4_a_callee_length_not_yet_substituted_is_compared_by_value_at_the_instantiation() {
+    // §1.2.3 narrowed: the callee's `N + 1` is not a length of `g`, so `f::<M>(y)` with `y: [f64; 1 + M]` is judged at the
+    // instantiation, where `M + 1` and `1 + M` are equal
+    let source = "fn f<const N: usize>(x: [f64; N + 1]) -> f64 { x[0] }\nfn g<const M: usize>(y: [f64; 1 + M]) -> f64 { f::<M>(y) }\n";
+    assert_eq!(GenericSources::standard_codes(source), Vec::<String>::new());
+}
