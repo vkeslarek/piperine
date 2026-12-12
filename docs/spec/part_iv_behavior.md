@@ -145,7 +145,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 - **§11 rule 12** An `analog` block holds value statements (`let`, assignments to locals,
   `if`, `match`, `for`, calls, `bound_step` among them, §14.10), contributions and `emit` (§19). A loop that
   contains a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`)
-  **MUST** have a constant trip count (§8.3.4); it is unrolled, one copy per iteration, and each copy is a site of its own.
+  **MUST** have a constant trip count (§8.3.4); it is unrolled, one copy per iteration, and each copy is a site of its own. So
+  **MUST** a loop whose `ddx` reads its own result through what the loop carries (§14.2.3).
 - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of
   `bool`, an integer, a float or an enum is read directly, and a `Logic` through a function that
   returns an `f64` or a `bool`. The same holds for the value inputs of `ddt`, `delay`, `limit`
@@ -209,7 +210,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 | `E0414` | a selector of a potential-capable branch depends on a probe (§11 rule 3) | elaboration |
 | `E0415` | potential and flow contributions to one branch both enabled, the selectors being params only (§11 rule 2) | elaboration |
 | `E0418` | potential and flow contributions to one branch enabled in one solve (§11 rule 2) | run |
-| `E0416` | a contribution, or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`; §14.7.5a), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
+| `E0416` | a contribution, a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`; §14.7.5a), or a `ddx` that reads its own result through what the loop carries (§14.2.3), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
 | `E0417` | the right side of `+>` is not `f64` | elaboration |
 | §6 | a second potential driver of a signal-flow node (`E0242`) | elaboration |
 | §17.1 | a non-finite value in a solve (`E0507`) | run |
@@ -882,6 +883,10 @@ entering the module at its port `p`.
     reads it, so it is differentiated as written.
   - *The one refusal.* A call through a `fn` pointer has no `f'` to name. If any argument's tangent is not identically zero it is
     `E0459`; otherwise its tangent is 0. A callee that is an elaboration value is dispatched first (P2.3) and each leaf has its `f'`.
+  - *The loop rule.* A `ddx` whose argument reads, through what a loop carries, a value made from that `ddx`'s own result reads a
+    tangent one order higher at each iteration, so no tangent of a fixed order holds it. Such a loop has a constant trip count and is
+    unrolled, one copy per iteration (§11 rule 12); without one it is `E0416`. This is a rule of the loop, not of the form: the `ddx`
+    itself is differentiated as above.
 
   The result of an instance is a named value read any number of times (§8.3.5; P5.4), so the `limit` inside `e` and inside `de` is one
   site. `a % b` has the tangent `da − db · trunc(a / b)` (H.2 rule 11).

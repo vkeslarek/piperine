@@ -43,8 +43,10 @@ impl AnalogLowering<'_, '_, '_> {
         let reach = super::tangent_order::TangentOrder::new(self.state.design, self.state.types).of_body(body);
         if reach.unbounded {
             // a `ddx` that reads, through what the loop carries, a value made from its own result reads a tangent one order
-            // higher each iteration: no twins of a fixed order hold it, and the read is refused by name, never cut off
-            self.refuse(scope.values.file, body.span, ValueForm::NameWithNoValueHere);
+            // higher each iteration: no twins of a fixed order hold it, so the loop needs a constant trip count (it is unrolled,
+            // one copy per iteration), as a site does, and is `E0416` without one, never cut off at an order (§14.2.3)
+            let message = "a `ddx` that reads its own result through what a loop carries needs a loop with a constant trip count: each iteration would read a tangent one order higher than the last, so the loop is unrolled, and a `while`, a `loop` or a `for` whose trip count does not fold cannot be (§14.2.3, §11 rule 12)".to_string();
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0416", message, body.span, "a `ddx` of its own result in a loop that is not unrolled"));
         }
         let depth = reach.order;
         let mut opened = Vec::new();

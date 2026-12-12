@@ -277,11 +277,12 @@ fn a_for_with_a_constant_trip_count_that_holds_only_a_limit_unrolls_to_a_site_ea
 
 #[test]
 fn a_ddx_that_reads_its_own_result_through_a_runtime_loop_is_refused_by_name() {
-    // §14.2.3: `d = ddx(d)` in a `while` reads a tangent one order higher each iteration; no twins of a fixed order hold it, so
-    // the loop is refused by name (`P0001`), never cut off at an order that reads the next one as zero
+    // §14.2.3, the loop rule: `d = ddx(d)` in a `while` reads a tangent one order higher each iteration; no twins of a fixed order
+    // hold it, so the loop needs a constant trip count (`E0416`, §11 rule 12), never cut off at an order that reads the next one as zero
     let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let n = 0; let d = v(a) * v(a) * v(a); while n < 2 { d = ddx(d, v(a)); n += 1; } v(o) +> d; }";
     let refused = SourceElaboration::run(src, "Top").expect_err("a ddx of its own result in a while has no fixed order");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
+    assert_eq!(SourceElaboration::codes(&refused), ["E0416"]);
+    assert_eq!(refused[0].diagnostic.message, "a `ddx` that reads its own result through what a loop carries needs a loop with a constant trip count: each iteration would read a tangent one order higher than the last, so the loop is unrolled, and a `while`, a `loop` or a `for` whose trip count does not fold cannot be (§14.2.3, §11 rule 12)");
 }
 
 #[test]
