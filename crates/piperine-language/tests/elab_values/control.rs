@@ -251,3 +251,14 @@ fn a_panic_in_a_const_evaluation_names_the_expression() {
     let within = "const fn down(n: u32) -> u32 { if n == 0 { 7 } else { down(n - 1) } }\nconst X: u32 = down(1000);\nmodule Top() { a: f64 = X as f64; }";
     assert_eq!(IrReading::default_of(&SourceElaboration::ir(within, "Top"), "a"), piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(7.0)));
 }
+
+#[test]
+fn a_limit_in_a_loop_that_is_not_unrolled_is_e0416_and_in_an_unrolled_loop_is_a_site_each() {
+    // §14.7.5a: a site has one result per solve, so a `while` that reads one once per iteration is refused by name
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let m = v(a); let n = 0u8; while n < 2 { m = m * 3.0; let d = limit(m * m, |new, old| new); i(o) +> d; n += 1; } }";
+    let refused = SourceElaboration::run(src, "Top").expect_err("a limit in a while is no site");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0416"]);
+    // an unrolled `for` is one site per copy
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let m = v(a); for j in 0..2u8 { let d = limit(m * m, |new, old| new); i(o) +> d; m = m * 3.0; } }";
+    assert!(SourceElaboration::run(src, "Top").is_ok());
+}

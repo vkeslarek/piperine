@@ -207,10 +207,6 @@ module LimitAnd(a: Electrical, o: Electrical) {}
 analog for LimitAnd { let m = v(a, gnd); let ok = v(a, gnd) > 0.5 && limit(m * m, |new, old| new) > 0.4; v(o, gnd) +> if ok { 1.0 } else { 0.0 }; }
 module BenchLimitAnd() { signal a: Electrical; signal o: Electrical; let m = LimitAnd(a, o); }
 analog for BenchLimitAnd { v(a, gnd) +> 0.7; }
-module LimitInLoop(a: Electrical, o: Electrical) {}
-analog for LimitInLoop { let m = v(a, gnd); let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; let d = limit(m * m, |new, old| new); s = s + d + ddx(d, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
-module BenchLimitInLoop() { signal a: Electrical; signal o: Electrical; let m = LimitInLoop(a, o); }
-analog for BenchLimitInLoop { v(a, gnd) +> 0.7; }
 module LimitInUnrolledLoop(a: Electrical, o: Electrical) {}
 analog for LimitInUnrolledLoop { let m = v(a, gnd); let s = 0.0; for j in 0..2 { let d = limit(m * m, |new, old| new); s = s + d + ddx(d, v(a, gnd)); m = m * 3.0; } v(o, gnd) +> s; }
 module BenchLimitInUnrolledLoop() { signal a: Electrical; signal o: Electrical; let m = LimitInUnrolledLoop(a, o); }

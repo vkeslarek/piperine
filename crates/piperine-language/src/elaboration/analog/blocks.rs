@@ -275,10 +275,11 @@ impl AnalogLowering<'_, '_, '_> {
         if scope.analog.at_solution {
             return self.values().lower_expression(scope, *args.first()?);
         }
-        // a loop that stays a loop reads a site once per iteration, and a site has one result per solve: the input of the call changes
-        // with the iteration, so no solver evaluates it as a site. The result there is `x`, as at a solution (§14.7.5a)
+        // a loop that stays a loop reads a site once per iteration, and a site has one result per solve (§14.7.5a, `E0416`)
         if !scope.values.loops.is_empty() {
-            return self.values().lower_expression(scope, *args.first()?);
+            let message = "a `limit` inside a loop that is not unrolled is refused: a site has one result per solve, and the loop would read it once per iteration; give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)".to_string();
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0416", message, span, "a `limit` site in a loop that is not unrolled"));
+            return None;
         }
         // the value a `let` holds after an assignment reads the site the block made, or the argument of a call it did not make
         if scope.analog.read_limit_sites {

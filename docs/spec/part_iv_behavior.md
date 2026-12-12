@@ -208,7 +208,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 | `E0414` | a selector of a potential-capable branch depends on a probe (§11 rule 3) | elaboration |
 | `E0415` | potential and flow contributions to one branch both enabled, the selectors being params only (§11 rule 2) | elaboration |
 | `E0418` | potential and flow contributions to one branch enabled in one solve (§11 rule 2) | run |
-| `E0416` | a contribution inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
+| `E0416` | a contribution, or a site (a `limit`, §14.7.5a), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
 | `E0417` | the right side of `+>` is not `f64` | elaboration |
 | §6 | a second potential driver of a signal-flow node (`E0242`) | elaboration |
 | §17.1 | a non-finite value in a solve (`E0507`) | run |
@@ -1020,9 +1020,8 @@ how far Newton moves `x` per iteration. §18 defines it; it changes the path, ne
 - **§14.7.4** An active instance vetoes convergence (§17.1.3, §18 rule 5). An instance whose result is
   not read in an iteration is inactive in it and keeps its state.
 - **§14.7.5** Read in a reaction or an event argument, the result is `x`.
-- **§14.7.5a** A `limit` in a loop that stays a loop is not a site: a site has one result per solve, and the loop would read it once per
-  iteration with an input that changes. Its result is `x`, as it is at a solution (§18: a `limit` changes the path, never the answer). A
-  `limit` in an unrolled loop is one site per iteration.
+- **§14.7.5a** A `limit` inside a loop that is not unrolled is `E0416`, as a contribution is (§11 rule 12): a site has one result per
+  solve, and such a loop would read it once per iteration. A `limit` in an unrolled loop is one site per iteration.
 
 > **Resolution.** §14.7.4, second sentence: a `limit` under an untaken branch cannot hold a solve
 > open.
