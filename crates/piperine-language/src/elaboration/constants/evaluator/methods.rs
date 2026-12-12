@@ -7,6 +7,7 @@ use crate::pom::{BodyExpressionId, BodyExpressionKind};
 use crate::types::{Callee, CalleeMethod, CheckedType};
 use super::control::{ControlArgument, FnValue};
 use super::CompositeKind;
+use super::floats::Ieee754;
 
 impl ConstEval<'_, '_> {
     /// A method call: a row of the Appendix H catalogue applied to
@@ -122,6 +123,9 @@ impl ConstEval<'_, '_> {
             };
         }
         let x = Self::real(recv, receiver)?;
+        if let Some(answer) = self.float_row_of_f64(expr, method, x, &values) {
+            return answer;
+        }
         let mut reals = Vec::with_capacity(values.len());
         for (arg, value) in args.iter().zip(values) {
             reals.push(Self::real(*arg, value)?);
@@ -137,9 +141,23 @@ impl ConstEval<'_, '_> {
             // `f64::clamp` panics on crossed or NaN bounds, as the compiled code does.
             (CalleeMethod::Clamp, [lo, hi]) if lo.is_nan() || hi.is_nan() || lo > hi => return crossed(),
             (CalleeMethod::Clamp, [lo, hi]) => x.clamp(*lo, *hi),
-            // Constant from msl-digital T27 on, with the `Option` pair.
+            (_, []) => return Ieee754::unary(x, method).map(|value| TypeConstant::Real(IrReal::new(value))).ok_or_else(|| ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
+            (_, [other]) => return Ieee754::binary(x, method, *other).map(|value| TypeConstant::Real(IrReal::new(value))).ok_or_else(|| ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
             _ => return Err(ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
         };
         Ok(TypeConstant::Real(IrReal::new(result)))
+    }
+
+    /// The rows of Appendix H.2 that give an `f64` method a result that is no `f64`, or take an integer argument: the three
+    /// tests of a float (`bool`) and `powi` (an `i32` exponent), `None` for any other row.
+    fn float_row_of_f64(&self, expr: BodyExpressionId, method: CalleeMethod, x: f64, values: &[TypeConstant]) -> Option<Result<TypeConstant, ConstFault>> {
+        match (method, values) {
+            (CalleeMethod::IsNan, []) => Some(Ok(TypeConstant::Bool(x.is_nan()))),
+            (CalleeMethod::IsFinite, []) => Some(Ok(TypeConstant::Bool(x.is_finite()))),
+            (CalleeMethod::IsInfinite, []) => Some(Ok(TypeConstant::Bool(x.is_infinite()))),
+            (CalleeMethod::Powi, [TypeConstant::Integer(exponent)]) => Some(i32::try_from(*exponent).map(|e| TypeConstant::Real(IrReal::new(x.powi(e)))).map_err(|_| ConstFault::refused(expr, ConstantForm::PowiByNonConstantExponent))),
+            (CalleeMethod::Powi, _) => Some(Err(ConstFault::refused(expr, ConstantForm::PowiByNonConstantExponent))),
+            _ => None,
+        }
     }
 }

@@ -1,0 +1,32 @@
+//! An `f64` method in a `const` and in a bound param value (SM-17, §1.5): a library function that calls `.sin()` and `.ln()` is
+//! evaluated at elaboration where a `const` or a bound param value reads it, and in the run where a reaction calls it. The
+//! three results are the same bits.
+
+/// `sin(x) + ln(x)`, two `f64` methods.
+fn shaped(x: f64) -> f64 { x.sin() + x.ln() }
+
+const FOLDED: f64 = shaped(2.5);
+
+/// Commits the folded constant and the same call computed in the run at 1 ns.
+module ShapedConst(out folded: Bit<f64> = 0.0, out computed: Bit<f64> = 0.0) {
+    x: f64 = 2.5;
+}
+digital for ShapedConst { on at(1n) { folded <- FOLDED; computed <- shaped(x); } }
+
+module ShapedConstBench() {
+    signal folded: Bit<f64>;
+    signal computed: Bit<f64>;
+    let d = ShapedConst(folded, computed);
+}
+
+/// Commits its param `value` at 1 ns.
+module Holder(out held: Bit<f64> = 0.0) {
+    value: f64;
+}
+digital for Holder { on at(1n) { held <- value; } }
+
+/// The value bound to `value` calls `shaped`: evaluated at elaboration.
+module ShapedParamBench() {
+    signal held: Bit<f64>;
+    let h = Holder { value: shaped(2.5) }(held);
+}

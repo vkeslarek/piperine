@@ -1,4 +1,4 @@
-//! The floats of the const evaluator that are not `f64`: `f32` (Rust's own `f32`, as the generated code computes it), `f16` and `f128`
+//! The floats of the const evaluator: `f64` and `f32` (Rust's own, as the generated code computes them), `f16` and `f128`
 //! (`piperine-numbers`, the library the generated code embeds). One trait states the operations
 //! Appendix H.2 gives a float, so the evaluator's dispatch over the three formats is one generic
 //! function and each implementation is a list of one-line calls to the type's own methods.
@@ -90,6 +90,67 @@ impl Ieee754 for f32 {
     }
     fn is_infinite(self) -> bool {
         f32::is_infinite(self)
+    }
+}
+
+impl Ieee754 for f64 {
+    fn from_pattern(pattern: u128) -> f64 {
+        f64::from_bits(pattern as u64)
+    }
+    fn pattern(self) -> u128 {
+        u128::from(self.to_bits())
+    }
+    fn unary(self, method: CalleeMethod) -> Option<f64> {
+        Some(match method {
+            CalleeMethod::Abs => self.abs(),
+            CalleeMethod::Sqrt => self.sqrt(),
+            CalleeMethod::Exp => self.exp(),
+            CalleeMethod::Ln => self.ln(),
+            CalleeMethod::Log10 => self.log10(),
+            CalleeMethod::Log2 => self.log2(),
+            CalleeMethod::Sin => self.sin(),
+            CalleeMethod::Cos => self.cos(),
+            CalleeMethod::Tan => self.tan(),
+            CalleeMethod::Asin => self.asin(),
+            CalleeMethod::Acos => self.acos(),
+            CalleeMethod::Atan => self.atan(),
+            CalleeMethod::Sinh => self.sinh(),
+            CalleeMethod::Cosh => self.cosh(),
+            CalleeMethod::Tanh => self.tanh(),
+            CalleeMethod::Floor => self.floor(),
+            CalleeMethod::Ceil => self.ceil(),
+            CalleeMethod::Round => self.round(),
+            CalleeMethod::Trunc => self.trunc(),
+            CalleeMethod::Fract => self.fract(),
+            CalleeMethod::Signum => self.signum(),
+            _ => return None,
+        })
+    }
+    fn binary(self, method: CalleeMethod, other: f64) -> Option<f64> {
+        Some(match method {
+            CalleeMethod::Powf => self.powf(other),
+            CalleeMethod::Atan2 => self.atan2(other),
+            CalleeMethod::Min => self.min(other),
+            CalleeMethod::Max => self.max(other),
+            CalleeMethod::RemEuclid => self.rem_euclid(other),
+            CalleeMethod::Hypot => self.hypot(other),
+            _ => return None,
+        })
+    }
+    fn power_integer(self, exponent: i32) -> f64 {
+        self.powi(exponent)
+    }
+    fn clamp(self, lowest: f64, highest: f64) -> Option<f64> {
+        (!(lowest.is_nan() || highest.is_nan() || lowest > highest)).then(|| f64::clamp(self, lowest, highest))
+    }
+    fn is_nan(self) -> bool {
+        f64::is_nan(self)
+    }
+    fn is_finite(self) -> bool {
+        f64::is_finite(self)
+    }
+    fn is_infinite(self) -> bool {
+        f64::is_infinite(self)
     }
 }
 

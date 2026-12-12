@@ -170,13 +170,11 @@ fn a_false_where_is_e0317_with_the_path() {
 
 #[test]
 fn a_bound_value_that_is_not_constant_is_refused() {
-    // A value that reads a param of the parent is lowered from msl-digital T32 on (DIG-09 AC 11); a form the constant evaluator does
-    // not fold is refused in its place (`P0001`), and one that needs a run is `E0323`, reported by the checker (§8.1.19)
+    // A value that reads a param of the parent is lowered from msl-digital T32 on (DIG-09 AC 11); a method of `f64` is folded at
+    // elaboration, bit for bit with the run (SM-17), and one that needs a run is `E0323`, reported by the checker (§8.1.19)
     let src = "module Leaf() { r: f64 = 1.0; }\nmodule Top() { k: f64 = 2.0; let a = Leaf { r: (2.0).sin() }(); }";
-    let err = SourceElaboration::run(src, "Top").expect_err("the value is not constant");
-    assert_eq!(SourceElaboration::codes(&err), ["P0001"]);
-    let span = err[0].diagnostic.span();
-    assert_eq!(&src[span.start..span.end], "(2.0).sin()", "a form the evaluator does not fold is P0001");
+    let printed = SourceElaboration::ir(src, "Top").print_structural();
+    assert!(printed.contains(&format!("{:?}", 2.0f64.sin())), "the method is folded where the value is bound:\n{printed}");
     let src = "module Leaf() { r: f64 = 1.0; }\nmodule Top() { let b = Leaf { r: temperature().unwrap_or(1.0) }(); }";
     let err = SourceElaboration::run(src, "Top").expect_err("the value needs a run");
     assert_eq!(SourceElaboration::codes(&err), ["E0323"]);

@@ -372,3 +372,15 @@ fn finish_ends_an_operating_point() {
     assert!(last <= 1e-15, "last step at {last}, wanted 0");
     assert!(NetChanges::transient(&seen, "EarlyBench.k").iter().all(|(_, b)| b[..8] != 9f64.to_le_bytes()), "k stays 0");
 }
+
+#[test]
+fn a_const_that_calls_sin_equals_the_run_bit_for_bit() {
+    // SM-17: `shaped(x) = x.sin() + x.ln()` read by a `const` is folded at elaboration; the same call in a reaction is computed
+    // in the run. The wanted bits are the platform's `sin(2.5) + ln(2.5)`, the function the runtime's `Ieee754` path forwards to.
+    let wanted = (2.5f64.sin() + 2.5f64.ln()).to_le_bytes();
+    let seen = BuiltDesign::of(&FixesModels::project("method_values.msl"), "ShapedConstBench").run(3e-9, 0.5e-9);
+    for net in ["folded", "computed"] {
+        let committed = NetChanges::transient(&seen, &format!("ShapedConstBench.{net}")).pop().unwrap_or_else(|| panic!("`{net}` commits")).1;
+        assert_eq!(&committed[..8], &wanted[..], "`{net}` is sin(2.5) + ln(2.5) bit for bit");
+    }
+}

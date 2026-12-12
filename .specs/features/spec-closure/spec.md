@@ -1397,6 +1397,7 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | A call through a `fn` pointer chosen at run time under `ddx`, whose arguments do not move with the probe (`ddx(f(2.0) * v(a), v(a))` with `f = if v(a) > 0.0 { sq } else { cube }`; `P0001` "a call inside a `ddx` that expands to no expression" today) has the tangent 0 and elaborates; one whose argument moves is refused by the new `E0459`, where it was the same `P0001` | EVAL-08 | EVAL-08 |
 | A `let` of a name or of a tuple, an `if` and a `match` in the argument of an `at` (`P0001`, "a `let` in the argument of an event", today) | SM-15 | SM-15 |
 | A carrier's initial value in generation that reads both the loop variable and a param, `for j in 0..2 { signal s: Bit<u8> = (j as u8) + n; }` (`P0001`, "a carrier's initial value that reads a param", today, GAPS L97) | SM-09 | SM-09 |
+| A library function that calls an `f64` method (`.sin()`, `.ln()`, `.powi(n)`, `.is_nan()` and the rest of Appendix H.2) read by a `const` or by the value bound to a param of a placed module (`P0001`, "this method in a const expression", today): it is evaluated at elaboration, bit for bit with the same call in a run | SM-17 | SM-17 |
 
 ### Not a change
 

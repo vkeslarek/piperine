@@ -4217,7 +4217,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `fixes::a_const_that_calls_sin_equals_the_run_bit_for_bit` passes (`parity-values`)
+- [x] `fixes::a_const_that_calls_sin_equals_the_run_bit_for_bit` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
