@@ -379,7 +379,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The body of a loop lowered once per value of its variable, the statements of every
     /// iteration appended to `out`; `false` after a diagnostic. Each iteration hoists its placements
-    /// and derivative sites afresh: the body is a different expression there.
+    /// and core sites afresh: the body is a different expression there.
     fn unroll(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, variable: Option<DeclarationId>, (first, end): (i128, i128), body: &BlockNode) -> bool {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
@@ -395,9 +395,7 @@ impl AnalogLowering<'_, '_, '_> {
             let frame = &mut self.state.structure.frames[scope.values.frame];
             frame.placements.retain(|key, _| !placements.contains(&key.call));
             frame.failed.retain(|key| !placements.contains(&key.call));
-            for expr in &inside {
-                frame.derivatives.remove(expr);
-            }
+            frame.forget_sites_of(&inside);
             let Some((stmts, tail)) = self.values().lower_statements(scope, &body.statements) else {
                 ok = false;
                 break;

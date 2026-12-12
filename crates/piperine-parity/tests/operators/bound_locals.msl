@@ -435,3 +435,23 @@ module PatternOverAssignedThenLoop(a: Electrical, o: Electrical) {}
 analog for PatternOverAssignedThenLoop { let r = 0.0; let n = 0; let s = 0.0; let t = (v(a, gnd), 2.0); t = (v(a, gnd) * v(a, gnd), 3.0); let (p, q) = t; while n < 2 { s = s + p * q; r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
 module BenchPatternOverAssignedThenLoop() { signal a: Electrical; signal o: Electrical; let m = PatternOverAssignedThenLoop(a, o); }
 analog for BenchPatternOverAssignedThenLoop { v(a, gnd) +> 0.7; }
+module DelayInConstantFor(a: Electrical, o: Electrical) {}
+analog for DelayInConstantFor { let s = 0.0; for j in 0..2 { s = s + delay(v(a, gnd) * (j as f64 + 1.0), 1n); } v(o, gnd) +> s; }
+module BenchDelayInConstantFor() { signal a: Electrical; signal o: Electrical; let m = DelayInConstantFor(a, o); }
+analog for BenchDelayInConstantFor { v(a, gnd) +> 0.7; }
+module DelayOfLetInConstantFor(a: Electrical, o: Electrical) {}
+analog for DelayOfLetInConstantFor { let s = 0.0; for j in 0..2 { let k = j as f64 + 1.0; s = s + delay(v(a, gnd) * k, 1n); } v(o, gnd) +> s; }
+module BenchDelayOfLetInConstantFor() { signal a: Electrical; signal o: Electrical; let m = DelayOfLetInConstantFor(a, o); }
+analog for BenchDelayOfLetInConstantFor { v(a, gnd) +> 0.7; }
+module DelayInThreeCopies(a: Electrical, o: Electrical) {}
+analog for DelayInThreeCopies { let s = 0.0; for j in 0..3 { s = s + delay(v(a, gnd) * (j as f64 + 1.0), 1n); } v(o, gnd) +> s; }
+module BenchDelayInThreeCopies() { signal a: Electrical; signal o: Electrical; let m = DelayInThreeCopies(a, o); }
+analog for BenchDelayInThreeCopies { v(a, gnd) +> 0.7; }
+module ConvolveInConstantFor(a: Electrical, o: Electrical) {}
+analog for ConvolveInConstantFor { let s = 0.0; for j in 0..2 { s = s + convolve(v(a, gnd) * (j as f64 + 1.0), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); } v(o, gnd) +> s; }
+module BenchConvolveInConstantFor() { signal a: Electrical; signal o: Electrical; let m = ConvolveInConstantFor(a, o); }
+analog for BenchConvolveInConstantFor { v(a, gnd) +> 0.7; }
+module LastAcceptedInConstantFor(a: Electrical, o: Electrical) {}
+analog for LastAcceptedInConstantFor { let s = 0.0; for j in 0..2 { s = s + last_accepted(v(a, gnd) * (j as f64 + 1.0)).unwrap_or(5.0); } v(o, gnd) +> s; }
+module BenchLastAcceptedInConstantFor() { signal a: Electrical; signal o: Electrical; let m = LastAcceptedInConstantFor(a, o); }
+analog for BenchLastAcceptedInConstantFor { v(a, gnd) +> 0.7; }

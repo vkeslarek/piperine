@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, TransientAnalysisOptions};
 
 /// The project of `tests/operators/bound_locals.msl`.
 struct BoundLocals;
@@ -32,6 +32,14 @@ impl BoundLocals {
         let ir = Self::project().elaborate(top).unwrap_or_else(|report| panic!("{report}"));
         let transpiler = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).unwrap_or_else(|error| panic!("{error}"));
         transpiler.source().unwrap_or_else(|error| panic!("{error}")).len()
+    }
+
+    /// `v(o)` of the bench `top` at the end of a transient to `stop`.
+    fn output_after(top: &str, stop: f64) -> f64 {
+        let mut running = Self::project().compile(top).unwrap_or_else(|report| panic!("{report}"));
+        let o = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.o")).expect("node o").id().index());
+        let result = running.circuit.transient(TransientAnalysisOptions::new(stop, stop / 10.0), AnalysisContext::default()).expect("transient").solve().expect("the transient solves");
+        result.iter().last().expect("a point of the transient").get_node(&o).expect("v(o)")
     }
 
     /// Checks each bench of `cases` against its closed form.
@@ -257,4 +265,21 @@ fn a_pattern_over_a_local_assigned_before_it_binds_what_the_assignment_left() {
         ("BenchPatternOverAssignedField", 2.8),
         ("BenchPatternOverAssignedThenLoop", 12.6),
     ]);
+}
+
+#[test]
+fn every_site_in_a_for_with_a_constant_trip_count_is_one_site_per_copy() {
+    // §11 rule 12: each copy of the body makes its own site over its own input (`x` = 0.7). At the operating point a `delay` passes
+    // its input and a `convolve` whose steady gain is 1 passes it too: `x + 2x` = 2.1, with the factor in a `let` 2.1, three copies
+    // `x + 2x + 3x` = 4.2, a `convolve` 2.1; a `last_accepted` is `None` there (5 + 5 = 10) and after the first accepted point of a
+    // transient holds each copy's input, 2.1 at its end
+    BoundLocals::assert_all(&[
+        ("BenchDelayInConstantFor", 2.1),
+        ("BenchDelayOfLetInConstantFor", 2.1),
+        ("BenchDelayInThreeCopies", 4.2),
+        ("BenchConvolveInConstantFor", 2.1),
+        ("BenchLastAcceptedInConstantFor", 10.0),
+    ]);
+    let at = Point::new("BenchLastAcceptedInConstantFor", "v(o)", Coordinate::Time(10e-9));
+    ToleranceContract::TRAN_VOLTAGE.assert(&at, 2.1, BoundLocals::output_after("BenchLastAcceptedInConstantFor", 10e-9));
 }

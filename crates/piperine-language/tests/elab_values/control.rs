@@ -283,3 +283,16 @@ fn a_ddx_that_reads_its_own_result_through_a_runtime_loop_is_refused_by_name() {
     let refused = SourceElaboration::run(src, "Top").expect_err("a ddx of its own result in a while has no fixed order");
     assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
 }
+
+#[test]
+fn each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_site() {
+    // §11 rule 12, "one copy per iteration": a site is made per copy over that copy's input, never the first copy's read by both
+    let sites = [("delay(v(a) * (j as f64 + 1.0), 1n)", "delay"), ("convolve(v(a) * (j as f64 + 1.0), |lag| lag, 1.0, |f| (1.0, 0.0))", "convolution"), ("last_accepted(v(a) * (j as f64 + 1.0)).unwrap_or(0.0)", "last_accepted")];
+    for (call, site) in sites {
+        let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; for j in 0..2 {{ s = s + {call}; }} v(o) +> s; }}");
+        let printed = format!("{}", SourceElaboration::run(&src, "Top").unwrap_or_else(|report| panic!("{site}: {report:?}")));
+        let first = format!("{site}0((probe(a, gnd) * ((0i32 as f64) + 1.0))");
+        let second = format!("{site}1((probe(a, gnd) * ((1i32 as f64) + 1.0))");
+        assert!(printed.contains(&first) && printed.contains(&second) && !printed.contains(&format!("{site}2(")), "{printed}");
+    }
+}

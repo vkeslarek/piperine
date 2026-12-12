@@ -118,15 +118,20 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) placements: BTreeMap<crate::elaboration::structure::hoist::PlacementKey, usize>,
     /// The placements whose hoisting failed, already reported.
     pub(in crate::elaboration) failed: BTreeSet<crate::elaboration::structure::hoist::PlacementKey>,
-    /// The derivative site of each `ddt` call read in the frame (`derivatives.rs`): one call, one site.
+    /// The derivative site of each `ddt` call read in the frame (`derivatives.rs`): one call, one site, in each copy of an unrolled
+    /// loop's body (`CarrierFrame::forget_sites_of`).
     pub(in crate::elaboration) derivatives: BTreeMap<BodyExpressionId, u32>,
-    /// The delay site of each `delay` call read in the frame (`delays.rs`): one call, one site.
+    /// The delay site of each `delay` call read in the frame (`delays.rs`): one call, one site, in each copy of an unrolled loop's
+    /// body.
     pub(in crate::elaboration) delays: BTreeMap<BodyExpressionId, u32>,
-    /// The convolution site of each `convolve` call read in the frame (`convolutions.rs`): one call, one site.
+    /// The convolution site of each `convolve` call read in the frame (`convolutions.rs`): one call, one site, in each copy of an
+    /// unrolled loop's body.
     pub(in crate::elaboration) convolutions: BTreeMap<BodyExpressionId, u32>,
-    /// The last-accepted site of each `last_accepted` call read in the frame (`last_accepted.rs`): one call, one site.
+    /// The last-accepted site of each `last_accepted` call read in the frame (`last_accepted.rs`): one call, one site, in each copy
+    /// of an unrolled loop's body.
     pub(in crate::elaboration) last_accepted: BTreeMap<BodyExpressionId, u32>,
-    /// The noise source of each `noise` call read in the frame (`noise.rs`): one call, one source.
+    /// The noise source of each `noise` call read in the frame (`noise.rs`): one call, one source, in each copy of an unrolled
+    /// loop's body.
     pub(in crate::elaboration) noise_sources: BTreeMap<BodyExpressionId, u32>,
     /// For a reach frame (`reach/fields.rs`), the index of the child it stands for in the body's children.
     pub(in crate::elaboration) child: Option<u32>,
@@ -152,6 +157,19 @@ impl CarrierFrame {
     /// body, or a child of such a child.
     pub(in crate::elaboration) fn is_reached(&self) -> bool {
         self.child.is_some() || self.placement.is_some()
+    }
+
+    /// Starts a new copy of an unrolled loop's body whose expressions are `inside`: each core site a call of the body made in
+    /// the copy before (a `ddt`, a `delay`, a `convolve`, a `last_accepted`, a `noise`) is forgotten, so the copy makes its own,
+    /// over its own input (§11 rule 12, "one copy per iteration"). A call read again in the same copy still reads its site.
+    pub(in crate::elaboration) fn forget_sites_of(&mut self, inside: &[BodyExpressionId]) {
+        for call in inside {
+            self.derivatives.remove(call);
+            self.delays.remove(call);
+            self.convolutions.remove(call);
+            self.last_accepted.remove(call);
+            self.noise_sources.remove(call);
+        }
     }
 
     /// The frame of the body's own module.
