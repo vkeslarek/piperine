@@ -1020,6 +1020,9 @@ how far Newton moves `x` per iteration. §18 defines it; it changes the path, ne
 - **§14.7.4** An active instance vetoes convergence (§17.1.3, §18 rule 5). An instance whose result is
   not read in an iteration is inactive in it and keeps its state.
 - **§14.7.5** Read in a reaction or an event argument, the result is `x`.
+- **§14.7.5a** A `limit` in a loop that stays a loop is not a site: a site has one result per solve, and the loop would read it once per
+  iteration with an input that changes. Its result is `x`, as it is at a solution (§18: a `limit` changes the path, never the answer). A
+  `limit` in an unrolled loop is one site per iteration.
 
 > **Resolution.** §14.7.4, second sentence: a `limit` under an untaken branch cannot hold a solve
 > open.

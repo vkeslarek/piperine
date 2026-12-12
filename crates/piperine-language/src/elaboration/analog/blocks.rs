@@ -275,6 +275,11 @@ impl AnalogLowering<'_, '_, '_> {
         if scope.analog.at_solution {
             return self.values().lower_expression(scope, *args.first()?);
         }
+        // a loop that stays a loop reads a site once per iteration, and a site has one result per solve: the input of the call changes
+        // with the iteration, so no solver evaluates it as a site. The result there is `x`, as at a solution (§14.7.5a)
+        if !scope.values.loops.is_empty() {
+            return self.values().lower_expression(scope, *args.first()?);
+        }
         // the value a `let` holds after an assignment reads the site the block made, or the argument of a call it did not make
         if scope.analog.read_limit_sites {
             return match scope.analog.limit_calls.get(&expr).copied() {
@@ -282,10 +287,17 @@ impl AnalogLowering<'_, '_, '_> {
                 None => self.values().lower_expression(scope, *args.first()?),
             };
         }
+        self.lower_limit_site(scope, expr, args, ty, origin)
+    }
+
+    /// The site a `limit` makes: `enabled` under a condition, its input lowered standalone; `None` after a diagnostic.
+    fn lower_limit_site(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let span = self.state.design.expression_node(expr).span;
         let enabled = self.standalone_guard(scope, span, "a `limit`")?;
         let site = scope.analog.limits.len() as u32;
         let name = match scope.analog.limit_name.take() {
-            Some((at, name)) if at == expr => name,
+            // the copies of an unrolled loop are one site each: the name of the `let` is theirs once, then it is numbered
+            Some((at, name)) if at == expr && !scope.analog.limits.iter().any(|known| known.name == name) => name,
             _ => format!("limit{site}"),
         };
         scope.analog.limits.push(AnalogSite { name, origin: origin.clone(), enabled });

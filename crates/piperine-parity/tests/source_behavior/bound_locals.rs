@@ -100,3 +100,12 @@ fn ddx_of_a_form_that_binds_a_local_gives_the_derivative_at_the_body_in_a_delay_
     // take ids after the locals of the table the site holds, so a closure of the `convolve` keeps its own
     BoundLocals::assert_all(&[("BenchTangentBodyMap", 1.4), ("BenchTangentDelayMap", 1.4), ("BenchTangentConvolveMap", 1.4), ("BenchTangentBodySum", 2.4), ("BenchTangentDelaySum", 2.4), ("BenchTangentConvolveSum", 2.4), ("BenchTangentBodyCmp", 1.4), ("BenchTangentDelayCmp", 1.4), ("BenchTangentConvolveCmp", 1.4)]);
 }
+
+#[test]
+fn a_limit_under_an_if_a_short_circuit_or_a_loop_runs_and_its_ddx_is_the_derivative_through_it() {
+    // `if x > 0.5 { d = limit(m m); r = d + ddx(d) }` is `x^2 + 2x` = 1.89 and `x > 0.5 && limit(m m) > 0.4` holds (1); in a loop that stays a
+    // loop a `limit` is not a site (§14.7.5a): its result is `x`, so `m = 3 m; d = limit(m m); s += d + ddx(d)` is `9 x^2 + 18 x` for
+    // iteration 1 and `81 x^2 + 162 x` for iteration 2 = 17.01 + 153.09 = 170.1; in an unrolled `for` each iteration is a site of its own
+    // (`d + ddx(d)` for `m = x` then `m = 3 x`): `(0.49 + 1.4) + (4.41 + 12.6)` = 18.9
+    BoundLocals::assert_all(&[("BenchLimitUnderIf", 1.89), ("BenchLimitAnd", 1.0), ("BenchLimitInLoop", 170.1), ("BenchLimitInUnrolledLoop", 18.9)]);
+}
