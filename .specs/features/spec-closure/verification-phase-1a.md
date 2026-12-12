@@ -717,3 +717,83 @@ None found. Every phase 1 target in the gate is green, and every round 1 and rou
 
 ### What the orchestrator must rule (outside a fix)
 - R4-2: fix it now, with the runtime always embedded as R2-1 ruled, or place it. It predates phase 1.
+
+## Round 5 (the round 4 fixes, `sc-1-fix4`)
+
+**Verifier**: Opus, independent. It wrote none of phase 1 or of the fixes of rounds 2 to 4 (`7c90e700b`, `18208cbf9`, `e5778a78d`, `0e858008a`, `b7b424094`, `0c2c7d033`).
+**Head verified**: `c70244c78` (`feature/spec-closure`), in the worktree `sc-verify1r5`.
+**Sources**: round 4 above, the orchestrator's rulings on R4-1 to R4-4, `docs/spec`, `GAPS.md`, the code and the probes. No implementer report was used as evidence.
+
+**Verdict: PASS.** The build is clean and every gate target is green. R4-1 to R4-4 are resolved as ruled. Each probe of rounds 2 to 4 that was right is still right. There is one minor finding: a doc comment that the runtime change made false (R5-1). It does not affect behavior.
+
+### Runs
+
+Every run used `CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify1r5` (with `CACHEDIR.TAG`). Each ran alone inside `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`, with ngspice-47 on `PATH`. A first gate attempt ran from the wrong directory. Its results were thrown away, the packages it had built were cleaned, and the whole gate ran again from the worktree. The table below is that run.
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | exit 0, 0 `warning`/`error` lines |
+| `piperine-ir` | ok: 1, 157, 14 |
+| `piperine-plan` | ok: 6, 38, 75 |
+| `piperine-solver` | ok: 40, 27, 26, 1, 55, 6, 81, 122 |
+| `piperine-analog-solver` | ok: 45, 50, 22, 7 |
+| `piperine-abi` | ok: 101, 43, 48, 3 |
+| `piperine-api --lib` / `--test session` | ok, 92 / ok, 103 (two new: the enum-payload `at` and the bound `let`) |
+| `piperine-language` (all) | ok, every target, 0 failed |
+| `piperine-transpile` | ok: 78, 43, 1, 53, 52, 7, 19 |
+| `piperine-numbers` | ok: 21, 4 |
+| `piperine-parity --test source_behavior` / `--test parity` / `--test source_values` | ok, 98 (two new, `enum_payload`) / 65 / 116 |
+| `piperine-cli --test twins` | ok, 5 |
+| `piperine --test integrated` / `--test book -- --test-threads=4` | ok, 42 / 401 |
+| `piperine-repository-guards` (lib and every target) | ok: 93, 2, 27, 29, 5, 5, 4, 5, 41, 9 |
+
+### R4-1 probed adversarially (`verify1r5-probes/`)
+
+The fix (`print/expression.rs:69-77`) is one general rule. A piece whose text begins as a Rust statement does (`{`, `match `, `if `, `loop `, `while `, `for `, `unsafe `) binds as `Low`. So every operand printer that wraps by precedence parenthesizes it. Each form below was built and run, at `v(a)` = 0.7 V. The enum carrier is `mm = if v(a) > 0.5 { Mode::After(2.0) } else { Mode::Never }`, so it is not folded. `E` is `match mm { Mode::After(t) => t + v(a), Mode::Never => 0.0 }` = 2.7, `F` is `if v(a) > 0.5 { 2.0 } else { 3.0 }`, `B` is `{ let q = v(a); q * 2.0 }` and `L` is `loop { break v(a) * 3.0; }`.
+
+| Probe | Forms | Result |
+| --- | --- | --- |
+| `ops_analog2.msl` (contributions) | `E` as the left and the right operand of `+`, as the left operand of `*`, `-` and `/`, under unary `-`, as the condition operand of `>`, as a method receiver, under `as i32`, and a `bool`-arm `match` as the left operand of `&&`; `F`, `B` and `L` on the left and the right of `+`, `-` and `*`; `E + F + B + L`; an `if` operand followed by `+ B`; `E < 3 && F > 1` in a `let`; a `fn` whose `let` is `match … + 1.0` | each value as computed by hand: 3.7, 3.7, 5.4, 1.7, 1.35, −2.7, 1, 2.7, 2, 1, 3, 1.4, 0, 2.4, 2.8, −0.4, 3.1, 4.2, 8.2, 1.4, 1, 3.7 |
+| `ops_analog2.msl` (value inputs) | `delay(E + 1.0, 1n)`, `delay(F + 1.0, 1n)`, `delay(L - E, 1n)` | 3.7, 3.0, −0.6 |
+| `ops_more.msl` | `match … {}.abs()`, `match … {} as i32 as f64`, `{ … }.abs()`, `loop { … }.abs()` with no source parentheses; a `fn` whose tail is `(match …) * 2.0` and one whose tail is `({ … }) + 1.0` | 2.7, −2, 0.7, 0.7, −2.6, 1.7 |
+| `at_ops.msl` (`at`) | `match + 1n`, `match * 2.0`, `if + 1n`, `{ let q = 2n; q } + 3n`, `loop { break 3n; } * 2.0`, `1n + match`, `-match … + 6n`, `match + if + { 0.0 }` | fires at 3, 4, 3, 5, 6, 7, 8 and 9 ns, as computed by hand |
+| `dig_ops.msl` (a digital reaction, integers) | `match + 1`, `match * 3`, `if + 1`, `{ let q: u8 = 6; q } + 1`, `loop { break 4; } * 2`, `match & 3`, `w + match << 1`, `match > 1` as an `if` condition | 3, 6, 5, 7, 8, 8, 9 |
+
+One probe got a refusal instead of a value. A block that binds a local inside a `delay` input (`delay(F + { let q = v(a); q * 2.0 }, 1n)`) is `P0001` "a closure or an `Option` binding inside a `delay` input". This predates phase 1 (`f36689d75`, on `main`) and never reaches the printer. It is noted under "What the orchestrator must rule" below.
+
+### R4-2
+
+`Runtime::files()` (`runtime.rs:126-137`) is now the whole runtime, the same for every design. `RuntimeForms` and every per-form selector are gone. `every_design_gets_the_whole_runtime` pins the file list and the root's re-exports (`Panic`, `Unwrap`, the widths, `fused`). `verify1r4-probes/analog_enum2.msl` now builds and gives 3.0, and `analog_enum3.msl` gives 6.0 and 2.7. No document in `docs/` or `ARCHITECTURE.md` still describes a runtime chosen per design. One test-fixture comment still does (R5-1).
+
+### R4-3 and the Buck re-pin
+
+- `listed_body_let` (`analog/observables.rs:163-172`) no longer drops a `let` bound to a placement. `placement_in` names it `unlisted` with its module. `--print x.l`, `x.viacast` (in parentheses) and `x.inblock` each give the L104 `P0001` naming `Load` (`verify1r4-probes/let_load.msl`). §21 rule 5 (`part_vi_io.md:231-236`) and the L104 row say the same, and so does the host text (`session/observables.rs:43`).
+- The Buck re-pin is exact and correct. `tests/fixtures/elab/buck.txt` gains `unlisted "k_step" module "transition"` and `unlisted "k_inject" module "transition"` in `body Load`, and `unlisted "gate" module "transition"` in `body PowerSwitch`. Those are exactly the three top-level `let`s of `examples/buck/src/power.msl` (`:79`, `:135`, `:145`) bound to `transition`, which is a module with a result (`std/analog.msl:256`, `-> f64`). Every other top-level `let` of the Buck either places a module with no result (`Resistor`, `Divider`, `Never` in `std/monitor.msl:19`, …) or is a value with no placement. `elab_structure::buck_converter` passes against the pin.
+
+### R4-4
+
+At `spice-models/tasks.md:2138-2139`, the second box is ticked. Its three named tests exist and pass in the gate: `convolve::sm07_ac1_…`, `convolve::the_adjoint_through_a_convolution_…` and `boundary/convolution.rs::a_parameter_derivative_through_a_convolution_is_computed_not_refused`. L102 has no row. The first box is open, and the Done note says why: no test differentiates an RC `convolve` filter against R at DC and in a transient. This is as ruled, and the box belongs to `spice-models`.
+
+### Probes rerun (regressions)
+
+- **`verify1r3-probes/` and `p1-fix3-probes/`**: every print is byte-identical to round 4's `rerun.txt`.
+- **`verify1-probes/`**: unchanged. `unwrap_param` is still the loud `E0105` panic. The probes that do not name `Top` are still `P0003`.
+- **`verify1r4-probes/`**: `exits_adv` gives 4.7, 0.7, 2.8 ×5, 1.4, 2.8, 2.7, 2.8 ×3. `exits_adv2` gives 2.8 ×3 and 2. `exits_short` gives 1.4 ×2. In the transient, `at_enum` fires at 3 ns, `at_enum2` at 2 ns, `at_enum3` at 3 ns and `at_opt_plus` at 3 ns. `plain_loop` and `plain_nested` give the L95 `P0001`, and `plain_paren` the L86 `P0001`. All are as in round 4, or now right where round 4 found them wrong.
+- I found no regression in phase 1 (T47 to T75) or in the fixes of rounds 1 to 3.
+
+### Spec against code
+
+Since round 4, only §21 rule 5 and the L104 row changed. Each claim in them holds by probe and test. §13 rule 4 ("a `match` … are expressions like any") now holds for an enum payload too: the tests `sm15_ac1_an_at_whose_argument_matches_an_enum_payload_and_adds_to_it_fires_at_the_sum` and the `at_ops` probe show it. I found no phase 1 sentence of `docs/spec/` or `docs/abi/` that is ahead of the code.
+
+### Findings of round 5
+
+**R5-1 (minor; a doc comment made false by `18208cbf9`)**
+- **Where**: `crates/piperine-parity/tests/run_errors/divide.msl:15`, `/// A digital form, so the design gets the runtime the integers and \`unwrap\` live in.`, on the module `Idle` placed only to pull in the runtime.
+- **Failure**: since R4-2, every design gets the whole runtime. The comment states a rule that no longer exists, and `Idle` and its `clk` serve no purpose. A reader would conclude that an analog-only design lacks the integer runtime.
+- **Fix**: remove `Idle`, its `clk` and its placement from `divide.msl`, or reword the comment to say what `Idle` is for now. Then rerun the `run_errors` target that reads it.
+
+### Notes (no fix required for phase 1)
+- A local bound inside a `delay` input, such as a block `{ let q = v(a); q * 2.0 }`, is `P0001` "a closure or an `Option` binding inside a `delay` input" (`analog/delays.rs:37-39`). The refusal is loud. But §14.6.1 makes `x` any `f64` expression, the text names neither a block nor a `let`, and the refusal row's owner is `Unswept` with no GAPS row (L103 covers only `convolve`). This predates phase 1.
+
+### What the orchestrator must rule (outside a fix)
+- Place the `delay`-input local refusal above: a GAPS row with an owner and a text that names a block `let`, or support it.
