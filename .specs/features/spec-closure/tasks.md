@@ -3800,7 +3800,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `operators::float_remainder_checks` passes (`lang-types-values`)
+- [x] `operators::float_remainder_checks` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/operators.rs`
 **Gate**: Build; Run lang-types-values
@@ -3820,7 +3820,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `fixes::float_remainder_folds_like_the_run` passes (`parity-values`)
+- [x] `fixes::float_remainder_folds_like_the_run` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -3860,8 +3860,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `parser::a_stage_attribute_parses_on_an_item` passes (`lang-msl`)
-- [ ] `tree::a_stage_attribute_is_kept_as_written` passes (`lang-pom`)
+- [x] `parser::a_stage_attribute_parses_on_an_item` passes (`lang-msl`)
+- [x] `tree::a_stage_attribute_is_kept_as_written` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/parser.rs`, `tests/pom/tree.rs`
 **Gate**: Build; Run lang-msl; Run lang-pom
@@ -3880,7 +3880,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `analog::a_declared_stage_is_the_result_stage` passes (`lang-types-analog`)
+- [x] `analog::a_declared_stage_is_the_result_stage` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/analog.rs`
 **Gate**: Build; Run lang-types-analog
@@ -3900,7 +3900,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `library::last_accepted_is_declared_in_std_core_with_its_stage` passes (`lang-std`)
+- [x] `library::last_accepted_is_declared_in_std_core_with_its_stage` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std
@@ -3919,8 +3919,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `layout::the_last_accepted_term_has_the_annex_c_layout` passes (`abi-contract`)
-- [ ] `specification_tables::every_term_kind_is_in_annex_c` passes (`abi-contract`)
+- [x] `layout::the_last_accepted_term_has_the_annex_c_layout` passes (`abi-contract`)
+- [x] `specification_tables::every_term_kind_is_in_annex_c` passes (`abi-contract`)
 
 **Tests**: unit: `crates/piperine-abi/tests/contract/layout.rs`
 **Gate**: Build; Run abi-contract
@@ -3979,7 +3979,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `analog::last_accepted_lowers_to_its_term` passes (`lang-elab-analog`)
+- [x] `analog::last_accepted_lowers_to_its_term` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/analog.rs`
 **Gate**: Build; Run lang-elab-analog
@@ -3998,7 +3998,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `terms_function::last_accepted_prints_its_term` passes (`transpile-analog`)
+- [x] `terms_function::last_accepted_prints_its_term` passes (`transpile-analog`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/analog/terms_function.rs`
 **Gate**: Build; Run transpile-analog
@@ -4057,7 +4057,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `analog::last_accepted_is_refused_where_a_core_module_is` passes (`lang-types-analog`)
+- [x] `analog::last_accepted_is_refused_where_a_core_module_is` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/analog.rs`
 **Gate**: Build; Run lang-types-analog
