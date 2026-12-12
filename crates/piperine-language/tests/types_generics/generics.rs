@@ -520,3 +520,12 @@ fn no_intrinsic_stands_for_cast_or_same() {
     let names = StdCalls::function_names("module Top() { }\nanalog for Top { let a = same(3_u8, 4_u8); let b = cast::<u8, i8>(3_u8); }\n");
     assert!(names.iter().any(|name| name == "same") && names.iter().any(|name| name == "cast"), "{names:?}");
 }
+
+#[test]
+fn a_length_over_const_generics_folds_at_an_instantiation() {
+    // SM-06 (§1.2.3): `c: [f64; N * (N + 1) / 2]` at `N = 3` is `[f64; 6]`; six values fit it
+    let module = "module Tri<const N: usize>(p: Electrical, n: Electrical) { c: [f64; N * (N + 1) / 2]; }\n";
+    let placed = format!("{module}module Top() {{ signal a: Electrical; let t = Tri::<3>(a, gnd) {{ c: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] }}; }}\n");
+    let found = GenericSources::standard_found(&placed);
+    assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "six values fit a length of six: {found:?}");
+}

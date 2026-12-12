@@ -730,7 +730,7 @@ impl ModuleTyping<'_, '_> {
                 _ => None,
             };
             // a param of a generic module's type `T` takes the type the placement gave `T`
-            let declared = param.and_then(|t| self.expressions().lower_type(t)).map(|ty| substitution.map_or(ty.clone(), |given| given.apply(&ty)));
+            let declared = param.and_then(|t| self.expressions().lower_type(t)).map(|ty| substitution.map_or(ty.clone(), |given| self.generics().substitute(given, &ty)));
             // a value of a placement is fixed at stage `param`; a template is judged as one (§8.4.6, `E0362`)
             if placement && !matches!(declared, Some(CheckedType::Module(_))) {
                 self.require_param_stage(field.value);
