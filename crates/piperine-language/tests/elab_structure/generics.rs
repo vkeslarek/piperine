@@ -375,3 +375,53 @@ fn a_generic_method_over_a_length_is_e0180_naming_the_instantiation_when_the_cou
     let found = GenericCall::found(&MethodLength::items("[f64; N]"), "v(o) +> call([1.0, 2.0], [1.0, 2.0]);");
     assert!(found.iter().any(|(code, message)| code == "E0180" && message.contains("`call::<2>`") && message.contains("an array of 3 elements is expected, found one of 2")), "{found:?}");
 }
+
+/// A struct whose methods take written generic arguments: a const length `K + 1` and a type `T`.
+struct MethodWrittenArguments;
+
+impl MethodWrittenArguments {
+    /// The `(code, message)` of elaborating `statement`, after the struct and a caller `call` that holds `body`.
+    fn found(call: &str, statement: &str) -> Vec<(String, String)> {
+        let items = format!(
+            "struct Gauge {{ gain: f64 }}\nimpl Gauge {{\n    fn first<const K: usize>(self, a: [f64; K + 1]) -> f64 {{ a[0] * self.gain }}\n    fn pick<T>(self, x: T) -> T {{ x }}\n}}\n{call}"
+        );
+        GenericCall::found(&items, statement)
+    }
+}
+
+#[test]
+fn a_method_with_written_arguments_with_a_const_length_resolves_the_method_generics_when_the_count_is_right() {
+    // `first::<N>` fixes `K = N`, so `a` must be `[f64; N + 1]`
+    let call = "fn fits<const N: usize>(a: [f64; N + 1]) -> f64 { let g = Gauge { gain: 2.0 }; g.first::<N>(a) }";
+    assert_eq!(MethodWrittenArguments::found(call, "v(o) +> fits::<2>([1.0, 2.0, 3.0]);"), Vec::<(String, String)>::new());
+    // at a literal, `first::<2>` wants three values
+    let literal = "fn at_two() -> f64 { let g = Gauge { gain: 2.0 }; g.first::<2>([1.0, 2.0, 3.0]) }";
+    assert_eq!(MethodWrittenArguments::found(literal, "v(o) +> at_two();"), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn a_method_with_written_arguments_with_a_const_length_is_e0180_when_the_count_is_wrong() {
+    let literal = "fn at_two() -> f64 { let g = Gauge { gain: 2.0 }; g.first::<2>([1.0, 2.0]) }";
+    let found = MethodWrittenArguments::found(literal, "v(o) +> at_two();");
+    assert!(found.iter().any(|(code, message)| code == "E0180" && message.contains("[f64; 3]") && message.contains("[f64; 2]")), "{found:?}");
+    // through the caller's own `N`: the instantiation is judged
+    let call = "fn short<const N: usize>(a: [f64; N]) -> f64 { let g = Gauge { gain: 2.0 }; g.first::<N>(a) }";
+    let judged = MethodWrittenArguments::found(call, "v(o) +> short([1.0, 2.0]);");
+    assert!(judged.iter().any(|(code, message)| code == "E0180" && message.contains("`short::<2>`")), "{judged:?}");
+}
+
+#[test]
+fn a_method_with_written_arguments_with_a_type_argument_is_the_argument_the_method_takes() {
+    let found = MethodWrittenArguments::found("fn same() -> f64 { let g = Gauge { gain: 2.0 }; g.pick::<f64>(1.5) }", "v(o) +> same();");
+    assert_eq!(found, Vec::<(String, String)>::new());
+}
+
+#[test]
+fn a_method_with_written_arguments_that_conflicts_with_the_argument_or_the_count_is_refused_as_a_function_is() {
+    // `pick::<bool>(1.5)`: the written `T = bool` meets an `f64`, the same E0180 a function's turbofish gives
+    let conflict = MethodWrittenArguments::found("fn clash() -> f64 { let g = Gauge { gain: 2.0 }; if g.pick::<bool>(1.5) { 1.0 } else { 0.0 } }", "v(o) +> clash();");
+    assert!(conflict.iter().any(|(code, _)| code == "E0180"), "{conflict:?}");
+    // two arguments for one parameter: E0187, as for a function
+    let count = MethodWrittenArguments::found("fn many() -> f64 { let g = Gauge { gain: 2.0 }; g.pick::<f64, f64>(1.5) }", "v(o) +> many();");
+    assert!(count.iter().any(|(code, message)| code == "E0187" && message.contains("takes at most 1 generic arguments, found 2")), "{count:?}");
+}

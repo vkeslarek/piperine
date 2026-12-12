@@ -221,8 +221,6 @@ pub enum ValueForm {
     MatchExpressionOver,
     /// a `match` whose last arm has a guard
     MatchWhoseLastArmHasGuard,
-    /// method `{}`
-    Method,
     /// method call
     MethodCall,
     /// method `{}` on `{}`
@@ -541,7 +539,6 @@ impl ValueForm {
         ValueForm::MatchExpression,
         ValueForm::MatchExpressionOver,
         ValueForm::MatchWhoseLastArmHasGuard,
-        ValueForm::Method,
         ValueForm::MethodCall,
         ValueForm::MethodOn,
         ValueForm::MethodOnNatureThatReturnsOption,
@@ -756,7 +753,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::MatchExpression), text: "`match` expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MatchExpressionOver), text: "`match` expression over `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MatchWhoseLastArmHasGuard), text: "a `match` whose last arm has a guard", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::Method), text: "method `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodCall), text: "method call", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOn), text: "method `{}` on `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOnNatureThatReturnsOption), text: "a method on a nature that returns an `Option`", owner: RefusalOwner::Unswept },

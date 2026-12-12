@@ -139,7 +139,7 @@ impl ExpressionTyping<'_, '_> {
                 let (own, arguments) = self.generics().method_arguments(expr, function, (&called.params, &called.result), &called.substitution, args, (file, span))?;
                 self.state.result.method_arguments.insert(expr, arguments);
                 // a length of the method over its own params meets the arguments under what this call gives them (`Obligation::SameLength`)
-                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result), own.const_terms())
+                (called.params.iter().map(|param| self.generics().substitute(&own, param)).collect(), self.generics().substitute(&own, &called.result), own.const_terms())
             }
             None => (called.params, called.result, Vec::new()),
         };
@@ -170,7 +170,7 @@ impl ExpressionTyping<'_, '_> {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 let (own, _) = self.generics().method_arguments(expr, function, (&called.params, &called.result), &called.substitution, args, (file, span))?;
                 // a length of the method over its own params meets the arguments under what this call gives them, as for every call
-                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result), own.const_terms())
+                (called.params.iter().map(|param| self.generics().substitute(&own, param)).collect(), self.generics().substitute(&own, &called.result), own.const_terms())
             }
             None => (called.params, called.result, Vec::new()),
         };

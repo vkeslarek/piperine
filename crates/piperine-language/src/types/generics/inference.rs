@@ -192,6 +192,11 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn method_arguments(&mut self, expr: BodyExpressionId, function: DeclarationId, (params, ret): (&[CheckedType], &CheckedType), outer: &Substitution, args: &[BodyArgument], (file, span): (FileId, Span)) -> Option<(Substitution, Vec<GenericValue>)> {
         let signature = self.generic_signature(function);
         let mut inference = Inference::new(&signature);
+        // the arguments written after the method's name, `x.m::<N>(..)`, as for a function (§3.8.5)
+        if let BodyExpressionKind::MethodCall { generics, .. } = &self.state.design.expression_node(expr).kind {
+            let nodes = Self::angle_arguments(generics.clone());
+            self.give_written_arguments(&mut inference, &signature, &nodes, function, (&Substitution::new(), file, span))?;
+        }
         self.argument_types(&mut inference, params, args);
         self.callable_arguments(&mut inference, params, args, outer);
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {

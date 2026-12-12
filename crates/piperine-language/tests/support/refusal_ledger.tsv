@@ -107,7 +107,6 @@ Value	MalformedExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	MatchExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	MatchExpressionOver	syntax kinds not typed here	unreachable, deleted	6
 Value	MatchWhoseLastArmHasGuard	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	Method	syntax kinds not typed here	unreachable, deleted	6
 Value	MethodCall	syntax kinds not typed here	unreachable, deleted	6
 Value	MethodOn	syntax kinds not typed here	unreachable, deleted	6
 Value	MethodOnNatureThatReturnsOption	Option as a pair	implemented (Option an IR enum)	6

@@ -1746,7 +1746,9 @@ generic_arg    ::= type | literal | '-' literal | block
 - **§3.8.5** Generic arguments are written after the name, `Bit<u8>`, `Delay<u8, 4>`, in the
   order of the parameters. In an expression they follow `::`, as in `idt::<Heat>(x)`, so that
   `<` is not read as a comparison. A const argument is a literal, a literal with `-`, a single
-  name, or a block `{ N + 1 }` for any other const expression.
+  name, or a block `{ N + 1 }` for any other const expression. A method call takes written
+  generic arguments as a function call does: `x.m::<N>(a)` gives the method's own parameters,
+  and the parameters it leaves out are inferred.
 - **§3.8.6** A bound is a trait ([§3.7](#37-traits)), or the form `Fn(T1, T2) -> U`, which
   holds for every function and closure that can be called with arguments of those types and
   yields a `U`. On a module parameter the form is `Fn(P)`
