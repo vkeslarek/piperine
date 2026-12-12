@@ -7,6 +7,7 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, QuantityRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
+use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
 use crate::types::{Callee, CheckedType};
@@ -208,7 +209,7 @@ impl AnalogTyping<'_, '_> {
     /// it (`E0350`, `E0352`, `E0450`, `E0323`), a module with an `Event` result stands in an event position only (`E0443`,
     /// §13 rule 10), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
     /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
-    /// unknown in it.
+    /// unknown in it, except through `last_accepted`, whose result has none (§14.15.3).
     pub(in crate::types) fn core_module_call(&mut self, expr: BodyExpressionId, module: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
@@ -223,7 +224,9 @@ impl AnalogTyping<'_, '_> {
         self.state.result.callees.insert(expr, Callee::CoreModule(item));
         let required = self.expressions().checked_required_arguments(file, span, &params, args)?;
         let named = self.expressions().named_parameters(args);
-        self.state.modules.begin_placement(None);
+        // `last_accepted`'s result has no direct dependence on its input (§14.15.3); every other core module's has (§8.3.6)
+        let placement = if item == LanguageItem::LastAccepted { OpenPlacement::AcceptedPast } else { OpenPlacement::DirectCore };
+        self.state.modules.begin_placement(placement);
         let bound = self.expressions().bind_arguments(expr, &name, &params, required, args, &named);
         self.state.modules.end_placement();
         bound?;
@@ -295,7 +298,7 @@ impl AnalogTyping<'_, '_> {
         let (params, result) = self.expressions().declared_signature(function)?;
         let required = self.expressions().checked_required_arguments(file, span, &params, args)?;
         let named = self.expressions().named_parameters(args);
-        self.state.modules.begin_placement(None);
+        self.state.modules.begin_placement(OpenPlacement::DirectCore);
         let bound = self.expressions().bind_arguments(expr, &name, &params, required, args, &named);
         self.state.modules.end_placement();
         bound?;

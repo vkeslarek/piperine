@@ -1,0 +1,17 @@
+* meyer_charge: the gate_charging cell of spice-models (T68), a gate charged through 100 Ohm from 0 V past its threshold by a
+* pulse: the Meyer capacitances and the three overlaps of level 1, which mos1load.c (lines 778-822) integrates as
+* q = q- + (v - v-)(c + c-)/2. The twin is meyer_charge.msl. The options are set because, at ngspice's defaults (reltol 1e-3,
+* trtol 7, tmax 1 ns), ngspice-47's own trajectory is 1.8 times TRAN_VOLTAGE away from the one it converges to at 19 ns, where
+* the Meyer capacitance turns at vgs - vto = -phi/2. Tightened to reltol 1e-6, trtol 1 and tmax 0.1 ns, it moves by less
+* than 0.1 of the contract more at reltol 1e-7: this is the converged trajectory, as tran_dq tightens its deck. `.options
+* interp` prints on the grid of multiples of tstep; the comparison starts at time 0.
+V1 vin 0 PULSE(0 5 0 200n 1 1 2)
+R1 vin g 100
+M1 0 g 0 0 nm w=1m l=100u
+.model nm NMOS (level=1 vto=0.7 tox=1e-7 cgso=3e-9 cgdo=2e-9 cgbo=1e-9 phi=0.6)
+.options interp reltol=1e-6 trtol=1
+.control
+tran 1n 400n 0 0.1n
+wrdata meyer_charge_tran v(g)
+.endc
+.end

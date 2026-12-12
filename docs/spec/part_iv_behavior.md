@@ -759,6 +759,7 @@ library (§22), written in the language over this section.
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | the same | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | the same | 14.8 |
 | `convolve(x, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>)` | module | `x` convolved with a kernel over its accepted history | the same | 14.14 |
+| `last_accepted(x)` | module, result `Option<f64>` | `x` at the last accepted time point | the same | 14.15 |
 | `cross`, `at` | module, result `Event` | located and scheduled events (§13) | event positions | 14.9 |
 | `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | event positions | 14.9 |
 | `bound_step(dt)` | `fn` | the next step is at most `dt` | `analog` | 14.10 |
@@ -771,7 +772,7 @@ Each `fn` and each module of the table is declared in `std::core`
 `Analysis`, the event modules `cross` and `at` and the event function `settle` in `std::core`, the probes `potential` and
 `flow` and the environment of the solve (`now`, `freq`, `gmin`, `source_scale`, `is_static`) in
 `std::core::solve`, `ddx`, `ac_stim` and `bound_step` in `std::core::analog`, and the modules `ddt`, `delay`,
-`limit`, `noise` and `convolve` in `std::core::structure`. Each is `extern "intrinsic"`: a function (§3 rule 10) or a module
+`limit`, `noise`, `convolve` and `last_accepted` in `std::core::structure`. Each is `extern "intrinsic"`: a function (§3 rule 10) or a module
 (§8.5.17) whose declaration is the signature this section prints and whose contract is this
 section; the prelude re-exports them. The column "Allowed in" is the class of the namespace that declares it
 (§22.8 rules 1 to 3 and 6).
@@ -787,7 +788,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 - **§14 rule 3** A core module follows §8.3.1–§8.3.5 and no other rule (§8.3.6). It takes no param block of its own. It has no `pub` items.
 - **§14 rule 4** "Everywhere" in the table means every position evaluated during a run. No
   environment function is allowed in a const context (§8.1.21).
-- **§14 rule 5** The value inputs of `ddt`, `delay`, `limit`, `noise` and `convolve` are read by the solver and
+- **§14 rule 5** The value inputs of `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are read by the solver and
   are `f64` expressions; a `Logic` reaches one through a function (§11 rule 13).
 
 **Dynamic semantics**
@@ -1173,3 +1174,53 @@ analog for Lowpass { v(b) +> y; }
 > circuit simulator's lossy line: the signal is piecewise linear between accepted points and the kernel's integrals
 > are the model's, in closed form. `ddt`, `delay` and `laplace_*` are the special cases a model prefers when its
 > kernel has a state, a single lag, or finitely many states.
+
+### 14.15 `last_accepted`
+
+`#[stage(solve)] module last_accepted(x: f64) -> Option<f64>` is `x` as it stood at the last accepted time point, a state of
+the module.
+
+**Static semantics**
+
+- **§14.15.1** `x` is a value input, an `f64` expression; a `linearized` input is `E0450`. The result has the stage `solve`:
+  it is read where a probe may be read, a body `let`, a value input or an `analog` statement among them, and not in a
+  definition (`E0336`) or the argument of `at` (`E0442`).
+- **§14.15.2** It is a core module (§14 rule 3): placed in a reaction body or in a `fn` it is `E0350`. A `fn` that calls it
+  is callable only where a module is placed.
+- **§14.15.3** The result has **no direct dependence** on `x` (§8.3.5): the result is the value of a previous point, so a
+  model that reads its own accepted past is not a loop with no unknown. A body `let` **MAY** read itself through it
+  (§8.2.16): `let q = charge(last_accepted(q), ..);` is legal feedback, and the read has the type `f64` of the input, so the
+  `let`'s value **MUST** be an `f64` (`E0180`).
+- **§14.15.4** For `ddx` the tangent of `last_accepted(x)` against every leaf is 0 (a value fixed during the solve; §14.2.3).
+
+**Dynamic semantics**
+
+- **§14.15.5** In an analysis without time (`op`, `dc`, `ac`, `noise`, `sens`) and in the operating point that a transient
+  solves, the result is `None`.
+- **§14.15.6** In a transient, at its time point `n ≥ 1`, the result is `Some` of the value `x` had at the last solution of
+  the time point `n − 1`, the operating point being point 0: the first step reads the DC solution.
+- **§14.15.7** The value is updated only when a step is **accepted** (§17.2.4), and is restored by a rejected one (§14 rule
+  8). A step that is rejected and retried, and the internal TR stage of the integrator, read the value of the last accepted
+  point. Reading it makes no jump and does not restart the integrator (§15.2).
+- **§14.15.8** Read in a reaction or an event argument, the result is the value read in the solution `t` (§14 rule 7).
+- **§14.15.9** A jump solve lies inside the instant of its time point and accepts nothing, so it reads what the step of
+  that point reads.
+
+```rust,complete
+/// The Meyer gate charge as ngspice's `mos1load.c` steps it: the charge moves by the average capacitance times the voltage step.
+module GateCharge(g: Electrical, s: Electrical) {
+    c: f64 = 1p;
+    let vgs = v(g, s);
+    let q = match (last_accepted(q), last_accepted(vgs)) {
+        (Some(q0), Some(v0)) => q0 + (vgs - v0) * c,   // a later point
+        _ => c * vgs,                                   // the operating point: None
+    };
+}
+analog for GateCharge { i(g, s) +> ddt(q); }
+```
+
+`q` reads itself through `last_accepted`, which §14.15.3 allows.
+
+> **Resolution.** `last_accepted` is a module because it keeps state, as `delay` does, and its result is `Option<f64>`
+> because "no previous point" is a value the model branches on. It is declared in `std::core` with `#[stage(solve)]` on
+> its result and adds no code: it uses `E0450`, `E0350` and `E0180` like every core module and every `let`.

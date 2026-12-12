@@ -1,0 +1,128 @@
+//! The Meyer gate charge of a level 1 MOS transistor written with `last_accepted` (Part IV §14.15): the twin of
+//! `meyer_charge.cir`, the gate charging cell of the SPICE models, a gate charged through 100 Ohm from 0 V past its
+//! threshold by a 200 ns ramp, drain, source and bulk at ground. Each gate charge steps as ngspice-47's `mos1load.c`
+//! (lines 778-822) steps it: `q = q₋ + (v − v₋)(c + c₋)/2`, the previous charge, voltage and capacitance read at the last
+//! accepted time point, and `c · v` where no time point precedes (the operating point). The capacitances restate
+//! `DEVqmeyer` of ngspice-47's `devsup.c`.
+
+/// The least saturation voltage the Meyer model takes (`MAGIC_VDS` of `devsup.c`).
+const MINIMUM_SATURATION_VOLTAGE: f64 = 0.025;
+
+/// Half of the gate-source capacitance of the Meyer model (`DEVqmeyer`): `vgs` and `vgd` are the gate voltages against the
+/// source and the drain, `von` the threshold, `vdsat` the saturation voltage, `phi` the surface potential and `cox` the oxide
+/// capacitance.
+fn meyer_gate_source_half(vgs: f64, vgd: f64, von: f64, vdsat: f64, phi: f64, cox: f64) -> f64 {
+    let saturation = vdsat.max(MINIMUM_SATURATION_VOLTAGE);
+    let vgst = vgs - von;
+    let vds = vgs - vgd;
+    if vgst <= -phi / 2.0 {
+        0.0
+    } else if vgst <= 0.0 {
+        let capacitance = vgst * cox / (1.5 * phi) + cox / 3.0;
+        if vds >= saturation {
+            capacitance
+        } else {
+            let difference = 2.0 * saturation - vds;
+            let first = saturation - vds;
+            capacitance * (1.0 - first * first / (difference * difference))
+        }
+    } else if saturation <= vds {
+        cox / 3.0
+    } else {
+        let difference = 2.0 * saturation - vds;
+        let first = saturation - vds;
+        cox * (1.0 - first * first / (difference * difference)) / 3.0
+    }
+}
+
+/// Half of the gate-drain capacitance of the Meyer model (`DEVqmeyer`); the arguments are those of `meyer_gate_source_half`.
+fn meyer_gate_drain_half(vgs: f64, vgd: f64, von: f64, vdsat: f64, phi: f64, cox: f64) -> f64 {
+    let saturation = vdsat.max(MINIMUM_SATURATION_VOLTAGE);
+    let vgst = vgs - von;
+    let vds = vgs - vgd;
+    if vgst <= 0.0 {
+        if vgst <= -phi / 2.0 || vds >= saturation {
+            0.0
+        } else {
+            let capacitance = vgst * cox / (1.5 * phi) + cox / 3.0;
+            let difference = 2.0 * saturation - vds;
+            capacitance * (1.0 - saturation * saturation / (difference * difference))
+        }
+    } else if saturation <= vds {
+        0.0
+    } else {
+        let difference = 2.0 * saturation - vds;
+        cox * (1.0 - saturation * saturation / (difference * difference)) / 3.0
+    }
+}
+
+/// Half of the gate-bulk capacitance of the Meyer model (`DEVqmeyer`).
+fn meyer_gate_bulk_half(vgs: f64, von: f64, phi: f64, cox: f64) -> f64 {
+    let vgst = vgs - von;
+    if vgst <= -phi {
+        cox / 2.0
+    } else if vgst <= 0.0 {
+        -vgst * cox / (2.0 * phi)
+    } else {
+        0.0
+    }
+}
+
+/// An ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// The source `PULSE(0 5 0 200n 1 1 2)` of the deck over its 400 ns: a ramp from 0 V to 5 V in 200 ns, then 5 V.
+module Ramp(p: Electrical, n: Electrical) { }
+analog for Ramp { v(p, n) +> 5.0 * (now() / 200n).min(1.0); }
+
+/// The gate of an n-channel MOS transistor at level 1 with its drain, source and bulk wherever they are placed: the three
+/// Meyer charges, each with its overlap capacitance. The channel current is left out: the bench holds `vds` at zero.
+module MeyerGate(g: Electrical, d: Electrical, s: Electrical, b: Electrical) {
+    vto: f64 = 0.7;
+    phi: f64 = 0.6;
+    cox: f64;
+    cgso: f64;
+    cgdo: f64;
+    cgbo: f64;
+    w: f64;
+    l: f64;
+    let vgs = v(g, s);
+    let vgd = v(g, d);
+    let vgb = v(g, b);
+    let von = vto;
+    let vdsat = (vgs - von).max(0.0);
+    let oxide = cox * l * w;
+    // the full capacitance at the present solution: twice the half `DEVqmeyer` keeps, plus the overlap
+    let gate_source = 2.0 * meyer_gate_source_half(vgs, vgd, von, vdsat, phi, oxide) + cgso * w;
+    let gate_drain = 2.0 * meyer_gate_drain_half(vgs, vgd, von, vdsat, phi, oxide) + cgdo * w;
+    let gate_bulk = 2.0 * meyer_gate_bulk_half(vgs, von, phi, oxide) + cgbo * l;
+    let charge_source = match (last_accepted(charge_source), last_accepted(vgs), last_accepted(gate_source)) {
+        (Some(q0), Some(v0), Some(c0)) => q0 + (vgs - v0) * (gate_source + c0) / 2.0,
+        _ => gate_source * vgs,
+    };
+    let charge_drain = match (last_accepted(charge_drain), last_accepted(vgd), last_accepted(gate_drain)) {
+        (Some(q0), Some(v0), Some(c0)) => q0 + (vgd - v0) * (gate_drain + c0) / 2.0,
+        _ => gate_drain * vgd,
+    };
+    let charge_bulk = match (last_accepted(charge_bulk), last_accepted(vgb), last_accepted(gate_bulk)) {
+        (Some(q0), Some(v0), Some(c0)) => q0 + (vgb - v0) * (gate_bulk + c0) / 2.0,
+        _ => gate_bulk * vgb,
+    };
+}
+analog for MeyerGate {
+    i(g, s) +> ddt(charge_source);
+    i(g, d) +> ddt(charge_drain);
+    i(g, b) +> ddt(charge_bulk);
+}
+
+/// The bench of `meyer_charge.cir`: the ramp through 100 Ohm into the gate, drain, source and bulk at ground.
+module MeyerChargeBench() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    let v1 = Ramp { }(vin, gnd);
+    let r1 = Resistor { r: 100.0 }(vin, g);
+    let m1 = MeyerGate { cox: 3.9 * 8.854214871e-12 / 1e-7, cgso: 3e-9, cgdo: 2e-9, cgbo: 1e-9, w: 1e-3, l: 1e-4 }(g, gnd, gnd, gnd);
+}

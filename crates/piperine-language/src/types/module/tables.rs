@@ -16,9 +16,11 @@ pub(in crate::types) struct ModuleTables {
     /// The `let`s of module bodies already typed: a `let` is typed where it is first read, whatever its place in the body
     /// (§8.2: the items of a body appear in any order), and once.
     pub(super) lets_typed: BTreeSet<DeclarationId>,
-    /// The placements whose arguments are being typed, innermost last: the module, or `None` for
-    /// a core module.
-    pub(super) placing: Vec<Option<DeclarationId>>,
+    /// The placements whose arguments are being typed, innermost last.
+    pub(super) placing: Vec<OpenPlacement>,
+    /// The module-body `let`s read in their own value through `last_accepted` (§14.15.3), each read typed as the `f64` its
+    /// input is: the `let`'s own type is held to it once typed.
+    pub(super) accepted_feedback: BTreeSet<DeclarationId>,
     /// The reads of an item of a child only a folded template names (`reach/fields.rs`), typed as a node until a context wants a value
     /// of them (`template_items.rs`).
     pub(super) template_reads: BTreeSet<BodyExpressionId>,
@@ -38,13 +40,24 @@ pub(in crate::types) struct ModuleTables {
     pub(super) records: Records,
 }
 
+/// A placement whose arguments are being typed: what a `let` read in them feeds back through (§8.3.5).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::types) enum OpenPlacement {
+    /// A core module or core function, whose result depends directly on its inputs (§8.3.6).
+    DirectCore,
+    /// `last_accepted`, whose result has no direct dependence on its input (§8.3.6, §14.15.3).
+    AcceptedPast,
+    /// A placement of this module.
+    Module(DeclarationId),
+}
+
 /// What checking module bodies keeps of the declaration being checked, set aside while another is checked ahead of the
 /// queue and put back after.
 pub(in crate::types) struct SavedModules {
     /// The `let`s whose values were being typed.
     lets_open: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The placements whose arguments were being typed.
-    placing: Vec<Option<DeclarationId>>,
+    placing: Vec<OpenPlacement>,
 }
 
 impl ModuleTables {
@@ -55,12 +68,15 @@ impl ModuleTables {
 
     /// The module placed by the innermost placement whose arguments are being typed; `None` when there is none or it is a core module.
     pub(in crate::types) fn innermost_placement(&self) -> Option<DeclarationId> {
-        self.placing.last().copied().flatten()
+        match self.placing.last() {
+            Some(OpenPlacement::Module(module)) => Some(*module),
+            _ => None,
+        }
     }
 
-    /// A placement of a core module (`None`) or of `module` has its arguments typed.
-    pub(in crate::types) fn begin_placement(&mut self, module: Option<DeclarationId>) {
-        self.placing.push(module);
+    /// The placement `placement` has its arguments typed.
+    pub(in crate::types) fn begin_placement(&mut self, placement: OpenPlacement) {
+        self.placing.push(placement);
     }
 
     /// The placement whose arguments were typed is connected.

@@ -42,13 +42,21 @@ impl AnalogLowering<'_, '_, '_> {
         Some(Pair { is, value, literal: None })
     }
 
-    /// The site of the call, made the first time it is read in the frame: `Expr::LastAccepted(k)`.
+    /// The site of the call, made the first time it is read in the frame: `Expr::LastAccepted(k)`. A read of the call while
+    /// its input is lowered (feedback, §14.15.3) is the same read.
     fn lower_last_accepted_site(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].last_accepted.get(&call).copied() {
             return Some(self.emit(Expression::LastAccepted(site), ValueType::F64, origin));
         }
         let span = self.state.design.expression_node(call).span;
         let [input] = args else { return None };
+        // the site is made before its input is lowered: an input that reads the call's own result (a body `let` read in its
+        // own value, legal feedback by §14.15.3) reads the site, whose value is that of the last accepted point; the input
+        // holds the site's own read until it is lowered
+        let site = self.state.digital.structure.last_accepted.len() as u32;
+        let read = self.emit(Expression::LastAccepted(site), ValueType::F64, origin.clone());
+        self.state.digital.structure.last_accepted.push(LastAcceptedSite { name: format!("last_accepted{site}"), input: read, origin });
+        self.state.structure.frames[scope.values.frame].last_accepted.insert(call, site);
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
@@ -58,9 +66,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`last_accepted` whose input binds a local".to_string()]);
             return None;
         }
-        let site = self.state.digital.structure.last_accepted.len() as u32;
-        self.state.digital.structure.last_accepted.push(LastAcceptedSite { name: format!("last_accepted{site}"), input, origin: origin.clone() });
-        self.state.structure.frames[scope.values.frame].last_accepted.insert(call, site);
-        Some(self.emit(Expression::LastAccepted(site), ValueType::F64, origin))
+        self.state.digital.structure.last_accepted[site as usize].input = input;
+        Some(read)
     }
 }

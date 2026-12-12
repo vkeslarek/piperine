@@ -10,6 +10,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyEx
 
 use crate::types::check::TypeCheckContext;
 use super::ModuleTyping;
+use super::tables::OpenPlacement;
 use crate::types::carrier::coverage::ElementCoverage;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
@@ -224,6 +225,7 @@ impl ModuleTyping<'_, '_> {
                 self.state.values.poison(*binding);
             }
             Some(ty) => {
+                self.hold_accepted_feedback(file, pat.span, *binding, &ty);
                 // inside a generation `for` the binding is the array of its element (§8.2.23)
                 let held = self.generated_type(decl, ty);
                 self.state.result.locals.insert(*binding, held);
@@ -290,7 +292,7 @@ impl ModuleTyping<'_, '_> {
         let generic = self.state.design.declaration_data(module).generics_span.is_some();
         let through_template = (generic && through_value).then(|| self.generics().template_substitution(*callee, module));
         // pushed before the arguments are typed: a `let` that feeds back through its own placement is judged by §8.3.5
-        self.state.modules.placing.push(Some(module));
+        self.state.modules.begin_placement(OpenPlacement::Module(module));
         // recorded before the arguments are typed, which infer the generic arguments: a feedback through the placement reads it
         self.state.result.callees.insert(expr, Callee::Module(module));
         self.state.result.expressions[callee.index()] = Some(CheckedType::module(module));

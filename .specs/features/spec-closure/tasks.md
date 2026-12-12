@@ -4077,7 +4077,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C40 (SM-18 AC 8): `last_accepted::sm18_ac8_mos1_s_meyer_charge_written_q_q` passes (`parity-behavior`)
+- [x] C40 (SM-18 AC 8): `last_accepted::sm18_ac8_mos1_s_meyer_charge_written_q_q` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/last_accepted.rs`
 **Gate**: Build; Run parity-behavior

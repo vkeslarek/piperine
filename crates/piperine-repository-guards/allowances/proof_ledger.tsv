@@ -312,7 +312,6 @@ spec-closure	C388	run lang-elab-digital names no test digital::edge12_guard_read
 spec-closure	C389	run lang-types-values names no test operators::edge13_user_nature_implements_add_b_written_two
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
 spec-closure	C390	run lang-types-generics names no test lookup::edge14_library_implements_trait_function_changed_bit_u8
-spec-closure	C40	run parity-behavior names no test last_accepted::sm18_ac8_mos1_s_meyer_charge_written_q_q
 spec-closure	C41	run lang-pom names no test resolve::name01_ac1_resolve_name_model_keyword_appendix_declaration_crate
 spec-closure	C42	run lang-pom names no test resolve::name01_ac2_item_provided_engine_std_declare_extern_intrinsic
 spec-closure	C43	run lang-pom names no test resolve::name01_ac3_extern_intrinsic_stage_written_outside_std_report

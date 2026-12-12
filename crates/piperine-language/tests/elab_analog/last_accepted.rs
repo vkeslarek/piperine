@@ -29,3 +29,23 @@ fn sm18_ac5_ddx_taken_expression_reads_last_accepted_x() {
     let ir = SourceElaboration::ir(&feedback, "Top");
     assert!(ir.check().is_empty(), "{ir}");
 }
+
+#[test]
+fn a_body_let_reads_its_own_accepted_past_and_a_core_module_cycle_stays_e0353() {
+    // §8.2.16, §8.3.5, §14.15.3: a body `let` read in its own value through `last_accepted` is legal feedback, so the Meyer
+    // step `q = q₋ + (v − v₋) c` elaborates with one site for the charge, whose input reads the site itself
+    let meyer = "module M(a: Electrical) { c: f64 = 1p; let vgs = v(a, gnd); let q = match (last_accepted(q), last_accepted(vgs)) { (Some(q0), Some(v0)) => q0 + (vgs - v0) * c, _ => c * vgs, }; }\nanalog for M { i(a, gnd) +> ddt(q); }\nmodule Top() { signal a: Electrical; let m = M { }(a); }";
+    let ir = SourceElaboration::ir(meyer, "Top");
+    assert!(ir.check().is_empty(), "{ir}");
+    let text = ir.to_string();
+    assert!(text.contains("last_accepted0") && text.contains("last_accepted1"), "one site per call: {text}");
+    // the same cycle through `ddt`, whose result depends directly on its input (§8.3.6), has no unknown in it
+    let direct = "module M(a: Electrical) { let q = ddt(q) + v(a, gnd); }\nanalog for M { i(a, gnd) +> q; }\nmodule Top() { signal a: Electrical; let m = M { }(a); }";
+    let codes = SourceElaboration::codes(&SourceElaboration::run(direct, "Top").expect_err("a cycle with no unknown"));
+    assert!(codes.contains(&"E0353".to_string()), "{codes:?}");
+    // the read is typed as the `f64` the input of `last_accepted` is: a `let` whose value is no `f64` is `E0180` (§14.15.1)
+    let optional = "module M(a: Electrical) { let q = last_accepted(q); }\nanalog for M { i(a, gnd) +> v(a, gnd); }\nmodule Top() { signal a: Electrical; let m = M { }(a); }";
+    // `let q = last_accepted(q);` is an `Option<f64>` read as the `f64` it feeds
+    let codes = SourceElaboration::codes(&SourceElaboration::run(optional, "Top").expect_err("an Option fed back as an f64"));
+    assert_eq!(codes, ["E0180"], "the hold is the one diagnostic");
+}
