@@ -1339,6 +1339,7 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | `cross`, `above`, `absdelta` and `last_crossing` of an expression (`on cross(v(inp) - threshold)`); `cross(v(inp) - v(inn))` is written `cross(inp, inn)`, and any other expression is contributed to a signal first | amendment A4 (A4.7), `E0187` | HIST-01 |
 | `limit` of an expression (`limit(polarity * v(b, e), pnjlim)`); `limit(v(a, k), f)` is written `limit(a, f, b: k)`, and any other expression is contributed to a signal first | amendment A4 (A4.7), `E0187` | HIST-01 |
 | The tolerance argument of `ddt` (`ddt(x, 1e-9)`); the tolerance is the `ABSTOL` of the nature of the signal | amendment A4 (A4.7) | HIST-01 |
+| A placement that binds an array param of a computed length with a value of another length: `c: [f64; N * (N + 1) / 2]` at `N = 3` given five values (accepted today, the length not checked against the folded one); `E0180` naming both lengths | SM-06 AC 2, `E0180` | SM-06 |
 
 ### Runs today, behaves otherwise after
 

@@ -529,3 +529,23 @@ fn a_length_over_const_generics_folds_at_an_instantiation() {
     let found = GenericSources::standard_found(&placed);
     assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "six values fit a length of six: {found:?}");
 }
+
+#[test]
+fn a_length_over_const_generics_folds_at_an_instantiation() {
+    // SM-06 (§1.2.3): `c: [f64; N * (N + 1) / 2]` at `N = 3` is `[f64; 6]`; six values fit it
+    let module = "module Tri<const N: usize>(p: Electrical, n: Electrical) { c: [f64; N * (N + 1) / 2]; }\n";
+    let placed = format!("{module}module Top() {{ signal a: Electrical; let t = Tri::<3>(a, gnd) {{ c: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] }}; }}\n");
+    let found = GenericSources::standard_found(&placed);
+    assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "six values fit a length of six: {found:?}");
+}
+
+#[test]
+fn sm06_ac2_placement_ac_1_gives_five_values_report() {
+    // SM-06 AC 2: the module of AC 1 placed at `N = 3` with five values is `E0180` naming the declared length 6 and the given 5
+    let module = "module Tri<const N: usize>(p: Electrical, n: Electrical) { c: [f64; N * (N + 1) / 2]; }\n";
+    let placed = format!("{module}module Top() {{ signal a: Electrical; let t = Tri::<3>(a, gnd) {{ c: [1.0, 2.0, 3.0, 4.0, 5.0] }}; }}\n");
+    let found = GenericSources::standard_found(&placed);
+    assert_eq!(GenericSources::codes_of(&found), ["E0180"], "{found:?}");
+    let message = &found[0].diagnostic.message;
+    assert!(message.contains("[f64; 6]") && message.contains("[f64; 5]"), "both lengths are named: {message}");
+}

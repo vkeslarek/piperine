@@ -74,7 +74,6 @@ spec-closure	C136	run lang-elab-structure names no test value_params::elab09_ac2
 spec-closure	C137	run api-session names no test metadata::elab09_ac3_fix_param_elaboration_value_type_elaboration_metadata
 spec-closure	C138	run lang-elab-values names no test function_pointers::elab10_ac1_function_item_closure_captures_nothing_stands_where
 spec-closure	C139	run lang-elab-values names no test function_pointers::elab10_ac2_closure_captures_stands_where_fn_r_expected
-spec-closure	C14	run lang-types-generics names no test generics::sm06_ac2_placement_ac_1_gives_five_values_report
 spec-closure	C140	run lang-elab-values names no test function_pointers::elab10_ac3_fn_pointer_called_before_assigned_report_e0183
 spec-closure	C141	run lang-types-carriers names no test handles::elab11_ac1_none_some_n_written_parameter_type_option
 spec-closure	C142	run lang-types-carriers names no test handles::elab11_ac2_such_parameter_bound_reference_lifted_lift_call
