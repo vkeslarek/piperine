@@ -177,6 +177,9 @@ impl TypeCheck<'_> {
             let roots: Vec<ExpressionId> = [site.input, site.time].into_iter().chain(site.maximum).collect();
             self.value_input(body, format!("body {} delay {k}", body.name), &roots);
         }
+        for (k, site) in body.last_accepted.iter().enumerate() {
+            self.value_input(body, format!("body {} last_accepted {k}", body.name), &[site.input]);
+        }
         for (k, source) in body.noise_sources.iter().enumerate() {
             self.value_input(body, format!("body {} noise source {k}", body.name), &[source.density]);
         }

@@ -34,6 +34,9 @@ impl DeclaredStage {
         DeclaredStage::Linearized,
     ];
 
+    /// The name of the attribute that declares a stage.
+    const ATTRIBUTE: &'static str = "stage";
+
     /// The stage a name spells (a variant's name in lower case), `None` for a name that is no stage.
     pub fn named(name: &str) -> Option<DeclaredStage> {
         Self::ALL.into_iter().find(|stage| format!("{stage:?}").eq_ignore_ascii_case(name))
@@ -56,7 +59,7 @@ impl Design {
             let [AttributeArgumentNode::Path(argument)] = arguments.as_slice() else { return None };
             let named = &self.path_node(*argument).segments;
             let [stage] = named.as_slice() else { return None };
-            (segment.name.text == "stage").then(|| DeclaredStage::named(&stage.name.text)).flatten()
+            (segment.name.text == DeclaredStage::ATTRIBUTE).then(|| DeclaredStage::named(&stage.name.text)).flatten()
         })
     }
 }

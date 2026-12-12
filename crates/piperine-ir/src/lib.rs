@@ -34,7 +34,7 @@ pub use build::{BodySpec, BuildError, BuildFunctionSpec, InstanceSpec, IrBuilder
 pub use reading::{Body, FunctionHandle, InstanceHandle, NatureHandle, NetHandle, Node, RecordSite};
 pub use ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 pub use model::{
-    Addend, AggregateData, WideData, ValueAnalysisKind, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeVariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, Observable, ObservableScope, SessionParameter, TraceSite, PartialDerivative, EmitField, ValueEnvironment, Event, EventSource, Expression,
+    Addend, AggregateData, WideData, ValueAnalysisKind, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeVariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, ObservableScope, SessionParameter, TraceSite, PartialDerivative, EmitField, ValueEnvironment, Event, EventSource, Expression,
     ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Merge, Reach, ReachedItem, Ir, LevelPart, Local, MathFn, ValueMethod, IrNatureData, NetData, Holder, IrResolution, NodeAlias, NodeData, NodeRef,
     NodeRole, Operator, IrOrigin, ParamOrigin, BodyParam, Place, Projection, IrQuantity, QuantityRole, DigitalReaction, AnalogSite, Statement, Stream, StreamField, Terminal, UnaryOp,
     ValueType, ValueExtrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, EmptyArray, NodeArray,

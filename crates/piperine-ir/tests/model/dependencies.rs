@@ -37,6 +37,7 @@ impl Want {
             stimuli: stimuli.to_vec(),
             delays: Vec::new(),
             convolutions: Vec::new(),
+            last_accepted: Vec::new(),
             noise_sources: Vec::new(),
             session_parameters: Vec::new(),
         }

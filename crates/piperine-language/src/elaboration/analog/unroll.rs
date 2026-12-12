@@ -44,6 +44,8 @@ pub(super) enum UnrollHeld {
     Delay,
     /// A `convolve` (§14.14): each call is a site of its own.
     Convolve,
+    /// A `last_accepted` (§14.15): each call is a site of its own.
+    LastAccepted,
     /// An assignment to a `let` that a `ddx`, a `ddt`, a `delay`, a `noise`, a `convolve` or a `limit` reads: those read the value
     /// the `let` holds where code stands alone, which is the value of each iteration (`value/assignments.rs`).
     Assignment,
@@ -53,7 +55,7 @@ impl UnrollHeld {
     /// The code of a trip count that does not fold.
     fn code(self) -> &'static str {
         match self {
-            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay | UnrollHeld::Convolve | UnrollHeld::Assignment => "E0416",
+            UnrollHeld::Contribution | UnrollHeld::NodeElement | UnrollHeld::Delay | UnrollHeld::Convolve | UnrollHeld::LastAccepted | UnrollHeld::Assignment => "E0416",
             UnrollHeld::Placement => "E0351",
         }
     }
@@ -66,6 +68,7 @@ impl UnrollHeld {
             UnrollHeld::NodeElement => "an element of an array of nodes",
             UnrollHeld::Delay => "a `delay`",
             UnrollHeld::Convolve => "a `convolve`",
+            UnrollHeld::LastAccepted => "a `last_accepted`",
             UnrollHeld::Assignment => "an assignment to a `let` that a primitive reads",
         }
     }
@@ -170,6 +173,10 @@ impl AnalogLowering<'_, '_, '_> {
         if self.body_expressions(body).iter().any(convolve) {
             return Some(UnrollHeld::Convolve);
         }
+        let last_accepted = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::LastAccepted)));
+        if self.body_expressions(body).iter().any(last_accepted) {
+            return Some(UnrollHeld::LastAccepted);
+        }
         self.assigns_a_let_a_primitive_reads(scope, body).then_some(UnrollHeld::Assignment)
     }
 
@@ -208,7 +215,7 @@ impl AnalogLowering<'_, '_, '_> {
     fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
         let mut read = BTreeSet::new();
         for expr in self.module_expressions(module) {
-            let reads_alone = matches!(self.state.types.callee(expr), Some(Callee::CoreModule(LanguageItem::Limit | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Noise | LanguageItem::Convolve) | Callee::CoreFunction(LanguageItem::Ddx)));
+            let reads_alone = matches!(self.state.types.callee(expr), Some(Callee::CoreModule(LanguageItem::Limit | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Noise | LanguageItem::Convolve | LanguageItem::LastAccepted) | Callee::CoreFunction(LanguageItem::Ddx)));
             if let (true, BodyExpressionKind::Call { arguments, .. }) = (reads_alone, &self.state.design.expression_node(expr).kind) {
                 arguments.iter().for_each(|argument| self.collect_bindings_read(argument.value, &mut read));
             }

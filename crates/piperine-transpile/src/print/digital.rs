@@ -45,6 +45,7 @@ impl<'a> DigitalPrinter<'a> {
             derivatives: (0..self.body.derivatives().len() as u32).map(AnalogPrinter::derivative_pin).collect(),
             delays: (0..self.body.delays().len() as u32).map(|k| self.names.read_name(PlanSource::Delay(k))).collect(),
             convolutions: (0..self.body.convolutions().len() as u32).map(|k| self.names.read_name(PlanSource::Convolution(k))).collect(),
+            last_accepted: (0..self.body.last_accepted().len() as u32).map(|k| self.names.read_name(PlanSource::LastAccepted(k))).collect(),
             noises: Vec::new(),
             session_parameters: (0..self.body.session_parameters().len() as u32).map(|k| self.names.read_name(PlanSource::SessionParameter(k))).collect(),
             param_previous: (0..self.body.params().len() as u32).map(|p| self.names.read_name(PlanSource::ParamPrevious(p))).collect(),
@@ -140,6 +141,7 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Derivative(_)
             | PlanSource::Delay(_)
             | PlanSource::Convolution(_)
+            | PlanSource::LastAccepted(_)
             | PlanSource::KernelLag(_)
             | PlanSource::Temperature
             | PlanSource::Gmin

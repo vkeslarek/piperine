@@ -113,7 +113,7 @@ impl<'b> Differentiation<'b> {
             return Ok(self.zero(&origin));
         }
         match kind {
-            Expression::Real(_) | Expression::Integer(_) | Expression::Bool(_) | Expression::Unit | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } => Ok(self.zero(&origin)),
+            Expression::Real(_) | Expression::Integer(_) | Expression::Bool(_) | Expression::Unit | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } => Ok(self.zero(&origin)),
             Expression::Probe { plus, minus } => Ok(self.probe(plus, minus, &origin)),
             Expression::Flow { branch } => Ok(match self.variable {
                 Variable::Flow { branch: wanted } if wanted == branch => self.one(&origin),

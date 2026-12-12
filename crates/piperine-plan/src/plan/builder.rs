@@ -67,6 +67,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let derivatives = self.derivative_pins();
         let delays = BodyPlan::delay_pins(&mut self.shape, body);
         let convolutions = BodyPlan::convolution_pins(&mut self.shape, body);
+        let last_accepted = BodyPlan::last_accepted_pins(&mut self.shape, body);
         let globals = self.global_pins();
         let checks = self.check_pins();
         let s = &mut self.shape;
@@ -114,6 +115,7 @@ impl<'a> BodyPlanBuilder<'a> {
             derivative_abstols,
             delay_maxima,
             convolution_tolerances,
+            last_accepted,
             settle,
             element_drives,
             resolved,
@@ -269,13 +271,14 @@ impl<'a> BodyPlanBuilder<'a> {
     // ---- terms and inputs ---------------------------------------------------------------------
 
     /// Every term, in the order the shape lists them: the branch terms, the derivative sites'
-    /// rate and state terms, then the delay sites', then the convolution sites'.
+    /// rate and state terms, then the delay sites', then the convolution sites', then the last-accepted sites'.
     fn terms(&mut self, pins: &PlanPins) -> Result<Vec<PlanTerm>, PlanError> {
         let mut terms = Vec::new();
         self.branch_terms(pins, &mut terms)?;
         self.derivative_terms(pins, &mut terms);
         BodyPlan::delay_terms(&mut self.shape, self.body, pins, &mut terms);
         BodyPlan::convolution_terms(&mut self.shape, self.body, pins, &mut terms);
+        BodyPlan::last_accepted_terms(&mut self.shape, self.body, pins, &mut terms);
         Ok(terms)
     }
 

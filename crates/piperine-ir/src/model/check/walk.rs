@@ -43,6 +43,8 @@ pub(super) struct Owner {
     pub(super) delays: usize,
     /// The number of the body's convolution sites.
     pub(super) convolutions: usize,
+    /// The number of the body's last-accepted sites.
+    pub(super) last_accepted: usize,
     /// The number of the body's noise sources.
     pub(super) noise_sources: usize,
     /// The number of the body's session parameters.
@@ -91,6 +93,7 @@ impl Owner {
             derivatives: body.derivatives.len(),
             delays: body.delays.len(),
             convolutions: body.convolutions.len(),
+            last_accepted: body.last_accepted.len(),
             noise_sources: body.noise_sources.len(),
             session_parameters: body.session_parameters.len(),
             traces: body.traces.iter().map(|t| t.stream).collect(),
@@ -125,6 +128,7 @@ impl Owner {
             derivatives: 0,
             delays: 0,
             convolutions: 0,
+            last_accepted: 0,
             noise_sources: 0,
             session_parameters: 0,
             traces: Vec::new(),

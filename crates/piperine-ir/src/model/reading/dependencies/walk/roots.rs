@@ -45,6 +45,7 @@ impl<'a> DependencyWalk<'a> {
                 [input, second_integral, steady, response, relative, absolute]
             })
             .collect();
+        let last_accepted_inputs: Vec<Sources> = data.last_accepted.iter().map(|site| walk.root_sources(data, &owner, Some(site.input))).collect();
         let noise_densities: Vec<Sources> = data.noise_sources.iter().map(|n| walk.root_sources(data, &owner, Some(n.density))).collect();
         let reactions = walk.reaction_sources(data, &owner);
         walk.limit_conditions(data, &owner);
@@ -72,6 +73,7 @@ impl<'a> DependencyWalk<'a> {
             delay_times,
             delay_maxima,
             convolutions,
+            last_accepted_inputs,
             noise_densities,
             traces: walk.traces,
             observables,

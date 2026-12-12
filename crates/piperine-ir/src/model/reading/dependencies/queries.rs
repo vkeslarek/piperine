@@ -153,6 +153,12 @@ impl<'a> Body<'a> {
         self.sources_of(target).convolutions.iter().copied().collect()
     }
 
+    /// The last-accepted sites whose output (`Expression::LastAccepted`) `target` reads, by index
+    /// (`Body::last_accepted`).
+    pub fn last_accepted_reads(&self, target: DependencyTarget) -> Vec<u32> {
+        self.sources_of(target).last_accepted.iter().copied().collect()
+    }
+
     /// The delay sites whose output (`Expression::Delay`) `target` reads, by index (`Body::delays`),
     /// sorted, through locals and function calls.
     pub fn delay_reads(&self, target: DependencyTarget) -> Vec<u32> {
@@ -198,6 +204,7 @@ impl<'a> Body<'a> {
             DependencyTarget::DelayInput(i) => (&dependencies.delay_inputs, i, "delay site"),
             DependencyTarget::DelayTime(i) => (&dependencies.delay_times, i, "delay site"),
             DependencyTarget::DelayMaximum(i) => (&dependencies.delay_maxima, i, "delay site"),
+            DependencyTarget::LastAcceptedInput(i) => (&dependencies.last_accepted_inputs, i, "last-accepted site"),
             DependencyTarget::NoiseDensity(i) => (&dependencies.noise_densities, i, "noise source"),
             DependencyTarget::Trace(i) => (&dependencies.traces, i, "trace site"),
             DependencyTarget::Observable(i) => (&dependencies.observables, i, "observable"),
