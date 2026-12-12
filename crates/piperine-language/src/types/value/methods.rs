@@ -165,15 +165,19 @@ impl ExpressionTyping<'_, '_> {
             return self.method_not_found(&node, recv_ty, file);
         }
         let called = self.method_signature(expr, recv, recv_ty, function, args)?;
-        let (params, result) = match self.state.design.declaration_data(function).generics_span {
+        let (params, result, under) = match self.state.design.declaration_data(function).generics_span {
             Some(_) => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 let (own, _) = self.generics().method_arguments(expr, function, (&called.params, &called.result), &called.substitution, args, (file, span))?;
-                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result))
+                // a length of the method over its own params meets the arguments under what this call gives them, as for every call
+                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result), own.const_terms())
             }
-            None => (called.params, called.result),
+            None => (called.params, called.result, Vec::new()),
         };
-        self.apply(expr, &params, args)?;
+        let outer = self.state.generics.replace_length_under(under);
+        let applied = self.apply(expr, &params, args);
+        self.state.generics.replace_length_under(outer);
+        applied?;
         self.state.result.methods.insert(expr, row);
         Some(match (result, row.result_can_run_backward(recv_ty)) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },
