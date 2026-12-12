@@ -69,6 +69,12 @@ impl TextDecision {
         Some(lines.take_while(|line| !line.starts_with("#### T")).collect::<Vec<_>>().join("\n"))
     }
 
+    /// Whether the text of a task holds a ticked box and no open one: the task is done, and what it lands is no longer held.
+    fn task_is_complete(task_text: &str) -> bool {
+        let boxes = |mark: &str| task_text.lines().filter(|line| line.trim_start().starts_with(mark)).count();
+        boxes("- [x]") > 0 && boxes("- [ ]") == 0
+    }
+
     /// What is wrong with a held row: the task `task` does not exist, or its What is not the one of the task that lands this row's text
     /// (see `receiver_fault`), or the sentence stands before the task that changes the code.
     fn held_fault_in(&self, page: &str, tasks: &str, task: &str) -> Option<String> {
@@ -78,6 +84,9 @@ impl TextDecision {
         let what = text.lines().find(|line| line.starts_with("**What**:")).unwrap_or_default();
         if let Some(fault) = self.receiver_fault(what) {
             return Some(format!("{}: the What of {task} {fault}", self.decision));
+        }
+        if Self::task_is_complete(&text) {
+            return Some(format!("{}: the task {task} is ticked, so its held row must be released: the spec states what the code now does", self.decision));
         }
         Self::flat(page).contains(&Self::flat(&self.sentence)).then(|| format!("{}: {} states `{}` before {task} changes the code", self.decision, self.file, self.sentence))
     }
@@ -189,5 +198,7 @@ fn a_row_finds_its_sentence_and_refuses_a_contradiction() {
     assert!(held("A bird sings.", "T6").fault_in(page, tasks).is_some_and(|fault| fault.contains("names neither")), "a code the sentence does not name is no evidence");
     assert!(held("A bird sings.", "T7").fault_in(page, tasks).is_some_and(|fault| fault.contains("not the section label")), "a task that lands another section of the same draft is no receiver");
     assert_eq!(held("The row `E0123` bites.", "T6").fault_in(page, tasks), None, "the code of the sentence is the evidence");
+    let ticked = concat!("#### T8: Done\n\n**What**: Lands the text of §1 (draft `amendment/p.md`), held back from phase 0.\n\n**Done when**:\n\n- [x] C1: a test passes\n\n");
+    assert!(held("A bird sings.", "T8").fault_in(page, ticked).is_some_and(|fault| fault.contains("is ticked")), "a held row whose receiving task is ticked is a fault");
     assert_eq!(TextDecision::undecided(&[]).len(), TextDecision::required().len());
 }

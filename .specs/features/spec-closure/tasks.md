@@ -3167,10 +3167,10 @@ T461 -> T462
 
 **Done when**:
 
-- [x] C17 (SM-08 AC 1): `convolve::sm08_ac1_input_x_steady_convolve_calls_closure_binds` passes (`lang-elab-analog`)
+- [x] C17 (SM-08 AC 1): `convolve::sm08_ac1_a_closure_or_an_option_in_the_input_and_the_steady_gain_runs_as_the_inline_twin` passes (`parity-behavior`)
 
-**Tests**: integration: `crates/piperine-language/tests/elab_analog/convolve.rs`
-**Gate**: Build; Run lang-elab-analog
+**Tests**: integration: `crates/piperine-parity/tests/source_behavior/convolve.rs`
+**Gate**: Build; Run parity-behavior
 **Commit**: `feat(lang): closures and options in a convolve input`
 
 ---
@@ -3207,10 +3207,10 @@ T461 -> T462
 
 **Done when**:
 
-- [x] C9 (SM-04 AC 1): `bound_params::sm04_ac1_placement_binds_array_param_value_reads_param` passes (`lang-elab-structure`)
+- [x] C9 (SM-04 AC 1): `bound_params::sm04_ac1_a_placement_that_binds_an_array_param_from_params_and_from_a_let_runs` passes (`parity-behavior`)
 
-**Tests**: integration: `crates/piperine-language/tests/elab_structure/bound_params.rs`
-**Gate**: Build; Run lang-elab-structure
+**Tests**: integration: `crates/piperine-parity/tests/source_behavior/bound_params.rs`
+**Gate**: Build; Run parity-behavior
 **Commit**: `feat(lang): an array param bound from the placer's params`
 
 ---
@@ -3384,10 +3384,10 @@ T461 -> T462
 
 **Done when**:
 
-- [x] C26 (SM-12 AC 2): `element_assignment::sm12_ac2_out_k_x_written_fn_out_local` passes (`lang-elab-values`)
+- [x] C26 (SM-12 AC 2): `element_assignment::sm12_ac2_out_k_x_written_in_a_fn_gives_the_element_values_when_run` passes (`parity-behavior`)
 
-**Tests**: integration: `crates/piperine-language/tests/elab_values/element_assignment.rs`
-**Gate**: Build; Run lang-elab-values
+**Tests**: integration: `crates/piperine-parity/tests/source_behavior/element_assignment.rs`
+**Gate**: Build; Run parity-behavior
 **Commit**: `feat(lang): lower an element assignment in a fn`
 
 ---
@@ -3425,10 +3425,10 @@ T461 -> T462
 **Done when**:
 
 - [x] C28 (SM-14 AC 1): `option_unwrap::sm14_ac1_p_unwrap_called_option_param_local_no` passes (`transpile-analog`)
-- [x] C29 (SM-14 AC 2): `option_unwrap::sm14_ac2_value_none_run_run_fail_e0105_naming` passes (`transpile-analog`)
+- [x] C29 (SM-14 AC 2): `option_unwrap::sm14_ac2_an_unwrap_of_a_local_that_holds_none_fails_the_run_with_e0105` passes (`api-session`)
 
-**Tests**: integration: `crates/piperine-transpile/tests/analog/option_unwrap.rs`
-**Gate**: Build; Run transpile-analog
+**Tests**: integration: `crates/piperine-api/tests/session/option_unwrap.rs`
+**Gate**: Build; Run api-session
 **Commit**: `feat(transpile): unwrap with no guard`
 
 ---
@@ -8429,7 +8429,7 @@ T461 -> T462
 
 #### T310: Every placement is an instance
 
-**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`). Closes `GAPS.md` L104: `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801` becomes the read of `i(b1)`.
+**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`). Also lands the sentence that Part III §8.3 and Appendix C.1.2 hold back today (draft `amendment/part_iii_structure.md`): `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated, as a statement, bound by a `let`, inside an expression or inside a behavior block, whether `M` has a result or the placer has a result or a value input (the inlined cases `GAPS.md` L104 lists). A named body `let` whose value places a primitive (`let late = 2.0 * delay(v(d), 1n);`) is read by path too, through the instance its placement makes (`GAPS.md` L105). Closes `GAPS.md` L104: `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801` becomes the read of `i(b1)`.
 **Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`
 **Depends on**: T308, T309
 **Requirement**: CALL-03
@@ -9423,7 +9423,7 @@ T461 -> T462
 
 #### T338: Arrays of carriers element by element
 
-**What**: An initial value, a definition, a commit and a connection of an array of carriers apply to each element. A named `let` the host reads by path whose value reads an element of an array of carriers (`let first = mem[0];`, §21 rule 5; GAPS H20, `P0001` today, since its writer `operating_point` is an analog function and an analog function reads no array pin, ABI §7.3 condition 3) gives its operating-point variable too, the ABI amended with the user's approval if its writer must change.
+**What**: An initial value, a definition, a commit and a connection of an array of carriers apply to each element. A named `let` the host reads by path whose value reads an element of an array of carriers (`let first = mem[0];`, §21 rule 5; GAPS H20, `P0001` today, since its writer `operating_point` is an analog function and an analog function reads no array pin, ABI §7.3 condition 3) gives its operating-point variable too, the ABI amended with the user's approval if its writer must change. The same holds for a named `let` that reads a carrier that holds an array (`let first = bus[0];` at the top level of a body, GAPS H20): its operating-point variable is delivered, which T69 did not do and which its closed What leaves open.
 **Where**: `crates/piperine-language/src/elaboration/digital/carrier_arrays.rs`
 **Depends on**: T336
 **Requirement**: OWN-01

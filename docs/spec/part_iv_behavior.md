@@ -1016,8 +1016,10 @@ how far Newton moves `x` per iteration. §18 defines it; it changes the path, ne
 
 **Static semantics**
 
-- **§14.8.1** `psd` is a value input and **MAY** read `freq()`. `name` is a string literal; it
-  only groups sources in reports.
+- **§14.8.1** `psd` is a value input and **MAY** read `freq()`. Any expression of its type and stage is legal there: a call of a
+  `fn`, a `let` that calls one, an `if let` that binds an `Option`, and `multiplicity()` (stage `analysis`). It is lowered in the
+  block's scope like every value input, so a noise density written through a function gives the same density as the expression
+  written inline. `name` is a string literal; it only groups sources in reports.
 - **§14.8.2** Correlation is instance identity (§11.1.8).
 
 **Dynamic semantics.** Per solve: the `noise` row of §16.2. In `Noise`, `psd` is evaluated at
@@ -1150,6 +1152,9 @@ analog for Lowpass { v(b) +> y; }
   nothing more recent than `T` ago; a model caps its step with `bound_step` where its accuracy needs it.
 - **§14.14.11** A value of `second_integral`, `steady` or `response` that is not finite fails the solve (`E0507`),
   naming the instance.
+- **§14.14.12** The input `x` and the `steady` may call a closure or bind an `Option`; the result is the value the same
+  expression gives written inline. A param's derivative through a convolution is the finite difference within
+  `ToleranceContract` (`sens`).
 
 > **Resolution.** §14.14.6 is how a convolution with a kernel that has no finite-state form is evaluated by a
 > circuit simulator's lossy line: the signal is piecewise linear between accepted points and the kernel's integrals

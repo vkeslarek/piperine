@@ -42,15 +42,17 @@ SM-18	part_iii_structure.md	### 8.3 Instances inside expressions	has **no direct
 SM-18	part_iv_behavior.md	### 14.15 `last_accepted`	is `x` as it stood at the last accepted time point, a state of the module		T106
 SM-05	part_iv_behavior.md	### 14.2 `ddx`	**`ddx` is the forward tangent of the residual.**		T94
 SM-05	part_iv_behavior.md	### 14.2 `ddx`	| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |		T85
-SM-01	part_iv_behavior.md	### 14.8 `noise`	Any expression of its type is legal there		T59
-SM-08	part_iv_behavior.md	### 14.14 `convolve`	The input `x` and the `steady` may call a closure or bind an `Option`		T60
+SM-01	part_iv_behavior.md	### 14.8 `noise`	Any expression of its type and stage is legal there	
+SM-08	part_iv_behavior.md	### 14.14 `convolve`	The input `x` and the `steady` may call a closure or bind an `Option`	
 SM-06	part_i_values.md	### 1.2 Composite types	`[f64; N * (N + 1) / 2]` is a type		T112
 SM-06	part_i_values.md	### 1.2 Composite types	A length that depends on itself, or on the type it is part of, is `E0188`		T244
 SM-06	part_i_values.md	### 3.9 Constants	depend on itself, directly or through a function it calls		T244
-SM-12	part_i_values.md	### 1.5 Expressions	**an element of a local array included**		T71
+SM-12	part_i_values.md	### 1.5 Expressions	**an element of a local array included**	
 SM-16	appendix_h_library.md	## H.2 Float types	Every `f64` method has its derivative in the last column.		T84
 SM-16	appendix_h_library.md	## H.2 Float types	**Float `%`.**		T94
 NAME-06	part_i_values.md	### 3.7 Traits	| `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8) | elaboration |		T154
 EVAL-05	part_iv_behavior.md	### 14.7 `limit`	a `limit` result read in a reaction is `x` and no error		T274
 SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are kept in the metadata, and the host is never answered `E0801` for them.		T310
 SM-03	part_vi_io.md	## 21. Metadata	A **named `let`** is such an item	
+SM-14	appendix_h_library.md	## H.4 `Option`	in a run it is `E0105` naming the instance and the time, whether or not a guard stands in the same expression	
+SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated		T310

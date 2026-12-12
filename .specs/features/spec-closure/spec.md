@@ -298,7 +298,7 @@ before the redesign of the front end, and their tests are final: a later phase m
 
 **Acceptance Criteria**:
 1. WHEN `signal history: Bit<[f64; 4]>` is read as `history[k]` in an `analog` block THEN the system SHALL compile the design without a `rustc` error and give the element's value.
-2. WHEN `out[k] = x;` is written in a `fn` with `out` a local array THEN the system SHALL assign the element and SHALL NOT report `E0900`.
+2. WHEN `r#out[k] = x;` is written in a `fn` with `r#out` a local array (`out` is a reserved word) THEN the system SHALL assign the element and SHALL NOT report `E0900`.
 
 **SM-13. A `ddt` input under an `if` over a body `let` (SM-SC13; P3.6).**
 
@@ -1379,6 +1379,8 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | A closure called, or an `Option` bound by a `match`, in the input or the steady gain of a `convolve` (`P0001` today, GAPS L103) | SM-08 | SM-08 |
 | The sensitivity of a param through a convolution (refused naming the term and `L102` today) | SM-07 | SM-07 |
 | `ddx(e, p)` of an `e` that reads the result of a `limit` (`P0004` today, in a noise density and a delay input too) | SM-02 | SM-02 |
+| A `let` of a name or of a tuple, an `if` and a `match` in the argument of an `at` (`P0001`, "a `let` in the argument of an event", today) | SM-15 | SM-15 |
+| A carrier's initial value in generation that reads both the loop variable and a param, `for j in 0..2 { signal s: Bit<u8> = (j as u8) + n; }` (`P0001`, "a carrier's initial value that reads a param", today, GAPS L97) | SM-09 | SM-09 |
 
 ### Not a change
 
