@@ -634,3 +634,219 @@ copy now). T115's fixes each got such a row. **Fix**: add the three rows with th
 - The suite report's changed rows (`piperine-api` 271, `piperine-ir` 187, `piperine-language` 1565, `piperine-parity` 723; total 4563, difference
   +504) are held by the guards' `suite` targets, which pass, as do `uncited_tests.tsv` and the proof ledger.
 - `compat_ledger.tsv` changes only the two rows of V3-4 and V3-7; it misses the rows of V23-5.
+
+## Round 4
+
+**Verifier**: Opus, independent (lane `verify23r2`). It wrote none of the fixes.
+**Head verified**: `sc-23-int2` `c4a2e1468` ("chore: merge the phase 3 round 2 fixes"), on branch `sc-verify23r2`, worktree `~/Git/piperine-sc-verify23r2`.
+**Commits judged** (phase 2 side): `65aad2fba` (the slice keeps every local a kept statement writes, and the IR walk joins a statement's reads into
+its writes), `f30ef4d0d` (a twin for every name a pattern binds in a loop), `2b324a81e` (a `ddx` after a `ddx` loop, a closure call in it, twins of
+twins), `6b6664caf` (`UnrollHeld::Limit`), `e12d8cb06` (the two compatibility rows), `9e5645ce7` (`standing_value`, assignment to a pattern name),
+with the spec text they landed (§11 rule 12, §14.2.3, the `E0416` row, §14.7.5a).
+**Evidence**: the code, my own runs and my own probes. No implementer report was used as evidence.
+
+**Verdict: FAIL.** V23-1 to V23-5 are closed: every round 3 probe gives its hand value or its designed diagnostic (129 designs), and so do 24 of my
+new loop probes. The build is clean and every gate target passes. But the twins of twins are made up to the number of `ddx` calls in the loop, which
+grows the generated code exponentially; the IR walk now declares partials a branch does not have; and four legal forms are refused or wrong: a
+`ddx` against two probes in one loop, a `ddx` of a `ddx` after a loop, a pattern over a local assigned before it, and (older, but §11 rule 12 now
+promises otherwise) a `delay` or a `last_accepted` in an unrolled `for`, which reads the first copy's input in every copy.
+
+| Finding | Area | What is wrong |
+| --- | --- | --- |
+| V23R2-1 | twins of twins | The order of the twins is the number of `ddx` calls in the loop body, not the order a `ddx` reads. A loop with 12 first-order `ddx` calls prints 66 MB of Rust (17 KB at `68d4d4b06`), 89 s to elaborate and print. |
+| V23R2-2 | IR walk (T53) | `reach_writes` joins everything a top-level statement evaluates into every branch it contributes to: an `if` whose arms bind `let`s for two branches declares the cross partials, structurally zero (4 partials become 6). |
+| V23R2-3 | loop tangents | A runtime loop whose `ddx` calls name two different probes is `P0001` "a name with no value here". Hand value 2.04. |
+| V23R2-4 | loop tangents | A `ddx` of a `ddx` read after a runtime loop is `E0416`, with or without a `ddx` inside the loop. Hand values 4.2, 8.4. |
+| V23R2-5 | §11 rule 12 | A `delay` or a `last_accepted` in a constant-trip `for` is one site, made from the first copy's input and read by every copy: a silent wrong value (1.4 for 2.1; 2.1 for 4.2). Older than this round, but the rule 12 sentence this round landed says "one copy per iteration". |
+| V23R2-6 | pattern names | A pattern over a local assigned before the pattern (`t = (x², 3); let (p, q) = t; ddx(p·q)`) is `P0001` "a name with no value here". The value runs (1.47); hand value of the `ddx` 4.2. |
+
+### Runs
+
+Every run used `CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify23r2`, with `CACHEDIR.TAG` copied in, `CARGO_INCREMENTAL=0`,
+`CARGO_PROFILE_DEV_DEBUG=0`, ngspice-47 on `PATH` and `PIPERINE_NGSPICE` set. Each test target ran alone inside
+`systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`, as `nice cargo test -j 4`. Book ran with `--test-threads=4`.
+
+| Run | Result (passed per binary) |
+| --- | --- |
+| `cargo build --workspace --all-targets` | clean: exit 0, 0 `warning`/`error` lines (6 m 23 s) |
+| `cargo test -p piperine-ir` | ok: 1, 173, 15, 0 (189) |
+| `cargo test -p piperine-plan` | ok: 6, 38, 76, 0 (120) |
+| `cargo test -p piperine-solver` | ok: 40, 27, 26, 1, 55, 6, 81, 122, 0 (358) |
+| `cargo test -p piperine-analog-solver` | ok: 45, 50, 22, 7, 0 (124) |
+| `cargo test -p piperine-abi` | ok: 101, 43, 48, 3 (195) |
+| `cargo test -p piperine-api --lib` | ok: 92 |
+| `cargo test -p piperine-api --test session` | ok: 114 |
+| `cargo test -p piperine-language` (every target) | ok: 1625 passed across 19 binaries, 0 failed |
+| `cargo test -p piperine-transpile` | ok: 78, 43, 1, 53, 52, 7, 19, 0 (253); the panics in the log are the mutation test's own |
+| `cargo test -p piperine-numbers` | ok: 0, 21, 4, 0 (25) |
+| `cargo test -p piperine-device-fixtures` | ok: 0, 4, 0 (4) |
+| `cargo test -p piperine-parity --test source_behavior` | ok: 136 |
+| `cargo test -p piperine-parity --test parity` | ok: 67 |
+| `cargo test -p piperine-parity --test source_values` | ok: 119 |
+| `cargo test -p piperine-parity --test source_structure` | ok: 122 |
+| `cargo test -p piperine-cli --test twins` | ok: 5 |
+| `cargo test -p piperine --test scenarios` | ok: 27 (`tf_current` among them) |
+| `cargo test -p piperine --test integrated` | ok: 42 |
+| `cargo test -p piperine-repository-guards` (every guard target) | ok: 93, 0, 2, 27, 29, 5, 5, 4, 5, 41, 9, 0 (220) |
+| `cargo test -p piperine --test book -- --test-threads=4` | ok: 401 |
+
+No test failed.
+
+The probes were a temporary target, `crates/piperine-parity/tests/verify23r2_probe.rs`, over one MSL file per probe in the scratchpad
+(`verify23r2-probe/`, generated by `verify23r2-gen.py`, a copy of round 3's generator with my probes added); I removed it before the gate and the
+tree was clean. The before figures of V23R2-1 and V23R2-2 come from the same target built at `68d4d4b06` in a throwaway worktree, since removed.
+
+### Round 3 findings, judged
+
+| Item | Judgement |
+| --- | --- |
+| V23-1 | Closed. K1 1.372, K2 6.74, K4 1.47, K6 1.4, K7 1.47, K7i 2.4, K8 1.4, K9 1.372, K16 1.372, K17 1.372, K18 2, K20 2.8, K21 1.4, K22 2.94, K24 4, and each `r = 0·r + ddx(..)` twin the same. The transpile slice keeps the `let` of every local a kept statement writes (`print/analog.rs:295`, `written_by`). |
+| V23-2 | Closed inside the loop. K11s 6, K13s 4.2, K14s 3, K15s 7, K27s 6, K29s 6, K28s 3; the value probes K14n 1.4, K11n 2.8. But see V23R2-6 for a pattern over an assigned local. |
+| V23-3 | Closed. K5 2.94 (and K5r), K10 1.47, K10v 0.49, K10c 2.47. |
+| V23-4 | Closed. L2 2.1; L2d 4.2; L3, L5 `E0416` naming a `limit` and §11 rule 12; L8 1.4; L1 0.49, L1f 1, L4 1. L6, L7 and L9 (a `limit` in a `fn` or a closure) are `E0350` at type check, a refusal by name before elaboration, as in round 3. |
+| V23-5 | Closed. `compat_ledger.tsv` gains the two rows (`a_twin_has_twins_of_its_own…`, `a_limit_in_a_for_with_a_constant_trip_count…`) and `spec.md` the same two rows; the ledger test passes. The first row's "a `ddx` of a `ddx` is the second derivative; a `ddx` read after the loop reads the loop replayed with its twins" is ahead of the code (V23R2-3, V23R2-4). |
+
+The J probes (27), the D probes (5) and the H probes (3) of round 3 all give their hand values again (J1 2.8 … J21 5.1; D1 1.4, D2 4.4, D3 5.9,
+D4 1.4, D5 2.4; H20 1.5, H21 3, H22 6). K10b is `E0450` (a closure that reads a probe), a probe of round 3 that type check refuses by name.
+
+### New work, probed
+
+x = `v(a)` = 0.7 (and `v(b)` = 0.5 where a second probe is named); each probe is its own design, read at the operating point.
+
+| Probe | Body | Hand | Result |
+| --- | --- | --- | --- |
+| N1 | nested `while`s, `ddx` at both levels (`s = s + ddx(m)` inside, `r = r + s + ddx(m)` outside) | 8.014 | 8.014 |
+| N2, N2v | `continue` under a condition, `r = r + ddx(m)`; the value | 3.87, 0.343 | the same |
+| N3 | `let k = match n { 0 => x, 1 => x², _ => 2 }` per iteration | 9.14 | 9.14 |
+| N4b, N4c | a `match` that rebinds `z` from an `Option` made each iteration (`Some(m·x)`; `if n > 0 { Some(m) } else { None }`) | 3.87 | 3.87 |
+| N5b | an `Option` mapped by a closure over a captured local, unwrapped, summed | 4.242 | 4.242 |
+| N7, N7s | `d = ddx(m)` stored, `r = ddx(ddx(d))` (third derivative), assigned and summed | 16.8, 22.8 | the same |
+| N8c, N8e | `d = ddx(m)` stored in the loop, `ddx(d)` or `ddx(m) + d` after it | 4.2, 2.94 | the same |
+| N9 | `ddx(ddx(m·m))` in an inner loop over an outer-assigned `m` | 15.76 | 15.76 |
+| N10, N10r | `loop` with `break` and `continue`, `ddx` after it and inside it | 1.4, 2.4 | the same |
+| N11 | a `for` over a run-time range | 3.87 | 3.87 |
+| N12 | a name an `if let` binds, assigned in the arm | 4.2 | 4.2 |
+| N13, N16, N17 | a tuple pattern over loop-carried values; `ddx(ddx(m³))` across an assignment; an array pattern | 2.4, 7.203, 4.8 | the same |
+| N15 | an inner loop with `continue`, `ddx(m·m)` of an outer-assigned `m` | 5.544 | 5.544 |
+| C1 | a closure made inside the loop over a loop-assigned local, `ddx(f(x))` | 2.87 | 2.87 |
+| Y1, Y2, XY1 | `ddx` against `v(b)` alone (once, twice) in the loop; against both probes after it | 1.19, 2.38, 0.84 | the same |
+| ZX1 … ZX12 | `m = m·u·w + u`, `r = r + k·ddx(m)` written as k calls | 3.55·k | 3.55·k (k = 1, 2, 4, 6, 8); the cost is V23R2-1 |
+| N18, N20, N22 | a `limit` and a `delay` in one constant `for`; two nested constant `for`s; `continue` in a constant `for` | 3.5, 6.3, 2.8 | the same |
+| N19, N21, LA1b | a `delay` in a `while`; a `limit` in a `for` over a run-time range; a `last_accepted` in a `while` | `E0416` | `E0416`, each naming the site and §11 rule 12 |
+| P2, P3, P4, P6 | a pattern name assigned, then `ddx`; the scrutinee assigned after the pattern; a `for` over tuples; a `match` arm name assigned | 4.41, 2, 5, 2.8 | the same |
+| **XYs, N23, Z2…Z8** | **`ddx(m, v(a))` and `ddx(m, v(b))` in one loop** | **2.04, 2.04, 5.23 …** | **`P0001` "a name with no value here" (V23R2-3)** |
+| **N8, N8b, N8d, N14** | **`ddx(ddx(m))` after a loop (no `ddx` inside; a `ddx` inside; a `ddx(ddx)` inside; a struct field)** | **4.2, 8.4, 8.4, 4.2** | **`E0416` "`m` is assigned in a loop that stays a loop" (V23R2-4)** |
+| **DL2b, DL2k, DL3** | **`for j in 0..2 { s = s + delay(x·(j + 1), 1n) }` (and with a `let`, and three copies)** | **2.1, 2.1, 4.2** | **1.4, 1.4, 2.1 (V23R2-5)** |
+| **P1** | **`let t = (x, 2); t = (x², 3); let (p, q) = t; ddx(p·q)`** | **4.2** | **`P0001` (V23R2-6); the value P1b gives 1.47** |
+
+Refused by an existing rule, as expected: N4, N4v, N6 (`P0001`, an assignment to an `Option` local), P5 (`P0001`, an assignment under an `if let`).
+
+### The cost of the new walk and slice ("pay only when read", T53)
+
+The generated Rust of each design at `68d4d4b06` and at `c4a2e1468`, printed by `Transpiler::source` (bytes, lines, `let`s, `;`):
+
+| Design | Before | After |
+| --- | --- | --- |
+| `examples/buck/benches/startup.msl` `Startup` (digital controller and analog stage) | 411 240 B, 6 755, 767, 2 743 | identical |
+| `examples/rc/benches/step.msl` `Step` (analog bench) | 28 516 B, 528, 42, 175 | identical |
+| `crates/piperine-parity/tests/scale/compact.msl` `ScaleBench` (5 000-line compact model) | 7 451 451 B, 112 699, 4 033, 6 192 | identical |
+| round 3's `slice.msl` (a loop writes a local the output does not read) | 12 745 B, 232, 18, 83 | identical |
+| `region.msl`: `if v(c) > 0.1 { let x = v(a)²; i(a) +> x; let y = 2 v(b); i(b) +> y } else { … }` | 14 053 B, 254, 19, 92; 4 partials | 14 573 B, 264, 19, 96; 6 partials (V23R2-2) |
+| ZX4 / ZX8 / ZX12 (4, 8, 12 `ddx` calls in one `while`) | 16 818 / 16 870 / 17 018 B | 23 986 / 612 990 / 65 797 818 B (V23R2-1) |
+
+The bench designs pay nothing, and round 3's `slice.msl` prints the same source as before. The cost appears where the two new mechanisms
+over-approximate.
+
+### Findings
+
+#### V23R2-1 (blocking): the twins of twins grow exponentially with the number of `ddx` calls
+
+- **Where**: `crates/piperine-language/src/elaboration/analog/loop_tangents.rs:96-120` (`ddx_variables_of` returns the count of `ddx` calls as
+  `depth`), `:46-48` (`open_twins_of_twins` once per order up to `depth`), `:326` (`bind_twins` stops at `twin_order >= depth`) and `:368-390`
+  (`assign_twins` writes every order). Each order is the tangent of the order below, so each order roughly doubles the expression of an
+  assignment; every twin is assigned inside the kept loop, read or not.
+- **Scenario**: `let r = 0.0; let n = 0; let m = 1.0; let u = v(a); let w = v(b); while n < 2 { m = m * u * w + u; r = r + ddx(m, v(a)) + … ; n += 1; } v(o) +> r;`
+  with k first-order calls. The value is right (3.55·k), but the generated source is 17 KB at k = 1 and 24 KB, 75 KB, 613 KB, 6.3 MB and 66 MB at
+  k = 4, 6, 8, 10, 12; elaborating and printing k = 10 and 12 took 89 s. At `68d4d4b06` the same designs print 16.8 to 17.0 KB. A loop that takes
+  the slope of several quantities is an ordinary model, and its cost now depends on how many times `ddx` is written, not on what is read.
+- **Fix**: make the order of the twins the order a `ddx` can read: the deepest nesting of `ddx` in the arguments of a `ddx`, plus the chains through
+  locals that hold a `ddx` result (a `ddx` of a local written from a `ddx`); a loop whose calls are all first order gets first-order twins only. Pin
+  ZX12 by its value and by a bound on the printed size.
+
+#### V23R2-2 (blocking): the IR walk declares partials a branch does not have
+
+- **Where**: `crates/piperine-ir/src/model/reading/dependencies/walk/roots.rs:233-258` (`reach_writes`). What a top-level statement evaluates
+  (`evaluated`: each `let`, assignment, discarded value and condition inside it) is joined into every branch sum the statement contributes to and every
+  trace site it records, not only into the locals the slice keeps. The module docs say the transpiler declares its partial pattern from these sets.
+- **Scenario**: `analog for M { if v(c) > 0.1 { let x = v(a) * v(a); i(a) +> x; let y = v(b) * 2.0; i(b) +> y; } else { i(a) +> v(a); i(b) +> v(b); } }`.
+  At `68d4d4b06` the body declares four partials (`d b0.flow / d a`, `/ d c`, `d b1.flow / d b`, `/ d c`); now six, adding `d b0.flow / d b` and
+  `d b1.flow / d a`, both identically zero. Every model whose regions bind `let`s for several branches in one `if` (the common shape of a compact
+  model) pays a structural non-zero per cross pair in the matrix, in every Newton iteration. The bench designs above do not have that shape, so they
+  print the same source.
+- **Fix**: keep the join for what the device code must read (the locals and inputs of the kept statement, which is what V23-1 needed), and leave the
+  partial pattern of a branch to the sources of the values contributed to it and the conditions that enclose the contribution, as before. Pin `region.msl`
+  at four partials.
+
+#### V23R2-3 (blocking): a loop whose `ddx` calls name two probes is refused
+
+- **Where**: `loop_tangents.rs:410-417` (`reads_local_with_no_twin`) called from `bind_twins` and `assign_twins` for each variable: the second-order
+  twin against `v(b)` of a first-order twin against `v(a)` reads the `v(a)` twins, which are not in the `v(b)` map, so the read is refused.
+- **Scenario**: `let m = 1.0; let s = 0.0; while n < 2 { m = m * v(a) * v(b); r = r + ddx(m, v(a)); s = s + ddx(m, v(b)); n += 1; } v(o) +> r + s;`
+  is `P0001` "a name with no value here" (twice). Hand value: ∂(xy)/∂x + ∂(x²y²)/∂x + the same in y = 0.5 + 0.35 + 0.7 + 0.49 = 2.04. The same loop with
+  both calls against `v(b)` (Y2) gives 2.38, and both probes after the loop (XY1) 0.84. §14.2.3 differentiates "against a leaf" with no limit on the
+  number of leaves.
+- **Fix**: give each twin of order k a twin against every probe, keyed by the probe, so that a tangent against `v(b)` of a `v(a)` twin reads the
+  `v(b)` twins of what it reads (the order fix of V23R2-1 bounds the count). Pin XYs and N23 by value.
+
+#### V23R2-4 (blocking): a `ddx` of a `ddx` after a runtime loop is `E0416`
+
+- **Where**: the replay of a loop for a read after it (`value/replays.rs`, `refuse_loop_carried_reads` in `value/assignments.rs`): a single `ddx` after
+  the loop is replayed with its twins (K5, K5b, N8c, N8e), a nested one is not.
+- **Scenario**: `let m = 1.0; while n < 3 { m = m * v(a); n += 1; } v(o) +> ddx(ddx(m, v(a)), v(a));` (N8) is `E0416` "`m` is assigned in a loop that
+  stays a loop …". Hand value 6x = 4.2. With `d = ddx(m)` in the loop and `ddx(d) + ddx(ddx(m))` after it (N8b), 8.4; with `d = ddx(ddx(m))` in the
+  loop (N8d), 8.4; a struct field (N14), 4.2. The compatibility row this round added says "a `ddx` of a `ddx` is the second derivative; a `ddx`
+  read after the loop reads the loop replayed with its twins".
+- **Fix**: replay the loop with twins up to the order the read after it needs. Pin N8 and N8d by value.
+
+#### V23R2-5 (blocking): a `delay` or a `last_accepted` in an unrolled `for` is one site for every copy
+
+- **Where**: `crates/piperine-language/src/elaboration/analog/delays.rs:23-25`: a site is keyed by the call in the frame
+  (`frames[..].delays.get(&call)`), so each unrolled copy of the same call returns the site the first copy made, with the first copy's input. The
+  `last_accepted` site behaves the same (one site `last_accepted0` over `x·(0 + 1)`, read by both copies). A `limit` gets a site per copy (L2, N20).
+- **Scenario**: `let s = 0.0; for j in 0..2 { s = s + delay(v(a) * (j as f64 + 1.0), 1n); } v(o) +> s;` gives 1.4 at the operating point, where the
+  delayed inputs are 0.7 and 1.4: hand value 2.1. Three copies give 2.1 for 4.2. The IR shows one site, `delay0((probe(a, gnd) * ((0i32 as f64) + 1.0)), 1e-9)`,
+  and `s = (s + delay0.value)` twice. Written out by hand (DL2u) the value is 2.1. The same holds at `68d4d4b06`, so it is older than this round, but
+  §11 rule 12 as this round amended it says a loop that contains a site (a `limit`, a `delay`, a `convolve`, a `last_accepted`) "is unrolled, one copy
+  per iteration", and §14.6 gives each call its own site. A silent wrong value.
+- **Fix**: key the site by the call and the unrolled iteration (as the `limit` sites are), for `delay`, `convolve` and `last_accepted`. Pin DL2b, DL3 and
+  a transient of `last_accepted` in a constant `for` by value.
+
+#### V23R2-6 (blocking): a pattern over a local assigned before it is refused under a `ddx`
+
+- **Where**: `crates/piperine-language/src/elaboration/value/patterns.rs:398-403` stores a pattern name's standing value only when `standing_value`
+  (`loop_tangents.rs:189-201`) finds every local it reads still bound to its first value; `value/control.rs:54` drops that value at any assignment, so
+  a scrutinee assigned before the pattern leaves the name with no value where a `ddx` reads it. `value_before` (`assignments.rs:228-240`) knows what
+  the assignment left and is not consulted.
+- **Scenario**: `let t = (v(a), 2.0); t = (v(a) * v(a), 3.0); let (p, q) = t; v(o) +> ddx(p * q, v(a));` is `P0001` "a name with no value here"
+  (twice). Hand value 6x = 4.2; the value `p * q` runs (1.47). Commit `9e5645ce7` closes "a `ddx` reads a name a pattern binds, assigned or not", and
+  §14.2.3 differentiates a `let` of a pattern "like any other form".
+- **Fix**: build the standing value of a pattern name from what the locals it reads hold where the pattern stands (`value_before` of an assigned one),
+  not only from their first binding. Pin P1 by value.
+
+### The spec is never ahead of the code
+
+- §11 rule 12 (amended): holds for a contribution, a placement and a `limit`; ahead of the code for a `delay`, a `convolve` site and a `last_accepted`
+  (V23R2-5; the `convolve` site is keyed by the call the same way, `convolutions.rs:56`, read, not run).
+- §14.7.5a and the `E0416` row: hold (L2, L3, L5, N20, N21, N22).
+- §14.2.3: holds for every form of the table above except a loop with two probes (V23R2-3), a `ddx` of a `ddx` after a loop (V23R2-4) and a pattern
+  over an assigned local (V23R2-6).
+- `spec.md` and `compat_ledger.tsv`, the two new rows: the `limit` row holds; the `ddx` row is ahead for V23R2-3 and V23R2-4.
+- `docs/abi` is unchanged. `docs/book` changed only for phase 3 (`tf`), judged there.
+
+### Counts
+
+- `unswept_count.txt` is 487 and `forms.rs` has 487 rows owned `Unswept`; unchanged since round 3. `the_unswept_count_only_shrinks` passes.
+- `refusal_ledger.tsv` has 509 rows, unchanged; the ledger tests in `language` pass.
+- `compat_ledger.tsv` has 120 rows (123 lines with its three comment lines); the two new rows name tests that exist and pass.
+- The suite report's after table sums to its total row: 83 targets, 4 584 tests, 608 unit tests, 6 small targets, 148 582 lines, 1 377 s; the difference
+  table's total is +525. The guards' `suite` targets, `uncited_tests.tsv` (21 new rows) and the proof ledger pass.

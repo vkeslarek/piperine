@@ -424,3 +424,91 @@ The phase 3 text is §1.2.3, §1.2.4, §1.4.8, §3.8.5 and the Part III instance
 ### Counts
 
 See phase 2, round 3: the same head and the same counts.
+
+## Round 3
+
+**Verifier**: Opus, independent (lane `verify23r2`). It wrote none of the fixes.
+**Head verified**: `sc-23-int2` `c4a2e1468`, on branch `sc-verify23r2`. The gate and the counts are the ones of phase 2 round 4 (same head, same
+runs; table there).
+**Commits judged** (phase 3 side): `16d1756f2` (V23-6, `written_arguments_fit`), `5aaf78b29` (V23-7, an `impl`'s const params), `addc1e92e` and
+`e31a3d779` (V23-8, the deferred `where` on the defaults, `BodyParam.check_label`), `35d49069e`, `48409594c` and `695b0ab36` (V23-9, the transfer
+input, `transfer_input.rs`, `Probe::source_flow`, the twin `tf_current`), the re-pins `43fa0ee8c` and `177e31b61`, and the text they landed (§8.1.1,
+the `E0317` row, the Part III instance paragraph, the Book's `tf` sentences).
+
+**Verdict: PASS.** V23-6 to V23-9 are closed, each by its probe from round 2 and by new ones; `tf` and `pz` from a current source agree with ngspice
+on two circuits of my own; the gate is green. Two minor findings remain, neither a wrong value.
+
+| Finding | Area | What is wrong |
+| --- | --- | --- |
+| V23R2-7 (minor) | Book, `tf` | "a source that is not a voltage source is excited by a unit current across its two nodes" is wider than the code and the spec: an instance with several flow contributions and no potential branch is `E0801`. |
+| V23R2-8 (minor) | `Probe::node_of_terminal` | A terminal index the instance does not bind becomes ground, silently (`probe.rs:441`), against code rule 2. |
+
+### Round 2 findings, judged
+
+| Item | Judgement |
+| --- | --- |
+| V23-6 | Closed. `tf1` (`v(a).abs::<3>()`), `tf2` (`g.twice::<2>(x)`), `tf3` (`.iter().sum::<u8>()`), `tf5` (`d.prev::<3>()`) and `tf7` (`twice::<2>(x)`, a function) are `E0187` "takes no generic arguments, found 1"; `tf8` (`g.last::<3, 4>`) is `E0187`; `tf6` passes `check` and runs. `written_arguments_fit` (`types/generics/generics.rs:257-269`) is called for functions (`call.rs:140`, `:176-182`), project and bound methods (`methods.rs:134`), intrinsic methods (`methods.rs:178`) and sequence rows (`iterators.rs:100`). |
+| V23-7 | Closed. `len13` and `len19` are `E0180`; `len18`, `len20` and `len16` stay `E0180`; `definition_parameters` (`length_identity.rs:95-101`) adds the params of an enclosing `impl` or trait, and `GenericsTables::scope_of` records a method of a generic `impl` as a generic item. |
+| V23-8 | Closed. `piperine check` of `ScaleBench` alone is `E0317` "the `where` of the param `ScaleUser.Scale$0.k` is false for the value -2.0" at elaboration; `ZeroBench` names `ZeroLine.laplace_nd$0.den` "for the defaults of the params it reads". `ScaleBench2` 3, with `--param u.g=5` 5, with `u.g=-5` `E0802` "where condition ScaleBench2.u.check:Scale$0.k is false"; `Bench` 1, with `line.c=0` `E0802` naming `check:laplace_nd$0.den`; `ScaleBench3` 6; the kept instance `ResBench` `E0317` naming `ResBench.u.x.r`. Nested, through a module with a result: `BenchN` and `BenchL` `E0317`, `BenchP` 4, `--param u.gg=-5` on `BenchP` `E0802` naming `check:Mid$0.Scale$0.k`; `Bench3` (`k > lo`) `E0317`. A default that fails is refused at elaboration even when a `--param` would fix it, which is what §8.1.1 now says ("at elaboration, over the default values"). |
+| V23-9 | Closed by code. `Probe::source_flow` (`probe.rs:419-433`) is the one rule for `i(v1)` and the transfer input; a plain flow contribution becomes `TransferInput::Current`, excited at its two nodes (`transfer_input.rs`). |
+
+### Work added beyond the findings
+
+- **`BodyParam.check_label`** (`piperine-ir/src/model/body.rs:123-127`, `check_name`): `#[serde(default)]`, so an IR written before the field reads as
+  `None` (`a_check_label_round_trips_and_names_the_check`); the IR's only parser is serde, and the text printer adds ` judges <label>`. The plan names the
+  pin and the function by it (`check_label.rs`), and the transpiler's comment line too. A deferred condition is joined into the check of every placer
+  param it reads (`hoist.rs:540-557`, `body.rs:291-307`), the param 0 when it reads none.
+- **`tf`/`pz` from a current source**, against ngspice-47 on my own circuits (`/var/tmp/piperine-tmp-closure-verify23r2/tfc/`):
+
+| Circuit | ngspice | piperine |
+| --- | --- | --- |
+| `I1 a 0 1m`, 3 kΩ a–0, 1 kΩ a–b, 2 kΩ b–0, `tf v(b) i1` (source reversed, output away from the input) | −1.000000e3, 1.5e3, 1.333333e3 | −1.000000e3, 1.500000e3, 1.333333e3 |
+| `I1 0 a 1m`, 3 kΩ a–0, 1 kΩ a–b, 1 µF b–0, `pz` to `b` | pole −250 rad/s | pole −2.500000e2, no zero |
+
+  The twin `tf_current` (750, 750, 750) passes in `scenarios` and `twins`. The sign convention (a unit current leaving `plus`, entering `minus`; input
+  resistance `V(minus) − V(plus)`) agrees with SPICE in both orientations.
+- **The Book**: the `tf` sentence and the run-option table, with the renamed test `tf_names_its_source_by_instance_or_in_full_and_drives_an_instance_with_no_voltage_branch_by_a_unit_current`
+  and the new assertions in `solver.rs` (`r1` as the input: 1 kΩ, the same pole); `inventory.tsv` re-hashes the two claims; `book` passes. The Book changed,
+  so its artifact must be republished and the Book reviewed before merge (the Book review gate).
+
+### Regressions
+
+Ten merge-point fixtures reran with this build's `piperine` and match `merge-point.md` digit for digit: SC2 (4.589949e-3, 1.187187e-4), SC4 at 100 kHz
+with `--param line.r=2000` (4.472136e-1, −63.43495°), SC5 (2e-3, 2.5e-4), SC6 (4.761905e-2), SC7 (−7.5e-4), SC8 (9), SC11 (tf: 0.5, 2 kΩ, 500 Ω),
+SC12 (5e-2), SC17 (`a` 4.439867e-1, `d = e = 1`, `k` 2.252320), SC21 (transient `o` 0.6321119, 0.8646621, 0.9502125; `s` 0 then 1). Phases 1 to 3's
+gate targets are green.
+
+### Findings
+
+#### V23R2-7 (minor): the Book's `tf` sentence is wider than the rule
+
+- **Where**: `docs/book/content.html:7958`: "a source that is not a voltage source is excited by a unit current across its two nodes, and the gain it
+  gives is in volts per ampere". `Probe::source_flow` takes the one flow contribution and refuses several (`E0801`), as the Part III paragraph says.
+- **Scenario**: an instance with flow contributions on two branches and no potential one, named as `--input`, is `E0801`, not excited.
+- **Fix**: say "a source with one flow contribution and no potential branch (a current source) is excited by a unit current …", and keep the claim's test.
+
+#### V23R2-8 (minor): a terminal the instance does not bind is read as ground
+
+- **Where**: `crates/piperine-api/src/probe.rs:437-443` (`node_of_terminal`): `InstanceHandle::node` is `None` for ground and for an index out of
+  range, and both become `NodeIdentifier::Gnd`.
+- **Scenario**: an IR whose branch names a node index the instance does not bind (an inconsistent IR built through the API) excites the input at ground
+  and gives a number, where code rule 2 asks for a refusal by name. Not reachable from MSL that I found.
+- **Fix**: match `instance.binding(index)`: `NodeRef::Ground` is ground, `None` is a `P0010` naming the instance.
+
+### The spec is never ahead of the code
+
+- §8.1.1 and the `E0317` row: hold (V23-8 above). The example name `Scale.k` is printed as `ScaleUser.Scale$0.k`, the placed param under its placer,
+  which is what the sentence asks ("naming the placed param, not the placer's").
+- Part III, the instance paragraph ("One rule gives the branch to both readers … as SPICE `.tf` reports for a current source"): holds.
+- The Book: the run-option table and the solver chapter hold; the CLI chapter's sentence is wider than the rule (V23R2-7).
+- §1.2.3 and §3.8.5 now hold (V23-6, V23-7). `docs/abi` is unchanged.
+
+### Seen outside the scope (for the orchestrator)
+
+A trait method with a const generic (`trait Sc { fn sc<const K: usize>(self, a: [f64; K]) -> f64; }` and its `impl`) is `E0187` "`sc` has the type
+`fn(struct G, [f64; K]) -> f64`, the trait gives it `fn(struct G, [f64; K]) -> f64`", two equal signatures (round 2's `tf4b`). The same at `68d4d4b06`,
+so not this round's.
+
+### Counts
+
+See phase 2, round 4: the same head and the same counts.
