@@ -296,7 +296,7 @@ const VIA_LOAD_SOURCE: &str = "pub module Load(p: Electrical) -> f64 { r: f64 = 
     module Top() {\n    signal a: Electrical;\n    let v1 = VoltageSource(a, gnd);\n    let x = H(a);\n}\n";
 
 #[test]
-fn sm03_ac2_a_body_let_that_places_a_module_with_a_result_is_p0001_under_l104() {
+fn sm03_ac2_a_body_let_that_places_a_module_with_a_result_is_p0001_naming_the_module() {
     // GAPS.md L104: `Load` is a user module with a result, inlined into `H` with no instance of its own, so `viaload` is not
     // listed; the path is refused by name, and the text names the module, never a primitive
     let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["x.viaload".into()], ..RequestOverrides::default() };

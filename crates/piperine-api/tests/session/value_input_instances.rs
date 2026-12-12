@@ -164,7 +164,7 @@ fn a_plain_module_placed_in_a_value_input_placer_that_keeps_its_instance_is_an_i
 }
 
 #[test]
-fn a_plain_module_placed_in_a_placer_with_a_result_is_p0001_under_l95() {
+fn a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name() {
     // §8.3, GAPS L95: the placer is inlined, and the plain module it places would need a body inside the inlined frame
     match PlacerRun::open(PLAIN_IN_RESULT_PLACER, &["a"]) {
         Err(Failure::Diagnostics { found, .. }) => {
