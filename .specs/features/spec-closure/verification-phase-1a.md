@@ -579,3 +579,141 @@ There is one cosmetic point and no fix is required. The panic location of every 
 
 ### What the orchestrator must rule (outside a fix)
 - R3-1: fix it now (the user's "no deferral"), or record it as a silent GAPS row with an owner. It predates phase 1, so placing it is a decision, not a phase 1 fix.
+
+## Round 4 (the round 3 fixes, `sc-1-fix3`)
+
+**Verifier**: Opus, independent. It wrote none of phase 1, of the round 2 fixes or of the round 3 fixes (`648fa50f9`, `78c910606`, `ccc2af094`, `4f900ac1c`, `2816dac5e`, `08b1051d6`, `bf33ab157`, `6a87b3ee4`, `28a028c30`, `5fa8b1f79`).
+**Head verified**: `6c32efed4` (`feature/spec-closure`), in the worktree `sc-verify1r4`.
+**Sources**: round 3 above, the orchestrator's rulings on R3-1 to R3-6 and the two observations, `docs/spec`, `GAPS.md`, the code, the probes. No implementer report was used as evidence.
+
+**Verdict: FAIL.** The build is clean and every gate target is green. R3-1 is fixed: every control form I could find that hides a pin dependence gives the hand-computed value, slope and `sens` (table below). R3-2, R3-3, R3-4, R3-5 and both observations are resolved in the code. R3-6 is resolved except that its boxes are still open (R4-4). One blocking finding: §13 rule 4, as widened by `bf33ab157`, says any `match` is an expression like any in the argument of `at`, but a `match` that binds an enum payload and adds to it is a `rustc` error (R4-1). A probe of R4-1 found a sibling of R2-1: the runtime is not embedded for an enum payload read, so such a `match` in an analog-only design does not build (R4-2). Both transpiler defects predate phase 1.
+
+### Runs
+
+Every run used `CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify1r4` (with `CACHEDIR.TAG`), ran one at a time inside `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`, with ngspice-47 on `PATH`.
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | exit 0, 0 `warning`/`error` lines |
+| `piperine-ir` | ok: 1, 157, 14 |
+| `piperine-plan` | ok: 6, 38, 75 |
+| `piperine-solver` | ok: 40, 27, 26, 1, 55, 6, 81, 122 |
+| `piperine-analog-solver` | ok: 45, 50, 22, 7 |
+| `piperine-abi` | ok: 101, 43, 48, 3 |
+| `piperine-api --lib` / `--test session` | ok, 92 / ok, 101 |
+| `piperine-language` (all) | ok, every target, 0 failed |
+| `piperine-transpile` | ok: 78, 43, 1, 53, 52, 7, 19 |
+| `piperine-numbers` | ok: 21, 4 |
+| `piperine-parity --test source_behavior` / `--test parity` / `--test source_values` | ok, 96 / 65 / 116 |
+| `piperine-cli --test twins` | ok, 5 |
+| `piperine --test integrated` / `--test book` | ok, 42 / 401 (the first `book` run was OOM-killed at the 6G peak with the default thread count; the rerun with `--test-threads=4` in the same scope passed, 401 of 401) |
+| `piperine-repository-guards` (lib and every target) | ok: 93, 2, 27, 29, 5, 5, 4, 5, 41, 9 |
+
+### R3-1 probed adversarially (`verify1r4-probes/exits_adv.msl`, `exits_adv2.msl`, `exits_short.msl`; no loop holds a contribution or a `ddx` unless noted, so none is unrolled)
+
+Each value is at `v(a)` = 0.7 V, then at 0.3 V. An affine sum taken at 0 V would give the 0.3 V column at both points.
+
+| Form | Expected 0.7 / 0.3 | Got | `sens` at 0.7 (expected) |
+| --- | --- | --- | --- |
+| nested loops, inner `break` under the pin, `y = y + 1` | 4.7 / 8.3 | 4.7 / 8.3 | 1 (1) |
+| inner `break` sets a flag, the outer loop `continue`s on it | 0.7 / 2.4 | 0.7 / 2.4 | 1 (1) |
+| contribution in nested loops after an inner `break` (unrolled), 1 Ω load | 2.8 / 2.4 | 2.8 / 2.4 | 4 (4) |
+| `continue` inside a `match` on a `bool` | 2.8 / 4.8 | 2.8 / 4.8 | 4 (4) |
+| `continue` inside a `match` on an `i32` cast of the pin | 2.8 / 4.8 | 2.8 / 4.8 | 4 (4) |
+| `continue` inside a `match` on an `Option` the pin decides | 2.8 / 4.8 | 2.8 / 4.8 | 4 (4) |
+| `break` under `let stop = t > 1.0`, `t` a `let` that reads the pin, inside the loop | 2.8 / 4.8 | 2.8 / 4.8 | 4 (4) |
+| `break` under `big && k >= 1`, `big` a `let` outside the loop | 1.4 / 4.8 | 1.4 / 4.8 | 2 (2) |
+| a `fn` with an early `return` under the pin, called in a loop | 2.8 / 4.8 | 2.8 / 4.8 | 4 (4) |
+| a `fn` that `return`s out of its own nested loops | 2.7 / 8.3 | 2.7 / 8.3 | 1 (1) |
+| a `fn` that `break`s its own loop | 2.8 / 4.8 | 2.8 / 4.8 | 4 (4) |
+| `loop` with a `break` under the pin and a count `break` | 2.8 / 4.8 | 2.8 / 4.8 | 4 (4) |
+| `if let Some(_) = s { break; }` | 2.8 / 4.8 | 2.8 / 4.8 | 4 (4) |
+| `while let` over an `Option` the pin decides | 2.8 / 4.8 | 2.8 / 4.8 | |
+| `let Some(_) = s else { break; };` | 2.8 / 4.8 | 2.8 / 4.8 | |
+| `break` in a `match` guard that reads the pin | 2.8 / 4.8 | 2.8 / 4.8 | |
+| `break m` out of a `loop`, the value contributed | 2 / 4 | 2 / 4 | |
+| `break` in the right operand of `&&`, `continue` in the right operand of `\|\|` | 1.4 / 4.8 | 1.4 / 4.8 | |
+
+In the code (`walk/control.rs`), the frame's exits are now a `SourceValue` and keep their class. `end_loop` reads every assigned local, the loop's value and every branch contributed in the body under them (`value.under`, `contribute_under`). An early `return` joins its conditions into the function's result (`yield_value`). There is no IR `match`, since a `match` lowers to `If`. Loop labels are `E0905`. So no control form is left uncovered.
+
+### Probes rerun
+- **`verify1r3-probes/`**, all of them, with the same prints as round 3. The values are unchanged where round 3 found them right: `cond` 3/5/16, `limitlocal`, `loopconst` 8, `loopparam` 8 and 0.3, `elemassign` 8, the unwrap probes, `at` at 3 ns for all four `let` forms, and `bodylet_ramp`/`bodylet_fn` at 3 V. The probes round 3 found wrong now give:
+  - the loops that were not unrolled (`brk_*`, `cont_rt`, `break_mid*`): 2.8, 2.8, 2.8, 5.6, 1.4. These are the right values.
+  - `placer_vi`: `i(Top.x.r1)` = 1.5e-3 and `Top.x.r1.r` = 1000, as the new §8.3 says.
+  - `placer_result` and `placer_vi_rt`: `P0001` under L95.
+  - `body_misc --print h.viaload`: `P0001` naming the module `Load` and L104 (R3-4).
+- **`p1-fix3-probes/`**:
+  - `exits`: 2.8 ×4 and 4 ×3.
+  - `at_match`: fires at 3 ns.
+  - `plain_behavior` and `plain_stmt`: `P0001` with the L95 text. So do a plain module in an `if` arm and in a `for` of an `analog` block (my `plain_nested`, `plain_loop`).
+  - `def_match2` and `def_match3`: `P0001` "a binding inside `Some` in a definition". This is the case left out by the ruling on observation 1.
+
+### Round 3 findings, judged against the code
+
+| Finding | State | Evidence |
+| --- | --- | --- |
+| R3-1 | resolved | `648fa50f9`. The table above, and `loop_exits.rs` (value, `ddx`, `sens` at two points). `dependencies::what_follows_a_break_or_a_continue_under_a_potential_is_not_affine` pins both that a potential exit is not affine and that a param exit is. |
+| R3-2 | resolved | §8.3 (`part_iii_structure.md:502-511`), C.1.2 and L95/L104 now limit the inlining to a module with a result or a value input. A plain module is an instance under a placer that keeps one, is `P0001` (L95) in an inlined placer, and is `P0001` (L95) inside a behavior block. Each is checked by a probe and pinned in `value_input_instances.rs` and `refused_placements.rs`. |
+| R3-3 | resolved | `buf[k] = x;` (`part_i_values.md:517`). |
+| R3-4 | resolved | `UnlistedPlacement::Module` gives the L104 text naming the module (`session/observables.rs:37-46`). L105 is narrowed to primitives. Pinned by `sm03_ac2_a_body_let_that_places_a_module_with_a_result_is_p0001_naming_the_module`. |
+| R3-5 | resolved for the three cases it names | L105, L104 and H20 each give their `P0001` by probe (`x.late`, `x.viaload`, `h.first`). But the rule still misses a fourth case (R4-3). |
+| R3-6 | resolved except the boxes | The Done note is at `spice-models/tasks.md:2145`, but both boxes at `:2138-2139` are still `[ ]` (R4-4). |
+| Observation 1 (`at` and a `match` that binds) | resolved for `Option`, as ruled | `reread_payload_test` binds under `inline_lets`. `sm15_ac1_…_binds_a_payload_…`. Probe: 3 ns. An enum payload is R4-1. |
+| Observation 2 (silent `continue`s in `body_observables`) | resolved | `observable_value` makes each of the three misses `P0004` (`analog/observables.rs:100-125`). The three filters that remain are rule 5's own exclusions, and a comment names them. |
+
+### Regressions (T47 to T75, rounds 1 and 2)
+None found. Every phase 1 target in the gate is green, and every round 1 and round 2 probe that was right is still right.
+
+### Findings of round 4
+
+**R4-1 (blocking; spec ahead of the code; the sentence was widened by `bf33ab157`): §13 rule 4 says any `match` in the argument of `at` is "an expression like any". A `match` that binds an enum payload and computes with it is a `rustc` error.**
+- **Where**:
+  - `docs/spec/part_iv_behavior.md:609-611`.
+  - Code: `crates/piperine-transpile/src/print/expression/aggregate.rs:56`. `Expression::VariantField` is printed as an `atom`: a bare `match subject { Variant { 0: field_, .. } => field_, _ => runtime::Panic::raise(..) }`. When that text starts a statement or a block's tail and an operator follows it, Rust parses the `match` as a statement, so `+ 1e-9` is a leading `+`.
+- **Failure**:
+  - `enum Mode { After(f64), Never }`, `m: Mode = Mode::After(2n)`, `on at(match m { Mode::After(t) => t + 1n, Mode::Never => 1n }) { s <- 1; }` gives "rustc refused the generated source … (a transpiler defect): leading `+` is not supported" (`verify1r4-probes/at_enum.msl`).
+  - The arm `t` alone fires at 2 ns, and `1n + match ..` fires at 3 ns. Both are right.
+  - The same defect hits an analog value input: `delay(match mm { Mode::After(t) => t + v(a, gnd), Mode::Never => 0.0 }, 1n)` gives "expected expression, found `+`" (`analog_enum3.msl`).
+  - The printer is the same on `main` `620d86fa5`. Round 3's text said "a `match` over discrete values". The new text drops that limit, so the sentence is now false for this form.
+- **Fix**:
+  - Print `VariantField` parenthesized (`(match … )`), or give it a precedence that the operand printer wraps.
+  - Add from-source tests: `at` with an enum-payload arm `t + 1n` (fires at 3 ns), and an analog value input with the same shape, by value.
+  - Or, if the orchestrator rules otherwise, restore the limit in §13 rule 4 and refuse the form by name with an owner.
+
+**R4-2 (major; pre-existing, the same on `main`; a sibling of R2-1): a `match` that reads an enum payload at run time does not build in a design that needs no other runtime file**
+- **Where**:
+  - `crates/piperine-transpile/src/print/expression/aggregate.rs:56` prints `runtime::Panic::raise`.
+  - `crates/piperine-transpile/src/transpiler.rs:182`: `RuntimeForms { digital: … || self.has_unwrap() }`. `has_unwrap` (`:132`) admits only `Expression::Unwrap`.
+  - R2-1's ruling was that the runtime is always embedded. Round 3 accepted `has_unwrap` as equivalent "for every design that needs it", but it is not.
+- **Failure**:
+  - `let mm = if v(a, gnd) > 0.5 { Mode::After(2.0) } else { Mode::Never }; v(o, gnd) +> match mm { Mode::After(t) => t + 1.0, Mode::Never => 1.0 };` in an analog-only design gives "rustc refused the generated source … cannot find `Panic` in `runtime`" (`analog_enum2.msl`).
+  - With a non-unrolled loop in the same block (which embeds the runtime), the error moves on to R4-1.
+- **Fix**:
+  - Embed the runtime whenever the printed code names `runtime::` (at least `VariantField`), or always, as R2-1 ruled.
+  - Add a from-source test of an analog-only enum-payload `match`, by value.
+  - This lies outside phase 1's tasks, so the orchestrator places it, as it did for R3-1.
+
+**R4-3 (minor; §21 rule 5 as amended by `2816dac5e`): the rule says every top-level `let` of a type with `Repr` is read except three, and `let l = Load(d);` is a fourth, which is `E0801`**
+- **Where**:
+  - `docs/spec/part_vi_io.md:228-235`.
+  - Code: `listed_body_let` (`analog/observables.rs:164-172`) drops a `let` whose value is a placement of a module with a result. The comment calls this one of the rule's own exclusions, but the rule does not state it.
+- **Failure**:
+  - `pub module H(d: Electrical) { let l = Load(d); let viacast = (Load(d)); }` (`Load(p) -> f64`): `--print x.l` and `--print x.viacast` give `E0801` "names nothing".
+  - `let inblock = { Load(d) };` gives the L104 `P0001`.
+  - Rule 5 reads as if `x.l` (an `f64`) is read. Rule 1 and §8.3 make `x.l` the path of an inlined placement, but neither says the result is not read.
+- **Fix**:
+  - Name the case in rule 5: a `let` bound to a placement names that placement (rule 1). When the placement is inlined (L104), its path names nothing, `E0801`.
+  - Or route it to the L104 `P0001`, as `inblock` is.
+  - Add a test of `--print x.l`.
+
+**R4-4 (minor; R3-6 residue): `spice-models` T150's boxes are still open**
+- **Where**: `.specs/features/spice-models/tasks.md:2138-2139`, both `[ ]`, beside the Done note at `:2145` that says the task has nothing left to do.
+- **Failure**: a box count or a lane that reads the boxes still sees T150 as open work. R3-6's fix asked to tick or retire the box.
+- **Fix**: tick both boxes, citing `spec-closure` T55 and its test, or mark them retired.
+
+### Notes (no fix required)
+- `let u = { Resistor { r: 1k }(p, gnd) };` in an `analog` block is `P0001` "a name whose type is not a value type" (L86), not the L95 text. It is loud and has an owner.
+- The `book` target peaks above 6G at the default thread count on this machine.
+
+### What the orchestrator must rule (outside a fix)
+- R4-2: fix it now, with the runtime always embedded as R2-1 ruled, or place it. It predates phase 1.
