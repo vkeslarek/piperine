@@ -4,6 +4,7 @@
 mod analog;
 mod branch_flows;
 mod convolve;
+mod last_accepted;
 mod mixed_design;
 mod named_results;
 mod natures;

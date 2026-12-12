@@ -38,7 +38,7 @@ CD-109	part_vii_stdlib.md	#### 22.6.4 `include_str`, `parse_table`, `parse_hex`	
 CD-110	part_vii_stdlib.md	#### 22.5.1 Rules common to all monitors	No monitor reports a violation at `(0, 0)`.	No monitor fires at `(0, 0)`.
 CD-119	appendix_c_implementation.md	## C.2 Reference implementation	the host may change those that have a run key	Every number is a default the host may change.
 SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	An instance with a value input is named like any other	
-SM-18	part_iii_structure.md	### 8.3 Instances inside expressions	has **no direct dependence on `x`**		T103
+SM-18	part_iii_structure.md	### 8.3 Instances inside expressions	has **no direct dependence on `x`**	
 SM-18	part_iv_behavior.md	### 14.15 `last_accepted`	is `x` as it stood at the last accepted time point, a state of the module		T106
 SM-05	part_iv_behavior.md	### 14.2 `ddx`	**`ddx` is the forward tangent of the residual.**	
 SM-05	part_iv_behavior.md	## 14. Core primitives	| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |	

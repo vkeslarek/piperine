@@ -539,10 +539,13 @@ of its own, so a host read of its branch current or of its params by that name i
   the module's own carriers goes through unknowns of the module, so an instance **MAY** read its own
   result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A cycle of
   named expressions, value inputs and results in which every result has a direct dependence on the
-  input it is entered by closes a loop with no unknown in it (`E0353`).
-- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross` and `at` are
+  input it is entered by closes a loop with no unknown in it (`E0353`). The result of
+  `last_accepted(x)` has the stage `solve` and has **no direct dependence on `x`**, so
+  `let q = charge(last_accepted(q), ..);` is legal feedback.
+- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross`, `at` and `last_accepted` are
   modules with a result implemented by the simulator (§14). They follow §8.3.1–§8.3.5 and no others.
-  The result of each has a direct dependence on its value inputs.
+  The result of each has a direct dependence on its value inputs, except `last_accepted`, whose
+  result has the stage `solve` and none (§14.15).
 - **§8.3.7** Arguments follow §3.2. Connections and value inputs are positional, in port-list
   order. Trailing `Option` value inputs **MAY** be left out or passed by name.
 - **§8.3.8** A name in an argument expression resolves in the caller's scope. The environment it

@@ -4018,7 +4018,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C37 (SM-18 AC 5): `last_accepted::sm18_ac5_ddx_taken_expression_reads_last_accepted_x` passes (`lang-elab-analog`)
+- [x] C37 (SM-18 AC 5): `last_accepted::sm18_ac5_ddx_taken_expression_reads_last_accepted_x` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/last_accepted.rs`
 **Gate**: Build; Run lang-elab-analog

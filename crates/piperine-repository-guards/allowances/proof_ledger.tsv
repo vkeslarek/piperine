@@ -294,7 +294,6 @@ spec-closure	C366	run parity-values names no test old_spec::proof03_ac2_reaction
 spec-closure	C367	run solver-protocol names no test trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list
 spec-closure	C368	run lang-spec names no test text_decisions::proof03_ac4_feature_merges_appendix_c_2_3_g
 spec-closure	C369	run guards-suite names no test repository_records::proof04_ac1_feature_merges_gaps_md_list_no_row
-spec-closure	C37	run lang-elab-analog names no test last_accepted::sm18_ac5_ddx_taken_expression_reads_last_accepted_x
 spec-closure	C370	run guards-suite names no test repository_records::proof04_ac2_feature_merges_appendix_g_record_g1_g2
 spec-closure	C372	run lang-spec names no test compatibility::compat01_ac1_hold_row_four_tables_below_test_source
 spec-closure	C375	run lang-spec names no test compatibility::compat02_ac1_keep_outcome_program_not_change_list_below
