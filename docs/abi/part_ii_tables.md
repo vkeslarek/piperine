@@ -219,7 +219,7 @@ never dropped. A convolution adds no time point.
 
 **6.1.2 Last-accepted terms.** A `LAST_ACCEPTED` term adds to the equation, at each iteration of a solve,
 the value `v` that the term's function wrote (`TERM_VALUE`) at the last accepted solution, and nothing
-else; the solver keeps one real per instance of the term, with no flag of presence. It contributes `0`
+else; the solver keeps one real per instance of the term, and whether that real has been written, which the device cannot read. It contributes `0`
 where no solution has been accepted, which the call environment tells (rule 2). **(contract)**
 
 1. *Keeping the value.* At the acceptance of a solution, the solver stores the value the term's function
@@ -233,7 +233,7 @@ where no solution has been accepted, which the call environment tells (rule 2). 
    transient step or jump solve, which the function reads as the session net `ANALYSIS_TRANSIENT` (5.3)
    true and `EQUILIBRIUM` (the aspect of `is_static()`) 0, and `None` otherwise: an equilibrium solve,
    and every solve of an `ac`, `noise` or `sens` analysis, where `is_static()` is false in the
-   small-signal sweep. The front end writes that choice, and the solver keeps no flag.
+   small-signal sweep. The front end writes that choice; the device reads no flag of presence.
 3. *No dependence.* The contribution is a constant of the solve, so it has no partial against any pin of
    that solve, and the solver ignores a partial the function declares for the value it writes to this
    term.

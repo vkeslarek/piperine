@@ -883,7 +883,7 @@ entering the module at its port `p`.
     `E0459`; otherwise its tangent is 0. A callee that is an elaboration value is dispatched first (P2.3) and each leaf has its `f'`.
 
   The result of an instance is a named value read any number of times (§8.3.5; P5.4), so the `limit` inside `e` and inside `de` is one
-  site. `a % b` has the tangent `da − db · trunc(a / b)` (H.6).
+  site. `a % b` has the tangent `da − db · trunc(a / b)` (H.2 rule 11).
 
 > **Resolution.** §14.2.3 defines the derivative over probe leaves. `ddx(v(g) - v(s), v(g, s))` is
 > therefore 0: the two single-node probes are other branches.
@@ -1186,8 +1186,8 @@ the module.
 - **§14.15.1** `x` is a value input, an `f64` expression; a `linearized` input is `E0450`. The result has the stage `solve`:
   it is read where a probe may be read, a body `let`, a value input or an `analog` statement among them, and not in a
   definition (`E0336`) or the argument of `at` (`E0442`).
-- **§14.15.2** It is a core module (§14 rule 3): placed in a reaction body or in a `fn` it is `E0350`. A `fn` that calls it
-  is callable only where a module is placed.
+- **§14.15.2** It is a core module (§14 rule 3): placed in a reaction body or in a `fn` it is `E0350`. A `fn` that calls it is
+  therefore `E0350` itself, and no `fn` reads it.
 - **§14.15.3** The result has **no direct dependence** on `x` (§8.3.5): the result is the value of a previous point, so a
   model that reads its own accepted past is not a loop with no unknown. A body `let` **MAY** read itself through it
   (§8.2.16): `let q = charge(last_accepted(q), ..);` is legal feedback, and the read has the type `f64` of the input, so the

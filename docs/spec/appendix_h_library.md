@@ -86,6 +86,7 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 | `is_nan` | `fn is_nan(self) -> bool` |  | none: a `bool` is constant |
 | `is_finite` | `fn is_finite(self) -> bool` |  | none |
 | `is_infinite` | `fn is_infinite(self) -> bool` |  | none |
+| conversion out of `f64` | `x as T`, for a float width, an integer or `bool` (§1.5) | a rounding or truncating function | `0` |
 
 **Dynamic semantics**
 
@@ -100,8 +101,8 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 9. `rem_euclid` is the remainder `r = x - d · q`, with `q` the integer that makes `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
 10. `is_nan` is true for NaN. `is_infinite` is true for the two infinities. `is_finite` is true for every other value.
 11. **Float `%`.** `a % b` on floats is the remainder of the division truncated toward zero: `a - b · trunc(a / b)`, with the sign
-    of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the function of `Rem` for the four
-    float widths (H.10), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const
+    of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the built-in operator of the four
+    float widths (§1.5; H.10 rule 5 gives the arithmetic operators no trait), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const
     context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`.
 
 ## H.3 `bool`
