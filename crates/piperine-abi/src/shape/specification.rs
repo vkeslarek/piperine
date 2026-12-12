@@ -380,11 +380,14 @@ pub enum TermOperator {
     /// The solver keeps the accepted history of the value and adds its convolution with the device's kernel
     /// (ABI §6.1.1).
     Convolution,
+    /// The solver adds the value the term's function wrote at the last accepted solution, one real per instance
+    /// (ABI §6.1.2).
+    LastAccepted,
 }
 
 impl TermOperator {
     /// Every operator, in the order of their constants.
-    const ALL: [TermOperator; 4] = [TermOperator::Direct, TermOperator::TimeDerivative, TermOperator::Delay, TermOperator::Convolution];
+    const ALL: [TermOperator; 5] = [TermOperator::Direct, TermOperator::TimeDerivative, TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted];
 
     /// The operator whose constant is `value`; `None` for a value the contract does not have.
     pub(crate) fn of(value: u32) -> Option<TermOperator> {
@@ -398,6 +401,7 @@ impl TermOperator {
             TermOperator::TimeDerivative => 2,
             TermOperator::Delay => 3,
             TermOperator::Convolution => 4,
+            TermOperator::LastAccepted => 5,
         }
     }
 }
@@ -1453,7 +1457,7 @@ mod tests {
 
     #[test]
     fn each_term_operator_has_its_constant() {
-        let cases = [(TermOperator::Direct, 1), (TermOperator::TimeDerivative, 2), (TermOperator::Delay, 3)];
+        let cases = [(TermOperator::Direct, 1), (TermOperator::TimeDerivative, 2), (TermOperator::Delay, 3), (TermOperator::Convolution, 4), (TermOperator::LastAccepted, 5)];
         for (operator, value) in cases {
             assert_eq!(operator.value(), value);
         }

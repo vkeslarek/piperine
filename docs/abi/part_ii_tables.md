@@ -142,7 +142,7 @@ nothing.
 #[repr(C)] pub struct Term {
     pub name: Str,              // @0
     pub origin: Str,            // @16
-    pub operator: u32,          // @32  term_operator::DIRECT 1 | TIME_DERIVATIVE 2 | DELAY 3 | CONVOLUTION 4
+    pub operator: u32,          // @32  term_operator::DIRECT 1 | TIME_DERIVATIVE 2 | DELAY 3 | CONVOLUTION 4 | LAST_ACCEPTED 5
     pub positive: u32,          // @36  a continuous pin, or GROUND
     pub negative: u32,          // @40  a continuous pin, or GROUND
     pub state_tolerance: u32,   // @44  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
@@ -180,7 +180,7 @@ session's own tolerance or bound. Neither can be mistaken for an index.
 
 **6.1 Terms.** The equation of an unknown *x* is
 
-> Σ (direct terms) + d/dt Σ (time-derivative terms) + Σ (delay terms) + Σ (convolution terms) = 0
+> Σ (direct terms) + d/dt Σ (time-derivative terms) + Σ (delay terms) + Σ (convolution terms) + Σ (last-accepted terms) = 0
 
 over every term of every instance that names a pin on *x*, each counted with a plus sign where it names
 the pin as `positive` and a minus sign where it names it as `negative`.
@@ -191,9 +191,10 @@ the pin as `positive` and a minus sign where it names it as `negative`.
 | `TIME_DERIVATIVE` | differentiates the value in time, keeps its history, and tests truncation against `state_tolerance` | `state_tolerance` |
 | `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay` | `maximum_delay` |
 | `CONVOLUTION` | keeps the accepted history of the value and adds its convolution with the device's kernel | `compaction_relative_tolerance`, `compaction_absolute_tolerance` |
+| `LAST_ACCEPTED` | uses the value the term's function wrote at the last accepted solution, kept from there on (6.1.2) | — |
 
 The four index fields are validated whatever the operator, and each is read only by the operator that the
-table gives. A delay greater than `maximum_delay` fails the solve.
+table gives; `LAST_ACCEPTED` reads none of them. A delay greater than `maximum_delay` fails the solve.
 
 **6.1.1 Convolution terms.** A `CONVOLUTION` term adds `y(t) = ∫₀^∞ k(τ)·x(t − τ) dτ`, where *x* is the
 value the term's function writes (`TERM_VALUE`) and *k* is a kernel the device describes three ways,
@@ -215,6 +216,20 @@ solve adds *g·x*, with the partials of *x* times *g*; a small-signal sweep adds
 times the response. A sample that lies within `compaction_relative_tolerance` and
 `compaction_absolute_tolerance` of the line through its two neighbours MAY be dropped; the first is
 never dropped. A convolution adds no time point.
+
+**6.1.2 Last-accepted terms.** A `LAST_ACCEPTED` term adds to the equation, at each iteration of a solve,
+the value `v` that the term's function wrote (`TERM_VALUE`) at the last accepted solution, and nothing
+else; the solver keeps one real per instance of the term, with no flag of presence. It contributes `0`
+where no solution has been accepted. Whether the language's `last_accepted(x)` is `None` is not the
+term's to say: the function reads the session net `ANALYSIS_TRANSIENT` (5.3) and the aspect
+`EQUILIBRIUM`, and writes the term only where a time point precedes. **(contract)**
+
+1. *No dependence.* The contribution is a constant of the solve, so it has no partial against any pin of
+   that solve, and the solver ignores a partial the function declares for the value it writes to this
+   term.
+2. *Who writes it.* The function that writes `TERM_VALUE` of a `LAST_ACCEPTED` term is an analog function
+   (7.2) like any, and reads the same aspects (7.3); its value goes to `TERM_VALUE` and has one writer
+   (V8, bind). A term of another operator is unchanged.
 
 **6.2 Limits.** A limit has four aspects (section 7): the value `x̂` held for the present iteration,
 the value held before it, its age, and the proposed value `x`. A function that limits reads the

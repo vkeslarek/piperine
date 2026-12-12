@@ -115,6 +115,8 @@ pub mod term_operator {
     pub const DELAY: u32 = 3;
     /// Keeps the accepted history of the value and adds its convolution with the device's kernel (ABI §6.1.1).
     pub const CONVOLUTION: u32 = 4;
+    /// Adds the value the term's function wrote at the last accepted solution, kept by the solver from there on (ABI §6.1.2).
+    pub const LAST_ACCEPTED: u32 = 5;
 }
 
 /// `small_signal_source_kind::*` (ABI §6.3).
