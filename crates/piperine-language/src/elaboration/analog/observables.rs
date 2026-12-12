@@ -78,6 +78,9 @@ impl AnalogLowering<'_, '_, '_> {
         let mut listed = Vec::new();
         let mut unlisted = Vec::new();
         for child in bindings {
+            // §21 rule 5 lists a top-level, named `let` of a type with `Repr`, and no other: a generated `let`, a placement (its path
+            // names the instance), a type with no `Repr` and a binding with no name are no operating-point variable, and a host path
+            // to one names nothing, `E0801`; these are the rule's own exclusions, not skips
             let Some(value) = self.listed_body_let(child) else { continue };
             let Some(checked) = self.typed_local(child).filter(|checked| self.checked_has_repr(checked)) else { continue };
             let Some(name) = self.state.design.declaration_data(child).name.as_ref().map(|name| name.text.clone()) else { continue };
@@ -88,17 +91,37 @@ impl AnalogLowering<'_, '_, '_> {
                 unlisted.push((name, placement, origin));
                 continue;
             }
-            let Some(wanted) = self.stored_value_type(&checked) else { continue };
-            let mut standalone = Self::standalone_scope(scope);
-            standalone.analog.at_solution = true;
-            standalone.analog.value_input = true;
-            let Some(expression) = self.values().lower_stored(&mut standalone, value, &wanted) else { continue };
-            if !Self::has_repr(&self.type_of(expression)) {
-                continue;
+            if let Some(expression) = self.observable_value(scope, &name, value, &checked) {
+                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
             }
-            listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
         }
         (listed, unlisted)
+    }
+
+    /// The value of the body `let` `name`, written `value` and checked as `checked` (a type with `Repr`), lowered where it stands at
+    /// the accepted solution; `None` after a diagnostic, never silently. A type with `Repr` has a stored value type and lowers to an
+    /// IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either is a broken invariant, `P0004`; a lowering
+    /// that gives no value has reported why, and one that has not is `P0004` too.
+    fn observable_value(&mut self, scope: &ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
+        let Some(wanted) = self.stored_value_type(checked) else {
+            self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
+            return None;
+        };
+        let mut standalone = Self::standalone_scope(scope);
+        standalone.analog.at_solution = true;
+        standalone.analog.value_input = true;
+        let reported = self.state.diagnostics.len();
+        let Some(expression) = self.values().lower_stored(&mut standalone, value, &wanted) else {
+            if self.state.diagnostics.len() == reported {
+                self.internal_error(&format!("the body `let` `{name}` lowered to no value and reported nothing"));
+            }
+            return None;
+        };
+        if !Self::has_repr(&self.type_of(expression)) {
+            self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and lowered to a value with none"));
+            return None;
+        }
+        Some(expression)
     }
 
     /// What `expression`, or an expression inside it, places: the first module (by the order of the walk) when it places one, whose
