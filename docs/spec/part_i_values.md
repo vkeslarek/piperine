@@ -202,11 +202,15 @@ type           ::= path
   field and `(T)` is `T`. The fields are read as `.0`, `.1`, …, and the tuple expression
   `(a, b)` builds one. Two tuple types are the same type when their fields are, in order.
 - **§1.2.3** An array type `[T; N]` has `N` elements of type `T`. `N` is a const expression of
-  an integer type, known and not negative. The length is part of the type: `[f64; 2]` and
-  `[f64; 3]` are different types.
+  an integer type, known and not negative, over literals, constants, const generics and the
+  operators of [§1.5](#15-expressions): `[f64; N * (N + 1) / 2]` is a type. The length is part
+  of the type: `[f64; 2]` and `[f64; 3]` are different types. Two lengths are the same type
+  when they evaluate equal at an instantiation; inside a generic definition, where they have
+  no value, they are the same when they are the same expression token for token (`N + N` and
+  `2 * N` are not).
 - **§1.2.4** An array expression is a list `[a, b, c]`, whose elements have one type, or a
   repetition `[x; N]`, which evaluates `x` once and holds `N` copies of it. In `[x; N]`,
-  `N` is a const expression.
+  `N` is a const expression ([§1.2.3](#12-composite-types)).
 - **§1.2.5** Every run of elements is an array, and its length is part of its type: there is
   no slice type. A function over arrays of any length takes the length as a const parameter,
   `fn sum<const N: usize>(xs: [f64; N]) -> f64` ([§3.8](#38-generics-and-bounds)). A part of
@@ -409,7 +413,8 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 - **§1.4.8** A type is checked against a required type by equality. Two types are equal when
   they are the same scalar type, the same struct, enum, nature or module with equal generic
   arguments, or the same composite form with equal parts. Const arguments and array lengths
-  are compared by value, at each instantiation ([§3.8.9](#38-generics-and-bounds)).
+  are compared by value, at each instantiation ([§3.8.9](#38-generics-and-bounds)), and token
+  for token inside a generic definition ([§1.2.3](#12-composite-types)).
 
 > **Resolution.** The enum row of the table makes `Op::Sub as u8` the discriminant.
 > The float-to-integer row is total: no conversion panics.

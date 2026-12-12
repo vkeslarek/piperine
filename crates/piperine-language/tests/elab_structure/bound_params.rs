@@ -27,3 +27,14 @@ fn sm04_ac1_placement_binds_array_param_value_reads_param() {
     let printed = SourceElaboration::ir(&from_let, "Top").print_structural();
     assert!(printed.contains("[1.0, 8.0]"), "the array holds the body let folded:\n{printed}");
 }
+
+#[test]
+fn sm06_ac1_module_const_generic_n_declares_c_f64() {
+    // SM-06 AC 1: `c: [f64; N * (N + 1) / 2]` placed at `N = 3` with six values elaborates, the param holding the six values
+    let source = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n\
+                  module Tri<const N: usize>(p: E, n: E) { c: [f64; N * (N + 1) / 2]; }\n\
+                  analog<N> for Tri<N> { i(p, n) +> v(p, n) * c[5] + c[0]; }\n\
+                  module Top() { signal a: E; let t = Tri::<3>(a, gnd) { c: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] }; }\n";
+    let printed = SourceElaboration::ir(source, "Top").print_structural();
+    assert!(printed.contains("[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]"), "the six values are the param:\n{printed}");
+}

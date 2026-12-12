@@ -44,7 +44,7 @@ SM-05	part_iv_behavior.md	### 14.2 `ddx`	**`ddx` is the forward tangent of the r
 SM-05	part_iv_behavior.md	## 14. Core primitives	| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |	
 SM-01	part_iv_behavior.md	### 14.8 `noise`	Any expression of its type and stage is legal there	
 SM-08	part_iv_behavior.md	### 14.14 `convolve`	The input `x` and the `steady` may call a closure or bind an `Option`	
-SM-06	part_i_values.md	### 1.2 Composite types	`[f64; N * (N + 1) / 2]` is a type		T112
+SM-06	part_i_values.md	### 1.2 Composite types	`[f64; N * (N + 1) / 2]` is a type		
 SM-06	part_i_values.md	### 1.2 Composite types	A length that depends on itself, or on the type it is part of, is `E0188`		T244
 SM-06	part_i_values.md	### 3.9 Constants	depend on itself, directly or through a function it calls		T244
 SM-12	part_i_values.md	### 1.5 Expressions	**an element of a local array included**	

@@ -4197,7 +4197,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C13 (SM-06 AC 1): `bound_params::sm06_ac1_module_const_generic_n_declares_c_f64` passes (`lang-elab-structure`)
+- [x] C13 (SM-06 AC 1): `bound_params::sm06_ac1_module_const_generic_n_declares_c_f64` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/bound_params.rs`
 **Gate**: Build; Run lang-elab-structure

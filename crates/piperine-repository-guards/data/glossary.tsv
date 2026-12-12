@@ -252,3 +252,4 @@ placer	the module whose body places an instance and reads its result (Part III Â
 x	the input of a convolution or the value an assignment writes, as the acceptance criteria of SM-08 and SM-12 write it
 k	the index of an element of an array, as SM-12 AC 2 writes `out[k]`
 annex_c	Annex C of the device ABI, the runtime areas
+c	the array param `c: [f64; N * (N + 1) / 2]` of the module of SM-06 AC 1, as its acceptance criterion writes it

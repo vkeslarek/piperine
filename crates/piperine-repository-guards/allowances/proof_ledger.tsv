@@ -63,7 +63,6 @@ spec-closure	C126	run lang-elab-digital names no test event_values::elab06_ac4_c
 spec-closure	C127	run lang-elab-values names no test elaboration_values::elab06_ac5_closure_map_value_no_closure_literal_accept
 spec-closure	C128	run lang-types-carriers names no test handles::elab07_ac1_reference_discrete_carrier_param_stands_where_expected
 spec-closure	C129	run lang-types-carriers names no test handles::elab07_ac2_position_names_reference_type_let_parameter_result
-spec-closure	C13	run lang-elab-structure names no test bound_params::sm06_ac1_module_const_generic_n_declares_c_f64
 spec-closure	C130	run lang-types-carriers names no test handles::elab07_ac3_event_read_bool_outside_guard_reaction_body
 spec-closure	C131	run lang-types-values names no test values::elab07_ac4_written_expression_type_rangefull_t_expected_type
 spec-closure	C132	run lang-types-carriers names no test carriers::elab08_ac1_elaboration_value_carried_type_carrier_committed_payload
