@@ -55,3 +55,5 @@ The user took the recommendations, with the exceptions below. Their words: "Vou 
 | 8 | When | **Last**, after the emulators (`arduino-simulator`, then `esp32-simulator`). |
 
 The "Equivalences as data" bullet under "Shape" is superseded by decisions 3 and 4: the mapping lives in attributes, not in a table inside the plugin.
+
+**Amendment (user, 2026-12-12).** `std` declares no schematic or layout attribute. The symbol, pin and footprint attributes are declared by a library, which is this plugin's package or one it depends on, and the attachment mechanism of `design-attributes` puts them on `std` items.
