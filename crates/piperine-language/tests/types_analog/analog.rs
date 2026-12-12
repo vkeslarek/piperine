@@ -240,12 +240,20 @@ impl MarkedCore {
     /// The line of `ddt` in `core.msl`, which names no stage.
     const DDT: &'static str = "pub extern \"intrinsic\" module ddt(";
 
+    /// The line of `ac_stim` in `core.msl`, which names no stage.
+    const AC_STIM: &'static str = "pub extern \"intrinsic\" fn ac_stim(";
+
     /// The diagnostics of checking `Top` of `src` over the library whose `ddt` is written with `attribute` in front.
     fn diagnostics(attribute: &str, src: &str) -> Vec<DesignDiagnostic> {
+        Self::with_attribute(MarkedCore::DDT, attribute, src)
+    }
+
+    /// The diagnostics of checking `Top` of `src` over the library whose item at `line` is written with `attribute` in front.
+    fn with_attribute(line: &str, attribute: &str, src: &str) -> Vec<DesignDiagnostic> {
         let mut builder = Design::builder();
         for path in piperine_language::pom::StandardLibrary::paths() {
             let text = piperine_language::pom::StandardLibrary::file(path).expect("an embedded file");
-            let text = if path == "std/core.msl" { text.replacen(MarkedCore::DDT, &format!("{attribute} {}", MarkedCore::DDT), 1) } else { text.to_string() };
+            let text = if path == "std/core.msl" { text.replacen(line, &format!("{attribute} {line}"), 1) } else { text.to_string() };
             builder = builder.std_source(path.trim_start_matches("std/"), text);
         }
         let design = builder.source("top.msl", src).build();
@@ -264,4 +272,22 @@ fn a_declared_stage_is_the_result_stage() {
     let src = "module Top(p: Electrical) { let e = at(ddt(v(p), None)); }";
     let found = MarkedCore::diagnostics("#[stage(param)]", src);
     assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
+fn last_accepted_is_refused_where_a_core_module_is() {
+    // §14.15.1: a `linearized` input is `E0450`
+    let src = "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(ac_stim(1.0, None)); }";
+    let found = MarkedCore::with_attribute(MarkedCore::AC_STIM, "#[stage(linearized)]", src);
+    assert_eq!(CheckedSource::codes(&found), ["E0450"], "{found:?}");
+    // an input of an earlier stage is clean
+    let src = "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(v(p, gnd)); }";
+    assert!(MarkedCore::with_attribute(MarkedCore::AC_STIM, "#[stage(linearized)]", src).is_empty());
+    // a placement in a reaction body or a `fn` is `E0350`, by the class of the core modules (§8.3.4)
+    let (src, d) = ElectricalSource::diagnostics("fn f(x: f64) -> f64 { last_accepted(x).unwrap_or(0.0) }", "let y = f(1.0);");
+    assert_eq!(CheckedSource::codes(&d), ["E0350"], "{d:?}");
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "last_accepted(x)");
+    let src = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let y = last_accepted(1.0); } }";
+    let d = CheckedSource::standard_expected_diagnostics(src);
+    assert_eq!(CheckedSource::codes(&d), ["E0350"], "{d:?}");
 }
