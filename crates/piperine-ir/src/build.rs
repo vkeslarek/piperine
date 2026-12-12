@@ -170,9 +170,8 @@ pub struct IrBuilder {
     wides: Vec<WideData>,
     /// The merges `merge_nodes` asked for, applied by `finish`.
     union: NodeUnion,
-    /// The tangent function of each function the differentiation made; `None` while it is being
-    /// made (a recursive function has none).
-    tangents: BTreeMap<FunctionId, Option<FunctionId>>,
+    /// The tangent function of each function the differentiation made or is making.
+    tangents: BTreeMap<FunctionId, FunctionId>,
 }
 
 impl IrBuilder {
@@ -553,24 +552,29 @@ impl IrBuilder {
         self.functions.get(id.index())
     }
 
-    /// The tangent function of `function` the differentiation made (`None` when none is made or
-    /// it is still being made).
+    /// The tangent function of `function` the differentiation made or is making (`None` when none is made).
     pub fn tangent_function(&self, function: FunctionId) -> Option<FunctionId> {
-        self.tangents.get(&function).copied().flatten()
+        self.tangents.get(&function).copied()
     }
 
-    /// Marks the tangent function of `function` as being made. Returns `false` if an entry was
-    /// already present: the function calls itself while its tangent function is made.
-    pub(crate) fn begin_tangent(&mut self, function: FunctionId) -> bool {
-        self.tangents.insert(function, None).is_none()
+    /// Begins the tangent function of `function` before its body is written, so that a call of it inside its own body
+    /// (a recursive function, or two that call each other) has a function to target: it is `spec` with a placeholder
+    /// body, which [`IrBuilder::define_tangent`] replaces. Returns its id.
+    pub(crate) fn begin_tangent(&mut self, function: FunctionId, spec: BuildFunctionSpec) -> FunctionId {
+        let reserved = self.function(spec);
+        self.tangents.insert(function, reserved);
+        reserved
     }
 
-    /// Records the tangent function of `function` once made.
-    pub(crate) fn end_tangent(&mut self, function: FunctionId, tangent: FunctionId) {
-        self.tangents.insert(function, Some(tangent));
+    /// Gives the reserved tangent function `tangent` its locals and its body.
+    pub(crate) fn define_tangent(&mut self, tangent: FunctionId, locals: Vec<Local>, body: ExpressionId) {
+        let data = &mut self.functions[tangent.index()];
+        data.locals = locals;
+        data.body = body;
     }
 
-    /// Drops the mark of a tangent function whose making failed.
+    /// Drops the tangent function of `function` whose making failed: the reservation is forgotten, and the design is
+    /// not built from a differentiation that failed.
     pub(crate) fn abandon_tangent(&mut self, function: FunctionId) {
         self.tangents.remove(&function);
     }

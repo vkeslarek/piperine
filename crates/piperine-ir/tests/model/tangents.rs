@@ -167,7 +167,14 @@ impl Bench {
     }
 
     /// The design whose `analog` block runs `prefix`, then contributes or evaluates `root`, with the locals `locals`.
-    fn finished_in(mut builder: IrBuilder, root: ExpressionId, locals: Vec<Local>, prefix: Vec<StatementId>) -> Ir {
+    fn finished_in(builder: IrBuilder, root: ExpressionId, locals: Vec<Local>, prefix: Vec<StatementId>) -> Ir {
+        let ir = Self::design(builder, root, locals, prefix);
+        assert_eq!(ir.check(), vec![], "{ir}");
+        ir
+    }
+
+    /// The design of `finished_in`, not checked.
+    fn design(mut builder: IrBuilder, root: ExpressionId, locals: Vec<Local>, prefix: Vec<StatementId>) -> Ir {
         let el = Devices::electrical(&mut builder);
         let origin = Operators::at();
         let statement = if builder.expression_type(root) == Some(&ValueType::F64) { Operators::contribute(&mut builder, root) } else { builder.statement(Statement::Expression(root)) };
@@ -187,9 +194,7 @@ impl Bench {
             children: vec![],
         });
         let top = builder.instance(InstanceSpec { path: "Tangents".into(), name: "Tangents".into(), body, parent: None, nodes: vec![NodeRef::Ground, NodeRef::Ground], params: vec![TypeConstant::Real(IrReal::new(1.5))], origin });
-        let ir = builder.finish(top);
-        assert_eq!(ir.check(), vec![], "{ir}");
-        ir
+        builder.finish(top)
     }
 
     /// The tangent of the expression `build` writes, evaluated at `v(a) = x`.
@@ -774,4 +779,37 @@ fn eval08_ac4_ddx_applied_name_holds_ddx_give_second() {
     let ir = Bench::finished_in(builder, second, locals, prefix);
     let actual = Machine::new(&ir, Bench::at(x)).value_in_block(second, count).real();
     assert!((actual - closed).abs() <= 1e-12 * closed, "let d = ddx(u); ddx(d): {actual}, closed form {closed}");
+}
+
+#[test]
+fn a_recursive_function_has_its_closed_form_derivative() {
+    // f(u) = if u < 1 { u } else { u * f(u / 2) }: f(x) = x * x/2 * x/4 on [2, 4), so f'(3) = 3x²/8
+    let x = 3.0f64;
+    let mut b = IrBuilder::new();
+    let mut s = Writer::new(&mut b);
+    let (u, one) = (s.local(0, ValueType::F64), s.real(1.0));
+    let below = s.binary(BinaryOp::LessThan, u, one);
+    let (then, scaled, half) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64), s.real(0.5));
+    let smaller = s.binary(BinaryOp::Mul, scaled, half);
+    // the function being written is the first of the builder
+    let again = s.call(FunctionId(0), vec![smaller], ValueType::F64);
+    let factor = s.local(0, ValueType::F64);
+    let product = s.binary(BinaryOp::Mul, factor, again);
+    let body = s.choice(below, then, product);
+    let f = s.function("f", &[("u", ValueType::F64)], &[], ValueType::F64, body);
+    assert_eq!(f, FunctionId(0));
+    let argument = s.variable();
+    let call = s.call(f, vec![argument], ValueType::F64);
+    let tangent = Bench::tangent(&mut b, call);
+    // the check still holds §3 rule 12 against a recursion that `analog` reaches, the tangent function's included: it is
+    // the one finding, so the rest of the design is well-formed
+    let ir = Bench::design(b, tangent, vec![], vec![]);
+    let findings = ir.check();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert!(format!("{findings:?}").contains("function f$tangent calls itself"), "{findings:?}");
+    let machine = Machine::new(&ir, Bench::at(x));
+    let closed = 3.0 * x * x / 8.0;
+    assert_eq!(machine.value(tangent), Value::Real(closed), "d f(x) / dx = 3x²/8");
+    assert_eq!((machine.calls_of("f$tangent"), machine.calls_of("f")), (3, 0), "the tangent function calls itself, the function never runs");
+    assert_eq!(ir.functions().filter(|function| function.name() == "f$tangent").count(), 1, "one tangent function for the recursive function");
 }

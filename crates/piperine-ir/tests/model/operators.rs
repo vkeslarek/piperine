@@ -478,16 +478,6 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
         b.expression(Expression::CallValue { callee, arguments: vec![] }, ValueType::F64, Operators::at())
     });
     assert_eq!(through_value.form, "a closure or a call through a function value");
-    // a recursive function: f(u) = f(u)
-    let recursion = refused(&|b| {
-        let again_arg = Operators::expression_builder(b).local(0);
-        let again = Operators::expression_builder(b).call(FunctionId(0), vec![again_arg]);
-        let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: false };
-        let f = b.function(BuildFunctionSpec { name: "forever".into(), origin: Operators::at(), params: vec![local("u")], return_type: ValueType::F64, locals: vec![local("u")], body: again });
-        let x = Calculus::variable(b);
-        Operators::expression_builder(b).call(f, vec![x])
-    });
-    assert_eq!(recursion.form, "a recursive function");
 }
 
 #[test]

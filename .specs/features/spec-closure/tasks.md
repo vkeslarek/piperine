@@ -3601,7 +3601,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `tangents::a_recursive_function_has_its_closed_form_derivative` passes (`ir-model`)
+- [x] `tangents::a_recursive_function_has_its_closed_form_derivative` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs`
 **Gate**: Build; Run ir-model

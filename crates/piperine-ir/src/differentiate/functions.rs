@@ -112,39 +112,44 @@ impl Differentiation<'_> {
         Ok(Some(self.add_expression(Expression::Call { function: tangent_function, arguments }, pair_type, origin)))
     }
 
-    /// The tangent function of `function`, made once; a function that calls itself while it is made has none yet.
+    /// The tangent function of `function`, made once. It is reserved before its body is written, so a call of `function`
+    /// in its own body, or in the body of a function it calls, calls the tangent function being made.
     fn tangent_function(&mut self, function: FunctionId, origin: &IrOrigin) -> Result<FunctionId, NotDifferentiable> {
         if let Some(made) = self.builder.tangent_function(function) {
             return Ok(made);
         }
-        if !self.builder.begin_tangent(function) {
-            return Err(NotDifferentiable { form: "a recursive function", origin: origin.clone() });
-        }
-        let made = self.make_tangent_function(function, origin);
-        match made {
-            Ok(made) => self.builder.end_tangent(function, made),
-            Err(_) => self.builder.abandon_tangent(function),
-        }
-        made
-    }
-
-    /// Writes the tangent function of `function`: its body is the function's body, its locals moved, with its tangent
-    /// statements, in a frame of its own.
-    fn make_tangent_function(&mut self, function: FunctionId, origin: &IrOrigin) -> Result<FunctionId, NotDifferentiable> {
         let Some(original) = self.builder.function_data(function).cloned() else {
             return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
         };
         let carrying: Vec<bool> = original.params.iter().map(|param| self.carries(&param.value_type)).collect();
         let parts = TangentFunction::of(&original.params, &original.locals, &carrying);
-        let body = self.moved(original.body, parts.layout)?;
+        let pair_type = ValueType::Tuple(vec![original.return_type.clone(), original.return_type.clone()]);
+        let placeholder = self.add_expression(Expression::Unit, ValueType::Unit, &original.origin);
+        let spec = BuildFunctionSpec { name: format!("{}$tangent", original.name), origin: original.origin.clone(), params: parts.params.clone(), return_type: pair_type.clone(), locals: parts.locals.clone(), body: placeholder };
+        let tangent = self.builder.begin_tangent(function, spec);
+        match self.write_tangent_function(original.body, parts, &pair_type) {
+            Ok((locals, body)) => {
+                self.builder.define_tangent(tangent, locals, body);
+                Ok(tangent)
+            }
+            Err(error) => {
+                self.builder.abandon_tangent(function);
+                Err(error)
+            }
+        }
+    }
+
+    /// The locals and the body of a tangent function: the function's body copied with its locals moved, with its tangent
+    /// statements, in a frame of its own.
+    fn write_tangent_function(&mut self, original_body: ExpressionId, parts: TangentFunction, pair_type: &ValueType) -> Result<(Vec<Local>, ExpressionId), NotDifferentiable> {
+        let body = self.moved(original_body, parts.layout)?;
         let mut frame = TangentFrame::of_function(self.builder, parts.locals, body);
         frame.tangent_of.extend(parts.tangent_params.iter().copied());
-        let pair_type = ValueType::Tuple(vec![original.return_type.clone(), original.return_type.clone()]);
         let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), block_locals: Vec::new(), body_locals: 0, limit_arguments: Default::default() };
         let tuple_type = pair_type.clone();
-        let body = inner.function_body(body, Vec::new(), &pair_type, &mut |this, value, tangent, origin| this.add_expression(Expression::Tuple(vec![value, tangent]), tuple_type.clone(), origin))?;
+        let body = inner.function_body(body, Vec::new(), pair_type, &mut |this, value, tangent, origin| this.add_expression(Expression::Tuple(vec![value, tangent]), tuple_type.clone(), origin))?;
         let locals = inner.frame.take().map(|frame| frame.locals).unwrap_or_default();
-        Ok(self.builder.function(BuildFunctionSpec { name: format!("{}$tangent", original.name), origin: original.origin, params: parts.params, return_type: pair_type, locals, body }))
+        Ok((locals, body))
     }
 
     /// A copy of `expression` whose locals sit where `layout` puts them.

@@ -66,7 +66,7 @@ pub enum Variable {
 /// A form of an expression that has no derivative rule: `P0001` names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotDifferentiable {
-    /// The form, spelled as the source does (`a loop`, `an assignment`, `a recursive function`).
+    /// The form, spelled as the source does (`a closure or a call through a function value`, `a `table``).
     pub form: &'static str,
     /// Where the form stands.
     pub origin: IrOrigin,
