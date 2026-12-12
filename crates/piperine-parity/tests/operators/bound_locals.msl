@@ -382,3 +382,23 @@ module LoopTwelveDdx(a: Electrical, b: Electrical, o: Electrical) {}
 analog for LoopTwelveDdx { let r = 0.0; let n = 0; let m = 1.0; let u = v(a, gnd); let w = v(b, gnd); while n < 2 { m = m * u * w + u; r = r + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)) + ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
 module BenchLoopTwelveDdx() { signal a: Electrical; signal b: Electrical; signal o: Electrical; let m = LoopTwelveDdx(a, b, o); }
 analog for BenchLoopTwelveDdx { v(a, gnd) +> 0.7; v(b, gnd) +> 0.5; }
+module LoopTwoProbes(a: Electrical, b: Electrical, o: Electrical) {}
+analog for LoopTwoProbes { let r = 0.0; let n = 0; let m = 1.0; let s = 0.0; while n < 2 { m = m * v(a, gnd) * v(b, gnd); r = r + ddx(m, v(a, gnd)); s = s + ddx(m, v(b, gnd)); n += 1; } v(o, gnd) +> r + s; }
+module BenchLoopTwoProbes() { signal a: Electrical; signal b: Electrical; signal o: Electrical; let m = LoopTwoProbes(a, b, o); }
+analog for BenchLoopTwoProbes { v(a, gnd) +> 0.7; v(b, gnd) +> 0.5; }
+module LoopTwoProbesOneSum(a: Electrical, b: Electrical, o: Electrical) {}
+analog for LoopTwoProbesOneSum { let r = 0.0; let n = 0; let m = 1.0; while n < 2 { m = m * v(a, gnd) * v(b, gnd); r = r + ddx(m, v(a, gnd)) + ddx(m, v(b, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopTwoProbesOneSum() { signal a: Electrical; signal b: Electrical; signal o: Electrical; let m = LoopTwoProbesOneSum(a, b, o); }
+analog for BenchLoopTwoProbesOneSum { v(a, gnd) +> 0.7; v(b, gnd) +> 0.5; }
+module LoopMixedSecond(a: Electrical, b: Electrical, o: Electrical) {}
+analog for LoopMixedSecond { let r = 0.0; let n = 0; let m = 1.0; while n < 2 { m = m * v(a, gnd) * v(b, gnd); r = r + ddx(ddx(m, v(a, gnd)), v(b, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopMixedSecond() { signal a: Electrical; signal b: Electrical; signal o: Electrical; let m = LoopMixedSecond(a, b, o); }
+analog for BenchLoopMixedSecond { v(a, gnd) +> 0.7; v(b, gnd) +> 0.5; }
+module LoopMixedStored(a: Electrical, b: Electrical, o: Electrical) {}
+analog for LoopMixedStored { let r = 0.0; let n = 0; let m = 1.0; let d = 0.0; while n < 2 { m = m * v(a, gnd) * v(b, gnd); d = ddx(m, v(a, gnd)); r = r + ddx(d, v(b, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopMixedStored() { signal a: Electrical; signal b: Electrical; signal o: Electrical; let m = LoopMixedStored(a, b, o); }
+analog for BenchLoopMixedStored { v(a, gnd) +> 0.7; v(b, gnd) +> 0.5; }
+module LoopMixedOrders(a: Electrical, b: Electrical, o: Electrical) {}
+analog for LoopMixedOrders { let r = 0.0; let n = 0; let m = 1.0; while n < 2 { m = m * v(a, gnd) * v(b, gnd); r = r + ddx(ddx(m, v(a, gnd)), v(b, gnd)) + ddx(ddx(m, v(b, gnd)), v(b, gnd)) + ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopMixedOrders() { signal a: Electrical; signal b: Electrical; signal o: Electrical; let m = LoopMixedOrders(a, b, o); }
+analog for BenchLoopMixedOrders { v(a, gnd) +> 0.7; v(b, gnd) +> 0.5; }

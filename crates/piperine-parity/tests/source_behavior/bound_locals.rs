@@ -219,3 +219,17 @@ fn the_twins_of_a_loop_go_as_deep_as_the_ddx_nesting_so_its_code_grows_with_the_
     let (one, twelve) = (BoundLocals::source_bytes("BenchLoopOneDdx"), BoundLocals::source_bytes("BenchLoopTwelveDdx"));
     assert!(twelve * 10 <= one * 11, "twelve first-order calls print {twelve} bytes, one prints {one}: more than 1.1 times");
 }
+
+#[test]
+fn a_loop_whose_ddx_calls_name_two_probes_carries_a_twin_set_for_each() {
+    // `m = m x y` twice with `x` = 0.7, `y` = 0.5, so `m` is `xy` then `x^2 y^2`: `ddx(m, x)` sums 0.5 + 0.35, `ddx(m, y)` 0.7 + 0.49,
+    // 2.04 in two sums or in one; the mixed second derivative `4xy` after `1` sums 2.4, written nested or through a stored `ddx`;
+    // with `ddx(ddx(m, y), y)` (0, then `2x^2` = 0.98) and `ddx(m, x)` (0.85) beside it, 4.23
+    BoundLocals::assert_all(&[
+        ("BenchLoopTwoProbes", 2.04),
+        ("BenchLoopTwoProbesOneSum", 2.04),
+        ("BenchLoopMixedSecond", 2.4),
+        ("BenchLoopMixedStored", 2.4),
+        ("BenchLoopMixedOrders", 4.23),
+    ]);
+}

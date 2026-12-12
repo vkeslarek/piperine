@@ -412,9 +412,11 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Whether the lowered `value`, whose tangent a twin takes, reads a local that holds a real value and has no twin in `twins`:
-    /// the tangent would read it as constant, so the read is refused by name, never a silent zero.
+    /// the tangent would read it as constant, so the read is refused by name, never a silent zero. A twin (against any probe)
+    /// with no twin of its own in `twins` is not such a local: the tangent that reads it is of an order past the depth, which
+    /// no `ddx` of the loop reads (`tangent_order.rs`).
     fn reads_local_with_no_twin(&mut self, scope: &ElaboratorScope, value: LoweredExpr, twins: &BTreeMap<u32, u32>, span: Span) -> bool {
-        let is_twin = |local: &u32| twins.values().any(|twin| twin == local);
+        let is_twin = |local: &u32| scope.values.loop_tangents.iter().any(|tangents| tangents.twins.values().any(|twin| twin == local));
         let untwinned = self.free_locals(value).into_iter().any(|local| !twins.contains_key(&local) && !is_twin(&local) && Differentiation::has_tangent(&self.state.builder, &scope.values.locals[local as usize].value_type));
         if untwinned {
             self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
