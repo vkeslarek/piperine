@@ -409,7 +409,8 @@ impl Probe {
 
     /// The branch whose private flow unknown is the current of a source among `branches`: its potential branch, else a branch whose
     /// potential contribution is under a condition (`if is_static() { v(p, n) +> .. } else { v(p, n) +> .. }`, a `Switch`, §11
-    /// rule 2), whose private flow is shaped like a potential branch's. `None` when the body has neither.
+    /// rule 2), whose private flow is shaped like a potential branch's: the rule of Part III 8.3, the first in the body's order of
+    /// either kind. `None` when the body has neither, and `Probe::resolve` then reads the one flow contribution or refuses by name.
     pub(crate) fn source_branch(branches: &[piperine_ir::Branch]) -> Option<usize> {
         branches.iter().position(|b| b.kind == BranchKind::Potential).or_else(|| branches.iter().position(|b| b.kind == BranchKind::Switch))
     }

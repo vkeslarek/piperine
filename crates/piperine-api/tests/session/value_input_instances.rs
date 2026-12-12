@@ -203,3 +203,27 @@ fn a_source_whose_potential_contribution_is_conditional_is_read_and_named_as_the
     assert!((ValueInputRun::value(&table, "gain") - 0.75).abs() < 1e-9, "{table:?}");
     assert!((ValueInputRun::value(&table, "input_impedance") - 4000.0).abs() < 1e-6, "{table:?}");
 }
+
+/// `Top`: a source whose potential contribution is under a condition (a switch branch) and which also has one unconditional flow
+/// contribution (a 1 kOhm leak from its `p` to a third pin `q`), over a 2 kOhm load at `p` and a 1 kOhm load at `q`.
+const SWITCH_AND_FLOW_SOURCE: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    pub module LeakySource(p: Electrical, n: Electrical, q: Electrical) { dc: f64 = 1.0; }\n\
+    analog for LeakySource {\n    i(p, q) +> v(p, q) / 1k;\n    if dc > 0.0 { v(p, n) +> dc; } else { v(p, n) +> 0.0; }\n}\n\
+    module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let x = LeakySource(a, gnd, b);\n    let r1 = Resistor(a, gnd) { r: 2k };\n    let r2 = Resistor(b, gnd) { r: 1k };\n}\n";
+
+#[test]
+fn v3_8_the_current_of_a_source_is_its_potential_branch_else_its_switch_branch_else_its_one_flow() {
+    // Part III 8.3 (the instance with a value input), §11 rule 2: `i(x)` is read from the potential branch, else the switch branch, else the
+    // one flow contribution. This source has a switch branch and one unconditional flow: the switch wins, so `i(x)` is the current
+    // the source supplies (1 V over 2 kOhm and over the leak and 1 kOhm in series, 0.5 mA through the leak: 1 mA, negative from
+    // `p` to `n` inside the source), not the leak's 0.5 mA
+    let table = PlacerRun::open(SWITCH_AND_FLOW_SOURCE, &["i(x)"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "i(Top.x)") + 1.0e-3).abs() < 1e-9, "{table:?}");
+}
+
+#[test]
+fn v3_8_the_current_of_a_module_with_one_flow_and_no_other_branch_is_that_flow() {
+    // the third case of the rule: `r1` has no potential and no switch branch, so `i(r1)` is its one flow contribution, 1 V over 2 kOhm
+    let table = PlacerRun::open(SWITCH_AND_FLOW_SOURCE, &["i(r1)"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "i(Top.r1)") - 0.5e-3).abs() < 1e-9, "{table:?}");
+}
