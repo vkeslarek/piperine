@@ -20,7 +20,7 @@ impl ElaboratorScope {
     /// Whether a block-local `let` is read as the value it holds, not as a local: code that stands alone, and the replay of
     /// a loop (`replays.rs`).
     pub(in crate::elaboration) fn reads_lets_as_values(&self) -> bool {
-        self.digital.no_locals || self.values.replaying
+        self.digital.no_locals || self.values.in_replay
     }
 
     /// Takes over what a standalone scope made from a copy of this one's (`standalone_scope`) added: the `ac_stim` sites

@@ -73,11 +73,11 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         };
         let local = scope.analog.flow_sums[at].local;
-        // where code stands alone the sum is no local: a placeholder, patched when every contribution is known
-        let value = if scope.analog.flow_reads_are_patched {
-            let placeholder = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin.clone());
-            self.state.analog.flow_reads.push(FlowRead { placeholder, plus: scope.analog.flow_sums[at].plus, minus: scope.analog.flow_sums[at].minus, span, file: scope.values.file });
-            placeholder
+        // where code stands alone the sum is no local: a pending, patched when every contribution is known
+        let value = if scope.analog.flow_reads_pending {
+            let pending = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin.clone());
+            self.state.analog.flow_reads.push(FlowRead { pending, plus: scope.analog.flow_sums[at].plus, minus: scope.analog.flow_sums[at].minus, span, file: scope.values.file });
+            pending
         } else {
             self.emit(Expression::Local(local), ValueType::F64, origin.clone())
         };
@@ -178,7 +178,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn patch_flow_reads(&mut self) {
         let reads = std::mem::take(&mut self.state.analog.flow_reads);
         let terms = std::mem::take(&mut self.state.analog.flow_terms);
-        let placeholders: std::collections::BTreeMap<LoweredExpr, usize> = reads.iter().enumerate().map(|(at, read)| (read.placeholder, at)).collect();
+        let pending_reads: std::collections::BTreeMap<LoweredExpr, usize> = reads.iter().enumerate().map(|(at, read)| (read.pending, at)).collect();
         let mut broken = vec![false; reads.len()];
         for (at, read) in reads.iter().enumerate() {
             let own: Vec<&FlowTerm> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).collect();
@@ -188,7 +188,7 @@ impl AnalogLowering<'_, '_, '_> {
                 broken[at] = true;
                 continue;
             }
-            if self.sum_reads_itself(read, &terms, &reads, &placeholders) {
+            if self.sum_reads_itself(read, &terms, &reads, &pending_reads) {
                 let message = "the flow of a branch without a potential contribution is read where code stands alone, inside a contribution to the same branch: the sum would read itself".to_string();
                 self.report(read.file, Diagnostic::new("E0353", message, read.span, "a cycle through the flow"));
                 broken[at] = true;
@@ -201,13 +201,13 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether the terms of the branch `read` names reach, through the placeholders they hold, a read of the same branch.
-    fn sum_reads_itself(&self, read: &FlowRead, terms: &[FlowTerm], reads: &[FlowRead], placeholders: &std::collections::BTreeMap<LoweredExpr, usize>) -> bool {
+    /// Whether the terms of the branch `read` names reach, through the pending_reads they hold, a read of the same branch.
+    fn sum_reads_itself(&self, read: &FlowRead, terms: &[FlowTerm], reads: &[FlowRead], pending_reads: &std::collections::BTreeMap<LoweredExpr, usize>) -> bool {
         let mut pending = vec![(read.plus, read.minus)];
         let mut visited: Vec<(Terminal, Terminal)> = Vec::new();
         while let Some(ends) = pending.pop() {
             for term in terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), ends)).filter_map(|term| term.term) {
-                for reached in self.placeholders_in(term, placeholders) {
+                for reached in self.pending_reads_in(term, pending_reads) {
                     let next = (reads[reached].plus, reads[reached].minus);
                     if Self::same_branch(next, (read.plus, read.minus)) {
                         return true;
@@ -235,8 +235,8 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// The reads whose placeholder stands inside `root`.
-    fn placeholders_in(&self, root: LoweredExpr, placeholders: &std::collections::BTreeMap<LoweredExpr, usize>) -> Vec<usize> {
+    /// The reads whose pending stands inside `root`.
+    fn pending_reads_in(&self, root: LoweredExpr, pending_reads: &std::collections::BTreeMap<LoweredExpr, usize>) -> Vec<usize> {
         let mut found = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         let mut stack = vec![root];
@@ -244,7 +244,7 @@ impl AnalogLowering<'_, '_, '_> {
             if !seen.insert(at) {
                 continue;
             }
-            if let Some(read) = placeholders.get(&at) {
+            if let Some(read) = pending_reads.get(&at) {
                 found.push(*read);
             }
             if let Some(kind) = self.state.builder.expression_kind(at) {
@@ -255,10 +255,10 @@ impl AnalogLowering<'_, '_, '_> {
         found
     }
 
-    /// Gives the placeholder of `read` the sum of the terms of its branch, negated when the read names the branch the other
+    /// Gives the pending of `read` the sum of the terms of its branch, negated when the read names the branch the other
     /// way round than the sum.
     fn patch_flow_read(&mut self, read: &FlowRead, terms: &[FlowTerm]) {
-        let origin = self.state.builder.expression_origin(read.placeholder).cloned();
+        let origin = self.state.builder.expression_origin(read.pending).cloned();
         let Some(origin) = origin else { return };
         let own: Vec<(Terminal, LoweredExpr)> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).filter_map(|term| term.term.map(|value| (term.plus, value))).collect();
         let mut total: Option<LoweredExpr> = None;
@@ -270,7 +270,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let Some(sum) = total else { return };
         let Some(kind) = self.state.builder.expression_kind(sum).cloned() else { return };
-        self.state.builder.replace_expression(read.placeholder, kind);
+        self.state.builder.replace_expression(read.pending, kind);
     }
 
     /// The branches whose flow an expression of `module` reads: a call of a flow quantity that is no left side of a

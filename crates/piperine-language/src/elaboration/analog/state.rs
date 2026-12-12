@@ -25,7 +25,7 @@ pub(in crate::elaboration) struct AnalogSites {
     /// For a `limit` node bound to a `let`, the expression its argument is where no local is readable: what a `ddx` reads
     /// the derivative of in place of the argument, which may read a local of the `analog` block (`results.rs`).
     pub(in crate::elaboration) limit_tangents: BTreeMap<LoweredExpr, LoweredExpr>,
-    /// The reads of a flow sum made where code stands alone, each a placeholder the end of the module's `analog` code patches
+    /// The reads of a flow sum made where code stands alone, each a pending the end of the module's `analog` code patches
     /// into the sum of the contributions as the code that stands alone reads them (`branch_flows.rs`).
     pub(in crate::elaboration) flow_reads: Vec<FlowRead>,
     /// The contributions to a branch whose flow sum is read where code stands alone, each as that code reads it.
@@ -34,11 +34,11 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) standalone_flows: Vec<(Terminal, Terminal)>,
 }
 
-/// A read of a flow sum where code stands alone: the placeholder expression and the branch it reads.
+/// A read of a flow sum where code stands alone: the pending expression and the branch it reads.
 #[derive(Clone, Copy)]
 pub(in crate::elaboration) struct FlowRead {
     /// The expression the sum is patched into.
-    pub(in crate::elaboration) placeholder: LoweredExpr,
+    pub(in crate::elaboration) pending: LoweredExpr,
     /// The branch as the read names it.
     pub(in crate::elaboration) plus: Terminal,
     /// The second terminal of the read.
@@ -64,8 +64,8 @@ pub(in crate::elaboration) struct FlowTerm {
 /// branches and contributions, the arms the code sits in, and how a value a primitive evaluates on its own is read.
 #[derive(Default)]
 pub(in crate::elaboration) struct AnalogScope {
-    /// Whether a read of a flow sum is a placeholder patched at the end of the `analog` code: set where code stands alone.
-    pub(in crate::elaboration) flow_reads_are_patched: bool,
+    /// Whether a read of a flow sum is a pending patched at the end of the `analog` code: set where code stands alone.
+    pub(in crate::elaboration) flow_reads_pending: bool,
     /// The `limit` sites met so far.
     pub(in crate::elaboration) limits: Vec<AnalogSite>,
     /// The `ac_stim` sites met so far.

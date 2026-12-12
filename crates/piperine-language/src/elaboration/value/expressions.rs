@@ -484,7 +484,7 @@ impl ValueLowering<'_, '_, '_> {
             // A block-local `let` in a standalone scope is its source expression (`derivatives.rs`), or the value it holds
             // after the assignments written before the read (`assignments.rs`); one assigned where that value cannot be named
             // is refused.
-            None if scope.reads_lets_as_values() && scope.values.replay_held.contains_key(&decl) && !scope.values.may_bind_locals => self.refuse_replayed(scope, decl),
+            None if scope.reads_lets_as_values() && scope.values.replay_held.contains_key(&decl) && !scope.values.may_bind_locals => self.refuse_replay(scope, decl),
             None if scope.reads_lets_as_values() && scope.values.assigned_values.contains_key(&decl) => scope.values.assigned_values.get(&decl).copied(),
             None if scope.reads_lets_as_values() && scope.values.unreadable.contains_key(&decl) => self.refuse_unreadable(scope, decl),
             // The result of a `limit` is a named value: a read in a `ddx` value reads the expression the `let` bound, one site

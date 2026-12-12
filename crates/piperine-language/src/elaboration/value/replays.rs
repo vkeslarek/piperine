@@ -21,7 +21,7 @@ impl ValueLowering<'_, '_, '_> {
     /// Holds what the loop `looped` left in each `let` it assigned, when it is the outermost loop being lowered and has ended.
     /// A loop that cannot be replayed leaves them refused when read, by the diagnostic of the assignment.
     pub(super) fn hold_loop_assignments(&mut self, scope: &mut ElaboratorScope, looped: BodyExpressionId, lowered: bool) {
-        if !scope.values.loops.is_empty() || scope.values.replaying {
+        if !scope.values.loops.is_empty() || scope.values.in_replay {
             return;
         }
         let assigned: Vec<DeclarationId> = std::mem::take(&mut scope.values.loop_assigned).into_iter().filter(|(_, refused)| !refused).map(|(binding, _)| binding).collect();
@@ -35,13 +35,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether the `let` `binding` holds a value a replay can bind to a local: no sequence, text, node, function or `Option`.
-    fn is_replayable(&self, binding: DeclarationId) -> bool {
+    fn can_replay(&self, binding: DeclarationId) -> bool {
         !self.is_sequence_binding(binding) && !matches!(self.typed_local(binding), Some(CheckedType::Str | CheckedType::Fn(..) | CheckedType::Option(_) | CheckedType::Node(_) | CheckedType::AnyNode))
     }
 
     /// The replay of the loop `looped` over the `let`s `assigned`; `None` after a diagnostic or a form it cannot hold.
     fn replay_loop(&mut self, scope: &mut ElaboratorScope, looped: BodyExpressionId, assigned: &[DeclarationId]) -> Option<()> {
-        if !assigned.iter().all(|binding| self.is_replayable(*binding)) {
+        if !assigned.iter().all(|binding| self.can_replay(*binding)) {
             return None;
         }
         let mut initial = Self::alone(scope);
@@ -54,7 +54,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let mut replay = Self::alone(scope);
         replay.digital.no_locals = false;
-        replay.values.replaying = true;
+        replay.values.in_replay = true;
         replay.values.may_bind_locals = true;
         replay.values.locals = scope.values.locals.clone();
         let mut statements = Vec::new();
@@ -92,7 +92,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Refuses the read of a `let` whose held value binds locals, where none may be bound, by the diagnostics of the
     /// assignment that made it (`E0416`).
-    pub(super) fn refuse_replayed(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
+    pub(super) fn refuse_replay(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
         for refusal in scope.values.replay_held.get(&binding).cloned().unwrap_or_default() {
             if !self.state.diagnostics.contains(&refusal) {
                 self.state.diagnostics.push(refusal);

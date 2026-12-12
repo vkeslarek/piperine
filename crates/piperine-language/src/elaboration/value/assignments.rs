@@ -10,7 +10,7 @@
 //! * an assignment in an unrolled loop (`unroll.rs`) is one assignment per iteration, the loop variable its constant.
 //!
 //! A `let` bound from a `let` that is assigned later keeps the value it was bound to: before the assignment is noted, each
-//! such dependent holds its own value (`freeze_dependents`), so `let d = m * m; m = m * 10.0;` leaves `d` as the `m` of
+//! such dependent holds its own value (`freeze_readers`), so `let d = m * m; m = m * 10.0;` leaves `d` as the `m` of
 //! the `let` (§14.2.3, "The unit").
 //!
 //! A `limit` the value reads is read as its site: the value is the limited value transformed by the assignments, and the
@@ -61,11 +61,11 @@ enum LoweredStep {
 impl ValueLowering<'_, '_, '_> {
     /// Notes the assignment `note`: the `let` it assigns holds a new value where code stands alone, or is unreadable there.
     pub(super) fn note_assignment(&mut self, scope: &mut ElaboratorScope, note: &AssignmentNote) {
-        if scope.values.replaying {
+        if scope.values.in_replay {
             return;
         }
         let Some((binding, steps)) = self.assigned_place(scope, note.target) else { return };
-        self.freeze_dependents(scope, binding);
+        self.freeze_readers(scope, binding);
         let outcome = self.tracked_value(scope, binding, &steps, note);
         // the result of a `limit` the `let` bound is what it held before: the value after the assignment is read from here on
         scope.analog.limit_results.remove(&binding);
@@ -85,7 +85,7 @@ impl ValueLowering<'_, '_, '_> {
     /// to, whatever is assigned afterwards (§14.2.3, "The unit"), so `let d = m * m; m = m * 10.0;` leaves `d` holding the
     /// `m` of the `let`. A `let` whose value cannot be named where code stands alone is left refused when read, as an
     /// assignment that cannot be named is.
-    fn freeze_dependents(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId) {
+    fn freeze_readers(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId) {
         let mut dependents: Vec<DeclarationId> = scope.values.let_sources.keys().copied().filter(|other| *other != binding).collect();
         dependents.retain(|other| self.holds_a_value_read_from(scope, *other, binding));
         for dependent in dependents {

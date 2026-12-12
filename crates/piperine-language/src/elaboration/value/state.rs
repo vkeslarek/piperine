@@ -107,7 +107,7 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) replay_held: BTreeMap<DeclarationId, Vec<crate::pom::DesignDiagnostic>>,
     /// Whether the code being lowered is the replay of a loop: its locals are real, and the `let`s outside the loop are read
     /// as their values.
-    pub(in crate::elaboration) replaying: bool,
+    pub(in crate::elaboration) in_replay: bool,
     /// Whether the value being lowered may bind locals of its own: the argument of a `ddx` the `analog` block holds.
     pub(in crate::elaboration) may_bind_locals: bool,
     /// The value of each name a pattern bound (`if let`, `match`) that reads no local: a standalone scope
@@ -154,7 +154,7 @@ impl ValueScope {
             unreadable: BTreeMap::new(),
             loop_assigned: BTreeMap::new(),
             replay_held: BTreeMap::new(),
-            replaying: false,
+            in_replay: false,
             may_bind_locals: false,
             pattern_values: BTreeMap::new(),
             local_initializers: BTreeMap::new(),

@@ -155,7 +155,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.branches = scope.analog.branches.clone();
         // the sums of the flows of branches with no potential contribution: the input of a core module reads them as the block does
         standalone.analog.flow_sums = scope.analog.flow_sums.clone();
-        standalone.analog.flow_reads_are_patched = true;
+        standalone.analog.flow_reads_pending = true;
         standalone
     }
 }
