@@ -209,6 +209,7 @@ impl TraitTyping<'_, '_> {
         let (wanted, found) = match (&self.state.design.declaration_data(required).kind, &self.state.design.declaration_data(defined).kind) {
             (DeclarationKind::Fn(_), DeclarationKind::Fn(_)) => {
                 let (Some((wanted_params, wanted_ret)), Some((found_params, found_ret))) = (self.expressions().declared_signature(required), self.expressions().declared_signature(defined)) else { return };
+                let substitution = &self.method_generics(required, defined, substitution);
                 let wanted = CheckedType::Fn(wanted_params.iter().map(|ty| self.generics().substitute(substitution, ty)).collect(), Box::new(self.generics().substitute(substitution, &wanted_ret)));
                 (wanted, CheckedType::Fn(found_params, Box::new(found_ret)))
             }
@@ -225,6 +226,22 @@ impl TraitTyping<'_, '_> {
         if !found.fits(&wanted) {
             self.checker.coded(file, "E0187", span, format!("{head}: `{name}` has the type `{}`, the trait gives it `{}` (§3.7.4)", found.name(self.checker.state.design), wanted.name(self.checker.state.design)), "a signature the trait does not give");
         }
+    }
+
+    /// `substitution` with each generic parameter of the trait's method `required` standing for the parameter of the `impl`'s
+    /// method `defined` at its position: the two are declared apart, so `[f64; K]` of the trait names another `K` than the
+    /// `impl`'s until the trait's is replaced by the `impl`'s (§3.7.4, §3.8).
+    fn method_generics(&self, required: DeclarationId, defined: DeclarationId, substitution: &crate::types::Substitution) -> crate::types::Substitution {
+        let mut joined = substitution.clone();
+        let (wanted, found) = (crate::types::GenericSignature::of(self.state.design, required), crate::types::GenericSignature::of(self.state.design, defined));
+        for (wanted, found) in wanted.parameters().iter().zip(found.parameters()) {
+            let value = match wanted.kind {
+                crate::types::ParameterKind::Const(_) => crate::types::GenericValue::Const(crate::types::ConstTerm::Param(found.declaration)),
+                crate::types::ParameterKind::Type | crate::types::ParameterKind::Nature => crate::types::GenericValue::Type(CheckedType::Param(found.declaration)),
+            };
+            joined.bind(wanted.declaration, value);
+        }
+        joined
     }
 
     /// What the self type `self_ty` of an `impl` names.

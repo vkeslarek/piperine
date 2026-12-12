@@ -367,3 +367,19 @@ fn a_trait_plus_fn_bound_admits_only_a_module_that_implements_the_trait() {
     assert_eq!(GenericSources::codes_of(&refused), ["E0187"], "{:?}", refused.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     assert!(refused[0].diagnostic.message.contains("Plain") && refused[0].diagnostic.message.contains("Mosfet"), "{}", refused[0].diagnostic.message);
 }
+
+#[test]
+fn a_trait_method_with_its_own_generic_parameters_is_checked_under_the_impl_s() {
+    // §3.7.4, §3.8: the trait's `K` and the `impl`'s `K` are declared apart; the `impl`'s method is checked with the trait's
+    // parameters standing for its own, position by position, so two equal signatures are no `E0187`; two lengths swapped still are
+    let head = "struct G { a: f64 }\n";
+    let constant = "trait Sc { fn sc<const K: usize>(self, a: [f64; K]) -> f64; }\n";
+    assert!(GenericSources::e0187_messages(&format!("{head}{constant}impl Sc for G {{ fn sc<const K: usize>(self, a: [f64; K]) -> f64 {{ a[0] }} }}\n")).is_empty());
+    assert!(GenericSources::e0187_messages(&format!("{head}{constant}impl Sc for G {{ fn sc<const J: usize>(self, a: [f64; J]) -> f64 {{ a[0] }} }}\n")).is_empty(), "named apart");
+    let two = "trait Tw { fn tw<const K: usize, const L: usize>(self, a: [f64; K], b: [f64; L]) -> f64; }\n";
+    assert!(GenericSources::e0187_messages(&format!("{head}{two}impl Tw for G {{ fn tw<const K: usize, const L: usize>(self, a: [f64; K], b: [f64; L]) -> f64 {{ a[0] }} }}\n")).is_empty());
+    let swapped = GenericSources::e0187_messages(&format!("{head}{two}impl Tw for G {{ fn tw<const K: usize, const L: usize>(self, a: [f64; L], b: [f64; K]) -> f64 {{ a[0] }} }}\n"));
+    assert!(swapped.len() == 1 && swapped[0].contains("`tw`"), "{swapped:?}");
+    let typed = "trait Pick { fn pick<T>(self, a: T) -> T; }\n";
+    assert!(GenericSources::e0187_messages(&format!("{head}{typed}impl Pick for G {{ fn pick<U>(self, a: U) -> U {{ a }} }}\n")).is_empty());
+}
