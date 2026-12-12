@@ -205,7 +205,7 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
   `K` carriers; `K` is a const expression.
 - **§5.1.5** The initial value `= expr` has the nature's `value` type, or for an array an
   array of it. It is an expression of stage at most `param`: it reads params and constants, no
-  carrier and no probe (`E0210`), and an `analysis`-stage read (`temperature()`, `simparam(..)`) is
+  carrier and no probe (`E0210`), and a read of an environment function (§14.4: `temperature()`, `now()`, `simparam(..)`) is
   `E0323`. A carrier with no initial value starts at `Default::default()` of its value type
   ([§3.3.4](part_i_values.md#33-uncertainty-and-absence)); a type without `Default` requires
   the initial value (`E0187`).

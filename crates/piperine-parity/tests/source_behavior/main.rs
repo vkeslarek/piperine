@@ -1,8 +1,11 @@
 //! Analog behavior run from MSL source: `ddt` and `ddx`, contributions under control flow, `delay`, `slew`, `limexp`, values read within one instant and the environment functions. Each former target is a module of this one.
 
 
+mod assigned_derivative;
+mod bound_params;
 mod convolve;
 mod delay;
+mod element_assignment;
 mod derivative;
 mod environment;
 mod flow_inputs;

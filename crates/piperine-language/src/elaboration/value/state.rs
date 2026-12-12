@@ -30,6 +30,44 @@ pub(in crate::elaboration) struct ExpressionTables {
     pub(in crate::elaboration) type_arena: TypeArena,
 }
 
+/// One loop of an `analog` block that is unrolled, as the code of its body sees it (`unroll.rs`): its iterations are lowered one by
+/// one, so a `break` or a `continue` is decided at elaboration, by a condition that folds.
+#[derive(Clone)]
+pub(in crate::elaboration) struct UnrolledLoop {
+    /// `ValueScope::decisions` where the loop began: an exit under more decisions than that is under a condition that did not fold.
+    pub(in crate::elaboration) decisions: u32,
+    /// How many compiled loops (`ValueScope::loops`) the code sat in where the loop began: the exit is this loop's when no
+    /// compiled loop has been opened since.
+    pub(in crate::elaboration) loops: usize,
+    /// How many conditions of arms (`AnalogScope::conditions`) enclosed the loop where it began.
+    pub(in crate::elaboration) conditions: usize,
+    /// How many source guards (`AnalogScope::guards`) enclosed the loop where it began.
+    pub(in crate::elaboration) guards: usize,
+    /// The `break`s and `continue`s met under a condition that did not fold, in the order they were lowered.
+    pub(in crate::elaboration) exits: Vec<RuntimeExit>,
+}
+
+/// A `break` or a `continue` of an unrolled loop under a condition that is decided in the run: the code after it, in the iteration and
+/// for a `break` in every later one, is lowered in the arm where the exit did not happen.
+#[derive(Clone)]
+pub(in crate::elaboration) struct RuntimeExit {
+    /// The test that the exit is taken: the conditions of the arms it stands in, all holding.
+    pub(in crate::elaboration) taken: piperine_ir::ExpressionId,
+    /// Which exit it is.
+    pub(in crate::elaboration) exit: UnrolledExit,
+    /// Where the exit is written.
+    pub(in crate::elaboration) origin: piperine_ir::IrOrigin,
+}
+
+/// How the body of an unrolled loop was left before its end.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::elaboration) enum UnrolledExit {
+    /// A `break`: no iteration follows.
+    Break,
+    /// A `continue`: the next iteration follows.
+    Continue,
+}
+
 /// What the value code being lowered names and the control flow it sits in: the owner's file, params and locals, the
 /// frame and the constants it reads through, the loops, the `return`s and the temporaries of inlined calls.
 pub(in crate::elaboration) struct ValueScope {
@@ -75,6 +113,10 @@ pub(in crate::elaboration) struct ValueScope {
     /// What a `return` of the function being lowered gives (`returns.rs`); `None` outside a function
     /// whose body returns early.
     pub(in crate::elaboration) result: Option<FunctionResult>,
+    /// The unrolled loops the code being lowered sits in, innermost last (`unroll.rs`).
+    pub(in crate::elaboration) unrolled_loops: Vec<UnrolledLoop>,
+    /// The exit the innermost unrolled loop's body has taken in the iteration being lowered: the statements after it are not lowered.
+    pub(in crate::elaboration) unrolled_exit: Option<UnrolledExit>,
     /// How many `if` and `match` decisions that did not fold the code being lowered sits under.
     pub(in crate::elaboration) decisions: u32,
     /// The `let`s of the temporaries an inlined `Option` call reads (`returns.rs`), declared before the
@@ -104,6 +146,8 @@ impl ValueScope {
             inline_lets: false,
             loops: Vec::new(),
             result: None,
+            unrolled_loops: Vec::new(),
+            unrolled_exit: None,
             decisions: 0,
             pending: Vec::new(),
             inline_exits: Vec::new(),

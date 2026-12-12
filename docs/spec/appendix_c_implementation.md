@@ -35,7 +35,7 @@ Structure is resolved at elaboration, and every function is inlined. AIR v2 ther
 | node, `= v` | internal node; Newton's starting value, and a hold during a transient's operating point | |
 | `=` defining a discrete carrier | a combinational cell, evaluated in topological order; a loop among resolved drives is one strongly connected component, relaxed from empty | |
 | `=` with `after`, `<-` with `after` | a delayed commit in a transport queue per statement and level | |
-| `let` and value inputs | an instance with its own path, params and branches when each value input is a param value (§8.3); a placement whose value input reads the placer's state is inlined into the placer, its nodes named under its name | no instance for the inlined placement: a host read of it by name is `E0801` (L104) |
+| `let` and value inputs | an instance with its own path, params and branches when the module has no result, the placement is in a module body and its placer has neither a result nor a value input, and each value input is a param value (§8.3); every other placement is inlined into the placer, its nodes named under its name | no instance for the inlined placement: a host read of it by name is `E0801` (L104) |
 | `analog for M` | `iter` region | |
 | `+>` | `+=` contribution, split into resistive and reactive parts | |
 | switch branch | a branch whose kind is chosen per solve | |

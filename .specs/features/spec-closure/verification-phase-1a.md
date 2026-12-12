@@ -227,3 +227,208 @@ The standalone `ddx` scope reads `let_sources` (the initializer), so the assignm
 | T47 (unticked) | The census and the guard pass. It may be ticked (V-9). |
 
 On "in a record": SM-03 AC 1 asks for `--print`, a table column and a record. T53 wired `Column::Variable` into the transient `Recorder`/`Tap`, the per-step recording behind the table and `--csv`. An `emit` record cannot name a non-`pub` `let` of a child under §8.2. Reading "record" as the host's recording by path matches the §21 table ("probe and record by path"). I accept that reading, but it should be recorded as a decision in `STATE.md`.
+
+## Round 2 (phase 1a round 2, phase 1b T58 to T74, and the close T75)
+
+**Verifier**: Opus, independent. It wrote none of phase 1, of the 1a fixes (`sc-1a-fa`, `sc-1a-fb`, `sc-1a-z`) or of lanes E1, E2 and transpile/syntax.
+**Head verified**: `f9e1c0e3d` (`feature/spec-closure`), in the worktree `sc-verify1`.
+**Sources**: `tasks.md` T47 to T75, `spec.md` (SM-01 to SM-15), the orchestrator's rulings on V-1, V-3, V-4, V-6, V-7 and V-10, `compat/phase-1.md`, `compat_ledger.tsv`, `text_decisions.tsv`, `docs/spec`, `GAPS.md`, the code. No implementer report was used as evidence.
+
+**Verdict: FAIL.** The build is clean and every gate target is green. Round 1's findings V-1, V-2, V-3, V-5, V-6, V-7, V-8, V-9 and V-10 are closed in the code. V-4 is not. Phase 1b has five blocking findings: a task whose own AC is a `rustc` error (R2-1), four ticked tasks whose spec text never landed (R2-2), and spec sentences the code contradicts (R2-3, R2-5). There is also R2-4, the V-4 residue.
+
+### Runs
+
+Every run used `CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify1` (with `CACHEDIR.TAG`), ran one at a time inside `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`, with ngspice-47.
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | exit 0, 0 `warning`/`error` lines |
+| `piperine-ir` (all) | ok: 1, 156, 14 |
+| `piperine-plan` (all) | ok: 6, 38, 75 |
+| `piperine-solver` (all) | ok: 40, 27, 26, 1, 55, 6, 81, 119 |
+| `piperine-analog-solver` (all) | ok: 45, 50, 22, 7 |
+| `piperine-api --lib` / `--test session` | ok, 92 / ok, 86 |
+| `piperine-language` (all) | ok, every target |
+| `piperine-transpile` (all) | ok: 78, 42, 1, 53, 52, 7, 19 |
+| `piperine-parity --test source_behavior` | ok, 88 (`the_derivative_of_limexp_is_limexp` included: V-1 closed) |
+| `piperine-parity --test parity` | ok, 65 |
+| `piperine-cli --test twins` | ok, 5 |
+| `piperine --test integrated` | ok, 42 |
+| `piperine-repository-guards` (lib and every target) | ok: 93, 2, 27, 29, 5, 5, 4, 5, 41, 9 |
+| `validate_verification.py spec-closure` | 2 errors: no `verification.md`, no `proofs.md`. This is the gate of a finished feature, so it cannot pass mid-feature. |
+| `check_proofs.py` | not run: it runs every proof of the whole feature, phases 2 to 14 included, and writes `proofs.md`. The phase 1 proofs were run by name above. |
+
+### Probes (through the `piperine` binary; files in the scratchpad, none in the tree)
+
+| Probe | Expected | Outcome |
+| --- | --- | --- |
+| `ddx(y)` after `if v(a) > 0 { y = y * 3 }` | 3 | 3, correct |
+| the same with a `match` arm, `z * 5` | 5 | 5, correct |
+| nested constant loops, `w * 2` four times | 16 | 16, correct |
+| `limit(y)` with `y` assigned before it; a `limit` result copied and then assigned `* 4` | 2; 4 | 2; 4, correct |
+| a loop of constant trip count that assigns, with a `break` under an `if` | 1, or a loud refusal | `P0001` "a `break` outside a loop is not supported yet" (R2-11) |
+| `for k in 0..n` with `n` an `i32` param | 8 (the bounds are over a param) | `E0416` "its bounds are not expressions over params and constants"; the same for a contribution, so it predates phase 1 (R2-11) |
+| an operating-point `let` of type `Option<f64>` (`if .. { Some(v(d)) } else { None }`, and `let given = g;`) | its value | **`E0801`** (R2-4) |
+| a unit-and-payload enum, `u64`, `f16` lets | their values | `Shape::Line(1.5)`, 5, 1.5, correct |
+| a body `let y = 2.0 * delay(v(d), 1n)` | 3.0 | **`E0801`** (R2-4) |
+| a `let` of a struct without `#[derive(Repr)]` | `E0801` (rule 5) | printed `Plain { x: 1.5 }` (R2-10) |
+| `--analysis tf --print g.id` (and `--print a`) | the column, or a refusal | silently not printed (R2-10) |
+| `Broken` `unwrap` of a local `Option` (`None`, then `Some(2.0)`) in a design with no digital form | `E0105` naming the instance and the time; 2 for `Some` | **`rustc` refused the generated source**: "cannot find `Unwrap` in `runtime`" (R2-1) |
+| the same with an unbound `Option` param `g.unwrap()` | `E0105` | `E0105: … in Top.x1 at t = 0e0 s: called Option::unwrap() on a None value`, correct |
+| `fill(2.0)` in a `fn` (`r#out[2] = x`, a loop over `r#out[k] = x`, `r#out[1] += x`) | 8 | 8, correct (R2-9: no named test runs it) |
+| a module-body `let gain = gain_of(3.0)` under `ddt(if gain > 0 ..)` on a 1 kV/s ramp | 3 V | 3 V, correct |
+| a module-body `let held = factor;` (an `Option` param) read in the same `ddt` | 3 V | **`P0001`** "an expression the type checker gave no value type" (owner L86) (R2-7) |
+| `Load(a)` (a module with a result, no value input) placed by `let`, `--print l.r` | the param (§8.3: "a placement is an instance … wherever written") | **`E0801`** (R2-3) |
+| `on at({ let (t, u) = (2n, 1n); t + u })` | armed at 3 ns (§13 rule 4: "a `let` … like any") | **`P0001`** "a `let` in the argument of an event" (R2-6) |
+
+### Round 1 findings, judged against the code
+
+| Finding | State | Evidence |
+| --- | --- | --- |
+| V-1 | closed | `PlanMode::OperatingPoint` is a function of its own (`piperine-plan/src/plan/observables.rs`). It is evaluated only under `Need::ACCEPT` (`analog-solver/src/device/assembly.rs:391`, `:980`), and only for observed lets (`Observable.observed`, `Ir::with_observed`). Proven by `observables_shape.rs` (`terms` reads nothing for the let; an unread let costs nothing) and by the green limexp test. |
+| V-2 | closed | `results.rs`, `with_limit_arguments`. Tests in `named_results.rs` cover noise, delay and a limit of a local; `partial.rs` checks the values (5.6). |
+| V-3 | closed | `site_claims` in `check/code.rs`; `a_result_read_by_two_expressions_checks` asserts that the whole check is empty. The duplicated-site test asserts the finding again. The `spec.md` sentence was amended by the orchestrator under delegation; per COMPAT-01 AC 3 the user still has to review it. |
+| V-4 | **open** (R2-4) | Every `Repr` type that the probes and the tests exercise is read, except `Option`, which gives `E0801`. A body `let` that places a core module is skipped silently. |
+| V-5 | closed | §21 rule 5, the table row and the `E0801` paragraph are landed and true for `f64`, `bool`, integers, structs, arrays, tuples and enums. H4 is updated. |
+| V-6 | closed | `sm03_ac1_ac_noise_and_pss_…`. `sens` refuses a variable with `P0010` before `net_of`, but no test pins that (R2-10). |
+| V-7 | closed in code | `SensitivityEngine::SteadyGainDifference`, `fallback_users`, one `RELATIVE_DIFFERENCE_STEP`. The `spice-models` T150 Done note is still missing (R2-12). |
+| V-8 | closed | The printer prints `observable` lines. `Ir::check` checks the range, duplicates, the code walk, `Repr` and analog locals. |
+| V-9 | closed | T47 is ticked. |
+| V-10 | closed, with residue (R2-11) | Straight-line, `if`, `match`, nested constant loops, fields and elements are all correct by probe. A loop with no constant trip count is `E0416`. The value part reads the limit site. |
+| T56/T57, L104 | L104 exists, owned by T310, pinned by `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801`, and gives `E0801` | but §8.3's first sentence claims more than the code does (R2-3) |
+| SM-14 AC 2 at the api level | partly | `piperine-parity/tests/boundary/run_errors.rs::an_unwrap_of_none_under_known_control_fails_the_run_with_e0105` goes through `Session` and checks `E0105`, `Unwrap.x1` and the time, for a local. Its design needs an `Idle` digital module "so the design gets the runtime … `unwrap` live[s] in", which is the defect of R2-1. No api test covers a param. The T73 proof C29 asserts only the raw fault text (R2-9). |
+
+### Phase 1b, per task
+
+| Task | Judgement |
+| --- | --- |
+| T58 | accepted |
+| T59 | **not accepted**: §14.8.1 is not landed (R2-2). The `multiplicity()` case cannot fail (R2-9). |
+| T60 | **not accepted**: §14.14.12 is not landed (R2-2). C17 elaborates only and never runs (R2-9). |
+| T61 | accepted |
+| T62 (false premise) | accepted as elaboration. The test asserts the folded `[1.0, 6.0]` and would fail on a refusal. Nothing runs, and AC 1 says "run" (R2-9). |
+| T63 | **not accepted**: §8.1.19 contradicts the code for `now()` (R2-5) |
+| T64, T65 | accepted (T65 makes L97 stale, R2-8) |
+| T66 | accepted. No silent 0: every flow read goes through `lower_flow_read` (`elaboration/analog/blocks.rs`), which reads the branch flow, takes a `ddx` leaf, or refuses by L73. |
+| T67 (false premise) | accepted for op and transient, which run under `ToleranceContract` and would fail without T66. AC 1's `dc` is not run (R2-9). |
+| T68 (false premise) | accepted (`AC_MAGNITUDE`, gain 2); §8.3.1 is landed and true |
+| T69 | accepted for C25. GAPS H20 names T69 as its owner, but T69 is closed (R2-8). |
+| T70 (false premise) | accepted. SM-12 AC 2 spells the array `out`, which is reserved (R2-12). |
+| T71 (false premise) | **not accepted**: §1.5.12's "an element of a local array included" is not landed (R2-2). The test only counts IR statements. My probe shows the behaviour is right. |
+| T72 (false premise) | **not accepted**: the benches use `analog`-block lets, not body lets. A body `let` that binds an `Option` is `P0001` (R2-7). |
+| T73 (false premise) | **not accepted**: AC 1 is a `rustc` error for a local (R2-1), H.4 rule 2 is not landed (R2-2), and C29 does not prove AC 2 (R2-9) |
+| T74 | **not accepted**: §13 rule 4's paragraph claims any `let` (R2-6). Re-arming is not exercised. |
+| T49, T54 (false premise) | accepted: each test proves the behaviour (one binding read twice with the check empty; the CLI and `--csv` against `k·v²`) |
+| T75 | Its guards pass, and the 8 rows each name a test that exists (the user approved this class of ruling). Row 6 names a weak test (R2-12). The legal-after table misses the plain `let` in `at` and the L97 initial value (R2-8). |
+
+### Findings of round 2
+
+**R2-1 (blocking; T73, SM-14 AC 1): `unwrap` of a local `Option` is a `rustc` error in a design with no digital form**
+- **Where**:
+  - `crates/piperine-transpile/src/print/expression.rs:752` prints `runtime::Unwrap::of(..)`.
+  - `Unwrap` is defined only in `src/runtime/integer.rs`, which is embedded only when the design needs the integer runtime.
+- **Failure**:
+  - `analog for Broken { let missing: Option<f64> = Some(2.0); i(p, n) +> v(p, n) * missing.unwrap(); }`, placed with a resistor and run at `op`, gives "rustc refused the generated source … cannot find `Unwrap` in `runtime`".
+  - The same with `None` gives the same error, and no `E0105`.
+  - `tests/run_errors/unwrap.msl` hides the defect with an `Idle` digital module.
+  - T73's commit claims "no source change was needed". Its hand-built IR test does not reach the from-source runtime selection.
+- **Fix**:
+  - Embed `Unwrap` whenever the printed code holds an `Expression::Unwrap`, or move it to a runtime file every design gets.
+  - Add from-source tests with no digital form: `Some` gives its payload; `None` gives `E0105` naming the instance and the time, through `Session`, for both a param and a local.
+  - Remove the `Idle` workaround from `unwrap.msl`.
+
+**R2-2 (blocking; T59, T60, T71, T73): four tasks are ticked, but the spec text their What lands is not in `docs/spec`**
+- **Where**:
+  - §14.8.1 (`part_iv_behavior.md:1019`) is unchanged, and §14.14.12 is absent; both come from `amendment/part_iv_behavior.md`.
+  - §1.5.12 (`part_i_values.md:516`) lacks "an element of a local array included".
+  - H.4 rule 2 (`appendix_h_library.md:130`) lacks `E0104`/`E0105` "naming the instance and the time".
+  - `text_decisions.tsv` rows 45, 46 and 50 still hold T59, T60 and T71, and `compat/draft-receivers.md` still names the four tasks as receivers.
+- **Failure**: the code delivers the forms (or, for T73, is meant to), and the spec still says what it said before phase 1. No guard sees that a held row's task is ticked.
+- **Fix**:
+  - Land the four drafts and clear the held cells.
+  - Add to the text-decision guard: a held row whose task is ticked in `tasks.md` is a fault.
+
+**R2-3 (blocking; T56 and T57, Part III §8.3 and Appendix C.1.2): "a placement is an instance … wherever it is written" is false today beyond the value-input case**
+- **Where**:
+  - `docs/spec/part_iii_structure.md:497-504`; `appendix_c_implementation.md:38` and `:53`.
+  - Code: `elaboration/structure/hoist.rs`. Every module with a result is inlined, as is a placement inside a behaviour block or inside a placer that has a result or a value input.
+- **Failure**: `pub module Load(p: Electrical) -> f64 { r: f64 = 1k; v(p) / r }`, placed as `let l = Load(a);`, gives `--print l.r` → `E0801` "names nothing". §8.3 says it is "one instance of `M`", named like any other. Only the value-input case is excepted, and only it is covered by L104.
+- **Fix**: hold the general sentence for T310, whose What lands it. Until then §8.3 and C.1.2 state every inlined case: a result, a behaviour-block placement, a placer with a result or a value input. Each is `E0801` under L104 (widen L104's text), with a test.
+
+**R2-4 (blocking; V-4 ruling "every type with `Repr`", §21 rule 5): an `Option` let and a body let that places a core module are left out silently**
+- **Where**:
+  - `crates/piperine-language/src/elaboration/analog/observables.rs:32`, `note_observable`. An analog `Option` local is lowered as a flag and payload pair, so it never reaches the table.
+  - `:60` skips `places_a_module(value)`, and `:70` skips a failed `lower_expression`, both without a word.
+  - The session's doc (`api/src/session/observables.rs:5-6`) claims that an `Option` is decoded.
+- **Failure**:
+  - `let opt = if v(d) > 1.0 { Some(v(d)) } else { None };` and `let given = g;` (an `Option` param), at the top of the `analog` block, each give `--print h.opt` → `E0801`.
+  - `pub module G(d) { let y = 2.0 * delay(v(d), 1n); }` gives `--print g.y` → `E0801`.
+  - Rule 5 reserves `E0801` for nested and elaboration-value lets.
+- **Fix**:
+  - List an `Option` let (pair-lowered) with its pair as the value, and decode it by `CellShape`.
+  - List a body `let` that places a core module by its site's value, or refuse it by name with a GAPS owner.
+  - Never `continue` past a failed lowering without a diagnostic.
+  - Add the `Option` and `delay` cases to `sm03_ac1_a_let_of_every_type_with_repr_is_read_by_path`.
+
+**R2-5 (blocking; T63, §8.1.19): the spec gives `E0321` for `now()` in a bound value; the code gives `E0323`**
+- **Where**:
+  - `docs/spec/part_iii_structure.md:188-190`: "later than `param` is `E0321`, and `E0323` when what it reads is an `analysis`-stage function". `now()` is a `solve`-stage function (`std/core.msl`, `mod solve`).
+  - Code: `require_param_stage` in `types/module/module.rs` gives `E0323` for the constant and solve classes.
+  - Re-pin: `b0dfdbde6`, `elab_structure/alias.rs:131` (`cj: now()` → `E0323`).
+- **Failure**: the spec contradicts itself. The `E0323` row ("an environment function in a const context", §8.1.21) and §8.1.19's own "MUST NOT read … the environment (§14.4)" agree with the code. The `E0321`/`E0323` sentence does not.
+- **Fix**:
+  - Amend §8.1.19, and §5.1.5's twin sentence, to "`E0323` when what it reads is an environment function (§14.4)". Under delegation, this is the cheapest option consistent with the code and the error table.
+  - Add `now()` to `bound_values.rs::sm04_ac2_…`.
+
+**R2-6 (major; T74, Part IV §13 rule 4): the new paragraph says "a `let` … like any", but a pattern `let` is still `P0001`**
+- **Where**: `docs/spec/part_iv_behavior.md:609`. The code (`elaboration/digital/events.rs`, `inline_lets`) handles a plain identifier `let` only, plus a `match` arm with no binding.
+- **Failure**: `on at({ let (t, u) = (2n, 1n); t + u })` gives `P0001` "a `let` in the argument of an event". That row is owned Unswept in phase 6.
+- **Fix**:
+  - Either lower pattern lets and binding arms, or narrow the sentence to a `let` of a name and cite the held refusal.
+  - Add a transient test in which a carrier read by a `let`/`if`/`match` argument changes and `at` re-arms (SM-15 AC 1, second half).
+
+**R2-7 (major; T72, SM-13 AC 1): the AC's form, a body `let`, is untested, and with an `Option` it is refused**
+- **Where**: `piperine-parity/tests/structure/derivative.msl:134-158`. Every `let` there is an `analog`-block `let`.
+- **Failure**:
+  - `module BodyMixer(..) { factor: Option<f64> = Some(3.0); let held = factor; }` read in `ddt(if gain > 0 { match held { .. } } ..)` gives `P0001` "an expression the type checker gave no value type" (owner L86).
+  - The body `let` that calls a `fn` works (3 V by probe).
+- **Fix**:
+  - Add body-`let` benches for the `fn` and the `Option` forms to `sm13_ac1_…`.
+  - Deliver the `Option` body let, or re-own the half of AC 1 that L86 still refuses, with the user's ruling.
+
+**R2-8 (major; GAPS and compat bookkeeping)**
+- `GAPS.md:382`, H20: owner "T69 (a carrier that holds an array)", but T69 is closed, and its What says the refusal stays. That half of H20 has no open owner. Re-own it to an open task, or deliver it.
+- `GAPS.md:131`, L97: the generated initial value that reads the loop variable and a param is delivered by T65 (`generation.rs::sm09_ac2_…` pins 0, 10 and 20). Close the row and fix the §4 counts.
+- `GAPS.md:133`, L101: an array param bound from `r * c`. T62 now elaborates `den: [1.0, r * c]`. Check whether L101's `laplace_nd` case still refuses, and close the row or name what is left.
+- `compat/phase-1.md`, the legal-after table: two programs refused on `main` are legal now and have no row, a plain `let` in an `at` argument (T74) and the L97 initial value (T65).
+
+**R2-9 (major; named proofs weaker than their ACs)**
+- T60 C17 (`elab_analog/convolve.rs:135`): elaborates only. Fix: run the closure and `Option` forms in parity `source_behavior/convolve.rs` against the inline twin.
+- T71 C26 (`elab_values/element_assignment.rs:30`): counts `Assign`/`Index` statements only. Fix: compile and run `fill`, and assert the value (the probe gives 8).
+- T62 C9: no run. Fix: run, and assert the current through the bound `den`.
+- T67 C21: SM-10 AC 1 names `dc`, but no dc sweep is run. Fix: sweep `Level.volts` and assert `v(y)` at each point.
+- T59: `MultiplicitySource` (`noise_density.msl:44`) gives the same density whether `multiplicity()` is read or not. Fix: place it at m = 2 and assert the scaling.
+- T73 C29 (`option_unwrap.rs`): asserts the raw fault text, with no `E0105`, no instance and no time. Fix: cite or extend `run_errors.rs` as R2-1 says.
+
+**R2-10 (minor; host surface)**
+- `tf` and `pz` drop `--print` entries without a word, an operating-point variable included. The commit says they "print no probe", but the user is not told. Fix: refuse a print entry an analysis does not print (`P0010`), with a test.
+- `sens` refuses an operating-point variable with `P0010` (`session.rs:599`), but no test pins it.
+- A `let` of a struct without `#[derive(Repr)]` is read by path. `has_repr` and `checked_has_repr` take every struct and enum. Rule 5 lists only types with `Repr`. Fix: check the derive, or amend rule 5.
+
+**R2-11 (minor; residue of V-10, partly before phase 1)**
+- A constant-trip loop that assigns a primitive-read `let` and holds a `break` is refused with the false text "a `break` outside a loop" (Unswept row). Fix: a text that says what is refused, inside an unrolled loop.
+- `for k in 0..n` with `n` an `i32` param is `E0416` "its bounds are not expressions over params and constants" for an assignment and for a contribution alike. The message contradicts §11 rule 12. It predates phase 1 and has no GAPS row. Fix: fold the param, or own the refusal.
+- `a_ddx_of_a_let_assigned_under_a_condition_follows_the_arm_taken` asserts only that "3.0" and "if " appear in the IR text. My probe shows the value is right. Fix: a parity value test for the `if` and `match` arms.
+
+**R2-12 (minor; text and bookkeeping)**
+- `spice-models` `tasks.md` T150 has no Done note that `spec-closure` T55 closed L102 (V-7, third item).
+- `piperine-api/tests/session/value_input_instances.rs:73` still says a flow probe in a value input "is refused at check today, `P0001`". T66 removed that refusal.
+- `piperine-parity/tests/source_behavior/noise_density.rs:48` writes the tolerance `1e-9 * wanted` in the test. `ToleranceContract` is the only place a tolerance is written.
+- `compat_ledger.tsv` row 6 (line 72) names `a_parameter_derivative_through_a_convolution_is_computed_not_refused`, which pins no value. The parity `convolve::sm07_ac1_…` pins it. Rows 1, 3 and 7 pin their extra clauses only through sibling tests.
+- SM-12 AC 2 spells the local `out`, a reserved word, so `out[k] = x;` as written is `E0900`. The tests use `r#out`.
+- `ObservableLines` is duplicated in `elab_analog/analog.rs` and `elab_values/entry_points.rs`.
+
+### What the orchestrator must rule (outside a fix)
+- R2-5: the spec amendment of §8.1.19 and §5.1.5 (a spec self-contradiction; the user's approval or a delegated ruling).
+- R2-7: whether the `Option` half of SM-13 AC 1 waits for L86 (that is a deferral, against the user's rule) or is delivered now.
+- V-3's `spec.md` amendment, which per COMPAT-01 AC 3 is the user's to review.

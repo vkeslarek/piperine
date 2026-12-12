@@ -32,8 +32,15 @@ impl ObservablePath {
     fn listed(ir: &Ir, path: &str, name: &str) -> Option<Result<Probe, Failure>> {
         let instance: InstanceHandle<'_> = ir.instance_at(path)?;
         let body = instance.body();
-        let k = body.observables().iter().position(|observable| observable.name == name)?;
         let label = format!("{}.{name}", instance.path());
+        let Some(k) = body.observables().iter().position(|observable| observable.name == name) else {
+            return body.unlisted_observables().iter().any(|unlisted| unlisted.name == name).then(|| {
+                let message = format!(
+                    "`{label}` is a `let` whose value places a primitive (a `ddt`, a `delay` or a `convolve`): its operating-point variable would add a site to every design, so it is not listed (GAPS.md L105)"
+                );
+                Err(Failure::Host { code: "P0001", message })
+            });
+        };
         if !BodyPlan::can_carry_observable(body, k) {
             let message = format!(
                 "`{label}` is a `let` whose value reads an array carrier: its operating-point variable is written by an analog function, which reads no array (ABI §7.3, condition 3; GAPS.md H20)"

@@ -18,6 +18,7 @@ impl<'a> IrPrinter<'a> {
         self.branches(scope, body);
         self.sites(scope, body);
         self.observables(scope, body);
+        self.unlisted_observables(body);
         self.structure(scope, body);
         self.locals(1, &body.locals);
         self.children(scope, body);
@@ -96,6 +97,14 @@ impl<'a> IrPrinter<'a> {
             let at = self.at(&observable.origin);
             let value = self.render(scope, PrintPiece::Expression(observable.expression));
             self.line(1, &format!("observable {:?} {:?} = {value}{at}", observable.name, observable.scope));
+        }
+    }
+
+    /// The `unlisted` lines: the named `let`s of the body whose value places a primitive, which the host cannot read by path.
+    fn unlisted_observables(&mut self, body: &BodyData) {
+        for unlisted in &body.unlisted_observables {
+            let at = self.at(&unlisted.origin);
+            self.line(1, &format!("unlisted {:?}{at}", unlisted.name));
         }
     }
 

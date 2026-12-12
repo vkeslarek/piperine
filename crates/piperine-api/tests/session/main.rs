@@ -2,9 +2,11 @@
 
 mod aliases;
 mod bindings;
+mod event_arguments;
 mod fusion;
 mod metadata;
 mod natures;
+mod option_unwrap;
 mod operating_point_lets;
 mod probes;
 mod project;

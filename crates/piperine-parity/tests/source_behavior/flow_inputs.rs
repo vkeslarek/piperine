@@ -9,12 +9,24 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::probe::OutputProbe;
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, ParamValue};
 
 /// The model file `tests/structure/flow_inputs.msl`, loaded as a project.
 struct FlowModels;
 
 impl FlowModels {
+    /// `dc`: the source `held` of `volts` over 1 kohm gives `volts` mA through the sensing branch, so `2000.0 * i(vin, mid)` holds
+    /// `y` at `2 * volts` at every point of a sweep of `held.volts`.
+    fn assert_dc_sweep(top: &str) {
+        let mut running = Self::project().compile(top).unwrap_or_else(|r| panic!("{top}: {r}"));
+        let id = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.y")).expect("node y").id().index());
+        for volts in [0.5, 1.0, 1.5, 2.0] {
+            running.circuit.set(&format!("{top}.held"), "volts", ParamValue::Real(volts)).expect("`volts` is a param of the level source");
+            let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(y)", Coordinate::Sweep(volts)), 2.0 * volts, solved.get_node(&id).expect("v(y)"));
+        }
+    }
+
     /// The project of the model file.
     fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/flow_inputs.msl");
@@ -27,6 +39,7 @@ fn sm10_ac1_value_input_placement_reads_flow_probe_behavior_voltage_source() {
     // SM-10 AC 1: 1 V over 1 kohm through the sensing branch is 1 mA, so a source of `2000.0 * i(vin, mid)` holds `y` at 2 V in the
     // operating point and at every step of a transient, for the device and for the user operator alike
     for top in ["DeviceFlowBench", "OperatorFlowBench"] {
+        FlowModels::assert_dc_sweep(top);
         let mut running = FlowModels::project().compile(top).unwrap_or_else(|r| panic!("{top}: {r}"));
         let id = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.y")).expect("node y").id().index());
         let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");

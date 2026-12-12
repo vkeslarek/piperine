@@ -4,7 +4,7 @@ pub(crate) mod dependencies;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
-use crate::model::{ParamOrigin, 
+use crate::model::{ParamOrigin, UnlistedObservable, 
     CarrierWindow, EmptyArray, NodeArray,
     BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach, ReachedItem,
     IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
@@ -370,6 +370,11 @@ impl<'a> Body<'a> {
     /// The named `let`s of the body the host reads by path, one per name (§21 rule 5).
     pub fn observables(&self) -> &'a [Observable] {
         &self.data().observables
+    }
+
+    /// The named `let`s of the body whose value places a primitive and so is not listed (`Observable`): a host that names one is refused by name.
+    pub fn unlisted_observables(&self) -> &'a [UnlistedObservable] {
+        &self.data().unlisted_observables
     }
 
     /// The `ddx` calls the elaborator differentiated, by index.

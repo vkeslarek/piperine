@@ -76,13 +76,23 @@ impl TypeCheck<'_> {
             let mut owner = Owner::of_body(ir, body, analog && body.analog.is_some(), item.clone());
             owner.value_input = true;
             let mut walk = CodeWalk::new(owner, body.locals.len());
-            if analog && !matches!(data.kind, Expression::Local(_)) {
-                self.findings.report(item.clone(), observable.origin.clone(), "an `analog` observable reads a local of the body".to_string());
+            if analog && !self.reads_locals_only(&data.kind) {
+                self.findings.report(item.clone(), observable.origin.clone(), "an `analog` observable reads a local of the body, or the pair of locals an `Option` is held by".to_string());
             }
             if matches!(data.value_type, ValueType::Unit | ValueType::Fn(..)) {
                 self.findings.report(item, observable.origin.clone(), format!("a value of type {} has no `Repr`", data.value_type));
             }
             self.walk_from(&mut walk, WalkStep::Expression(observable.expression, WalkPosition::top()));
+        }
+    }
+
+    /// Whether `kind` is one local, or the `OptionPack` of two locals (the flag and the payload an `Option` `let` is held by).
+    fn reads_locals_only(&self, kind: &Expression) -> bool {
+        let is_local = |id: &crate::ids::ExpressionId| self.reader.ir.expressions.get(id.index()).is_some_and(|data| matches!(data.kind, Expression::Local(_)));
+        match kind {
+            Expression::Local(_) => true,
+            Expression::OptionPack { is, value } => is_local(is) && is_local(value),
+            _ => false,
         }
     }
 
