@@ -72,3 +72,68 @@ Each row is a refusal by name of a form the spec states as legal, added by the t
 | --- | --- | --- |
 | `%` of two floats of any width (`P0001` "operator `%` is not supported yet" today) checks as the truncated remainder with the sign of the dividend (§1.5.22), exact in every width (`piperine-numbers` gains `Rem` for `f16` and `f128`): `a % 2.0` in a function body gives `["E0180"]` and no `P0001` (`types_values/values.rs::an_unsupported_form_does_not_hide_an_independent_error`), and `true % false` is `E0180` alone. The refusal ledger row `Value OperatorRemainder` is deleted (it was phase 6; nothing is left for it to cover) and the unswept count goes from 495 to 494 | T92 | SM-16 |
 | `7.5 % 2.0` in a reaction runs and gives 1.5 where it was `P0001` "operator `%` is not supported yet": the row `let p = 7.5 % 2.0;` of `tests/book/language.rs` becomes the test `the_remainder_of_two_floats_runs`, Book claim `language~20712686` becomes `language~2c6d293e` and `language~5628120b` becomes `language~5a0caae4` (the sentence says "it" for the one form left); the Book review gate applies | T93 | SM-16 |
+
+## Closing (T107)
+
+The phase is closed against the census above and the ruling at its end. The census named six tests that change; the table below
+is what changed, test by test, and the rows each change filled.
+
+### The tests of the census, and what each became
+
+| Test of the census | Task | What it is now |
+| --- | --- | --- |
+| `crates/piperine-ir/tests/model/operators.rs::a_form_with_no_rule_is_not_differentiable_by_name` | T78, T80, T82, T83, T84 | Re-pinned to the forms that still have no row; each removed pin is held by the value test of its task (`tests/model/tangents.rs`: `sm05_ac1_*`, `eval08_ac1_*`, `a_recursive_function_has_its_closed_form_derivative`, `a_captured_f64_carries_its_tangent`) |
+| `crates/piperine-language/tests/elab_analog/operators.rs::a_fn_form_with_no_finite_symbolic_reading_is_p0001_naming_it_inside_a_ddx` | T78, T90 | `..._is_a_call_of_the_differentiator_inside_a_ddx`: the five `fn` forms elaborate and the derivative is a call of the tangent function (GAPS L74 closed); the ledger rows named in the census are deleted |
+| `crates/piperine-language/tests/elab_analog/operators.rs::ddx_against_a_flow_with_no_potential_contribution_differentiates_the_expression` | T86 | The second half is the derivative `2 i` (GAPS L73 closed) |
+| `crates/piperine-language/tests/elab_structure/structure.rs::the_water_model_places_idt_and_waits_for_the_flow_probe` | T86 | `the_water_model_places_idt_and_reads_the_flow_probe`: the model elaborates |
+| `crates/piperine-language/tests/types_values/values.rs::an_unsupported_form_does_not_hide_an_independent_error` | T92 | `["E0180"]` alone; row of "Refused today, legal after" and of `compat_ledger.tsv` |
+| `tests/book/language.rs` row `let p = 7.5 % 2.0;`, claim `language~20712686` | T92, T93 | The test `the_remainder_of_two_floats_runs`, claims `language~2c6d293e` and `language~5a0caae4`; the Book review gate applies at the feature's merge |
+
+Tests that changed and the census did not list (each is the same row as a census test, a refusal that became the form's
+meaning): `elab_analog/mixed_design.rs::a_flow_probe_of_a_branch_without_a_potential_contribution_is_the_sum_of_its_contributions`
+(was `..._is_p0001`, DIG-13 AC 3: the row "the flow of a branch the module gives no potential contribution", T86),
+`types_modules/bound_values.rs` (`now()` joins `temperature()` as `E0323`, the stage of an intrinsic read from its `#[stage]` declaration), and the helper
+`ObservableLines`, moved to `piperine-language-fixtures` (no outcome changed). No test changed with no row.
+
+### Rows filled
+
+`spec.md` "Refused today, legal after" and `compat_ledger.tsv` gain the two rows of `%` (T92, T93), each with its pinning test;
+every other row phase 2 added was filled by its task in the commit of the re-pin (the `legal-after` rows of phase 2a, ledger lines
+`2a`). The ledger has no row whose phase is 2c: `last_accepted` is a new name and changes no program of today.
+
+### False premises of the plan (what the tasks assumed against what the code held)
+
+- T81, T83, T87, T88 and T89 were test only: the second-order rule, the tangent through a closure's captures, the reversed flow of
+  a potential branch, the `ddx` of a value input and the one write of a record under `ddx` already held once T77 to T80 (and, for
+  T83, the elaborator's own inlining of a closure) had landed; each task added its test and no owner code.
+- T100 needed no owner code: the owner already gave `None` where no time precedes (T99's term), and T100 is the test of `op`,
+  `dc`, `ac`, `noise`, `sens` and the transient's operating point.
+- The census expected the ten `Analog` rows of phase 2 to be emptied by T85, T86 and T88 to T91; they were emptied together by
+  `c4b19b9d6` (T90, "delete the forms the differentiator took over"), with a row of phase 6, `FnCalledInsideDdxThatForksInto`,
+  whose form the same change removed, and one row was added (`FlowContributionMovesAheadOfEffect`, L107, phase `outside`).
+- The `Value` row `OperatorRemainder` was deleted by T92 (`4e7dc918f`); the unswept count went 495, 494 (T92), 493 (T91, `1fc568ad6`)
+  and 490 (T90), and is pinned at 490.
+
+### Amendments to the specification this phase made
+
+- **§11 rule 1 and `E0353`** (T86 and its fix rounds): the flow of a branch the module gives no potential contribution is the
+  sum of every contribution to it, wherever the read stands; `E0353` is only for a cycle (a contribution that depends on the flow
+  of its own branch). The statements of each block that add to it are put before the statements that read it.
+- **§14.15.3**: a self-read through `last_accepted` is typed `f64` (the result has no direct dependence on `x`; `q` reads itself
+  through `last_accepted`, which §14.15.3 allows).
+- **SM-18 AC 6** (the sensitivity of `last_accepted(x)` along a transient trajectory) moved to the `gradients` feature with H8;
+  AC 7 and AC 8 keep their numbers; T104 is withdrawn.
+
+### GAPS and the refusal ledger
+
+- GAPS L73 (the flow of a branch without a potential contribution) and L74 (a `fn` form with no finite symbolic reading) are
+  closed (T86, T90). L107 is new, owner T440: a read in a trace that must follow an add made in a later trace stays refused by
+  name (`P0001`, ledger row `Analog FlowContributionMovesAheadOfEffect`, phase `outside`).
+- The `Value` row `OperatorRemainder` is deleted; GAPS counts and the refusal counts were recounted from the merged ledger
+  (512 rows: Analog 60, Structure 42; unswept count 490).
+- **One row of phase 2 is left, and it is not moved:** `Analog FormWithNoDerivativeRule` (phase 2, sub-family "fn under ddx, flow
+  of a branch with no potential contribution"). It is the refusal T84 keeps on purpose ("a form with no row is a named error"):
+  the differentiator's own `P0001` naming a form that has no derivative rule, raised in
+  `elaboration/analog/partial.rs`, with the owner `Unswept`. Deleting the row would delete a refusal the spec requires to stay
+  loud; the phase closes with this one row for the user to rule on (re-own it to the feature that gives the last form its rule, or
+  accept it as the standing "named error" row).

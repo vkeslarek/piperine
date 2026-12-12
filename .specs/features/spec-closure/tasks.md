@@ -3661,7 +3661,7 @@ T461 -> T462
 **Done when**:
 
 - [x] C180 (EVAL-08 AC 5): `derivatives::eval08_ac5_argument_tangent_not_identically_zero_passes_through` passes (`lang-types-analog`)
-- [ ] `codes::no_owned_code_is_raised` passes (`lang-spec`)
+- [x] `codes::no_owned_code_is_raised` passes (`lang-spec`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/derivatives.rs`
 **Gate**: Build; Run lang-types-analog; Run lang-spec
@@ -4096,9 +4096,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
-- [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
-- [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
 **Tests**: the compatibility and refusal guards
 **Gate**: Build; Run lang-spec; Run lang-refusals
@@ -8428,7 +8428,7 @@ T461 -> T462
 
 #### T310: Every placement is an instance
 
-**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`). Also lands the sentence that Part III §8.3 and Appendix C.1.2 hold back today (draft `amendment/part_iii_structure.md`): `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated, as a statement, bound by a `let`, inside an expression or inside a behavior block, whether `M` has a result or the placer has a result or a value input (the inlined cases `GAPS.md` L104 lists). A named body `let` whose value places a primitive (`let late = 2.0 * delay(v(d), 1n);`) is read by path too, through the instance its placement makes (`GAPS.md` L105). Closes `GAPS.md` L104: `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801` becomes the read of `i(b1)`.
+**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`). Also lands the sentence that Part III §8.3 and Appendix C.1.2 hold back today (draft `amendment/part_iii_structure.md`): `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated, as a statement, bound by a `let`, inside an expression or inside a behavior block, whether `M` has a result or the placer has a result or a value input (the inlined cases `GAPS.md` L104 lists). A named body `let` whose value places a primitive (`let late = 2.0 * delay(v(d), 1n);`) is read by path too, through the instance its placement makes (`GAPS.md` L105). Closes `GAPS.md` L104: `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801` becomes the read of `i(b1)`. Closes `GAPS.md` L95 with the refusal `HoistedModuleThatHolds`: a module with neither a result nor a value input placed in a placer with a result (`module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`) is an instance under the placer's own instance, and `a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name` becomes the read of `i(x.r1)`. Closes the other refusal of L95, `PlacementInsideBlockOfModuleThatIsNotHoisted`: a module with neither a result nor a value input placed inside a behavior block (`analog for Placer { Resistor { r: 1k }(p, gnd); }`) is an anonymous instance (§10 rule 9), and `a_plain_module_placed_inside_an_analog_block_is_p0001_by_name` becomes the read of its branch current.
 **Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`
 **Depends on**: T308, T309
 **Requirement**: CALL-03
