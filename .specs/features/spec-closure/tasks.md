@@ -3721,7 +3721,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C184 (EVAL-08 AC 9): `derivative::eval08_ac9_value_input_differentiated_differentiate_placer_s_expression` passes (`parity-behavior`)
+- [x] C184 (EVAL-08 AC 9): `derivative::eval08_ac9_value_input_differentiated_differentiate_placer_s_expression` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run parity-behavior

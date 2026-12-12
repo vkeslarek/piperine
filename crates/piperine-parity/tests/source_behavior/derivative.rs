@@ -153,3 +153,10 @@ fn ddx_through_a_captured_value_is_six() {
     // `let k = v(a) * 3.0; let f = |x| x * k; ddx(f(2.0), v(a))` is 6: the tangent flows through the closure's environment
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("captured", "v(o)", Coordinate::Time(0.0)), 6.0, DerivativeOperatingPoint::output("CapturedValueBench"));
 }
+
+#[test]
+fn eval08_ac9_value_input_differentiated_differentiate_placer_s_expression() {
+    // `OperandDerivative(a, o, v(a) * 5.0)` reads `ddx(x, v(p))` of its operand `x`: the placer's expression is
+    // differentiated, so the output is 5
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("operand", "v(o)", Coordinate::Time(0.0)), 5.0, DerivativeOperatingPoint::output("OperandDerivativeBench"));
+}

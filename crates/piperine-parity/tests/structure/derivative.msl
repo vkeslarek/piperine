@@ -173,3 +173,16 @@ module CapturedValueBench() {
     let c = CapturedValue(a, o);
 }
 analog for CapturedValueBench { v(a, gnd) +> 0.7; }
+
+// -- EVAL-08: `ddx` of a value input
+
+/// `ddx(x, v(p))` where `x` is the operand `v(a) * 5.0` the placer writes and `p` is the node `a`: the derivative of the placer's expression, 5.
+module OperandDerivative(p: Electrical, o: Electrical, x: f64) {}
+analog for OperandDerivative { v(o, gnd) +> ddx(x, v(p, gnd)); }
+
+module OperandDerivativeBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let g = OperandDerivative(a, o, v(a, gnd) * 5.0);
+}
+analog for OperandDerivativeBench { v(a, gnd) +> 0.7; }
