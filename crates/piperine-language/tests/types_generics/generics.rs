@@ -603,3 +603,15 @@ fn written_generic_arguments_on_an_item_with_no_generics_are_e0187_for_every_cal
         assert_eq!(GenericSources::codes_of(&found), ["E0187"], "{kind}: {found:?}");
     }
 }
+
+#[test]
+fn lengths_over_the_params_of_an_impl_are_one_type_only_token_for_token() {
+    // §1.2.3: the params of the item being checked include the `impl`'s
+    let head = "struct S<const N: usize> { a: [f64; N] }\n";
+    let signature = format!("{head}impl<const N: usize> S<N> {{ fn f(self, x: [f64; N + 1]) -> [f64; 1 + N] {{ x }} }}\n");
+    assert_eq!(GenericSources::codes_of(&GenericSources::model_errors(&signature)), ["E0180"]);
+    let local = format!("{head}impl<const N: usize> S<N> {{ fn f(self, x: [f64; N + 1]) -> f64 {{ let y: [f64; 1 + N] = x; y[0] }} }}\n");
+    assert_eq!(GenericSources::codes_of(&GenericSources::model_errors(&local)), ["E0180"]);
+    let same = format!("{head}impl<const N: usize> S<N> {{ fn f(self, x: [f64; N + 1]) -> [f64; N + 1] {{ x }} }}\n");
+    assert_eq!(GenericSources::standard_codes(&same), Vec::<String>::new());
+}

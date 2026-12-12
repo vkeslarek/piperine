@@ -8,6 +8,7 @@ use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::check::TypeCheckContext;
 use crate::types::{Obligation, CheckedType};
+use crate::types::generics::tables::GenericsTables;
 
 /// The parts of a function signature, each typed on its own.
 pub(in crate::types) struct SignatureParts {
@@ -72,7 +73,7 @@ impl ExpressionTyping<'_, '_> {
     /// does not stop the others from being typed, so the body can still be checked.
     pub(in crate::types) fn signature_parts(&mut self, decl: DeclarationId) -> Option<SignatureParts> {
         // what the types of a generic signature defer (`[T; N + 1]`) is recorded under the function
-        let generic_item = self.state.design.declaration_data(decl).generics_span.map(|_| decl);
+        let generic_item = GenericsTables::scope_of(self.state.design, decl);
         let outer = self.state.generics.replace_generic_item(generic_item);
         let parts = self.signature_parts_of(decl);
         self.state.generics.replace_generic_item(outer);
@@ -130,7 +131,7 @@ impl ExpressionTyping<'_, '_> {
     /// signature outside the subset is refused once and the body is still checked, with the
     /// parameters that could not be typed silent.
     pub(in crate::types) fn function(&mut self, decl: DeclarationId) {
-        let generic_item = self.state.design.declaration_data(decl).generics_span.map(|_| decl);
+        let generic_item = GenericsTables::scope_of(self.state.design, decl);
         let outer = self.state.generics.replace_generic_item(generic_item);
         self.function_of(decl);
         self.state.generics.replace_generic_item(outer);

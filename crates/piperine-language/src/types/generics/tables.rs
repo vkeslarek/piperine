@@ -30,6 +30,14 @@ impl GenericsTables {
         self.generic_item
     }
 
+    /// The generic item `decl` is checked as: itself when it has a list, or sits in an `impl` or a trait that has one, whose
+    /// params a method's signature and body write lengths over as its own (§1.2.3). `None` for an item with no generics around it.
+    pub(in crate::types) fn scope_of(design: &crate::pom::Design, decl: DeclarationId) -> Option<DeclarationId> {
+        let generic = |item: DeclarationId| design.declaration_data(item).generics_span.is_some();
+        let enclosing = design.declaration_data(decl).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, crate::pom::DeclarationKind::Impl(_) | crate::pom::DeclarationKind::Trait(_)));
+        (generic(decl) || enclosing.is_some_and(generic)).then_some(decl)
+    }
+
     /// Set the generic item being checked, and give the one it replaces.
     pub(in crate::types) fn replace_generic_item(&mut self, item: Option<DeclarationId>) -> Option<DeclarationId> {
         std::mem::replace(&mut self.generic_item, item)
