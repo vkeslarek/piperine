@@ -92,19 +92,36 @@ impl GenericsSolver<'_, '_> {
         *self.state.generics.canonical_lengths.entry(key).or_insert(expr)
     }
 
+    /// Whether `length` is written over the const params of `current`, the definition being checked, in tokens a key can read: a
+    /// bare param of it, or an expression that names one.
+    pub(in crate::types) fn is_written_in_the_definition(&self, length: &Length, current: DeclarationId) -> bool {
+        let own: Vec<DeclarationId> = GenericSignature::of(self.state.design, current).parameters().iter().map(|parameter| parameter.declaration).collect();
+        let tokens = LengthTokens { design: self.state.design };
+        match length {
+            Length::Generic(ConstTerm::Param(parameter)) => own.contains(parameter),
+            Length::Generic(ConstTerm::Expression(expr)) => tokens.is_written_in_tokens(*expr) && tokens.names(*expr).iter().any(|name| own.contains(name)),
+            _ => false,
+        }
+    }
+
     /// Whether `found` and `expected`, two lengths a definition meets, are two lengths of the definition being checked that are
     /// not the same expression token for token (§1.2.3): `N + 1` and `1 + N` are two types though they evaluate equal, and so are
     /// `N` and `N + 0`, a bare param being one token. A length
     /// of another item (a callee's, before its arguments are folded) is compared by value at the instantiation instead.
     pub(in crate::types) fn lengths_of_the_definition_differ(&self, found: &Length, expected: &Length) -> bool {
         let Some(current) = self.state.generics.generic_item() else { return false };
-        let own: Vec<DeclarationId> = GenericSignature::of(self.state.design, current).parameters().iter().map(|parameter| parameter.declaration).collect();
-        let tokens = LengthTokens { design: self.state.design };
-        let written_here = |length: &Length| match length {
-            Length::Generic(ConstTerm::Param(parameter)) => own.contains(parameter),
-            Length::Generic(ConstTerm::Expression(expr)) => tokens.is_written_in_tokens(*expr) && tokens.names(*expr).iter().any(|name| own.contains(name)),
-            _ => false,
-        };
+        let written_here = |length: &Length| self.is_written_in_the_definition(length, current);
         matches!((found, expected), (Length::Generic(_), Length::Generic(_))) && found != expected && written_here(found) && written_here(expected)
+    }
+}
+
+impl GenericsSolver<'_, '_> {
+    /// Whether `found` is an array whose length is an expression over the const params of the definition being checked, where
+    /// `expected` is an array whose length is another expression: the one the instantiation of the definition folds.
+    pub(in crate::types) fn length_is_written_in_the_definition(&self, found: &crate::types::CheckedType, expected: &crate::types::CheckedType) -> bool {
+        use crate::types::CheckedType;
+        let (CheckedType::Array(_, written), CheckedType::Array(_, wanted)) = (found, expected) else { return false };
+        let Some(current) = self.state.generics.generic_item() else { return false };
+        matches!((written, wanted), (Length::Generic(ConstTerm::Expression(_)), Length::Generic(ConstTerm::Expression(_)))) && written != wanted && self.is_written_in_the_definition(written, current)
     }
 }

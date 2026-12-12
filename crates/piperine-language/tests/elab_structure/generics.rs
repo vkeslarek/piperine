@@ -348,3 +348,30 @@ fn a_struct_that_holds_a_generic_instance_has_the_instances_entry() {
     let ir = SourceElaboration::ir(src, "Top");
     assert!(ir.check().is_empty(), "the IR with a nested generic instance checks");
 }
+
+/// A struct with a generic method over a length `K + 1`, called by a generic function over its own `N`.
+struct MethodLength;
+
+impl MethodLength {
+    /// The items: the method, and a function that calls it with `b` written as `second`.
+    fn items(second: &str) -> String {
+        format!(
+            "struct Gauge {{ gain: f64 }}\nimpl Gauge {{ fn pair<const K: usize>(self, a: [f64; K], b: [f64; K + 1]) -> f64 {{ a[0] * b[0] * self.gain }} }}\n\
+             fn call<const N: usize>(a: [f64; N], b: {second}) -> f64 {{ let g = Gauge {{ gain: 2.0 }}; g.pair(a, b) }}"
+        )
+    }
+}
+
+#[test]
+fn a_generic_method_over_a_length_elaborates_when_the_count_is_right() {
+    // the method's `K` is inferred as `N` from `a`, so `b` must be `[f64; N + 1]`: three values after two
+    let found = GenericCall::found(&MethodLength::items("[f64; N + 1]"), "v(o) +> call([1.0, 2.0], [1.0, 2.0, 3.0]);");
+    assert_eq!(found, Vec::<(String, String)>::new());
+}
+
+#[test]
+fn a_generic_method_over_a_length_is_e0180_naming_the_instantiation_when_the_count_is_wrong() {
+    // `b` is `[f64; N]` where the method wants `[f64; N + 1]`: judged when `call::<2>` is instantiated
+    let found = GenericCall::found(&MethodLength::items("[f64; N]"), "v(o) +> call([1.0, 2.0], [1.0, 2.0]);");
+    assert!(found.iter().any(|(code, message)| code == "E0180" && message.contains("`call::<2>`") && message.contains("an array of 3 elements is expected, found one of 2")), "{found:?}");
+}

@@ -40,6 +40,12 @@ impl GenericsTables {
         std::mem::replace(&mut self.placement_substitution, substitution)
     }
 
+    /// Set what the const params of the callee being met stand for (`length_under`), and give the terms it replaces: a call, a method
+    /// call and a placement meet a callee's lengths under the arguments they give it, and put the old terms back after.
+    pub(in crate::types) fn replace_length_under(&mut self, terms: Vec<(DeclarationId, ConstTerm)>) -> Vec<(DeclarationId, ConstTerm)> {
+        std::mem::replace(&mut self.length_under, terms)
+    }
+
     /// Take the arguments a bound writes for its trait, once.
     pub(in crate::types) fn take_bound_substitution(&mut self) -> Option<Substitution> {
         self.bound_substitution.take()

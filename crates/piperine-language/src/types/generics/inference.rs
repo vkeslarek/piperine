@@ -178,9 +178,9 @@ impl GenericsSolver<'_, '_> {
         let ret = self.substitute(&substitution, &ret);
         self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone())));
         // a length of the callee over its own params meets the arguments under what this call gives those params
-        let outer = std::mem::replace(&mut self.state.generics.length_under, substitution.const_terms());
+        let outer = self.state.generics.replace_length_under(substitution.const_terms());
         let finished = self.expressions().finish_call(expr, callee, function, params, ret, args, false);
-        self.state.generics.length_under = outer;
+        self.state.generics.replace_length_under(outer);
         finished
     }
 

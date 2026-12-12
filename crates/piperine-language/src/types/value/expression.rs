@@ -61,7 +61,8 @@ impl ExpressionTyping<'_, '_> {
             }
             let found = self.expected_flow(expr, &node, file, expected, code);
             self.report_found_mismatch(expr, file, node.span, found.clone(), expected, code);
-            let recorded = found.filter(|found| found.has_a_length_the_expected_expression_hides(expected));
+            let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, expected));
+            let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(expected));
             self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or_else(|| expected.clone()));
         })
     }

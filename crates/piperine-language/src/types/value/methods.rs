@@ -132,19 +132,23 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.instantiations.insert(expr, instantiation);
         }
         // a generic method: the arguments its own parameters take at this call, after the `impl`'s (§3.8.5)
-        let (rest, ret) = match self.state.design.declaration_data(function).generics_span {
+        let (rest, ret, under) = match self.state.design.declaration_data(function).generics_span {
             Some(_) => {
                 let file = self.file_of_expression(expr);
                 let span = self.state.design.expression_node(expr).span;
                 let (own, arguments) = self.generics().method_arguments(expr, function, (&called.params, &called.result), &called.substitution, args, (file, span))?;
                 self.state.result.method_arguments.insert(expr, arguments);
-                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result))
+                // a length of the method over its own params meets the arguments under what this call gives them (`Obligation::SameLength`)
+                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result), own.const_terms())
             }
-            None => (called.params, called.result),
+            None => (called.params, called.result, Vec::new()),
         };
         let callee = if matches!(recv_ty, CheckedType::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
         self.state.result.callees.insert(expr, callee);
-        self.apply(expr, &rest, args)?;
+        let outer = self.state.generics.replace_length_under(under);
+        let applied = self.apply(expr, &rest, args);
+        self.state.generics.replace_length_under(outer);
+        applied?;
         Some(ret)
     }
 

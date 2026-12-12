@@ -615,3 +615,5 @@ piperine-language	types_generics	a_callee_length_not_yet_substituted_is_compared
 piperine-language	types_generics	a_cast_to_another_type_is_another_length	kept: asserts the key of a cast reads the target type, so two casts to different types are two lengths
 piperine-language	types_generics	two_lengths_with_a_cast_in_the_same_tokens_are_one_type	kept: asserts two lengths with the same cast tokens are one type
 piperine-language	types_generics	two_lengths_with_a_path_of_two_segments_in_the_same_tokens_are_one_type	kept: asserts two lengths with a two-segment path are one type
+piperine-language	elab_structure	a_generic_method_over_a_length_elaborates_when_the_count_is_right	kept: asserts a generic method over K + 1 called with the right counts elaborates
+piperine-language	elab_structure	a_generic_method_over_a_length_is_e0180_naming_the_instantiation_when_the_count_is_wrong	kept: asserts a generic method over K + 1 called with a wrong count is E0180 naming the caller's instantiation
