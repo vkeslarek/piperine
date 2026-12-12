@@ -576,8 +576,7 @@ impl Session {
     }
 
     /// What the `tf`, `pz` and `sens` requests name, resolved against `ir` before anything compiles:
-    /// the voltage source `input` (`P0010` for an instance with no potential branch, `E0801` for
-    /// none), the node `output` (`E0801`), the `wrt` params (`E0801`; `P0010` for one a child
+    /// the voltage source `input` (`E0801` for an instance with no source flow, or several, as `i(source)`), the node `output` (`E0801`), the `wrt` params (`E0801`; `P0010` for one a child
     /// derives a param from), and for `sens` that no printed signal is a discrete net (`P0010`).
     fn small_signal_of(ir: &Ir, spec: &RunSpec, probes: &[Probe]) -> Result<(Option<Transfer>, Vec<ParamPath>), Failure> {
         let top = ir.top().path();
@@ -590,10 +589,13 @@ impl Session {
                 }
                 let instance = full(input).into_iter().find_map(|path| ir.instance_at(&path));
                 let instance = instance.ok_or_else(|| Failure::Host { code: "E0801", message: format!("`input` names no instance of the design: `{input}`") })?;
-                let branch = Probe::source_branch(instance.body().branches()).ok_or_else(|| Failure::Host {
-                    code: "P0010",
-                    message: format!("`input` must be a voltage source: the instance `{}` has no potential contribution", instance.path()),
-                })?;
+                // the branch `i(<input>)` reads (`Probe::source_flow`); a transfer analysis excites it, which only a branch with a private flow unknown allows
+                let source = Probe::source_flow(input, instance.path(), instance.body().branches())?;
+                if !source.private {
+                    let message = format!("`input` must be a voltage source: the instance `{}` has only a flow contribution, a current source or a load, which a transfer analysis does not excite", instance.path());
+                    return Err(Failure::Host { code: "P0010", message });
+                }
+                let branch = source.branch;
                 let node = full(output).into_iter().find_map(|path| ir.node_at(&path));
                 let node = node.ok_or_else(|| Failure::Host { code: "E0801", message: format!("`output` names no node of the design: `{output}`") })?;
                 let input = BranchIdentifier::new(instance.path().to_string(), format!("b{branch}.flow"));

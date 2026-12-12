@@ -227,3 +227,62 @@ fn the_current_of_a_module_with_one_flow_and_no_other_branch_is_that_flow() {
     let table = PlacerRun::open(SWITCH_AND_FLOW_SOURCE, &["i(r1)"]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ValueInputRun::value(&table, "i(Top.r1)") - 0.5e-3).abs() < 1e-9, "{table:?}");
 }
+
+/// A transfer analysis of `Top.mid` over the input named `input`.
+struct TransferRun;
+
+impl TransferRun {
+    /// The table of the `tf` of `design`'s `Top` from `input` to `a`, or the failure that refuses it.
+    fn open(design: &str, input: &str) -> Result<Table, Failure> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("transfer.msl");
+        std::fs::write(&file, design).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("tf".into()), input: Some(input.into()), output: Some("a".into()), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides)?;
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
+        session.run(Rc::new(RefCell::new(Ignore)))
+    }
+
+    /// The code and message of the host refusal `result` is.
+    fn refusal(result: Result<Table, Failure>) -> (&'static str, String) {
+        match result.expect_err("the transfer must be refused") {
+            Failure::Host { code, message } => (code, message),
+            other => panic!("a host refusal, found {other}"),
+        }
+    }
+}
+
+/// `Top`: a 1 V source of the switch-and-flow kind at `a`, a plain resistor `r1` with one flow contribution, a module `Quiet`
+/// with no branch and a module `Twin` with two flow contributions to two branches and no potential branch.
+const TRANSFER_INPUTS: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    pub module Quiet(p: Electrical) { k: f64 = 1.0; }\n\
+    pub module Twin(p: Electrical, n: Electrical, q: Electrical) { r: f64 = 1k; }\nanalog for Twin { i(p, n) +> v(p, n) / r; i(p, q) +> v(p, q) / r; }\n\
+    pub module Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Source { if dc > 0.0 { v(p, n) +> dc; } else { v(p, n) +> 0.0; } }\n\
+    module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let x = Source(a, gnd);\n    let r1 = Resistor(a, gnd) { r: 2k };\n    let q = Quiet(a);\n    let t = Twin(a, gnd, b);\n}\n";
+
+#[test]
+fn the_input_of_a_transfer_reads_the_branch_the_current_of_the_instance_reads() {
+    // Part III 8.3: one rule gives the branch to `i(x)` and to the input of a `tf`: the switch branch of `x` is excited (gain 1, a source
+    // at the output node); the one plain flow contribution of `r1` is the branch `i(r1)` reads, which a transfer does not excite: P0010
+    let table = TransferRun::open(TRANSFER_INPUTS, "x").unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "gain") - 1.0).abs() < 1e-9, "{table:?}");
+    let (code, message) = TransferRun::refusal(TransferRun::open(TRANSFER_INPUTS, "r1"));
+    assert_eq!(code, "P0010", "{message}");
+    assert!(message.contains("`input` must be a voltage source") && message.contains("Top.r1") && message.contains("flow contribution"), "{message}");
+    // the probe reads that very branch
+    let current = PlacerRun::open(TRANSFER_INPUTS, &["i(r1)"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&current, "i(Top.r1)") - 0.5e-3).abs() < 1e-9, "{current:?}");
+}
+
+#[test]
+fn the_input_of_a_transfer_with_no_branch_or_several_flows_is_e0801_as_the_current_is() {
+    // none of the three: E0801 for `i(q)` and for the input `q`; several flow contributions and no potential branch: E0801 naming them
+    for (instance, needle) in [("q", "no potential branch and no flow contribution"), ("t", "several flow contributions")] {
+        let (code, message) = TransferRun::refusal(TransferRun::open(TRANSFER_INPUTS, instance));
+        assert_eq!(code, "E0801", "{message}");
+        assert!(message.contains(needle), "{message}");
+        let probe = PlacerRun::open(TRANSFER_INPUTS, &[&format!("i({instance})")]).expect_err("the probe is refused too");
+        assert!(probe.to_string().contains(needle), "the probe says the same: {probe}");
+    }
+}
