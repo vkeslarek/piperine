@@ -139,7 +139,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Every expression and statement `expr` reaches through operands and the statements of its blocks and loops.
-    fn reached(&self, expr: LoweredExpr) -> (Vec<LoweredExpr>, Vec<piperine_ir::StatementId>) {
+    pub(super) fn reached(&self, expr: LoweredExpr) -> (Vec<LoweredExpr>, Vec<piperine_ir::StatementId>) {
         let (mut expressions, mut statements) = (Vec::new(), Vec::new());
         let mut open = vec![expr];
         let mut seen = BTreeSet::new();

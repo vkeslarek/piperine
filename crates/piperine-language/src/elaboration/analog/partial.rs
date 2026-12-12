@@ -25,34 +25,56 @@ impl AnalogLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(call).span;
         let [value, probe] = args else { return None };
         let (unknown, reversed) = self.ddx_variable(scope, *probe)?;
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.analog.differentiated = true;
-        standalone.analog.value_input = true;
-        // the block holds locals the value may bind (a loop that stays a loop it reads, a `loop` that yields a value), where
-        // the argument of a core module's input holds none
-        standalone.values.may_bind_locals = !scope.digital.no_locals;
-        // a local the derivative would read is refused by the pass, naming it; the locals of the
-        // closure a `limit` takes are never read, `limit` being transparent
-        // the locals the argument binds (a closure's parameter, a `let` of a block) take the ids after the table's own: one table is the
-        // body's (or the site's, inside the input of a `delay` or a `convolve`), and the tangent statements bind theirs after these
-        standalone.values.locals = scope.values.locals.clone();
-        // an argument that assigns a local binds its locals as written (§14.2.3): its `let`s are real locals, and the `let`s outside
-        // it are read as their values, as the replay of a loop reads them (`replays.rs`)
-        if standalone.values.may_bind_locals && self.assigns_a_local(*value) {
-            standalone.digital.no_locals = false;
-            standalone.values.in_replay = true;
-            standalone.values.inline_lets = false;
-        }
-        let expr = self.values().lower_expression(&mut standalone, *value)?;
-        scope.adopt_standalone(&mut standalone);
-        scope.values.locals = standalone.values.locals.clone();
+        // inside a loop that stays a loop the value is read over the loop's own locals, each with its tangent twin
+        // (`loop_tangents.rs`)
+        let twins = if scope.digital.no_locals { None } else { self.twins_of(scope, unknown) };
+        let derivative = match twins {
+            Some(twins) => self.ddx_in_loop(scope, *value, unknown, &twins, span, &origin)?,
+            None => {
+            let mut standalone = Self::standalone_scope(scope);
+            standalone.analog.differentiated = true;
+            standalone.analog.value_input = true;
+            // the block holds locals the value may bind (a loop that stays a loop it reads, a `loop` that yields a value), where
+            // the argument of a core module's input holds none
+            standalone.values.may_bind_locals = !scope.digital.no_locals;
+            // a local the derivative would read is refused by the pass, naming it; the locals of the
+            // closure a `limit` takes are never read, `limit` being transparent
+            // the locals the argument binds (a closure's parameter, a `let` of a block) take the ids after the table's own: one table is the
+            // body's (or the site's, inside the input of a `delay` or a `convolve`), and the tangent statements bind theirs after these
+            standalone.values.locals = scope.values.locals.clone();
+            // an argument that assigns a local binds its locals as written (§14.2.3): its `let`s are real locals, and the `let`s outside
+            // it are read as their values, as the replay of a loop reads them (`replays.rs`)
+            if standalone.values.may_bind_locals && self.assigns_a_local(*value) {
+                standalone.digital.no_locals = false;
+                standalone.values.in_replay = true;
+                standalone.values.inline_lets = false;
+            }
+            let expr = self.values().lower_expression(&mut standalone, *value)?;
+            scope.adopt_standalone(&mut standalone);
+            scope.values.locals = standalone.values.locals.clone();
+                self.differentiated(scope, expr, unknown, None, span, &origin)?
+            }
+        };
+        let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, ValueType::F64, origin.clone()) } else { derivative };
+        let probe_span = self.state.design.expression_node(*probe).span;
+        let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
+        self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin });
+        Some(derivative)
+    }
+
+    /// The derivative of the lowered `expr` against `unknown`, as an expression of the body: the differentiator over the locals of
+    /// the scope, with `held` the local that holds the tangent of each local of a loop that stays a loop. `None` after a diagnostic.
+    pub(in crate::elaboration) fn differentiated(&mut self, scope: &mut ElaboratorScope, expr: LoweredExpr, unknown: Variable, held: Option<&std::collections::BTreeMap<u32, u32>>, span: crate::msl::Span, origin: &IrOrigin) -> Option<LoweredExpr> {
         // the body of the derivative is the one being lowered: it has no id yet and the pass reads none of it
         let limit_arguments = self.state.analog.limit_tangents.clone();
         // a function the expansion left to the differentiator is a call: its body is in the builder before the pass reads it,
         // and the tangent functions the pass makes take the ids after the variants lowered so far
         self.functions().flush_functions();
         let mut differentiation = Differentiation::new(&mut self.state.builder, BodyId(0), unknown).with_locals(scope.values.locals.clone()).with_limit_arguments(limit_arguments);
-        let derived = differentiation.of(expr);
+        let derived = match held {
+            Some(held) => differentiation.of_held(held, expr),
+            None => differentiation.of(expr),
+        };
         // the tangent statements of a loop bind locals of their own: the body declares them after its own (a core module's
         // input, which holds none, is refused by the check of that input)
         let added = differentiation.added_locals().to_vec();
@@ -73,12 +95,7 @@ impl AnalogLowering<'_, '_, '_> {
         };
         self.functions().skip_builder_functions();
         self.adopt_built_expressions();
-        let derivative = self.with_leaf_values(scope, derivative, span, &origin)?;
-        let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, ValueType::F64, origin.clone()) } else { derivative };
-        let probe_span = self.state.design.expression_node(*probe).span;
-        let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
-        self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin });
-        Some(derivative)
+        self.with_leaf_values(scope, derivative, span, origin)
     }
 
     /// Whether the expression `value` holds an assignment.
@@ -92,7 +109,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// probe's nodes, or the flow of the branch between them (the type checker accepted a probe call only). A
     /// branch the module gives no potential contribution is a leaf like any other (`flow_leaf_branch`), so a probe
     /// of the same flow contributes 1 and any other quantity is held constant (§14.2.3). `None` is a diagnostic.
-    fn ddx_variable(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId) -> Option<(Variable, bool)> {
+    pub(in crate::elaboration) fn ddx_variable(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId) -> Option<(Variable, bool)> {
         let node = self.state.design.expression_node(probe).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         let mut terminals = Vec::new();

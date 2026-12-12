@@ -152,6 +152,26 @@ impl<'b> Differentiation<'b> {
         result
     }
 
+    /// `∂expression/∂variable` where `expression` reads the locals of a loop that stays a loop: `tangents` gives the local that
+    /// holds the tangent of each of them (a mutable local the loop's own statements keep, `tangent(e)` written beside each
+    /// assignment `m = e`). A local not listed is a value the leaf does not move. The statements the tangent needs bind the
+    /// locals [`Differentiation::added_locals`] lists.
+    pub fn of_held(&mut self, tangents: &BTreeMap<u32, u32>, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        let origin = self.origin_of(expression);
+        if !self.carries(&self.type_of(expression)) {
+            return Ok(self.zero(&origin));
+        }
+        let mut frame = TangentFrame::of_block(self.builder, self.block_locals.clone(), &[], expression);
+        frame.tangent_of.extend(tangents.iter().map(|(local, tangent)| (*local, *tangent)));
+        let outer = self.frame.replace(frame);
+        let result = self.block_value(&[], expression);
+        let frame = std::mem::replace(&mut self.frame, outer);
+        if let (Ok(_), Some(frame)) = (&result, frame) {
+            self.block_locals = frame.locals;
+        }
+        result
+    }
+
     /// The tangent of `expression` against the variable: `Zero` for a value that does not move with it or carries no
     /// `f64`, else an expression of the value's tangent shape.
     pub(crate) fn tangent(&mut self, expression: ExpressionId) -> Result<Tangent, NotDifferentiable> {

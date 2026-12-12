@@ -802,6 +802,7 @@ impl ValueLowering<'_, '_, '_> {
                             scope.values.local_initializers.insert(local, init);
                         }
                         out.push(self.statement(Statement::Let { local, initial_value: init }));
+                        self.analog().bind_twins(scope, out, local, init, span);
                         true
                     }
                     _ => false,

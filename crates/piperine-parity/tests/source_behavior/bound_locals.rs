@@ -84,11 +84,12 @@ fn the_replay_of_a_loop_that_holds_an_emit_declares_no_second_trace_site() {
 }
 
 #[test]
-fn a_ddx_inside_a_loop_that_stays_a_loop_refuses_a_let_the_loop_assigns_by_name() {
-    // G26 `while n < 2 { let d = m * m; m = 3 m; s += ddx(d) }`: the derivative inside the loop would need the tangent of `m` carried
-    // by the iterations, so the read is refused (`E0416`) in place of reading the value `m` had before the loop (2.8 for 14)
-    let refused = BoundLocals::project().compile("BenchG26").err().map(|report| report.to_string()).unwrap_or_default();
-    assert!(refused.contains("E0416"), "a `ddx` of a value read in a loop that assigns what it reads is refused by name: {refused}");
+fn a_ddx_inside_a_loop_that_stays_a_loop_reads_the_tangent_the_loop_carries() {
+    // G26 `while n < 2 { let d = m * m; m = 3 m; s += ddx(d) }` is `2x + 18x` = 14; the same loop as a `for` over a run-time range: 14;
+    // a `while` that assigns two locals each read by the other (`t = p; p = p x + q; q = 2 t`, `s += ddx(p) + ddx(q)`): iteration 1
+    // `(2x + 1) + 2` = 4.4, iteration 2 `(3x^2 + 2x + 2) + (4x + 2)` = 9.67, 14.07; a `ddx` of a `limit` result bound before the loop,
+    // read with a loop-carried `m = 3 m` (`d = limit(m m)`, `s += ddx(d m)`): `2x * 3x + x^2 * 3` + `2x * 9x + x^2 * 9` = 4.41 + 13.23 = 17.64
+    BoundLocals::assert_all(&[("BenchG26", 14.0), ("BenchLoopFor", 14.0), ("BenchLoopCross", 14.07), ("BenchLoopLimit", 17.64)]);
 }
 
 #[test]

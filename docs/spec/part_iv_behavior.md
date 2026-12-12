@@ -872,9 +872,7 @@ entering the module at its port `p`.
   - *The tangent of a statement* is a statement beside it, under the same control flow: `let x = e` gains `let dx = de`; `x = e` gains
     `dx = de`; a pattern binds the tangents of what it binds; a loop, `break`, `continue` and an early `return` run as written. A
     `while`, a `loop`, an `if let`, a `let` of a pattern, an assignment to a field or an element, an array read by an index and a
-    call made for its effect are differentiated like any other form. A `ddx` written inside a loop that stays a loop (a `while`, a `loop`
-    or a `for` over a run-time range) whose value reads a `let` of the enclosing block that the loop assigns is `E0416`: that value
-    changes with the iteration, and its tangent would have to be carried by the loop (GAPS L109).
+    call made for its effect are differentiated like any other form.
   - *The tangent of a function* `f` is the function `f'(args, dargs)` whose body is the tangent of `f`'s body, one per
     instantiation of `f`, made once. A call `f(a)` under a `ddx` becomes `f'(a, da)`: the body runs once, so a function that emits a
     trace emits once. A recursive `f` has a recursive `f'`.

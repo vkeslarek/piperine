@@ -67,6 +67,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let origin = self.expression_origin(looped);
         let ran = self.lower_expression(&mut replay, looped)?;
+        statements.extend(std::mem::take(&mut replay.values.pending));
         statements.push(self.statement(Statement::Expression(ran)));
         scope.adopt_standalone(&mut initial);
         scope.adopt_standalone(&mut replay);

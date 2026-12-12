@@ -187,3 +187,15 @@ module TangentConvolveCmp(a: Electrical, o: Electrical) {}
 analog for TangentConvolveCmp { v(o, gnd) +> convolve(ddx(if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) * v(a, gnd) }, v(a, gnd)), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); }
 module BenchTangentConvolveCmp() { signal a: Electrical; signal o: Electrical; let m = TangentConvolveCmp(a, o); }
 analog for BenchTangentConvolveCmp { v(a, gnd) +> 0.7; }
+module LoopFor(a: Electrical, o: Electrical) {}
+analog for LoopFor { let m = v(a, gnd); let s = 0.0; let cnt = (v(a, gnd) * 0.0 + 2.0) as i32; for j in 0..cnt { let d = m * m; m = m * 3.0; s = s + ddx(d, v(a, gnd)); } v(o, gnd) +> s; }
+module BenchLoopFor() { signal a: Electrical; signal o: Electrical; let m = LoopFor(a, o); }
+analog for BenchLoopFor { v(a, gnd) +> 0.7; }
+module LoopCross(a: Electrical, o: Electrical) {}
+analog for LoopCross { let p = v(a, gnd); let q = v(a, gnd); let s = 0.0; let n = 0; while n < 2 { let t = p; p = p * v(a, gnd) + q; q = t * 2.0; s = s + ddx(p, v(a, gnd)) + ddx(q, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopCross() { signal a: Electrical; signal o: Electrical; let m = LoopCross(a, o); }
+analog for BenchLoopCross { v(a, gnd) +> 0.7; }
+module LoopLimit(a: Electrical, o: Electrical) {}
+analog for LoopLimit { let m = v(a, gnd); let d = limit(m * m, |new, old| new); let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; s = s + ddx(d * m, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopLimit() { signal a: Electrical; signal o: Electrical; let m = LoopLimit(a, o); }
+analog for BenchLoopLimit { v(a, gnd) +> 0.7; }

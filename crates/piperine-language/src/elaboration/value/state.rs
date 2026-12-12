@@ -102,6 +102,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// What each block-local `let` read where it was bound: the values the lets it reads held at that point
     /// (`environment.rs`). A read of the `let` reads its source in this environment, whatever is assigned afterwards.
     pub(in crate::elaboration) let_environment: BTreeMap<DeclarationId, std::rc::Rc<super::environment::BoundEnvironment>>,
+    /// The tangent twins, against each probe a `ddx` of it names, of the locals of the loop that stays a loop being lowered
+    /// (`loop_tangents.rs`); empty outside such a loop.
+    pub(in crate::elaboration) loop_tangents: Vec<crate::elaboration::analog::loop_tangents::LoopTangents>,
     /// The `let`s assigned in the loop that stays a loop being lowered, each with whether it was already refused: the loop is
     /// replayed where it ends to hold what they are after it (`replays.rs`).
     pub(in crate::elaboration) loop_assigned: BTreeMap<DeclarationId, bool>,
@@ -155,6 +158,7 @@ impl ValueScope {
             let_sources: BTreeMap::new(),
             assigned_values: BTreeMap::new(),
             let_environment: BTreeMap::new(),
+            loop_tangents: Vec::new(),
             unreadable: BTreeMap::new(),
             loop_assigned: BTreeMap::new(),
             replay_held: BTreeMap::new(),

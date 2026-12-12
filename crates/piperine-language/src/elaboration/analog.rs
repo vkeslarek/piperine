@@ -11,6 +11,7 @@ pub(super) mod expansion;
 pub(super) mod host_sources;
 mod inflow;
 mod last_accepted;
+pub(super) mod loop_tangents;
 mod nature;
 mod node_choice;
 mod observables;

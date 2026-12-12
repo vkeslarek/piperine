@@ -225,7 +225,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The value the `let` `binding` holds before the assignment being noted, lowered in `standalone`: what the assignments
     /// before it left, the `limit` it bound, or its source expression.
-    pub(super) fn value_before(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn value_before(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
         if let Some(held) = standalone.values.assigned_values.get(&binding).copied() {
             return Some(held);
         }

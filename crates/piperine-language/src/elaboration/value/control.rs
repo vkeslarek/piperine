@@ -61,6 +61,7 @@ impl ValueLowering<'_, '_, '_> {
             return true;
         }
         let Some(value) = self.lower_expression(scope, rhs) else { return false };
+        self.analog().assign_twins(scope, out, &place, op.map(Self::binary_op), value, node.span);
         out.push(self.statement(Statement::Assign { place, operator: op.map(Self::binary_op), value }));
         self.note_assignment(scope, &AssignmentNote { assignment: expr, target: lhs, operator: op, value: rhs, method: None });
         true
@@ -113,11 +114,16 @@ impl ValueLowering<'_, '_, '_> {
     /// The statements of a loop body, lowered with the frame of a loop whose value has type
     /// `value` pushed (`break` reads it).
     pub(super) fn lower_loop_body(&mut self, scope: &mut ElaboratorScope, body: &BlockNode) -> Option<Vec<LoweredStmt>> {
+        let outermost = scope.values.loops.is_empty();
+        self.analog().open_loop_tangents(scope, body);
         self.refuse_loop_carried_reads(scope, body);
         scope.values.loops.push(ValueLoopFrame);
         let raised = scope.values.inline_exits.last().map(|frame| frame.flag_uses);
         let lowered = self.lower_statements(scope, &body.statements);
         scope.values.loops.pop();
+        if outermost {
+            self.analog().close_loop_tangents(scope);
+        }
         if let (Some(before), Some(frame)) = (raised, scope.values.inline_exits.last_mut()) {
             frame.loop_flagged |= frame.flag_uses > before;
         }
