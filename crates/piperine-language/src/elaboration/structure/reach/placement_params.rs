@@ -47,6 +47,9 @@ pub(in crate::elaboration) struct PlacementParams {
     pub(in crate::elaboration) values: BTreeMap<DeclarationId, TypeConstant>,
     /// The params that do not fold, each to the expression it is read as.
     pub(in crate::elaboration) deferred: BTreeMap<DeclarationId, DeferredParam>,
+    /// The `where` of each param whose condition reads a param that does not fold: it cannot be judged here, and a hoisted placement
+    /// checks it when the run starts (`StructureLowering::lower_deferred_conditions`).
+    pub(in crate::elaboration) deferred_conditions: Vec<BodyExpressionId>,
     /// What is wrong with the placement.
     pub(in crate::elaboration) faults: Vec<ParamFault>,
 }
@@ -113,8 +116,10 @@ impl StructureLowering<'_, '_, '_> {
             let data = self.state.design.declaration_data(*param).clone();
             let DeclarationKind::Param(declared) = &data.kind else { continue };
             let Some(condition) = declared.where_ else { continue };
-            if let Ok(TypeConstant::Bool(false)) = self.state.constants.value(condition, &bindings) {
-                folded.faults.push(ParamFault::WhereFalse(data.name.as_ref().map_or("", |n| n.text.as_str()).to_string()));
+            match self.state.constants.value(condition, &bindings) {
+                Ok(TypeConstant::Bool(false)) => folded.faults.push(ParamFault::WhereFalse(data.name.as_ref().map_or("", |n| n.text.as_str()).to_string())),
+                Err(ConstFault::UnboundParam { .. }) if !folded.deferred.is_empty() => folded.deferred_conditions.push(condition),
+                _ => {}
             }
         }
         folded

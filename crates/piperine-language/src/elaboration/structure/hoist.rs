@@ -22,7 +22,7 @@
 //! what the placer computes (a probe, a carrier, a result) is hoisted, since that value cannot cross the device boundary.
 
 use super::StructureLowering;
-use piperine_ir::{TypeConstant, Drive, ExpressionId as LoweredExpr, Hoisted, NodeRole, StatementId as LoweredStmt};
+use piperine_ir::{BinaryOp, Expression, ValueType, TypeConstant, Drive, ExpressionId as LoweredExpr, Hoisted, NodeRole, StatementId as LoweredStmt};
 
 use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::constants::Bindings;
@@ -368,6 +368,7 @@ impl StructureLowering<'_, '_, '_> {
         self.state.constants.set_substitution(outer);
         let folded = folded?;
         let bound = folded.values;
+        let deferred_conditions = folded.deferred_conditions;
         // a placement written in generation is named by its iteration too: `y[1]`, `idt$0[1]`
         let name = format!("{}{}", self.hoisted_name(parent, call, module), key.subscripts());
         let prefix = format!("{}{name}.", self.state.structure.frames[parent].prefix);
@@ -409,6 +410,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.state.structure.frames.push(frame);
         let index = self.state.structure.frames.len() - 1;
+        self.state.structure.deferred_conditions.extend(deferred_conditions.into_iter().map(|condition| (index, condition)));
         self.state.structure.frames[parent].placements.insert(key.clone(), index);
         let outer = self.state.constants.set_substitution(substitution);
         let hoisted = self.hoist_frame(scope, OpenedFrame { call, index, module, name: &name, ports: &ports, bound: &bound });
@@ -530,6 +532,29 @@ impl StructureLowering<'_, '_, '_> {
             frame += 1;
         }
         stmts
+    }
+
+    /// The `where` of every param a hoisted placement deferred, lowered in the frame of its placement (it reads the deferred values
+    /// in place, over the placer's params) and joined into one condition, which the body checks when the run starts: the check
+    /// a placement that keeps its body makes at elaboration, once the value is known (`E0317`, §8.1.16). `None` when no
+    /// placement defers a `where`.
+    pub(super) fn lower_deferred_conditions(&mut self, scope: &mut ElaboratorScope) -> Option<LoweredExpr> {
+        let conditions = std::mem::take(&mut self.state.structure.deferred_conditions);
+        let mut joined: Option<LoweredExpr> = None;
+        for (frame, condition) in conditions {
+            let entry = self.enter_frame(scope, frame);
+            let lowered = self.values().lower_expression(scope, condition);
+            self.leave_frame(scope, entry);
+            let lowered = lowered?;
+            joined = Some(match joined {
+                None => lowered,
+                Some(earlier) => {
+                    let origin = self.state.locator.declaration(self.state.structure.frames[frame].module);
+                    self.emit(Expression::Binary { operator: BinaryOp::And, left: earlier, right: lowered }, ValueType::Bool, origin)
+                }
+            });
+        }
+        joined
     }
 
     /// Whether `module` holds only what a hoisted module can hold: no placement of a module that is

@@ -203,6 +203,7 @@ impl StructureLowering<'_, '_, '_> {
         scope.values.keys = keys.clone();
         self.state.digital.structure = Structure::default();
         self.state.structure.frames = vec![CarrierFrame::root(module)];
+        self.state.structure.deferred_conditions.clear();
         self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();
         self.state.structure.body_keys = keys.clone();
         self.state.constants.set_frame_params(keys.clone());
@@ -241,6 +242,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
         }
+        self.join_deferred_conditions(&mut scope, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
         self.analog().check_selector_rule(&scope);
         let (children, child_plans): (Vec<Child>, Vec<ChildPlan>) = self.lower_children(&mut scope, module).into_iter().unzip();
@@ -281,6 +283,21 @@ impl StructureLowering<'_, '_, '_> {
             self.built(built);
         }
         self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches });
+    }
+
+    /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of the
+    /// body's first param, which reads them: a deferred value reads the placer's params, so the check runs when any of them is
+    /// set and when the run starts. A placer with no param holds no deferred value, so none is left to judge.
+    fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, params: &mut [BodyParam]) {
+        let Some(condition) = self.lower_deferred_conditions(scope) else { return };
+        let Some(first) = params.first_mut() else { return };
+        first.check = Some(match first.check {
+            None => condition,
+            Some(own) => {
+                let origin = first.origin.clone();
+                self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
+            }
+        });
     }
 
     /// The param `param` of `module` as the body has it: its type, its `where` lowered over the
