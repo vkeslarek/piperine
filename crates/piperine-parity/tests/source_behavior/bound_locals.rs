@@ -1,0 +1,101 @@
+//! A `let` reads the value its source had where it was bound, for every kind of value, and a loop or a `ddx` argument that
+//! assigns a local runs as written (Part IV §14.2.3, §11 rule 1, rule 12): the design is in `tests/operators/bound_locals.msl`;
+//! each bench reads `v(o)` at its operating point with `v(a)` = 0.7, and each expected value is the closed form written beside it.
+#![cfg(unix)]
+
+use std::path::{Path, PathBuf};
+
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::project::ParityProject;
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
+
+/// The project of `tests/operators/bound_locals.msl`.
+struct BoundLocals;
+
+impl BoundLocals {
+    /// The project of the model file.
+    fn project() -> ParityProject {
+        let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/operators/bound_locals.msl");
+        ParityProject::new(&path)
+    }
+
+    /// `v(o)` of the bench `top` at its operating point.
+    fn output(top: &str) -> f64 {
+        let mut running = Self::project().compile(top).unwrap_or_else(|report| panic!("{report}"));
+        let o = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.o")).expect("node o").id().index());
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+        solved.get_node(&o).expect("v(o)")
+    }
+
+    /// Checks each bench of `cases` against its closed form.
+    fn assert_all(cases: &[(&str, f64)]) {
+        for (top, wanted) in cases {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::OperatingPoint), *wanted, Self::output(top));
+        }
+    }
+}
+
+#[test]
+fn a_let_keeps_the_value_it_was_bound_to_whatever_it_holds() {
+    // G1 a chain `q = 2m; d = q m; m = 10 m` is `2 m^2` over the first `m`: 2.8; G2 two readers of `m`, one reassigned: 11.2;
+    // G3, G5, G8, G9 an `if`, a `for`, `m *= 10` and `d += m` after the `let`: 1.4, 9.4, 1.4, 11.4; G17 `d` reassigned between two
+    // assignments of `m`: 14.7; G34 a `let` bound from `d` after `m = 10 m`: 14.7; G35 `d = ddx(m^3)`: 5.67
+    BoundLocals::assert_all(&[("BenchG1", 2.8), ("BenchG2", 11.2), ("BenchG3", 1.4), ("BenchG5", 9.4), ("BenchG8", 1.4), ("BenchG9", 11.4), ("BenchG17", 14.7), ("BenchG34", 14.7), ("BenchG35", 5.67)]);
+}
+
+#[test]
+fn an_aggregate_a_limit_an_option_and_a_closure_keep_the_value_they_were_bound_to() {
+    // G11 a tuple, G12 an array, G13 a struct bound from `m` before `m = 10 m`: 2.4, 2.4, 1.4; G10 a `limit` of `m * m`: 1.4;
+    // G14 `Some(m * m)`: 1.4; G15 a closure over `m`, whose call `f(x)` is 0.49 (a closure captures by value, §1.5.14): 1.4;
+    // G54 and G55 the values of G10's `d` and G14's `w`: 0.49; G66 the `limit` read as the input of a `delay`: 0.49
+    BoundLocals::assert_all(&[("BenchG11", 2.4), ("BenchG12", 2.4), ("BenchG13", 1.4), ("BenchG10", 1.4), ("BenchG14", 1.4), ("BenchG15", 1.4), ("BenchG15v", 0.49), ("BenchG54", 0.49), ("BenchG55", 0.49), ("BenchG66", 0.49)]);
+}
+
+#[test]
+fn a_let_bound_again_holds_its_new_value() {
+    // G7 `for j in 0..2 { let d = m * m; m = 3 m; s += ddx(d) }` is `2x + 18x` = 14; G52 the `ddx` before `m = 3 m`: 14; G50 `let k = 2 m` in a `while`, `s += k k`, `m = m x`: `8x + 16 x^3` = 11.088; G57 `let d = m; d = 2 d; s += ddx(d); m = 3 m`
+    // in a `for`: `2 + 6` = 8
+    BoundLocals::assert_all(&[("BenchG7", 14.0), ("BenchG52", 14.0), ("BenchG50", 11.088), ("BenchG57", 8.0)]);
+}
+
+#[test]
+fn a_loop_that_assigns_a_let_a_loop_reads_runs_and_a_block_of_a_ddx_argument_assigns_its_local() {
+    // G70 `m = 2 m` before a `while` that does `m = m x` twice is `2 x^3`, whose derivative is `6 x^2` = 2.94;
+    // G38 `d = m m` before a `while` that does `d = d m; m = 2 m` twice is `2 x^4`, whose derivative is `8 x^3` = 2.744;
+    // G62 and G42 `ddx({ let m = x; while n < 2 { m = m x; n += 1 } m }, x)` is `3 x^2` = 1.47
+    BoundLocals::assert_all(&[("BenchG70", 2.94), ("BenchG38", 2.744), ("BenchG62", 1.47), ("BenchG42", 1.47)]);
+}
+
+#[test]
+fn a_flow_read_that_reaches_a_delay_input_through_an_assignment_is_the_sum() {
+    // H11 `k = 2 i(a)` read by `ddt` and `delay`, H12 by `delay`, with `i(a) +> 1.5`: 3; H15 `k = i(a)` under a true `if`: 1.5;
+    // H16 `let k = i(a); k = 2 k`: 3; H13 and H14 the flow read by `ddx` through a `let` and an assignment: 2
+    BoundLocals::assert_all(&[("BenchH11", 3.0), ("BenchH12", 3.0), ("BenchH15", 1.5), ("BenchH16", 3.0), ("BenchH13", 2.0), ("BenchH14", 2.0)]);
+}
+
+#[test]
+fn the_replay_of_a_loop_that_holds_an_emit_declares_no_second_trace_site() {
+    // G68 `while n < 2 { m = m x; emit("t", v: m); n += 1 }` read by `ddx`: the value is `2 x` = 1.4, and the IR declares one trace site
+    BoundLocals::assert_all(&[("BenchG68", 1.4)]);
+    let running = BoundLocals::project().compile("BenchG68").unwrap_or_else(|report| panic!("{report}"));
+    let printed = running.ir.to_string();
+    let sites = printed.lines().filter(|line| line.trim_start().starts_with("trace")).count();
+    assert_eq!(sites, 1, "the replay of the loop declares its own trace site:\n{printed}");
+}
+
+#[test]
+fn a_ddx_inside_a_loop_that_stays_a_loop_refuses_a_let_the_loop_assigns_by_name() {
+    // G26 `while n < 2 { let d = m * m; m = 3 m; s += ddx(d) }`: the derivative inside the loop would need the tangent of `m` carried
+    // by the iterations, so the read is refused (`E0416`) in place of reading the value `m` had before the loop (2.8 for 14)
+    let refused = BoundLocals::project().compile("BenchG26").err().map(|report| report.to_string()).unwrap_or_default();
+    assert!(refused.contains("E0416"), "a `ddx` of a value read in a loop that assigns what it reads is refused by name: {refused}");
+}
+
+#[test]
+fn ddx_of_a_form_that_binds_a_local_gives_the_derivative_at_the_body_in_a_delay_and_in_a_convolve_input() {
+    // `ddx(Some(x).map(|y| y * y).unwrap_or(0.0), x)` is `2 x` = 1.4, `ddx([x, x * x].iter().sum(), x)` is `1 + 2 x` = 2.4 and
+    // `ddx(if Some(x) == None { 1.0 } else { x * x }, x)` is `2 x` = 1.4, each read by a contribution, as the input of a `delay` (which
+    // passes the value at the operating point) and as the input of a `convolve` (whose steady gain is 1): the locals the argument binds
+    // take ids after the locals of the table the site holds, so a closure of the `convolve` keeps its own
+    BoundLocals::assert_all(&[("BenchTangentBodyMap", 1.4), ("BenchTangentDelayMap", 1.4), ("BenchTangentConvolveMap", 1.4), ("BenchTangentBodySum", 2.4), ("BenchTangentDelaySum", 2.4), ("BenchTangentConvolveSum", 2.4), ("BenchTangentBodyCmp", 1.4), ("BenchTangentDelayCmp", 1.4), ("BenchTangentConvolveCmp", 1.4)]);
+}

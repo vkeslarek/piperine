@@ -33,20 +33,19 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.values.may_bind_locals = !scope.digital.no_locals;
         // a local the derivative would read is refused by the pass, naming it; the locals of the
         // closure a `limit` takes are never read, `limit` being transparent
+        // the locals the argument binds (a closure's parameter, a `let` of a block) take the ids after the table's own: one table is the
+        // body's (or the site's, inside the input of a `delay` or a `convolve`), and the tangent statements bind theirs after these
+        standalone.values.locals = scope.values.locals.clone();
         // an argument that assigns a local binds its locals as written (§14.2.3): its `let`s are real locals, and the `let`s outside
         // it are read as their values, as the replay of a loop reads them (`replays.rs`)
-        let binds_locals = standalone.values.may_bind_locals && self.assigns_a_local(*value);
-        if binds_locals {
+        if standalone.values.may_bind_locals && self.assigns_a_local(*value) {
             standalone.digital.no_locals = false;
             standalone.values.in_replay = true;
             standalone.values.inline_lets = false;
-            standalone.values.locals = scope.values.locals.clone();
         }
         let expr = self.values().lower_expression(&mut standalone, *value)?;
         scope.adopt_standalone(&mut standalone);
-        if binds_locals {
-            scope.values.locals = standalone.values.locals.clone();
-        }
+        scope.values.locals = standalone.values.locals.clone();
         // the body of the derivative is the one being lowered: it has no id yet and the pass reads none of it
         let limit_arguments = self.state.analog.limit_tangents.clone();
         // a function the expansion left to the differentiator is a call: its body is in the builder before the pass reads it,
