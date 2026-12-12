@@ -82,6 +82,8 @@ Aspects are numbered in the order they were added, and grouped by name, not by r
 `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE`, `TICK` and `HORIZON` (17 to 23): the values
 that belong to one call and to no net. `TIME`, `FREQUENCY`, `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE` and
 `EQUILIBRIUM` are the language's `now()`, `freq()`, `gmin()`, `source_scale()` and `is_static()`. The language has no analysis `Static`: the equilibrium solve is `is_static()`.
+`EQUILIBRIUM` is also what tells a `LAST_ACCEPTED` term's function whether a point has been accepted
+(6.1.2 rule 2); no aspect is added for it.
 The environment of an instant is not that of a solve: in an instant the two continuation values are at
 rest.
 

@@ -3960,7 +3960,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C34 (SM-18 AC 2): `last_accepted::sm18_ac2_analysis_has_no_time_op_dc_ac` passes (`solver-transient`)
+- [x] C34 (SM-18 AC 2): `last_accepted::sm18_ac2_analysis_has_no_time_op_dc_ac` passes (`solver-transient`)
 
 **Tests**: integration: `crates/piperine-solver/tests/transient/last_accepted.rs`
 **Gate**: Build; Run solver-transient

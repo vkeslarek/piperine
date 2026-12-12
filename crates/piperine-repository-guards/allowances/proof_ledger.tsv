@@ -280,7 +280,6 @@ spec-closure	C336	run transpile-digital names no test environment::core02_ac2_cl
 spec-closure	C337	run transpile-digital names no test environment::core02_ac3_clamp_called_reaction_crossed_bounds_run_fail
 spec-closure	C338	run api-host names no test composites::core03_ac1_host_prints_param_not_scalar_print_leaf
 spec-closure	C339	run api-host names no test composites::core03_ac2_host_sets_param_no_device_pin_nothing
-spec-closure	C34	run solver-transient names no test last_accepted::sm18_ac2_analysis_has_no_time_op_dc_ac
 spec-closure	C340	run api-session names no test session::core03_ac3_where_run_key_ttol_dt_min_given
 spec-closure	C341	run project names no test project::core03_ac4_single_root_file_has_stem_keyword_std
 spec-closure	C342	run abi-contract names no test validate::core04_ac1_device_declares_whole_array_discrete_pin_changed

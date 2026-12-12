@@ -220,18 +220,20 @@ never dropped. A convolution adds no time point.
 **6.1.2 Last-accepted terms.** A `LAST_ACCEPTED` term adds to the equation, at each iteration of a solve,
 the value `v` that the term's function wrote (`TERM_VALUE`) at the last accepted solution, and nothing
 else; the solver keeps one real per instance of the term, with no flag of presence. It contributes `0`
-where no solution has been accepted. Whether the language's `last_accepted(x)` is `None` is not the
-term's to say: the function reads the session net `ANALYSIS_TRANSIENT` (5.3) and the aspect
-`EQUILIBRIUM`, and writes the term only where a time point precedes. **(contract)**
+where no solution has been accepted, which the call environment tells (rule 2). **(contract)**
 
 1. *Keeping the value.* At the acceptance of a solution, the solver stores the value the term's function
    wrote in that solution, one real per instance of the term. The operating point of a transient is a
    solution that is accepted: the first step reads its value. A solve that is not accepted (a Newton
    iteration, a rejected step, a retaken step, the internal stage of the integrator) stores nothing, and
    reading the term does not make a jump or restart the integrator.
-2. *Where it adds nothing.* The term adds its kept value in a transient step and nowhere else: an
+2. *Where it is `None`.* The term adds its kept value in a transient step and nowhere else: an
    equilibrium solve, an operating point, an `ac`, `noise` or `sens` analysis and the operating point of
-   a transient add `0`.
+   a transient add `0`. The language's `last_accepted(x)` is `Some` of the term's value exactly in a
+   transient step or jump solve, which the function reads as the session net `ANALYSIS_TRANSIENT` (5.3)
+   true and `EQUILIBRIUM` (the aspect of `is_static()`) 0, and `None` otherwise: an equilibrium solve,
+   and every solve of an `ac`, `noise` or `sens` analysis, where `is_static()` is false in the
+   small-signal sweep. The front end writes that choice, and the solver keeps no flag.
 3. *No dependence.* The contribution is a constant of the solve, so it has no partial against any pin of
    that solve, and the solver ignores a partial the function declares for the value it writes to this
    term.
