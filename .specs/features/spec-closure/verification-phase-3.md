@@ -293,3 +293,134 @@ instance paragraph (`i(v1)` read as for a module with no value input) is now hel
   `if Some(v) == None { 1.0 } else { v * v }`) is `P0004` "elaboration produced an ill-formed IR" at the body level. The phase-2 head does the
   same, so phase 3 did not cause it. It belongs to phase 2's `ddx` work (EVAL-08, the "a rule for every form" fix). V3-1 is where it turns silent.
 - An `Option<Option<f64>>` param matched as `Some(Some(q))` is `P0001` "an `Option` whose payload has no value in the IR", inside a `delay` and outside.
+
+## Round 2
+
+**Verifier**: Opus, independent (lane `verify23`). It wrote none of the fixes.
+**Head verified**: `sc-23-int` `68d4d4b06`, on branch `sc-verify23`. The gate and the counts are the ones of phase 2 round 3 (same head,
+same runs; table there).
+**Commits judged** (phase 3 side): `4d83224ea` (V3-2), `7545ff190` (V3-3), `74c6d08eb`, `a16db1c02`, `5c4cc4d30`, `e9b9063d0` (V3-4, V3-5,
+the one length entry), `121cfcf97` (V3-6), `dae110f7b` (V3-7), `49f2cf394` (V3-8), `df72a6f9c` (method turbofish), and the spec text they
+landed (§1.2.3, §1.4.8, §3.8.5, the Part III instance paragraph).
+
+**Verdict: FAIL.** V3-1 to V3-8 are closed: every round 1 probe now gives the value the spec asks for. The deferred `where` and the
+nested placement work. Three blocking defects and one minor one remain in the new code: the method turbofish silently ignores written arguments that the
+method cannot take, the token rule is not applied to lengths over an `impl`'s const params, and a deferred `where` is judged at run start
+under the name of another param, where §8.1.1 judges it at elaboration.
+
+| Finding | Area | What is wrong |
+| --- | --- | --- |
+| V23-6 | method turbofish (§3.8.5) | `x.abs::<3>()`, `g.twice::<2>(x)` on a method with no generics, and `[..].iter().sum::<u8>()` are accepted, the written arguments dropped. Before `df72a6f9c` each was refused by name. §3.8.7 and the `E0187` row make a wrong number of generic arguments `E0187`. |
+| V23-7 | token rule (§1.2.3) | Inside `impl<const N: usize> S<N>`, `[f64; N + 1]` against `[f64; 1 + N]` is accepted, in a signature and in a body `let`. |
+| V23-8 | deferred `where` (§8.1.1) | `Scale(v(i)) { k: g }` with `g = -2` passes `piperine check` and fails only at run start, with `E0317 … check:g`, naming the placer's first param. The kept-instance twin fails at elaboration and names `ResBench.u.x.r` and the value. |
+| V23-9 (minor) | Part III instance paragraph | The input of a transfer analysis does not fall back to the one flow contribution, as the paragraph says; it is `P0010` "must be a voltage source". |
+
+### Round 1 findings, judged
+
+| Item | Judgement |
+| --- | --- |
+| V3-1 | Closed. `DdxInConvolve` (`convolve(ddx(Some(F).map(y·y).unwrap_or(0), F), …)`) gives 6 at op; so do the plain, block, array-sum and `Option`-compare forms in a `convolve` input (6, 6, 7, 6), in a `delay` input (7, 6) and at the body level (7, 6). `DelayOfConvolve` 9, `ConvolveOfDelay` 5. On a 1 ms delay of the ramp `F = 1 + 1000 t`, `DdxInsideDelay` is 2, 2, 2, 3, 4 and `TwoSites` is 5, 6, 7.5, 9 at 0, 1, 1.5, 2 ms, each its closed form. |
+| V3-2 | Closed for the value, but see V23-8. `ScaleBench` (`g = -2`) and `ZeroBench` (`c = 0`) refuse the run with `E0317`; `--param u.g=-5` and `--param line.c=0` are `E0802`; `ScaleBench2` 3, with `--param u.g=5` 5; `ScaleBench3` 6; `Bench` 1. My nested probes: a module with a result placing `Scale` over its own param, given a negative value by the bench's param, is `E0317` at run start; given a literal `-3.0`, `E0317` at elaboration; positive, 4. A `where` that reads two params (`k > lo`, `k` deferred) is judged. `deferred_where.rs` (4 tests) passes. |
+| V3-3 | Closed. `len1` (`N as usize + 1` on both sides) and `len2` (`N + k::K`) are accepted. A cast keys by its resolved type and a path by its declaration (`length_identity.rs:26-56`). `len16` (`N as usize + 1` against `(N as usize) + 1`) is `E0180`, as "token for token" says. |
+| V3-4 | Closed by the amendment, except V23-7. `len3` (`N` against `N + 0`) is `E0180`. `len4` (a callee's `N + 1` at `M` against `1 + M`) is accepted, which the amended §1.2.3 allows: "The rule compares two lengths of the definition being checked". My `len18` (a method's own `K + 1` against `1 + K`) and `len20` (an `analog<N>` `let`) are `E0180`. |
+| V3-5 | Closed. `len11` (`Tri::<M> { c: [1, 2, 3] }`, `c: [f64; N + 1]`, at `Outer::<2>`) and `len9`, `len10`, `len7` are accepted; `len8` (six values at `M = 2`) and my `len17` (three values for `N + 1` at `Outer::<3>`) are `E0180` naming the instantiation. |
+| V3-6 | Closed. The printer renders a delay's input, time and maximum, and a convolution's input and steady gain, over the site's locals, and lists them (`print/body.rs:161-186`). |
+| V3-7 | Closed by narrowing: the `spec.md` and ledger rows no longer claim a loop in a `delay` input (`dae110f7b`). `LoopDelay` is still refused loudly (`P0001` and `E0416`). |
+| V3-8 | Closed by the amendment of the Part III instance paragraph. `Probe::source_branch` (`probe.rs`) takes the potential branch, else the first switch branch, else the single flow, which is the order the paragraph states; the tests of `value_input_instances.rs` pass (`session`, 110). |
+
+### Work added beyond the findings
+
+- **`EngineDigital::failed_check_at_start`** (`engine.rs`): runs the parameter cone on a copy of the store and reports the first false
+  `check` pin; `DigitalSolverAdapter` (`adapters.rs:263-266`) turns it into `E0317` before the first instant. It works for op, and
+  nothing of the engine changes. The deferred conditions are joined into the check of the placer's first param
+  (`structure/body.rs:291-301`), which is why the message names that param (V23-8).
+- **`length_identity` keys**: hold (V3-3 above). A form with no tokens a key can read is left to the comparison by value
+  (`is_written_in_tokens`).
+- **`GenericsTables::replace_length_under`**: the one entry for placements, functions, methods and intrinsic methods. `len7` to `len12`,
+  `len17`, the turbofish method `g.last::<3>([1, 2, 3x])` (6 at x = 1, my `tf6`) and `g.last::<3, 4>(..)` (`E0187`) hold.
+- **Method turbofish**: a generic project method takes them (the four `MethodWrittenArguments` tests pass, and my `tf6`, `tf8`), but a method
+  without generic params ignores them (V23-6).
+- **The three `MethodOutsideCatalogue` uses** (`types/value/call.rs:444, 453, 459`). None is reachable from source.
+  `MemberResolution::method` (`pom/resolve/members.rs:231-272`) resolves a method call only to a function of an `impl` or a trait (which
+  `is_project_method` accepts), to one of the four carrier methods (each mapped by `Builtin::of`), to `Unresolved` or to
+  `Deferred(ReceiverTypeUnknown)`. A POM built through the API could still set another resolution. "A method outside the catalogue" (`E0161`,
+  T302, phase 6) names that case correctly, so they are acceptable as defensive refusals.
+
+### Spec amendments made while the user was away
+
+| Text | Judgement |
+| --- | --- |
+| §1.2.3, §1.4.8 (the narrowed token rule) | Consistent with each other and with §3.8.9 (by value at each instantiation). It matches the code for functions, methods' own params and modules. It does not match the code for an `impl`'s const params (V23-7). |
+| §14.2.3 | Not changed by these commits. Its loop sentences are ahead of the code inside a runtime loop (phase 2 round 3, V23-1 to V23-3). |
+| §14.7.5a and the `E0416` row | §14.7.5a is consistent with §11 rule 12 and §14.7.4, and holds for a `while`. The row is ahead of the code for a constant-trip `for` (phase 2 round 3, V23-4). |
+| §3.8.5 (method turbofish) | Consistent with §3.8.7 and the `E0187` row only if a method that takes fewer arguments than are written is `E0187`. The code ignores them (V23-6). |
+| Part III, `i(source)` (the instance paragraph, §8.3) | Consistent with §11 rule 2 (a switch branch's private flow). It matches the host's `i(v1)`, but not the transfer input (V23-9). |
+| §14.15.9 | Unchanged since phase 2 round 2, which judged it. |
+
+### Regressions
+
+Nine of the eighteen merge-point fixtures reran with this build's `piperine` and match `merge-point.md` digit for digit: SC2 (4.589949e-3,
+1.187187e-4), SC4 at 100 kHz with `--param line.r=2000` (4.472136e-1, −63.43495°), SC5 (2e-3, 2.5e-4), SC6 (4.761905e-2), SC7
+(−7.5e-4), SC8 (9), SC11 (tf: 0.5, 2 kΩ, 500 Ω), SC12 (5e-2), SC17 (`a` 4.439867e-1, `d = e = 1`, `k` 2.252320). Phases 1 to 3's gate
+targets are green.
+
+### Findings
+
+#### V23-6 (blocking): a method turbofish the method cannot take is dropped
+
+- **Where**: `crates/piperine-language/src/types/value/methods.rs:135-145` and `:166-175`. The written arguments are read only in
+  `GenericsSolver::method_arguments`, which runs only when the method has a generic list (`generics_span`). `df72a6f9c` removed the refusal
+  in `method_call` (`call.rs:356-364`) for every method, so the turbofish of a non-generic project method, of an intrinsic method
+  (`intrinsic_method_call`), of a sequence row (`sequence_row`) and of a bound method of a type param is never looked at.
+- **Scenario**: `analog for T { v(o, gnd) +> v(a, gnd).abs::<3>(); }` (`tf1`), `impl G { fn twice(self, x: f64) -> f64 { 2.0 * x * self.g } }`
+  with `g.twice::<2>(v(a))` (`tf2`), and `[v(a), 1.0].iter().sum::<u8>()` (`tf3`) all pass `piperine check`. Before the commit each was
+  `P0001` naming the method. §3.8.5 says a method call takes written generic arguments "as a function call does", and §3.8.7 and the `E0187`
+  row make a wrong number of them `E0187`. (A function's turbofish on a non-generic `fn`, `twice::<2>(x)`, is accepted too; that is older
+  than phase 3, but it is the behaviour §3.8.5 now copies.)
+- **Fix**: give every method call's written arguments to the method's generic list, empty when it has none, so that a count mismatch is
+  `E0187` and a kind mismatch `E0180`, for project, intrinsic, sequence and bound methods alike (and for a non-generic `fn`). Pin `tf1` to
+  `tf3` as `E0187`.
+
+#### V23-7 (blocking): the token rule skips lengths over an `impl`'s const params
+
+- **Where**: `crates/piperine-language/src/types/generics/length_identity.rs:97-104` (`is_written_in_the_definition`) takes the params of
+  `GenericSignature::of(current)`, the method alone, so a length over the enclosing `impl`'s `N` is "not written here" and is compared by value.
+- **Scenario**: `struct S<const N: usize> { a: [f64; N] } impl<const N: usize> S<N> { fn f(self, x: [f64; N + 1]) -> [f64; 1 + N] { x } }`
+  (`len13`) and `… fn f(self, x: [f64; N + 1]) -> f64 { let y: [f64; 1 + N] = x; y[0] }` (`len19`) are accepted. Both are lengths of the
+  definition being checked, inside a generic definition, not the same token for token: §1.2.3 makes them `E0180`. The method's own params
+  (`len18`) and a module's (`len20`) are `E0180`.
+- **Fix**: count the params of the enclosing `impl` (and trait) among the definition's own. Pin `len13` and `len19` as `E0180`.
+
+#### V23-8 (blocking): a deferred `where` is judged at run start, under the placer's first param
+
+- **Where**: `crates/piperine-language/src/elaboration/structure/body.rs:291-301` joins every deferred condition into the `check` of the placer's
+  **first** param, and `crates/piperine-solver/src/analyses/adapters.rs:263-266` reports it before the first instant.
+- **Scenario**: `l101.msl`'s `ScaleBench` (`Scale(v(i)) { k: g }`, `g: f64 = -2.0`): `piperine check` accepts it, and the run fails with
+  `the op analysis failed: Digital: E0317: the where condition ScaleBench.u.check:g is false for the params the run starts with`. For
+  `ZeroBench` the message is `… ZeroBench.line.check:r …`, though the condition that failed is `laplace_nd`'s `den[D - 1] != 0.0` and the
+  param that makes it false is `c`. For my `Bench3` (`k > lo` on `Scale3`) it names `gg`. The kept-instance twin (`ResBench`, `Res { r: rr }`
+  with `rr = -1`) fails at elaboration: `the where of the param ResBench.u.x.r is false for the value -1.0`. §8.1.1 says a `where` "is checked
+  at elaboration and on every host `set`", and the `E0317` row says "`where` is false at elaboration". The default of `g` is known at
+  elaboration, as `rr`'s is.
+- **Fix**: judge the deferred condition at elaboration over the placer's param values, as a kept instance does, and keep the run-time check for
+  a host `set` (`E0802`, which already works). Name the param whose `where` failed and its value. If the run-start check is meant, amend §8.1.1
+  and the `E0317` row, with the user's approval.
+
+#### V23-9 (minor): the transfer input does not take the flow fallback the paragraph gives it
+
+- **Where**: `crates/piperine-api/src/session.rs:593-596`. The host's `i(v1)` (`probe.rs:163-173`) falls back to the one flow contribution and
+  refuses several by `E0801`. The transfer input calls `source_branch` alone and refuses everything else with `P0010` "`input` must be a
+  voltage source".
+- **Scenario** (from reading the code; I did not run it): a `tf` whose input is an instance with one unconditional flow contribution and no
+  potential or switch branch. The amended paragraph says "`i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the
+  instance's source branch: its potential branch, else its switch branch, … else its one flow contribution", and `E0801` for none or several.
+- **Fix**: share the fallback between the two readers, or narrow the paragraph to `i(v1)`.
+
+### The spec is never ahead of the code
+
+The phase 3 text is §1.2.3, §1.2.4, §1.4.8, §3.8.5 and the Part III instance paragraph. §1.2.4, §1.4.8 and the instance paragraph hold.
+§1.2.3 is ahead for an `impl`'s params (V23-7), §3.8.5 for a method without generics (V23-6), and the instance paragraph for a transfer input (V23-9). `docs/abi` and `docs/book` are unchanged.
+
+### Counts
+
+See phase 2, round 3: the same head and the same counts.

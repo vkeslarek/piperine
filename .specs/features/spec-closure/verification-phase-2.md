@@ -429,3 +429,208 @@ For G68, `while n < 2 { m = m * x; emit("t", v: m); n += 1; } v(o, gnd) +> ddx(m
 - **The spec is never ahead of the code.** I checked every sentence the fixes landed in `docs/spec/`, `docs/abi/` and `docs/book/` (the Book was not touched):
   - These hold against the code and my probes: H.2 (conversion cell and rule 11), §14.2.3 (the H.2 citations), §14.3.1, §14.15.2, §14.15.9, ABI §6.1.2 and the `std` copy in Part VII.
   - Two sentences are still ahead of the code: §14.2.3's "a `while` … is differentiated like any other form" (V2R2-3, G62) and "the tangent statements of the statement prefix … exist" (V2R2-1, V2R2-2).
+
+## Round 3
+
+**Verifier**: Opus, independent (lane `verify23`). It wrote none of the fixes.
+**Head verified**: `sc-23-int` `68d4d4b06` ("chore: merge the phase 3 fixes"), on branch `sc-verify23`, worktree `~/Git/piperine-sc-verify23`.
+**Commits judged** (phase 2 side): `901f38b67` (V2R2-1, 2), `73c701bf9` (V2R2-3), `b733ced92` (V2R2-4), `4d36cdfe0` (V2R2-5), `b579f1804`
+(V3-1, the fresh locals of a `ddx` argument), `81d86a55d`, `fe121ecae`, `811a31b4b` (tangent twins of a `ddx` in a runtime loop),
+`0836df530` and `deb761adb` (`limit` under a condition and in loops), with the spec text they landed.
+**Evidence**: the code, my own runs and my own probes. No implementer report was used as evidence.
+
+**Verdict: FAIL.** The five round 2 findings are closed: every round 2 probe gives its hand value, and so do 27 new probes of the
+"a `let` reads the value its source had where it was bound" rule. The build is clean and every gate target passes. But the new
+forward-mode loop tangents, which this round added beyond the findings, fail on ordinary programs, and one of them leaves a silent
+zero tangent in the IR. A `limit` in a constant-trip `for` is refused by an `E0416` that the spec row does not allow.
+
+| Finding | Area | What is wrong |
+| --- | --- | --- |
+| V23-1 | loop tangents | A `ddx` in a runtime loop whose result is stored in a local (`r = ddx(m, x)`) is a `rustc` error ("a transpiler defect", `cannot find value r_stangent`). 16 of my 24 loop probes fail this way. |
+| V23-2 | loop tangents | A local bound by a pattern in such a loop (`if let`, a `match` arm, a destructuring `let`, a tuple pattern over a non-literal, a `for` element) has no twin: the IR differentiates it as a constant (`s$tangent = s$tangent`). Today a second transpiler error hides the wrong value. |
+| V23-3 | loop tangents | Two more legal forms are refused by the wrong rule: a `ddx` after a loop that holds a `ddx` is `E0416`; a closure call assigned inside such a loop is `E0459`. |
+| V23-4 | `limit` | A `limit` in a `for` with a constant trip count is `E0416`, unless something else in the body unrolls the loop. The `E0416` row says "a loop whose trip count is not a constant". |
+| V23-5 (minor) | COMPAT-01 | No compatibility row records what this round changed: a `ddx` in a runtime loop (`E0416` before, now runs), a `limit` in a `while` (`P0004` before, now `E0416`), a `limit` in an unrolled `for` (a link error before, now one site per copy). |
+
+### Runs
+
+Every run used `CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify23`, with `CACHEDIR.TAG` copied in, `CARGO_INCREMENTAL=0`,
+`CARGO_PROFILE_DEV_DEBUG=0`, ngspice-47 on `PATH` and `PIPERINE_NGSPICE` set. Each test target ran alone inside
+`systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`, as `nice cargo test -j 4`. Book ran with `--test-threads=4`.
+
+| Run | Result (passed per binary) |
+| --- | --- |
+| `cargo build --workspace --all-targets` | clean: exit 0, 0 `warning`/`error` lines (7 m 37 s) |
+| `cargo test -p piperine-ir` | ok: 1, 173, 14, 0 (188) |
+| `cargo test -p piperine-plan` | ok: 6, 38, 75, 0 (119) |
+| `cargo test -p piperine-solver` | ok: 40, 27, 26, 1, 55, 6, 81, 122, 0 (358) |
+| `cargo test -p piperine-analog-solver` | ok: 45, 50, 22, 7, 0 (124) |
+| `cargo test -p piperine-abi` | ok: 101, 43, 48, 3 (195) |
+| `cargo test -p piperine-api --lib` | ok: 92 |
+| `cargo test -p piperine-api --test session` | ok: 110 |
+| `cargo test -p piperine-language` (every target) | ok: 1622 passed across 19 binaries, 0 failed |
+| `cargo test -p piperine-transpile` | ok: 78, 43, 1, 53, 52, 7, 19, 0 (253) |
+| `cargo test -p piperine-numbers` | ok: 0, 21, 4, 0 (25) |
+| `cargo test -p piperine-device-fixtures` | ok: 0, 4, 0 (4) |
+| `cargo test -p piperine-parity --test source_behavior` | ok: 129 |
+| `cargo test -p piperine-parity --test parity` | ok: 65 |
+| `cargo test -p piperine-parity --test source_values` | ok: 119 |
+| `cargo test -p piperine-parity --test source_structure` | ok: 122 |
+| `cargo test -p piperine-cli --test twins` | ok: 5 |
+| `cargo test -p piperine --test integrated` | ok: 42 |
+| `cargo test -p piperine-repository-guards` (every guard target) | ok: 93, 0, 2, 27, 29, 5, 5, 4, 5, 41, 9, 0 (220) |
+| `cargo test -p piperine --test book -- --test-threads=4` | ok: 401 |
+
+No test failed. The probes were a temporary target, `crates/piperine-parity/tests/verify23_probe.rs`, over one MSL file per probe in the
+scratchpad (`verify23-probe/`, generated by `verify23-gen.py`); I removed it before the gate and the tree was clean. The phase 3 probes ran
+with this build's `piperine check` and `piperine run` (`/var/tmp/piperine-tmp-closure-verify23/probes/`).
+
+### Round 2 findings, judged
+
+| Item | Judgement |
+| --- | --- |
+| V2R2-1 | Closed. `freeze_readers` and its whitelist are gone. `ValueLowering::bind_source` (`value/environment.rs:35-43`) records the `BoundEnvironment` of every binding, and every read of a `let`'s source enters it (`value_before`, `assignments.rs:236-239`; the plain read, `expressions.rs:496-501`; `Option` sources, `compound.rs:306-311`; a closure call, `closures.rs:146-155`). G10 1.4, G14 1.4, G15 1.4 (value 0.49), G66 0.49. |
+| V2R2-2 | Closed. Binding a `let` removes what the name held (`environment.rs:36-39`), so each iteration and each replay binds anew. G7 14, G26 14, G50 11.088, G52 14, G57 8. |
+| V2R2-3 | Closed. G38 2.744 and G42/G62 1.47. |
+| V2R2-4 | Closed. H11 3, H12 3, H15 1.5, H16 3. My new H20 (the flow assigned in both arms of an `if`) 1.5, H21 (a `let` bound from the flow, the flow's `let` then reassigned) 3, H22 (two flow contributions, then `k = (i + 1) · 2`) 6. |
+| V2R2-5 | Closed. G68's IR declares one trace site, `trace0 "t"`. |
+
+Round 1's F1 to F29 and round 2's G and H probes were all rerun (105 designs): every value matches its hand value. The refusals are
+the ones round 2 recorded as expected (F3 to F5, G44, H4, H8, H9; G63 is `E0416`, owned by phase 6 as round 2 noted).
+
+### The `let` rule (`BoundEnvironment`), probed as new code
+
+x = `v(a)` = 0.7. Each probe is its own design, read at the operating point. All 27 give the hand value:
+
+| Probe | Source | Hand | Result |
+| --- | --- | --- | --- |
+| J1 | a chain `p = 2m; d = p·m`, then `m` and `p` reassigned; `ddx(d)` and `delay(d)` | 2.8, 0.98 | 2.8, 0.98 |
+| J2 | `let e = m·m` bound in an `if` arm, then `m = 10m; d = e` | 1.4, 0.49 | 1.4, 0.49 |
+| J3, J4 | an element and a field read into `d`, then the element or field reassigned | 2.8 and 0.98; 1.89 | the same |
+| J5 | `l = limit(m·m); d = l·m; m = 10m` | 1.47, 0.343 | the same |
+| J6 | closures `f = \|u\| u·m; g = \|u\| f(u) + m`, then `m = 10m`; `g(1)`, `ddx(g(1))`, `delay(f(2))` | 1.4, 2, 1.4 | the same |
+| J7, J13 | `w = Some(m)`, `z = w.map(\|y\| y·m)`, then `m` reassigned | 3 and 2.1; 1.47 | the same |
+| J8, J9, J14, J15 | a shadowing `let d = d·m`; a `let` over an assigned `let`; a tuple; `d` reassigned between assignments of `m` | 1.47, 7.49, 3.78, 6.89 | the same |
+| J10, J16, J17, J18 | unrolled `for` bodies that bind a `let`, a closure or an `Option` from `m`, then reassign `m` | 10.2, 6.8, 7.56, 6.8 | the same |
+| J11, J12 | `m` assigned in both arms of an `if`; a `limit` bound under an `if` | 5.6, 1.4 | the same |
+| J19, J20, J21 | a closure over a closure across two assignments; a shadowing `let` in an arm; a `let` over a `limit` result across assignments | 3.4, 11.9, 5.1 | the same |
+
+I found no silent wrong value in this mechanism.
+
+### The loop tangents (`analog/loop_tangents.rs`), probed as new code
+
+Each probe holds `let r = 0.0; let n = 0;` and a `while` (a loop that stays a loop) with a `ddx` in its body.
+
+| Probe | Body | Hand | Result |
+| --- | --- | --- | --- |
+| K3 | a nested `while` doubling `m`, `r = r + ddx(m)` | 2.772 | 2.772 |
+| K30, K31 | `m = m·x; s = s + ddx(m)` (into `s` or into `r`) | 2.87 | 2.87 |
+| K25, K26 | `ddx` of a local the loop does not assign; the value `s + m` | 2, 3.213 | 2, 3.213 |
+| K10c | `m = sq(m)·x` through a `fn`, `r = r + ddx(m)` | 2.47 | 2.47 |
+| K19 (round 2's G38) | `d = d·m; m = 2m` | 2.744 | 2.744 |
+| K23 | a `while` inside the `ddx` argument over a loop-assigned `m` | 2.94 | 2.94 |
+| K2v, K10v | values of two mutually dependent locals, and of a captured closure | 2.366, 0.49 | the same |
+| **K1, K2, K4, K6, K7, K7i, K8, K9, K12, K16, K17, K18, K20, K21, K22, K24** | **`r = ddx(..)`: a chain, two mutually dependent locals (`t = a; a = a·b + x; b = t·x`, 6.74), `break` under a condition (1.47), a struct field (1.4), an array element and a run-time index (1.47, 2.4), an `Option` read (1.4), a `fn` (1.372), `m *= m` (1.372), an `if`/`else` per iteration (4)** | **as listed** | **`rustc` refused the generated source: `cannot find value r_stangent` (V23-1)** |
+| **K11s, K13s, K14s, K15s, K27s, K29s** | **`s = s + q` where `q` is bound by a destructuring `let`, a `match` arm, an `if let`, a `for` element or a tuple pattern** | **6, 4.2, 3, 7, 6, 6** | **`rustc`: `cannot find value a`; the IR holds a zero tangent (V23-2)** |
+| K28s | `let q = match w { Some(z) => z, None => 0.0 }` (a `let` of a name) | 3 | 3 |
+| **K5** | **`r = ddx(m)` in the loop, then `ddx(m)` after it** | **2.94** | **`E0416` (V23-3)** |
+| K5b | the same loop without the inner `ddx` | 1.47 | 1.47 |
+| **K10** | **`let f = \|u\| u·c` (c captured), `m = f(m)` in the loop** | **1.47** | **`E0459` "a call through a `fn` pointer" (V23-3)** |
+
+### `limit`, probed
+
+| Probe | Source | Hand | Result |
+| --- | --- | --- | --- |
+| L1, L1f | `limit` under `if x > 0.5 && x < 5`; under a false `if` | 0.49, 1 | 0.49, 1. The IR site is `enabled ((x > 0.5) && (x < 5.0))` |
+| L4 | `x > 0.5 && limit(x) > 0.6` | 1 | 1; `enabled (x > 0.5)` |
+| L2d | `for j in 0..2 { s = s + limit(x²·(j + 1)) }; ddx(s)` | 4.2 | 4.2; two sites `L0`, `L1`, one per copy |
+| L3, L5 | a `limit` in a `while`, also under an `if` there | `E0416` | `E0416` (§14.7.5a) |
+| L8 | a `limit` bound before a `while`, its result read in the loop | 1.4 | 1.4 |
+| **L2** | **`for j in 0..2 { s = s + limit(x·(j + 1)) }; v(o) +> s`** | **2.1** | **`E0416` "give the loop a constant trip count" (V23-4)** |
+
+### Delay and convolve sites, the flow sum
+
+D1 to D5 (a closure, an `Option` map, an array sum and a `fn` inside a `ddx` inside a `delay` input, and at the body level) give 1.4,
+4.4, 5.9, 1.4 and 2.4, each its hand value. Round 1 of phase 3's V3-1 probes (`conv2.msl`, `delays.msl`) are closed (phase 3 report,
+round 2).
+
+### Findings
+
+#### V23-1 (blocking): a `ddx` stored in a local inside a runtime loop does not compile
+
+- **Where**: `crates/piperine-language/src/elaboration/analog/loop_tangents.rs:74-95` (the twins' `let`s are put in `pending`, ahead of
+  the loop) and `:189-210` (`assign_twins` writes the twin inside the loop). The IR is well formed: K1's body declares
+  `local mut r$tangent`, binds `let r$tangent = 0.0` before the `while` and assigns `r$tangent = 0.0` inside it. The generated Rust
+  keeps the assignment and drops the `let`. A twin is not an observable, and the twin of a local that holds a `ddx` result is never read
+  by a contribution, so the slice of the `terms` function seems to drop its `let` while it keeps the whole loop.
+- **Scenario**: `let r = 0.0; let n = 0; let m = v(a); while n < 3 { m = m * v(a); r = ddx(m, v(a)); n += 1; } v(o) +> r;` gives
+  `ProjectRejection { stage: "compile" … rustc refused the generated source … (a transpiler defect): error[E0425]: cannot find value
+  r_stangent }`. Hand value: 4x³ = 1.372. Every probe of the table that stores a `ddx` with `r = ddx(..)` fails the same way, including
+  the two mutually dependent locals, `break` under a condition, a struct, an array, an `Option` and a `fn`. Writing `r = 0.0 * r + ddx(..)`
+  fails too. Only `s = s + ddx(..)`, whose twin reads itself, compiles. The parity tests of the commits use only that shape.
+- **Fix**: give every twin `let` that a loop assigns the same liveness as the loop that assigns it (or never emit an assignment to a twin
+  nothing reads). Pin K1, K2, K4, K6, K7i and K8 by value.
+
+#### V23-2 (blocking): a local bound by a pattern in a runtime loop has no twin, so its tangent is a silent zero
+
+- **Where**: `loop_tangents.rs:172` (`bind_twins`) is called from `lower_let` (`value/expressions.rs:805`) and the two component-`let`
+  paths (`compound.rs:795`, `:841`). It is not called by `lower_destructuring_let` (`value/aggregate.rs:477`), by `lower_if_let`
+  (`value/patterns.rs:508`), by the arms of `lower_match` (`compound.rs:106`) or by the element of an unrolled `for`. `Differentiation::of_held`
+  reads a local with no twin as "a value the leaf does not move" (`piperine-ir/src/differentiate.rs:161-164`), and `reads_local_without_twin`
+  guards only the `ddx` argument itself, not the tangent written beside an assignment.
+- **Scenario**: K14s, `let s = 0.0; let w = Some(v(a)); while n < 2 { if let Some(q) = w { s = s + q; } r = r + ddx(s, v(a)); n += 1; }`.
+  The IR is `while (n < 2) { if w.is { let q = w.val; s$tangent = s$tangent; s = (s + q) } … }`: the tangent of `q` is dropped. Hand
+  value 1 + 2 = 3; the IR computes 0. Today the transpiler also fails (`let w_dval = a;`, the probe pin is not read), which is the only
+  reason the zero does not reach a run. The same holds for a `match` arm (K13s), a destructuring `let` (K11s, K27s), a tuple pattern over
+  a non-literal (K29s) and a `for` element (K15s). §14.2.3 says "a pattern binds the tangents of what it binds" and "an `if let`, a
+  `let` of a pattern … are differentiated like any other form".
+- **Fix**: bind the twins of every name a pattern binds where the pattern binds it, or refuse the read by name. Pin K11s, K13s, K14s and
+  K15s by value.
+
+#### V23-3 (blocking): two legal loop forms are refused by a rule that does not apply
+
+- **`E0416` after the loop.** K5, `while n < 3 { m = m * v(a); r = ddx(m, v(a)); n += 1; } v(o) +> r + ddx(m, v(a));`, is `E0416`
+  "`m` is assigned in a loop that stays a loop …" at the read after the loop. The same loop without the inner `ddx` gives the replayed
+  value (K5b, 1.47). So the twins break the replay of the loop (`refuse_loop_carried_reads`, `assignments.rs:170`, against `replays.rs`).
+  Hand value 2.94.
+- **`E0459` for a closure.** K10, `let c = v(a); let f = |u: f64| u * c; c = 5.0; while n < 2 { m = f(m); r = ddx(f(m), v(a)); n += 1; }`,
+  is `E0459` "a call through a `fn` pointer". `assign_twins` differentiates the assigned value, where a call of a `let`-bound closure is not
+  expanded (`expand_closure_calls` is set only in `ddx_in_loop`, `loop_tangents.rs:234-245`). §14.2.3 keeps `E0459` for a `fn` pointer and
+  dispatches an elaboration value first. Hand value 3x² = 1.47 (the value alone, K10v, gives 0.49).
+- **Fix**: keep the replay of a loop that has twins, and expand a closure call in the value an assignment writes as `ddx_in_loop` does. Pin K5
+  and K10 by value.
+
+#### V23-4 (blocking): a `limit` in a constant-trip `for` is `E0416`
+
+- **Where**: `crates/piperine-language/src/elaboration/analog/unroll.rs:169-198` (`held_by_loop`). A `limit` is not a reason to unroll,
+  so a `for` that holds only a `limit` stays a loop, and `blocks.rs:279-283` refuses the `limit` there.
+- **Scenario**: L2, `let s = 0.0; for j in 0..2 { s = s + limit(v(a) * (j as f64 + 1.0), |new, old| new); } v(o) +> s;`, is `E0416`
+  "a `limit` inside a loop that is not unrolled is refused … give the loop a constant trip count". The trip count is the constant 2. With a
+  `ddx` of `s` added (L2d) the loop unrolls and gives two sites and the right value. The `E0416` row of Part IV says "a site … inside a loop
+  whose trip count is not a constant", and §14.7.5a says "a `limit` in an unrolled loop is one site per iteration". Hand value 2.1.
+- **Fix**: make a `limit` in the body a reason to unroll (`UnrollHeld`), as a `delay` or a `convolve` is. Pin L2 by value.
+
+#### V23-5 (minor): the compatibility record does not show this round's changes
+
+`compat_ledger.tsv` and the compatibility tables of `spec.md` have no row for a `ddx` in a runtime loop (a read refused `E0416` before, it
+runs now), for a `limit` in a `while` (`P0004` before, `E0416` now) or for a `limit` in an unrolled `for` (a link error before, one site per
+copy now). T115's fixes each got such a row. **Fix**: add the three rows with their pinning tests.
+
+### The spec is never ahead of the code
+
+- §14.7.5a and the `E0416` row: §14.7.5a holds for a `while`. The row is ahead of the code for a constant-trip `for` (V23-4).
+- §14.2.3: "a `while` … is differentiated like any other form" now holds (G62). "A pattern binds the tangents of what it binds" and "an
+  `if let`, a `let` of a pattern …" are ahead of the code inside a runtime loop (V23-2), and so is "a loop … run as written" for the
+  forms of V23-1 and V23-3.
+- §14.15.9 is unchanged since round 2, where it was judged.
+- `docs/abi` and `docs/book` are unchanged by these commits.
+
+### Counts
+
+- `unswept_count.txt` is 487, and `forms.rs` has 487 rows owned `Unswept`. `the_unswept_count_only_shrinks` passes. The drop from 488 is the
+  deleted form `Method` (`df72a6f9c`); its three uses moved to `MethodOutsideCatalogue`, which already had a row.
+- `refusal_ledger.tsv` has 509 rows, and the families sum to 509 = 210 + 99 + 58 + 42 + 31 + 24 + 24 + 11 + 10. The ledger tests in
+  `language` pass. The `Value Method` row is gone.
+- The suite report's changed rows (`piperine-api` 271, `piperine-ir` 187, `piperine-language` 1565, `piperine-parity` 723; total 4563, difference
+  +504) are held by the guards' `suite` targets, which pass, as do `uncited_tests.tsv` and the proof ledger.
+- `compat_ledger.tsv` changes only the two rows of V3-4 and V3-7; it misses the rows of V23-5.
