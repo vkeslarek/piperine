@@ -32,13 +32,31 @@ pub(in crate::elaboration) struct ExpressionTables {
 
 /// One loop of an `analog` block that is unrolled, as the code of its body sees it (`unroll.rs`): its iterations are lowered one by
 /// one, so a `break` or a `continue` is decided at elaboration, by a condition that folds.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(in crate::elaboration) struct UnrolledLoop {
     /// `ValueScope::decisions` where the loop began: an exit under more decisions than that is under a condition that did not fold.
     pub(in crate::elaboration) decisions: u32,
     /// How many compiled loops (`ValueScope::loops`) the code sat in where the loop began: the exit is this loop's when no
     /// compiled loop has been opened since.
     pub(in crate::elaboration) loops: usize,
+    /// How many conditions of arms (`AnalogScope::conditions`) enclosed the loop where it began.
+    pub(in crate::elaboration) conditions: usize,
+    /// How many source guards (`AnalogScope::guards`) enclosed the loop where it began.
+    pub(in crate::elaboration) guards: usize,
+    /// The `break`s and `continue`s met under a condition that did not fold, in the order they were lowered.
+    pub(in crate::elaboration) exits: Vec<RuntimeExit>,
+}
+
+/// A `break` or a `continue` of an unrolled loop under a condition that is decided in the run: the code after it, in the iteration and
+/// for a `break` in every later one, is lowered in the arm where the exit did not happen.
+#[derive(Clone)]
+pub(in crate::elaboration) struct RuntimeExit {
+    /// The test that the exit is taken: the conditions of the arms it stands in, all holding.
+    pub(in crate::elaboration) taken: piperine_ir::ExpressionId,
+    /// Which exit it is.
+    pub(in crate::elaboration) exit: UnrolledExit,
+    /// Where the exit is written.
+    pub(in crate::elaboration) origin: piperine_ir::IrOrigin,
 }
 
 /// How the body of an unrolled loop was left before its end.

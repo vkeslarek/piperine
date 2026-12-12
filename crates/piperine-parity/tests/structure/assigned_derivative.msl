@@ -42,3 +42,38 @@ module Top() {
     let s = Src(a, gnd);
     let m = M(a, o1, o2, o3, o4, o5, o6);
 }
+
+/// Exits decided in the run: each output is `v` or `ddx` of a `let` a loop with a `break` or a `continue` under `v(a) > 0.5` assigned.
+module Runtime(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical) {}
+analog for Runtime {
+    let e = v(a, gnd);
+    for k in 0..4 { if v(a, gnd) > 0.5 && k >= 2 { break; } e = e * 2.0; }
+    v(o1, gnd) +> e;
+    v(o2, gnd) +> ddx(e, v(a, gnd));
+    let c = v(a, gnd);
+    for k in 0..4 { if v(a, gnd) > 0.5 && k == 1 { continue; } c = c * 2.0; }
+    v(o3, gnd) +> c;
+    v(o4, gnd) +> ddx(c, v(a, gnd));
+}
+
+/// `a` at 0.7 V, above the 0.5 V the exits wait for.
+module RuntimeHigh() {
+    signal a: Electrical;
+    signal o1: Electrical;
+    signal o2: Electrical;
+    signal o3: Electrical;
+    signal o4: Electrical;
+    let s = Src(a, gnd);
+    let r = Runtime(a, o1, o2, o3, o4);
+}
+
+/// `a` at 0.3 V, below it: no exit is taken.
+module RuntimeLow() {
+    signal a: Electrical;
+    signal o1: Electrical;
+    signal o2: Electrical;
+    signal o3: Electrical;
+    signal o4: Electrical;
+    let s = Src(a, gnd) { dc: 0.3 };
+    let r = Runtime(a, o1, o2, o3, o4);
+}

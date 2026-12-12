@@ -656,37 +656,14 @@ impl ValueLowering<'_, '_, '_> {
         let mut value = None;
         let mut ok = true;
         let outer = std::mem::take(&mut scope.values.pending);
+        let mut after_exits: Vec<(usize, Vec<super::state::RuntimeExit>)> = Vec::new();
         for (i, stmt) in stmts.iter().enumerate() {
             let start = out.len();
+            let exits_before = Self::recorded_exits(scope);
             let node = self.state.design.statement_node(*stmt).clone();
             let file = self.state.design.declaration_data(node.owner).file;
             let carried = std::mem::replace(&mut ok, true);
-            match &node.kind {
-                BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => ok &= self.lower_let(scope, &mut out, *pat, *init, file, node.span),
-                // `let x;`: a local first assigned later (§1.7.5, `control.rs`).
-                BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: Some(otherwise), .. } => ok &= self.lower_let_else(scope, &mut out, *pat, *init, otherwise, file),
-                BodyStatementKind::Let { pattern: pat, initial_value: None, else_: None, .. } => ok &= self.lower_deferred_let(scope, &mut out, *pat, file, node.span),
-                // `place = value;` and `place op= value;` (§1.5.12, `control.rs`).
-                BodyStatementKind::Expression { expression: expr, .. } if matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Assign { .. }) => ok &= self.lower_assignment(scope, &mut out, *expr),
-                // A loop of an `analog` block that contributes or places is its unrolling (`unroll.rs`).
-                BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_analog_loop(scope, &mut out, *expr) => ok &= lowered,
-                // `emit` and a call of a function that emits are statements (`records.rs`).
-                BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.digital().lower_record_statement(scope, &mut out, *expr) => ok &= lowered,
-                // `bound_step(dt);` is a statement of the analog block (`analog.rs`).
-                BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, &mut out, *expr) => ok &= lowered,
-                BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {
-                    Some(lowered) if i + 1 == stmts.len() && !semi => value = Some(lowered),
-                    Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
-                    None => ok = false,
-                },
-                BodyStatementKind::Empty => {}
-                BodyStatementKind::Contribution { left: lhs, right: rhs } => ok &= self.analog().lower_contribution(scope, &mut out, *lhs, *rhs, node.span),
-                BodyStatementKind::Commit { place, value, after } => ok &= self.digital().lower_commit(scope, &mut out, *place, *value, *after),
-                _ => {
-                    self.refuse(file, node.span, ValueForm::Statement);
-                    ok = false;
-                }
-            }
+            ok &= self.lower_statement(scope, &mut out, &node, (i, stmts.len()), &mut value);
             // a statement that failed to lower while nothing was reported is refused by name: nothing vanishes silently (a failure that rests on an earlier diagnostic, such as an unreadable file, keeps that one)
             if !ok && self.state.diagnostics.is_empty() {
                 self.refuse_silent_failure(file, node.span, ValueForm::Statement);
@@ -703,9 +680,50 @@ impl ValueLowering<'_, '_, '_> {
             if scope.values.unrolled_exit.is_some() {
                 break;
             }
+            // one decided in the run was met: the statements after it are lowered in the arm where it did not happen
+            let entered = self.enter_after_exits(scope, exits_before, false);
+            if !entered.is_empty() {
+                after_exits.push((out.len(), entered));
+            }
         }
+        self.guard_statements_after_exits(scope, &mut out, after_exits);
         scope.values.pending = outer;
         ok.then_some((out, value))
+    }
+
+    /// One statement of a block lowered into `out`: `position` is its index and the count of the statements of the block, `value`
+    /// takes the tail expression a block ends with. `false` after a diagnostic.
+    fn lower_statement(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, node: &crate::pom::StatementNode, position: (usize, usize), value: &mut Option<LoweredExpr>) -> bool {
+        let file = self.state.design.declaration_data(node.owner).file;
+        let (i, count) = position;
+        let mut ok = true;
+        match &node.kind {
+            BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => ok &= self.lower_let(scope, out, *pat, *init, file, node.span),
+            // `let x;`: a local first assigned later (§1.7.5, `control.rs`).
+            BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: Some(otherwise), .. } => ok &= self.lower_let_else(scope, out, *pat, *init, otherwise, file),
+            BodyStatementKind::Let { pattern: pat, initial_value: None, else_: None, .. } => ok &= self.lower_deferred_let(scope, out, *pat, file, node.span),
+            // `place = value;` and `place op= value;` (§1.5.12, `control.rs`).
+            BodyStatementKind::Expression { expression: expr, .. } if matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Assign { .. }) => ok &= self.lower_assignment(scope, out, *expr),
+            // A loop of an `analog` block that contributes or places is its unrolling (`unroll.rs`).
+            BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_analog_loop(scope, out, *expr) => ok &= lowered,
+            // `emit` and a call of a function that emits are statements (`records.rs`).
+            BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.digital().lower_record_statement(scope, out, *expr) => ok &= lowered,
+            // `bound_step(dt);` is a statement of the analog block (`analog.rs`).
+            BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, out, *expr) => ok &= lowered,
+            BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {
+                Some(lowered) if i + 1 == count && !semi => *value = Some(lowered),
+                Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
+                None => ok = false,
+            },
+            BodyStatementKind::Empty => {}
+            BodyStatementKind::Contribution { left: lhs, right: rhs } => ok &= self.analog().lower_contribution(scope, out, *lhs, *rhs, node.span),
+            BodyStatementKind::Commit { place, value, after } => ok &= self.digital().lower_commit(scope, out, *place, *value, *after),
+            _ => {
+                self.refuse(file, node.span, ValueForm::Statement);
+                ok = false;
+            }
+        }
+        ok
     }
 
     /// `let pat = init;`: a name, an `Option` (a flag local and a payload local) or a tuple

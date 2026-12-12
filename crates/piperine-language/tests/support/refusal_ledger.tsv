@@ -21,7 +21,6 @@ Value	BlockExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	Break	syntax kinds not typed here	unreachable, deleted	6
 Value	BreakContinueOrReturnOutsideLoopOr	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	BreakOutsideLoop	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	ExitUnderUnfoldedConditionInUnrolledLoop	control flow and let forms	implemented; an exit of an unrolled loop is decided at elaboration	6
 Value	BuiltIn	syntax kinds not typed here	unreachable, deleted	6
 Value	BuiltInNameUsedAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	Call	syntax kinds not typed here	unreachable, deleted	6

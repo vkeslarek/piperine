@@ -17,3 +17,16 @@ fn a_ddx_of_a_let_assigned_under_a_condition_a_match_and_a_loop_follows_the_arm_
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("assigned derivative", name, Coordinate::OperatingPoint), wanted, actual);
     }
 }
+
+#[test]
+fn a_break_and_a_continue_decided_in_the_run_give_the_value_and_the_ddx_of_the_iterations_that_ran() {
+    // above 0.5 V the `break` at the third iteration leaves two doublings (`v` = 0.7 * 4, `ddx` = 4) and the `continue` at the second
+    // leaves three (0.7 * 8, 8); below it nothing is left: four doublings (0.3 * 16, 16) both ways
+    let cases = [("RuntimeHigh", 0.7, [2.8, 4.0, 5.6, 8.0]), ("RuntimeLow", 0.3, [4.8, 16.0, 4.8, 16.0])];
+    for (top, _volts, wanted) in cases {
+        let seen = RUN.operating_point("assigned_derivative.msl", top, &["o1", "o2", "o3", "o4"]);
+        for ((name, expected), actual) in ["break value", "break ddx", "continue value", "continue ddx"].into_iter().zip(wanted).zip(seen) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), expected, actual);
+        }
+    }
+}

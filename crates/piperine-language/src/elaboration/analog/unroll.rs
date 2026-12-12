@@ -21,7 +21,8 @@ use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, Local, 
 
 use crate::elaboration::constants::{Bindings, ConstFault};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::value::state::{UnrolledExit, UnrolledLoop};
+use crate::elaboration::value::state::{RuntimeExit, UnrolledExit, UnrolledLoop};
+use crate::elaboration::value::ValueLowering;
 use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, BodyPatternKind, PomResolution, BodyStatementKind};
@@ -344,9 +345,11 @@ impl AnalogLowering<'_, '_, '_> {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
-        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len() });
+        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), exits: Vec::new() });
         let outer_exit = scope.values.unrolled_exit.take();
+        let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
         for value in first..end {
+            let exits_before = ValueLowering::recorded_exits(scope);
             if let Some(variable) = variable {
                 scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
             }
@@ -360,7 +363,12 @@ impl AnalogLowering<'_, '_, '_> {
                 ok = false;
                 break;
             };
-            out.extend(stmts);
+            // after a `break` decided in the run the iteration does not run: its statements are one `if` over the test that none happened
+            if earlier_breaks.is_empty() || stmts.is_empty() {
+                out.extend(stmts);
+            } else {
+                out.push(self.values().guard_after_exits(stmts, &earlier_breaks));
+            }
             if let Some(tail) = tail {
                 out.push(self.statement(Statement::Expression(tail)));
             }
@@ -368,7 +376,10 @@ impl AnalogLowering<'_, '_, '_> {
             if scope.values.unrolled_exit.take() == Some(UnrolledExit::Break) {
                 break;
             }
+            // a `break` decided in the run leaves every later iteration in the arm where it did not happen
+            earlier_breaks.extend(self.values().enter_after_exits(scope, exits_before, true));
         }
+        ValueLowering::leave_after_exits(scope, earlier_breaks.len());
         scope.values.unrolled_exit = outer_exit;
         scope.values.unrolled_loops.pop();
         if let Some(variable) = variable {

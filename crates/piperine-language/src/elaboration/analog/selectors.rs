@@ -57,6 +57,9 @@ pub(in crate::elaboration) enum ArmCondition {
     /// The arm of a `match` on `scrutinee` whose pattern is `pat` (`None`: the last arm), reached
     /// when none of the patterns `earlier` matched.
     MatchArm { scrutinee: BodyExpressionId, earlier: Vec<PatternId>, pattern: Option<PatternId> },
+    /// The arm of a test already lowered, taken when it `holds`: the arm after a `break` or a `continue` of an unrolled loop that is
+    /// decided in the run, which a later iteration cannot lower again from the source (its loop variable has another value there).
+    Lowered { condition: piperine_ir::ExpressionId, holds: bool, origin: piperine_ir::IrOrigin },
     /// An arm of `if let`, whose test is the pair of an `Option` read once.
     IfLet,
     /// An arm of a `match` with a guard: its test reads the names the pattern binds.
@@ -222,6 +225,9 @@ impl AnalogLowering<'_, '_, '_> {
                     let test = self.values().lower_expression(&mut standalone, *condition)?;
                     let origin = self.expression_origin(*condition);
                     tests.push(if *holds { test } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
+                }
+                ArmCondition::Lowered { condition, holds, origin } => {
+                    tests.push(if *holds { *condition } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: *condition }, piperine_ir::ValueType::Bool, origin.clone()) });
                 }
                 ArmCondition::MatchArm { scrutinee, earlier, pattern: pat } => tests.extend(self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *pat)?),
                 ArmCondition::IfLet => {

@@ -5,8 +5,10 @@
 //! (every local is a place, §1.5.12), and an assignment is `Statement::Assign`.
 
 use super::assignments::AssignmentNote;
-use super::state::UnrolledExit;
+use super::state::{RuntimeExit, UnrolledExit};
 use super::ValueLowering;
+use crate::elaboration::analog::selectors::ArmCondition;
+use crate::elaboration::analog::AnalogLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -198,15 +200,93 @@ impl ValueLowering<'_, '_, '_> {
         scope.values.unrolled_loops.last().is_some_and(|unrolled| unrolled.loops == scope.values.loops.len())
     }
 
-    /// An exit of an unrolled loop (`unroll.rs`): the condition it stands under folded, so the iteration ends here, and a `break` ends the
-    /// unrolling. Under a condition that did not fold the exit is not decided at elaboration: refused by name.
+    /// An exit of an unrolled loop (`unroll.rs`). Under conditions that folded, the iteration ends here and a `break` ends the
+    /// unrolling. Under one decided in the run it is recorded with the condition under which it taken: the code after it is lowered
+    /// in the arm where it did not (`enter_after_exits`), for a `break` in every later iteration too.
     fn lower_unrolled_exit(&mut self, scope: &mut ElaboratorScope, exit: UnrolledExit, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
-        let unrolled = *scope.values.unrolled_loops.last()?;
-        if scope.values.decisions > unrolled.decisions {
-            self.refuse(scope.values.file, span, ValueForm::ExitUnderUnfoldedConditionInUnrolledLoop);
-            return None;
+        let unrolled = scope.values.unrolled_loops.last()?.clone();
+        if scope.values.decisions == unrolled.decisions {
+            scope.values.unrolled_exit = Some(exit);
+            return Some(self.emit(Expression::Unit, ValueType::Unit, origin));
         }
-        scope.values.unrolled_exit = Some(exit);
+        let what = if exit == UnrolledExit::Break { "a `break`" } else { "a `continue`" };
+        for guard in &scope.analog.guards[unrolled.guards..] {
+            match guard {
+                ArmCondition::IfLet => return self.refuse_under(scope, span, ValueForm::UnderIfLet, what),
+                ArmCondition::Guarded => return self.refuse_under(scope, span, ValueForm::UnderMatchArmWithGuard, what),
+                _ => {}
+            }
+        }
+        let taken = self.exit_taken_when(&scope.analog.conditions[unrolled.conditions..].to_vec(), origin.clone())?;
+        scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, exit, origin: origin.clone() });
         Some(self.emit(Expression::Unit, ValueType::Unit, origin))
+    }
+
+    /// The refusal of `form` for `what`, `None`.
+    fn refuse_under(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, form: ValueForm, what: &str) -> Option<LoweredExpr> {
+        self.refuse_with(scope.values.file, span, form, [what.to_string()]);
+        None
+    }
+
+    /// The test that every one of `conditions` holds in its arm: the exit under them taken exactly then.
+    fn exit_taken_when(&mut self, conditions: &[piperine_ir::Condition], origin: IrOrigin) -> Option<LoweredExpr> {
+        let tests: Vec<LoweredExpr> = conditions.iter().map(|condition| if condition.holds { condition.expression } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: condition.expression }, ValueType::Bool, origin.clone()) }).collect();
+        let mut tests = tests.into_iter();
+        let first = tests.next()?;
+        Some(tests.fold(first, |left, right| self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::And, left, right }, ValueType::Bool, origin.clone())))
+    }
+
+    /// Enters, for the code that follows, the arms where the exits recorded from the `from`-th on did not happen (only the `break`s
+    /// when `breaks_only`): returns the exits whose arms were entered, which `leave_after_exits` leaves and `guard_after_exits` guards.
+    pub(in crate::elaboration) fn enter_after_exits(&mut self, scope: &mut ElaboratorScope, from: usize, breaks_only: bool) -> Vec<RuntimeExit> {
+        let Some(unrolled) = scope.values.unrolled_loops.last() else { return Vec::new() };
+        let exits: Vec<RuntimeExit> = unrolled.exits.get(from..).unwrap_or_default().iter().filter(|exit| !breaks_only || exit.exit == UnrolledExit::Break).cloned().collect();
+        for exit in &exits {
+            AnalogLowering::enter_arm(scope, Some(exit.taken), false);
+            scope.analog.guards.push(ArmCondition::Lowered { condition: exit.taken, holds: false, origin: exit.origin.clone() });
+        }
+        exits
+    }
+
+    /// `statements` run only when none of `exits` happened: the statements after an exit decided in the run are one `if` over the
+    /// test that it did not happen, so the code that reads what they assign sees the value the exit left.
+    pub(in crate::elaboration) fn guard_after_exits(&mut self, statements: Vec<LoweredStmt>, exits: &[RuntimeExit]) -> LoweredStmt {
+        let origin = exits[0].origin.clone();
+        let tests: Vec<LoweredExpr> = exits.iter().map(|exit| self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: exit.taken }, ValueType::Bool, origin.clone())).collect();
+        let mut tests = tests.into_iter();
+        let first = tests.next().expect("an exit guards the statements after it");
+        let condition = tests.fold(first, |left, right| self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::And, left, right }, ValueType::Bool, origin.clone()));
+        let then = self.emit(Expression::Block { statements: statements.clone(), value: None }, ValueType::Unit, origin.clone());
+        self.note_block(then, &statements, None);
+        let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
+        let whole = self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin);
+        self.note_branch(whole, condition, then, otherwise);
+        self.statement(Statement::Expression(whole))
+    }
+
+    /// Ends the arms `enter_after_exits` entered while a block was lowered: the innermost first, what follows each exit in `out`
+    /// (from the index it is paired with) becomes one `if` over the test that it did not happen.
+    pub(in crate::elaboration) fn guard_statements_after_exits(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, entered: Vec<(usize, Vec<RuntimeExit>)>) {
+        for (from, exits) in entered.into_iter().rev() {
+            Self::leave_after_exits(scope, exits.len());
+            let rest = out.split_off(from);
+            if !rest.is_empty() {
+                let guarded = self.guard_after_exits(rest, &exits);
+                out.push(guarded);
+            }
+        }
+    }
+
+    /// Leaves the `entered` arms `enter_after_exits` entered.
+    pub(in crate::elaboration) fn leave_after_exits(scope: &mut ElaboratorScope, entered: usize) {
+        for _ in 0..entered {
+            scope.analog.conditions.pop();
+            scope.analog.guards.pop();
+        }
+    }
+
+    /// How many exits of the innermost unrolled loop have been recorded.
+    pub(in crate::elaboration) fn recorded_exits(scope: &ElaboratorScope) -> usize {
+        scope.values.unrolled_loops.last().map_or(0, |unrolled| unrolled.exits.len())
     }
 }
