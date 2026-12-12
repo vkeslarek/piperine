@@ -237,7 +237,6 @@ spec-closure	C306	run cli-commands names no test run::gen03_ac5_run_prints_defau
 spec-closure	C307	run lang-spec names no test codes::code01_ac1_not_raise_e0122_e0131_e0132_e0134_e0361
 spec-closure	C308	run lang-spec names no test new_codes::code01_ac2_raise_new_code_source_test_e0106_e0164
 spec-closure	C309	run lang-spec names no test codes::code01_ac3_raise_source_code_spec_lists_except_e0123
-spec-closure	C31	run parity-values names no test fixes::sm16_ac1_b_computed_f64_analog_reaction_const_context
 spec-closure	C310	run lang-spec names no test codes::code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162
 spec-closure	C311	run lang-spec names no test exceptions::exc01_ac1_spec_state_thirteen_exceptions_design_exception_section
 spec-closure	C312	run lang-spec names no test exceptions::exc01_ac2_spec_state_no_rule_own_option_event

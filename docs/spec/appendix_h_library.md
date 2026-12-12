@@ -99,6 +99,10 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 8. `y.atan2(x)` is the angle of the point `(x, y)`, from `-π` to `π`. `x.hypot(y)` is the square root of `x² + y²`, computed without overflow in the squares.
 9. `rem_euclid` is the remainder `r = x - d · q`, with `q` the integer that makes `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
 10. `is_nan` is true for NaN. `is_infinite` is true for the two infinities. `is_finite` is true for every other value.
+11. **Float `%`.** `a % b` on floats is the remainder of the division truncated toward zero: `a - b · trunc(a / b)`, with the sign
+    of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the function of `Rem` for the four
+    float widths (H.10), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const
+    context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`.
 
 ## H.3 `bool`
 

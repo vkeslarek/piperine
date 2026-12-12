@@ -1113,3 +1113,31 @@ fn sm05_ac2_fn_emits_record_record_written_once_per() {
     assert_eq!((machine.calls_of("f$tangent"), machine.calls_of("f")), (1, 0), "the function itself does not run beside its tangent");
     assert_eq!(machine.records(), [[Value::Real(3.0)]], "a record is written once per evaluation, not once more for the derivative");
 }
+
+#[test]
+fn the_derivative_of_a_float_remainder_holds_the_quotient_at_its_integer_part() {
+    // `a % b` is `a - b · trunc(a / b)`, so its tangent is `da - db · trunc(a / b)` (H.2 rule 11)
+    let x = 0.7f64;
+    // `x % k` with k = 1.5: the divisor does not move, the tangent is that of the dividend, 1
+    Bench::agrees("x % k", x, 1.0, |b| {
+        let mut s = Writer::new(b);
+        let (variable, gain) = (s.variable(), s.gain());
+        let remainder = s.binary(BinaryOp::Rem, variable, gain);
+        remainder
+    });
+    // `k % x`: the dividend is constant, the tangent is `-trunc(1.5 / 0.7)` = -2
+    Bench::agrees("k % x", x, -2.0, |b| {
+        let mut s = Writer::new(b);
+        let (variable, gain) = (s.variable(), s.gain());
+        let remainder = s.binary(BinaryOp::Rem, gain, variable);
+        remainder
+    });
+    // `(2 x) % x`: the quotient is 2 exactly, so `2 - 1 · 2` = 0
+    Bench::agrees("(2 x) % x", x, 0.0, |b| {
+        let mut s = Writer::new(b);
+        let (variable, two) = (s.variable(), s.real(2.0));
+        let doubled = s.binary(BinaryOp::Mul, two, variable);
+        let remainder = s.binary(BinaryOp::Rem, doubled, variable);
+        remainder
+    });
+}

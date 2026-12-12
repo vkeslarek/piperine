@@ -3840,7 +3840,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C31 (SM-16 AC 1): `fixes::sm16_ac1_b_computed_f64_analog_reaction_const_context` passes (`parity-values`)
+- [x] C31 (SM-16 AC 1): `fixes::sm16_ac1_b_computed_f64_analog_reaction_const_context` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

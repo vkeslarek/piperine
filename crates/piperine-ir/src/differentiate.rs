@@ -32,6 +32,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 mod functions;
+mod remainder;
 mod shape;
 mod statements;
 
@@ -267,7 +268,7 @@ impl<'b> Differentiation<'b> {
         Ok(Tangent::Zero)
     }
 
-    /// Builds the derivative of a binary expression, or reports an unsupported remainder.
+    /// Builds the derivative of a binary expression.
     fn binary(&mut self, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         match op {
             BinaryOp::Add | BinaryOp::Sub => {
@@ -291,7 +292,10 @@ impl<'b> Differentiation<'b> {
                 let numerator = self.difference(a, scaled, origin);
                 Ok(self.quotient(numerator, rhs, origin))
             }
-            BinaryOp::Rem => Err(NotDifferentiable { form: "a remainder", origin: origin.clone() }),
+            BinaryOp::Rem => {
+                let (a, b) = (self.scalar(lhs)?, self.scalar(rhs)?);
+                Ok(self.remainder_tangent(lhs, rhs, a, b, origin))
+            }
             // a comparison, a logic or a bit operator has no `f64` result
             _ => Ok(self.zero(origin)),
         }
@@ -428,20 +432,6 @@ impl<'b> Differentiation<'b> {
             // an integer method or a predicate answers no `f64`: an integer and a `bool` are constant under `ddx`
             ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
         })
-    }
-
-    /// `x.rem_euclid(d)`: `dx - dd · signum(d) · floor(x / abs(d))`, since the remainder is `x - |d| · floor(x / |d|)`.
-    fn rem_euclid_tangent(&mut self, receiver: ExpressionId, divisor: ExpressionId, d_receiver: ExpressionId, d_divisor: ExpressionId, origin: &IrOrigin) -> ExpressionId {
-        if self.is_zero(d_divisor) {
-            return d_receiver;
-        }
-        let magnitude = self.math_of(MathFn::Abs, divisor, origin);
-        let ratio = self.quotient(receiver, magnitude, origin);
-        let floor = self.method_of(ValueMethod::Floor, ratio, &[], origin);
-        let sign = self.method_of(ValueMethod::Signum, divisor, &[], origin);
-        let scaled = self.product(d_divisor, sign, origin);
-        let correction = self.product(scaled, floor, origin);
-        self.difference(d_receiver, correction, origin)
     }
 
     /// `powf`: `e · x.powf(e - 1.0) · dx + ln(x) · x.powf(e) · de`, each term present only when its tangent is not

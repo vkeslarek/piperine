@@ -855,23 +855,30 @@ entering the module at its port `p`.
   reads (Appendix B.2.2, note ²).
 - **§14.2.2** The second argument **MUST** be a probe call: a potential or a flow of a branch of
   this module. `p.inflow()` is not accepted.
-- **§14.2.3** The derivative is symbolic. A probe of the same branch contributes 1, the reversed
-  branch −1. A probe of any other branch is held constant. `limit` is transparent (§18 rule 3). The
-  result of any other instance is held constant.
+- **§14.2.3** **`ddx` is the forward tangent of the residual.** One rule replaces the list of forms.
+  - *The leaves.* A probe of the same branch contributes 1, the reversed branch −1; any other probe, a value of the environment
+    (`now()`, a param, a carrier read) and the result of any other instance are constant; `limit` is transparent (§18 rule 3);
+    the flow of a branch that has no potential contribution is a probe like any other, contributing 1 against itself; a value fixed
+    during the solve (stage `solve` or earlier, `last_accepted(x)` included) has the tangent 0.
+  - *The tangent of a value* against a leaf has the shape of the value over its `f64` parts: an `f64` for an `f64`; a struct,
+    tuple, array, enum or `f64?` of tangents for a composite; for an elaboration value, the tangent of its environment; nothing for an
+    integer, a `bool`, a text or a float of another width, which are constant. A conversion out of `f64` is a rounding function whose
+    derivative, 0, is declared in the derivative column of Appendix H. No form yields a silent 0.
+  - *The tangent of a statement* is a statement beside it, under the same control flow: `let x = e` gains `let dx = de`; `x = e` gains
+    `dx = de`; a pattern binds the tangents of what it binds; a loop, `break`, `continue` and an early `return` run as written. A
+    `while`, a `loop`, an `if let`, a `let` of a pattern, an assignment to a field or an element, an array read by an index and a
+    call made for its effect are differentiated like any other form.
+  - *The tangent of a function* `f` is the function `f'(args, dargs)` whose body is the tangent of `f`'s body, one per
+    instantiation of `f`, made once. A call `f(a)` under a `ddx` becomes `f'(a, da)`: the body runs once, so a function that emits a
+    trace emits once. A recursive `f` has a recursive `f'`.
+  - *The unit.* `ddx(e, p)` reads `de` where it stands, so the tangent statements of the statement prefix of the enclosing `analog`
+    block, and of the body `let`s it reads, exist for the leaf `p`. A value input is the placer's expression, read where the instance
+    reads it, so it is differentiated as written.
+  - *The one refusal.* A call through a `fn` pointer has no `f'` to name. If any argument's tangent is not identically zero it is
+    `E0459`; otherwise its tangent is 0. A callee that is an elaboration value is dispatched first (P2.3) and each leaf has its `f'`.
 
-  > **Amendment (approved 2026-11-23).** A `fn` called in `e` is differentiated through its body,
-  > run symbolically. These forms are differentiated: a `let` of a name, an assignment, an `if` (an
-  > early `return` in its branch included), a `for` over a range whose bounds are constant in the
-  > analysis, a recursion whose decisions are constant in the analysis, a parameter of type
-  > `Option`, `str` or a handle, a method, a generic function, and a struct or tuple written out and
-  > read by field. A `while`, a `loop`, a `break`, a `continue`, a `for` whose bounds are not
-  > constant, an `if let`, a `let` of a pattern, an assignment to a field or an element, an array
-  > read by an index, and a call made for its effect have no finite symbolic reading: the call is
-  > left to the differentiator, which differentiates the body as it runs, and a form it has no rule
-  > for is `P0001` naming it. The flow of a branch the module gives no potential contribution is a probe
-  > like any other: it contributes 1 against itself; a derivative that still reads the value of
-  > that flow reads the sum of the module's flow contributions to the branch (§11 rule 1), and a
-  > contribution that reads the flow of its own branch is `E0353`.
+  The result of an instance is a named value read any number of times (§8.3.5; P5.4), so the `limit` inside `e` and inside `de` is one
+  site. `a % b` has the tangent `da − db · trunc(a / b)` (H.6).
 
 > **Resolution.** §14.2.3 defines the derivative over probe leaves. `ddx(v(g) - v(s), v(g, s))` is
 > therefore 0: the two single-node probes are other branches.

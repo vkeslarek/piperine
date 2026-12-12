@@ -66,3 +66,38 @@ module FoldedNegativeDivisorBench() {
     let s = FoldedNegativeDivisor(a);
     let r = Resistor { r: 1k }(a, gnd);
 }
+
+// -- SM-16: the three positions of `-10.5 % 3.25`, and the derivative of `%` under `ddx`
+
+const FOLDED_WIDTH: f64 = -10.5 % 3.25;
+
+/// The potential of `-10.5 % 3.25` computed in the run and the derivatives of `u % 3.25` and of `-10.5 % (u + 1.0)`, `u`
+/// the potential of `p`: 1 and `-trunc(-10.5 / (u + 1.0))`, so 1 + 3 = 4 at 2 V.
+module RemainderDerivative(p: Electrical, o: Electrical, q: Electrical) {
+    x: f64 = -10.5;
+    y: f64 = 3.25;
+}
+analog for RemainderDerivative {
+    v(q, gnd) +> x % y;
+    v(o, gnd) +> ddx(v(p, gnd) % y, v(p, gnd)) + ddx(x % (v(p, gnd) + 1.0), v(p, gnd));
+}
+
+/// The potential of the folded constant `FOLDED_WIDTH`.
+module FoldedWidth(p: Electrical) {}
+analog for FoldedWidth { v(p, gnd) +> FOLDED_WIDTH; }
+
+module RemainderDerivativeBench() {
+    signal p: Electrical;
+    signal o: Electrical;
+    signal q: Electrical;
+    let s = RemainderDerivative(p, o, q);
+    let r = Resistor { r: 1k }(o, gnd);
+    let t = Resistor { r: 1k }(q, gnd);
+}
+analog for RemainderDerivativeBench { v(p, gnd) +> 2.0; }
+
+module FoldedWidthBench() {
+    signal a: Electrical;
+    let s = FoldedWidth(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}

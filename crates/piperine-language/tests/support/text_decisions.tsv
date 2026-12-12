@@ -40,7 +40,7 @@ CD-119	appendix_c_implementation.md	## C.2 Reference implementation	the host may
 SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	An instance with a value input is named like any other	
 SM-18	part_iii_structure.md	### 8.3 Instances inside expressions	has **no direct dependence on `x`**		T103
 SM-18	part_iv_behavior.md	### 14.15 `last_accepted`	is `x` as it stood at the last accepted time point, a state of the module		T106
-SM-05	part_iv_behavior.md	### 14.2 `ddx`	**`ddx` is the forward tangent of the residual.**		T94
+SM-05	part_iv_behavior.md	### 14.2 `ddx`	**`ddx` is the forward tangent of the residual.**	
 SM-05	part_iv_behavior.md	## 14. Core primitives	| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |	
 SM-01	part_iv_behavior.md	### 14.8 `noise`	Any expression of its type is legal there		T59
 SM-08	part_iv_behavior.md	### 14.14 `convolve`	The input `x` and the `steady` may call a closure or bind an `Option`		T60
@@ -49,7 +49,7 @@ SM-06	part_i_values.md	### 1.2 Composite types	A length that depends on itself, 
 SM-06	part_i_values.md	### 3.9 Constants	depend on itself, directly or through a function it calls		T244
 SM-12	part_i_values.md	### 1.5 Expressions	**an element of a local array included**		T71
 SM-16	appendix_h_library.md	## H.2 Float types	Every `f64` method has its derivative in the last column.	
-SM-16	appendix_h_library.md	## H.2 Float types	**Float `%`.**		T94
+SM-16	appendix_h_library.md	## H.2 Float types	**Float `%`.**	
 NAME-06	part_i_values.md	### 3.7 Traits	| `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8) | elaboration |		T154
 EVAL-05	part_iv_behavior.md	### 14.7 `limit`	a `limit` result read in a reaction is `x` and no error		T274
 SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are kept in the metadata, and the host is never answered `E0801` for them.		T310

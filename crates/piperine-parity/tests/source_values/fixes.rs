@@ -48,11 +48,16 @@ impl FixesReadings {
 
     /// The operating point of `top` of `file`: `v(a)`.
     fn source_op(file: &str, top: &str) -> f64 {
+        Self::node_op(file, top, "a")
+    }
+
+    /// The operating point of `top` of `file`: the potential of the node `node` of the top.
+    fn node_op(file: &str, top: &str, node: &str) -> f64 {
         let mut running = FixesModels::project(file).compile(top).unwrap_or_else(|r| panic!("{r}"));
-        let a = running.ir.node_at(&format!("{top}.a")).expect("node a");
-        let id = NodeIdentifier::Anonymous(a.id().index());
+        let found = running.ir.node_at(&format!("{top}.{node}")).unwrap_or_else(|| panic!("node {node}"));
+        let id = NodeIdentifier::Anonymous(found.id().index());
         let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
-        solved.get_node(&id).expect("v(a)")
+        solved.get_node(&id).unwrap_or_else(|| panic!("v({node})"))
     }
 
     /// The instants of every record of the transient of `top` of `file`, in order.
@@ -182,6 +187,21 @@ fn float_remainder_of_every_width_folds_like_the_run() {
             assert_eq!(&committed[..wanted.len()], &wanted[..], "{width}: `{net}` is -0.75: {committed:?}");
         }
     }
+}
+
+#[test]
+fn sm16_ac1_b_computed_f64_analog_reaction_const_context() {
+    // SM-16 AC 1: `-10.5 % 3.25` is -0.75 in `analog` (computed from params), in a reaction and in a const context, the
+    // same value, and under `ddx` the derivative `da - db * trunc(a / b)`: of `x % 3.25` against `x` it is 1, of
+    // `-10.5 % (x + 1.0)` it is `-trunc(-10.5 / (x + 1.0))`, 3 at x = 2.0, so 4 together. The wanted values are written from the rule.
+    let seen = BuiltDesign::of(&FixesModels::project("float_remainder_widths.msl"), "RemainderF64Bench").run(3e-9, 0.5e-9);
+    let reaction = NetChanges::transient(&seen, "RemainderF64Bench.computed").pop().expect("the reaction commits").1;
+    assert_eq!(&reaction[..8], &(-0.75f64).to_le_bytes()[..], "the reaction computes -0.75");
+    let derivative = FixesReadings::node_op("float_remainder.msl", "RemainderDerivativeBench", "o");
+    let computed = FixesReadings::node_op("float_remainder.msl", "RemainderDerivativeBench", "q");
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("remainder in analog", "v(q)", Coordinate::OperatingPoint), -0.75, computed);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("remainder folded", "v(a)", Coordinate::OperatingPoint), -0.75, FixesReadings::source_op("float_remainder.msl", "FoldedWidthBench"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("derivative of the remainder", "v(o)", Coordinate::OperatingPoint), 4.0, derivative);
 }
 
 #[test]
