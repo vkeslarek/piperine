@@ -6,15 +6,17 @@
 //! - a **loop** body is walked again from the locals the last pass left until no local changes,
 //!   so a read late in the body sees an assignment made later in it on the next iteration; the
 //!   bounds of a range, the condition of a `while` and the conditions a `break` or `continue`
-//!   sits under then reach every local the loop assigned, since they decide how often it ran;
+//!   sits under then reach every local the loop assigned and every branch it contributes to, since
+//!   they decide how often it ran: when one reads a potential, each of them is no longer affine
+//!   (a `break` under `v(a) > 1` makes what follows it a switch, as an `if` around it would);
 //! - a **recursive call** reads the function's result so far, and the walk of the function that
 //!   began the recursion repeats until that result holds still (§3 rule 12).
 
 use std::collections::BTreeSet;
 
-use super::{Class, Sources, Task, SourceValue, DependencyWalk};
+use super::{Class, Task, SourceValue, DependencyWalk};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BinaryOp, Expression};
+use crate::model::{BinaryOp, Expression, Operator};
 
 /// One loop being walked: what decides its trip count and which locals its body assigns.
 pub(super) struct DependencyLoopFrame {
@@ -26,21 +28,24 @@ pub(super) struct DependencyLoopFrame {
     /// How many of `Walk::enclosing`'s conditions held when the loop began: an exit reads only
     /// the conditions it sits under inside the loop.
     outer_conditions: usize,
-    /// What decides how many times the body runs: the bounds of a range, the condition of a
-    /// `while`, and the conditions a `break` or a `continue` sits under.
-    exits: Sources,
+    /// What decides how many times the body runs, and so whether the code after an exit runs: the
+    /// bounds of a range, the condition of a `while`, and the conditions a `break` or a `continue`
+    /// sits under. Its class is not `Constant` when one of them reads a potential.
+    exits: SourceValue,
     /// The join of the values the loop's `break`s carry.
     broken: Option<SourceValue>,
     /// The value of a range's variable: its bounds joined.
     variable: SourceValue,
     /// The locals of the loop's owner that the body assigns.
     assigned: BTreeSet<u32>,
+    /// The branches the body contributes to, with the operator of each addend.
+    contributed: BTreeSet<(u32, bool)>,
 }
 
 impl DependencyLoopFrame {
     /// The frame of loop `id`, entered at scope depth `depth` under `outer_conditions` conditions.
     fn new(id: ExpressionId, depth: usize, outer_conditions: usize) -> Self {
-        DependencyLoopFrame { id, depth, outer_conditions, exits: Sources::default(), broken: None, variable: SourceValue::constant(), assigned: BTreeSet::new() }
+        DependencyLoopFrame { id, depth, outer_conditions, exits: SourceValue::constant(), broken: None, variable: SourceValue::constant(), assigned: BTreeSet::new(), contributed: BTreeSet::new() }
     }
 }
 
@@ -124,7 +129,7 @@ impl<'a> DependencyWalk<'a> {
         let low = self.pop();
         let variable = SourceValue::nonlinear([&low, &high]);
         let frame = self.frame(id);
-        frame.exits.join(&variable.sources);
+        frame.exits.join(&variable);
         frame.variable = variable;
     }
 
@@ -132,7 +137,7 @@ impl<'a> DependencyWalk<'a> {
     pub(super) fn loop_condition(&mut self, id: ExpressionId) {
         let condition = self.pop();
         let frame = self.frame(id);
-        frame.exits.join(&condition.sources);
+        frame.exits.join(&condition);
     }
 
     /// A pass over the body of `id` ended with the locals `before` held at its start (`None`
@@ -164,20 +169,51 @@ impl<'a> DependencyWalk<'a> {
     }
 
     /// No local changed in the last pass: the frame closes. What decided the trip count reaches
-    /// every local the body assigned and the loop's own value, which also joins its `break`s.
+    /// every local the body assigned, every branch it contributed to and the loop's own value,
+    /// which also joins its `break`s: each is read under the exits, as under an `if`.
     fn end_loop(&mut self, id: ExpressionId) {
         let frame = match self.frames.pop() {
             Some(frame) if frame.id == id => frame,
             _ => self.refuse(id, "a loop closed out of order"),
         };
+        let exits = [frame.exits];
         for &local in &frame.assigned {
+            // A local the body bound itself went out of scope with the pass: nothing outside reads it.
             let Some(Some(mut value)) = self.scope().locals.get(local as usize).cloned() else { continue };
-            value.sources.join(&frame.exits);
+            value.under(&exits);
             self.bind(local, value, id);
         }
+        for &(branch, direct) in &frame.contributed {
+            self.contribute_under(branch, direct, &exits[0]);
+        }
         let mut value = frame.broken.unwrap_or_else(SourceValue::constant);
-        value.sources.join(&frame.exits);
+        value.under(&exits);
         self.done(id, value);
+    }
+
+    /// A contribution to `branch` (`direct`, or under `ddt`) sat in a loop body whose trip count
+    /// `exits` decide: the branch reads what they read, and a direct sum is no longer affine when
+    /// they read a potential.
+    fn contribute_under(&mut self, branch: u32, direct: bool, exits: &SourceValue) {
+        let b = branch as usize;
+        if direct {
+            self.flow[b].join(&exits.sources);
+            if exits.class != Class::Constant {
+                self.affine[b] = false;
+            }
+        } else {
+            self.charge[b].join(&exits.sources);
+        }
+    }
+
+    /// A contribution to `branch` with `operator` was walked: every open loop of this owner records
+    /// it, an outer loop too, since it runs the contribution as often as its inner loops do.
+    pub(super) fn note_contribution(&mut self, branch: u32, operator: Operator) {
+        let depth = self.scopes.len();
+        let direct = matches!(operator, Operator::Direct);
+        for frame in self.frames.iter_mut().filter(|frame| frame.depth == depth) {
+            frame.contributed.insert((branch, direct));
+        }
     }
 
     /// A `break` or `continue` at `at` (its value on the stack when `valued`) leaves the innermost
@@ -190,10 +226,10 @@ impl<'a> DependencyWalk<'a> {
             self.refuse(at, "a `break` or `continue` outside a loop");
         };
         let from = self.frames[position].outer_conditions;
-        let conditions: Vec<Sources> = self.enclosing.get(from..).unwrap_or_default().iter().map(|held| held.sources.clone()).collect();
+        let conditions: Vec<SourceValue> = self.enclosing.get(from..).unwrap_or_default().to_vec();
         let frame = &mut self.frames[position];
-        for sources in &conditions {
-            frame.exits.join(sources);
+        for condition in &conditions {
+            frame.exits.join(condition);
         }
         if let Some(value) = value {
             match &mut frame.broken {

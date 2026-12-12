@@ -10,6 +10,7 @@ mod derivative;
 mod environment;
 mod flow_inputs;
 mod limited_exponential;
+mod loop_exits;
 mod noise_density;
 mod partial;
 mod slew;

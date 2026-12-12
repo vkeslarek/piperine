@@ -9,7 +9,7 @@ use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Dependencies, ValueEnvironment, ExpressionId,
     BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole,
-    AnalogSite, Statement, DependencyTarget, Terminal, UnaryOp, ValueType,
+    AnalogSite, Statement, DependencyTarget, Terminal, UnaryOp, ValueType, Expression, Place,
 };
 
 /// One device body alone in an IR, with a top instance on ground.
@@ -495,4 +495,62 @@ fn a_doubling_call_chain_is_walked_once_per_signature() {
     assert_eq!(body.dependencies(DependencyTarget::Flow(0)), Want::dependencies(&[0, 1], &[], &[], &[], &[]));
     assert!(!body.is_affine(0));
     assert!(started.elapsed() < std::time::Duration::from_secs(1), "took {:?}", started.elapsed());
+}
+
+/// `let x = v(p, n); for y in 0..4 { if <exit> { break; } x = x * 2.0; }`, the contribution `x`: the loop's exit decides
+/// how many doublings run.
+struct ExitRow;
+
+impl ExitRow {
+    /// The statements and the addend of the row, the exit's condition built by `condition` (the `break` is a `continue` when
+    /// `continues`).
+    fn build(b: &mut IrBuilder, condition: fn(&mut ExpressionBuilder<'_>) -> ExpressionId, continues: bool) -> (Vec<piperine_ir::StatementId>, ExpressionId) {
+        let mut e = Row::expression_builder(b);
+        let start = Row::value(&mut e);
+        let cond = condition(&mut e);
+        let (read, two) = (e.local(0), e.real(2.0));
+        let doubled = e.binary(BinaryOp::Mul, read, two);
+        let (low, high) = (e.real(0.0), e.real(4.0));
+        let unit = e.unit();
+        let declare = b.statement(Statement::Let { local: 0, initial_value: start });
+        let exit = b.expression(if continues { Expression::Continue } else { Expression::Break(None) }, ValueType::Unit, Row::origin());
+        let exit = b.statement(Statement::Expression(exit));
+        let arm = Row::expression_builder(b).block(vec![exit], None, ValueType::Unit);
+        let guarded = b.expression(Expression::If { condition: cond, then: arm, otherwise: unit }, ValueType::Unit, Row::origin());
+        let guarded = b.statement(Statement::Expression(guarded));
+        let assign = b.statement(Statement::Assign { place: Place { local: 0, path: vec![] }, operator: None, value: doubled });
+        let looped = b.expression(Expression::ForRange { local: 1, low, high, inclusive: false, reverse: false, body: vec![guarded, assign] }, ValueType::Unit, Row::origin());
+        let looped = b.statement(Statement::Expression(looped));
+        let value = Row::expression_builder(b).local(0);
+        (vec![declare, looped], value)
+    }
+
+    /// `v(p, n) > 1.0`: a condition on a potential.
+    fn on_potential(e: &mut ExpressionBuilder<'_>) -> ExpressionId {
+        let (v, one) = (Row::value(e), e.real(1.0));
+        e.binary(BinaryOp::GreaterThan, v, one)
+    }
+
+    /// `k0 > 1.0`: a condition on a param.
+    fn on_param(e: &mut ExpressionBuilder<'_>) -> ExpressionId {
+        let (k, one) = (e.param(0), e.real(1.0));
+        e.binary(BinaryOp::GreaterThan, k, one)
+    }
+}
+
+#[test]
+fn what_follows_a_break_or_a_continue_under_a_potential_is_not_affine() {
+    // R3-1: the doublings after the exit run only while `v(p, n) <= 1`, a switch; evaluated as an affine sum at 0 V they
+    // would all run
+    for continues in [false, true] {
+        let ir = Row::ir(|b| ExitRow::build(b, ExitRow::on_potential, continues));
+        let body = ir.body(BodyId(0));
+        assert!(!body.is_affine(0), "continue: {continues}");
+        assert_eq!(body.dependencies(DependencyTarget::Flow(0)), Want::dependencies(&[0, 1], &[], &[], &[], &[]));
+    }
+    // under a param the trip count is a constant of the solve: the sum stays affine and reads the param
+    let ir = Row::ir(|b| ExitRow::build(b, ExitRow::on_param, false));
+    let body = ir.body(BodyId(0));
+    assert!(body.is_affine(0));
+    assert_eq!(body.dependencies(DependencyTarget::Flow(0)), Want::dependencies(&[0, 1], &[0], &[], &[], &[]));
 }

@@ -39,8 +39,10 @@
 //! joins the assigned value into the local's, a loop's body is walked again until no local
 //! changes, and a recursive call reads the function's result so far, which the function's own
 //! walk grows until it holds still. A loop's trip count and the conditions its exits sit under
-//! reach every local the loop assigns, and a function value is walked as a call whose
-//! arguments are unknown.
+//! reach every local the loop assigns and every branch it contributes to, as an `if` around
+//! them would: one that reads a potential makes them no longer affine. An early `return` reads
+//! the conditions it sits under, and the function's result joins it. A function value is walked
+//! as a call whose arguments are unknown.
 
 mod dependency_set;
 mod queries;

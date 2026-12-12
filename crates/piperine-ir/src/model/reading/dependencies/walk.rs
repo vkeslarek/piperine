@@ -262,6 +262,7 @@ impl<'a> DependencyWalk<'a> {
             }
             Operator::Ddt => self.charge[b].join(&value.sources),
         }
+        self.note_contribution(branch, operator);
     }
 
     /// The step of a `bound_step` site (its value on the stack) joins the site's sources.
