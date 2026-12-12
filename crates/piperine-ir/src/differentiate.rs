@@ -66,7 +66,7 @@ pub enum Variable {
 /// A form of an expression that has no derivative rule: `P0001` names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotDifferentiable {
-    /// The form, spelled as the source does (`a closure or a call through a function value`, `a `table``).
+    /// The form, spelled as the source does (`a call through a `fn` pointer with a tangent`, `a `table``).
     pub form: &'static str,
     /// Where the form stands.
     pub origin: IrOrigin,
@@ -179,9 +179,25 @@ impl<'b> Differentiation<'b> {
             Expression::Break(_) | Expression::Continue | Expression::Return(_) if self.frame.is_some() => Ok(Tangent::Zero),
             Expression::If { condition, then, otherwise } => self.choice(condition, then, otherwise, &value_type, &origin),
             Expression::Call { function, arguments } => self.call(function, &arguments, &origin),
+            Expression::CallValue { arguments, .. } => self.value_call(&arguments, &origin),
             Expression::Block { statements, value } => self.block(&statements, value, &origin),
             other => self.scalar_form(expression, other, &origin),
         }
+    }
+
+    /// The spelling of a call through a function value the frame does not know (a `fn` pointer), whose argument moves.
+    pub const FN_POINTER_CALL: &'static str = "a call through a `fn` pointer with a tangent";
+
+    /// The tangent of a call through a function value that is neither a named function nor a closure of the frame: a `fn`
+    /// pointer has no tangent function to call, so it is 0 when no argument moves with the leaf and
+    /// [`Differentiation::FN_POINTER_CALL`] otherwise (§14.2.3, the one refusal).
+    fn value_call(&mut self, arguments: &[ExpressionId], origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        for argument in arguments {
+            if self.tangent(*argument)? != Tangent::Zero {
+                return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+            }
+        }
+        Ok(Tangent::Zero)
     }
 
     /// The tangent of a form of the `f64` arithmetic: an operator, a math function, a method, a cast.
@@ -481,7 +497,7 @@ impl<'b> Differentiation<'b> {
         match kind {
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => "a loop",
             Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
-            Expression::Closure { .. } | Expression::FunctionRef(_) | Expression::CallValue { .. } => "a closure or a call through a function value",
+            Expression::Closure { .. } | Expression::FunctionRef(_) => "a closure or a function used as a value",
             Expression::Table { .. } | Expression::TableSlope { .. } => "a `table`",
             Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
             _ => "this form",

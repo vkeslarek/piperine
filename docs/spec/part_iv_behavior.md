@@ -815,6 +815,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`) | run |
 | `E0457` | `gnd`, `Nature` or `str` redefined by a model (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady` or `response` of `convolve` that reads what is not constant during an analysis (§14.14.1) | elaboration |
+| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body (`E0350`) | elaboration |

@@ -1397,6 +1397,7 @@ hysteresis
 ideal
 idempotent
 identical
+identically
 identifier
 identifiers
 identity

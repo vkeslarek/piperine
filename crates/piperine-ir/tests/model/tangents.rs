@@ -1073,3 +1073,15 @@ fn eval08_ac8_give_f64_method_appendix_h_derivative_column() {
         }
     }
 }
+
+#[test]
+fn a_call_through_a_fn_pointer_has_a_tangent_only_when_no_argument_moves() {
+    // `f(1.5)` with `f` a `fn` pointer the block does not know: its argument is constant, so the call is constant
+    let constant = Captured::tangent(0.7, |b| {
+        let mut s = Writer::new(b);
+        let callee = s.local(2, ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64)));
+        let argument = s.real(1.5);
+        s.add(Expression::CallValue { callee, arguments: vec![argument] }, ValueType::F64)
+    });
+    assert_eq!(constant, 0.0, "a call whose arguments do not move has the tangent 0");
+}

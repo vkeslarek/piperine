@@ -3661,7 +3661,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C180 (EVAL-08 AC 5): `derivatives::eval08_ac5_argument_tangent_not_identically_zero_passes_through` passes (`lang-types-analog`)
+- [x] C180 (EVAL-08 AC 5): `derivatives::eval08_ac5_argument_tangent_not_identically_zero_passes_through` passes (`lang-types-analog`)
 - [ ] `codes::no_owned_code_is_raised` passes (`lang-spec`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/derivatives.rs`

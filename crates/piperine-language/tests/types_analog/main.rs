@@ -4,6 +4,7 @@
 mod analog;
 mod analog_operators;
 mod convolve;
+mod derivatives;
 mod events;
 mod natures;
 mod value_inputs;

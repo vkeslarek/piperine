@@ -472,12 +472,15 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
         let expression = build(&mut b);
         Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(expression).expect_err("refused")
     };
-    // a call through a function value that is neither a named function nor a closure written in the block: a `fn` pointer
+    // a call through a `fn` pointer, a value that is neither a named function nor a closure written in the block, whose
+    // argument moves with the leaf
     let through_value = refused(&|b| {
         let callee = Operators::expression_builder(b).local(0);
-        b.expression(Expression::CallValue { callee, arguments: vec![] }, ValueType::F64, Operators::at())
+        let moving = Calculus::variable(b);
+        b.expression(Expression::CallValue { callee, arguments: vec![moving] }, ValueType::F64, Operators::at())
     });
-    assert_eq!(through_value.form, "a closure or a call through a function value");
+    assert_eq!(through_value.form, "a call through a `fn` pointer with a tangent");
+    assert_eq!(through_value.origin, Operators::at());
     // a form with no row is a named error, never a silent 0: a `table` of the leaf
     let tabulated = refused(&|b| {
         let abscissa = Calculus::variable(b);

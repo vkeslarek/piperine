@@ -218,8 +218,9 @@ impl Differentiation<'_> {
                 Expression::Closure { .. } => {}
                 Expression::Block { statements, .. } if !statements.is_empty() => return false,
                 Expression::Call { function, .. } if self.binds_calls() && self.calls_a_tangent_function(*function) => return false,
-                // a call of a function value whose result carries a tangent is written out where it stands
-                Expression::CallValue { .. } if self.frame.is_some() && self.carries(&self.type_of(at)) => return false,
+                // a call of a function or a closure the frame knows, whose result carries a tangent, is written out where
+                // it stands; a call of a value it does not know is read as it is (`Differentiation::value_call`)
+                Expression::CallValue { callee, .. } if self.frame.is_some() && self.carries(&self.type_of(at)) && self.resolved_callee(*callee).is_some() => return false,
                 _ => open.extend(kind.operands()),
             }
         }
@@ -338,7 +339,7 @@ impl Differentiation<'_> {
                 }
                 self.flatten(body)
             }
-            _ => Err(NotDifferentiable { form: "a closure or a call through a function value", origin: origin.clone() }),
+            _ => Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() }),
         }
     }
 

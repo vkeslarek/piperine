@@ -14,6 +14,7 @@ use super::AnalogLowering;
 use piperine_ir::{BodyId, Differentiation, Expression, ExpressionId as LoweredExpr, IrOrigin, PartialDerivative, Terminal, ValueType, Variable};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::msl::Diagnostic;
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, QuantityRole};
 
@@ -38,6 +39,11 @@ impl AnalogLowering<'_, '_, '_> {
         let limit_arguments = self.state.analog.limit_tangents.clone();
         let derivative = match Differentiation::new(&mut self.state.builder, BodyId(0), unknown).with_limit_arguments(limit_arguments).of(expr) {
             Ok(derivative) => derivative,
+            Err(refused) if refused.form == Differentiation::FN_POINTER_CALL => {
+                let message = "the first argument of `ddx` depends on the probe through a call of a `fn` pointer, which has no tangent function to call (§14.2.3)".to_string();
+                self.report(scope.values.file, Diagnostic::new("E0459", message, span, "a call through a `fn` pointer"));
+                return None;
+            }
             Err(refused) => {
                 self.refuse_with(scope.values.file, span, AnalogForm::FormWithNoDerivativeRule, [refused.form.to_string()]);
                 return None;
@@ -103,7 +109,8 @@ impl AnalogLowering<'_, '_, '_> {
         false
     }
 
-    /// Whether the lowered expression `expr` calls an IR function.
+    /// Whether the lowered expression `expr` calls an IR function (a function used as a value is the callee of a call through
+    /// a value, which the differentiator reads itself).
     fn reads_a_function(&self, expr: LoweredExpr) -> bool {
         let mut open = vec![expr];
         let mut seen = std::collections::HashSet::new();
@@ -112,7 +119,7 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             let Some(kind) = self.state.builder.expression_kind(e) else { continue };
-            if matches!(kind, Expression::Call { .. } | Expression::FunctionRef(_)) {
+            if matches!(kind, Expression::Call { .. }) {
                 return true;
             }
             open.extend(kind.operands());
