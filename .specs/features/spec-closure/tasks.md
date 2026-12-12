@@ -3620,8 +3620,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `tangents::a_captured_f64_carries_its_tangent` passes (`ir-model`)
-- [ ] `derivative::ddx_through_a_captured_value_is_six` passes (`parity-behavior`)
+- [x] `tangents::a_captured_f64_carries_its_tangent` passes (`ir-model`)
+- [x] `derivative::ddx_through_a_captured_value_is_six` passes (`parity-behavior`)
 
 **Tests**: unit and parity: `crates/piperine-ir/tests/model/tangents.rs`, `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run ir-model; Run parity-behavior

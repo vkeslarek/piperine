@@ -60,20 +60,20 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-digital-solver` | 3 | 212 | 6 | 0 | 6687 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-ir` | 2 | 176 | 1 | 0 | 9428 | 0 |
+| `piperine-ir` | 2 | 177 | 1 | 0 | 9534 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
 | `piperine-language` | 17 | 1523 | 2 | 0 | 37527 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 25 | 0 | 0 | 2070 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 679 | 52 | 0 | 18254 | 472 |
+| `piperine-parity` | 12 | 680 | 52 | 0 | 18274 | 472 |
 | `piperine-plan` | 2 | 113 | 6 | 0 | 4894 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 127 | 93 | 1 | 3858 | 27 |
 | `piperine-solver` | 7 | 315 | 40 | 1 | 10331 | 1 |
 | `piperine-transpile` | 6 | 174 | 78 | 1 | 11530 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **83** | **4436** | **608** | **6** | **145568** | **1377** |
+| **total** | **83** | **4438** | **608** | **6** | **145694** | **1377** |
 
 ## Difference
 
@@ -91,20 +91,20 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-digital-solver` | -13 | +48 | +0 |
 | `piperine-heap-fixtures` | +0 | +0 | +0 |
 | `piperine-interp` | -7 | -57 | +0 |
-| `piperine-ir` | -13 | +14 | +0 |
+| `piperine-ir` | -13 | +15 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
 | `piperine-language` | -64 | +3 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +3 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +83 | -152 |
+| `piperine-parity` | -50 | +84 | -152 |
 | `piperine-plan` | -7 | +52 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +127 | +27 |
 | `piperine-solver` | -49 | -29 | -2 |
 | `piperine-transpile` | -23 | +57 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-299** | **+308** | **-825** |
+| **total** | **-299** | **+310** | **-825** |
 
 The suite is 80 targets, not 382, with 3 958 integration tests, not 4 128, the unit tests rising from 339 to 400 (tests that
 moved into `src/`), and 6 targets of three tests or fewer, not 92. The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

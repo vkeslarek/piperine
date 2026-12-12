@@ -25,6 +25,9 @@ pub enum Value {
     Optional(Option<Box<Value>>),
     /// A function used as a value.
     Function(FunctionId),
+    /// A closure used as a value: the local slots that receive its arguments, and its body, which runs over the locals
+    /// of the code that calls it, so it reads what it captured as it stands then.
+    Closure(Vec<u32>, ExpressionId),
 }
 
 impl Value {
@@ -264,8 +267,16 @@ impl<'a> Machine<'a> {
             Expression::Break(value) => return Err(Leave::Break(self.optional(*value, locals)?)),
             Expression::Continue => return Err(Leave::Continue),
             Expression::Return(value) => return Err(Leave::Return(self.optional(*value, locals)?)),
+            Expression::Closure { params, body } => Value::Closure(params.clone(), *body),
             Expression::CallValue { callee, arguments } => match self.eval(*callee, locals)? {
                 Value::Function(function) => self.call(function, arguments, locals)?,
+                Value::Closure(params, body) => {
+                    let values = self.all(arguments, locals)?;
+                    for (param, value) in params.iter().zip(values) {
+                        locals[*param as usize] = value;
+                    }
+                    self.eval(body, locals)?
+                }
                 other => panic!("not a function: {other:?}"),
             },
             other => panic!("the evaluator has no rule for {other:?}"),
@@ -400,6 +411,12 @@ impl<'a> Machine<'a> {
     fn method(&self, method: ValueMethod, receiver: ExpressionId, arguments: &[ExpressionId], locals: &mut Vec<Value>) -> Result<Value, Leave> {
         let x = self.eval(receiver, locals)?.real();
         let rest: Vec<f64> = self.all(arguments, locals)?.iter().map(Value::real).collect();
+        match method {
+            ValueMethod::IsNan => return Ok(Value::Bool(x.is_nan())),
+            ValueMethod::IsFinite => return Ok(Value::Bool(x.is_finite())),
+            ValueMethod::IsInfinite => return Ok(Value::Bool(x.is_infinite())),
+            _ => {}
+        }
         Ok(Value::Real(match method {
             ValueMethod::Sin => x.sin(),
             ValueMethod::Cos => x.cos(),
@@ -420,6 +437,11 @@ impl<'a> Machine<'a> {
             ValueMethod::Max => x.max(rest[0]),
             ValueMethod::Clamp => x.clamp(rest[0], rest[1]),
             ValueMethod::Floor => x.floor(),
+            ValueMethod::Ceil => x.ceil(),
+            ValueMethod::Round => x.round(),
+            ValueMethod::Trunc => x.trunc(),
+            ValueMethod::Fract => x.fract(),
+            ValueMethod::RemEuclid => x.rem_euclid(rest[0]),
             ValueMethod::Signum => x.signum(),
             other => panic!("the evaluator has no rule for {other:?}"),
         }))

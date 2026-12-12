@@ -156,3 +156,20 @@ analog for HeldIfMixer {
 }
 
 module HeldIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = HeldIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
+
+// -- EVAL-08: `ddx` through what a closure captured
+
+/// `ddx(f(2.0), v(a))` with `k = 3 v(a)` and `f = |x| x * k`: the tangent flows through the closure's environment, so 6.
+module CapturedValue(a: Electrical, o: Electrical) {}
+analog for CapturedValue {
+    let k = v(a, gnd) * 3.0;
+    let f = |x: f64| x * k;
+    v(o, gnd) +> ddx(f(2.0), v(a, gnd));
+}
+
+module CapturedValueBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let c = CapturedValue(a, o);
+}
+analog for CapturedValueBench { v(a, gnd) +> 0.7; }

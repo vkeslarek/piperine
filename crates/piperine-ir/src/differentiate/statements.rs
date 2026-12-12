@@ -32,6 +32,51 @@ pub(crate) enum FrameKind {
     Block,
 }
 
+/// What the scan of a frame has found: the locals bound more than once, the locals held, and the closures to scan.
+struct Scan {
+    /// How many times each local is bound by a `let`.
+    bindings: BTreeMap<u32, usize>,
+    /// The locals held from their first binding.
+    held: BTreeSet<u32>,
+    /// The bodies of the closures met, scanned as code that runs once per call.
+    closures: Vec<ExpressionId>,
+}
+
+impl Scan {
+    /// Walks the expressions `open` and everything under them. With `repeated` the code runs once per call of a closure.
+    fn walk(&mut self, builder: &IrBuilder, mut open: Vec<ExpressionId>, repeated: bool) {
+        let mut seen = BTreeSet::new();
+        while let Some(expression) = open.pop() {
+            if !seen.insert(expression) {
+                continue;
+            }
+            let Some(kind) = builder.expression_kind(expression) else { continue };
+            if let Expression::Closure { params, body } = kind {
+                self.held.extend(params.iter().copied());
+                self.closures.push(*body);
+                continue;
+            }
+            open.extend(kind.operands());
+            for statement in kind.statements() {
+                self.note_statement(builder, *statement, repeated, &mut open);
+            }
+        }
+    }
+
+    /// Counts the binding of `statement` and queues its operands: a local assigned is held at once, one bound again later
+    /// is held from its first binding, and one bound in code that runs once per call is bound again by every call.
+    fn note_statement(&mut self, builder: &IrBuilder, statement: StatementId, repeated: bool, open: &mut Vec<ExpressionId>) {
+        match builder.statement_kind(statement) {
+            Some(Statement::Let { local, .. }) => *self.bindings.entry(*local).or_default() += if repeated { 2 } else { 1 },
+            Some(Statement::Assign { place, .. }) => {
+                self.held.insert(place.local);
+            }
+            _ => {}
+        }
+        open.extend(builder.statement_kind(statement).map(Statement::operands).unwrap_or_default());
+    }
+}
+
 /// The locals of the function or of the `analog` block being written, and the statement list its tangent statements go to.
 pub(crate) struct TangentFrame {
     /// What the frame writes statements for.
@@ -40,6 +85,8 @@ pub(crate) struct TangentFrame {
     pub(crate) locals: Vec<Local>,
     /// The tangent local of each local whose tangent is held in one.
     pub(crate) tangent_of: BTreeMap<u32, u32>,
+    /// The closure each local is bound to, by the `let` that bound it: a call of the local runs that closure where it stands.
+    pub(crate) closures: BTreeMap<u32, ExpressionId>,
     /// The locals written more than once (assigned, declared mutable, or bound by more than one `let`): their tangent
     /// is held in a local from their first binding, zero or not.
     held: BTreeSet<u32>,
@@ -63,41 +110,19 @@ impl TangentFrame {
 
     /// The frame of `kind` with the locals `locals`, its held locals found in `prefix` and in `body`.
     fn scanned(builder: &IrBuilder, kind: FrameKind, locals: Vec<Local>, prefix: &[StatementId], body: ExpressionId) -> Self {
-        let mut bindings: BTreeMap<u32, usize> = BTreeMap::new();
-        let mut held: BTreeSet<u32> = locals.iter().enumerate().filter(|(_, local)| local.mutable).map(|(index, _)| index as u32).collect();
+        let mut scan = Scan { bindings: BTreeMap::new(), held: locals.iter().enumerate().filter(|(_, local)| local.mutable).map(|(index, _)| index as u32).collect(), closures: Vec::new() };
         let mut open = vec![body];
         for statement in prefix {
-            Self::note_statement(builder, *statement, &mut bindings, &mut held, &mut open);
+            scan.note_statement(builder, *statement, false, &mut open);
         }
-        let mut seen = BTreeSet::new();
-        while let Some(expression) = open.pop() {
-            if !seen.insert(expression) {
-                continue;
-            }
-            let Some(kind) = builder.expression_kind(expression) else { continue };
-            if matches!(kind, Expression::Closure { .. }) {
-                continue;
-            }
-            open.extend(kind.operands());
-            for statement in kind.statements() {
-                Self::note_statement(builder, *statement, &mut bindings, &mut held, &mut open);
-            }
+        scan.walk(builder, open, false);
+        // a closure runs once per call, so its params and the locals it binds are bound again by every call
+        while let Some(closure) = scan.closures.pop() {
+            scan.walk(builder, vec![closure], true);
         }
-        held.extend(bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), held, written: Vec::new(), loops: Vec::new() }
-    }
-
-    /// Counts the binding of `statement` and queues its operands: a local assigned is held at once, one bound again later
-    /// is held from its first binding.
-    fn note_statement(builder: &IrBuilder, statement: StatementId, bindings: &mut BTreeMap<u32, usize>, held: &mut BTreeSet<u32>, open: &mut Vec<ExpressionId>) {
-        match builder.statement_kind(statement) {
-            Some(Statement::Let { local, .. }) => *bindings.entry(*local).or_default() += 1,
-            Some(Statement::Assign { place, .. }) => {
-                held.insert(place.local);
-            }
-            _ => {}
-        }
-        open.extend(builder.statement_kind(statement).map(Statement::operands).unwrap_or_default());
+        let mut held = scan.held;
+        held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), closures: BTreeMap::new(), held, written: Vec::new(), loops: Vec::new() }
     }
 
     /// Whether the tangent of `local` is held in a local from its first binding.
@@ -193,6 +218,8 @@ impl Differentiation<'_> {
                 Expression::Closure { .. } => {}
                 Expression::Block { statements, .. } if !statements.is_empty() => return false,
                 Expression::Call { function, .. } if self.binds_calls() && self.calls_a_tangent_function(*function) => return false,
+                // a call of a function value whose result carries a tangent is written out where it stands
+                Expression::CallValue { .. } if self.frame.is_some() && self.carries(&self.type_of(at)) => return false,
                 _ => open.extend(kind.operands()),
             }
         }
@@ -264,7 +291,7 @@ impl Differentiation<'_> {
                 let joined = self.add_expression(Expression::Binary { operator, left, right }, value_type.clone(), &origin);
                 self.bind(joined, &origin)
             }
-            Expression::Closure { .. } => Err(NotDifferentiable { form: "a closure or a call through a function value", origin }),
+            Expression::CallValue { callee, arguments } => self.called_value(callee, &arguments, &value_type, &origin),
             Expression::Call { function, .. } if self.calls_a_tangent_function(function) => self.called(&kind, &value_type, &origin),
             other => self.flatten_operands(&other, &value_type, &origin),
         }
@@ -273,20 +300,59 @@ impl Differentiation<'_> {
     /// A form whose operands are all evaluated, in order, with its impure operands made pure. An operand read before an
     /// impure one is bound first when it reads a local the impure one's statements may change.
     fn flatten_operands(&mut self, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
-        let operands = kind.operands();
+        let flat = self.flatten_list(&kind.operands(), origin)?;
+        let rebuilt = kind.with_operands(&flat).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone() })?;
+        Ok(self.add_expression(rebuilt, value_type.clone(), origin))
+    }
+
+    /// `operands`, evaluated in order, each made pure. An operand read before an impure one is bound first when it reads a
+    /// local the impure one's statements may change.
+    fn flatten_list(&mut self, operands: &[ExpressionId], origin: &IrOrigin) -> Result<Vec<ExpressionId>, NotDifferentiable> {
         let mut flat: Vec<ExpressionId> = Vec::with_capacity(operands.len());
         for operand in operands {
-            if !self.is_pure(operand) {
+            if !self.is_pure(*operand) {
                 for earlier in flat.iter_mut() {
                     if self.reads_held_local(*earlier) {
                         *earlier = self.bind(*earlier, origin)?;
                     }
                 }
             }
-            flat.push(self.flatten(operand)?);
+            flat.push(self.flatten(*operand)?);
         }
-        let rebuilt = kind.with_operands(&flat).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone() })?;
-        Ok(self.add_expression(rebuilt, value_type.clone(), origin))
+        Ok(flat)
+    }
+
+    /// The call `callee(arguments)` of a function value, written where it stands: a call of a named function is that call,
+    /// and a call of a closure binds its params to the arguments, with their tangents, and runs its body in the frame, so
+    /// what the closure captured keeps its tangent. A value that is neither is a call through a function value.
+    fn called_value(&mut self, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        match self.resolved_callee(callee) {
+            Some(Expression::FunctionRef(function)) => {
+                let call = self.add_expression(Expression::Call { function, arguments: arguments.to_vec() }, value_type.clone(), origin);
+                self.flatten(call)
+            }
+            Some(Expression::Closure { params, body }) if params.len() == arguments.len() => {
+                let values = self.flatten_list(arguments, origin)?;
+                for (param, value) in params.iter().zip(values) {
+                    self.bind_local(*param, value, origin)?;
+                }
+                self.flatten(body)
+            }
+            _ => Err(NotDifferentiable { form: "a closure or a call through a function value", origin: origin.clone() }),
+        }
+    }
+
+    /// The function or the closure `callee` is: a named function, a closure written there, or a local bound once to one.
+    fn resolved_callee(&self, callee: ExpressionId) -> Option<Expression> {
+        let mut at = callee;
+        for _ in 0..self.builder.expression_count() {
+            match self.builder.expression_kind(at)? {
+                found @ (Expression::FunctionRef(_) | Expression::Closure { .. }) => return Some(found.clone()),
+                Expression::Local(local) => at = *self.frame.as_ref()?.closures.get(local)?,
+                _ => return None,
+            }
+        }
+        None
     }
 
     /// A call of a function with a tangent function, its arguments made pure and bound with its tangent: the pair of the
@@ -481,6 +547,9 @@ impl Differentiation<'_> {
     fn bind_local(&mut self, local: u32, initial_value: ExpressionId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
         let value = self.flatten(initial_value)?;
         self.write(Statement::Let { local, initial_value: value }, origin)?;
+        if self.resolved_callee(value).is_some() && !self.frame_mut(origin)?.holds(local) {
+            self.frame_mut(origin)?.closures.insert(local, value);
+        }
         let local_type = self.frame_mut(origin)?.locals.get(local as usize).map_or(ValueType::Unit, |l| l.value_type.clone());
         if !self.carries(&local_type) {
             return Ok(());

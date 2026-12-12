@@ -1,5 +1,6 @@
 //! `ddt` off a whole addend, run from MSL source: a factor of a product with a probe, a result read by an event, with an
-//! `abstol`, and the held state of §11.2's `Bounded`. Each module is written in
+//! `abstol`, and the held state of §11.2's `Bounded`; and `ddx` through the forms of a body, read at the operating point.
+//! Each module is written in
 //! `tests/structure/derivative.msl`; every expected value is written from the criterion it cites.
 #![cfg(unix)]
 
@@ -8,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, Solver, TransientAnalysisOptions};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::ObservationKind;
 
 use piperine_parity::mixed_design::BuiltDesign;
@@ -132,4 +133,23 @@ fn sm13_ac1_input_ddt_under_whose_condition_arms_read() {
             assert_eq!(readings, inline, "{top} equals the inline expression");
         }
     }
+}
+
+/// The operating point of a bench whose output `o` is forced to the value of one `ddx`.
+struct DerivativeOperatingPoint;
+
+impl DerivativeOperatingPoint {
+    /// `v(o)` of the bench `top` at its operating point.
+    fn output(top: &str) -> f64 {
+        let mut running = DerivativeModels::project().compile(top).unwrap_or_else(|report| panic!("{report}"));
+        let o = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.o")).expect("node o").id().index());
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+        solved.get_node(&o).expect("v(o)")
+    }
+}
+
+#[test]
+fn ddx_through_a_captured_value_is_six() {
+    // `let k = v(a) * 3.0; let f = |x| x * k; ddx(f(2.0), v(a))` is 6: the tangent flows through the closure's environment
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("captured", "v(o)", Coordinate::Time(0.0)), 6.0, DerivativeOperatingPoint::output("CapturedValueBench"));
 }

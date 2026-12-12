@@ -813,3 +813,87 @@ fn a_recursive_function_has_its_closed_form_derivative() {
     assert_eq!((machine.calls_of("f$tangent"), machine.calls_of("f")), (3, 0), "the tangent function calls itself, the function never runs");
     assert_eq!(ir.functions().filter(|function| function.name() == "f$tangent").count(), 1, "one tangent function for the recursive function");
 }
+
+/// The `analog` block `let k = v(a) * 3.0; let f = |x| x * k;` of the closure tests: the locals `k` (0), `f` (1) and `x` (2).
+struct Captured {
+    /// The statements the call is read after.
+    prefix: Vec<StatementId>,
+    /// The locals of the block.
+    locals: Vec<Local>,
+}
+
+impl Captured {
+    /// The block, written into `builder`.
+    fn new(builder: &mut IrBuilder) -> Self {
+        let mut s = Writer::new(builder);
+        let (x, three) = (s.variable(), s.real(3.0));
+        let scaled = s.binary(BinaryOp::Mul, x, three);
+        let bind_k = s.bind(0, scaled);
+        let (parameter, captured) = (s.local(2, ValueType::F64), s.local(0, ValueType::F64));
+        let body = s.binary(BinaryOp::Mul, parameter, captured);
+        let function_type = ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64));
+        let closure = s.add(Expression::Closure { params: vec![2], body }, function_type.clone());
+        let bind_f = s.bind(1, closure);
+        let local = |name: &str, value_type: ValueType| Local { name: name.into(), value_type, mutable: false };
+        Captured { prefix: vec![bind_k, bind_f], locals: vec![local("k", ValueType::F64), local("f", function_type), local("x", ValueType::F64)] }
+    }
+
+    /// `f(argument)`, a call of the closure `f` of the block.
+    fn call(builder: &mut IrBuilder, argument: ExpressionId) -> ExpressionId {
+        let mut s = Writer::new(builder);
+        let callee = s.local(1, ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64)));
+        s.add(Expression::CallValue { callee, arguments: vec![argument] }, ValueType::F64)
+    }
+
+    /// The tangent of the expression `build` writes after the block, at `v(a) = x`.
+    fn tangent(x: f64, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
+        let mut builder = IrBuilder::new();
+        let block = Captured::new(&mut builder);
+        let expression = build(&mut builder);
+        let variable = Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground };
+        let mut differentiation = Differentiation::new(&mut builder, BodyId(0), variable).with_locals(block.locals.clone());
+        let tangent = differentiation.of_after(&block.prefix, expression).expect("differentiable");
+        let locals: Vec<Local> = block.locals.iter().cloned().chain(differentiation.added_locals().iter().cloned()).collect();
+        let count = locals.len();
+        let ir = Bench::finished_in(builder, tangent, locals, block.prefix);
+        Machine::new(&ir, Bench::at(x)).value_in_block(tangent, count).real()
+    }
+}
+
+#[test]
+fn a_captured_f64_carries_its_tangent() {
+    let x = 0.7f64;
+    // `let k = v(a) * 3.0; let f = |x| x * k; ddx(f(2.0), v(a))` is 6: the tangent flows through the environment
+    let called = Captured::tangent(x, |b| {
+        let two = Writer::new(b).real(2.0);
+        Captured::call(b, two)
+    });
+    assert_eq!(called, 6.0, "d f(2) / dv = 2 * 3");
+    // the closure runs twice, each call binding its param again: `f(2) * f(v)` is `2k * vk` with `k = 3v`, so 54 v²
+    let twice = Captured::tangent(x, |b| {
+        let (two, variable) = {
+            let mut s = Writer::new(b);
+            (s.real(2.0), s.variable())
+        };
+        let (first, second) = (Captured::call(b, two), Captured::call(b, variable));
+        Writer::new(b).binary(BinaryOp::Mul, first, second)
+    });
+    assert!((twice - 54.0 * x * x).abs() <= 1e-12 * 54.0, "d (f(2) f(v)) / dv = 54 v^2, got {twice}");
+    // the argument carries a tangent of its own: `f(v)` is `v * 3v`, so 6 v
+    let argument = Captured::tangent(x, |b| {
+        let variable = Writer::new(b).variable();
+        Captured::call(b, variable)
+    });
+    assert!((argument - 6.0 * x).abs() <= 1e-12 * 6.0, "d f(v) / dv = 6 v, got {argument}");
+    // a function used as a value is the call of that function: `g(u) = u * u`, `ddx(g(v))` is `2 v`
+    let named = Captured::tangent(x, |b| {
+        let mut s = Writer::new(b);
+        let (u, v) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64));
+        let square = s.binary(BinaryOp::Mul, u, v);
+        let g = s.function("g", &[("u", ValueType::F64)], &[], ValueType::F64, square);
+        let callee = s.add(Expression::FunctionRef(g), ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64)));
+        let argument = s.variable();
+        s.add(Expression::CallValue { callee, arguments: vec![argument] }, ValueType::F64)
+    });
+    assert_eq!(named, 2.0 * x, "d g(v) / dv = 2 v");
+}

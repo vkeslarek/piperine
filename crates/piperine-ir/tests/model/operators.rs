@@ -23,7 +23,7 @@ use devices::Devices;
 use crate::machine::{Machine, Point};
 use piperine_ir::{
     BodySpec, Branch, BranchKind, ConvolutionSite, TypeConstant, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, BodyParam, IrReal, Statement, DependencyTarget, Terminal, ValueType,
-    BodyNode, BodyId, PartialDerivative, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, FunctionId, Local,
+    BodyNode, BodyId, PartialDerivative, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
 };
 
 #[test]
@@ -472,9 +472,9 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
         let expression = build(&mut b);
         Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(expression).expect_err("refused")
     };
-    // a call through a function value
+    // a call through a function value that is neither a named function nor a closure written in the block: a `fn` pointer
     let through_value = refused(&|b| {
-        let callee = b.expression(Expression::FunctionRef(FunctionId(0)), ValueType::Fn(vec![], Box::new(ValueType::F64)), Operators::at());
+        let callee = Operators::expression_builder(b).local(0);
         b.expression(Expression::CallValue { callee, arguments: vec![] }, ValueType::F64, Operators::at())
     });
     assert_eq!(through_value.form, "a closure or a call through a function value");
