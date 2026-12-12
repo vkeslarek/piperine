@@ -201,7 +201,10 @@ impl Differentiation<'_> {
             }
             Some(Statement::Trace { site, fields }) => Statement::Trace { site, fields: self.moved_fields(fields, layout)? },
             Some(Statement::Emit { stream, fields }) => Statement::Emit { stream, fields: self.moved_fields(fields, layout)? },
-            _ => return Err(NotDifferentiable { form: "a statement that is no `let`", origin: origin.clone() }),
+            None => return Err(NotDifferentiable { form: "a statement the builder never handed out", origin: origin.clone() }),
+            // a contribution, a commit and a `bound_step` are no statement of a function: `Ir::check` reports each as outside
+            // the analog block or the body, so a copy of one stays a finding of the check, never a refusal here
+            Some(other) => other,
         };
         Ok(self.builder.statement(moved))
     }

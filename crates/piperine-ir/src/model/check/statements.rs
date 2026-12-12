@@ -118,6 +118,10 @@ impl TypeCheck<'_> {
     fn commit(&mut self, walk: &mut CodeWalk, origin: &IrOrigin, commit: &Statement, position: WalkPosition) {
         let Statement::Commit { carrier, value, after, target } = commit else { return };
         let (carrier, value, after, target) = (*carrier, *value, *after, target.as_ref());
+        if !walk.owner.in_body {
+            // a function holds no carrier: the differentiator, which copies a function body, relies on it
+            self.findings.report(walk.owner.item.clone(), origin.clone(), "commit outside a body".to_string());
+        }
         match walk.owner.carriers.get(carrier as usize).cloned() {
             Some(held) => {
                 let value_type = walk.owner.drive_types.get(carrier as usize).cloned().flatten().unwrap_or(held);

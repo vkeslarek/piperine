@@ -254,6 +254,23 @@ fn a_contribution_in_an_if_arm_passes_check() {
 }
 
 #[test]
+fn a_commit_or_a_bound_step_in_a_function_is_broken() {
+    // `moved_statement` of the differentiator copies the statements of a function: the three forms of the analog block and
+    // the digital body are no statement of a function, and the check says so by name
+    let in_function = Switching::ir(BranchKind::Flow, |b| {
+        let value = b.expression(Expression::Real(IrReal::new(1.0)), ValueType::F64, IrOrigin { file: Switching::FILE.into(), line: 9, column: 1 });
+        let commit = b.statement(Statement::Commit { carrier: 0, value, after: None, target: None });
+        let step = b.statement(Statement::BoundStep { value, when: None, site: 0 });
+        let body = Switching::arm(b, vec![commit, step]);
+        b.function(BuildFunctionSpec { name: "stamp".into(), origin: IrOrigin { file: Switching::FILE.into(), line: 9, column: 1 }, params: vec![], return_type: ValueType::Unit, locals: vec![], body });
+        vec![Switching::contribute(b, QuantityRole::Flow, 1.0)]
+    });
+    let findings = in_function.check();
+    assert!(Switching::names(&findings, "commit outside a body"), "{findings:?}");
+    assert!(Switching::names(&findings, "`bound_step` outside the top level of an analog block"), "{findings:?}");
+}
+
+#[test]
 fn a_contribution_in_a_function_or_a_reaction_is_broken() {
     // A function whose body block contributes.
     let in_function = Switching::ir(BranchKind::Flow, |b| {
