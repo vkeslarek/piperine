@@ -6,6 +6,7 @@
 //! - `configuration`, `tolerances`: the typed knobs of a run, and the tolerances of every analysis;
 //! - `convergence`: the escalation of homotopy strategies a DC solve tries;
 //! - `stamp_validation`: the refusal of a non-finite stamp, naming its branch.
+//! - `terms`: the term histories kept beside the assembly, the real of a `LAST_ACCEPTED` term (ABI §6.1.2).
 //!
 //! Data path: `AnalogNetlist` → `Assembly` (the stamps of the devices) → `NewtonRaphsonSolver` (the solve), whose failures
 //! are an `AnalogError`.
@@ -20,4 +21,5 @@ pub mod error;
 pub mod math;
 pub mod netlist;
 pub mod stamp_validation;
+mod terms;
 pub mod tolerances;

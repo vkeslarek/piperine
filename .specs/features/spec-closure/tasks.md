@@ -3940,8 +3940,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C35 (SM-18 AC 3): `last_accepted::sm18_ac3_transient_solves_time_point_n_1_last` passes (`solver-transient`)
-- [ ] C36 (SM-18 AC 4): `last_accepted::sm18_ac4_step_rejected_retried_integrator_takes_internal_tr` passes (`solver-transient`)
+- [x] C35 (SM-18 AC 3): `last_accepted::sm18_ac3_transient_solves_time_point_n_1_last` passes (`solver-transient`)
+- [x] C36 (SM-18 AC 4): `last_accepted::sm18_ac4_step_rejected_retried_integrator_takes_internal_tr` passes (`solver-transient`)
 
 **Tests**: integration: `crates/piperine-solver/tests/transient/last_accepted.rs` (a rejected step, the TR stage)
 **Gate**: Build; Run solver-transient

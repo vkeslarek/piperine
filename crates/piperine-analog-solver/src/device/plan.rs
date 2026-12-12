@@ -654,10 +654,6 @@ impl AnalogPlan {
                     )),
                 }
             };
-            if t.operator == TermOperator::LastAccepted {
-                let detail = "the `LAST_ACCEPTED` operator (ABI §6.1.2) is not supported by the analog solver yet".to_string();
-                return Err(AnalogError::device_entry(reading.path, "term", t.name, t.origin, detail));
-            }
             let plus = side("plus", t.positive)?;
             let minus = side("minus", t.negative)?;
             terms.push(TermPlan {

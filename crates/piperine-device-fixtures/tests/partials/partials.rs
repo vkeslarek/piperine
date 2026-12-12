@@ -324,6 +324,7 @@ impl EveryDevice {
         vec![
             ListedDevice::of_implemented::<solver_devices::jump_retake::Gate>(solver_devices::jump_retake::Gate::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::jump_retake::SettleMirror>(solver_devices::jump_retake::SettleMirror::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::last_accepted::LastAcceptedSampler>(solver_devices::last_accepted::LastAcceptedSampler::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::jump_retake::SettleSetter>(solver_devices::jump_retake::SettleSetter::module(), Check::Generic),
         ]
     }

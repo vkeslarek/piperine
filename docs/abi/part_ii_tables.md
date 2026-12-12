@@ -224,10 +224,18 @@ where no solution has been accepted. Whether the language's `last_accepted(x)` i
 term's to say: the function reads the session net `ANALYSIS_TRANSIENT` (5.3) and the aspect
 `EQUILIBRIUM`, and writes the term only where a time point precedes. **(contract)**
 
-1. *No dependence.* The contribution is a constant of the solve, so it has no partial against any pin of
+1. *Keeping the value.* At the acceptance of a solution, the solver stores the value the term's function
+   wrote in that solution, one real per instance of the term. The operating point of a transient is a
+   solution that is accepted: the first step reads its value. A solve that is not accepted (a Newton
+   iteration, a rejected step, a retaken step, the internal stage of the integrator) stores nothing, and
+   reading the term does not make a jump or restart the integrator.
+2. *Where it adds nothing.* The term adds its kept value in a transient step and nowhere else: an
+   equilibrium solve, an operating point, an `ac`, `noise` or `sens` analysis and the operating point of
+   a transient add `0`.
+3. *No dependence.* The contribution is a constant of the solve, so it has no partial against any pin of
    that solve, and the solver ignores a partial the function declares for the value it writes to this
    term.
-2. *Who writes it.* The function that writes `TERM_VALUE` of a `LAST_ACCEPTED` term is an analog function
+4. *Who writes it.* The function that writes `TERM_VALUE` of a `LAST_ACCEPTED` term is an analog function
    (7.2) like any, and reads the same aspects (7.3); its value goes to `TERM_VALUE` and has one writer
    (V8, bind). A term of another operator is unchanged.
 

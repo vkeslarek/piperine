@@ -291,14 +291,12 @@ spec-closure	C346	run solver-transient names no test crossing_rules::core05_ac1_
 spec-closure	C347	run analog-boundary names no test boundary::core05_ac2_switch_branch_joins_two_floating_nodes_undriven
 spec-closure	C348	run api-records names no test grid::core05_ac3_dc_sweep_runs_design_record_stream_deliver
 spec-closure	C349	run lang-std names no test fixed_point::fix01_ac1_declare_sfix_const_n_usize_const_f
-spec-closure	C35	run solver-transient names no test last_accepted::sm18_ac3_transient_solves_time_point_n_1_last
 spec-closure	C350	run lang-std names no test fixed_point::fix01_ac2_sfix_16_4_2_5_evaluated_value
 spec-closure	C351	run lang-std names no test fixed_point::fix01_ac3_two_fixed_values_equal_n_f_added
 spec-closure	C352	run lang-std names no test fixed_point::fix01_ac4_two_fixed_values_different_f_added_compared
 spec-closure	C353	run lang-std names no test fixed_point::fix01_ac5_sfix_n_f_multiplied_sfix_m_g
 spec-closure	C354	run parity-control names no test fix01_ac6_buck_s_pid_rewritten_fixed_point_types
 spec-closure	C358	run book names no test inventory_guard::text03_ac1_feature_merges_book_state_cd_121_cd
-spec-closure	C36	run solver-transient names no test last_accepted::sm18_ac4_step_rejected_retried_integrator_takes_internal_tr
 spec-closure	C360	run parity-values names no test reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than
 spec-closure	C361	run parity-twins names no test corpus::proof02_ac1_feature_merges_remaining_cir_fixture_have_msl
 spec-closure	C362	run lang-std names no test galleries::proof02_ac2_feature_merges_buck_s_s1_3_3
