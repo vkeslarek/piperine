@@ -203,7 +203,7 @@ fn the_filter_runs_under_every_analysis_a_run_table_names() {
     assert_eq!((transient.real(0, "time"), transient.real(0, "Filter.vout")), (0.0, 0.0), "the transient starts at time zero, at the initial value");
     assert!((transient.real(1, "Filter.vout") - 5.0 * (1.0 - (-1.0f64).exp())).abs() < 5e-3, "one time constant later: {}", transient.real(1, "Filter.vout"));
 
-    // solver~a00b14aa "Transfer function and pole-zero. input names a voltage source by its instance and output a
+    // solver~95b86a7c "Transfer function and pole-zero. input names a voltage source or a current source by its instance and output a
     // node. tf gives three numbers at DC; pz lists the poles and zeros of the same transfer, in rad/s."
     let transfer = |analysis: &str| Filter::ran(Filter::asked(analysis, |o| (o.input, o.output) = (Some("v1".to_string()), Some("vout".to_string()))));
     let tf = transfer("tf");
@@ -214,6 +214,12 @@ fn the_filter_runs_under_every_analysis_a_run_table_names() {
     assert_eq!(pz.table.rows.len(), 1, "one pole, no zero: {:?}", pz.table.rows);
     assert_eq!(pz.cell(0, "kind"), &TableCell::Text("pole".to_string()));
     assert!((pz.real(0, "real") + 1e3).abs() < 1e-6 && pz.real(0, "imag") == 0.0, "the pole at -1/RC: {:?}", pz.table.rows);
+    // a source that is not a voltage source is excited by a unit current across its nodes: `r1`, with `v1` holding its `p`, sees
+    // 1 kOhm to ground at DC (volts per ampere), and the same pole
+    let across = |analysis: &str| Filter::ran(Filter::asked(analysis, |o| (o.input, o.output) = (Some("r1".to_string()), Some("vout".to_string()))));
+    assert!((across("tf").real(0, "value") - 1e3).abs() < 1e-6, "{:?}", across("tf").table.rows);
+    let across_pz = across("pz");
+    assert!(across_pz.table.rows.len() == 1 && (across_pz.real(0, "real") + 1e3).abs() < 1e-6, "{:?}", across_pz.table.rows);
 
     // solver~6826722d "Sensitivity. wrt names params, each by its path; the table has the derivative of every
     // printed signal by each."

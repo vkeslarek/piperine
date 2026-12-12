@@ -7955,7 +7955,7 @@ Lowpass.vout  7.500000e0</pre>
 
 <p>Beyond <code>op</code>, <code>dc</code>, <code>ac</code> and <code>transient</code>, a run can ask for the small-signal transfer function, the poles and zeros, the sensitivity of a node to params, and the periodic steady state. Each reads its own keys, and the table has its own shape (the table of shapes above).</p>
 
-<p><strong><code>tf</code></strong> excites a voltage source and measures a node: the gain, the input resistance seen by the source and the output resistance seen at the node. The source is named by its instance, <code>v1</code> or in full, <code>Lowpass.v1</code>; a source that is not a voltage source is a P0010 error.</p>
+<p><strong><code>tf</code></strong> excites a source and measures a node: the gain, the input resistance seen by the source and the output resistance seen at the node. The source is named by its instance, <code>v1</code> or in full, <code>Lowpass.v1</code>; a source that is not a voltage source is excited by a unit current across its two nodes, and the gain it gives is in volts per ampere.</p>
 
 <pre data-lang="sh">piperine run lowpass.msl --analysis tf --input v1 --output vout</pre>
 
@@ -11878,7 +11878,7 @@ time         Filter.vout
 4.000000e-3  4.908450e0
 5.000000e-3  4.966326e0</pre>
 
-<p><strong>Transfer function and pole-zero.</strong> <code>input</code> names a voltage source by its instance and <code>output</code> a node. <code>tf</code> gives three numbers at DC; <code>pz</code> lists the poles and zeros of the same transfer, in rad/s.</p>
+<p><strong>Transfer function and pole-zero.</strong> <code>input</code> names a voltage source or a current source by its instance and <code>output</code> a node. <code>tf</code> gives three numbers at DC; <code>pz</code> lists the poles and zeros of the same transfer, in rad/s.</p>
 
 <pre data-lang="sh">piperine run filter.msl --analysis tf --input v1 --output vout</pre>
 <pre data-lang="text" data-cli-output="piperine run filter.msl --analysis tf --input v1 --output vout">run filter: tf, top Filter
@@ -12066,7 +12066,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <tr><td><code>from</code>, <code>to</code></td><td><code>ac</code></td><td><code>from</code> &gt; 0, <code>to</code> ≥ <code>from</code></td><td>The first and the last frequency, in hertz.</td></tr>
 <tr><td><code>per_decade</code></td><td><code>ac</code></td><td>&gt; 0</td><td>A logarithmic grid with this many points per decade.</td></tr>
 <tr><td><code>points</code></td><td><code>ac</code></td><td>&gt; 0</td><td>A linear grid with this many points in all. A run gives <code>per_decade</code> or <code>points</code>, never both.</td></tr>
-<tr><td><code>input</code></td><td><code>tf</code>, <code>pz</code></td><td>an instance that is a voltage source</td><td>The source that excites.</td></tr>
+<tr><td><code>input</code></td><td><code>tf</code>, <code>pz</code></td><td>an instance: a voltage source or a current source</td><td>The source that excites.</td></tr>
 <tr><td><code>output</code></td><td><code>tf</code>, <code>pz</code></td><td>the path of a node</td><td>The node that is measured.</td></tr>
 <tr><td><code>wrt</code></td><td><code>sens</code></td><td>one or more param paths</td><td>The params to differentiate by.</td></tr>
 </tbody></table></div>

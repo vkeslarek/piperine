@@ -1,0 +1,11 @@
+//! Twin of `tests/e2e/twins/tf_current.cir`: a 1 mA source pushed into `y`, over 1 kOhm and 3 kOhm to ground, whose transfer
+//! from the current source to `y` is taken: `I1 0 y` drives its current from ground through the source into `y`.
+mod devices;
+use devices::*;
+
+module TfCurrent() {
+    signal y: Electrical;
+    let i1 = Isource { dc: 1m }(gnd, y);
+    let r1 = Resistor { r: 1k }(y, gnd);
+    let r2 = Resistor { r: 3k }(y, gnd);
+}

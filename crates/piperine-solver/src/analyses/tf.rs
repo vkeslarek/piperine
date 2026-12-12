@@ -6,7 +6,8 @@
 //! (p6-cleanup-architecture D2). The input source and output measurement
 //! travel on [`TransferFunctionAnalysisOptions`], and the shared
 //! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
-use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
+use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
+use crate::analyses::transfer_input::{ResolvedTransferInput, TransferInput};
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
 use crate::circuit::instance::CircuitInstance;
@@ -42,13 +43,8 @@ pub struct TransferFunctionAnalysisOptions {
     /// Only used when output is a Node. Ignored for Branch outputs.
     pub output_ref: Option<NodeIdentifier>,
 
-    /// Input source branch identifier.
-    ///
-    /// Identifies the voltage or current source to use as input.
-    /// Examples:
-    /// - `BranchIdentifier::from_component(name)` for a voltage source, `name` its netlist name (V1)
-    /// - `BranchIdentifier::from_component(name)` for a current source, `name` its netlist name (I1)
-    pub input_source: BranchIdentifier,
+    /// The input source: a voltage source by its branch, or a current source by its two nodes (SPICE `.tf` takes both).
+    pub input: TransferInput,
 }
 
 
@@ -73,7 +69,7 @@ pub struct TransferFunctionSolver<'a> {
     symbolic_matrix: FaerSymbolicMatrix,
 
     // Cached references for efficiency
-    input_branch_ref: AnalogReference,
+    input: ResolvedTransferInput,
     output_ref: AnalogReference,
     output_ref_node: Option<AnalogReference>,
 }
@@ -111,21 +107,8 @@ impl<'a> TransferFunctionSolver<'a> {
         // Solve DC operating point
         let dc_point = DcSolver::new(circuit, context.clone())?.solve()?;
 
-        // Resolve input source branch reference
-        let input_branch_var = AnalogVariable::Branch(options.input_source.clone());
-        let input_branch_ref = circuit
-            .netlist()
-            .reference_for(&input_branch_var)
-            .ok_or_else(|| {
-                piperine_analog_solver::error::AnalogError::simple(
-                    piperine_analog_solver::error::SolverDomain::Tf,
-                    format!(
-                        "Input source branch '{}' not found",
-                        options.input_source.component
-                    ),
-                )
-            })?
-            .clone();
+        // Resolve the input: a voltage source's branch row, or a current source's two node rows
+        let input = options.input.resolve(circuit.netlist(), piperine_analog_solver::error::SolverDomain::Tf)?;
 
         // Resolve output reference
         let output_ref = circuit
@@ -169,7 +152,7 @@ impl<'a> TransferFunctionSolver<'a> {
             dc_point,
             options,
             symbolic_matrix,
-            input_branch_ref,
+            input,
             output_ref,
             output_ref_node,
         })
@@ -238,10 +221,6 @@ impl<'a> TransferFunctionSolver<'a> {
 
     /// Determines the type of transfer function based on input/output variables.
     fn determine_tf_type(&self) -> TransferType {
-        // TF only supports voltage-source inputs today (D5). The branch's
-        // component name carries the convention; anything else is rejected
-        // with a loud error in `new` / `calculate_gain`. We still call this
-        // helper to classify the four transfer kinds for the result.
         let output_is_voltage = self.options.output.is_node();
         let input_is_voltage = self.input_is_voltage_source();
         match (input_is_voltage, output_is_voltage) {
@@ -252,12 +231,9 @@ impl<'a> TransferFunctionSolver<'a> {
         }
     }
 
-    /// Whether the resolved input is a voltage source: the netlist gives a branch-current
-    /// unknown only to a branch that forces a potential, so the resolved reference's kind is the
-    /// classification (the component label is a design path such as `Top.v1`, whatever it is
-    /// named). A current-source input has no branch unknown and fails to resolve in `new` (D5).
+    /// Whether the resolved input is a voltage source (a current source is excited at its two nodes).
     fn input_is_voltage_source(&self) -> bool {
-        self.input_branch_ref.is_branch()
+        self.input.is_voltage()
     }
 
     /// Calculates transfer function gain.
@@ -285,18 +261,8 @@ impl<'a> TransferFunctionSolver<'a> {
         let mut system = FaerSparseLinearSystem::new(self.symbolic_matrix.size());
         system.apply_stamps(matrix_only_stamps);
 
-        // Now apply ONLY the unit excitation at input.
-        let input_is_voltage = self.input_is_voltage_source();
-
-        if input_is_voltage {
-            // Voltage source: apply 1V by setting RHS[branch] = 1.0
-            system.apply_stamps(vec![Stamp::RightHandSide(self.input_branch_ref.clone(), 1.0)]);
-        } else {
-            return Err(piperine_analog_solver::error::AnalogError::simple(
-                piperine_analog_solver::error::SolverDomain::Tf,
-                "TF: current-source input is not supported (D5)",
-            ));
-        }
+        // Now apply ONLY the unit excitation at input: 1 V on a voltage source's branch row, 1 A injected at a current source's nodes
+        system.apply_stamps(self.input.unit_excitation());
 
         // Solve: Y × V = RHS
         let solution = system.solve_with_backend(&self.symbolic_matrix)?;
@@ -336,38 +302,10 @@ impl<'a> TransferFunctionSolver<'a> {
         Ok((gain, solution))
     }
 
-    /// Calculates input resistance from the gain solution: R_in = V_source
-    /// / I_source = 1V / I_branch.
-    ///
-    /// (P3b): `calculate_gain` (called before this, `run`'s call
-    /// order at the top of this impl) already fails loud whenever
-    /// `input_is_voltage_source()` is false — so by construction
-    /// this function only ever runs for a voltage-source input. The
-    /// previous code carried a dead `if input_is_voltage { .. } else {
-    /// current-source placeholder returning 1e20 }` branch that could never
-    /// execute (re-verified 2026-07-24, see `.specs/features/
-    /// p3b-blocking-fixes/spec.md` Finding #3) — removed, with the
-    /// invariant asserted so a future refactor that reintroduces a
-    /// current-source path here fails loud instead of silently resurrecting
-    /// the dead branch's wrong `1e20`.
+    /// Calculates the input resistance from the gain solution: a voltage source's `V / I_branch` for the unit volt applied, the
+    /// voltage a unit current develops across a current source.
     fn calculate_input_resistance(&self, solution: &Array1<f64>) -> crate::circuit::result::Result<f64> {
-        debug_assert_eq!(
-            self.input_is_voltage_source(),
-            true,
-            "calculate_input_resistance reached with a non-voltage input — \
-             calculate_gain should have already rejected this (D5)"
-        );
-        // Voltage source: R_in = -1.0 / I_branch. The current through the
-        // voltage-source branch tells us the input current.
-        let Some(idx) = self.input_branch_ref.index() else {
-            return Ok(1e20); // No valid index — open circuit.
-        };
-        let i_source = solution[idx];
-        if i_source.abs() < 1e-20 {
-            Ok(1e20) // Open circuit - infinite resistance
-        } else {
-            Ok(-1.0 / i_source) // R_in = V / I, where V = 1.0 was applied
-        }
+        Ok(self.input.input_resistance(solution))
     }
 
     /// Calculates output resistance with new solve.

@@ -21,7 +21,7 @@ use piperine_plan::{FusionChoice, PlanNetlist, DeriveParamReads};
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
-    TransientAnalysisOptions,
+    TransferInput, TransientAnalysisOptions,
 };
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
@@ -133,8 +133,8 @@ pub struct Session {
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
 #[derive(Debug, Clone)]
 struct Transfer {
-    /// The first potential branch of the voltage source named by `input`.
-    input: BranchIdentifier,
+    /// What `input` names: the branch of a voltage source, or the two nodes of a current source.
+    input: TransferInput,
     output: NodeIdentifier,
 }
 
@@ -589,17 +589,18 @@ impl Session {
                 }
                 let instance = full(input).into_iter().find_map(|path| ir.instance_at(&path));
                 let instance = instance.ok_or_else(|| Failure::Host { code: "E0801", message: format!("`input` names no instance of the design: `{input}`") })?;
-                // the branch `i(<input>)` reads (`Probe::source_flow`); a transfer analysis excites it, which only a branch with a private flow unknown allows
+                // the branch `i(<input>)` reads (`Probe::source_flow`): a private flow unknown is a voltage source's, a plain flow
+                // contribution a current source, excited at its two nodes
                 let source = Probe::source_flow(input, instance.path(), instance.body().branches())?;
-                if !source.private {
-                    let message = format!("`input` must be a voltage source: the instance `{}` has only a flow contribution, a current source or a load, which a transfer analysis does not excite", instance.path());
-                    return Err(Failure::Host { code: "P0010", message });
-                }
-                let branch = source.branch;
+                let transfer_input = if source.private {
+                    TransferInput::Voltage(BranchIdentifier::new(instance.path().to_string(), format!("b{}.flow", source.branch)))
+                } else {
+                    let branch = &instance.body().branches()[source.branch];
+                    TransferInput::Current { plus: Probe::node_of_terminal(&instance, branch.plus)?, minus: Probe::node_of_terminal(&instance, branch.minus)? }
+                };
                 let node = full(output).into_iter().find_map(|path| ir.node_at(&path));
                 let node = node.ok_or_else(|| Failure::Host { code: "E0801", message: format!("`output` names no node of the design: `{output}`") })?;
-                let input = BranchIdentifier::new(instance.path().to_string(), format!("b{branch}.flow"));
-                Ok((Some(Transfer { input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
+                Ok((Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
             }
             RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
                 if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::Variable { path, .. } => Some(path.clone()), _ => None }) {

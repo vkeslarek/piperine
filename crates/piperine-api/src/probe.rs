@@ -432,6 +432,18 @@ impl Probe {
         }
     }
 
+    /// The node the terminal `terminal` of the body of `instance` is bound to, as the solver names it (`gnd` for ground).
+    pub(crate) fn node_of_terminal(instance: &piperine_ir::InstanceHandle<'_>, terminal: piperine_ir::Terminal) -> Result<NodeIdentifier, Failure> {
+        match terminal {
+            piperine_ir::Terminal::Ground => Ok(NodeIdentifier::Gnd),
+            piperine_ir::Terminal::Node(index) => match instance.node(index as usize) {
+                Some(node) => Ok(NodeIdentifier::Anonymous(node.id().index())),
+                None => Ok(NodeIdentifier::Gnd),
+            },
+            piperine_ir::Terminal::Own(_) => Err(Failure::Host { code: "P0010", message: format!("the instance `{}` has a branch on a terminal of a child, which no transfer input names", instance.path()) }),
+        }
+    }
+
     /// Reports why a requested probe cannot be resolved.
     fn nothing(entry: &str, why: &str) -> Failure {
         Failure::Host { code: "E0801", message: format!("`{entry}` names nothing in the design: {why}") }

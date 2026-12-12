@@ -1,0 +1,12 @@
+* tf_current — transfer-function cross-check (.tf) with a current-source input: 1 mA pushed into node y,
+* 1k and 3k to ground, the output v(y), the input the source I1. The gain is R1 || R2 = 7.5e2 ohm
+* (volts per ampere), and the input and the output resistance are R1 || R2 too.
+I1 0 y DC 1m
+R1 y 0 1k
+R2 y 0 3k
+.control
+set numdgt=10
+tf v(y) i1
+print all
+.endc
+.end

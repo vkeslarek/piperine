@@ -24,6 +24,7 @@ pub use crate::circuit::net::{CircuitNet, CircuitNetKind};
 pub use crate::analyses::ac::AcSweepAnalysisOptions;
 pub use crate::analyses::noise::{FlowOutput, NoiseAnalysisOptions, NoiseKind};
 pub use crate::analyses::tf::TransferFunctionAnalysisOptions;
+pub use crate::analyses::transfer_input::TransferInput;
 pub use crate::analyses::pss::{PssAnalysisOptions, PssResult, PssStats};
 pub use crate::analyses::pz::{PoleZeroOptions, PoleZeroSolver};
 pub use crate::analyses::finite_difference_sensitivity::{SensitivityAnalysisOptions, SensitivityResult};

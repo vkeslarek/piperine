@@ -234,11 +234,16 @@ struct TransferRun;
 impl TransferRun {
     /// The table of the `tf` of `design`'s `Top` from `input` to `a`, or the failure that refuses it.
     fn open(design: &str, input: &str) -> Result<Table, Failure> {
+        TransferRun::analysis(design, "tf", input)
+    }
+
+    /// The table of the transfer analysis `analysis` (`tf` or `pz`) of `design`'s `Top` from `input` to `a`.
+    fn analysis(design: &str, analysis: &str, input: &str) -> Result<Table, Failure> {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("transfer.msl");
         std::fs::write(&file, design).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("tf".into()), input: Some(input.into()), output: Some("a".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), input: Some(input.into()), output: Some("a".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
         session.run(Rc::new(RefCell::new(Ignore)))
@@ -264,15 +269,45 @@ const TRANSFER_INPUTS: &str = "pub module Resistor(p: Electrical, n: Electrical)
 #[test]
 fn the_input_of_a_transfer_reads_the_branch_the_current_of_the_instance_reads() {
     // Part III 8.3: one rule gives the branch to `i(x)` and to the input of a `tf`: the switch branch of `x` is excited (gain 1, a source
-    // at the output node); the one plain flow contribution of `r1` is the branch `i(r1)` reads, which a transfer does not excite: P0010
+    // at the output node); the one plain flow contribution of `r1` is the branch `i(r1)` reads, and a current is injected across it
     let table = TransferRun::open(TRANSFER_INPUTS, "x").unwrap_or_else(|f| panic!("{f}"));
     assert!((ValueInputRun::value(&table, "gain") - 1.0).abs() < 1e-9, "{table:?}");
-    let (code, message) = TransferRun::refusal(TransferRun::open(TRANSFER_INPUTS, "r1"));
-    assert_eq!(code, "P0010", "{message}");
-    assert!(message.contains("`input` must be a voltage source") && message.contains("Top.r1") && message.contains("flow contribution"), "{message}");
-    // the probe reads that very branch
     let current = PlacerRun::open(TRANSFER_INPUTS, &["i(r1)"]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ValueInputRun::value(&current, "i(Top.r1)") - 0.5e-3).abs() < 1e-9, "{current:?}");
+    // `a` is held by the source `x`, so the unit current across `r1` develops no voltage at `a`: gain 0, input resistance 0
+    let across = TransferRun::open(TRANSFER_INPUTS, "r1").unwrap_or_else(|f| panic!("{f}"));
+    assert!(ValueInputRun::value(&across, "gain").abs() < 1e-9 && ValueInputRun::value(&across, "input_impedance").abs() < 1e-9, "{across:?}");
+}
+
+/// `Top`: a current source of 1 mA, from ground into `a` (`CURRENT_INTO`) or from `a` into ground (`CURRENT_OUT_OF`), over 2 kOhm
+/// and 3 kOhm from `a` to ground, 1.2 kOhm in parallel; and a 1 uF capacitor from `a` to ground for the pole-zero case.
+const CURRENT_INTO: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> c * ddt(v(p, n)); }\n\
+    pub module Isource(p: Electrical, n: Electrical) { dc: f64 = 1m; }\nanalog for Isource { i(p, n) +> dc; }\n\
+    module Top() {\n    signal a: Electrical;\n    let s = Isource(gnd, a);\n    let r1 = Resistor(a, gnd) { r: 2k };\n    let r2 = Resistor(a, gnd) { r: 3k };\n    let c1 = Capacitor(a, gnd) { c: 1u };\n}\n";
+
+#[test]
+fn a_current_source_is_the_input_of_a_transfer_excited_at_its_two_nodes() {
+    // the unit current enters `a` through the source `s`: 1.2 kOhm in volts per ampere, and the same input and output resistance
+    let table = TransferRun::open(CURRENT_INTO, "s").unwrap_or_else(|f| panic!("{f}"));
+    for quantity in ["gain", "input_impedance", "output_impedance"] {
+        assert!((ValueInputRun::value(&table, quantity) - 1200.0).abs() < 1e-6, "{quantity}: {table:?}");
+    }
+    // turned about, the current leaves `a`: the gain changes sign, the resistance the source sees does not
+    let reversed = CURRENT_INTO.replace("Isource(gnd, a)", "Isource(a, gnd)");
+    let table = TransferRun::open(&reversed, "s").unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "gain") + 1200.0).abs() < 1e-6, "{table:?}");
+    assert!((ValueInputRun::value(&table, "input_impedance") - 1200.0).abs() < 1e-6, "{table:?}");
+}
+
+#[test]
+fn a_current_source_is_the_input_of_a_pole_zero_run() {
+    // `H(s) = R / (1 + s R C)` for the unit current into `a`: one pole at -1 / (1.2 kOhm * 1 uF) and no zero
+    let table = TransferRun::analysis(CURRENT_INTO, "pz", "s").unwrap_or_else(|f| panic!("{f}"));
+    let poles: Vec<f64> = table.rows.iter().filter(|row| row[0] == TableCell::Text("pole".into())).map(|row| ValueInputRun::real(&row[1])).collect();
+    assert_eq!(poles.len(), 1, "{table:?}");
+    assert!((poles[0] + 1.0 / 1.2e-3).abs() < 1e-3 * (1.0 / 1.2e-3), "{table:?}");
+    assert!(table.rows.iter().all(|row| row[0] != TableCell::Text("zero".into())), "no zero: {table:?}");
 }
 
 #[test]
