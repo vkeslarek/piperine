@@ -1,0 +1,66 @@
+//! Exits under a condition that reads a potential, in loops that are not unrolled (Part IV §14.2, §11 rule 12): what follows a
+//! `break`, a `continue`, a `while` that breaks or an early `return` runs only while the exit is not taken, so the value and its
+//! derivative are those of the iterations that ran, at every operating point. Each `let` starts as `v(a)` and doubles while
+//! `v(a) * k` stays at or below 1: at 0.7 V two doublings run (`v` = 2.8, slope 4), at 0.3 V all four (`v` = 4.8, slope 16).
+
+/// A source of `dc` volts.
+pub module Src(p: Electrical, n: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(p, n) +> dc; }
+
+/// `x` doubled while `x * k` stays at or below 1, the loop left by a `return`.
+fn grow(x: f64) -> f64 {
+    let y = x;
+    for k in 0..4 { if x * (k as f64) > 1.0 { return y; } y = y * 2.0; }
+    y
+}
+
+/// Each output holds a value no `ddx` reads, so no loop here is unrolled: `o5`, loaded by 1 Ω, sums one current per iteration
+/// that ran (2 · 0.7 V, 4 · 0.3 V).
+module Values(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical) {}
+analog for Values {
+    let b = v(a, gnd);
+    for k in 0..4 { if v(a, gnd) * (k as f64) > 1.0 { break; } b = b * 2.0; }
+    v(o1, gnd) +> b;
+    let c = v(a, gnd);
+    for k in 0..4 { if v(a, gnd) * (k as f64) > 1.0 { continue; } c = c * 2.0; }
+    v(o2, gnd) +> c;
+    let w = v(a, gnd);
+    let k = 0;
+    while k < 4 { if v(a, gnd) * (k as f64) > 1.0 { break; } w = w * 2.0; k = k + 1; }
+    v(o3, gnd) +> w;
+    v(o4, gnd) +> grow(v(a, gnd));
+    i(o5, gnd) +> v(o5, gnd);
+    for j in 0..4 { if v(a, gnd) * (j as f64) > 1.0 { break; } i(gnd, o5) +> v(a, gnd); }
+}
+
+/// Each output holds `ddx` of the same forms (a `while` whose trip count is decided in the run has no `ddx`, `E0416`).
+module Slopes(a: Electrical, s1: Electrical, s2: Electrical, s4: Electrical) {}
+analog for Slopes {
+    let b = v(a, gnd);
+    for k in 0..4 { if v(a, gnd) * (k as f64) > 1.0 { break; } b = b * 2.0; }
+    v(s1, gnd) +> ddx(b, v(a, gnd));
+    let c = v(a, gnd);
+    for k in 0..4 { if v(a, gnd) * (k as f64) > 1.0 { continue; } c = c * 2.0; }
+    v(s2, gnd) +> ddx(c, v(a, gnd));
+    v(s4, gnd) +> ddx(grow(v(a, gnd)), v(a, gnd));
+}
+
+/// `a` at 0.7 V: the exits are taken from the third iteration on.
+module ExitsHigh() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical;
+    signal s1: Electrical; signal s2: Electrical; signal s4: Electrical;
+    let s = Src(a, gnd);
+    let m = Values(a, o1, o2, o3, o4, o5);
+    let d = Slopes(a, s1, s2, s4);
+}
+
+/// `a` at 0.3 V: no exit is taken.
+module ExitsLow() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical;
+    signal s1: Electrical; signal s2: Electrical; signal s4: Electrical;
+    let s = Src(a, gnd) { dc: 0.3 };
+    let m = Values(a, o1, o2, o3, o4, o5);
+    let d = Slopes(a, s1, s2, s4);
+}

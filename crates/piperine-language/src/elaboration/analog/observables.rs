@@ -5,7 +5,7 @@
 //! a body `let` (D-14).
 
 use super::AnalogLowering;
-use piperine_ir::{BodyId, Expression, Observable, ObservableScope, ValueType};
+use piperine_ir::{BodyId, Expression, Observable, ObservableScope, UnlistedPlacement, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use std::collections::BTreeSet;
@@ -68,43 +68,77 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The `let`s at the top level of the body `module`, each lowered where it stands at the accepted solution (a `limit` is its
     /// operand there, §14.7.4), as the observables of the body, in source order, and the names of the ones left out because their value
-    /// places a primitive (`delay`, `ddt`, `convolve`): listing one adds a site to every design that never reads it, so the host that names
-    /// it is refused by name (`UnlistedObservable`). A value of a type with `Repr` only: a closure, a module, an event or a string is no
+    /// places a primitive (`delay`, `ddt`, `convolve`) or a module with a result: listing one would lower the placement again, a site
+    /// added to every design that never reads it or a second inlined copy, so the host that names it is refused by name
+    /// (`UnlistedObservable`, with what it places). A value of a type with `Repr` only: a closure, a module, an event or a string is no
     /// operating-point variable.
-    pub(in crate::elaboration) fn body_observables(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> (Vec<Observable>, Vec<(String, piperine_ir::IrOrigin)>) {
+    pub(in crate::elaboration) fn body_observables(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> (Vec<Observable>, Vec<(String, UnlistedPlacement, piperine_ir::IrOrigin)>) {
         let lets = self.state.design.declaration_data(module).children.clone();
         let bindings: Vec<DeclarationId> = lets.iter().flat_map(|declared| self.state.design.declaration_data(*declared).children.clone()).collect();
         let mut listed = Vec::new();
         let mut unlisted = Vec::new();
         for child in bindings {
+            // §21 rule 5 lists a top-level, named `let` of a type with `Repr`, and no other: a generated `let`, a placement (its path
+            // names the instance), a type with no `Repr` and a binding with no name are no operating-point variable, and a host path
+            // to one names nothing, `E0801`; these are the rule's own exclusions, not skips
             let Some(value) = self.listed_body_let(child) else { continue };
             let Some(checked) = self.typed_local(child).filter(|checked| self.checked_has_repr(checked)) else { continue };
             let Some(name) = self.state.design.declaration_data(child).name.as_ref().map(|name| name.text.clone()) else { continue };
             let origin = self.state.locator.declaration(child);
-            // a `let` that places a core module (a `ddt`, a `delay`) makes a site where it stands: it is named, not listed
-            if self.places_a_module(value) {
-                unlisted.push((name, origin));
+            // a `let` that places a core module (a `ddt`, a `delay`) makes a site where it stands, and one that places a module inlines
+            // it where it stands: it is named, with what it places, not listed
+            if let Some(placement) = self.placement_in(value) {
+                unlisted.push((name, placement, origin));
                 continue;
             }
-            let Some(wanted) = self.stored_value_type(&checked) else { continue };
-            let mut standalone = Self::standalone_scope(scope);
-            standalone.analog.at_solution = true;
-            standalone.analog.value_input = true;
-            let Some(expression) = self.values().lower_stored(&mut standalone, value, &wanted) else { continue };
-            if !Self::has_repr(&self.type_of(expression)) {
-                continue;
+            if let Some(expression) = self.observable_value(scope, &name, value, &checked) {
+                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
             }
-            listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
         }
         (listed, unlisted)
     }
 
-    /// Whether `expression` or an expression inside it is a call of a module (a core module such as `ddt` or `delay` included), whose
-    /// lowering adds a site or an instance to the body.
-    fn places_a_module(&self, expression: BodyExpressionId) -> bool {
+    /// The value of the body `let` `name`, written `value` and checked as `checked` (a type with `Repr`), lowered where it stands at
+    /// the accepted solution; `None` after a diagnostic, never silently. A type with `Repr` has a stored value type and lowers to an
+    /// IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either is a broken invariant, `P0004`; a lowering
+    /// that gives no value has reported why, and one that has not is `P0004` too.
+    fn observable_value(&mut self, scope: &ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
+        let Some(wanted) = self.stored_value_type(checked) else {
+            self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
+            return None;
+        };
+        let mut standalone = Self::standalone_scope(scope);
+        standalone.analog.at_solution = true;
+        standalone.analog.value_input = true;
+        let reported = self.state.diagnostics.len();
+        let Some(expression) = self.values().lower_stored(&mut standalone, value, &wanted) else {
+            if self.state.diagnostics.len() == reported {
+                self.internal_error(&format!("the body `let` `{name}` lowered to no value and reported nothing"));
+            }
+            return None;
+        };
+        if !Self::has_repr(&self.type_of(expression)) {
+            self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and lowered to a value with none"));
+            return None;
+        }
+        Some(expression)
+    }
+
+    /// What `expression`, or an expression inside it, places: the first module (by the order of the walk) when it places one, whose
+    /// placement is inlined; else a primitive when it calls a core module such as `ddt` or `delay`, which adds a site; `None` when it
+    /// places neither.
+    fn placement_in(&self, expression: BodyExpressionId) -> Option<UnlistedPlacement> {
         let mut inside = vec![expression];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
-        inside.into_iter().any(|node| matches!(self.state.design.expression_node(node).kind, BodyExpressionKind::Call { .. }) && matches!(self.state.types.callee(node), Some(Callee::CoreModule(_) | Callee::Module(_))))
+        let calls: Vec<Callee> = inside.into_iter().filter(|node| matches!(self.state.design.expression_node(*node).kind, BodyExpressionKind::Call { .. })).filter_map(|node| self.state.types.callee(node)).collect();
+        let module = calls.iter().find_map(|callee| match callee {
+            Callee::Module(declaration) => Some(self.state.design.declaration_data(*declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone())),
+            _ => None,
+        });
+        match module {
+            Some(name) => Some(UnlistedPlacement::Module(name)),
+            None => calls.iter().any(|callee| matches!(callee, Callee::CoreModule(_))).then_some(UnlistedPlacement::Primitive),
+        }
     }
 
     /// Whether a value of the checked type `checked` has a `Repr`: a number, a `bool`, an integer, a struct or an enum that derives
@@ -137,10 +171,10 @@ impl AnalogLowering<'_, '_, '_> {
         (!generated && !placement).then_some(value)
     }
 
-    /// Names on the built `body` the `let`s that are not listed because their value places a primitive.
-    pub(in crate::elaboration) fn list_unlisted(&mut self, body: BodyId, unlisted: Vec<(String, piperine_ir::IrOrigin)>) {
-        for (name, origin) in unlisted {
-            let built = self.state.builder.unlisted_observable(body, name, origin);
+    /// Names on the built `body` the `let`s that are not listed because their value places a primitive or a module.
+    pub(in crate::elaboration) fn list_unlisted(&mut self, body: BodyId, unlisted: Vec<(String, UnlistedPlacement, piperine_ir::IrOrigin)>) {
+        for (name, placement, origin) in unlisted {
+            let built = self.state.builder.unlisted_observable(body, name, placement, origin);
             self.built(built);
         }
     }

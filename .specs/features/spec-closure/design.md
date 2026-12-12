@@ -626,7 +626,7 @@ body (the no-body cases of `Call*InsideDdx` and of the recursion rows). A row is
 | | `Method{Prev,Others}OnThisReceiver` | P1.5 | implemented; no impl `E0230`, `E0224`, `E0211` |
 | | `CarrierOfSingleVariantEnum…`, `CarrierWhoseValueTypeHasNoValue` | P1.12, P2.9 | the first implemented; the second `E0112` |
 | | `ValueInputPortOfType` (L87), generic-argument rows | P2.10 | implemented; `E0187` |
-| Structure (41) | templates | P2, P5.5 | implemented |
+| Structure (42) | templates | P2, P5.5 | implemented |
 | | generation (L76) | P3.7, F7.1 | implemented; a gap read `E0342` |
 | | initial values and params (SM-09, L93, SM-04, SM-06) | T1, T2, P2.10, P3.6 | implemented; `E0311` where T2 says, `E0210` past `param` |
 | | const arguments | P3.5 | implemented; wrong type `E0180` |
@@ -635,7 +635,7 @@ body (the no-body cases of `Call*InsideDdx` and of the recursion rows). A row is
 | Generics (10) | all | P5.2, P3.5, P1.9, P1.10 | implemented, or `E0161`, `E0180`, `E0187`, `E0904` |
 | Item (24) | all | grammar | rows deleted; a parse error or `E0383`, `E0121`, `E0303`; value items in a block legal |
 
-Total 522 = 212 + 99 + 70 + 41 + 31 + 24 + 24 + 11 + 10; 496 `Unswept`, 26 with a GAPS owner, emptied with their L
+Total 523 = 212 + 99 + 70 + 42 + 31 + 24 + 24 + 11 + 10; 496 `Unswept`, 27 with a GAPS owner, emptied with their L
 rows.
 
 ---

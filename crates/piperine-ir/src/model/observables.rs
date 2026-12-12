@@ -32,14 +32,26 @@ pub struct Observable {
     pub observed: bool,
 }
 
-/// A named `let` the body does not list, because its value places a primitive (a `ddt`, a `delay`, a `convolve`) and listing it would
-/// add a site of its own to every design that never reads it: the host that names it is refused by name, not answered "names nothing".
+/// A named `let` the body does not list, because its value places a primitive or a module: listing it would lower that placement a
+/// second time, at the solution, beside the one the body runs. The host that names it is refused by name, not answered "names nothing".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnlistedObservable {
     /// The name of the `let`.
     pub name: String,
+    /// What the value places.
+    pub placement: UnlistedPlacement,
     /// Source location of the `let`.
     pub origin: IrOrigin,
+}
+
+/// What the value of an unlisted `let` places, which decides why the host cannot read it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UnlistedPlacement {
+    /// A primitive (a `ddt`, a `delay`, a `convolve`): listing the `let` would add a site to every design that never reads it.
+    Primitive,
+    /// The module of this name, which has a result and is placed inside the expression: the placement is inlined into its placer
+    /// with no instance of its own, so the result has no path to be read at.
+    Module(String),
 }
 
 /// What a named `let` of an `analog` block may not take the name of: the names of the other items of its module.

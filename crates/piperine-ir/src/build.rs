@@ -10,7 +10,7 @@ pub use error::BuildError;
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{ObservableNames, UnlistedObservable, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
+use crate::model::{ObservableNames, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
@@ -444,9 +444,9 @@ impl IrBuilder {
         Ok(names.list(observable))
     }
 
-    /// Records that the named `let` `name` of `body` is not listed as an operating-point variable, because its value places a primitive.
-    pub fn unlisted_observable(&mut self, body: BodyId, name: String, origin: IrOrigin) -> Result<(), BuildError> {
-        self.body_data(body)?.unlisted_observables.push(UnlistedObservable { name, origin });
+    /// Records that the named `let` `name` of `body` is not listed as an operating-point variable, because its value makes `placement`.
+    pub fn unlisted_observable(&mut self, body: BodyId, name: String, placement: UnlistedPlacement, origin: IrOrigin) -> Result<(), BuildError> {
+        self.body_data(body)?.unlisted_observables.push(UnlistedObservable { name, placement, origin });
         Ok(())
     }
 
