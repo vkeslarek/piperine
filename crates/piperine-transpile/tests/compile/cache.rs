@@ -170,7 +170,7 @@ fn an_entry_of_the_earlier_contract_is_rebuilt() {
     assert!(!compiled.report().cache_hit, "the first compile builds");
 
     let source = transpiler.source().expect("the design prints");
-    let runtime = piperine_transpile::runtime::Runtime::files(transpiler.digital() || transpiler.loops());
+    let runtime = piperine_transpile::runtime::Runtime::files();
     let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
     let current: Vec<(&str, &str)> = AbiSource::FILES.to_vec();
     let earlier: Vec<(String, String)> = current
@@ -230,7 +230,7 @@ fn a_library_compiled_before_the_layout_changed_has_another_key() {
     let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
     let transpiler = Transpiler::new(Arc::new(b.finish(top))).unwrap_or_else(|e| panic!("{e}"));
     let source = transpiler.source().expect("the design prints");
-    let runtime = piperine_transpile::runtime::Runtime::files(transpiler.digital() || transpiler.loops());
+    let runtime = piperine_transpile::runtime::Runtime::files();
     let version = piperine_transpile::Rustc::locate(&settings).expect("rustc").version_text().to_string();
 
     let base = BaseTagAbi::files();

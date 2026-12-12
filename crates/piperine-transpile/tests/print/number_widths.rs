@@ -1,5 +1,5 @@
 //! The number widths in the transpiler (item 1):
-//! the runtime a design gets (`Runtime::files_for`), and the generated code of `f32`, `f16`,
+//! the runtime every design gets (`Runtime::files`), and the generated code of `f32`, `f16`,
 //! `f128` and integers wider than 64 bits compiled by `rustc` and run. The oracle for a result is
 //! Rust's own `f32` arithmetic evaluated in the test and `piperine-numbers` called in the test.
 
@@ -18,7 +18,7 @@ use piperine_transpile::runtime::numbers::half::Float16;
 use piperine_transpile::runtime::numbers::quad::Float128;
 use piperine_transpile::runtime::numbers::wide::{WideInteger, WideUnsignedInteger};
 use piperine_transpile::runtime::widths::{Convert, FloatRepr};
-use piperine_transpile::runtime::{NUMBER_FILES, Runtime, RuntimeForms};
+use piperine_transpile::runtime::{NUMBER_FILES, Runtime};
 use piperine_transpile::Rustc;
 
 /// The paths of the files a runtime is made of.
@@ -32,30 +32,24 @@ impl EmbeddedPaths {
 }
 
 #[test]
-fn a_design_without_number_widths_gets_todays_runtime_files() {
-    // MD-63 item 1 and the cache keys: a design that uses none of the new types gets exactly the files it had,
-    // whatever the switch `numbers: false` says, so no existing cache entry or golden moves
-    assert_eq!(EmbeddedPaths::paths(Runtime::files(false)), ["runtime.rs"], "an analog-only design has `real.rs` alone as `runtime.rs`");
+fn every_design_gets_the_whole_runtime() {
+    // the round 4 ruling (R4-2): one rule, the whole runtime for every design, so no printed form names a part the design was not
+    // given; the root first, then the files of `runtime`, `runtime/numbers.rs`, every library file, `runtime/widths.rs` and
+    // `runtime/fused.rs`, and a root that re-exports the types the printer spells
+    let files = Runtime::files();
+    let paths = EmbeddedPaths::paths(files.clone());
     assert_eq!(
-        EmbeddedPaths::paths(Runtime::files(true)),
+        paths[..8],
         ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs"],
-        "a digital design gets the files of `runtime`"
+        "the root, then the files of `runtime`"
     );
-    for digital in [false, true] {
-        assert_eq!(Runtime::files_for(RuntimeForms { digital, numbers: false, fused: false }), Runtime::files(digital), "digital: {digital}");
-    }
-
-    // a design that uses a number width gets those files, then `runtime/numbers.rs`, every library file and `runtime/widths.rs`,
-    // and a root that re-exports the types the printer spells
-    let with = Runtime::files_for(RuntimeForms { digital: false, numbers: true, fused: false });
-    let with_paths = EmbeddedPaths::paths(with.clone());
-    assert_eq!(with_paths[1..8], EmbeddedPaths::paths(Runtime::files(true))[1..], "the digital files follow the root unchanged");
-    assert!(with_paths.contains(&"runtime/numbers.rs") && with_paths.contains(&"runtime/widths.rs"));
+    assert_eq!(paths.len(), 8 + 1 + NUMBER_FILES.len() + 2, "{paths:?}");
+    assert!(paths.contains(&"runtime/numbers.rs") && paths.contains(&"runtime/widths.rs") && paths.contains(&"runtime/fused.rs"), "{paths:?}");
     for (path, text) in NUMBER_FILES {
-        assert!(with.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
+        assert!(files.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
     }
-    let root = with[0].1;
-    for spelled in ["pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInteger, WideUnsignedInteger};", "pub use widths::{Convert, FloatRepr, IntegerRepr};"] {
+    let root = files[0].1;
+    for spelled in ["pub use control::{ControlDepth, ControlIndex, Panic, Trips};", "pub use integer::{Integer, UnsignedInteger, Unwrap};", "pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInteger, WideUnsignedInteger};", "pub use widths::{Convert, FloatRepr, IntegerRepr};", "pub mod fused;"] {
         assert!(root.contains(spelled), "the root re-exports `{spelled}`:\n{root}");
     }
     // the library's own files are what the leaf crate holds on disk: verbatim, not a copy that can drift
@@ -105,8 +99,8 @@ impl NumberProbe {
         let root = dir.path();
         std::fs::create_dir_all(root.join("runtime/numbers")).expect("rt dirs");
         std::fs::write(root.join("runtime.rs"), PROBE_ROOT).expect("runtime.rs");
-        for (path, text) in Runtime::files_for(RuntimeForms { digital: false, numbers: true, fused: false }) {
-            if !matches!(path, "runtime.rs" | "runtime/commits.rs" | "runtime/array.rs" | "runtime/table.rs") {
+        for (path, text) in Runtime::files() {
+            if !matches!(path, "runtime.rs" | "runtime/commits.rs" | "runtime/array.rs" | "runtime/table.rs" | "runtime/fused.rs") {
                 std::fs::write(root.join(path), text).expect("a runtime file");
             }
         }

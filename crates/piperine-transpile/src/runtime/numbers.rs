@@ -1,6 +1,6 @@
 //! The numeric library of `piperine-numbers`, compiled into this crate from the leaf crate's own
 //! files so `rt/widths.rs` and its tests run under `cargo test` (the same files are embedded as
-//! text and written into a design's cache entry as `rt/numbers/*.rs`, `Runtime::files_for`).
+//! text and written into a design's cache entry as `rt/numbers/*.rs`, `Runtime::files`).
 
 #[path = "../../../piperine-numbers/src/arithmetic.rs"]
 pub mod arithmetic;

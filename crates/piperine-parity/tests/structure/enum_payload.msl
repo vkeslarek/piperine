@@ -29,3 +29,27 @@ module DelayLow() {
     let s = Src(a, gnd) { dc: 0.3 };
     let d = DelayedPayload(a, q);
 }
+
+/// An analog-only design with no param, loop or integer: `o` matches a variant the potential chooses, read at run time through
+/// the whole runtime (`runtime::Panic` for a variant that is not the one read): 3 V at 0.7 V, 1 V at 0.3 V.
+module ChosenPayload(a: Electrical, o: Electrical) {}
+analog for ChosenPayload {
+    let chosen = if v(a, gnd) > 0.5 { Mode::After(2.0) } else { Mode::Never };
+    v(o, gnd) +> match chosen { Mode::After(t) => t + 1.0, Mode::Never => 1.0 };
+}
+
+/// `a` at 0.7 V.
+module ChosenHigh() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let s = Src(a, gnd);
+    let c = ChosenPayload(a, o);
+}
+
+/// `a` at 0.3 V.
+module ChosenLow() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let s = Src(a, gnd) { dc: 0.3 };
+    let c = ChosenPayload(a, o);
+}
