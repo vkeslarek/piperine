@@ -368,7 +368,7 @@ fn a_call_through_an_fn_bound_is_positional_only() {
 
 #[test]
 fn array_lengths_and_where_are_deferred_to_the_instantiation() {
-    // Q1 (c), §3.8.9: the definition accepts `[f64; N + 1]` against `[f64; N + 1]` and records the pair, the `where` and the
+    // Q1 (c), §3.8.9: the definition holds `[f64; N + 1]` and `[f64; N + 1]` to be one length (the same expression token for token, §1.2.3) and records the `where` and the
     // expression; a call substitutes the lengths it infers, so a table of three and a table of four are a type error there
     let items = "fn widened<const N: usize>(xs: [f64; N]) -> [f64; N + 1] { let wide = [0.0; N + 1]; wide }\n\
                  fn mean_of<const N: usize>(xs: [f64; N]) -> f64 where N >= 1 { 1.0 }\n\
@@ -381,7 +381,7 @@ fn array_lengths_and_where_are_deferred_to_the_instantiation() {
     assert_eq!(types.local(GenericSources::binding(&design, "a")), Some(&CheckedType::array(CheckedType::F64, 3)), "N = 2 from the argument folds N + 1");
     let widened = types.obligations(declarations.item("widened"));
     assert!(widened.iter().any(|o| matches!(o, Obligation::Constant { .. })), "{widened:?}");
-    assert!(widened.iter().any(|o| matches!(o, Obligation::SameLength { .. })), "the length of `wide` meets the declared one: {widened:?}");
+    assert!(!widened.iter().any(|o| matches!(o, Obligation::SameLength { .. })), "the length of `wide` is the declared one token for token (§1.2.3): nothing is owed: {widened:?}");
     let mean = types.obligations(declarations.item("mean_of"));
     assert!(matches!(mean, [Obligation::Where { .. }]), "the `where` is deferred: {mean:?}");
     assert!(types.obligations(declarations.item("dot")).is_empty(), "the same parameter is the same length: nothing is owed");
@@ -531,15 +531,6 @@ fn a_length_over_const_generics_folds_at_an_instantiation() {
 }
 
 #[test]
-fn a_length_over_const_generics_folds_at_an_instantiation() {
-    // SM-06 (§1.2.3): `c: [f64; N * (N + 1) / 2]` at `N = 3` is `[f64; 6]`; six values fit it
-    let module = "module Tri<const N: usize>(p: Electrical, n: Electrical) { c: [f64; N * (N + 1) / 2]; }\n";
-    let placed = format!("{module}module Top() {{ signal a: Electrical; let t = Tri::<3>(a, gnd) {{ c: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] }}; }}\n");
-    let found = GenericSources::standard_found(&placed);
-    assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "six values fit a length of six: {found:?}");
-}
-
-#[test]
 fn sm06_ac2_placement_ac_1_gives_five_values_report() {
     // SM-06 AC 2: the module of AC 1 placed at `N = 3` with five values is `E0180` naming the declared length 6 and the given 5
     let module = "module Tri<const N: usize>(p: Electrical, n: Electrical) { c: [f64; N * (N + 1) / 2]; }\n";
@@ -548,4 +539,13 @@ fn sm06_ac2_placement_ac_1_gives_five_values_report() {
     assert_eq!(GenericSources::codes_of(&found), ["E0180"], "{found:?}");
     let message = &found[0].diagnostic.message;
     assert!(message.contains("[f64; 6]") && message.contains("[f64; 5]"), "both lengths are named: {message}");
+}
+
+#[test]
+fn sm06_ac3_while_length_read_inside_generic_definition_hold() {
+    // SM-06 AC 3: inside a generic definition `N + 1` and `N + 1` are one length; `1 + N` is another, though equal at every N
+    let same = GenericSources::model_errors("fn same<const N: usize>(a: [f64; N + 1]) -> [f64; N + 1] { a }\nfn broken<const N: usize>(a: [f64; N + 1]) -> [f64; 1 + N] { a }\n");
+    assert_eq!(GenericSources::codes_of(&same), ["E0180"], "only the reordered length is another type: {same:?}");
+    let message = &same[0].diagnostic.message;
+    assert!(message.contains("N + 1") && message.contains("1 + N"), "both lengths are named: {message}");
 }

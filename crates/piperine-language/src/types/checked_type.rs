@@ -301,8 +301,9 @@ pub enum Length {
 impl Length {
     /// Whether a value of length `self` may stand where one of length `expected` is wanted. Two
     /// numbers agree when equal and a parameter with itself; every other pair involves a length
-    /// built from const parameters, which is compared by value when the item is instantiated
-    /// (Q1 (c), §3.8.9), so the definition accepts it.
+    /// built from const parameters, which is compared by value when the item is instantiated (Q1 (c), §3.8.9), so
+    /// the definition accepts it, except two lengths of the definition itself that are not the same expression
+    /// token for token (`GenericsSolver::compatible_at`, §1.2.3).
     pub fn fits(&self, expected: &Length) -> bool {
         match (self, expected) {
             (Length::Fixed(found), Length::Fixed(wanted)) => found == wanted,
@@ -326,7 +327,7 @@ impl Length {
             Length::Generic(ConstTerm::Value(n)) => n.to_string(),
             Length::Generic(ConstTerm::Bool(b)) => b.to_string(),
             Length::Generic(ConstTerm::Param(param)) => design.declaration_data(*param).name.as_ref().map_or_else(|| "N".to_string(), |n| n.text.clone()),
-            Length::Generic(ConstTerm::Expression(_)) => "{..}".to_string(),
+            Length::Generic(ConstTerm::Expression(expr)) => format!("{{{}}}", design.expression(*expr).text()),
             Length::Generic(ConstTerm::Width(param)) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
         }
     }

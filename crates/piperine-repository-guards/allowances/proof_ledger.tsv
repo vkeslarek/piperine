@@ -84,7 +84,6 @@ spec-closure	C146	run lang-elab-values names no test number_widths::eval01_ac4_m
 spec-closure	C147	run lang-elab-values names no test number_widths::eval01_ac5_parse_hex_fills_array_integers_wider_than
 spec-closure	C148	run lang-elab-values names no test options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload
 spec-closure	C149	run lang-elab-values names no test evaluation::eval02_ac1_give_expression_residual_ir_expression_known_value
-spec-closure	C15	run lang-types-generics names no test generics::sm06_ac3_while_length_read_inside_generic_definition_hold
 spec-closure	C150	run lang-types-generics names no test generics::eval02_ac2_checker_needs_array_length_const_argument_call
 spec-closure	C151	run lang-elab-values names no test evaluation::eval02_ac3_required_evaluation_reaches_itself_const_usize_b
 spec-closure	C152	run lang-elab-values names no test evaluation::eval03_ac1_position_admits_only_const_const_row_t1

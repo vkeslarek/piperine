@@ -70,7 +70,11 @@ impl GenericsSolver<'_, '_> {
         if !found.fits(expected) {
             return false;
         }
-        for (found, expected) in found.deferred_lengths(expected) {
+        let deferred = found.deferred_lengths(expected);
+        if deferred.iter().any(|(found, expected)| self.lengths_of_the_definition_differ(found, expected)) {
+            return false;
+        }
+        for (found, expected) in deferred {
             self.defer(Obligation::SameLength { file, span, expected, found });
         }
         true

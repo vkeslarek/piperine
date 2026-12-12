@@ -1,6 +1,8 @@
 //! The state of generic items: the item being typed and the substitutions in force.
 
-use crate::pom::DeclarationId;
+use std::collections::BTreeMap;
+
+use crate::pom::{BodyExpressionId, DeclarationId};
 
 use crate::types::Substitution;
 
@@ -14,6 +16,8 @@ pub(in crate::types) struct GenericsTables {
     pub(super) placement_substitution: Option<Substitution>,
     /// The arguments a bound writes for its trait, set for the call through it being typed (`bounds.rs`).
     pub(super) bound_substitution: Option<Substitution>,
+    /// The expression that stands for each length written over const parameters, by its tokens (`length_identity.rs`).
+    pub(super) canonical_lengths: BTreeMap<String, BodyExpressionId>,
 }
 
 impl GenericsTables {

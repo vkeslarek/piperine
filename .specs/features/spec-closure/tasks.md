@@ -4177,7 +4177,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C15 (SM-06 AC 3): `generics::sm06_ac3_while_length_read_inside_generic_definition_hold` passes (`lang-types-generics`)
+- [x] C15 (SM-06 AC 3): `generics::sm06_ac3_while_length_read_inside_generic_definition_hold` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generics.rs`
 **Gate**: Build; Run lang-types-generics

@@ -168,7 +168,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         self.infer(len)?;
-        Some(Length::Generic(ConstTerm::Expression(len)))
+        Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
     }
 
     /// The length `[T; N]` or `[T; N + 1]` writes when it names const parameters (§3.8.3, D14): a
@@ -180,7 +180,7 @@ impl ExpressionTyping<'_, '_> {
             None if let Some(parameter) = self.generics().width_parameter_of(len) => Some(Length::Generic(ConstTerm::Width(parameter))),
             None if self.generics().mentions_generic_parameter(len) => {
                 self.generics().defer_constant(len);
-                Some(Length::Generic(ConstTerm::Expression(len)))
+                Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
             }
             None => None,
         }

@@ -1,0 +1,84 @@
+//! The identity of a length written as an expression over const parameters (§1.2.3): inside a generic definition two lengths
+//! are one type only when they are the same expression token for token, so `N + 1` and `1 + N` are two lengths though they
+//! evaluate equal at every `N`. Each length expression is stood for by the first expression of the definition that has the
+//! same tokens and names, so two equal lengths hold one id and the derived equality of a type reads the identity.
+
+use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, BodyStatementKind, Design, LiteralKind, PomResolution};
+
+use super::GenericsSolver;
+use crate::types::{ConstTerm, GenericSignature, Length};
+
+/// The tokens of a const expression as one key: the operators, the literals as written and each name by its declaration.
+struct LengthTokens<'d> {
+    /// The design the expression is read from.
+    design: &'d Design,
+}
+
+impl LengthTokens<'_> {
+    /// The key of `expr`: equal for two expressions with the same tokens that name the same declarations, and never equal
+    /// to the key of another expression. A form a length does not take has a key of its own id.
+    fn key(&self, expr: BodyExpressionId) -> String {
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Literal(literal) => match &literal.kind {
+                LiteralKind::Integer(text) => format!("int:{text}"),
+                _ => self.unique(expr),
+            },
+            BodyExpressionKind::Path(path) => {
+                let segments = &self.design.path_node(*path).segments;
+                match segments.last().map(|segment| segment.resolution) {
+                    Some(PomResolution::Declaration(declaration)) if segments.len() == 1 => format!("name:{}", declaration.0),
+                    _ => self.unique(expr),
+                }
+            }
+            BodyExpressionKind::Parenthesized(inner) => format!("({})", self.key(*inner)),
+            BodyExpressionKind::Unary { op, expression } => format!("{op:?}[{}]", self.key(*expression)),
+            BodyExpressionKind::Binary { op, left, right } => format!("{op:?}[{},{}]", self.key(*left), self.key(*right)),
+            BodyExpressionKind::Cast { expression, value_type } => format!("as[{},{}]", self.key(*expression), value_type.0),
+            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression, semi: false } = &self.design.statement_node(*only).kind => format!("{{{}}}", self.key(*expression)),
+            _ => self.unique(expr),
+        }
+    }
+
+    /// A key that no other expression has.
+    fn unique(&self, expr: BodyExpressionId) -> String {
+        format!("expression:{}", expr.0)
+    }
+}
+
+impl LengthTokens<'_> {
+    /// The declarations `expr` names, every name of a path of one segment.
+    fn names(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                Some(PomResolution::Declaration(declaration)) => vec![declaration],
+                _ => Vec::new(),
+            },
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.names(*inner),
+            BodyExpressionKind::Binary { left, right, .. } => self.names(*left).into_iter().chain(self.names(*right)).collect(),
+            BodyExpressionKind::Block(block) => block.statements.iter().filter_map(|statement| match &self.design.statement_node(*statement).kind {
+                BodyStatementKind::Expression { expression, .. } => Some(self.names(*expression)),
+                _ => None,
+            }).flatten().collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl GenericsSolver<'_, '_> {
+    /// The expression that stands for the length `expr`: the first one met with the same tokens and names (§1.2.3).
+    pub(in crate::types) fn canonical_length(&mut self, expr: BodyExpressionId) -> BodyExpressionId {
+        let key = LengthTokens { design: self.state.design }.key(expr);
+        *self.state.generics.canonical_lengths.entry(key).or_insert(expr)
+    }
+
+    /// Whether `found` and `expected`, two lengths a definition meets, are two lengths of the definition being checked that are
+    /// not the same expression token for token (§1.2.3): `N + 1` and `1 + N` are two types though they evaluate equal. A length
+    /// of another item (a callee's, before its arguments are folded) is compared by value at the instantiation instead.
+    pub(in crate::types) fn lengths_of_the_definition_differ(&self, found: &Length, expected: &Length) -> bool {
+        let Some(current) = self.state.generics.generic_item() else { return false };
+        let own: Vec<DeclarationId> = GenericSignature::of(self.state.design, current).parameters().iter().map(|parameter| parameter.declaration).collect();
+        let tokens = LengthTokens { design: self.state.design };
+        let written_here = |length: &Length| matches!(length, Length::Generic(ConstTerm::Expression(expr)) if tokens.names(*expr).iter().any(|name| own.contains(name)));
+        matches!((found, expected), (Length::Generic(_), Length::Generic(_))) && found != expected && written_here(found) && written_here(expected)
+    }
+}

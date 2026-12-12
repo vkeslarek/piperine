@@ -4,6 +4,7 @@ pub(super) mod bounds;
 mod generic_values;
 pub(super) mod generics;
 pub(super) mod inference;
+mod length_identity;
 mod module_bounds;
 mod module_generics;
 pub(super) mod obligations;

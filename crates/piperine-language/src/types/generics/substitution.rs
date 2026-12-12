@@ -340,7 +340,7 @@ impl GenericsSolver<'_, '_> {
                     return Some(ConstTerm::Param(parameter));
                 }
             }
-            _ if self.mentions_generic_parameter(expr) => return Some(ConstTerm::Expression(expr)),
+            _ if self.mentions_generic_parameter(expr) => return Some(ConstTerm::Expression(self.canonical_length(expr))),
             _ => {}
         }
         if let Some(value) = self.expressions().fold_integer(expr, u8::MAX) {
@@ -348,7 +348,7 @@ impl GenericsSolver<'_, '_> {
         }
         // `{ count }` over a param of the module: the elaborator folds it per body variant, which makes the param structural
         if self.reads_module_param(expr) {
-            return Some(ConstTerm::Expression(expr));
+            return Some(ConstTerm::Expression(self.canonical_length(expr)));
         }
         let what = self.expressions().expression_name(expr);
         self.coded(file, "E0188", node.span, format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"), "not a constant");
