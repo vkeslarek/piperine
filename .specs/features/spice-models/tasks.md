@@ -2142,6 +2142,8 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 **Gate**: Build; `cargo test -p piperine-analog-solver`; `cargo test -p piperine-solver`; `cargo test -p piperine-parity --test source_behavior convolve`
 **Commit**: `feat(solver): sensitivity through a convolution term`
 
+**Done (T150, by `spec-closure` T55)**: GAPS L102 was closed by `spec-closure` T55 (`feat(analog): the sensitivity of a param through a convolution`): the analog solver assembles the derivative of a param through an instance with a `CONVOLUTION` term, the refusal text and the L102 row are gone, and `convolve::sm07_ac1_sens_asks_derivative_param_through_instance_convolution` (`crates/piperine-parity/tests/source_behavior/convolve.rs`) holds the derivative to the finite difference and to the closed form. This task has nothing left to do; a `spice-models` lane does not redo it.
+
 ---
 
 #### T151: Closures and `Option` bindings inside a `convolve` input (GAPS L103)
