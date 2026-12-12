@@ -30,7 +30,7 @@ pub(in crate::elaboration) struct ValueTypes<'a> {
 impl ValueTypes<'_> {
     /// The IR type of an `Option` held as one value (`ValueType::Option`) where it is an element of an array or an item of a
     /// tuple, as it is a field of a struct; `None` for any other type. An `Option` of value code is the pair of its halves.
-    fn packed_option(&self, ty: &CheckedType) -> Option<ValueType> {
+    pub(in crate::elaboration) fn packed_option(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
             CheckedType::Option(inner) => self.of(inner).or_else(|| self.packed_option(inner)).map(|payload| ValueType::Option(Box::new(payload))),
             _ => None,
@@ -166,7 +166,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Loop { body } => self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin),
             BodyExpressionKind::For { pattern: pat, iter, body } => self.lower_for(scope, *pat, *iter, body, origin),
             BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
-            BodyExpressionKind::Continue => Some(self.lower_continue(origin)),
+            BodyExpressionKind::Continue => self.lower_continue(scope, node.span, origin),
             BodyExpressionKind::Return(value) => self.lower_return(scope, *value, node.span, origin),
             BodyExpressionKind::Try(inner) => self.lower_try(scope, *inner, node.span, origin),
             BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
@@ -699,6 +699,10 @@ impl ValueLowering<'_, '_, '_> {
             }
             let declared = std::mem::take(&mut scope.values.pending);
             out.splice(start..start, declared);
+            // a `break` or `continue` of an unrolled loop was decided in this statement: the statements after it are not lowered
+            if scope.values.unrolled_exit.is_some() {
+                break;
+            }
         }
         scope.values.pending = outer;
         ok.then_some((out, value))
@@ -754,6 +758,8 @@ impl ValueLowering<'_, '_, '_> {
             }
             // `let (a, b) = (x, y);` is one local per component; any other value is bound once and
             // taken apart by its pattern (`aggregate.rs`).
+            // In the argument of an event a tuple `let` of names stands for the source expression of each name (SM-15)
+            BodyPatternKind::Tuple(pats) if scope.values.inline_lets && self.is_component_let(&pats, init) => self.inline_tuple_let(scope, &pats, init),
             BodyPatternKind::Tuple(pats) if self.is_component_let(&pats, init) => self.lower_tuple_let(scope, out, &pats, init, file, span),
             BodyPatternKind::Tuple(_) | BodyPatternKind::TupleStruct { .. } | BodyPatternKind::Struct { .. } | BodyPatternKind::Array(_) => self.lower_destructuring_let(scope, out, pat, init),
             _ => {

@@ -49,6 +49,8 @@ pub enum ValueForm {
     BreakContinueOrReturnOutsideLoopOr,
     /// a `break` outside a loop
     BreakOutsideLoop,
+    /// a `break` or `continue` under a condition that is not constant, in a loop that is unrolled
+    ExitUnderUnfoldedConditionInUnrolledLoop,
     /// built-in `{}`
     BuiltIn,
     /// a built-in name used as a value
@@ -457,6 +459,7 @@ impl ValueForm {
         ValueForm::Break,
         ValueForm::BreakContinueOrReturnOutsideLoopOr,
         ValueForm::BreakOutsideLoop,
+        ValueForm::ExitUnderUnfoldedConditionInUnrolledLoop,
         ValueForm::BuiltIn,
         ValueForm::BuiltInNameUsedAsValue,
         ValueForm::Call,
@@ -673,6 +676,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::Break), text: "`break`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::BreakContinueOrReturnOutsideLoopOr), text: "a `break`, `continue` or `return` outside the loop or function it leaves in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::BreakOutsideLoop), text: "a `break` outside a loop", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::ExitUnderUnfoldedConditionInUnrolledLoop), text: "a `break` or `continue` under a condition that is not constant, in a loop that is unrolled (its trip count is constant, so the loop is expanded and an exit it takes must be decided at elaboration)", owner: RefusalOwner::Gap("L106") },
         RefusalRow { form: RefusedForm::Value(ValueForm::BuiltIn), text: "built-in `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::BuiltInNameUsedAsValue), text: "a built-in name used as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Call), text: "call", owner: RefusalOwner::Unswept },

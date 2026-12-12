@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, IrOrigin, PartialDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -72,6 +72,9 @@ pub struct BodyData {
     /// The named `let`s of the body and of its `analog` block the host reads by path (§21 rule 5): one per name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) observables: Vec<Observable>,
+    /// The named `let`s of the body the host cannot read by path, because their value places a primitive: named, so the refusal names them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) unlisted_observables: Vec<UnlistedObservable>,
     /// The `ddx` calls the elaborator differentiated (§14.2), by index, kept so a reader
     /// sees where one was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

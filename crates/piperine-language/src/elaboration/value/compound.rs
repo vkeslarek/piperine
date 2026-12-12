@@ -779,6 +779,7 @@ impl ValueLowering<'_, '_, '_> {
         out.push(self.statement(Statement::Let { local: is, initial_value: pair.is }));
         out.push(self.statement(Statement::Let { local: is + 1, initial_value: pair.value }));
         scope.values.options.insert(binding, (is, is + 1));
+        self.analog().note_option_observable(scope, binding, is, init);
         true
     }
 
@@ -786,6 +787,18 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn is_component_let(&self, pats: &[PatternId], init: BodyExpressionId) -> bool {
         matches!(&self.state.design.expression_node(self.peel_parentheses(init)).kind, BodyExpressionKind::Tuple(items) if items.len() == pats.len())
             && pats.iter().all(|p| matches!(self.state.design.pattern_node(*p).kind, BodyPatternKind::Identifier { sub: None, .. }))
+    }
+
+    /// `let (a, b) = (x, y);` in the argument of an event: each name stands for the source expression of its component, as
+    /// the name of a plain `let` does there, and no local is bound.
+    pub(super) fn inline_tuple_let(&mut self, scope: &mut ElaboratorScope, pats: &[PatternId], init: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.peel_parentheses(init)).kind.clone() else { return false };
+        for (pat, item) in pats.iter().zip(items) {
+            if let BodyPatternKind::Identifier { binding, sub: None, .. } = self.state.design.pattern_node(*pat).kind {
+                scope.values.let_sources.insert(binding, item);
+            }
+        }
+        true
     }
 
     /// `let (a, b) = (x, y);`: one local per component, in order.

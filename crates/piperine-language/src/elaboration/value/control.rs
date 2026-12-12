@@ -5,6 +5,7 @@
 //! (every local is a place, §1.5.12), and an assignment is `Statement::Assign`.
 
 use super::assignments::AssignmentNote;
+use super::state::UnrolledExit;
 use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
@@ -170,6 +171,9 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `break` or `break value`: leaves the innermost loop.
     pub(super) fn lower_break(&mut self, scope: &mut ElaboratorScope, value: Option<BodyExpressionId>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.innermost_loop_is_unrolled(scope) {
+            return self.lower_unrolled_exit(scope, UnrolledExit::Break, span, origin);
+        }
         if scope.values.loops.is_empty() {
             self.refuse(scope.values.file, span, ValueForm::BreakOutsideLoop);
             return None;
@@ -182,7 +186,27 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `continue`: starts the innermost loop's next iteration.
-    pub(super) fn lower_continue(&mut self, origin: IrOrigin) -> LoweredExpr {
-        self.emit_exit(Expression::Continue, origin)
+    pub(super) fn lower_continue(&mut self, scope: &mut ElaboratorScope, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.innermost_loop_is_unrolled(scope) {
+            return self.lower_unrolled_exit(scope, UnrolledExit::Continue, span, origin);
+        }
+        Some(self.emit_exit(Expression::Continue, origin))
+    }
+
+    /// Whether the loop a `break` or `continue` leaves is an unrolled one: no compiled loop was opened inside it.
+    fn innermost_loop_is_unrolled(&self, scope: &ElaboratorScope) -> bool {
+        scope.values.unrolled_loops.last().is_some_and(|unrolled| unrolled.loops == scope.values.loops.len())
+    }
+
+    /// An exit of an unrolled loop (`unroll.rs`): the condition it stands under folded, so the iteration ends here, and a `break` ends the
+    /// unrolling. Under a condition that did not fold the exit is not decided at elaboration: refused by name.
+    fn lower_unrolled_exit(&mut self, scope: &mut ElaboratorScope, exit: UnrolledExit, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+        let unrolled = *scope.values.unrolled_loops.last()?;
+        if scope.values.decisions > unrolled.decisions {
+            self.refuse(scope.values.file, span, ValueForm::ExitUnderUnfoldedConditionInUnrolledLoop);
+            return None;
+        }
+        scope.values.unrolled_exit = Some(exit);
+        Some(self.emit(Expression::Unit, ValueType::Unit, origin))
     }
 }

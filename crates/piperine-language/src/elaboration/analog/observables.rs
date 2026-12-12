@@ -10,8 +10,8 @@ use piperine_ir::{BodyId, Expression, Observable, ObservableScope, ValueType};
 use crate::elaboration::elaborator::ElaboratorScope;
 use std::collections::BTreeSet;
 
-use crate::types::{Callee, CheckedType};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind};
+use crate::types::{Callee, CheckedType, ImplTarget};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, LanguageItem};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The initializers of the `let`s among `statements`, the statements of an `analog` block.
@@ -29,11 +29,29 @@ impl AnalogLowering<'_, '_, '_> {
         let top_level = scope.analog.in_analog_block && scope.analog.top_level_initializers.contains(&initializer);
         let Some(name) = self.state.design.declaration_data(binding).name.as_ref().map(|name| name.text.clone()) else { return };
         let value_type = scope.values.locals[local as usize].value_type.clone();
-        if !top_level || !Self::has_repr(&value_type) {
+        if !top_level || !Self::has_repr(&value_type) || !self.typed_local(binding).is_some_and(|checked| self.checked_has_repr(&checked)) {
             return;
         }
         let origin = self.state.locator.declaration(binding);
         let expression = self.emit(Expression::Local(local), value_type, origin.clone());
+        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false });
+    }
+
+    /// Notes the `let` `binding` of type `Option`, held by the pair of locals `is` and `is + 1` (`lower_option_let`), as an
+    /// observable when it sits at the top level of an `analog` block: its value is the pair packed (`OptionPack`), which the
+    /// host reads as the `Option` it is.
+    pub(in crate::elaboration) fn note_option_observable(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, is: u32, initializer: BodyExpressionId) {
+        let top_level = scope.analog.in_analog_block && scope.analog.top_level_initializers.contains(&initializer);
+        let Some(name) = self.state.design.declaration_data(binding).name.as_ref().map(|name| name.text.clone()) else { return };
+        let payload_type = scope.values.locals[is as usize + 1].value_type.clone();
+        let value_type = ValueType::Option(Box::new(payload_type.clone()));
+        if !top_level || !Self::has_repr(&value_type) || !self.typed_local(binding).is_some_and(|checked| self.checked_has_repr(&checked)) {
+            return;
+        }
+        let origin = self.state.locator.declaration(binding);
+        let flag = self.emit(Expression::Local(is), ValueType::Bool, origin.clone());
+        let payload = self.emit(Expression::Local(is + 1), payload_type, origin.clone());
+        let expression = self.emit(Expression::OptionPack { is: flag, value: payload }, value_type, origin.clone());
         scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false });
     }
 
@@ -49,51 +67,63 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The `let`s at the top level of the body `module`, each lowered where it stands at the accepted solution (a `limit` is its
-    /// operand there, §14.7.4), as the observables of the body, in source order.
-    pub(in crate::elaboration) fn body_observables(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> Vec<Observable> {
+    /// operand there, §14.7.4), as the observables of the body, in source order, and the names of the ones left out because their value
+    /// places a primitive (`delay`, `ddt`, `convolve`): listing one adds a site to every design that never reads it, so the host that names
+    /// it is refused by name (`UnlistedObservable`). A value of a type with `Repr` only: a closure, a module, an event or a string is no
+    /// operating-point variable.
+    pub(in crate::elaboration) fn body_observables(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> (Vec<Observable>, Vec<(String, piperine_ir::IrOrigin)>) {
         let lets = self.state.design.declaration_data(module).children.clone();
         let bindings: Vec<DeclarationId> = lets.iter().flat_map(|declared| self.state.design.declaration_data(*declared).children.clone()).collect();
         let mut listed = Vec::new();
+        let mut unlisted = Vec::new();
         for child in bindings {
             let Some(value) = self.listed_body_let(child) else { continue };
-            // a `let` that places a core module (a `ddt`, a `delay`) makes a site where it stands: it is listed by its reads
+            let Some(checked) = self.typed_local(child).filter(|checked| self.checked_has_repr(checked)) else { continue };
+            let Some(name) = self.state.design.declaration_data(child).name.as_ref().map(|name| name.text.clone()) else { continue };
+            let origin = self.state.locator.declaration(child);
+            // a `let` that places a core module (a `ddt`, a `delay`) makes a site where it stands: it is named, not listed
             if self.places_a_module(value) {
+                unlisted.push((name, origin));
                 continue;
             }
-            // a value of a type with `Repr` only: a closure, a module, an event, a string is no operating-point variable
-            if !self.typed_local(child).is_some_and(|checked| Self::checked_has_repr(&checked)) {
-                continue;
-            }
+            let Some(wanted) = self.stored_value_type(&checked) else { continue };
             let mut standalone = Self::standalone_scope(scope);
             standalone.analog.at_solution = true;
             standalone.analog.value_input = true;
-            let Some(expression) = self.values().lower_expression(&mut standalone, value) else { continue };
+            let Some(expression) = self.values().lower_stored(&mut standalone, value, &wanted) else { continue };
             if !Self::has_repr(&self.type_of(expression)) {
                 continue;
             }
-            let Some(name) = self.state.design.declaration_data(child).name.as_ref().map(|name| name.text.clone()) else { continue };
-            listed.push(Observable { name, scope: ObservableScope::Body, expression, origin: self.state.locator.declaration(child), observed: false });
+            listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
         }
-        listed
+        (listed, unlisted)
     }
 
-    /// Whether a value of the checked type `checked` has a `Repr`: a number, a `bool`, an integer, a unit enum, a struct, and
-    /// an array, a tuple or an `Option` of them.
-    fn checked_has_repr(checked: &CheckedType) -> bool {
-        match checked {
-            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Enum(_) | CheckedType::Struct(_) => true,
-            CheckedType::Array(element, _) | CheckedType::Option(element) => Self::checked_has_repr(element),
-            CheckedType::Tuple(parts) => parts.iter().all(Self::checked_has_repr),
-            _ => false,
-        }
-    }
-
-    /// Whether `expression` or an expression inside it is a call of something that is no function: a module, whose
+    /// Whether `expression` or an expression inside it is a call of a module (a core module such as `ddt` or `delay` included), whose
     /// lowering adds a site or an instance to the body.
     fn places_a_module(&self, expression: BodyExpressionId) -> bool {
         let mut inside = vec![expression];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
-        inside.into_iter().any(|node| matches!(self.state.design.expression_node(node).kind, BodyExpressionKind::Call { .. }) && !matches!(self.state.types.callee(node), Some(Callee::Function(_))))
+        inside.into_iter().any(|node| matches!(self.state.design.expression_node(node).kind, BodyExpressionKind::Call { .. }) && matches!(self.state.types.callee(node), Some(Callee::CoreModule(_) | Callee::Module(_))))
+    }
+
+    /// Whether a value of the checked type `checked` has a `Repr`: a number, a `bool`, an integer, a struct or an enum that derives
+    /// `Repr` or writes `impl Repr`, and an array, a tuple or an `Option` of them.
+    fn checked_has_repr(&self, checked: &CheckedType) -> bool {
+        match checked {
+            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => true,
+            CheckedType::Enum(nominal) | CheckedType::Struct(nominal) => self.declares_repr(nominal.declaration),
+            CheckedType::Array(element, _) | CheckedType::Option(element) => self.checked_has_repr(element),
+            CheckedType::Tuple(parts) => parts.iter().all(|part| self.checked_has_repr(part)),
+            _ => false,
+        }
+    }
+
+    /// Whether the struct or enum `declaration` derives `Repr` or has an `impl Repr` (§2): one that does neither does not cross
+    /// the ABI, so its value is no operating-point variable (§21 rule 5).
+    fn declares_repr(&self, declaration: DeclarationId) -> bool {
+        let written = self.state.impls.impls().iter().any(|entry| entry.language_trait == Some(LanguageItem::Repr) && matches!(entry.target, ImplTarget::Declared(target) if target == declaration));
+        written || self.state.types.derives(declaration, LanguageItem::Repr)
     }
 
     /// The value of `child` when it is a `let` written at the top level of its module, not generated and not a placement.
@@ -105,6 +135,14 @@ impl AnalogLowering<'_, '_, '_> {
         let peeled = self.peel_parentheses(value);
         let placement = matches!(self.state.design.expression_node(peeled).kind, BodyExpressionKind::Call { .. }) && self.structure().result_callee(peeled).is_some();
         (!generated && !placement).then_some(value)
+    }
+
+    /// Names on the built `body` the `let`s that are not listed because their value places a primitive.
+    pub(in crate::elaboration) fn list_unlisted(&mut self, body: BodyId, unlisted: Vec<(String, piperine_ir::IrOrigin)>) {
+        for (name, origin) in unlisted {
+            let built = self.state.builder.unlisted_observable(body, name, origin);
+            self.built(built);
+        }
     }
 
     /// Lists `observables` on the built `body`, the body's `let`s first so that an `analog` `let` of their name is the shadowing one.
