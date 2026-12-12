@@ -244,7 +244,6 @@ spec-closure	C316	run lang-elab-digital names no test event_functions::ref03_ac1
 spec-closure	C317	run lang-elab-values names no test value_forms::ref04_ac1_row_value_family_names_form_spec_makes
 spec-closure	C318	run lang-refusals names no test ref04_ac2_keep_exactly_four_rows_family_externfunction_externmodule
 spec-closure	C319	run lang-elab-analog names no test analog_forms::ref05_ac1_row_analog_family_names_form_spec_makes
-spec-closure	C32	run parity-values names no test fixes::sm17_ac1_value_bound_param_placed_module_const_calls
 spec-closure	C320	run lang-elab-digital names no test digital_forms::ref06_ac1_row_digital_family_names_operation_array_carriers
 spec-closure	C321	run lang-elab-structure names no test structure_forms::ref07_ac1_row_structure_family_names_template_array_generated
 spec-closure	C322	run lang-types-generics names no test generics::ref08_ac1_row_generics_family_reached_run_form_default

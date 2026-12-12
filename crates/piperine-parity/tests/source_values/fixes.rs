@@ -384,3 +384,13 @@ fn a_const_that_calls_sin_equals_the_run_bit_for_bit() {
         assert_eq!(&committed[..8], &wanted[..], "`{net}` is sin(2.5) + ln(2.5) bit for bit");
     }
 }
+
+#[test]
+fn sm17_ac1_value_bound_param_placed_module_const_calls() {
+    // SM-17 AC 1: the value bound to a param of a placed module calls the same function: evaluated at elaboration, the bits are those
+    // of the call in a run.
+    let wanted = (2.5f64.sin() + 2.5f64.ln()).to_le_bytes();
+    let seen = BuiltDesign::of(&FixesModels::project("method_values.msl"), "ShapedParamBench").run(3e-9, 0.5e-9);
+    let committed = NetChanges::transient(&seen, "ShapedParamBench.held").pop().expect("the holder commits").1;
+    assert_eq!(&committed[..8], &wanted[..], "the bound param is sin(2.5) + ln(2.5) bit for bit");
+}

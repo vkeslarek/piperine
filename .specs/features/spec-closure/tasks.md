@@ -4237,7 +4237,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C32 (SM-17 AC 1): `fixes::sm17_ac1_value_bound_param_placed_module_const_calls` passes (`parity-values`)
+- [x] C32 (SM-17 AC 1): `fixes::sm17_ac1_value_bound_param_placed_module_const_calls` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
