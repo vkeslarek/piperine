@@ -51,18 +51,17 @@ impl<'a> DependencyWalk<'a> {
         let reactions = walk.reaction_sources(data, &owner);
         walk.limit_conditions(data, &owner);
         walk.analog_block(data, owner.clone());
-        let observables = walk.observable_sources(data, &owner);
-        let flowing = |values: &[Sources]| values.iter().map(Sources::flowing).collect();
-        let flattened = |values: Vec<Sources>| values.into_iter().map(Sources::flattened).collect();
+        let observables = walk.observable_sources(data, &owner).into_iter().map(Sources::flattened).collect();
+        let [flow_partials, charge_partials, limit_partials] = walk.flatten_runs();
         BodyDependencies {
-            flow_partials: flowing(&walk.flow),
-            charge_partials: flowing(&walk.charge),
-            limit_partials: flowing(&walk.limits),
-            flow: flattened(walk.flow),
-            charge: flattened(walk.charge),
+            flow_partials,
+            charge_partials,
+            limit_partials,
+            flow: walk.flow,
+            charge: walk.charge,
             affine: walk.affine,
-            limits: flattened(walk.limits),
-            stimuli: flattened(walk.stimuli),
+            limits: walk.limits,
+            stimuli: walk.stimuli,
             checks,
             drives: drives.values,
             drive_afters: drives.afters,
@@ -70,7 +69,7 @@ impl<'a> DependencyWalk<'a> {
             crosses: events.crosses,
             times: events.times,
             reactions,
-            caps: flattened(walk.caps),
+            caps: walk.caps,
             ttols: events.time_tolerances,
             etols: events.error_tolerances,
             derivative_states,
@@ -81,9 +80,20 @@ impl<'a> DependencyWalk<'a> {
             convolutions,
             last_accepted_inputs,
             noise_densities,
-            traces: flattened(walk.traces),
-            observables: flattened(observables),
+            traces: walk.traces,
+            observables,
         }
+    }
+
+    /// Once the `analog` block is walked: the flow, charge and `limit` sums as they flow (the reads of their partials), then
+    /// every sum the block writes with what runs with it joined in (`Sources::flattened`), what its function reads.
+    fn flatten_runs(&mut self) -> [Vec<Sources>; 3] {
+        let flowing = |values: &[Sources]| values.iter().map(Sources::flowing).collect();
+        let partials = [flowing(&self.flow), flowing(&self.charge), flowing(&self.limits)];
+        for values in [&mut self.flow, &mut self.charge, &mut self.limits, &mut self.stimuli, &mut self.caps, &mut self.traces] {
+            *values = std::mem::take(values).into_iter().map(Sources::flattened).collect();
+        }
+        partials
     }
 
     /// A walk with no scope yet, its per-branch and per-site tables sized for `data`.
