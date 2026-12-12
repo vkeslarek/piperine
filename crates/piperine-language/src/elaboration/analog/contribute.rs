@@ -63,8 +63,8 @@ impl AnalogLowering<'_, '_, '_> {
         let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty() && !summed, lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
         let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
-        if summed && !self.accumulate_flow(scope, out, (plus, minus), &addends, span) {
-            return false;
+        if summed {
+            self.accumulate_flow(scope, out, branch, &addends, span);
         }
         out.push(self.statement(Statement::Contribute { branch, quantity: role, addends }));
         true

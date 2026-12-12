@@ -938,6 +938,8 @@ edge
 edges
 edit
 edited
+effect
+effects
 eigenvalues
 eight
 either

@@ -1,7 +1,7 @@
 //! The flow of a branch the module gives no potential contribution (§11 rule 1, §14.2.3): a local of the `analog` block
 //! that every flow contribution to the branch adds to where it stands, in a loop, in a `match` arm or holding a site. A
-//! read of the flow reads the local, so it sees the contributions made before it; a contribution that follows a read of
-//! the branch, or that is the read's own, is a cycle with no unknown in it (`E0353`).
+//! read of the flow reads the local, and the statements that add to it run ahead of the statements that read it
+//! (`flow_order.rs`), so the read sees the sum of every contribution wherever it stands.
 
 use super::AnalogLowering;
 use super::state::FlowSum;
@@ -63,8 +63,8 @@ impl AnalogLowering<'_, '_, '_> {
         self.emit(rebuilt, value_type, origin)
     }
 
-    /// The flow of the branch between `plus` and `minus` as a read of its local, negated when the branch was made the
-    /// other way round; the flow is read, so a contribution that follows is `E0353`. `None` after a diagnostic: the
+    /// The flow of the branch between `plus` and `minus` as a read of its local, negated when the read names the branch
+    /// the other way round than the sum does; `None` after a diagnostic: the
     /// module reads the flow where the `analog` block holds no local for it.
     pub(super) fn flow_sum(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal, span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
         let Some(at) = scope.analog.flow_sums.iter().position(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))) else {
@@ -72,11 +72,9 @@ impl AnalogLowering<'_, '_, '_> {
             self.report(scope.values.file, Diagnostic::new("E0353", message, span, "no unknown holds the flow here"));
             return None;
         };
-        scope.analog.flow_sums[at].read = true;
         let local = scope.analog.flow_sums[at].local;
         let value = self.emit(Expression::Local(local), ValueType::F64, origin.clone());
-        let reversed = scope.analog.branches.iter().find(|b| Self::same_branch((b.plus, b.minus), (plus, minus))).is_some_and(|b| b.plus != plus);
-        if !reversed {
+        if scope.analog.flow_sums[at].plus == plus {
             return Some(value);
         }
         Some(self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: value }, ValueType::F64, origin.clone()))
@@ -97,7 +95,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             let local = scope.values.locals.len() as u32;
             scope.values.locals.push(Local { name: format!("flow${local}"), value_type: ValueType::F64, mutable: true });
-            scope.analog.flow_sums.push(FlowSum { plus, minus, local, read: false });
+            scope.analog.flow_sums.push(FlowSum { plus, minus, local });
             let origin = self.state.locator.origin(scope.values.file, self.state.design.declaration_data(module).span);
             let zero = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin);
             statements.push(self.statement(Statement::Let { local, initial_value: zero }));
@@ -135,26 +133,23 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The statement that adds the `addends` of a flow contribution to the branch `(plus, minus)` to the local of its
-    /// sum, appended to `out`; `false` after `E0353` when the flow was read before this contribution.
-    pub(super) fn accumulate_flow(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, ends: (Terminal, Terminal), addends: &[Addend], span: Span) -> bool {
-        let Some(sum) = scope.analog.flow_sums.iter().find(|sum| Self::same_branch((sum.plus, sum.minus), ends)).copied() else { return true };
-        if sum.read {
-            let message = "a contribution to a branch follows a read of the flow of that branch, which has no potential contribution: the flow is read after every contribution to it (§11 rule 1)".to_string();
-            self.report(scope.values.file, Diagnostic::new("E0353", message, span, "a cycle with no unknown in it"));
-            return false;
-        }
+    /// sum, appended to `out`.
+    pub(super) fn accumulate_flow(&mut self, scope: &ElaboratorScope, out: &mut Vec<LoweredStmt>, branch: u32, addends: &[Addend], span: Span) {
+        let Some(made) = scope.analog.branches.get(branch as usize).map(|b| (b.plus, b.minus)) else { return };
+        let ends = made;
+        let Some(sum) = scope.analog.flow_sums.iter().find(|sum| Self::same_branch((sum.plus, sum.minus), ends)).copied() else { return };
         let origin = self.state.locator.origin(scope.values.file, span);
         let mut total: Option<LoweredExpr> = None;
+        let flipped = sum.plus != made.0;
         for addend in addends {
-            let value = if addend.negated { self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: addend.value }, ValueType::F64, origin.clone()) } else { addend.value };
+            let value = if addend.negated != flipped { self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: addend.value }, ValueType::F64, origin.clone()) } else { addend.value };
             total = Some(match total {
                 Some(so_far) => self.emit(Expression::Binary { operator: BinaryOp::Add, left: so_far, right: value }, ValueType::F64, origin.clone()),
                 None => value,
             });
         }
-        let Some(value) = total else { return true };
+        let Some(value) = total else { return };
         out.push(self.statement(Statement::Assign { place: Place { local: sum.local, path: Vec::new() }, operator: Some(BinaryOp::Add), value }));
-        true
     }
 
     /// Whether the flow of the branch `(plus, minus)` has a local that sums it.

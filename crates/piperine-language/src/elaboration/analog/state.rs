@@ -121,6 +121,4 @@ pub(in crate::elaboration) struct FlowSum {
     pub(in crate::elaboration) minus: Terminal,
     /// The mutable local that holds the sum.
     pub(in crate::elaboration) local: u32,
-    /// Whether the flow has been read: a contribution that follows the read is a cycle with no unknown in it.
-    pub(in crate::elaboration) read: bool,
 }

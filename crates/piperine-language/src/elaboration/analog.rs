@@ -2,6 +2,7 @@
 
 mod blocks;
 mod branch_flows;
+mod flow_order;
 mod contribute;
 mod convolutions;
 mod delays;

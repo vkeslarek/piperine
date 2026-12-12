@@ -1,6 +1,6 @@
 //! The flow of a branch the module gives no potential contribution, read in `analog` (§11 rule 1, §14.2.3): a local that
 //! each flow contribution to the branch adds to where it stands, a leaf under `ddx`, and `E0353` for a contribution that
-//! follows a read of its branch flow, its own read included.
+//! depends on the flow of its own branch.
 //! Each source is a module `M` placed by `Top`.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -25,9 +25,10 @@ fn eval08_ac6_flow_branch_no_potential_contribution_read_give() {
     assert!(text.contains("flow$0 += (probe(a, gnd) / 1000.0)"), "{text}");
     assert!(text.contains("flow$0 += 3.0"), "{text}");
     assert!(text.contains("b1.potential +> direct flow$0"), "{text}");
-    // read the other way round: the sum, negated
+    // read the other way round than the contribution: the sum of the branch as the read names it
     let reversed = SourceElaboration::ir(&Sources::design("i(a, gnd) +> 3.0; v(o, gnd) +> i(gnd, a);"), "Top");
-    assert!(reversed.to_string().contains("b1.potential +> direct (-flow$0)"), "{reversed}");
+    let text = reversed.to_string();
+    assert!(text.contains("flow$0 += (-3.0)") && text.contains("b1.potential +> direct flow$0"), "{text}");
     // a contribution under an `if` adds where its condition holds
     let guarded = SourceElaboration::ir(&Sources::design("if v(a, gnd) > 0.0 { i(a, gnd) +> 3.0; } v(o, gnd) +> i(a, gnd);"), "Top");
     assert!(guarded.to_string().contains("flow$0 += 3.0"), "{guarded}");
@@ -69,13 +70,30 @@ fn edge8_contribution_branch_reads_flow_branch_branch_has() {
 }
 
 #[test]
-fn a_flow_read_before_a_contribution_to_its_branch_is_e0353() {
-    // the flow is read after every contribution to it: a read that a contribution follows closes a loop with no unknown
-    let early = SourceElaboration::run(&Sources::design("v(o, gnd) +> i(gnd, a); i(a, gnd) +> 3.0;"), "Top").expect_err("a read before the contribution");
-    assert_eq!(SourceElaboration::codes(&early), ["E0353"]);
-    // in a loop the read that stands before the contribution of the next turn is the same
-    let looped = SourceElaboration::run(&Sources::design("for j in 0..2 { v(o, gnd) +> i(a, gnd); i(a, gnd) +> 1.0; }"), "Top").expect_err("a read in a loop");
-    assert_eq!(SourceElaboration::codes(&looped), ["E0353"]);
+fn a_flow_read_stands_wherever_the_contributions_do() {
+    // the flow is the sum of every contribution: a read written before the contributions reads the local after the adds
+    let early = SourceElaboration::ir(&Sources::design("v(o, gnd) +> i(gnd, a); i(a, gnd) +> 3.0;"), "Top");
+    let text = early.to_string();
+    let (add, read) = (text.find("flow$0 += (-3.0)").expect(&text), text.find("potential +> direct flow$0").expect(&text));
+    assert!(add < read, "{text}");
+    // in a loop the reads that stand before the contributions of a later turn read the whole sum
+    let looped = SourceElaboration::ir(&Sources::design("for j in 0..2 { v(o, gnd) +> i(a, gnd); i(a, gnd) +> 1.0; }"), "Top");
+    let text = looped.to_string();
+    assert_eq!(text.matches("flow$0 += 1.0").count(), 2, "{text}");
+    assert!(text.rfind("flow$0 += 1.0") < text.find("potential +> direct flow$0"), "{text}");
+    // a read in the `then` arm and a contribution in the `else` arm: the arms are two paths, no cycle
+    let arms = SourceElaboration::ir(&Sources::design("if v(a, gnd) > 1.0 { i(o, gnd) +> i(a, gnd); } else { i(a, gnd) +> 7.0; }"), "Top");
+    assert!(arms.to_string().contains("flow$0 += 7.0"), "{arms}");
+}
+
+#[test]
+fn a_contribution_that_must_pass_a_trace_is_refused_by_name() {
+    // the add moves ahead of the statements that read the flow, and a trace is never moved across another one
+    let src = Sources::design("emit(\"t\", v: 1.0); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; } i(o, gnd) +> i(a, gnd);");
+    let err = SourceElaboration::run(&src, "Top").expect_err("an effect between the adds");
+    assert_eq!(SourceElaboration::codes(&err), ["P0001"]);
+    // a trace that no add depends on stays where it stands
+    assert!(SourceElaboration::run(&Sources::design("emit(\"t\", v: 1.0); i(a, gnd) +> 1.0; i(o, gnd) +> i(a, gnd);"), "Top").is_ok());
 }
 
 #[test]

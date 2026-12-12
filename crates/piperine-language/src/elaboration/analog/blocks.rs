@@ -18,6 +18,7 @@ impl AnalogLowering<'_, '_, '_> {
         let blocks = data.behaviors.clone();
         let mut stmts = None;
         let sums = self.open_flow_sums(scope, module);
+        let opened = sums.len();
         if !sums.is_empty() {
             stmts = Some(sums);
         }
@@ -40,6 +41,11 @@ impl AnalogLowering<'_, '_, '_> {
                 lowered.push(self.statement(piperine_ir::Statement::Expression(value)));
             }
             stmts.get_or_insert_with(Vec::new).extend(lowered);
+        }
+        // The statements that add to a flow sum run ahead of those that read it (`flow_order.rs`).
+        if let Some(all) = stmts.take() {
+            let span = self.state.design.declaration_data(module).span;
+            stmts = self.order_flow_sums(scope, all, opened, span);
         }
         // The `bound_step` calls met under a condition or in a nested block go last, at the top.
         let steps = std::mem::take(&mut scope.analog.hoisted_steps);

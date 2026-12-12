@@ -1039,6 +1039,8 @@ pub enum AnalogForm {
     EventThatIsNotEventRead,
     /// a field of an element of an array of bundles that is no node
     FieldOfElementOfArrayOfBundles,
+    /// a contribution to a branch whose flow the block reads, that must run ahead of a statement with an effect
+    FlowContributionMovesAheadOfEffect,
     /// a `for` of more than 4096 iterations in {}
     ForOfMoreThanIterationsIn,
     /// a `for` that is not over a range with both bounds, in {}
@@ -1142,6 +1144,7 @@ impl AnalogForm {
         AnalogForm::EncodeOnValueWhoseLevelCountIs,
         AnalogForm::EventThatIsNotEventRead,
         AnalogForm::FieldOfElementOfArrayOfBundles,
+        AnalogForm::FlowContributionMovesAheadOfEffect,
         AnalogForm::ForOfMoreThanIterationsIn,
         AnalogForm::ForThatIsNotOverRangeWith,
         AnalogForm::ForWhoseBoundsDoNotFoldTo,
@@ -1205,6 +1208,7 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EncodeOnValueWhoseLevelCountIs), text: "`encode` on a value whose level count is not known where it is lowered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EventThatIsNotEventRead), text: "an event that is not an event read", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FieldOfElementOfArrayOfBundles), text: "a field of an element of an array of bundles that is no node", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowContributionMovesAheadOfEffect), text: "a contribution to a branch without a potential contribution whose flow the block reads, after a statement with an effect whose order is observable (a `trace`)", owner: RefusalOwner::Gap("L106") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForOfMoreThanIterationsIn), text: "a `for` of more than 4096 iterations in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForThatIsNotOverRangeWith), text: "a `for` that is not over a range with both bounds, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForWhoseBoundsDoNotFoldTo), text: "a `for` whose bounds do not fold to constants, in {}", owner: RefusalOwner::Unswept },
