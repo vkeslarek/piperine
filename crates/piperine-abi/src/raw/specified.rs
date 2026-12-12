@@ -408,7 +408,7 @@ impl SpecifiedConstants {
         vec![
             Self::group(
                 "term_operator",
-                vec![("DIRECT", term_operator::DIRECT), ("TIME_DERIVATIVE", term_operator::TIME_DERIVATIVE), ("DELAY", term_operator::DELAY), ("CONVOLUTION", term_operator::CONVOLUTION)],
+                vec![("DIRECT", term_operator::DIRECT), ("TIME_DERIVATIVE", term_operator::TIME_DERIVATIVE), ("DELAY", term_operator::DELAY), ("CONVOLUTION", term_operator::CONVOLUTION), ("LAST_ACCEPTED", term_operator::LAST_ACCEPTED)],
             ),
             Self::group(
                 "small_signal_source_kind",

@@ -158,6 +158,9 @@ pub enum Expression {
     /// The output of the convolution site `k` of the body (`Body::convolutions`): an `f64`, read where
     /// a delay's output is.
     Convolution(u32),
+    /// The output of the last-accepted site `k` of the body (`Body::last_accepted`): an `f64`, read where a delay's
+    /// output is.
+    LastAccepted(u32),
     /// The value of the noise source `k` of the body (`Body::noise_sources`): an `f64` that is 0
     /// in every solve and the source's unit-variance input in a noise sweep. Read in the `analog`
     /// block, a body `let` or an event argument; a reaction reads 0.
@@ -444,7 +447,7 @@ impl Expression {
     pub fn operands(&self) -> Vec<ExpressionId> {
         match self {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => Vec::new(),
-            Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) => Vec::new(),
+            Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) => Vec::new(),
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } | Expression::LevelCast { expression, .. } => vec![*expression],
             Expression::Binary { left: a, right: b, .. } | Expression::Unwrap { is: a, value: b, .. } | Expression::Same { first: a, second: b } => vec![*a, *b],
             Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],

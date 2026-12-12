@@ -127,21 +127,7 @@ impl<'a> IrPrinter<'a> {
             text.push_str(&self.at(&site.origin));
             self.line(1, &text);
         }
-        for (i, site) in body.delays.iter().enumerate() {
-            let maximum = site.maximum.map_or(String::new(), |m| format!(", {}", self.render(scope, PrintPiece::Expression(m))));
-            let mut text = format!("delay{i}({}, {}{maximum}) {:?}", self.render(scope, PrintPiece::Expression(site.input)), self.render(scope, PrintPiece::Expression(site.time)), site.name);
-            text.push_str(&self.at(&site.origin));
-            self.line(1, &text);
-        }
-        for (i, site) in body.convolutions.iter().enumerate() {
-            // the closures read the site's own locals
-            let closures = PrintScope { locals: &site.locals, ..scope };
-            let roots = [(Some(site.input), scope), (Some(site.second_integral), closures), (Some(site.steady), scope), (Some(site.response), closures), (site.relative_tolerance, scope), (site.absolute_tolerance, scope)];
-            let parts: Vec<String> = roots.iter().map(|(root, at)| root.map_or_else(|| "_".to_string(), |id| self.render(*at, PrintPiece::Expression(id)))).collect();
-            let mut text = format!("convolution{i}({}) {:?}", parts.join(", "), site.name);
-            text.push_str(&self.at(&site.origin));
-            self.line(1, &text);
-        }
+        self.operator_sites(scope, body);
         for (i, partial) in body.partial_derivatives.iter().enumerate() {
             let at = self.at(&partial.origin);
             self.line(1, &format!("ddx{i} {:?}{at}", partial.name));
@@ -164,6 +150,30 @@ impl<'a> IrPrinter<'a> {
         for hoisted in &body.hoisted {
             let at = self.at(&hoisted.origin);
             self.line(1, &format!("hoisted {}: {}{at}", IrPrinter::name(&hoisted.name), IrPrinter::name(&hoisted.module)));
+        }
+    }
+
+    /// The sites of the core operators the code refers to by index: `delay`, `last_accepted` and `convolution`.
+    fn operator_sites(&mut self, scope: PrintScope<'_>, body: &BodyData) {
+        for (i, site) in body.delays.iter().enumerate() {
+            let maximum = site.maximum.map_or(String::new(), |m| format!(", {}", self.render(scope, PrintPiece::Expression(m))));
+            let mut text = format!("delay{i}({}, {}{maximum}) {:?}", self.render(scope, PrintPiece::Expression(site.input)), self.render(scope, PrintPiece::Expression(site.time)), site.name);
+            text.push_str(&self.at(&site.origin));
+            self.line(1, &text);
+        }
+        for (i, site) in body.last_accepted.iter().enumerate() {
+            let mut text = format!("last_accepted{i}({}) {:?}", self.render(scope, PrintPiece::Expression(site.input)), site.name);
+            text.push_str(&self.at(&site.origin));
+            self.line(1, &text);
+        }
+        for (i, site) in body.convolutions.iter().enumerate() {
+            // the closures read the site's own locals
+            let closures = PrintScope { locals: &site.locals, ..scope };
+            let roots = [(Some(site.input), scope), (Some(site.second_integral), closures), (Some(site.steady), scope), (Some(site.response), closures), (site.relative_tolerance, scope), (site.absolute_tolerance, scope)];
+            let parts: Vec<String> = roots.iter().map(|(root, at)| root.map_or_else(|| "_".to_string(), |id| self.render(*at, PrintPiece::Expression(id)))).collect();
+            let mut text = format!("convolution{i}({}) {:?}", parts.join(", "), site.name);
+            text.push_str(&self.at(&site.origin));
+            self.line(1, &text);
         }
     }
 

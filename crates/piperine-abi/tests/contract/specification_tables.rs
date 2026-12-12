@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use piperine_abi::raw::SpecifiedConstants;
+
 /// One struct as a listing or a table of the specification gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedStruct {
@@ -58,6 +60,11 @@ impl SpecificationTables {
     fn part(file: &str) -> String {
         let path = Self::directory().join(file);
         std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    }
+
+    /// The text of Annex C, the runtime areas.
+    pub fn annex_c() -> String {
+        Self::part("annex_c_runtime_areas.md")
     }
 
     /// Reads Parts I, II and III.
@@ -282,5 +289,20 @@ impl AccessReader {
         }
         let aspect_names = cells[1].split('`').skip(1).step_by(2).map(|name| name.to_string()).collect();
         Some(ListedAccess { aspect_names, cells: [cells[2].to_string(), cells[3].to_string(), cells[4].to_string()] })
+    }
+}
+
+#[test]
+fn every_term_kind_is_in_annex_c() {
+    // Annex C keeps a history for each operator that has one: `DIRECT` keeps none, and each other operator is named in the
+    // row "Term histories" as "<operator> terms"
+    let annex = SpecificationTables::annex_c();
+    let row = annex.lines().find(|line| line.starts_with("| Term histories |")).expect("Annex C has the row of the term histories");
+    let groups = SpecifiedConstants::groups();
+    let operators = groups.iter().find(|group| group.name == "term_operator").expect("the group of the term operators");
+    assert_eq!(operators.constants.len(), 5, "{:?}", operators.constants);
+    for (name, _) in operators.constants.iter().filter(|(name, _)| *name != "DIRECT") {
+        let words = format!("{} terms", name.to_lowercase().replace('_', "-"));
+        assert!(row.contains(&words), "Annex C names no `{words}` in the row of the term histories");
     }
 }

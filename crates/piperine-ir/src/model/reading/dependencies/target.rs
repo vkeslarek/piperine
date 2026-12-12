@@ -49,6 +49,8 @@ pub enum DependencyTarget {
     DelayTime(u32),
     /// The `max` of a delay site; empty when the site has none.
     DelayMaximum(u32),
+    /// The remembered quantity of a last-accepted site (`Body::last_accepted`).
+    LastAcceptedInput(u32),
     /// The convolved quantity of a convolution site (`Body::convolutions`).
     ConvolutionInput(u32),
     /// The second integral of a convolution site's kernel: what its closure reads besides the lag.

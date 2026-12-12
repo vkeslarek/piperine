@@ -87,6 +87,19 @@ pub struct ConvolutionSite {
     pub origin: IrOrigin,
 }
 
+/// A `last_accepted(x)` (§14.15): its output is the private continuous pin `last_accepted<k>.value`, an unknown
+/// that is the value `x` had at the last accepted solution (ABI §6.1.2); `Expression::LastAccepted(k)` reads it.
+/// Its index in the body's list is its identity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LastAcceptedSite {
+    /// Name of the last-accepted site.
+    pub name: String,
+    /// The remembered quantity, an `f64`, evaluated at every accepted solution (§14 rule 9).
+    pub input: ExpressionId,
+    /// Source location of the last-accepted site.
+    pub origin: IrOrigin,
+}
+
 /// A `noise(psd, name)` (§14.8): the `NOISE` input `noise:<k>`. Its value is 0 in every solve; a
 /// noise sweep injects the partials against it with the power density `density`. Its index in
 /// the body's list is its identity.

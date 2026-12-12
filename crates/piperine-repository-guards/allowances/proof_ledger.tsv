@@ -280,7 +280,6 @@ spec-closure	C336	run transpile-digital names no test environment::core02_ac2_cl
 spec-closure	C337	run transpile-digital names no test environment::core02_ac3_clamp_called_reaction_crossed_bounds_run_fail
 spec-closure	C338	run api-host names no test composites::core03_ac1_host_prints_param_not_scalar_print_leaf
 spec-closure	C339	run api-host names no test composites::core03_ac2_host_sets_param_no_device_pin_nothing
-spec-closure	C34	run solver-transient names no test last_accepted::sm18_ac2_analysis_has_no_time_op_dc_ac
 spec-closure	C340	run api-session names no test session::core03_ac3_where_run_key_ttol_dt_min_given
 spec-closure	C341	run project names no test project::core03_ac4_single_root_file_has_stem_keyword_std
 spec-closure	C342	run abi-contract names no test validate::core04_ac1_device_declares_whole_array_discrete_pin_changed
@@ -291,14 +290,12 @@ spec-closure	C346	run solver-transient names no test crossing_rules::core05_ac1_
 spec-closure	C347	run analog-boundary names no test boundary::core05_ac2_switch_branch_joins_two_floating_nodes_undriven
 spec-closure	C348	run api-records names no test grid::core05_ac3_dc_sweep_runs_design_record_stream_deliver
 spec-closure	C349	run lang-std names no test fixed_point::fix01_ac1_declare_sfix_const_n_usize_const_f
-spec-closure	C35	run solver-transient names no test last_accepted::sm18_ac3_transient_solves_time_point_n_1_last
 spec-closure	C350	run lang-std names no test fixed_point::fix01_ac2_sfix_16_4_2_5_evaluated_value
 spec-closure	C351	run lang-std names no test fixed_point::fix01_ac3_two_fixed_values_equal_n_f_added
 spec-closure	C352	run lang-std names no test fixed_point::fix01_ac4_two_fixed_values_different_f_added_compared
 spec-closure	C353	run lang-std names no test fixed_point::fix01_ac5_sfix_n_f_multiplied_sfix_m_g
 spec-closure	C354	run parity-control names no test fix01_ac6_buck_s_pid_rewritten_fixed_point_types
 spec-closure	C358	run book names no test inventory_guard::text03_ac1_feature_merges_book_state_cd_121_cd
-spec-closure	C36	run solver-transient names no test last_accepted::sm18_ac4_step_rejected_retried_integrator_takes_internal_tr
 spec-closure	C360	run parity-values names no test reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than
 spec-closure	C361	run parity-twins names no test corpus::proof02_ac1_feature_merges_remaining_cir_fixture_have_msl
 spec-closure	C362	run lang-std names no test galleries::proof02_ac2_feature_merges_buck_s_s1_3_3
@@ -317,7 +314,6 @@ spec-closure	C376	run lang-elab-values names no test closures::compat02_ac2_whil
 spec-closure	C377	run parity-values names no test number_widths::edge1_0_0_uint_1_1_9999_uint
 spec-closure	C378	run parity-values names no test number_widths::edge2_0_0_i8_computed_give_0
 spec-closure	C379	run lang-elab-values names no test number_widths::edge3_shift_amount_equals_n_1_give_ordinary
-spec-closure	C38	run solver-analyses names no test sensitivity::sm18_ac6_transient_s_sensitivity_param_computed_along_trajectory
 spec-closure	C380	run lang-elab-structure names no test generation::edge4_generated_array_has_no_element_k_0
 spec-closure	C381	run lang-elab-structure names no test anonymous::edge5_module_holds_two_anonymous_placements_filter_x
 spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_holds_let_idt_under_anonymous_idt

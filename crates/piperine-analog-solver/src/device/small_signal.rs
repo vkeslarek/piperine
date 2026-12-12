@@ -88,6 +88,8 @@ impl<'a> SmallSignal<'a> {
                 Complex64::from_polar(1.0, -self.omega * td)
             }
             TermOperator::Direct => Complex64::new(1.0, 0.0),
+            // a constant of the solve, with no small-signal part (ABI §6.1.2)
+            TermOperator::LastAccepted => Complex64::new(0.0, 0.0),
             TermOperator::Convolution => self.state.response(t).map_or(Complex64::new(f64::NAN, f64::NAN), |(real, imaginary)| Complex64::new(real, imaginary)),
         }
     }

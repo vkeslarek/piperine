@@ -827,3 +827,22 @@ fn generation_if_items_cover_every_arm() {
     let design = PomSource::build("module G() { for i in 0..2 { signal a: Bit; signal b: Bit; } }");
     assert_eq!(DeclarationNames::names(design.module("G").unwrap().generations()[0].items()), [Some("a"), Some("b")]);
 }
+
+#[test]
+fn a_stage_attribute_is_kept_as_written() {
+    let text = "\
+#[stage(solve)]
+const A: u32 = 1;
+#[stage(const)]
+const B: u32 = 2;
+";
+    let design = PomSource::build(text);
+    assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
+    let solve = design.find("A").unwrap().attribute("stage").expect("attribute stage");
+    assert_eq!(solve.text(), "#[stage(solve)]");
+    assert_eq!(solve.paths().iter().map(|p| p.text()).collect::<Vec<_>>(), ["solve"]);
+    // The path is stored as written, never resolved.
+    assert_eq!(solve.path().segments()[0].resolution, piperine_language::pom::PomResolution::Unresolved);
+    let constant = design.find("B").unwrap().attribute("stage").expect("attribute stage");
+    assert_eq!(constant.paths().iter().map(|p| p.text()).collect::<Vec<_>>(), ["const"]);
+}

@@ -440,3 +440,16 @@ fn equal_access_names_are_e0205() {
     assert_eq!(SourceElaboration::codes(&err), ["E0205"]);
     assert!(err[0].diagnostic.message.contains("`same`") && err[0].diagnostic.message.contains("`Heat`"), "{}", err[0].diagnostic.message);
 }
+
+#[test]
+fn last_accepted_lowers_to_its_term() {
+    // §14.15, ABI §6.1.2: one call is one site, whose input is lowered standalone and whose value is the pin
+    // `last_accepted<k>.value`; the `Option` is present in a transient analysis away from the equilibrium solve
+    let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(v(a, gnd)); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+    assert_eq!(body.last_accepted().len(), 1);
+    let text = ir.to_string();
+    assert!(text.contains("last_accepted0(probe(a, gnd)"), "{text}");
+    assert!(text.contains("last_accepted0.value"), "{text}");
+}

@@ -131,6 +131,7 @@ impl AnalogLowering<'_, '_, '_> {
                 | Expression::Derivative(_)
                 | Expression::Delay(_)
                 | Expression::Convolution(_)
+                | Expression::LastAccepted(_)
                 | Expression::Noise(_)
                 | Expression::Stimulus { .. }
                 | Expression::Limit { .. },

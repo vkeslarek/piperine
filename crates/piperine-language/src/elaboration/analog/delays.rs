@@ -62,7 +62,7 @@ impl AnalogLowering<'_, '_, '_> {
             let Some(kind) = self.state.builder.expression_kind(e) else { return false };
             match kind {
                 Expression::Real(_) | Expression::Bool(_) | Expression::Integer(_) | Expression::Unit | Expression::Param(_) | Expression::SessionParameter { .. } | Expression::Environment(ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven | ValueEnvironment::Analysis(_)) => {}
-                Expression::Probe { .. } | Expression::Flow { .. } | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::Limit { .. } | Expression::Local(_) => return false,
+                Expression::Probe { .. } | Expression::Flow { .. } | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::Limit { .. } | Expression::Local(_) => return false,
                 _ => {}
             }
             open.extend(kind.operands());

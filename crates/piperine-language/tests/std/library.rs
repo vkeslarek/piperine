@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_language::pom::{BUILTINS, BuiltinKind, Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language::pom::{DeclaredStage, BUILTINS, BuiltinKind, Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::spec_tables::SpecTables;
 
@@ -819,7 +819,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 40);
+    assert_eq!(intrinsics.len(), 41);
 }
 
 #[test]
@@ -1139,4 +1139,15 @@ fn a_blocked_item_is_refused_naming_its_form() {
     let text = refused.join(" | ");
     assert!(text.to_lowercase().contains("extern"), "the refusal names the form: {text}");
     assert!(!text.to_lowercase().contains("generic"), "never `generic`: {text}");
+}
+
+#[test]
+fn last_accepted_is_declared_in_std_core_with_its_stage() {
+    let design = StdDesign::embedded();
+    let found = StdDesign::declared_in_file(&design, "core", "last_accepted");
+    assert_eq!(found.len(), 1, "one declaration in core.msl");
+    let module = found[0].as_module().expect("`last_accepted` is a module");
+    assert!(module.is_intrinsic(), "an `extern \"intrinsic\"` module");
+    assert_eq!(module.ports().len(), 1, "one input, `x`");
+    assert_eq!(design.declared_stage(found[0].id()), Some(DeclaredStage::Solve));
 }

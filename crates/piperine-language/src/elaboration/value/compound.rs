@@ -338,6 +338,8 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Call { .. } if self.structure().result_callee(expr).is_some() => self.structure().lower_result_pair(scope, expr),
             // `simparam(name)`: the two halves of the session parameter's packed read (`session.rs`)
             BodyExpressionKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreFunction(crate::pom::LanguageItem::Simparam))) => self.analog().lower_session_pair(scope, expr, origin),
+            // a placement of `last_accepted`: whether a time point precedes and the value at the last accepted one (`last_accepted.rs`)
+            BodyExpressionKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreModule(crate::pom::LanguageItem::LastAccepted))) => self.analog().lower_last_accepted_pair(scope, expr, origin),
             // `temperature()`: whether the run set it and the run's kelvin, the two environment reads (`session.rs`)
             BodyExpressionKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreFunction(crate::pom::LanguageItem::Temperature))) => Some(self.analog().lower_temperature_pair(origin)),
             BodyExpressionKind::Call { arguments: args, .. } if matches!(self.typed(expr), Some(CheckedType::Option(_))) && self.is_some_call(expr) => {

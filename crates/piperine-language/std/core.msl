@@ -98,4 +98,9 @@ pub mod structure {
         reltol: Option<f64>,
         abstol: Option<f64>,
     ) -> f64 {}
+
+    /// The value `x` had at the last accepted time point (§14.15): `None` where no time point precedes. The result is at
+    /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
+    #[stage(solve)]
+    pub extern "intrinsic" module last_accepted(x: f64) -> Option<f64> {}
 }

@@ -15,7 +15,7 @@ use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::{RawWrite, aspect, discrete_pin_flag, linkage_kind};
 use piperine_device_fixtures::shapes::View;
 use piperine_ir::{
-    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, Expression, InstanceSpec, IrBuilder, Local, NodeRef, NodeRole,
+    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, Expression, InstanceSpec, IrBuilder, Local, LastAcceptedSite, NodeRef, NodeRole,
     Operator, IrOrigin, BodyParam, QuantityRole, IrReal, Statement, Terminal, ValueType,
 };
 use piperine_ir_fixtures::circuits::HandCircuits;
@@ -123,6 +123,38 @@ impl TermsLaboratory {
             children: vec![],
         });
         let top = Devices::alone(&mut b, body, "S", 1, vec![]);
+        CompiledBodies::of(b.finish(top))
+    }
+
+    /// `Remember(a, n)`: `i(a, gnd) +> 0.5 * last_accepted(v(a, gnd))`, one last-accepted site.
+    fn last_accepted_body() -> CompiledBodies {
+        let mut b = IrBuilder::new();
+        let el = Devices::electrical(&mut b);
+        let at = IrOrigin { file: "remember.msl".into(), line: 1, column: 1 };
+        let mut e = ExpressionBuilder::new(&mut b, "remember.msl", 2, 5);
+        let probe = e.probe(Terminal::Node(0), Terminal::Ground);
+        let half = e.real(0.5);
+        let remembered = b.expression(Expression::LastAccepted(0), ValueType::F64, at.clone());
+        let halved = ExpressionBuilder::new(&mut b, "remember.msl", 2, 5).binary(BinaryOp::Mul, half, remembered);
+        let contribution = b.statement(Statement::Contribute {
+            branch: 0,
+            quantity: QuantityRole::Flow,
+            addends: vec![Addend { operator: Operator::Direct, negated: false, value: halved }],
+        });
+        let body = b.body(BodySpec {
+            name: "Remember".into(),
+            origin: at.clone(),
+            params: vec![],
+            nodes: ["a", "n"].map(|name| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at.clone() }).to_vec(),
+            branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
+            limits: vec![],
+            stimuli: vec![],
+            locals: vec![],
+            analog: Some(vec![contribution]),
+            children: vec![],
+        });
+        b.last_accepted(body, LastAcceptedSite { name: "last_accepted0".into(), input: probe, origin: at }).expect("a body this builder handed out");
+        let top = Devices::alone(&mut b, body, "R", 1, vec![]);
         CompiledBodies::of(b.finish(top))
     }
 
@@ -513,4 +545,17 @@ impl Check {
         let names: Vec<String> = View { shape: m.compiled_module("Resistor").default_shape() }.function_names().iter().map(|s| s.to_string()).collect();
         names.iter().position(|n| n == "check:r").expect("check:r") as u32
     }
+}
+
+#[test]
+fn last_accepted_prints_its_term() {
+    // ABI §6.1, §6.1.2: the terms of a last-accepted site write the output pin's own value `u`, and `-x`, `x` being the
+    // site's input `v(a, gnd)`; the flow `0.5 * u` reads the pin. With a = 0.5 and u = 0.25 the writes are the flow
+    // 0.125, the term u = 0.25 and the history term -0.5.
+    let m = TermsLaboratory::last_accepted_body();
+    let h = m.instance("Remember");
+    let view = View { shape: m.compiled_module("Remember").default_shape() };
+    assert_eq!(view.function_names(), ["terms"]);
+    let out = Terms::eval(&h, 0, &[In::F64(0.5), In::F64(0.25)], None).expect("terms");
+    assert_eq!(out.values, [0.125, 0.25, -0.5]);
 }

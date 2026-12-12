@@ -30,7 +30,7 @@ use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
-use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
+use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -78,6 +78,7 @@ impl<'a> AnalogPrinter<'a> {
             derivatives: (0..body.derivatives().len() as u32).map(Self::derivative_pin).collect(),
             delays: (0..body.delays().len() as u32).map(|k| Text::generated(&format!("delay{k}_value"))).collect(),
             convolutions: (0..body.convolutions().len() as u32).map(|k| Text::generated(&format!("convolution{k}_value"))).collect(),
+            last_accepted: (0..body.last_accepted().len() as u32).map(|k| Text::generated(&format!("last_accepted{k}_value"))).collect(),
             noises: (0..body.noise_sources().len() as u32).map(crate::print::NoisePrinter::input_name).collect(),
             session_parameters: (0..body.session_parameters().len() as u32).map(|k| Text::generated(&format!("simparam{k}"))).collect(),
             param_previous: (0..body.params().len() as u32).map(|p| Self::param_part(body, p, "previous")).collect(),
@@ -108,6 +109,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::Derivative(k) => Self::derivative_pin(k),
             PlanSource::Delay(k) => Text::generated(&format!("delay{k}_value")),
             PlanSource::Convolution(k) => Text::generated(&format!("convolution{k}_value")),
+            PlanSource::LastAccepted(k) => Text::generated(&format!("last_accepted{k}_value")),
             PlanSource::KernelLag(_) => Text::generated("kernel_lag"),
             PlanSource::LimitValue(k) => site(self.body.limits(), k, "limit"),
             PlanSource::StimulusValue(k) => site(self.body.stimuli(), k, "stim"),
@@ -193,6 +195,8 @@ impl<'a> AnalogPrinter<'a> {
             PlanTerm::DelayHistory(k) => format!("delay{k}.history"),
             PlanTerm::ConvolutionOutput(k) => format!("convolution{k}.value"),
             PlanTerm::ConvolutionHistory(k) => format!("convolution{k}.history"),
+            PlanTerm::LastAcceptedOutput(k) => format!("last_accepted{k}.value"),
+            PlanTerm::LastAcceptedHistory(k) => format!("last_accepted{k}.history"),
         }
     }
 
@@ -367,6 +371,9 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::Convolution(k) => {
                     sources.insert(PlanSource::Convolution(*k));
                 }
+                Expression::LastAccepted(k) => {
+                    sources.insert(PlanSource::LastAccepted(*k));
+                }
                 Expression::Noise(k) => {
                     sources.insert(PlanSource::NoiseValue(*k));
                 }
@@ -492,6 +499,19 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated(&format!("b{branch}_charge"))
     }
 
+    /// The inputs of every delay, convolution and last-accepted site, bound outside every condition (§14 rule 9), and the
+    /// reads they use.
+    fn site_inputs(&self) -> Result<DelayStates, TranspileError> {
+        let mut inputs = DelayPrinter::new(self).states()?;
+        let convolutions = ConvolutionPrinter::new(self).states()?;
+        inputs.lines.extend(convolutions.lines);
+        inputs.sources.extend(convolutions.sources);
+        let last_accepted = LastAcceptedPrinter::new(self).states()?;
+        inputs.lines.extend(last_accepted.lines);
+        inputs.sources.extend(last_accepted.sources);
+        Ok(inputs)
+    }
+
     /// `terms_block` and `terms`, for function `k` of the plan, which runs `PlanMode::Terms`.
     pub fn terms(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k).filter(|f| f.mode == PlanMode::Terms) else {
@@ -502,11 +522,7 @@ impl<'a> AnalogPrinter<'a> {
         holders.extend(TracePrinter::holders(self.body));
         let slice = self.slice(PlanMode::Terms, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
-        let mut delays = DelayPrinter::new(self).states()?;
-        // a convolution's input is bound where a delay's is, outside every condition (§14 rule 9)
-        let convolutions = ConvolutionPrinter::new(self).states()?;
-        delays.lines.extend(convolutions.lines);
-        delays.sources.extend(convolutions.sources);
+        let delays = self.site_inputs()?;
         let mut used = slice.sources.clone();
         used.extend(states.sources.iter().copied());
         used.extend(delays.sources.iter().copied());
@@ -523,6 +539,9 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 PlanTarget::Term(PlanTerm::ConvolutionOutput(k)) => {
                     used.insert(PlanSource::Convolution(*k));
+                }
+                PlanTarget::Term(PlanTerm::LastAcceptedOutput(k)) => {
+                    used.insert(PlanSource::LastAccepted(*k));
                 }
                 PlanTarget::Term(PlanTerm::Eq(b)) => {
                     if let Some(branch) = self.body.branches().get(*b as usize) {
@@ -680,6 +699,8 @@ impl<'a> AnalogPrinter<'a> {
                 PlanTerm::DelayHistory(k) => format!("-{}", DelayPrinter::input_name(k)),
                 PlanTerm::ConvolutionOutput(k) => self.read_name(PlanSource::Convolution(k)),
                 PlanTerm::ConvolutionHistory(k) => format!("-{}", ConvolutionPrinter::input_name(k)),
+                PlanTerm::LastAcceptedOutput(k) => self.read_name(PlanSource::LastAccepted(k)),
+                PlanTerm::LastAcceptedHistory(k) => format!("-{}", LastAcceptedPrinter::input_name(k)),
                 PlanTerm::Eq(b) => {
                     let Some(branch) = self.body.branches().get(b as usize) else {
                         return Err(self.unsupported(&format!("the equation term of branch {b}")));

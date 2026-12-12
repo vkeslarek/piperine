@@ -60,7 +60,7 @@ impl Statements {
                     let Some(data) = ir.expressions.get(id.index()) else { continue };
                     match &data.kind {
                         Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) => {}
-                        Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
+                        Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
                         Expression::Unwrap { is, value, .. } => next.extend([StatementStep::Expression(*is), StatementStep::Expression(*value)]),
                         Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => next.push(StatementStep::Expression(*expression)),
                         Expression::Binary { left: lhs, right: rhs, .. } => next.extend([StatementStep::Expression(*lhs), StatementStep::Expression(*rhs)]),
