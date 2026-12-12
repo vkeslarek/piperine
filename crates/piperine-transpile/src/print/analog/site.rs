@@ -347,7 +347,8 @@ impl<'a> AnalogPrinter<'a> {
         let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
         t.line(&format!(
-            "// function {k} `check:{name}`: reads {}; writes {} @ {}",
+            "// function {k} `{}`: reads {}; writes {} @ {}",
+            param.check_name(),
             names.join(", "),
             writes.join(", "),
             self.function_origin(k)
@@ -425,6 +426,7 @@ mod tests {
                 value_type: ValueType::F64,
                 default: Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(v))),
                 check: None,
+                check_label: None,
                 structural: false,
                 origin: at(line),
             };

@@ -285,19 +285,25 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches });
     }
 
-    /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of the
-    /// body's first param, which reads them: a deferred value reads the placer's params, so the check runs when any of them is
-    /// set and when the run starts. A placer with no param holds no deferred value, so none is left to judge.
+    /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of
+    /// each body param it reads, so a check that fails names a param it reads: a deferred value reads the placer's params, so the check
+    /// runs when any of them is set and when the run starts. A placer with no param holds no deferred value, so none is left to judge.
     fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, params: &mut [BodyParam]) {
-        let Some(condition) = self.lower_deferred_conditions(scope) else { return };
-        let Some(first) = params.first_mut() else { return };
-        first.check = Some(match first.check {
-            None => condition,
-            Some(own) => {
-                let origin = first.origin.clone();
-                self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
+        for (blamed, condition, label) in self.lower_deferred_conditions(scope) {
+            for index in blamed {
+                let Some(param) = params.get_mut(index as usize) else { continue };
+                // the check judges the param's own `where` first, then each placed param's: its name says which
+                let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
+                param.check_label = Some(judged.map_or_else(|| label.clone(), |earlier| format!("{earlier}, {label}")));
+                param.check = Some(match param.check {
+                    None => condition,
+                    Some(own) => {
+                        let origin = param.origin.clone();
+                        self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
+                    }
+                });
             }
-        });
+        }
     }
 
     /// The param `param` of `module` as the body has it: its type, its `where` lowered over the
@@ -325,7 +331,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        Some(BodyParam { name: plan.name, value_type: ty, default, check, structural, origin: self.state.locator.declaration(param) })
+        Some(BodyParam { name: plan.name, value_type: ty, default, check, check_label: None, structural, origin: self.state.locator.declaration(param) })
     }
 
     /// The value inputs of `module`, in the order of its ports.
@@ -341,7 +347,7 @@ impl StructureLowering<'_, '_, '_> {
         let DeclarationKind::Port(port) = &data.kind else { return None };
         let value_type = self.lower_param_type(data.file, port.value_type)?;
         let structural = self.state.structure.keys.is_key(module, input);
-        Some(BodyParam { name: plan.name, value_type, default: plan.default, check: None, structural, origin: self.state.locator.declaration(input) })
+        Some(BodyParam { name: plan.name, value_type, default: plan.default, check: None, check_label: None, structural, origin: self.state.locator.declaration(input) })
     }
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`

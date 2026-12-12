@@ -200,7 +200,7 @@ mod tests {
         fn design(ty: ValueType) -> Ir {
             let mut builder = IrBuilder::new();
             let origin = IrOrigin { file: "t.msl".into(), line: 1, column: 1 };
-            let param = BodyParam { name: "p".into(), value_type: ty, default: Some(TypeConstant::Real(IrReal::new(0.0))), check: None, structural: false, origin: origin.clone() };
+            let param = BodyParam { name: "p".into(), value_type: ty, default: Some(TypeConstant::Real(IrReal::new(0.0))), check: None, check_label: None, structural: false, origin: origin.clone() };
             let body = builder.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
             let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Integer(0)], origin });
             builder.finish(top)

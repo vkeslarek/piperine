@@ -3,7 +3,7 @@
 //! evaluate equal at every `N`. Each length expression is stood for by the first expression of the definition that has the
 //! same tokens and names, so two equal lengths hold one id and the derived equality of a type reads the identity.
 
-use crate::pom::{DeclarationId, BodyTypeId, BodyTypeKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, Design, LiteralKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyTypeId, BodyTypeKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, Design, LiteralKind, PomResolution};
 
 use super::GenericsSolver;
 use crate::types::{ConstTerm, GenericSignature, Length};
@@ -92,10 +92,18 @@ impl GenericsSolver<'_, '_> {
         *self.state.generics.canonical_lengths.entry(key).or_insert(expr)
     }
 
+    /// The generic params of the definition `current`: its own, and those of the `impl` or trait around it, which a method's
+    /// signature and body write lengths over as much as its own.
+    fn definition_parameters(&self, current: DeclarationId) -> Vec<DeclarationId> {
+        let design = self.state.design;
+        let enclosing = design.declaration_data(current).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
+        std::iter::once(current).chain(enclosing).flat_map(|item| GenericSignature::of(design, item).parameters().iter().map(|parameter| parameter.declaration).collect::<Vec<_>>()).collect()
+    }
+
     /// Whether `length` is written over the const params of `current`, the definition being checked, in tokens a key can read: a
     /// bare param of it, or an expression that names one.
     pub(in crate::types) fn is_written_in_the_definition(&self, length: &Length, current: DeclarationId) -> bool {
-        let own: Vec<DeclarationId> = GenericSignature::of(self.state.design, current).parameters().iter().map(|parameter| parameter.declaration).collect();
+        let own = self.definition_parameters(current);
         let tokens = LengthTokens { design: self.state.design };
         match length {
             Length::Generic(ConstTerm::Param(parameter)) => own.contains(parameter),

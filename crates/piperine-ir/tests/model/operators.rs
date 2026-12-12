@@ -266,7 +266,7 @@ impl Calculus {
     fn finished(mut b: IrBuilder, expression: ExpressionId) -> Ir {
         let el = Devices::electrical(&mut b);
         let origin = Operators::at();
-        let k = BodyParam { name: "k".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.5))), check: None, structural: false, origin: origin.clone() };
+        let k = BodyParam { name: "k".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.5))), check: None, check_label: None, structural: false, origin: origin.clone() };
         let contribute = Operators::contribute(&mut b, expression);
         let node = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: origin.clone() };
         let body = b.body(BodySpec {

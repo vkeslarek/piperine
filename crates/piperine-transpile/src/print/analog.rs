@@ -216,7 +216,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::StimulusReal(k) => format!("{}.RE", site(self.body.stimuli(), k)),
             PlanTarget::StimulusImaginary(k) => format!("{}.IM", site(self.body.stimuli(), k)),
             PlanTarget::Check(p) => {
-                format!("check:{}", self.body.params().get(p as usize).map_or_else(|| p.to_string(), |x| x.name.clone()))
+                self.body.params().get(p as usize).map_or_else(|| format!("check:{p}"), |x| x.check_name())
             }
             PlanTarget::Carrier(c) => self.body.carriers().get(c as usize).map_or_else(|| c.to_string(), |x| x.name.clone()),
             PlanTarget::ResolvedDrive(c) => format!("{}.drive", self.body.carriers().get(c as usize).map_or_else(|| c.to_string(), |x| x.name.clone())),

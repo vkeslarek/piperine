@@ -231,7 +231,7 @@ impl TwinReadings {
 /// are not an operating-point node, a waveform or a sweep this table's rows can hold; the gate is
 /// that target under `ToleranceContract`, and the table does not repeat it. `temp_res` is an
 /// operating point and `pss_rc` a waveform, so both are rows here.
-const OWN_TARGET: [&str; 6] = ["noise_diode", "noise_rc", "noise_switch", "pz_lowpass", "sens_divider", "tf_divider"];
+const OWN_TARGET: [&str; 7] = ["noise_diode", "noise_rc", "noise_switch", "pz_lowpass", "sens_divider", "tf_current", "tf_divider"];
 
 #[test]
 fn the_table_covers_every_twin() {

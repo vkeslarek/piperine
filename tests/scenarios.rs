@@ -520,6 +520,12 @@ fn tf_divider() {
 }
 
 #[test]
+fn tf_current() {
+    // a current-source input: the unit excitation is a current at the source's two nodes; ngspice prints the same three rows
+    Scenario::of("tf_current").hold(&Comparison::Transfer { rows: &[("transfer_function", "gain"), ("output_impedance_at_v(y)", "output_impedance"), ("i1#input_impedance", "input_impedance")] });
+}
+
+#[test]
 fn pz_lowpass() {
     Scenario::of("pz_lowpass").hold(&Comparison::PoleZero);
 }

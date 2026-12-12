@@ -30,7 +30,8 @@
 //! the textbook transmission-zero definition, exact (no root-search
 //! heuristic). An empty zero set is a legitimate answer, unlike poles.
 
-use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
+use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
+use crate::analyses::transfer_input::{ResolvedTransferInput, TransferInput};
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
 use std::marker::PhantomData;
@@ -50,9 +51,9 @@ use num_complex::Complex;
 /// Same shape as [`TransferFunctionAnalysisOptions`](crate::analyses::tf::TransferFunctionAnalysisOptions).
 #[derive(Clone, Debug)]
 pub struct PoleZeroOptions {
-    /// Input source branch (e.g. a voltage source's branch — the excitation
-    /// column `b` gets a unit entry here).
-    pub input_source: BranchIdentifier,
+    /// The input source: a voltage source's branch, or a current source's two nodes. The excitation column `b` gets a unit entry on
+    /// the branch row, or -1 and +1 on the two node rows.
+    pub input: TransferInput,
     /// Output variable: `AnalogVariable::Node` for `V(out)` or
     /// `AnalogVariable::Branch` for a branch current.
     pub output: AnalogVariable,
@@ -80,7 +81,7 @@ pub struct PoleZeroSolver<'a> {
     size: usize,
     conductance_matrix: Array2<f64>,
     capacitance_matrix: Array2<f64>,
-    input_ref: AnalogReference,
+    input: ResolvedTransferInput,
     output_ref: AnalogReference,
     output_ref_node: Option<AnalogReference>,
 }
@@ -100,16 +101,7 @@ impl<'a> PoleZeroSolver<'a> {
 
         let dc_point = DcSolver::new(circuit, context.clone())?.solve()?;
 
-        let input_ref = circuit
-            .netlist()
-            .reference_for(&AnalogVariable::Branch(options.input_source.clone()))
-            .ok_or_else(|| {
-                AnalogError::simple(
-                    SolverDomain::Pz,
-                    format!("input source branch '{}' not found", options.input_source.component),
-                )
-            })?
-            .clone();
+        let input = options.input.resolve(circuit.netlist(), SolverDomain::Pz)?;
 
         let output_ref = circuit
             .netlist()
@@ -135,7 +127,7 @@ impl<'a> PoleZeroSolver<'a> {
         let g = Self::assemble_conductance_matrix(circuit, &dc_point, &context, size)?;
         let c = Self::assemble_capacitance_matrix(circuit, &dc_point, &context, size)?;
 
-        Ok(Self { circuit_borrow: PhantomData, size, conductance_matrix: g, capacitance_matrix: c, input_ref, output_ref, output_ref_node })
+        Ok(Self { circuit_borrow: PhantomData, size, conductance_matrix: g, capacitance_matrix: c, input, output_ref, output_ref_node })
     }
 
     /// The real DC Jacobian `G` (n×n), read-only — exposed for testing and
@@ -193,8 +185,8 @@ impl<'a> PoleZeroSolver<'a> {
                 b[[i, j]] = self.capacitance_matrix[[i, j]];
             }
         }
-        if let Some(idx) = self.input_ref.index() {
-            a[[idx, n]] = 1.0;
+        for (row, value) in self.input.drive_column() {
+            a[[row, n]] += value;
         }
         if let Some(idx) = self.output_ref.index() {
             a[[n, idx]] = 1.0;
@@ -372,7 +364,7 @@ impl<'a> PoleZeroSolver<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use piperine_analog_solver::netlist::NodeIdentifier;
+    use piperine_analog_solver::netlist::{BranchIdentifier, NodeIdentifier};
     use crate::analyses::test_devices::AnalysisDevices;
     use crate::circuit::builder::CircuitBuilder;
     use crate::circuit::instance::CircuitInstance;
@@ -397,7 +389,7 @@ mod tests {
             AnalysisDevices::capacitor(&mut b, "c", &n_out, &gnd, c);
             let circuit = b.build().unwrap();
             let options = PoleZeroOptions {
-                input_source: BranchIdentifier::new("v1", "f"),
+                input: TransferInput::Voltage(BranchIdentifier::new("v1", "f")),
                 output: AnalogVariable::Node(NodeIdentifier::Anonymous(1)),
                 output_ref: None,
             };
@@ -419,7 +411,7 @@ mod tests {
             AnalysisDevices::capacitor(&mut b, "c", &n_b, &gnd, c);
             let circuit = b.build().unwrap();
             let options = PoleZeroOptions {
-                input_source: BranchIdentifier::new("v1", "f"),
+                input: TransferInput::Voltage(BranchIdentifier::new("v1", "f")),
                 output: AnalogVariable::Node(NodeIdentifier::Anonymous(2)),
                 output_ref: None,
             };
@@ -436,7 +428,7 @@ mod tests {
             AnalysisDevices::resistor(&mut b, "r", &n_in, &gnd, r);
             let circuit = b.build().unwrap();
             let options = PoleZeroOptions {
-                input_source: BranchIdentifier::new("v1", "f"),
+                input: TransferInput::Voltage(BranchIdentifier::new("v1", "f")),
                 output: AnalogVariable::Node(NodeIdentifier::Anonymous(0)),
                 output_ref: None,
             };
@@ -459,7 +451,7 @@ mod tests {
             AnalysisDevices::resistor(&mut b, "r2", &n_out, &gnd, r2);
             let circuit = b.build().unwrap();
             let options = PoleZeroOptions {
-                input_source: BranchIdentifier::new("v1", "f"),
+                input: TransferInput::Voltage(BranchIdentifier::new("v1", "f")),
                 output: AnalogVariable::Node(NodeIdentifier::Anonymous(1)),
                 output_ref: None,
             };

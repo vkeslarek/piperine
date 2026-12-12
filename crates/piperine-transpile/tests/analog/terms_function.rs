@@ -215,7 +215,7 @@ impl TermsLaboratory {
         let contribute = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![direct] });
         let at = IrOrigin { file: "flag.msl".into(), line: 1, column: 1 };
         let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at.clone() };
-        let param = |name: &str, ty, default| BodyParam { name: name.into(), value_type: ty, default: Some(default), check: None, structural: false, origin: at.clone() };
+        let param = |name: &str, ty, default| BodyParam { name: name.into(), value_type: ty, default: Some(default), check: None, check_label: None, structural: false, origin: at.clone() };
         let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: false };
         let body = b.body(BodySpec {
             name: "Flag".into(),

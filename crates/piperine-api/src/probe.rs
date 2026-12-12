@@ -152,6 +152,14 @@ pub enum Column {
     },
 }
 
+/// The branch an instance's source current is read from (`Probe::source_flow`).
+pub(crate) struct SourceFlow {
+    /// The index of the branch among the body's.
+    pub(crate) branch: usize,
+    /// Whether the branch has a private flow unknown (a potential or switch branch), not a plain flow contribution.
+    pub(crate) private: bool,
+}
+
 impl Probe {
     /// The probe `entry` names: `i(<instance>)` or a node or net path, each in full or relative
     /// to `top`; `E0801` when it names nothing of `ir`.
@@ -160,20 +168,10 @@ impl Probe {
         if let Some(inner) = entry.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')) {
             let instance = full(inner.trim()).into_iter().find_map(|p| ir.instance_at(&p));
             let Some(instance) = instance else { return Err(Probe::nothing(entry, "no instance of that path")) };
-            let Some(branch) = Probe::source_branch(instance.body().branches()) else {
-                // no potential contribution: the instance's single flow contribution is the flow
-                let flows: Vec<usize> = instance.body().branches().iter().enumerate().filter(|(_, b)| b.kind == BranchKind::Flow).map(|(i, _)| i).collect();
-                return match flows.as_slice() {
-                    [only] => Ok(Probe::Term { instance: instance.path().to_string(), term: format!("b{only}.flow") }),
-                    [] => Err(Probe::nothing(entry, "the instance has no potential branch and no flow contribution, so no flow to print")),
-                    several => {
-                        let named: Vec<String> = several.iter().map(|i| format!("b{i}.flow")).collect();
-                        Err(Probe::nothing(entry, &format!("the instance `{}` has several flow contributions and no potential one ({}): name one by its own node", instance.path(), named.join(", "))))
-                    }
-                };
-            };
+            let source = Probe::source_flow(entry, instance.path(), instance.body().branches())?;
             let path = instance.path().to_string();
-            return Ok(Probe::Flow { branch: BranchIdentifier::new(path.clone(), format!("b{branch}.flow")), instance: path });
+            let term = format!("b{}.flow", source.branch);
+            return Ok(if source.private { Probe::Flow { branch: BranchIdentifier::new(path.clone(), term), instance: path } } else { Probe::Term { instance: path, term } });
         }
         for path in full(entry) {
             if let Some(node) = ir.node_at(&path) {
@@ -413,6 +411,37 @@ impl Probe {
     /// either kind. `None` when the body has neither, and `Probe::resolve` then reads the one flow contribution or refuses by name.
     pub(crate) fn source_branch(branches: &[piperine_ir::Branch]) -> Option<usize> {
         branches.iter().position(|b| b.kind == BranchKind::Potential).or_else(|| branches.iter().position(|b| b.kind == BranchKind::Switch))
+    }
+
+    /// The branch whose flow is the current of the instance `instance`, which `entry` names, as `i(source)` and the input of a
+    /// transfer analysis read it (Part III 8.3): its potential branch, else its switch branch, else its one flow contribution; `E0801`
+    /// for none and for several flow contributions with no potential branch.
+    pub(crate) fn source_flow(entry: &str, instance: &str, branches: &[piperine_ir::Branch]) -> Result<SourceFlow, Failure> {
+        if let Some(branch) = Probe::source_branch(branches) {
+            return Ok(SourceFlow { branch, private: true });
+        }
+        // no potential contribution: the instance's single flow contribution is the flow
+        let flows: Vec<usize> = branches.iter().enumerate().filter(|(_, b)| b.kind == BranchKind::Flow).map(|(i, _)| i).collect();
+        match flows.as_slice() {
+            [only] => Ok(SourceFlow { branch: *only, private: false }),
+            [] => Err(Probe::nothing(entry, "the instance has no potential branch and no flow contribution, so no flow to read")),
+            several => {
+                let named: Vec<String> = several.iter().map(|i| format!("b{i}.flow")).collect();
+                Err(Probe::nothing(entry, &format!("the instance `{instance}` has several flow contributions and no potential one ({}): name one by its own node", named.join(", "))))
+            }
+        }
+    }
+
+    /// The node the terminal `terminal` of the body of `instance` is bound to, as the solver names it (`gnd` for ground).
+    pub(crate) fn node_of_terminal(instance: &piperine_ir::InstanceHandle<'_>, terminal: piperine_ir::Terminal) -> Result<NodeIdentifier, Failure> {
+        match terminal {
+            piperine_ir::Terminal::Ground => Ok(NodeIdentifier::Gnd),
+            piperine_ir::Terminal::Node(index) => match instance.node(index as usize) {
+                Some(node) => Ok(NodeIdentifier::Anonymous(node.id().index())),
+                None => Ok(NodeIdentifier::Gnd),
+            },
+            piperine_ir::Terminal::Own(_) => Err(Failure::Host { code: "P0010", message: format!("the instance `{}` has a branch on a terminal of a child, which no transfer input names", instance.path()) }),
+        }
     }
 
     /// Reports why a requested probe cannot be resolved.

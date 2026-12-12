@@ -200,7 +200,7 @@ impl Names {
     }
 
     fn param(name: &str, default: f64, line: u32) -> BodyParam {
-        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(default))), check: None, structural: false, origin: Self::at(line) }
+        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(default))), check: None, check_label: None, structural: false, origin: Self::at(line) }
     }
 
     fn port(name: &str, nature: piperine_ir::NatureId) -> BodyNode {

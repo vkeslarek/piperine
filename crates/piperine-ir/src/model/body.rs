@@ -118,8 +118,13 @@ pub struct BodyParam {
     pub value_type: ValueType,
     /// The default value, if one was declared.
     pub default: Option<TypeConstant>,
-    /// The `where` expression; it reads the param itself as `Expression::Param`.
+    /// The `where` expression; it reads the param itself as `Expression::Param`. A `where` of a placed module that reads this
+    /// param (a value over the placer's param, §8.1.1) is joined into it.
     pub check: Option<ExpressionId>,
+    /// What the check judges when it is more than the param's own `where`: the params whose `where` it holds, by their path in the
+    /// body (`laplace_nd$0.den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
+    #[serde(default)]
+    pub check_label: Option<String>,
     /// Whether the parameter affects the body's elaborated structure.
     pub structural: bool,
     /// The parameter's source origin.
@@ -176,6 +181,14 @@ pub struct Branch {
     pub minus: Terminal,
     /// The branch's contribution and unknown kind.
     pub kind: BranchKind,
+}
+
+impl BodyParam {
+    /// The name of the check pin and function of this param's `where`: `check:` and what the check judges, the param's own name
+    /// unless a placed module's `where` is joined into it (`check_label`).
+    pub fn check_name(&self) -> String {
+        format!("check:{}", self.check_label.as_deref().unwrap_or(&self.name))
+    }
 }
 
 /// The contributions and unknown associated with a branch.

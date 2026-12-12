@@ -162,7 +162,7 @@ impl<'a> HostSources<'a> {
         let statement = self.ir.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
         let params = HostSourceParam::ALL
             .iter()
-            .map(|p| BodyParam { name: p.name().to_string(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(p.default_value()))), check: None, structural: false, origin: port.origin.clone() })
+            .map(|p| BodyParam { name: p.name().to_string(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(p.default_value()))), check: None, check_label: None, structural: false, origin: port.origin.clone() })
             .collect();
         let body = self.ir.body(BodySpec {
             name,

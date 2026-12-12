@@ -36,6 +36,9 @@ impl<'a> IrPrinter<'a> {
             }
             if let Some(check) = param.check {
                 let _ = write!(text, " where {}", self.render(scope, PrintPiece::Expression(check)));
+                if let Some(label) = &param.check_label {
+                    let _ = write!(text, " judges {}", IrPrinter::name(label));
+                }
             }
             if param.structural {
                 text.push_str(" structural");

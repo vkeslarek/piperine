@@ -22,7 +22,7 @@ impl<'s> SmallSignalRunner<'s> {
     pub(super) fn transfer_function(self) -> Result<Table, Failure> {
         let AnalysisRun { session, mut circuit, design, .. } = self.run;
         let transfer = session.transfer()?;
-        let options = TransferFunctionAnalysisOptions { output: AnalogVariable::Node(transfer.output.clone()), output_ref: None, input_source: transfer.input.clone() };
+        let options = TransferFunctionAnalysisOptions { output: AnalogVariable::Node(transfer.output.clone()), output_ref: None, input: transfer.input.clone() };
         let result = circuit
             .transfer_function(options, session.context.clone())
             .and_then(|mut tf| tf.solve())
@@ -34,7 +34,7 @@ impl<'s> SmallSignalRunner<'s> {
     pub(super) fn poles_and_zeros(self) -> Result<Table, Failure> {
         let AnalysisRun { session, mut circuit, design, .. } = self.run;
         let transfer = session.transfer()?;
-        let options = PoleZeroOptions { input_source: transfer.input.clone(), output: AnalogVariable::Node(transfer.output.clone()), output_ref: None };
+        let options = PoleZeroOptions { input: transfer.input.clone(), output: AnalogVariable::Node(transfer.output.clone()), output_ref: None };
         let roots = circuit
             .pz(options, session.context.clone())
             .and_then(|pz| Ok(PoleZeroResult { poles: pz.poles()?, zeros: pz.zeros()? }))

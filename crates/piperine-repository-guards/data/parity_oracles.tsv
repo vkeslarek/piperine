@@ -551,6 +551,8 @@ piperine-parity::temp_res
 piperine-parity::temp_resistor_at_the_default_temperature
 piperine-parity::temp_resistor_through_a_session
 piperine-parity::tests_ngspice_holds_no_twin
+piperine-parity::tf_current
+piperine-parity::tf_current_through_a_session
 piperine-parity::tf_divider
 piperine-parity::tf_divider_through_a_session
 piperine-parity::tgate_joins_while_select_high_or_select_complement_low
@@ -741,6 +743,7 @@ piperine::setpoint_passes_every_check
 piperine::setpoint_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus
 piperine::steady_state_passes_every_check
 piperine::temp_res
+piperine::tf_current
 piperine::tf_divider
 piperine::the_families_run_at_once_in_their_own_build_directories
 piperine::the_package_declares_the_five_scenario_runs

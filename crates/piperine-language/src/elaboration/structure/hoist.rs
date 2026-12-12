@@ -22,7 +22,7 @@
 //! what the placer computes (a probe, a carrier, a result) is hoisted, since that value cannot cross the device boundary.
 
 use super::StructureLowering;
-use piperine_ir::{BinaryOp, Expression, ValueType, TypeConstant, Drive, ExpressionId as LoweredExpr, Hoisted, NodeRole, StatementId as LoweredStmt};
+use piperine_ir::{TypeConstant, Drive, ExpressionId as LoweredExpr, Hoisted, NodeRole, StatementId as LoweredStmt};
 
 use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::constants::Bindings;
@@ -534,27 +534,26 @@ impl StructureLowering<'_, '_, '_> {
         stmts
     }
 
-    /// The `where` of every param a hoisted placement deferred, lowered in the frame of its placement (it reads the deferred values
-    /// in place, over the placer's params) and joined into one condition, which the body checks when the run starts: the check
-    /// a placement that keeps its body makes at elaboration, once the value is known (`E0317`, §8.1.16). `None` when no
-    /// placement defers a `where`.
-    pub(super) fn lower_deferred_conditions(&mut self, scope: &mut ElaboratorScope) -> Option<LoweredExpr> {
+    /// The `where` of every param a hoisted placement deferred, judged at elaboration over the defaults (`deferred_where.rs`) and
+    /// lowered in the frame of its placement (it reads the deferred values in place, over the placer's params), each with the indices
+    /// of the placer params it reads, which hold the check, and the name of the param it judges the run makes when it starts (`E0317`, §8.1.1).
+    pub(super) fn lower_deferred_conditions(&mut self, scope: &mut ElaboratorScope) -> Vec<(Vec<u32>, LoweredExpr, String)> {
         let conditions = std::mem::take(&mut self.state.structure.deferred_conditions);
-        let mut joined: Option<LoweredExpr> = None;
-        for (frame, condition) in conditions {
+        let mut lowered_conditions = Vec::new();
+        for (frame, deferred) in conditions {
+            self.judge_deferred_condition(frame, &deferred);
             let entry = self.enter_frame(scope, frame);
-            let lowered = self.values().lower_expression(scope, condition);
+            let lowered = self.values().lower_expression(scope, deferred.condition);
             self.leave_frame(scope, entry);
-            let lowered = lowered?;
-            joined = Some(match joined {
-                None => lowered,
-                Some(earlier) => {
-                    let origin = self.state.locator.declaration(self.state.structure.frames[frame].module);
-                    self.emit(Expression::Binary { operator: BinaryOp::And, left: earlier, right: lowered }, ValueType::Bool, origin)
-                }
-            });
+            let Some(lowered) = lowered else { continue };
+            // the check belongs to every placer param that makes the condition true or false: each one it reads
+            let mut blamed: Vec<u32> = self.body_params_read(lowered).into_iter().collect();
+            if blamed.is_empty() {
+                blamed.push(0);
+            }
+            lowered_conditions.push((blamed, lowered, self.deferred_label(frame, &deferred)));
         }
-        joined
+        lowered_conditions
     }
 
     /// Whether `module` holds only what a hoisted module can hold: no placement of a module that is

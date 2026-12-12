@@ -3,6 +3,7 @@
 mod amended_shape;
 mod body_shape;
 mod carrier_arrays;
+mod check_label;
 mod composite_shape;
 mod digital_shape;
 mod nan_param;

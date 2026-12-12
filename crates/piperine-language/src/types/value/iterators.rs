@@ -96,7 +96,8 @@ impl ExpressionTyping<'_, '_> {
     /// integer or a float; `fold`, whose accumulator is an integer literal's of the element's type; and `zip`, whose argument
     /// is an iterator or an integer range and whose result is reversible when both are. The other rows are typed from their
     /// declarations (`intrinsic_method_call`).
-    pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, row: CalleeMethod, recv: &CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
+    pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, function: DeclarationId, row: CalleeMethod, recv: &CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
+        self.method_arguments_fit(expr, function)?;
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let (element, reversible) = Self::sequence_of(recv)?;

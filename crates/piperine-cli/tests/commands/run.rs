@@ -483,6 +483,45 @@ fn run_of_a_top_with_a_node_port_is_e0810() {
     assert_eq!(PiperineProcess::text(&out.stdout).trim_end(), "run bench: op, top Top", "only the header, no table");
 }
 
+/// A source `s`, a `Line` whose `laplace_nd` denominator `[1.0, r * c]` must not end in zero, and its bench `Top` with `c = capacitance`.
+struct DeferredWhereDesign;
+
+impl DeferredWhereDesign {
+    /// The source text of the design whose `Line` has `c = capacitance`.
+    fn with(capacitance: &str) -> String {
+        format!(
+            "pub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}\nanalog for Vsource {{ v(p, n) +> dc; }}\n\
+             module Line(i: Electrical, o: Electrical) {{ r: f64 = 1k; c: f64 = {capacitance}; let tau = r * c; }}\n\
+             analog for Line {{ v(o, gnd) +> laplace_nd::<1, 2>(v(i, gnd)) {{ num: [1.0], den: [1.0, tau] }}; }}\n\
+             module Top() {{ signal a: Electrical; signal y: Electrical; let s = Vsource(a, gnd); let line = Line(a, y); }}\n"
+        )
+    }
+}
+
+#[test]
+fn check_refuses_a_deferred_where_that_is_false_on_the_defaults_naming_its_param() {
+    // §8.1.1: the `where` of `laplace_nd`'s `den` reads the placer's `c`; `piperine check` judges it at elaboration over the defaults
+    // (E0317 naming `den`, not a check of the placer's first param)
+    let files = ProjectDirectory::written(&[("bench.msl", &DeferredWhereDesign::with("0.0"))]);
+    let file = files.path().join("bench.msl");
+    let out = PiperineProcess::piperine_cached(files.path(), CompileCache::shared().path(), &["check", &file.to_string_lossy()]);
+    let err = PiperineProcess::failed(&out, 1);
+    assert!(err.contains("E0317") && err.contains("laplace_nd$0.den"), "{err}");
+    assert!(!err.contains("check:"), "{err}");
+}
+
+#[test]
+fn run_param_that_makes_a_deferred_where_false_is_refused_naming_the_param_it_changed() {
+    // the defaults are good, so `check` passes; `--param line.c=0` changes a value the `where` reads, and the run is refused
+    let files = ProjectDirectory::written(&[("bench.msl", &DeferredWhereDesign::with("1.0e-9"))]);
+    let file = files.path().join("bench.msl");
+    let checked = PiperineProcess::piperine_cached(files.path(), CompileCache::shared().path(), &["check", &file.to_string_lossy()]);
+    assert_eq!(checked.status.code(), Some(0), "{}", PiperineProcess::text(&checked.stderr));
+    let out = PiperineProcess::piperine_cached(files.path(), CompileCache::shared().path(), &["run", &file.to_string_lossy(), "--analysis", "op", "--top", "Top", "--param", "line.c=0"]);
+    let err = PiperineProcess::failed(&out, 1);
+    assert!(err.contains("E0802") && err.contains("line.c"), "{err}");
+}
+
 /// A design whose carriers hold a unit enum, a struct, an enum with a payload and an array, committed
 /// at each rising edge of a clock, and a record that writes the same values.
 const COMPOSITES: &str = "#[derive(Repr, PartialEq)]\nenum Mode { Idle, Regulate }\n#[derive(Repr, PartialEq)]\nstruct Pair { a: u8, b: bool }\n#[derive(Repr, PartialEq)]\nenum Tx { Idle, Data { n: u3 } }\n\

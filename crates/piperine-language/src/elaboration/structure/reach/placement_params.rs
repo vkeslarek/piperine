@@ -10,6 +10,7 @@
 //! not a key, `Cell(a) { k: m * 2.0 }`) is read where a `let` of the child reads it, lowered in its place (`lower_deferred_param`).
 
 use crate::elaboration::structure::StructureLowering;
+use crate::elaboration::structure::deferred_where::DeferredCondition;
 use std::collections::BTreeMap;
 
 use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
@@ -49,7 +50,7 @@ pub(in crate::elaboration) struct PlacementParams {
     pub(in crate::elaboration) deferred: BTreeMap<DeclarationId, DeferredParam>,
     /// The `where` of each param whose condition reads a param that does not fold: it cannot be judged here, and a hoisted placement
     /// checks it when the run starts (`StructureLowering::lower_deferred_conditions`).
-    pub(in crate::elaboration) deferred_conditions: Vec<BodyExpressionId>,
+    pub(in crate::elaboration) deferred_conditions: Vec<DeferredCondition>,
     /// What is wrong with the placement.
     pub(in crate::elaboration) faults: Vec<ParamFault>,
 }
@@ -118,7 +119,7 @@ impl StructureLowering<'_, '_, '_> {
             let Some(condition) = declared.where_ else { continue };
             match self.state.constants.value(condition, &bindings) {
                 Ok(TypeConstant::Bool(false)) => folded.faults.push(ParamFault::WhereFalse(data.name.as_ref().map_or("", |n| n.text.as_str()).to_string())),
-                Err(ConstFault::UnboundParam { .. }) if !folded.deferred.is_empty() => folded.deferred_conditions.push(condition),
+                Err(ConstFault::UnboundParam { .. }) if !folded.deferred.is_empty() => folded.deferred_conditions.push(DeferredCondition { param: *param, condition }),
                 _ => {}
             }
         }

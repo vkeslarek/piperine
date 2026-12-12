@@ -1,7 +1,7 @@
 //! The `where` of a param that an inlined placement defers (GAPS L101, verification V3-2): a value over a param of the placer does
-//! not fold, so the placement reads it in place, and its `where` is judged when the run starts (`E0317`), as the `where` of a
-//! placement that keeps its body is judged at elaboration. A `--param` of the placer's param is judged before the run (`E0802`,
-//! the write refused by the `where` condition).
+//! not fold, so the placement reads it in place, and its `where` is judged at elaboration over the defaults of the placer's params
+//! (`E0317`, naming the param whose `where` is false), as the `where` of a placement that keeps its body is. It is judged again
+//! when a `--param` changes a param it reads (`E0802`, the write refused by the `where` condition).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -60,7 +60,12 @@ impl ScaleDesign {
 
     /// The text of the failure `result` is, which must name `needle`.
     fn failure_naming(result: Result<Table, Failure>, needle: &str) -> String {
-        let text = result.expect_err("the run must be refused").to_string();
+        let failure = result.expect_err("the run must be refused");
+        // an elaboration refusal carries its diagnostics; any other failure is told by its text
+        let text = match &failure {
+            Failure::Diagnostics { found, .. } => found.iter().map(|d| format!("{}: {}", d.diagnostic.code, d.diagnostic.message)).collect::<Vec<_>>().join("\n"),
+            other => other.to_string(),
+        };
         assert!(text.contains("E0317") || text.contains("E0802"), "the `where` is the cause: {text}");
         assert!(text.contains(needle), "{needle} is named: {text}");
         text
@@ -70,8 +75,10 @@ impl ScaleDesign {
 #[test]
 fn a_deferred_param_whose_where_is_false_refuses_the_run_with_e0317() {
     // `Scale(v(i)) { k: g }` with `g = -2`: `k > 0.0` is false, as for `Res { r: rr }` with `rr = -1` (E0317)
-    let text = ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::with("-2.0"), &[]), "u.");
-    assert!(text.contains("E0317"), "{text}");
+    // the message names the param whose `where` failed, `k` of `Scale`, and its value, not a param of the placer
+    let text = ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::with("-2.0"), &[]), "ScaleUser.Scale$0.k");
+    assert!(text.contains("E0317") && text.contains("-2"), "{text}");
+    assert!(!text.contains("check:"), "{text}");
 }
 
 #[test]
@@ -84,7 +91,9 @@ fn a_deferred_param_whose_where_holds_runs() {
 fn a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_keeps_it_true_is_read() {
     // `--param u.g=-5` breaks `k > 0.0`; `--param u.g=5` reads in place: 5
     let design = ScaleDesign::with("3.0");
-    ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("u.g", "-5")]), "u.g");
+    // the refusal names the check by the param it judges, `k` of `Scale`, not by the placer's `g` or its first param
+    let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("u.g", "-5")]), "u.g");
+    assert!(text.contains("check:Scale$0.k"), "{text}");
     let table = ScaleDesign::run(&design, &[("u.g", "5")]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 5.0).abs() < 1e-9, "{table:?}");
 }
@@ -92,9 +101,11 @@ fn a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_keeps_
 #[test]
 fn a_laplace_denominator_that_ends_in_zero_is_refused() {
     // `den: [1.0, tau]` with `tau = r * c`: `den[D - 1] != 0.0` is false at `c = 0`, by default and by `--param line.c=0`
-    ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::line("0.0"), &[]), "line.");
+    let text = ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::line("0.0"), &[]), "laplace_nd$0.den");
+    assert!(text.contains("E0317") && !text.contains("check:"), "{text}");
     let design = ScaleDesign::line("1.0e-9");
     let table = ScaleDesign::run(&design, &[]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 1.0).abs() < 1e-9, "{table:?}");
-    ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("line.c", "0")]), "line.c");
+    let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("line.c", "0")]), "line.c");
+    assert!(text.contains("check:laplace_nd$0.den") && !text.contains("check:r"), "{text}");
 }
