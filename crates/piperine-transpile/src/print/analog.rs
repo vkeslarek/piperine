@@ -292,10 +292,22 @@ impl<'a> AnalogPrinter<'a> {
             for e in stmt.operands() {
                 self.reads(e, mode, &mut needed, &mut sources);
             }
+            // a kept statement writes every local it assigns, read later or not: each one's `let` is kept with it
+            needed.extend(self.written_by(stmt));
             kept.push(*id);
         }
         kept.reverse();
         Slice { statements: kept, sources }
+    }
+
+    /// The locals a top-level statement assigns that it does not declare itself: the place of an assignment, and every
+    /// local a loop, an `if` or a block writes.
+    fn written_by(&self, statement: &Statement) -> Vec<u32> {
+        match statement {
+            Statement::Assign { place, .. } => vec![place.local],
+            Statement::Expression(written) => self.ir.written_locals(*written),
+            _ => Vec::new(),
+        }
     }
 
     /// The locals and the reads `e` uses in `mode`.

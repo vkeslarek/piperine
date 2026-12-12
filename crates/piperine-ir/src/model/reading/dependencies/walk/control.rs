@@ -90,6 +90,7 @@ impl<'a> DependencyWalk<'a> {
             Some(None) => self.refuse(at, &format!("local {local} assigned before its `let`")),
             None => self.refuse(at, &format!("local {local} out of range")),
         };
+        self.evaluate(&assigned.sources);
         let mut value = match op {
             None => assigned,
             Some(op) => DependencyWalk::binary(op, old.clone(), assigned),
@@ -128,6 +129,7 @@ impl<'a> DependencyWalk<'a> {
         let high = self.pop();
         let low = self.pop();
         let variable = SourceValue::nonlinear([&low, &high]);
+        self.evaluate(&variable.sources);
         let frame = self.frame(id);
         frame.exits.join(&variable);
         frame.variable = variable;
@@ -136,6 +138,7 @@ impl<'a> DependencyWalk<'a> {
     /// The condition of the `while` `id` is on the stack: it decides the trip count.
     pub(super) fn loop_condition(&mut self, id: ExpressionId) {
         let condition = self.pop();
+        self.evaluate(&condition.sources);
         let frame = self.frame(id);
         frame.exits.join(&condition);
     }
@@ -211,6 +214,7 @@ impl<'a> DependencyWalk<'a> {
     pub(super) fn note_contribution(&mut self, branch: u32, operator: Operator) {
         let depth = self.scopes.len();
         let direct = matches!(operator, Operator::Direct);
+        self.written.contributed.insert((branch, direct));
         for frame in self.frames.iter_mut().filter(|frame| frame.depth == depth) {
             frame.contributed.insert((branch, direct));
         }

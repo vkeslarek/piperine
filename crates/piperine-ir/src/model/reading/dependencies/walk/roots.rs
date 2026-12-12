@@ -2,8 +2,8 @@
 //! analog block. Each root is walked in a scope of its own, the analog block in one scope.
 
 use super::{WalkScope, Task, DependencyWalk};
-use crate::ids::ExpressionId;
-use crate::model::{BodyData, EventSource, Ir};
+use crate::ids::{ExpressionId, StatementId};
+use crate::model::{BodyData, EventSource, Ir, Statement};
 
 use super::super::{BodyDependencies, Sources};
 
@@ -96,6 +96,9 @@ impl<'a> DependencyWalk<'a> {
             limits: vec![Sources::default(); data.limits.len()],
             stimuli: vec![Sources::default(); data.stimuli.len()],
             reads: None,
+            evaluated: None,
+            site_depth: 0,
+            written: super::StatementWrites::default(),
             caps: Vec::new(),
             traces: vec![Sources::default(); data.traces.len()],
             held: std::collections::HashMap::new(),
@@ -208,12 +211,48 @@ impl<'a> DependencyWalk<'a> {
             .collect()
     }
 
-    /// The statements of the `analog` block, walked in one scope.
+    /// The statements of the `analog` block, walked in one scope. The device code runs a statement whole when it needs
+    /// anything the statement writes (a loop, an `if` or a block that assigns a local read later is kept as one), so what
+    /// the statement reads anywhere reaches everything it writes: each local it assigns, each branch it contributes to and
+    /// each trace site it records.
     fn analog_block(&mut self, data: &BodyData, owner: String) {
         if let Some(analog) = &data.analog {
             self.scopes = vec![WalkScope::new(owner, true, data.locals.len())];
             for &statement in analog {
+                self.evaluated = Some(Sources::default());
+                self.written = super::StatementWrites::default();
                 self.run(Task::Statement(statement));
+                let evaluated = self.evaluated.take().unwrap_or_default();
+                self.reach_writes(statement, &evaluated);
+            }
+        }
+    }
+
+    /// What the top-level statement `statement` read, `evaluated`, joins what it wrote: its locals' values (sources only:
+    /// a read that does not move a value leaves its class as it is), its branches' sums and its trace sites.
+    fn reach_writes(&mut self, statement: StatementId, evaluated: &Sources) {
+        let written: Vec<u32> = match &self.ir.statements[statement.index()] {
+            Statement::Let { local, .. } => vec![*local],
+            Statement::Assign { place, .. } => vec![place.local],
+            Statement::Expression(expression) => self.ir.written_locals(*expression),
+            _ => Vec::new(),
+        };
+        for local in written {
+            let Some(Some(mut value)) = self.scope().locals.get(local as usize).cloned() else { continue };
+            value.sources.join(evaluated);
+            self.scope().locals[local as usize] = Some(value);
+            self.scope().memo.clear();
+        }
+        let writes = std::mem::take(&mut self.written);
+        for (branch, direct) in writes.contributed {
+            let sums = if direct { &mut self.flow } else { &mut self.charge };
+            if let Some(sum) = sums.get_mut(branch as usize) {
+                sum.join(evaluated);
+            }
+        }
+        for site in writes.traced {
+            if let Some(slot) = self.traces.get_mut(site as usize) {
+                slot.join(evaluated);
             }
         }
     }

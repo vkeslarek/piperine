@@ -124,3 +124,26 @@ fn a_ddx_through_a_fn_or_a_closure_inside_a_loop_reads_the_tangent_the_loop_carr
     // there (`x`), so `ddx(f(x))` = `x + x` = 1.4 each iteration = 2.8
     BoundLocals::assert_all(&[("BenchLoopFn", 126.0), ("BenchLoopFnLocal", 252.0), ("BenchLoopClosureInside", 16.8), ("BenchLoopClosureBefore", 2.8)]);
 }
+
+#[test]
+fn a_ddx_stored_in_a_local_inside_a_loop_that_stays_a_loop_compiles_and_gives_its_value() {
+    // `r = ddx(..)` in the loop, the twin of `r` read by nothing: `m = m x` three times from `x`, `r = 4 x^3` = 1.372; two mutually
+    // dependent locals (`t = u1; u1 = u1 u2 + x; u2 = t x`) end at `u1 = 2x^3 + x`, `u2 = 2x^2`, `r = 6x^2 + 1 + 4x` = 6.74; a `break`
+    // under a condition leaves after `m = x^3`, `r = 3x^2` = 1.47; a struct field `q.b = q.b q.a` twice is `x^2`, `r = 2x` = 1.4; a
+    // run-time index (`arr[n] = arr[n] x`) ends at `[x^2, x]`, `r = 2x + 1` = 2.4; an `Option` read with `m = x`, `r = 2x` = 1.4
+    BoundLocals::assert_all(&[
+        ("BenchLoopStoredChain", 1.372),
+        ("BenchLoopStoredPair", 6.74),
+        ("BenchLoopStoredBreak", 1.47),
+        ("BenchLoopStoredField", 1.4),
+        ("BenchLoopStoredIndex", 2.4),
+        ("BenchLoopStoredOption", 1.4),
+    ]);
+}
+
+#[test]
+fn a_loop_or_an_if_kept_for_one_local_runs_whole_with_every_local_it_writes_and_reads() {
+    // the loop writes `q`, read by nothing, beside `s = s + x` twice: 1.4; the loop reads `p = x` into `s`, read by nothing, beside
+    // `k = k + 1` twice: 2; an `if` writes `s` beside `k = k + 1`: 1
+    BoundLocals::assert_all(&[("BenchLoopWritesUnreadLocal", 1.4), ("BenchLoopReadsForUnreadLocal", 2.0), ("BenchIfWritesUnreadLocal", 1.0)]);
+}

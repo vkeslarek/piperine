@@ -95,6 +95,16 @@ pub(super) enum Task {
     Yield { at: ExpressionId, valued: bool },
 }
 
+/// What one statement of the `analog` block writes beyond its locals: the branches it contributes to (with whether the
+/// addend is direct) and the trace sites it records.
+#[derive(Default)]
+pub(super) struct StatementWrites {
+    /// The branches contributed to, each with whether the addend is direct (not under `ddt`).
+    contributed: std::collections::BTreeSet<(u32, bool)>,
+    /// The trace sites recorded.
+    traced: std::collections::BTreeSet<u32>,
+}
+
 /// One abstract walk of a body, and of the functions it calls. The walk is iterative (an
 /// explicit task stack and value stack), so nesting depth costs no native stack.
 pub(super) struct DependencyWalk<'a> {
@@ -116,6 +126,14 @@ pub(super) struct DependencyWalk<'a> {
     stimuli: Vec<Sources>,
     /// While a reaction is walked: the sources of every expression it evaluates.
     reads: Option<Sources>,
+    /// While a statement of the `analog` block is walked: what the values it computes read, each `let`, assignment,
+    /// discarded value and condition inside it (a site's own input is the site's, not the statement's).
+    evaluated: Option<Sources>,
+    /// How many `limit` and `ac_stim` sites enclose the expression being walked: their inputs are the site's own reads,
+    /// evaluated by the site's function, not by the statement around it.
+    site_depth: usize,
+    /// The branches and the trace sites the statement of the `analog` block being walked writes.
+    written: StatementWrites,
     /// The step of each `bound_step` site, grown as sites are met.
     caps: Vec<Sources>,
     /// What each trace site writes, by site.
@@ -175,25 +193,12 @@ impl<'a> DependencyWalk<'a> {
                 Task::Statement(id) => self.statement(id, &mut next),
                 Task::BlockStart => self.scope().bound.push(Sources::default()),
                 Task::BlockEnd { valued } => self.end_block(valued),
-                Task::Bind(local, at) => {
-                    let value = self.pop();
-                    if let Some(bound) = self.scope().bound.last_mut() {
-                        bound.join(&value.sources);
-                    }
-                    self.bind(local, value, at);
-                }
+                Task::Bind(local, at) => self.bind_value(local, at),
                 Task::Discard => {
-                    self.pop();
+                    let value = self.pop();
+                    self.evaluate(&value.sources);
                 }
-                Task::Hold(at) => {
-                    let condition = self.values.last().cloned();
-                    match condition {
-                        Some(condition) => {
-                            self.held.insert(at, condition);
-                        }
-                        None => self.refuse(at, "an `if` lost its condition"),
-                    }
-                }
+                Task::Hold(at) => self.hold(at),
                 Task::Enter(at) => match self.held.get(&at).cloned() {
                     Some(condition) => self.enclosing.push(condition),
                     None => self.refuse(at, "an arm of an `if` entered before its condition"),
@@ -202,12 +207,7 @@ impl<'a> DependencyWalk<'a> {
                     self.enclosing.pop();
                 }
                 Task::Addend { branch, operator, at } => self.contribute(branch, operator, at),
-                Task::Trace(site) => {
-                    let value = self.pop();
-                    if let Some(slot) = self.traces.get_mut(site as usize) {
-                        slot.join(&value.sources);
-                    }
-                }
+                Task::Trace(site) => self.trace(site),
                 Task::Cap(site) => self.grow_cap(site),
                 Task::BindParams(id) => self.bind_closure_parameters(id),
                 Task::Restore(outside) => self.restore(outside),
@@ -221,6 +221,47 @@ impl<'a> DependencyWalk<'a> {
             }
             // `next` holds the follow-up tasks in evaluation order.
             stack.extend(next.drain(..).rev());
+        }
+    }
+
+    /// A `let` has evaluated its init (on the stack): `local` is bound to it, and the block being walked reads what it reads.
+    fn bind_value(&mut self, local: u32, at: ExpressionId) {
+        let value = self.pop();
+        self.evaluate(&value.sources);
+        if let Some(bound) = self.scope().bound.last_mut() {
+            bound.join(&value.sources);
+        }
+        self.bind(local, value, at);
+    }
+
+    /// The condition of the `if` `at` is on the value stack: it is kept for its arms.
+    fn hold(&mut self, at: ExpressionId) {
+        let condition = self.values.last().cloned();
+        match condition {
+            Some(condition) => {
+                self.evaluate(&condition.sources);
+                self.held.insert(at, condition);
+            }
+            None => self.refuse(at, "an `if` lost its condition"),
+        }
+    }
+
+    /// A field of the trace site `site` (its value on the stack) joins what the site writes.
+    fn trace(&mut self, site: u32) {
+        self.written.traced.insert(site);
+        let value = self.pop();
+        if let Some(slot) = self.traces.get_mut(site as usize) {
+            slot.join(&value.sources);
+        }
+    }
+
+    /// `sources` are read by a value the statement of the `analog` block being walked computes.
+    fn evaluate(&mut self, sources: &Sources) {
+        if self.site_depth > 0 {
+            return;
+        }
+        if let Some(evaluated) = &mut self.evaluated {
+            evaluated.join(sources);
         }
     }
 

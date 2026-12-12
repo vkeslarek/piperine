@@ -247,3 +247,42 @@ module LoopClosureBefore(a: Electrical, o: Electrical) {}
 analog for LoopClosureBefore { let m = v(a, gnd); let f = |u: f64| u * m; let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; s = s + ddx(f(v(a, gnd)), v(a, gnd)); n += 1; } v(o, gnd) +> s; }
 module BenchLoopClosureBefore() { signal a: Electrical; signal o: Electrical; let m = LoopClosureBefore(a, o); }
 analog for BenchLoopClosureBefore { v(a, gnd) +> 0.7; }
+
+struct Pair { a: f64, b: f64 }
+
+module LoopStoredChain(a: Electrical, o: Electrical) {}
+analog for LoopStoredChain { let r = 0.0; let n = 0; let m = v(a, gnd); while n < 3 { m = m * v(a, gnd); r = ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopStoredChain() { signal a: Electrical; signal o: Electrical; let m = LoopStoredChain(a, o); }
+analog for BenchLoopStoredChain { v(a, gnd) +> 0.7; }
+module LoopStoredPair(a: Electrical, o: Electrical) {}
+analog for LoopStoredPair { let r = 0.0; let n = 0; let u1 = v(a, gnd); let u2 = 1.0; while n < 2 { let t = u1; u1 = u1 * u2 + v(a, gnd); u2 = t * v(a, gnd); r = ddx(u1, v(a, gnd)) + ddx(u2, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopStoredPair() { signal a: Electrical; signal o: Electrical; let m = LoopStoredPair(a, o); }
+analog for BenchLoopStoredPair { v(a, gnd) +> 0.7; }
+module LoopStoredBreak(a: Electrical, o: Electrical) {}
+analog for LoopStoredBreak { let r = 0.0; let n = 0; let m = 1.0; while n < 10 { m = m * v(a, gnd); r = ddx(m, v(a, gnd)); if m < 0.4 { break; } n += 1; } v(o, gnd) +> r; }
+module BenchLoopStoredBreak() { signal a: Electrical; signal o: Electrical; let m = LoopStoredBreak(a, o); }
+analog for BenchLoopStoredBreak { v(a, gnd) +> 0.7; }
+module LoopStoredField(a: Electrical, o: Electrical) {}
+analog for LoopStoredField { let r = 0.0; let n = 0; let q = Pair { a: v(a, gnd), b: 1.0 }; while n < 2 { q.b = q.b * q.a; r = ddx(q.b, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopStoredField() { signal a: Electrical; signal o: Electrical; let m = LoopStoredField(a, o); }
+analog for BenchLoopStoredField { v(a, gnd) +> 0.7; }
+module LoopStoredIndex(a: Electrical, o: Electrical) {}
+analog for LoopStoredIndex { let r = 0.0; let n = 0; let arr = [v(a, gnd), 1.0]; while n < 2 { arr[n] = arr[n] * v(a, gnd); r = ddx(arr[0] + arr[1], v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopStoredIndex() { signal a: Electrical; signal o: Electrical; let m = LoopStoredIndex(a, o); }
+analog for BenchLoopStoredIndex { v(a, gnd) +> 0.7; }
+module LoopStoredOption(a: Electrical, o: Electrical) {}
+analog for LoopStoredOption { let r = 0.0; let n = 0; let m = 1.0; let w = Some(v(a, gnd)); while n < 2 { r = ddx(w.unwrap_or(0.0) * m, v(a, gnd)); m = m * v(a, gnd); n += 1; } v(o, gnd) +> r; }
+module BenchLoopStoredOption() { signal a: Electrical; signal o: Electrical; let m = LoopStoredOption(a, o); }
+analog for BenchLoopStoredOption { v(a, gnd) +> 0.7; }
+module LoopWritesUnreadLocal(a: Electrical, o: Electrical) {}
+analog for LoopWritesUnreadLocal { let r = 0.0; let n = 0; let q = 0.0; let s = 0.0; while n < 2 { q = 1.0; s = s + v(a, gnd); n += 1; } v(o, gnd) +> s; }
+module BenchLoopWritesUnreadLocal() { signal a: Electrical; signal o: Electrical; let m = LoopWritesUnreadLocal(a, o); }
+analog for BenchLoopWritesUnreadLocal { v(a, gnd) +> 0.7; }
+module LoopReadsForUnreadLocal(a: Electrical, o: Electrical) {}
+analog for LoopReadsForUnreadLocal { let r = 0.0; let n = 0; let p = v(a, gnd); let s = 0.0; let k = 0.0; while n < 2 { s = s + p; k = k + 1.0; n += 1; } v(o, gnd) +> k; }
+module BenchLoopReadsForUnreadLocal() { signal a: Electrical; signal o: Electrical; let m = LoopReadsForUnreadLocal(a, o); }
+analog for BenchLoopReadsForUnreadLocal { v(a, gnd) +> 0.7; }
+module IfWritesUnreadLocal(a: Electrical, o: Electrical) {}
+analog for IfWritesUnreadLocal { let r = 0.0; let n = 0; let s = 0.0; let k = 0.0; if n < 2 { s = s + v(a, gnd); k = k + 1.0; } v(o, gnd) +> k; }
+module BenchIfWritesUnreadLocal() { signal a: Electrical; signal o: Electrical; let m = IfWritesUnreadLocal(a, o); }
+analog for BenchIfWritesUnreadLocal { v(a, gnd) +> 0.7; }

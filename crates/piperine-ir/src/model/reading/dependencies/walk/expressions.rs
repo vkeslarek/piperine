@@ -72,6 +72,7 @@ impl<'a> DependencyWalk<'a> {
                 if !in_body {
                     self.refuse(id, "limit outside a body");
                 }
+                self.site_depth += 1;
                 next.extend([Task::Expression(*x), Task::Expression(*f)]);
                 next.extend(seed.iter().map(|&s| Task::Expression(s)));
             }
@@ -79,6 +80,7 @@ impl<'a> DependencyWalk<'a> {
                 if !in_body {
                     self.refuse(id, "ac_stim outside a body");
                 }
+                self.site_depth += 1;
                 next.push(Task::Expression(*mag));
                 next.extend(phase.iter().map(|&p| Task::Expression(p)));
             }

@@ -101,6 +101,7 @@ impl<'a> DependencyWalk<'a> {
 
     /// A `limit` read: the site reads its input, function and seed, and the read itself is the site alone, affine.
     fn limit_read(&mut self, id: ExpressionId, site: u32, seeded: bool) -> SourceValue {
+        self.site_depth -= 1;
         let mut own = Sources::default();
         for value in self.pop_count(2 + usize::from(seeded)) {
             own.join(&value.sources);
@@ -116,6 +117,7 @@ impl<'a> DependencyWalk<'a> {
 
     /// An `ac_stim` read: the site reads the magnitude and the phase, and the read is nonlinear in them plus the site.
     fn stimulus_read(&mut self, id: ExpressionId, site: u32, phased: bool) -> SourceValue {
+        self.site_depth -= 1;
         let values = self.pop_count(1 + usize::from(phased));
         let mut value = SourceValue::nonlinear(&values);
         match self.stimuli.get_mut(site as usize) {
