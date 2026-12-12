@@ -116,7 +116,6 @@ spec-closure	C175	run lang-elab-values names no test number_widths::eval07_ac5_s
 spec-closure	C180	run lang-types-analog names no test derivatives::eval08_ac5_argument_tangent_not_identically_zero_passes_through
 spec-closure	C181	run lang-elab-analog names no test branch_flows::eval08_ac6_flow_branch_no_potential_contribution_read_give
 spec-closure	C182	run lang-elab-analog names no test branch_flows::eval08_ac7_i_b_reads_flow_potential_branch_declared
-spec-closure	C183	run ir-model names no test tangents::eval08_ac8_give_f64_method_appendix_h_derivative_column
 spec-closure	C184	run parity-behavior names no test derivative::eval08_ac9_value_input_differentiated_differentiate_placer_s_expression
 spec-closure	C185	run parity-values names no test elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over
 spec-closure	C186	run lang-spec names no test text_decisions::eval09_ac2_name_three_exposures_remain_powi_cached_device

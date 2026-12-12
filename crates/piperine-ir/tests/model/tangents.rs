@@ -6,7 +6,7 @@
 use crate::machine::{Machine, Point, Value};
 use piperine_ir::{
     BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, LevelPart, Local, MathFn,
-    ModelTypeKind, NodeRef, NodeRole, BodyParam, Place, Projection, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueType, Variable,
+    ModelTypeKind, NodeRef, NodeRole, BodyParam, Place, Projection, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueMethod, ValueType, Variable,
 };
 use piperine_ir_fixtures::devices::Devices;
 use piperine_ir_fixtures::operators::Operators;
@@ -204,6 +204,14 @@ impl Bench {
         let tangent = Self::tangent(&mut builder, expression);
         let ir = Self::finished(builder, tangent);
         Machine::new(&ir, Self::at(x)).value(tangent)
+    }
+
+    /// The value of the expression `build` writes at `v(a) = x`, not differentiated.
+    fn plain_value(x: f64, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
+        let mut builder = IrBuilder::new();
+        let expression = build(&mut builder);
+        let ir = Self::finished(builder, expression);
+        Machine::new(&ir, Self::at(x)).value(expression).real()
     }
 
     /// The `f64` tangent of the expression `build` writes at `v(a) = x`, held to `closed` within a relative 1e-12.
@@ -896,4 +904,172 @@ fn a_captured_f64_carries_its_tangent() {
         s.add(Expression::CallValue { callee, arguments: vec![argument] }, ValueType::F64)
     });
     assert_eq!(named, 2.0 * x, "d g(v) / dv = 2 v");
+}
+
+/// One row of the table of Appendix H.2: a method of the floats, with its derivative column.
+struct MethodRow {
+    /// The method's name.
+    name: String,
+    /// The types of the parameters after `self`.
+    parameters: Vec<String>,
+    /// The result type as written (`Self` or `bool`).
+    result: String,
+    /// The derivative column's cell.
+    derivative: String,
+}
+
+impl MethodRow {
+    /// The rows of the table of H.2 in `docs/spec/appendix_h_library.md`.
+    fn table() -> Vec<MethodRow> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/appendix_h_library.md");
+        let text = std::fs::read_to_string(&path).expect("the Appendix H file");
+        let start = text.find("## H.2 Float types").expect("the section H.2");
+        let end = start + text[start..].find("**Dynamic semantics**").expect("the end of the table");
+        text[start..end].lines().filter(|line| line.starts_with("| `")).map(Self::parse).collect()
+    }
+
+    /// The row a table line writes.
+    fn parse(line: &str) -> MethodRow {
+        let cells: Vec<&str> = line.trim().trim_matches('|').split('|').map(str::trim).collect();
+        assert_eq!(cells.len(), 4, "name, signature, note and derivative: {line}");
+        let signature = cells[1].trim_matches('`');
+        let inside = &signature[signature.find('(').expect("a parameter list") + 1..signature.rfind(')').expect("a parameter list")];
+        let parameters = inside.split(", ").skip(1).map(|parameter| parameter.split(": ").nth(1).expect("a typed parameter").to_string()).collect();
+        let result = signature.rsplit("-> ").next().expect("a result type").to_string();
+        MethodRow { name: cells[0].trim_matches('`').to_string(), parameters, result, derivative: cells[3].to_string() }
+    }
+
+    /// How the method is written in the IR.
+    fn form(&self) -> Option<MethodForm> {
+        Some(match self.name.as_str() {
+            "abs" => MethodForm::Math(MathFn::Abs),
+            "sqrt" => MethodForm::Math(MathFn::Sqrt),
+            "exp" => MethodForm::Math(MathFn::Exp),
+            "ln" => MethodForm::Math(MathFn::Ln),
+            "powf" => MethodForm::Method(ValueMethod::Powf),
+            "powi" => MethodForm::Method(ValueMethod::Powi),
+            "log10" => MethodForm::Method(ValueMethod::Log10),
+            "log2" => MethodForm::Method(ValueMethod::Log2),
+            "sin" => MethodForm::Method(ValueMethod::Sin),
+            "cos" => MethodForm::Method(ValueMethod::Cos),
+            "tan" => MethodForm::Method(ValueMethod::Tan),
+            "asin" => MethodForm::Method(ValueMethod::Asin),
+            "acos" => MethodForm::Method(ValueMethod::Acos),
+            "atan" => MethodForm::Method(ValueMethod::Atan),
+            "atan2" => MethodForm::Method(ValueMethod::Atan2),
+            "sinh" => MethodForm::Method(ValueMethod::Sinh),
+            "cosh" => MethodForm::Method(ValueMethod::Cosh),
+            "tanh" => MethodForm::Method(ValueMethod::Tanh),
+            "floor" => MethodForm::Method(ValueMethod::Floor),
+            "ceil" => MethodForm::Method(ValueMethod::Ceil),
+            "round" => MethodForm::Method(ValueMethod::Round),
+            "trunc" => MethodForm::Method(ValueMethod::Trunc),
+            "fract" => MethodForm::Method(ValueMethod::Fract),
+            "min" => MethodForm::Method(ValueMethod::Min),
+            "max" => MethodForm::Method(ValueMethod::Max),
+            "clamp" => MethodForm::Method(ValueMethod::Clamp),
+            "signum" => MethodForm::Method(ValueMethod::Signum),
+            "rem_euclid" => MethodForm::Method(ValueMethod::RemEuclid),
+            "hypot" => MethodForm::Method(ValueMethod::Hypot),
+            _ => return None,
+        })
+    }
+
+    /// The operands the method is differentiated at, each row of the list one call: where the receiver and the arguments
+    /// move with the leaf, and where each is constant, away from a point where the method is not differentiable.
+    fn cases(&self) -> Vec<Vec<Operand>> {
+        let moving = |scale: f64, offset: f64| Operand::Moving { scale, offset };
+        match self.name.as_str() {
+            "rem_euclid" => vec![vec![moving(5.0, 0.0), Operand::Constant(1.5)], vec![Operand::Constant(3.5), moving(2.0, 0.0)], vec![moving(5.0, 0.0), moving(2.0, 0.0)]],
+            "powi" => vec![vec![moving(1.0, 0.0), Operand::Integer(3)], vec![moving(1.0, 0.0), Operand::Integer(-2)]],
+            "clamp" => vec![
+                vec![moving(1.0, 0.0), Operand::Constant(0.2), Operand::Constant(1.2)],
+                vec![moving(1.0, 0.0), moving(0.5, 0.5), Operand::Constant(2.0)],
+                vec![moving(1.0, 0.0), Operand::Constant(0.0), moving(0.5, 0.1)],
+            ],
+            _ => match self.parameters.len() {
+                0 => vec![vec![moving(1.0, 0.0)]],
+                _ => vec![vec![moving(1.0, 0.0), Operand::Constant(1.5)], vec![Operand::Constant(1.5), moving(1.0, 0.0)], vec![moving(1.0, 0.0), moving(0.5, 0.3)]],
+            },
+        }
+    }
+}
+
+/// How a float method is written in the IR.
+enum MethodForm {
+    /// A built-in mathematical function.
+    Math(MathFn),
+    /// A method of a value.
+    Method(ValueMethod),
+}
+
+/// One operand of a method call under test.
+#[derive(Clone, Copy)]
+enum Operand {
+    /// `scale * v(a) + offset`: it moves with the leaf.
+    Moving {
+        /// The factor of the leaf.
+        scale: f64,
+        /// The constant added.
+        offset: f64,
+    },
+    /// A constant `f64`.
+    Constant(f64),
+    /// An integer argument.
+    Integer(i128),
+}
+
+impl Operand {
+    /// The expression of the operand.
+    fn write(self, s: &mut Writer<'_>) -> ExpressionId {
+        match self {
+            Operand::Moving { scale, offset } => {
+                let mut value = s.variable();
+                if scale != 1.0 {
+                    let factor = s.real(scale);
+                    value = s.binary(BinaryOp::Mul, value, factor);
+                }
+                if offset != 0.0 {
+                    let shift = s.real(offset);
+                    value = s.binary(BinaryOp::Add, value, shift);
+                }
+                value
+            }
+            Operand::Constant(value) => s.real(value),
+            Operand::Integer(value) => s.integer(value),
+        }
+    }
+}
+
+impl MethodForm {
+    /// The call of the method over `operands`.
+    fn call(&self, s: &mut Writer<'_>, operands: &[Operand]) -> ExpressionId {
+        let written: Vec<ExpressionId> = operands.iter().map(|operand| operand.write(s)).collect();
+        match self {
+            MethodForm::Math(function) => s.add(Expression::Math { function: *function, arguments: vec![written[0]] }, ValueType::F64),
+            MethodForm::Method(method) => s.add(Expression::Method { method: *method, receiver: written[0], arguments: written[1..].to_vec() }, ValueType::F64),
+        }
+    }
+}
+
+#[test]
+fn eval08_ac8_give_f64_method_appendix_h_derivative_column() {
+    let rows = MethodRow::table();
+    assert!(rows.len() >= 31, "the table of H.2 has its rows: {}", rows.len());
+    let (x, h) = (0.7f64, 1e-6f64);
+    for row in rows {
+        assert!(!row.derivative.is_empty(), "{}: the derivative column of H.2 has a cell", row.name);
+        if row.result == "bool" {
+            assert!(row.derivative.starts_with("none"), "{}: a predicate is a bool, constant under ddx: {}", row.name, row.derivative);
+            continue;
+        }
+        let form = row.form().unwrap_or_else(|| panic!("{}: a method of H.2 with an f64 result has a derivative row in the differentiator", row.name));
+        for operands in row.cases() {
+            let at = |point: f64| Bench::plain_value(point, |b| form.call(&mut Writer::new(b), &operands));
+            let closed = (at(x + h) - at(x - h)) / (2.0 * h);
+            let actual = Bench::value(x, |b| form.call(&mut Writer::new(b), &operands)).real();
+            let bound = 1e-7 * closed.abs().max(1.0);
+            assert!((actual - closed).abs() <= bound, "{}: tangent {actual}, central difference {closed}", row.name);
+        }
+    }
 }

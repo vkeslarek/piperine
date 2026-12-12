@@ -23,7 +23,7 @@ use devices::Devices;
 use crate::machine::{Machine, Point};
 use piperine_ir::{
     BodySpec, Branch, BranchKind, ConvolutionSite, TypeConstant, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, BodyParam, IrReal, Statement, DependencyTarget, Terminal, ValueType,
-    BodyNode, BodyId, PartialDerivative, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
+    BodyNode, BodyId, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
 };
 
 #[test]
@@ -478,6 +478,14 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
         b.expression(Expression::CallValue { callee, arguments: vec![] }, ValueType::F64, Operators::at())
     });
     assert_eq!(through_value.form, "a closure or a call through a function value");
+    // a form with no row is a named error, never a silent 0: a `table` of the leaf
+    let tabulated = refused(&|b| {
+        let abscissa = Calculus::variable(b);
+        let control = TableControl { degree: TableDegree::Linear, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
+        b.expression(Expression::Table { abscissa, table: vec![(IrReal::new(0.0), IrReal::new(0.0)), (IrReal::new(1.0), IrReal::new(2.0))], control }, ValueType::F64, Operators::at())
+    });
+    assert_eq!(tabulated.form, "a `table`");
+    assert_eq!(tabulated.origin, Operators::at());
 }
 
 #[test]

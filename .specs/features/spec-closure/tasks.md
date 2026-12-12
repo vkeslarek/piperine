@@ -3640,7 +3640,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C183 (EVAL-08 AC 8): `tangents::eval08_ac8_give_f64_method_appendix_h_derivative_column` passes (`ir-model`)
+- [x] C183 (EVAL-08 AC 8): `tangents::eval08_ac8_give_f64_method_appendix_h_derivative_column` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs` (a test walks Appendix H's list)
 **Gate**: Build; Run ir-model

@@ -394,8 +394,11 @@ impl<'b> Differentiation<'b> {
             ValueMethod::Powf => self.power(receiver, args[0], derivatives[0], derivatives[1], whole, origin),
             ValueMethod::Powi => self.integer_power(receiver, args[0], digital_expression_builder, origin),
             ValueMethod::Min | ValueMethod::Max => {
+                // the tangent of the operand the result is: the receiver on a tie, and when the other operand is NaN
                 let op = if method == ValueMethod::Min { BinaryOp::LessEqual } else { BinaryOp::GreaterEqual };
-                let cond = self.add_expression(Expression::Binary { operator: op, left: receiver, right: args[0] }, ValueType::Bool, origin);
+                let ordered = self.add_expression(Expression::Binary { operator: op, left: receiver, right: args[0] }, ValueType::Bool, origin);
+                let other_is_nan = self.add_expression(Expression::Method { method: ValueMethod::IsNan, receiver: args[0], arguments: vec![] }, ValueType::Bool, origin);
+                let cond = self.add_expression(Expression::Binary { operator: BinaryOp::Or, left: ordered, right: other_is_nan }, ValueType::Bool, origin);
                 self.add_expression(Expression::If { condition: cond, then: derivatives[0], otherwise: derivatives[1] }, ValueType::F64, origin)
             }
             ValueMethod::Clamp => {
@@ -405,33 +408,46 @@ impl<'b> Differentiation<'b> {
                 let upper = self.add_expression(Expression::If { condition: above, then: derivatives[2], otherwise: derivatives[0] }, ValueType::F64, origin);
                 self.add_expression(Expression::If { condition: below, then: derivatives[1], otherwise: upper }, ValueType::F64, origin)
             }
-            ValueMethod::RemEuclid => return Err(NotDifferentiable { form: "a euclidean remainder", origin: origin.clone() }),
-            // the remaining methods hold integers or answer a `bool`: no `f64` result
-            _ => self.zero(origin),
+            ValueMethod::RemEuclid => self.rem_euclid_tangent(receiver, args[0], derivatives[0], derivatives[1], origin),
+            // an integer method or a predicate answers no `f64`: an integer and a `bool` are constant under `ddx`
+            ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
         })
     }
 
-    /// `powf`: `a^b·(b'·ln a + b·a'/a)`, with the two simple cases kept short.
+    /// `x.rem_euclid(d)`: `dx - dd · signum(d) · floor(x / abs(d))`, since the remainder is `x - |d| · floor(x / |d|)`.
+    fn rem_euclid_tangent(&mut self, receiver: ExpressionId, divisor: ExpressionId, d_receiver: ExpressionId, d_divisor: ExpressionId, origin: &IrOrigin) -> ExpressionId {
+        if self.is_zero(d_divisor) {
+            return d_receiver;
+        }
+        let magnitude = self.math_of(MathFn::Abs, divisor, origin);
+        let ratio = self.quotient(receiver, magnitude, origin);
+        let floor = self.method_of(ValueMethod::Floor, ratio, &[], origin);
+        let sign = self.method_of(ValueMethod::Signum, divisor, &[], origin);
+        let scaled = self.product(d_divisor, sign, origin);
+        let correction = self.product(scaled, floor, origin);
+        self.difference(d_receiver, correction, origin)
+    }
+
+    /// `powf`: `e · x.powf(e - 1.0) · dx + ln(x) · x.powf(e) · de`, each term present only when its tangent is not
+    /// identically 0.
     fn power(&mut self, base: ExpressionId, exponent: ExpressionId, d_base: ExpressionId, d_exponent: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> ExpressionId {
-        if self.is_zero(d_exponent) {
-            if self.is_zero(d_base) {
-                return self.zero(origin);
-            }
-            // (a^n)' = n·a^(n-1)·a'
+        let from_base = if self.is_zero(d_base) {
+            self.zero(origin)
+        } else {
             let one = self.one(origin);
             let lowered = self.difference(exponent, one, origin);
             let reduced = self.method_of(ValueMethod::Powf, base, &[lowered], origin);
             let scaled = self.product(exponent, reduced, origin);
-            return self.product(scaled, d_base, origin);
-        }
-        let log = self.math_of(MathFn::Ln, base, origin);
-        let from_exponent = self.product(d_exponent, log, origin);
-        let from_base = {
-            let ratio = self.quotient(d_base, base, origin);
-            self.product(exponent, ratio, origin)
+            self.product(scaled, d_base, origin)
         };
-        let total = self.sum(from_exponent, from_base, origin);
-        self.product(whole, total, origin)
+        let from_exponent = if self.is_zero(d_exponent) {
+            self.zero(origin)
+        } else {
+            let log = self.math_of(MathFn::Ln, base, origin);
+            let scaled = self.product(log, whole, origin);
+            self.product(scaled, d_exponent, origin)
+        };
+        self.sum(from_base, from_exponent, origin)
     }
 
     /// `powi(a, n)' = n·powi(a, n - 1)·a'`, `n` an integer expression.
