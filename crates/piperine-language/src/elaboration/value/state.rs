@@ -105,6 +105,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The tangent twins, against each probe a `ddx` of it names, of the locals of the loop that stays a loop being lowered
     /// (`loop_tangents.rs`); empty outside such a loop.
     pub(in crate::elaboration) loop_tangents: Vec<crate::elaboration::analog::loop_tangents::LoopTangents>,
+    /// Whether a call of a closure is expanded where it stands, in a scope that holds locals: a `ddx` argument inside a loop that stays
+    /// a loop (`loop_tangents.rs`), whose tangent is that of the body.
+    pub(in crate::elaboration) expand_closure_calls: bool,
     /// The `let`s assigned in the loop that stays a loop being lowered, each with whether it was already refused: the loop is
     /// replayed where it ends to hold what they are after it (`replays.rs`).
     pub(in crate::elaboration) loop_assigned: BTreeMap<DeclarationId, bool>,
@@ -159,6 +162,7 @@ impl ValueScope {
             assigned_values: BTreeMap::new(),
             let_environment: BTreeMap::new(),
             loop_tangents: Vec::new(),
+            expand_closure_calls: false,
             unreadable: BTreeMap::new(),
             loop_assigned: BTreeMap::new(),
             replay_held: BTreeMap::new(),

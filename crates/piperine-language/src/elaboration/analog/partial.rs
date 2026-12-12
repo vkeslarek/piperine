@@ -79,6 +79,9 @@ impl AnalogLowering<'_, '_, '_> {
         // input, which holds none, is refused by the check of that input)
         let added = differentiation.added_locals().to_vec();
         scope.values.locals.extend(added);
+        // what the pass built before it refused is in the builder, and the run learns it before it reads anything else
+        self.functions().skip_builder_functions();
+        self.adopt_built_expressions();
         let derivative = match derived {
             Ok(derivative) => derivative,
             Err(refused) if refused.form == Differentiation::FN_POINTER_CALL => {
@@ -93,8 +96,6 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
         };
-        self.functions().skip_builder_functions();
-        self.adopt_built_expressions();
         self.with_leaf_values(scope, derivative, span, origin)
     }
 

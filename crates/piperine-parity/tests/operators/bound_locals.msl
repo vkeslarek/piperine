@@ -231,3 +231,23 @@ module LoopOptionBefore(a: Electrical, o: Electrical) {}
 analog for LoopOptionBefore { let m = v(a, gnd); let w = Some(m * 3.0); let s = 0.0; let n = 0; while n < 2 { m = m * v(a, gnd); s = s + ddx(w.unwrap_or(0.0) * m, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
 module BenchLoopOptionBefore() { signal a: Electrical; signal o: Electrical; let m = LoopOptionBefore(a, o); }
 analog for BenchLoopOptionBefore { v(a, gnd) +> 0.7; }
+
+fn square(y: f64) -> f64 { y * y }
+fn twice(y: f64) -> f64 { let t = y * 2.0; t * y }
+
+module LoopFn(a: Electrical, o: Electrical) {}
+analog for LoopFn { let m = v(a, gnd); let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; s = s + ddx(square(m), v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopFn() { signal a: Electrical; signal o: Electrical; let m = LoopFn(a, o); }
+analog for BenchLoopFn { v(a, gnd) +> 0.7; }
+module LoopFnLocal(a: Electrical, o: Electrical) {}
+analog for LoopFnLocal { let m = v(a, gnd); let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; s = s + ddx(twice(m), v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopFnLocal() { signal a: Electrical; signal o: Electrical; let m = LoopFnLocal(a, o); }
+analog for BenchLoopFnLocal { v(a, gnd) +> 0.7; }
+module LoopClosureInside(a: Electrical, o: Electrical) {}
+analog for LoopClosureInside { let m = v(a, gnd); let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; let f = |u: f64| u * m; s = s + ddx(f(v(a, gnd)), v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopClosureInside() { signal a: Electrical; signal o: Electrical; let m = LoopClosureInside(a, o); }
+analog for BenchLoopClosureInside { v(a, gnd) +> 0.7; }
+module LoopClosureBefore(a: Electrical, o: Electrical) {}
+analog for LoopClosureBefore { let m = v(a, gnd); let f = |u: f64| u * m; let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; s = s + ddx(f(v(a, gnd)), v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module BenchLoopClosureBefore() { signal a: Electrical; signal o: Electrical; let m = LoopClosureBefore(a, o); }
+analog for BenchLoopClosureBefore { v(a, gnd) +> 0.7; }

@@ -23,6 +23,8 @@ pub(in crate::elaboration) struct LoopTangents {
     pub(in crate::elaboration) variable: Variable,
     /// The twin local of each local that has one, by the index of the local.
     pub(in crate::elaboration) twins: BTreeMap<u32, u32>,
+    /// The `let`s bound before the loop opened: a closure among them captured its values there (§1.5.14).
+    pub(in crate::elaboration) outer_lets: std::collections::BTreeSet<DeclarationId>,
 }
 
 impl AnalogLowering<'_, '_, '_> {
@@ -84,7 +86,8 @@ impl AnalogLowering<'_, '_, '_> {
             twins.insert(local, twin);
         }
         self.open_option_twins(scope, variable, &mut twins);
-        scope.values.loop_tangents.push(LoopTangents { variable, twins });
+        let outer_lets = scope.values.let_sources.keys().copied().collect();
+        scope.values.loop_tangents.push(LoopTangents { variable, twins, outer_lets });
     }
 
     /// The twins of the payload locals of the `Option` lets in reach: the payload is a local of its own, the tangent of the
@@ -230,7 +233,11 @@ impl AnalogLowering<'_, '_, '_> {
     /// argument is lowered over the real locals and differentiated with each standing for its twin.
     pub(in crate::elaboration) fn ddx_in_loop(&mut self, scope: &mut ElaboratorScope, argument: BodyExpressionId, variable: Variable, twins: &BTreeMap<u32, u32>, span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
         let before = scope.values.locals.len();
-        let lowered = self.values().lower_expression(scope, argument)?;
+        // a call of a closure is read as its body, where it stands
+        let expanded = std::mem::replace(&mut scope.values.expand_closure_calls, true);
+        let lowered = self.values().lower_expression(scope, argument);
+        scope.values.expand_closure_calls = expanded;
+        let lowered = lowered?;
         if self.reads_local_without_twin(scope, lowered, before, twins) {
             self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
             return None;

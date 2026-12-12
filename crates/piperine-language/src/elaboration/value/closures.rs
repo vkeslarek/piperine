@@ -6,6 +6,7 @@
 //! function type is `Expr::CallValue`. The IR types a call through a value by its function type.
 
 use super::ValueLowering;
+use crate::elaboration::analog::AnalogLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -143,11 +144,28 @@ impl ValueLowering<'_, '_, '_> {
         let before = scope.analog.values.clone();
         scope.analog.values.extend(names.into_iter().zip(values));
         // a closure captures by value where it is made (§1.5.14): its body reads what the `let` that bound it read
-        let entered = bound_as.and_then(|decl| scope.enter_environment_of(decl));
-        let lowered = self.lower_expression(scope, body);
-        scope.restore_environment(entered);
+        let captured_before_loop = bound_as.is_some_and(|decl| scope.values.loop_tangents.iter().any(|tangents| tangents.outer_lets.contains(&decl)));
+        let lowered = if captured_before_loop && !scope.digital.no_locals {
+            self.expand_captured_before_loop(scope, bound_as, body)
+        } else {
+            let entered = bound_as.and_then(|decl| scope.enter_environment_of(decl));
+            let lowered = self.lower_expression(scope, body);
+            scope.restore_environment(entered);
+            lowered
+        };
         scope.analog.values = before;
         Some(lowered)
+    }
+
+    /// The body of a closure bound before the loop being lowered, read where it is called in the loop: what it captured is what the
+    /// `let`s held where it was bound, so the body is read where no local of the loop is readable, in the environment of its `let`.
+    fn expand_captured_before_loop(&mut self, scope: &mut ElaboratorScope, bound_as: Option<DeclarationId>, body: BodyExpressionId) -> Option<LoweredExpr> {
+        let mut standalone = AnalogLowering::standalone_scope(scope);
+        let entered = bound_as.and_then(|decl| standalone.enter_environment_of(decl));
+        let lowered = self.lower_expression(&mut standalone, body);
+        standalone.restore_environment(entered);
+        scope.adopt_standalone(&mut standalone);
+        if standalone.values.locals.is_empty() { lowered } else { None }
     }
 
     /// Whether the callee `callee` has a function type: typed so, or a name of a local whose type is one (a module-body `let` of a

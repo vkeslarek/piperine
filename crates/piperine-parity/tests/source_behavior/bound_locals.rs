@@ -117,3 +117,11 @@ fn a_struct_an_array_and_an_option_carried_by_a_loop_have_a_tangent_to_read() {
     // `m = m x`): `9 x^2 + 12 x^3` = 8.526
     BoundLocals::assert_all(&[("BenchLoopStruct", 2.87), ("BenchLoopArray", 2.87), ("BenchLoopOption", 2.772), ("BenchLoopOptionBefore", 8.526)]);
 }
+
+#[test]
+fn a_ddx_through_a_fn_or_a_closure_inside_a_loop_reads_the_tangent_the_loop_carries() {
+    // `m = 3 m` twice, `s += ddx(g(m), x)`: for `square` `2 m 3` = 12.6 then 113.4 = 126, for `twice` (a `fn` that binds a local) 252; a
+    // closure bound in the loop (`f(u) = u m`, `ddx(f(x))` = `m + 3 x`) gives 4.2 + 12.6 = 16.8; one bound before it holds `m` as it was
+    // there (`x`), so `ddx(f(x))` = `x + x` = 1.4 each iteration = 2.8
+    BoundLocals::assert_all(&[("BenchLoopFn", 126.0), ("BenchLoopFnLocal", 252.0), ("BenchLoopClosureInside", 16.8), ("BenchLoopClosureBefore", 2.8)]);
+}
