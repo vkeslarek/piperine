@@ -92,6 +92,28 @@ impl HalfScenario {
         if full {
             self.same(self.oracle.remainder_euclid(a, b), x.rem_euclid(y), &note("rem_euclid"));
             self.same(self.oracle.hypot(a, b), x.hypot(y), &note("hypot"));
+            self.same(self.oracle.remainder_truncated(a, b), x % y, &note("remainder"));
+        }
+    }
+
+    /// Checks `x % y` on one pair against the exact oracle: the pattern the oracle rounds the exact remainder to,
+    /// and, when both operands are finite and the divisor is not zero, that the remainder is exact (the pattern
+    /// holds the very value `x - y * trunc(x / y)`), smaller than `|y|` and of the dividend's sign.
+    fn check_remainder(&self, left: u16, right: u16) {
+        let (a, b) = (left as u128, right as u128);
+        let actual = Float16::from_bits(left) % Float16::from_bits(right);
+        let note = format!("remainder({left:#06x}, {right:#06x})");
+        self.same(self.oracle.remainder_truncated(a, b), actual, &note);
+        let Some(exact) = self.oracle.exact_remainder_truncated(a, b) else { return };
+        let held = self.oracle.value(actual.to_bits() as u128).expect("a finite remainder");
+        assert_eq!(held.compare(&exact), Ordering::Equal, "{note}: the remainder is exact");
+        let divisor = self.oracle.value(b).expect("a finite divisor");
+        let bound = if self.oracle.negative(b) { divisor.negated() } else { divisor };
+        assert_eq!(exact.compare(&bound), Ordering::Less, "{note}: below the divisor");
+        assert_eq!(exact.compare(&bound.negated()), Ordering::Greater, "{note}: above minus the divisor");
+        let zero = exact.minus(&exact);
+        if exact.compare(&zero) != Ordering::Equal {
+            assert_eq!(exact.compare(&zero) == Ordering::Less, self.oracle.negative(a), "{note}: the dividend's sign");
         }
     }
 }
@@ -126,4 +148,40 @@ fn binary_f16_operations_are_correctly_rounded() {
     let mut random = ShiftGenerator::new(95);
     let words: Vec<u64> = (0..(1u32 << 22)).map(|_| random.next_bits()).collect();
     scenario.check_pairs(&words);
+}
+
+#[test]
+fn f16_remainder_is_exact_for_every_left_operand_against_the_special_right_operands() {
+    // §1.5.22: the remainder of the division truncated toward zero is exact in every width, so every `f16` dividend,
+    // against every special divisor (zeros, infinities, NaN, the extremes, ties, both signs), is the oracle's value
+    let scenario = HalfScenario::new();
+    let divisors = HalfScenario::specials();
+    thread::scope(|scope| {
+        for worker in 0..4u32 {
+            let (scenario, divisors) = (&scenario, &divisors);
+            scope.spawn(move || {
+                for left in (worker..=0xFFFF).step_by(4) {
+                    for &right in divisors {
+                        scenario.check_remainder(left as u16, right);
+                    }
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn f16_remainder_is_exact_over_the_special_pairs_and_random_pairs() {
+    let scenario = HalfScenario::new();
+    let specials = HalfScenario::specials();
+    for &left in &specials {
+        for &right in &specials {
+            scenario.check_remainder(left, right);
+        }
+    }
+    let mut random = ShiftGenerator::new(1_616);
+    for _ in 0..200_000 {
+        let word = random.next_bits();
+        scenario.check_remainder(word as u16, (word >> 32) as u16);
+    }
 }

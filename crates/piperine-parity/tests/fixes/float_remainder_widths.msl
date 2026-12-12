@@ -1,0 +1,63 @@
+//! `%` of two floats of every width (SM-16, §1.5.22): the remainder of the division truncated toward zero, exact, with
+//! the sign of the dividend. `-10.5 % 3.25` is `-0.75`: the quotient truncates to -3 and `-10.5 + 3 * 3.25` is `-0.75`.
+//! Each bench commits the constant the evaluator folds and the remainder of two parameters, computed in the run.
+
+const FOLDED_F16: f16 = -10.5 % 3.25;
+
+/// Commits `-10.5 % 3.25` of `f16`, folded and computed, at 1 ns.
+module RemainderF16(out folded: Bit<f16> = 0.0, out computed: Bit<f16> = 0.0) {
+    x: f16 = -10.5;
+    y: f16 = 3.25;
+}
+digital for RemainderF16 { on at(1n) { folded <- FOLDED_F16; computed <- x % y; } }
+
+module RemainderF16Bench() {
+    signal folded: Bit<f16>;
+    signal computed: Bit<f16>;
+    let d = RemainderF16(folded, computed);
+}
+
+const FOLDED_F32: f32 = -10.5 % 3.25;
+
+/// Commits `-10.5 % 3.25` of `f32`, folded and computed, at 1 ns.
+module RemainderF32(out folded: Bit<f32> = 0.0, out computed: Bit<f32> = 0.0) {
+    x: f32 = -10.5;
+    y: f32 = 3.25;
+}
+digital for RemainderF32 { on at(1n) { folded <- FOLDED_F32; computed <- x % y; } }
+
+module RemainderF32Bench() {
+    signal folded: Bit<f32>;
+    signal computed: Bit<f32>;
+    let d = RemainderF32(folded, computed);
+}
+
+const FOLDED_F64: f64 = -10.5 % 3.25;
+
+/// Commits `-10.5 % 3.25` of `f64`, folded and computed, at 1 ns.
+module RemainderF64(out folded: Bit<f64> = 0.0, out computed: Bit<f64> = 0.0) {
+    x: f64 = -10.5;
+    y: f64 = 3.25;
+}
+digital for RemainderF64 { on at(1n) { folded <- FOLDED_F64; computed <- x % y; } }
+
+module RemainderF64Bench() {
+    signal folded: Bit<f64>;
+    signal computed: Bit<f64>;
+    let d = RemainderF64(folded, computed);
+}
+
+const FOLDED_F128: f128 = -10.5 % 3.25;
+
+/// Commits `-10.5 % 3.25` of `f128`, folded and computed, at 1 ns.
+module RemainderF128(out folded: Bit<f128> = 0.0, out computed: Bit<f128> = 0.0) {
+    x: f128 = -10.5;
+    y: f128 = 3.25;
+}
+digital for RemainderF128 { on at(1n) { folded <- FOLDED_F128; computed <- x % y; } }
+
+module RemainderF128Bench() {
+    signal folded: Bit<f128>;
+    signal computed: Bit<f128>;
+    let d = RemainderF128(folded, computed);
+}

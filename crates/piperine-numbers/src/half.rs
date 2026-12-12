@@ -9,7 +9,7 @@ use super::arithmetic::IeeeArithmetic;
 use super::format::{BinaryFormat, FloatClass};
 use super::limbs::ToLimbs;
 use core::cmp::Ordering;
-use core::ops::{Add, Div, Mul, Neg, Sub};
+use core::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
 /// A binary16 value, held as its 16 bits.
 #[derive(Clone, Copy, Debug)]
@@ -293,6 +293,14 @@ impl Div for Float16 {
     type Output = Float16;
     fn div(self, other: Float16) -> Float16 {
         Float16::from_f32(self.to_f32() / other.to_f32())
+    }
+}
+
+impl Rem for Float16 {
+    type Output = Float16;
+    /// The remainder of the division truncated toward zero, exact, with the sign of the dividend (§1.5.22).
+    fn rem(self, other: Float16) -> Float16 {
+        Float16::from_pattern(Self::arithmetic().remainder_truncated(self.0 as u128, other.0 as u128))
     }
 }
 

@@ -387,17 +387,20 @@ impl ExpressionTyping<'_, '_> {
                 let bitwise = op != BinaryOperator::Rem;
                 let (first, _) = self.literal_last(lhs, rhs);
                 let first_ty = self.infer(first);
-                // `%` of two `f64` is the truncated remainder (§1.5.22); a struct or an enum takes the operator from the `impl` of its trait; a built-in type does when the
+                // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct or an enum takes the operator from the `impl` of its trait; a built-in type does when the
                 // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
                 if let (Some(ty), Some(operator), true) = (&first_ty, OperatorTrait::of_binary(op), first == lhs)
                     && (Self::takes_operator_traits(ty) || (self.has_operator_impl(operator, ty) && self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found))))
                 {
                     return self.operator_call(whole, operator, lhs, ty, Some(rhs));
                 }
-                match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool) || (!bitwise && *t == CheckedType::F64)) {
+                match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool) || (!bitwise && t.is_float())) {
                     Some(t) => Some(t),
+                    // `%` of operands that are not numbers of one type has its error already (`E0180`), and reads as the
+                    // M1 operators do, an `f64`
+                    None if !bitwise => Some(CheckedType::F64),
                     None => {
-                        self.refuse(file, span, RefusedForm::binary_operator(op));
+                        self.refuse_binary_operator(file, span, op);
                         None
                     }
                 }
@@ -409,10 +412,18 @@ impl ExpressionTyping<'_, '_> {
                 }
                 Some(t) if Self::takes_operator_traits(&t) => OperatorTrait::of_binary(op).and_then(|operator| self.operator_call(whole, operator, lhs, &t, Some(rhs))),
                 _ => {
-                    self.refuse(file, span, RefusedForm::binary_operator(op));
+                    self.refuse_binary_operator(file, span, op);
                     None
                 }
             },
+        }
+    }
+
+    /// Refuses the binary operator `op` the checker does not type, by the name of its form; `%` is typed for every
+    /// number and has none.
+    fn refuse_binary_operator(&mut self, file: FileId, span: Span, op: BinaryOperator) {
+        if let Some(form) = RefusedForm::binary_operator(op) {
+            self.refuse(file, span, form);
         }
     }
 

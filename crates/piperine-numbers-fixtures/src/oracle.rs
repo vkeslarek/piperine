@@ -147,6 +147,29 @@ impl ExactOracle {
         self.result(&remainder, self.negative(left))
     }
 
+    /// The remainder of the division truncated toward zero (§1.5.22): `x - d * trunc(x / d)`, exact, with the sign of
+    /// the dividend, and the special cases of Rust's `%`.
+    pub fn remainder_truncated(&self, left: u128, right: u128) -> u128 {
+        if self.is_nan(left) || self.is_nan(right) || self.is_infinite(left) {
+            return self.nan();
+        }
+        if self.is_infinite(right) {
+            return left;
+        }
+        match self.exact_remainder_truncated(left, right) {
+            Some(remainder) => self.result(&remainder, self.negative(left)),
+            None => self.nan(),
+        }
+    }
+
+    /// `x - d * trunc(x / d)` of two finite patterns as an exact rational, `None` for a zero or non-finite operand.
+    /// A result that is the value of its rounded pattern is exact: the remainder needs no rounding.
+    pub fn exact_remainder_truncated(&self, left: u128, right: u128) -> Option<ExactRational> {
+        let (x, d) = (self.value(left)?, self.value(right)?);
+        let ratio = x.divided_by(&d)?;
+        Some(x.minus(&d.times(&ExactRational::integer(&ratio.truncated()))))
+    }
+
     /// The pattern of an integer-valued result keeping the sign of `source` for a zero.
     fn integral(&self, integer: &BigInt, source: u128) -> u128 {
         self.result(&ExactRational::integer(integer), self.negative(source))

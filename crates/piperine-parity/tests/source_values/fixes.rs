@@ -165,6 +165,26 @@ fn float_remainder_folds_like_the_run() {
 }
 
 #[test]
+fn float_remainder_of_every_width_folds_like_the_run() {
+    // SM-16 (§1.5.22): `-10.5 % 3.25` is `-0.75` in `f16`, `f32`, `f64` and `f128`: the quotient truncates to -3 and
+    // `-10.5 + 3 * 3.25` is exact in every width. The folded constant and the remainder computed in the run commit the
+    // bytes of -0.75, written from the format (sign, exponent field, fraction).
+    let quad = 1u128 << 127 | 0x3FFE << 112 | 1 << 111;
+    for (width, top, wanted) in [
+        ("f16", "RemainderF16Bench", (0xBA00u16).to_le_bytes().to_vec()),
+        ("f32", "RemainderF32Bench", (-0.75f32).to_le_bytes().to_vec()),
+        ("f64", "RemainderF64Bench", (-0.75f64).to_le_bytes().to_vec()),
+        ("f128", "RemainderF128Bench", quad.to_le_bytes().to_vec()),
+    ] {
+        let seen = BuiltDesign::of(&FixesModels::project("float_remainder_widths.msl"), top).run(3e-9, 0.5e-9);
+        for net in ["folded", "computed"] {
+            let committed = NetChanges::transient(&seen, &format!("{top}.{net}")).pop().unwrap_or_else(|| panic!("{width}: `{net}` commits")).1;
+            assert_eq!(&committed[..wanted.len()], &wanted[..], "{width}: `{net}` is -0.75: {committed:?}");
+        }
+    }
+}
+
+#[test]
 fn a_zero_argument_function_builds_and_runs() {
     // A function called with no argument has nothing to fix its `Real` type: `fn two() -> f64 { 2.0 }`
     // in `v(a, gnd) +> two();` is 2.0 V (it was a `rustc` E0283), and in a reaction commits 2.0.

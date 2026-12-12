@@ -114,6 +114,27 @@ impl QuadScenario {
         if with_division {
             self.same(self.oracle.remainder_euclid(left, right), x.rem_euclid(y), &note("rem_euclid"));
             self.same(self.oracle.hypot(left, right), x.hypot(y), &note("hypot"));
+            self.same(self.oracle.remainder_truncated(left, right), x % y, &note("remainder"));
+        }
+    }
+
+    /// Checks `x % y` on one pair against the exact oracle: the pattern the oracle rounds the exact remainder to,
+    /// and, when both operands are finite and the divisor is not zero, that the remainder is exact (the pattern
+    /// holds the very value `x - y * trunc(x / y)`), smaller than `|y|` and of the dividend's sign.
+    fn check_remainder(&self, left: u128, right: u128) {
+        let actual = Float128::from_bits(left) % Float128::from_bits(right);
+        let note = format!("remainder({left:#034x}, {right:#034x})");
+        self.same(self.oracle.remainder_truncated(left, right), actual, &note);
+        let Some(exact) = self.oracle.exact_remainder_truncated(left, right) else { return };
+        let held = self.oracle.value(actual.to_bits()).expect("a finite remainder");
+        assert_eq!(held.compare(&exact), Ordering::Equal, "{note}: the remainder is exact");
+        let divisor = self.oracle.value(right).expect("a finite divisor");
+        let bound = if self.oracle.negative(right) { divisor.negated() } else { divisor };
+        assert_eq!(exact.compare(&bound), Ordering::Less, "{note}: below the divisor");
+        assert_eq!(exact.compare(&bound.negated()), Ordering::Greater, "{note}: above minus the divisor");
+        let zero = exact.minus(&exact);
+        if exact.compare(&zero) != Ordering::Equal {
+            assert_eq!(exact.compare(&zero) == Ordering::Less, self.oracle.negative(left), "{note}: the dividend's sign");
         }
     }
 }
@@ -162,5 +183,29 @@ fn f128_exact_methods_follow_the_value_method_of_the_methods_appendix() {
         let left = scenario.pattern(0x3FFF << 112);
         let right = scenario.pattern(left);
         scenario.check_binary(left, right, index % 4 == 0);
+    }
+}
+
+#[test]
+fn f128_remainder_is_exact_against_the_oracle() {
+    // §1.5.22: the remainder of the division truncated toward zero is exact in every width; the special pairs, the
+    // extremes against the least subnormal (the widest exponent gap), and random pairs near and far apart in exponent
+    let mut scenario = QuadScenario::new(1_922);
+    let specials = QuadScenario::specials();
+    for &left in &specials {
+        for &right in &specials {
+            scenario.check_remainder(left, right);
+        }
+    }
+    let largest = 0x7FFE_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFFu128;
+    scenario.check_remainder(largest, 1);
+    scenario.check_remainder(largest | 1u128 << 127, 3 << 100);
+    scenario.check_remainder(0x3FFF << 112, 1);
+    for _ in 0..3_000 {
+        let left = scenario.pattern(0x3FFF << 112);
+        let right = scenario.pattern(left);
+        scenario.check_remainder(left, right);
+        let unrelated = scenario.pattern(0x3FFF << 112);
+        scenario.check_remainder(left, unrelated);
     }
 }

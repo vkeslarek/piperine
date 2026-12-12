@@ -254,6 +254,28 @@ impl IeeeArithmetic {
         self.format.round(false, &magnitude, exponent, false)
     }
 
+    /// The remainder of the division truncated toward zero, `r = x - d*trunc(x/d)` (§1.5.22): exact, with the sign of
+    /// the dividend (a zero keeps it). A zero `d`, an infinite or NaN `x` gives NaN; an infinite `d` leaves `x`, as
+    /// Rust's `%` does. The result is smaller than `|d|` and a multiple of the finer unit of the two, so it is
+    /// representable and the rounding of the last step never changes it.
+    pub fn remainder_truncated(&self, left: u128, right: u128) -> u128 {
+        if self.is_nan(left) || self.is_nan(right) || self.is_infinite(left) || self.is_zero(right) {
+            return self.nan();
+        }
+        if self.is_infinite(right) {
+            return left;
+        }
+        let (Some(x), Some(d)) = (self.finite(left), self.finite(right)) else { return left };
+        let exponent = x.exponent.min(d.exponent);
+        let dividend = x.significand.to_limbs().shifted_left((x.exponent - exponent) as u64);
+        let divisor = d.significand.to_limbs().shifted_left((d.exponent - exponent) as u64);
+        let remainder = dividend.divide_with_remainder(&divisor).map(|(_, remainder)| remainder).unwrap_or_default();
+        if remainder.is_empty() {
+            return self.zero(x.negative);
+        }
+        self.format.round(x.negative, &remainder, exponent, false)
+    }
+
     /// How the integer part of a value is taken.
     fn integer_part(&self, pattern: u128, direction: IntegerDirection) -> u128 {
         let Some(value) = self.finite(pattern) else { return pattern };

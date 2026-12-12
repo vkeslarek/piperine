@@ -184,6 +184,8 @@ impl ConstEval<'_, '_> {
             BinaryOperator::Sub => arithmetic(x - y),
             BinaryOperator::Mul => arithmetic(x * y),
             BinaryOperator::Div => arithmetic(x / y),
+            // §1.5.22: the exact remainder of the division truncated toward zero, with the sign of the dividend
+            BinaryOperator::Rem => arithmetic(x % y),
             BinaryOperator::LessThan => Ok(TypeConstant::Bool(x < y)),
             BinaryOperator::LessEqual => Ok(TypeConstant::Bool(x <= y)),
             BinaryOperator::GreaterThan => Ok(TypeConstant::Bool(x > y)),

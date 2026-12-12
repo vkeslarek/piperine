@@ -129,10 +129,21 @@ fn float_remainder_checks() {
     for name in ["a", "b", "c"] {
         assert_eq!(CheckedSource::local_types("", body, &[name]), [CheckedType::F64], "`{name}` is an `f64`");
     }
+    // and in every width, an operand a literal or a typed local: the result has the operands' type
+    for (width, ty) in [("f16", CheckedType::F16), ("f32", CheckedType::F32), ("f64", CheckedType::F64), ("f128", CheckedType::F128)] {
+        let body = format!("let x: {width} = 9.5; let y: {width} = 2.0; let a = x % y; let b = x % 2.0; let c = 7.5 % y;");
+        for name in ["a", "b", "c"] {
+            assert_eq!(CheckedSource::local_types("", &body, &[name]), [ty.clone()], "`{name}` is an `{width}`");
+        }
+    }
     CheckedSource::assert_clean(&CheckedSource::source("fn rest(a: f64, b: f64) -> f64 { a % b }", "let r = rest(7.5, 2.0);"));
-    // an `f64` against an integer is still a mismatch, `E0180`
+    // an `f64` against an integer, or a float of another width, is a mismatch, `E0180`, and no refusal by name
     let (_, found) = CheckedSource::body_diagnostics("", "let x: f64 = 1.0; let m = x % 2_u4;");
     assert_eq!(CheckedSource::codes(&found), ["E0180"]);
+    let (_, found) = CheckedSource::body_diagnostics("", "let x: f32 = 1.0; let y: f64 = 2.0; let m = x % y;");
+    assert_eq!(CheckedSource::codes(&found), ["E0180"]);
+    let (_, found) = CheckedSource::body_diagnostics("", "let m = true % false;");
+    assert_eq!(CheckedSource::codes(&found), ["E0180", "E0180"]);
 }
 
 #[test]

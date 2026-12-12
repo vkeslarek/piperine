@@ -3,7 +3,7 @@
 //! Appendix H.2 gives a float, so the evaluator's dispatch over the three formats is one generic
 //! function and each implementation is a list of one-line calls to the type's own methods.
 
-use std::ops::{Add, Div, Mul, Neg, Sub};
+use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
 use piperine_numbers::half::Float16;
 use piperine_numbers::quad::Float128;
@@ -11,7 +11,7 @@ use piperine_numbers::quad::Float128;
 use crate::types::CalleeMethod;
 
 /// An IEEE 754 binary float the evaluator folds: `f32`, `f16` or `f128`.
-pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Neg<Output = Self> + PartialOrd {
+pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Rem<Output = Self> + Neg<Output = Self> + PartialOrd {
     /// The value of a bit pattern of the format.
     fn from_pattern(pattern: u128) -> Self;
     /// The bit pattern.

@@ -17,7 +17,7 @@ use super::precision::{Interval, MultiPrecision};
 use super::reduction::ArgumentReduction;
 use super::ziv::ZivRounding;
 use core::cmp::Ordering;
-use core::ops::{Add, Div, Mul, Neg, Sub};
+use core::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
 /// A binary128 value, held as its 128 bits.
 #[derive(Clone, Copy, Debug)]
@@ -180,6 +180,14 @@ impl Div for Float128 {
     type Output = Float128;
     fn div(self, other: Float128) -> Float128 {
         Float128(Self::arithmetic().divide(self.0, other.0))
+    }
+}
+
+impl Rem for Float128 {
+    type Output = Float128;
+    /// The remainder of the division truncated toward zero, exact, with the sign of the dividend (§1.5.22).
+    fn rem(self, other: Float128) -> Float128 {
+        Float128(Self::arithmetic().remainder_truncated(self.0, other.0))
     }
 }
 

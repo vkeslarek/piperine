@@ -42,14 +42,14 @@ impl RefusedForm {
         }
     }
 
-    /// The form of a binary operator the checker does not type.
-    pub fn binary_operator(op: BinaryOperator) -> RefusedForm {
-        match op {
+    /// The form of a binary operator the checker does not type; `None` for `%`, which every number types (§1.5.22).
+    pub fn binary_operator(op: BinaryOperator) -> Option<RefusedForm> {
+        Some(match op {
             BinaryOperator::Add => ValueForm::OperatorAdd.into(),
             BinaryOperator::Sub => ValueForm::OperatorSubtract.into(),
             BinaryOperator::Mul => ValueForm::OperatorMultiply.into(),
             BinaryOperator::Div => ValueForm::OperatorDivide.into(),
-            BinaryOperator::Rem => ValueForm::OperatorRemainder.into(),
+            BinaryOperator::Rem => return None,
             BinaryOperator::BitXor => ValueForm::OperatorBitXor.into(),
             BinaryOperator::BitAnd => ValueForm::OperatorBitAnd.into(),
             BinaryOperator::BitOr => ValueForm::OperatorBitOr.into(),
@@ -63,7 +63,7 @@ impl RefusedForm {
             BinaryOperator::LessEqual => ValueForm::OperatorLessOrEqual.into(),
             BinaryOperator::GreaterThan => ValueForm::OperatorGreater.into(),
             BinaryOperator::GreaterEqual => ValueForm::OperatorGreaterOrEqual.into(),
-        }
+        })
     }
 
     /// The form of a statement the checker does not type.

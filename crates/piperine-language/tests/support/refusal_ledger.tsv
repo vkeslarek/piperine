@@ -138,7 +138,6 @@ Value	OperatorLogicalAnd	syntax kinds not typed here (operators)	implemented as 
 Value	OperatorLogicalOr	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorMultiply	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorNotEqual	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorRemainder	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	2
 Value	OperatorShiftLeft	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorShiftRight	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorSubtract	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6

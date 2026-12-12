@@ -59,7 +59,7 @@ impl Typing {
         let same = lb == rb;
         let base = match op {
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div if same && Typing::numeric(lb) => lb.clone(),
-            BinaryOp::Rem if same && (lb.is_integer() || *lb == ValueType::F64) => lb.clone(),
+            BinaryOp::Rem if same && (lb.is_integer() || lb.is_float()) => lb.clone(),
             BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor if same && (lb.is_integer() || *lb == ValueType::Bool) => lb.clone(),
             BinaryOp::Shl | BinaryOp::Shr if lb.is_integer() && rb.is_integer() => lb.clone(),
             BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual if same && (Typing::numeric(lb) || matches!(lb, ValueType::Enum(_))) => ValueType::Bool,

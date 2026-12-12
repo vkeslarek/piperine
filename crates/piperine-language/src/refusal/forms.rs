@@ -283,8 +283,6 @@ pub enum ValueForm {
     OperatorMultiply,
     /// operator `!=`
     OperatorNotEqual,
-    /// operator `%`
-    OperatorRemainder,
     /// operator `<<`
     OperatorShiftLeft,
     /// operator `>>`
@@ -574,7 +572,6 @@ impl ValueForm {
         ValueForm::OperatorLogicalOr,
         ValueForm::OperatorMultiply,
         ValueForm::OperatorNotEqual,
-        ValueForm::OperatorRemainder,
         ValueForm::OperatorShiftLeft,
         ValueForm::OperatorShiftRight,
         ValueForm::OperatorSubtract,
@@ -790,7 +787,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorLogicalOr), text: "operator `||`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorMultiply), text: "operator `*`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorNotEqual), text: "operator `!=`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorRemainder), text: "operator `%`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorShiftLeft), text: "operator `<<`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorShiftRight), text: "operator `>>`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorSubtract), text: "operator `-`", owner: RefusalOwner::Unswept },
