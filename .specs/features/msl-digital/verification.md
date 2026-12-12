@@ -132,7 +132,7 @@ Probed on HEAD with throwaway tests, all removed: the T66 resolver change (`pom/
 | C118 | `amendments.rs` `a_flow_read_and_a_potential_ddt_print_and_check` | yes |
 | C119 | `elab_mixed.rs` `a_potential_contribution_keeps_its_ddt` | yes |
 | C120 | `amended_shape.rs` `a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term` | yes |
-| C121 | `elab_mixed.rs` `a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001` | yes |
+| C121 | `elab_mixed.rs` `a_flow_probe_of_a_branch_without_a_potential_contribution_is_the_sum_of_its_contributions` | yes |
 | C122 | `buck_power.rs` `the_inductor_follows_the_rl_response` | yes - every accepted point after t0 (>= 1000) under `TRAN_VOLTAGE` through the 1 ohm resistor (no `TRAN_CURRENT` exists in `contract.rs`; contract unchanged) |
 | C123 | `amended.rs` `the_inductor_functions_pass_verify_partials` | yes - `rel_tol` 1e-6 is the criterion's own number; partial sets per body asserted |
 | C124 | `buck_power.rs` `the_current_sense_scales_the_shunt_voltage` | yes - `DC_VOLTAGE` |

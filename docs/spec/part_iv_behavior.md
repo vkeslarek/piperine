@@ -869,7 +869,8 @@ entering the module at its port `p`.
   > read by an index, and a call made for its effect have no finite symbolic reading and are
   > `P0001` (GAPS L74). The flow of a branch the module gives no potential contribution is a probe
   > like any other: it contributes 1 against itself; a derivative that still reads the value of
-  > that flow is `P0001` until a solve reads such a flow (GAPS L73).
+  > that flow reads the sum of the module's flow contributions to the branch (§11 rule 1), and a
+  > contribution that reads the flow of its own branch is `E0353`.
 
 > **Resolution.** §14.2.3 defines the derivative over probe leaves. `ddx(v(g) - v(s), v(g, s))` is
 > therefore 0: the two single-node probes are other branches.

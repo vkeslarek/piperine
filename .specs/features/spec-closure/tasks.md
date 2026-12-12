@@ -3681,8 +3681,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C181 (EVAL-08 AC 6): `branch_flows::eval08_ac6_flow_branch_no_potential_contribution_read_give` passes (`lang-elab-analog`)
-- [ ] C384 (edge case 8): `branch_flows::edge8_contribution_branch_reads_flow_branch_branch_has` passes (`lang-elab-analog`)
+- [x] C181 (EVAL-08 AC 6): `branch_flows::eval08_ac6_flow_branch_no_potential_contribution_read_give` passes (`lang-elab-analog`)
+- [x] C384 (edge case 8): `branch_flows::edge8_contribution_branch_reads_flow_branch_branch_has` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/branch_flows.rs`
 **Gate**: Build; Run lang-elab-analog

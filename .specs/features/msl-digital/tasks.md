@@ -1099,7 +1099,7 @@ T54 → T55 → T66 → T67 → T56 → T57 → T58 → T59 → T60
 - [x] `Inductor`, `CurrentSense`, `PowerSwitch` and `Load` of the buck are the cases, their printed analog statements read against the `.msl`
 - [x] `tests/elab_unlowered.rs::ddt_off_the_top_of_a_flow_contribution_is_p0001` keeps every case that is still refused; the potential case moves to this target as a positive one, and the commit body says so
 - [x] The checker types `i(a, b)` as an expression in the same commit (`types/analog.rs`), refused where the branch has no potential contribution (already in T16, see Settled mid-build)
-- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_mixed`: `a_flow_probe_of_a_potential_branch_lowers`, `a_potential_contribution_keeps_its_ddt`, `a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001`, `analog_reads_a_hoisted_result`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_mixed`: `a_flow_probe_of_a_potential_branch_lowers`, `a_potential_contribution_keeps_its_ddt`, `a_flow_probe_of_a_branch_without_a_potential_contribution_is_the_sum_of_its_contributions`, `analog_reads_a_hoisted_result`
 - [x] Gate check passes: the task's `Run` line, then `cargo test -p <the crate the task edits>`
 - [x] Test count: the 4 test(s) named above, and no existing test removed or edited beyond the replacements the rules allow
 
@@ -2229,7 +2229,7 @@ Proof: run emix_mixed_design | test mixed_design::a_potential_contribution_keeps
 Proof: run planamend | test a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term ... ok
 
 **C121** - `i(a, b)` of a branch with only a flow contribution is `P0001`. (DIG-13, AC 3; T35)
-Proof: run emix_mixed_design | test mixed_design::a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001 ... ok
+Proof: run emix_mixed_design | test mixed_design::a_flow_probe_of_a_branch_without_a_potential_contribution_is_the_sum_of_its_contributions ... ok
 
 **C122** - The RL current follows `V / (R + dcr) · (1 − exp(−(t − t0)(R + dcr) / l))` under the transient contract. (DIG-13, AC 4; T54)
 Proof: run bpower | test the_inductor_follows_the_rl_response ... ok

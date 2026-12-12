@@ -127,7 +127,7 @@
 | C118 | `run iramend / test a_flow_read_and_a_potential_ddt_print_and_check ... ok` | pass |
 | C119 | `run emix_mixed_design / test mixed_design::a_potential_contribution_keeps_its_ddt ... ok` | pass |
 | C120 | `run planamend / test a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term ... ok` | pass |
-| C121 | `run emix_mixed_design / test mixed_design::a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001 ` | pass |
+| C121 | `run emix_mixed_design / test mixed_design::a_flow_probe_of_a_branch_without_a_potential_contribution_is_the_sum_of_its_contributions ` | pass |
 | C122 | `run bpower / test the_inductor_follows_the_rl_response ... ok` | pass |
 | C123 | `run amended / test the_inductor_functions_pass_verify_partials ... ok` | pass |
 | C124 | `run bpower / test the_current_sense_scales_the_shunt_voltage ... ok` | pass |
@@ -479,7 +479,7 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; fin
 
 ```
 running 4 tests
-test mixed_design::a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001 ... ok
+test mixed_design::a_flow_probe_of_a_branch_without_a_potential_contribution_is_the_sum_of_its_contributions ... ok
 test mixed_design::a_potential_contribution_keeps_its_ddt ... ok
 test mixed_design::analog_reads_a_hoisted_result ... ok
 test mixed_design::a_flow_probe_of_a_potential_branch_lowers ... ok

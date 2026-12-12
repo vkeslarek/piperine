@@ -50,10 +50,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
         };
         self.adopt_built_expressions();
-        if self.reads_a_flow_leaf(derivative, &scope.analog.flow_leaves.clone()) {
-            self.refuse(scope.values.file, span, AnalogForm::DdxWhoseDerivativeReadsValueOfFlow);
-            return None;
-        }
+        let derivative = self.with_leaf_values(scope, derivative, span, &origin)?;
         let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, ValueType::F64, origin.clone()) } else { derivative };
         let probe_span = self.state.design.expression_node(*probe).span;
         let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
@@ -90,23 +87,6 @@ impl AnalogLowering<'_, '_, '_> {
             }
             _ => Some((Variable::Potential { plus, minus }, false)),
         }
-    }
-
-    /// Whether the lowered expression `expr` reads the flow of one of `branches`.
-    fn reads_a_flow_leaf(&self, expr: LoweredExpr, branches: &[u32]) -> bool {
-        let mut open = vec![expr];
-        let mut seen = std::collections::HashSet::new();
-        while let Some(e) = open.pop() {
-            if !seen.insert(e) {
-                continue;
-            }
-            let Some(kind) = self.state.builder.expression_kind(e) else { continue };
-            if matches!(kind, Expression::Flow { branch } if branches.contains(branch)) {
-                return true;
-            }
-            open.extend(kind.operands());
-        }
-        false
     }
 
     /// Whether the lowered expression `expr` calls an IR function (a function used as a value is the callee of a call through

@@ -598,7 +598,7 @@ its branch current or of its params by that name is `E0801` (`GAPS.md` L104).
 | `E0350` | a placement in a `fn`, a method, a closure or a reaction body (§8.3.4) | elaboration |
 | `E0351` | a placement in a loop whose trip count is not a constant (§8.3.4) | elaboration |
 | `E0352` | a placement in a const context or a bound param value (§8.3.4) | elaboration |
-| `E0353` | a feedback cycle with no unknown in it (§8.3.5) | elaboration |
+| `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that reads the flow of its own branch when the branch has no potential contribution (§11 rule 1) | elaboration |
 | `E0354` | a result read where its expression could not be written (§8.3.10) | elaboration |
 | §3.2 | a missing non-optional argument (`E0141`); a named argument that is not a trailing `Option` (`E0140`) | elaboration |
 | §15.2 | an equilibrium solve that leaves an `idt` without `ic` undetermined (`E0503`) | run |

@@ -1035,8 +1035,6 @@ pub enum AnalogForm {
     ContributionToProbeOfMoreThanTwo,
     /// core primitive `{}`
     CorePrimitive,
-    /// a `ddx` whose derivative reads the value of the flow of a branch with no potential contribution
-    DdxWhoseDerivativeReadsValueOfFlow,
     /// an `else` that is no block or `if` in {}
     ElseThatIsNoBlockOrIf,
     /// `encode` on a value whose level count is not known where it is lowered
@@ -1160,7 +1158,6 @@ impl AnalogForm {
         AnalogForm::ContributionTargetThatIsNotProbe,
         AnalogForm::ContributionToProbeOfMoreThanTwo,
         AnalogForm::CorePrimitive,
-        AnalogForm::DdxWhoseDerivativeReadsValueOfFlow,
         AnalogForm::ElseThatIsNoBlockOrIf,
         AnalogForm::EncodeOnValueWhoseLevelCountIs,
         AnalogForm::EventThatIsNotEventRead,
@@ -1233,13 +1230,12 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ContributionTargetThatIsNotProbe), text: "a contribution target that is not a probe", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ContributionToProbeOfMoreThanTwo), text: "a contribution to a probe of more than two nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CorePrimitive), text: "core primitive `{}`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxWhoseDerivativeReadsValueOfFlow), text: "a `ddx` whose derivative reads the value of the flow of a branch with no potential contribution", owner: RefusalOwner::Gap("L73") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ElseThatIsNoBlockOrIf), text: "an `else` that is no block or `if` in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EncodeOnValueWhoseLevelCountIs), text: "`encode` on a value whose level count is not known where it is lowered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EventThatIsNotEventRead), text: "an event that is not an event read", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ExpressionStatementThatIsNoAssignmentIf), text: "an expression statement that is no assignment, `if` or `for` in a `fn` called inside a `ddx`", owner: RefusalOwner::Gap("L74") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FieldOfElementOfArrayOfBundles), text: "a field of an element of an array of bundles that is no node", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowProbeOfBranchWithoutPotentialContribution), text: "a flow probe of a branch without a potential contribution", owner: RefusalOwner::Gap("L73") },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowProbeOfBranchWithoutPotentialContribution), text: "a flow probe of a branch without a potential contribution whose contributions sit in a loop or a `match`, or hold a site of the block", owner: RefusalOwner::Gap("L73") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FnCalledInsideDdxThatForksInto), text: "a `fn` called inside a `ddx` that forks into more than 4096 paths", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FnWithNoValueInsideDdx), text: "a `fn` with no value inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ForOfMoreThanIterationsIn), text: "a `for` of more than 4096 iterations in {}", owner: RefusalOwner::Unswept },

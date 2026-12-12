@@ -113,7 +113,6 @@ spec-closure	C172	run lang-elab-structure names no test instances::eval07_ac2_ne
 spec-closure	C173	run lang-elab-values names no test recursion::eval07_ac3_recursion_makes_no_structure_analog_included_lower
 spec-closure	C174	run lang-elab-structure names no test structure::eval07_ac4_recursion_s_body_makes_structure_depth_not
 spec-closure	C175	run lang-elab-values names no test number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation
-spec-closure	C181	run lang-elab-analog names no test branch_flows::eval08_ac6_flow_branch_no_potential_contribution_read_give
 spec-closure	C182	run lang-elab-analog names no test branch_flows::eval08_ac7_i_b_reads_flow_potential_branch_declared
 spec-closure	C184	run parity-behavior names no test derivative::eval08_ac9_value_input_differentiated_differentiate_placer_s_expression
 spec-closure	C185	run parity-values names no test elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over
@@ -315,7 +314,6 @@ spec-closure	C380	run lang-elab-structure names no test generation::edge4_genera
 spec-closure	C381	run lang-elab-structure names no test anonymous::edge5_module_holds_two_anonymous_placements_filter_x
 spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_holds_let_idt_under_anonymous_idt
 spec-closure	C383	run lang-elab-values names no test evaluation::edge7_recursion_s_type_const_arguments_grow_level
-spec-closure	C384	run lang-elab-analog names no test branch_flows::edge8_contribution_branch_reads_flow_branch_branch_has
 spec-closure	C385	run lang-types-generics names no test lookup::edge9_tr_f_x_written_x_carrier_tr
 spec-closure	C386	run lang-types-values names no test calls::edge10_fn_f_u8_b_u8_c_u8
 spec-closure	C387	run lang-types-values names no test calls::edge11_fn_g_b_u8_called_g_some

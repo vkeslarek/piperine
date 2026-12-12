@@ -485,17 +485,12 @@ fn the_standard_library_idt_is_the_generic_module_at_its_default_nature() {
 }
 
 #[test]
-fn the_water_model_places_idt_and_waits_for_the_flow_probe() {
+fn the_water_model_places_idt_and_reads_the_flow_probe() {
     // AS-05 AC 2 (Q2), generics T71: `Water` of Part IV section 13 reads `idt::<Heat>`, an instance of the generic module at
-    // a nature the model declares. The generic placement is typed and lowered; what is refused is `pwr(t)`, the flow of a
-    // flow branch read as a value (GAPS L73)
+    // a nature the model declares. The generic placement is typed and lowered; `pwr(t)`, the flow of a flow branch read as a
+    // value, is the sum of the contributions to it
     let src = "#[derive(Repr, PartialEq)]\nenum Phase { Liquid, Boiling, Vapor }\nnature Heat { potential: Energy { access: joules, units: \"J\", abstol: 1m }, flow: Power { access: pwr, units: \"W\", abstol: 1n } }\nmodule Water(t: Thermal) {\n    mass: f64 = 1.0;\n    hv: f64 = 2.26M;\n    pub signal phase: Bit<Phase> = Phase::Liquid;\n    let ph = phase;\n    let absorbed = idt::<Heat>(pwr(t), 0.0, reset: ph != Phase::Boiling);\n}\nmodule Top() { signal t: Thermal; let w = Water(t); }";
-    let found = SourceElaboration::run(src, "Top");
-    let given: Vec<(String, String)> = match &found {
-        Ok(_) => Vec::new(),
-        Err(found) => found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect(),
-    };
-    assert_eq!(given, [("P0001".to_string(), "a flow probe of a branch without a potential contribution is not supported yet".to_string())], "the one refusal left");
+    SourceElaboration::run(src, "Top").expect("the model elaborates: the flow of `t` is the sum of its contributions, here none");
 }
 
 #[test]

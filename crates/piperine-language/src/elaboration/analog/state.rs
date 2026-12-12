@@ -104,6 +104,9 @@ pub(in crate::elaboration) struct AnalogScope {
     /// constant elements of an array of carriers only, each through its mirror (`elements.rs`), so an array read whole
     /// or at a run-time element is read there as the array of its elements.
     pub(in crate::elaboration) in_analog_block: bool,
+    /// The branches whose flow is being summed from the contributions (`branch_flows.rs`): a read of one of them in the
+    /// sum is a cycle with no unknown in it.
+    pub(in crate::elaboration) summing: Vec<(Terminal, Terminal)>,
     /// The recursive calls being expanded, outermost first (`unroll.rs`).
     pub(in crate::elaboration) expanding: Vec<Expansion>,
 }

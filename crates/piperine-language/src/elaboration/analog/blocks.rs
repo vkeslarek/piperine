@@ -81,17 +81,14 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `i(a, b)` read as a value: the flow of the branch `(a, b)` the module gives a potential
     /// contribution (amendment A5), negated when the read names the branch the other way round.
-    /// A branch with no potential contribution is `P0001` (a flow branch has no flow read yet), except in
+    /// A branch with no potential contribution is the sum of the module's flow contributions to it (`flow_sum`), except in
     /// a value that is differentiated, where it is a leaf (`flow_leaf_branch`).
     fn lower_flow_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
             Some(found) => found,
             None if scope.analog.differentiated => self.flow_leaf_branch(scope, plus, minus),
-            None => {
-                self.refuse(scope.values.file, span, AnalogForm::FlowProbeOfBranchWithoutPotentialContribution);
-                return None;
-            }
+            None => return self.flow_sum(scope, plus, minus, span, &origin),
         };
         let flow = self.emit(Expression::Flow { branch }, ValueType::F64, origin.clone());
         if !reversed {
