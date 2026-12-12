@@ -46,6 +46,11 @@ impl AnalogLowering<'_, '_, '_> {
         for _ in 1..depth {
             opened = self.open_twins_of_twins(scope, opened, body.span);
         }
+        // a call of a closure is read as its body where it stands, so the tangent written beside each statement differentiates
+        // the body (a closure bound before the loop holds what it captured there), never a call through a pointer (§14.2.3)
+        if !scope.values.loop_tangents.is_empty() {
+            scope.values.expand_closure_calls = true;
+        }
     }
 
     /// The twins, against every probe, of the twins `opened` just started (each with the expression it started from, which
@@ -81,6 +86,9 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Closes the twins of the loop that has been lowered.
     pub(in crate::elaboration) fn close_loop_tangents(&mut self, scope: &mut ElaboratorScope) {
+        if !scope.values.loop_tangents.is_empty() {
+            scope.values.expand_closure_calls = false;
+        }
         scope.values.loop_tangents.clear();
     }
 
@@ -134,9 +142,8 @@ impl AnalogLowering<'_, '_, '_> {
         opened
     }
 
-    /// The twins of the immutable locals in reach that a pattern bound (a destructuring `let`, an `if let`, a `match` arm, a
-    /// `for` element), which have no source of their own to read again: each starts from the tangent of the value it was bound
-    /// to (`bound_tangent`). A local with no such value keeps no twin, and a tangent that reads it is refused by name.
+    /// The twins of the locals in reach that hold the value a statement bound them to and have no source of their own to read
+    /// again (a name a pattern bound, a local of a loop's replay): each starts from the tangent of that value (`bound_tangent`). A local with no such value keeps no twin, and a tangent that reads it is refused by name.
     fn open_bound_twins(&mut self, scope: &mut ElaboratorScope, variable: Variable, span: Span, twins: &mut BTreeMap<u32, u32>) -> Vec<(u32, LoweredExpr)> {
         let mut opened = Vec::new();
         let mut bound: Vec<u32> = scope.values.local_index.values().copied().collect();
@@ -145,7 +152,7 @@ impl AnalogLowering<'_, '_, '_> {
         bound.dedup();
         for local in bound {
             let held = &scope.values.locals[local as usize];
-            if twins.contains_key(&local) || held.mutable || !Differentiation::has_tangent(&self.state.builder, &held.value_type) {
+            if twins.contains_key(&local) || !Differentiation::has_tangent(&self.state.builder, &held.value_type) {
                 continue;
             }
             let reported = self.state.diagnostics.len();
@@ -158,9 +165,9 @@ impl AnalogLowering<'_, '_, '_> {
         opened
     }
 
-    /// The tangent against `variable` of the value the immutable local `local` was bound to, read where the loop opens: a block
-    /// that binds again, in order, `local` and every immutable local its value reads (each reads only such locals, which never
-    /// changed since), whose value is `local`. `None` when one of them reads a local that may have changed.
+    /// The tangent against `variable` of the value the local `local` was bound to, read where the loop opens: a block that binds
+    /// again, in order, `local` and every local its value reads (each still holds the value it was bound to), whose value is
+    /// `local`. `None` when one of them was assigned since.
     fn bound_tangent(&mut self, scope: &mut ElaboratorScope, local: u32, variable: Variable, span: Span) -> Option<LoweredExpr> {
         let chain = self.bound_chain(scope, local)?;
         let origin = self.state.locator.origin(scope.values.file, span);
@@ -175,17 +182,14 @@ impl AnalogLowering<'_, '_, '_> {
         self.differentiated(scope, block, variable, None, span, &origin)
     }
 
-    /// `local` and the immutable locals the value it was bound to reads, transitively, in the order they were bound; `None`
-    /// when one of them is assignable or was bound to no value of its own.
+    /// `local` and the locals the value it was bound to reads, transitively, in the order they were bound; `None` when one of
+    /// them was assigned since it was bound, or bound to no value of its own.
     fn bound_chain(&self, scope: &ElaboratorScope, local: u32) -> Option<Vec<u32>> {
         let mut chain = std::collections::BTreeSet::new();
         let mut open = vec![local];
         while let Some(link) = open.pop() {
             if !chain.insert(link) {
                 continue;
-            }
-            if scope.values.locals[link as usize].mutable {
-                return None;
             }
             let value = *scope.values.bound_values.get(&link)?;
             open.extend(self.free_locals(value));

@@ -125,8 +125,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The initializer of each local a plain `let` bound: a condition that reads the local reads
     /// what it holds (`selectors.rs`).
     pub(in crate::elaboration) local_initializers: BTreeMap<u32, LoweredExpr>,
-    /// The value each immutable local a statement bound was bound to (`bind_let`): the tangent twin of a local a pattern bound
-    /// before a loop is the tangent of this value, read again where the loop opens (`loop_tangents.rs`).
+    /// The value each local a statement bound was bound to (`bind_let`), until an assignment writes it: the tangent twin of a
+    /// local with no source of its own to read again (a name a pattern bound, a local of a loop's replay) starts from the
+    /// tangent of this value where the loop opens (`loop_tangents.rs`).
     pub(in crate::elaboration) bound_values: BTreeMap<u32, LoweredExpr>,
     /// Whether a plain `let` binds no local and stands for its source expression at each read: the argument of an event is an
     /// expression of its own, which has no local to bind one to (§13 rule 4).

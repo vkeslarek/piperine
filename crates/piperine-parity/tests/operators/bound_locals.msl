@@ -331,3 +331,16 @@ module LoopNestedBreak(a: Electrical, o: Electrical) {}
 analog for LoopNestedBreak { let r = 0.0; let n = 0; let m = 1.0; while n < 2 { let j = 0; while j < 2 { m = m * v(a, gnd); if m < 0.3 { break; } j += 1; } r = r + ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> r + m; }
 module BenchLoopNestedBreak() { signal a: Electrical; signal o: Electrical; let m = LoopNestedBreak(a, o); }
 analog for BenchLoopNestedBreak { v(a, gnd) +> 0.7; }
+
+module LoopDdxThenDdxAfter(a: Electrical, o: Electrical) {}
+analog for LoopDdxThenDdxAfter { let r = 0.0; let n = 0; let m = 1.0; while n < 3 { m = m * v(a, gnd); r = ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> r + ddx(m, v(a, gnd)); }
+module BenchLoopDdxThenDdxAfter() { signal a: Electrical; signal o: Electrical; let m = LoopDdxThenDdxAfter(a, o); }
+analog for BenchLoopDdxThenDdxAfter { v(a, gnd) +> 0.7; }
+module LoopSumThenDdxAfter(a: Electrical, o: Electrical) {}
+analog for LoopSumThenDdxAfter { let r = 0.0; let n = 0; let m = v(a, gnd); let s = 0.0; while n < 3 { m = m * v(a, gnd); s = s + m; r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r + ddx(s, v(a, gnd)) + ddx(m, v(a, gnd)); }
+module BenchLoopSumThenDdxAfter() { signal a: Electrical; signal o: Electrical; let m = LoopSumThenDdxAfter(a, o); }
+analog for BenchLoopSumThenDdxAfter { v(a, gnd) +> 0.7; }
+module LoopAssignsClosureCall(a: Electrical, o: Electrical) {}
+analog for LoopAssignsClosureCall { let r = 0.0; let n = 0; let m = 1.0; let c = v(a, gnd); let f = |u: f64| u * c; c = 5.0; while n < 2 { m = f(m); r = ddx(f(m), v(a, gnd)); n += 1; } v(o, gnd) +> r; }
+module BenchLoopAssignsClosureCall() { signal a: Electrical; signal o: Electrical; let m = LoopAssignsClosureCall(a, o); }
+analog for BenchLoopAssignsClosureCall { v(a, gnd) +> 0.7; }

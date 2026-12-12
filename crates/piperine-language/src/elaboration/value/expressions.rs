@@ -630,9 +630,7 @@ impl ValueLowering<'_, '_, '_> {
     /// alike (an `if let`, a `match` arm, a destructuring `let`, a `for` element), so each carries its tangent the same way.
     pub(in crate::elaboration) fn bind_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, local: u32, init: LoweredExpr, span: Span) {
         out.push(self.statement(Statement::Let { local, initial_value: init }));
-        if !scope.values.locals[local as usize].mutable {
-            scope.values.bound_values.insert(local, init);
-        }
+        scope.values.bound_values.insert(local, init);
         self.analog().bind_twins(scope, out, local, init, span);
     }
 

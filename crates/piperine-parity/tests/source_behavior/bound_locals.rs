@@ -173,3 +173,11 @@ fn a_twin_has_twins_of_its_own_so_a_ddx_of_a_ddx_in_a_runtime_loop_is_the_second
     // (`m` reaches `x^2`, then `x^4` where the inner loop leaves): `r = 2x + 4x^3`, plus `m` = 2.772 + 0.2401 = 3.0121
     BoundLocals::assert_all(&[("BenchLoopDdxOfDdx", 4.2), ("BenchLoopDdxOfStoredDdx", 17.948), ("BenchLoopNestedBreak", 3.0121)]);
 }
+
+#[test]
+fn a_ddx_after_a_loop_that_holds_a_ddx_and_a_closure_call_assigned_in_it_run() {
+    // the loop is replayed where it ends, its twins with it: `m = x^3`, `r = 3x^2`, then `ddx(m)` after the loop, 2 * 1.47 = 2.94;
+    // `s = x^2 + x^3 + x^4` summed with `r += ddx(s)` (8.512), then `ddx(s)` (4.242) and `ddx(m)` (1.372) after it: 14.126; a closure
+    // bound before the loop (`f(u) = u c`, `c = x` there) assigned in it, `m = f(m)` twice, `r = ddx(f(m))` = `3x^2` = 1.47
+    BoundLocals::assert_all(&[("BenchLoopDdxThenDdxAfter", 2.94), ("BenchLoopSumThenDdxAfter", 14.126), ("BenchLoopAssignsClosureCall", 1.47)]);
+}

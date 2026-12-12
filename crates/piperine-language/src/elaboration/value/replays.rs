@@ -62,7 +62,8 @@ impl ValueLowering<'_, '_, '_> {
         let mut bound = Vec::new();
         for (binding, initial_value) in starts {
             let local = self.bind_local(&mut replay, binding)?;
-            statements.push(self.statement(Statement::Let { local, initial_value }));
+            let span = self.state.design.declaration_data(binding).span;
+            self.bind_let(&mut replay, &mut statements, local, initial_value, span);
             bound.push((binding, local));
         }
         let origin = self.expression_origin(looped);

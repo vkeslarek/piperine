@@ -50,12 +50,15 @@ impl ValueLowering<'_, '_, '_> {
             self.refuse(scope.values.file, node.span, ValueForm::AssignmentToPlaceWhoseTypeHasNo);
             return false;
         }
+        // the local no longer holds the value it was bound to
+        scope.values.bound_values.remove(&place.local);
         // `a &= b` on a library type is `a = a & b`: the call of the operator's `impl` function (Appendix H.10 rule 4)
         if op.is_some()
             && let Some(Callee::Method(function)) = self.state.types.callee(expr)
         {
             let origin = self.expression_origin(expr);
             let Some(value) = self.lower_method_call(scope, expr, function, lhs, &[rhs], origin) else { return false };
+            self.analog().assign_twins(scope, out, &place, None, value, node.span);
             out.push(self.statement(Statement::Assign { place, operator: None, value }));
             self.note_assignment(scope, &AssignmentNote { assignment: expr, target: lhs, operator: op, value: rhs, method: Some(function) });
             return true;
