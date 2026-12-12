@@ -233,3 +233,15 @@ fn a_loop_whose_ddx_calls_name_two_probes_carries_a_twin_set_for_each() {
         ("BenchLoopMixedOrders", 4.23),
     ]);
 }
+
+#[test]
+fn a_ddx_of_a_ddx_read_after_a_runtime_loop_is_the_second_derivative_of_what_the_loop_left() {
+    // the loop leaves `m = x^3` (`x` = 0.7): `ddx(ddx(m))` = `6x` = 4.2; with `d = ddx(m)` stored in the loop, `ddx(d)` after it is
+    // 4.2 again, 8.4 in all; with `d = ddx(ddx(m))` in the loop, 8.4; a struct field the loop multiplies three times, 4.2
+    BoundLocals::assert_all(&[
+        ("BenchDdxOfDdxAfterLoop", 4.2),
+        ("BenchDdxOfStoredAfterLoop", 8.4),
+        ("BenchDdxOfDdxInAndAfterLoop", 8.4),
+        ("BenchDdxOfDdxFieldAfterLoop", 4.2),
+    ]);
+}

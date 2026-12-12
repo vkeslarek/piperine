@@ -402,3 +402,20 @@ module LoopMixedOrders(a: Electrical, b: Electrical, o: Electrical) {}
 analog for LoopMixedOrders { let r = 0.0; let n = 0; let m = 1.0; while n < 2 { m = m * v(a, gnd) * v(b, gnd); r = r + ddx(ddx(m, v(a, gnd)), v(b, gnd)) + ddx(ddx(m, v(b, gnd)), v(b, gnd)) + ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
 module BenchLoopMixedOrders() { signal a: Electrical; signal b: Electrical; signal o: Electrical; let m = LoopMixedOrders(a, b, o); }
 analog for BenchLoopMixedOrders { v(a, gnd) +> 0.7; v(b, gnd) +> 0.5; }
+struct Carried { a: f64, b: f64 }
+module DdxOfDdxAfterLoop(a: Electrical, o: Electrical) {}
+analog for DdxOfDdxAfterLoop { let n = 0; let m = 1.0; while n < 3 { m = m * v(a, gnd); n += 1; } v(o, gnd) +> ddx(ddx(m, v(a, gnd)), v(a, gnd)); }
+module BenchDdxOfDdxAfterLoop() { signal a: Electrical; signal o: Electrical; let m = DdxOfDdxAfterLoop(a, o); }
+analog for BenchDdxOfDdxAfterLoop { v(a, gnd) +> 0.7; }
+module DdxOfStoredAfterLoop(a: Electrical, o: Electrical) {}
+analog for DdxOfStoredAfterLoop { let n = 0; let m = 1.0; let d = 0.0; while n < 3 { m = m * v(a, gnd); d = ddx(m, v(a, gnd)); n += 1; } v(o, gnd) +> ddx(d, v(a, gnd)) + ddx(ddx(m, v(a, gnd)), v(a, gnd)); }
+module BenchDdxOfStoredAfterLoop() { signal a: Electrical; signal o: Electrical; let m = DdxOfStoredAfterLoop(a, o); }
+analog for BenchDdxOfStoredAfterLoop { v(a, gnd) +> 0.7; }
+module DdxOfDdxInAndAfterLoop(a: Electrical, o: Electrical) {}
+analog for DdxOfDdxInAndAfterLoop { let n = 0; let m = 1.0; let d = 0.0; while n < 3 { m = m * v(a, gnd); d = ddx(ddx(m, v(a, gnd)), v(a, gnd)); n += 1; } v(o, gnd) +> d + ddx(ddx(m, v(a, gnd)), v(a, gnd)); }
+module BenchDdxOfDdxInAndAfterLoop() { signal a: Electrical; signal o: Electrical; let m = DdxOfDdxInAndAfterLoop(a, o); }
+analog for BenchDdxOfDdxInAndAfterLoop { v(a, gnd) +> 0.7; }
+module DdxOfDdxFieldAfterLoop(a: Electrical, o: Electrical) {}
+analog for DdxOfDdxFieldAfterLoop { let n = 0; let q = Carried { a: v(a, gnd), b: 1.0 }; while n < 3 { q.b = q.b * q.a; n += 1; } v(o, gnd) +> ddx(ddx(q.b, v(a, gnd)), v(a, gnd)); }
+module BenchDdxOfDdxFieldAfterLoop() { signal a: Electrical; signal o: Electrical; let m = DdxOfDdxFieldAfterLoop(a, o); }
+analog for BenchDdxOfDdxFieldAfterLoop { v(a, gnd) +> 0.7; }

@@ -35,8 +35,8 @@ impl AnalogLowering<'_, '_, '_> {
             standalone.analog.differentiated = true;
             standalone.analog.value_input = true;
             // the block holds locals the value may bind (a loop that stays a loop it reads, a `loop` that yields a value), where
-            // the argument of a core module's input holds none
-            standalone.values.may_bind_locals = !scope.digital.no_locals;
+            // the argument of a core module's input holds none; a `ddx` nested in the argument of a `ddx` binds where that one does
+            standalone.values.may_bind_locals = !scope.digital.no_locals || scope.values.may_bind_locals;
             // a local the derivative would read is refused by the pass, naming it; the locals of the
             // closure a `limit` takes are never read, `limit` being transparent
             // the locals the argument binds (a closure's parameter, a `let` of a block) take the ids after the table's own: one table is the
