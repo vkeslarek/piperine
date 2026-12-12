@@ -33,8 +33,20 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.values.may_bind_locals = !scope.digital.no_locals;
         // a local the derivative would read is refused by the pass, naming it; the locals of the
         // closure a `limit` takes are never read, `limit` being transparent
+        // an argument that assigns a local binds its locals as written (§14.2.3): its `let`s are real locals, and the `let`s outside
+        // it are read as their values, as the replay of a loop reads them (`replays.rs`)
+        let binds_locals = standalone.values.may_bind_locals && self.assigns_a_local(*value);
+        if binds_locals {
+            standalone.digital.no_locals = false;
+            standalone.values.in_replay = true;
+            standalone.values.inline_lets = false;
+            standalone.values.locals = scope.values.locals.clone();
+        }
         let expr = self.values().lower_expression(&mut standalone, *value)?;
         scope.adopt_standalone(&mut standalone);
+        if binds_locals {
+            scope.values.locals = standalone.values.locals.clone();
+        }
         // the body of the derivative is the one being lowered: it has no id yet and the pass reads none of it
         let limit_arguments = self.state.analog.limit_tangents.clone();
         // a function the expansion left to the differentiator is a call: its body is in the builder before the pass reads it,
@@ -68,6 +80,13 @@ impl AnalogLowering<'_, '_, '_> {
         let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
         self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin });
         Some(derivative)
+    }
+
+    /// Whether the expression `value` holds an assignment.
+    fn assigns_a_local(&self, value: BodyExpressionId) -> bool {
+        let mut inside = vec![value];
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut inside);
+        inside.into_iter().any(|expression| matches!(self.state.design.expression_node(expression).kind, BodyExpressionKind::Assign { .. }))
     }
 
     /// The variable of `ddx` and whether the probe names its branch the other way round: the potential of the

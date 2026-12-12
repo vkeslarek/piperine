@@ -55,6 +55,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut replay = Self::alone(scope);
         replay.digital.no_locals = false;
         replay.values.in_replay = true;
+        replay.values.inline_lets = false;
         replay.values.may_bind_locals = true;
         replay.values.locals = scope.values.locals.clone();
         let mut statements = Vec::new();
