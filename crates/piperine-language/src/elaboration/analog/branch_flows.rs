@@ -36,6 +36,31 @@ impl AnalogLowering<'_, '_, '_> {
         Some(self.rewrite_leaves(derivative, &mut values))
     }
 
+    /// The value a `let` holds, read where code evaluates it on its own (a `delay` input, a `noise` density): the value was
+    /// lowered so that a `ddx` can differentiate it, which reads the flow of a branch with no potential contribution as a
+    /// leaf, and here the read of such a flow is the sum of the contributions to it (§11 rule 1). `None` after a diagnostic.
+    pub(in crate::elaboration) fn with_held_flows_as_sums(&mut self, scope: &mut ElaboratorScope, held: LoweredExpr, span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let mut values = LeafValues { sums: Vec::new(), done: std::collections::HashMap::new() };
+        let mut open = vec![held];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(at) = open.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            let Some(kind) = self.state.builder.expression_kind(at).cloned() else { continue };
+            if let Expression::Flow { branch } = kind
+                && !values.sums.iter().any(|(known, _)| *known == branch)
+                && let Some(ends) = scope.analog.branches.get(branch as usize).map(|b| (b.plus, b.minus))
+                && self.sums_flow(scope, ends)
+            {
+                let sum = self.flow_sum(scope, ends.0, ends.1, span, origin)?;
+                values.sums.push((branch, sum));
+            }
+            open.extend(kind.operands());
+        }
+        Some(self.rewrite_leaves(held, &mut values))
+    }
+
     /// `expression` with the flow reads of `values` replaced; an expression with no such read is itself.
     fn rewrite_leaves(&mut self, expression: LoweredExpr, values: &mut LeafValues) -> LoweredExpr {
         if let Some(done) = values.done.get(&expression) {
@@ -117,7 +142,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// the initializer of a `let` such an input reads.
     fn flows_read_where_code_stands_alone(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> Vec<(Terminal, Terminal)> {
         let bindings = self.bindings_read_where_code_stands_alone(module);
-        let mut roots: Vec<BodyExpressionId> = self.initializers_of_lets(module).into_iter().filter(|(binding, _)| bindings.contains(binding)).map(|(_, initializer)| initializer).collect();
+        let mut roots: Vec<BodyExpressionId> = self.writes_of_lets(module).into_iter().filter(|(binding, _)| bindings.contains(binding)).map(|(_, initializer)| initializer).collect();
         for expression in self.module_expressions(module) {
             let reads_alone = matches!(self.state.types.callee(expression), Some(crate::types::Callee::CoreModule(crate::pom::LanguageItem::Limit | crate::pom::LanguageItem::Ddt | crate::pom::LanguageItem::Delay | crate::pom::LanguageItem::Noise | crate::pom::LanguageItem::Convolve | crate::pom::LanguageItem::LastAccepted)));
             if let (true, BodyExpressionKind::Call { arguments, .. }) = (reads_alone, &self.state.design.expression_node(expression).kind) {

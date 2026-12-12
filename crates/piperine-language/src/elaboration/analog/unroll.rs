@@ -237,7 +237,7 @@ impl AnalogLowering<'_, '_, '_> {
                 arguments.iter().for_each(|argument| self.collect_bindings_read(argument.value, &mut read));
             }
         }
-        let lets = self.initializers_of_lets(module);
+        let lets = self.writes_of_lets(module);
         loop {
             let known = read.len();
             for (binding, initializer) in &lets {
@@ -261,6 +261,15 @@ impl AnalogLowering<'_, '_, '_> {
                 out.insert(binding);
             }
         }
+    }
+
+    /// Every expression that gives a `let` of `module` a value: its initializer, and each assignment to it or to a part of it
+    /// (the whole assignment, whose left side indexes and whose right side is the value). What a `let` reads where code
+    /// stands alone is any of these.
+    pub(in crate::elaboration) fn writes_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
+        let mut writes = self.initializers_of_lets(module);
+        writes.extend(self.module_expressions(module).into_iter().filter_map(|expression| self.assigned_root(expression).map(|binding| (binding, expression))));
+        writes
     }
 
     /// The `let`s written in the behaviors of `module` that bind a name, each with its initializer.

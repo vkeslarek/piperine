@@ -486,7 +486,7 @@ impl ValueLowering<'_, '_, '_> {
             // is refused.
             None if scope.reads_lets_as_values() && scope.values.replay_held.contains_key(&decl) && !scope.values.may_bind_locals => self.refuse_replay(scope, decl),
             None if scope.reads_lets_as_values() && scope.values.unreadable.contains_key(&decl) => self.refuse_unreadable(scope, decl),
-            None if scope.reads_lets_as_values() && scope.values.assigned_values.contains_key(&decl) => scope.values.assigned_values.get(&decl).copied(),
+            None if scope.reads_lets_as_values() && scope.values.assigned_values.contains_key(&decl) => self.read_assigned_value(scope, decl, span, &origin),
             // The result of a `limit` is a named value: a read in a `ddx` value reads the expression the `let` bound, one site
             // (a named result), and the derivative of its argument is taken where no local is readable (`results.rs`). Code evaluated on
             // its own at a solution (a `noise` density, a `delay` input, even inside a `ddx`) reads the source, whose `limit` is

@@ -83,6 +83,17 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// The value the `let` `binding` holds after its assignments, read where code stands alone: where it is differentiated the
+    /// value keeps the flow of a branch with no potential contribution a leaf, and anywhere else that flow is the sum of the
+    /// contributions to it (`branch_flows.rs`). `None` after a diagnostic.
+    pub(super) fn read_assigned_value(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, span: crate::msl::Span, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let held = scope.values.assigned_values.get(&binding).copied()?;
+        if scope.analog.differentiated {
+            return Some(held);
+        }
+        self.analog().with_held_flows_as_sums(scope, held, span, origin)
+    }
+
     /// Refuses the read of the `let` `binding` that an assignment left unreadable, by the diagnostics of that assignment.
     pub(super) fn refuse_unreadable(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
         for refusal in scope.values.unreadable.get(&binding).cloned().unwrap_or_default() {
