@@ -38,3 +38,20 @@ The library table, the licence texts and the tool list with sources are in `rese
 - `spec-closure`, merged: a stable POM.
 - `design-attributes`.
 - The external subcommand of `cli-packages`.
+
+## Decisions (user, 2026-12-12)
+
+The user took the recommendations, with the exceptions below. Their words: "Vou com a recomendação com algumas excessões. Numero 3 eu acho que attribute é o caminho correto. No design attributes tem a opção de marcar o atributo em um package externo e isso que vai trazer por exemplo o schematic correto. Eu desvincularia o attribute do schematic symbol do footprint pq um BJT pode ter mais de um footprint, inclusive o mesmo part number poder ter vários. Isso funciona para o 4, alguém que quer colocar um footprint específico, usa o attribute específico do footprint que sobrescreve o padrão. [...] No 6, recomendo algo para gerar um schema bonito. Isso é chamariz do projeto. E quanto ao quando fazer: No ultimo lugar, pos emuladores esp32 e arduino."
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Scope of v1 | **(b)**: the schematic with `Sim.*` fields, and the footprints assigned, so KiCad's "Update PCB" places the parts. BOM and part numbers come later. |
+| 2 | Direction | Piperine → KiCad only. KiCad → Piperine comes later. |
+| 3 | Where symbol and footprint come from | **Attributes, not an equivalence table in the plugin.** `design-attributes` lets an external package attach an attribute to an item it does not own (`design-attributes/idea.md`), so a package brings the right symbol for, say, `std::spice::Resistor`. **The symbol attribute and the footprint attribute are separate**, because one BJT can have several footprints, and so can one part number. |
+| 4 | When a device names no package | **The footprint attribute.** A component library may give a BJT a default footprint, and a user overrides it with the same attribute mechanism, per instance or per design. |
+| 5 | Hierarchy | **(a)**: hierarchical sheets that mirror the POM. |
+| 6 | Schematic layout | **A beautiful schematic**: real placement and routing, because it is what draws people to the project. A grid joined by net labels is not the target. The engine is chosen at refine; `schematizer` (MIT, Rust) is a candidate. |
+| 7 | Where it lives | Rust, its own repository, MIT code. Generated footprints are CC0; the official KiCad library is referenced by name and never embedded. |
+| 8 | When | **Last**, after the emulators (`arduino-simulator`, then `esp32-simulator`). |
+
+The "Equivalences as data" bullet under "Shape" is superseded by decisions 3 and 4: the mapping lives in attributes, not in a table inside the plugin.
