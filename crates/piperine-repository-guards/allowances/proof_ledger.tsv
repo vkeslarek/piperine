@@ -446,3 +446,5 @@ spec-closure	C447	run api-session names no test explicit_nodes::hist02_ac4_host_
 spec-closure	C448	run parity-behavior names no test reactions::hist02_ac5_reaction_reads_ddt_q_instant_event
 spec-closure	C449	run lang-std names no test library::hist02_ac6_declare_charge_flux_tracked_operators_keep_operands
 spec-closure	C450	run parity-behavior names no test behavioral_sources::sm19_ac5_closure_calls_ddt_control_net_matches_ngspice
+# spec-closure phase 1 round 4 (R4-2, the whole runtime for every design): composite-values C186 held the per-form runtime that ruling removes; its successor is `every_design_gets_the_whole_runtime` (transpile, print).
+composite-values	C186	run tw names no test a_design_without_number_widths_gets_todays_runtime_files
