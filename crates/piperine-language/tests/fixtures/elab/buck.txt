@@ -224,6 +224,8 @@ body Load
   carrier k_inject.t0: f64 signal init 0.0
   carrier k_inject.dt: f64 signal init 0.0
   branch b0 (p, gnd) flow
+  unlisted "k_step" module "transition"
+  unlisted "k_inject" module "transition"
   drive k_step.x = if step { 1.0 } else { 0.0 }
   drive k_step.xd = k_step.x after 0.0
   drive k_inject.x = if inject { 1.0 } else { 0.0 }
@@ -327,6 +329,7 @@ body PowerSwitch
   carrier gate.dt: f64 signal init 0.0
   branch b0 (d, s) flow
   observable "gch" Analog = gch
+  unlisted "gate" module "transition"
   local gch: f64
   drive gate.x = if g { 1.0 } else { 0.0 }
   drive gate.xd = gate.x after 0.0

@@ -231,7 +231,8 @@ A **path** is the hierarchical name of an item of the elaborated design:
    of a type with `Repr`; its value is the one at the accepted solution (rule 6). Three such
    `let`s are refused by name, `P0001`, and not read: one whose value places a primitive, a
    `ddt`, a `delay` or a `convolve` (`GAPS.md` L105); one whose value places a module with a
-   result inside an expression, `2.0 * Load(d)` (`GAPS.md` L104); and one that reads a carrier
+   result, bound to the placement (`let l = Load(d);`) or inside an expression
+   (`2.0 * Load(d)`) (`GAPS.md` L104); and one that reads a carrier
    holding an array, `bus[0]` (`GAPS.md` H20). A path that
    names a `let` of a nested block, or of an elaboration-value type, is `E0801`. A `let` of an
    `analog` block that has the name of a param, a port, a signal or a body `let` of its module

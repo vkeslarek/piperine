@@ -1,0 +1,55 @@
+//! A `match` that binds the payload of an enum variant and computes with it (§1.6, §13 rule 4), run: the arm `t + ..` is printed as
+//! an operand, never as a statement followed by a leading `+`. The source holds `a` at 0.7 V or 0.3 V.
+
+/// A delay, or none.
+enum Mode { After(f64), Never }
+
+/// A source of `dc` volts.
+pub module Src(p: Electrical, n: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(p, n) +> dc; }
+
+/// `q` is the delayed `t + v(a)` of the payload `t` of the param `mode`: 2.7 V at 0.7 V, 2.3 V at 0.3 V.
+module DelayedPayload(a: Electrical, q: Electrical) { mode: Mode = Mode::After(2.0); }
+analog for DelayedPayload {
+    v(q, gnd) +> delay(match mode { Mode::After(t) => t + v(a, gnd), Mode::Never => 0.0 }, 1n);
+}
+
+/// `a` at 0.7 V.
+module DelayHigh() {
+    signal a: Electrical;
+    signal q: Electrical;
+    let s = Src(a, gnd);
+    let d = DelayedPayload(a, q);
+}
+
+/// `a` at 0.3 V.
+module DelayLow() {
+    signal a: Electrical;
+    signal q: Electrical;
+    let s = Src(a, gnd) { dc: 0.3 };
+    let d = DelayedPayload(a, q);
+}
+
+/// An analog-only design with no param, loop or integer: `o` matches a variant the potential chooses, read at run time through
+/// the whole runtime (`runtime::Panic` for a variant that is not the one read): 3 V at 0.7 V, 1 V at 0.3 V.
+module ChosenPayload(a: Electrical, o: Electrical) {}
+analog for ChosenPayload {
+    let chosen = if v(a, gnd) > 0.5 { Mode::After(2.0) } else { Mode::Never };
+    v(o, gnd) +> match chosen { Mode::After(t) => t + 1.0, Mode::Never => 1.0 };
+}
+
+/// `a` at 0.7 V.
+module ChosenHigh() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let s = Src(a, gnd);
+    let c = ChosenPayload(a, o);
+}
+
+/// `a` at 0.3 V.
+module ChosenLow() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let s = Src(a, gnd) { dc: 0.3 };
+    let c = ChosenPayload(a, o);
+}

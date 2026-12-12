@@ -40,7 +40,7 @@ impl ObservablePath {
                         "`{label}` is a `let` whose value places a primitive (a `ddt`, a `delay` or a `convolve`): its operating-point variable would add a site to every design, so it is not listed (GAPS.md L105)"
                     ),
                     UnlistedPlacement::Module(module) => format!(
-                        "`{label}` is a `let` whose value places the module `{module}` inside an expression: that placement is inlined into its placer with no instance of its own, so its value is not listed (GAPS.md L104)"
+                        "`{label}` is a `let` whose value places the module `{module}` (bound to the placement or inside an expression): that placement is inlined into its placer with no instance of its own, so its value is not listed (GAPS.md L104)"
                     ),
                 };
                 Err(Failure::Host { code: "P0001", message })

@@ -292,25 +292,44 @@ fn sm03_ac2_a_body_let_that_places_a_delay_is_p0001_by_name_never_names_nothing(
 /// expression.
 const VIA_LOAD_SOURCE: &str = "pub module Load(p: Electrical) -> f64 { r: f64 = 1k; v(p) / r }\n\
     pub module VoltageSource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for VoltageSource { v(p, n) +> dc; }\n\
-    pub module H(d: Electrical) { let viaload = 2.0 * Load(d); }\nanalog for H { i(d, gnd) +> 1e-3 * viaload; }\n\
+    pub module H(d: Electrical) { let viaload = 2.0 * Load(d); let l = Load(d); let viacast = (Load(d)); }\nanalog for H { i(d, gnd) +> 1e-3 * viaload; }\n\
     module Top() {\n    signal a: Electrical;\n    let v1 = VoltageSource(a, gnd);\n    let x = H(a);\n}\n";
 
 #[test]
 fn sm03_ac2_a_body_let_that_places_a_module_with_a_result_is_p0001_naming_the_module() {
     // GAPS.md L104: `Load` is a user module with a result, inlined into `H` with no instance of its own, so `viaload` is not
     // listed; the path is refused by name, and the text names the module, never a primitive
-    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["x.viaload".into()], ..RequestOverrides::default() };
-    let dir = tempfile::tempdir().expect("tmp");
-    let file = dir.path().join("via_load.msl");
-    std::fs::write(&file, VIA_LOAD_SOURCE).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    match Session::open(&project, &spec, &CompileCache::shared().settings()) {
-        Err(Failure::Host { code: "P0001", message }) => {
-            assert!(message.contains("Top.x.viaload") && message.contains("the module `Load`") && message.contains("L104"), "{message}");
-            assert!(!message.contains("primitive"), "{message}");
+    ViaLoad::assert_refused("viaload");
+}
+
+#[test]
+fn sm03_ac2_a_body_let_bound_to_a_placement_of_a_module_with_a_result_is_p0001_naming_the_module() {
+    // GAPS.md L104 and §21 rule 5: `let l = Load(d);` binds the placement itself, plain or in parentheses; its path is refused by
+    // name as `viaload` is, never `E0801`
+    ViaLoad::assert_refused("l");
+    ViaLoad::assert_refused("viacast");
+}
+
+/// The design of `VIA_LOAD_SOURCE`, opened with one path printed.
+struct ViaLoad;
+
+impl ViaLoad {
+    /// Asserts that printing `x.<name>` is `P0001` naming `Top.x.<name>`, the module `Load` and L104, never a primitive.
+    fn assert_refused(name: &str) {
+        let path = format!("x.{name}");
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec![path.clone()], ..RequestOverrides::default() };
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("via_load.msl");
+        std::fs::write(&file, VIA_LOAD_SOURCE).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        match Session::open(&project, &spec, &CompileCache::shared().settings()) {
+            Err(Failure::Host { code: "P0001", message }) => {
+                assert!(message.contains(&format!("Top.{path}")) && message.contains("the module `Load`") && message.contains("L104"), "{message}");
+                assert!(!message.contains("primitive"), "{message}");
+            }
+            Err(other) => panic!("P0001 for `{path}`, found {other}"),
+            Ok(_) => panic!("`{path}` places a module"),
         }
-        Err(other) => panic!("P0001 for `x.viaload`, found {other}"),
-        Ok(_) => panic!("`x.viaload` places a module"),
     }
 }
