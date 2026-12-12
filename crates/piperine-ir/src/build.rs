@@ -533,6 +533,19 @@ impl IrBuilder {
         ExpressionId(self.expressions.len() as u32 - 1)
     }
 
+    /// Gives expression `id`, added before, the form `kind`, its type and origin kept: a value standing where the code that
+    /// computes it is not yet known (the elaborator patches a placeholder this way). `false` for an id this builder never
+    /// handed out, with nothing changed.
+    pub fn replace_expression(&mut self, id: ExpressionId, kind: Expression) -> bool {
+        match self.expressions.get_mut(id.index()) {
+            Some(data) => {
+                data.kind = kind;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// The form of expression `id` added before, for a pass that classifies what it just built
     /// (the elaborator reads the conditions of a contribution this way); `None` for an id this
     /// builder never handed out.

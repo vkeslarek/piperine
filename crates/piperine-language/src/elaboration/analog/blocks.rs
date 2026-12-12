@@ -42,6 +42,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             stmts.get_or_insert_with(Vec::new).extend(lowered);
         }
+        self.patch_flow_reads();
         // The statements that add to a flow sum run ahead of those that read it (`flow_order.rs`).
         if let Some(all) = stmts.take() {
             let span = self.state.design.declaration_data(module).span;

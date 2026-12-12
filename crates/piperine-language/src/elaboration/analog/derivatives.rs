@@ -153,6 +153,9 @@ impl AnalogLowering<'_, '_, '_> {
         // the stimulus sites and the branches of the enclosing scope stay numbered as they are: one the code adds is the next
         standalone.analog.stimuli = scope.analog.stimuli.clone();
         standalone.analog.branches = scope.analog.branches.clone();
+        // the sums of the flows of branches with no potential contribution: the input of a core module reads them as the block does
+        standalone.analog.flow_sums = scope.analog.flow_sums.clone();
+        standalone.analog.flow_reads_are_patched = true;
         standalone
     }
 }

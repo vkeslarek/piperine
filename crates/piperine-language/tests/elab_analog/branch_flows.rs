@@ -120,3 +120,19 @@ fn eval08_ac7_i_b_reads_flow_potential_branch_declared() {
     let text = ir.to_string();
     assert!(text.contains("b1.potential +> direct ((-flow(b0)) + (10.0 * flow(b0)))"), "{text}");
 }
+
+#[test]
+fn a_flow_read_inside_the_input_of_a_core_module_is_the_sum_and_a_true_cycle_stays_e0353() {
+    // the input of `ddt` and of `delay` reads the sum the block holds of the flow, as the block does: no cycle, no `E0353`
+    let read = SourceElaboration::run(&Sources::design("v(o, gnd) +> ddt(i(a, gnd)) + delay(i(a, gnd), 1n); i(a, gnd) +> 1.0;"), "Top");
+    assert!(read.is_ok(), "{:?}", read.err().map(|found| found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
+    // the contribution to the branch reads, in the input of `ddt`, the flow it adds to: a cycle with no unknown in it
+    let cycle = SourceElaboration::run(&Sources::design("i(a, gnd) +> ddt(i(a, gnd));"), "Top").expect_err("a cycle through a core module");
+    assert_eq!(SourceElaboration::codes(&cycle), ["E0353"]);
+}
+
+#[test]
+fn a_flow_read_in_a_guard_of_a_contribution_to_the_same_branch_is_e0353() {
+    let cycle = SourceElaboration::run(&Sources::design("if i(a, gnd) > 0.5 { i(a, gnd) +> 2.0; } v(o, gnd) +> ddt(i(a, gnd));"), "Top").expect_err("a guard that reads the sum it guards");
+    assert!(!SourceElaboration::codes(&cycle).is_empty() && SourceElaboration::codes(&cycle).iter().all(|code| code == "E0353"), "{cycle:?}");
+}

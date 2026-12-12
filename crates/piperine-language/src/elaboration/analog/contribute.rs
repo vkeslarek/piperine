@@ -65,6 +65,7 @@ impl AnalogLowering<'_, '_, '_> {
         let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
         if summed {
             self.accumulate_flow(scope, out, branch, &addends, span);
+            self.record_flow_term(scope, rhs, plus, minus, span);
         }
         out.push(self.statement(Statement::Contribute { branch, quantity: role, addends }));
         true

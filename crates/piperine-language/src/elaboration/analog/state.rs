@@ -25,12 +25,47 @@ pub(in crate::elaboration) struct AnalogSites {
     /// For a `limit` node bound to a `let`, the expression its argument is where no local is readable: what a `ddx` reads
     /// the derivative of in place of the argument, which may read a local of the `analog` block (`results.rs`).
     pub(in crate::elaboration) limit_tangents: BTreeMap<LoweredExpr, LoweredExpr>,
+    /// The reads of a flow sum made where code stands alone, each a placeholder the end of the module's `analog` code patches
+    /// into the sum of the contributions as the code that stands alone reads them (`branch_flows.rs`).
+    pub(in crate::elaboration) flow_reads: Vec<FlowRead>,
+    /// The contributions to a branch whose flow sum is read where code stands alone, each as that code reads it.
+    pub(in crate::elaboration) flow_terms: Vec<FlowTerm>,
+    /// The branches whose flow the module reads inside the input of a primitive that evaluates it where code stands alone.
+    pub(in crate::elaboration) standalone_flows: Vec<(Terminal, Terminal)>,
+}
+
+/// A read of a flow sum where code stands alone: the placeholder expression and the branch it reads.
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) struct FlowRead {
+    /// The expression the sum is patched into.
+    pub(in crate::elaboration) placeholder: LoweredExpr,
+    /// The branch as the read names it.
+    pub(in crate::elaboration) plus: Terminal,
+    /// The second terminal of the read.
+    pub(in crate::elaboration) minus: Terminal,
+    /// Where the read stands, for the cycle diagnostic.
+    pub(in crate::elaboration) span: crate::msl::Span,
+    /// The file of that span.
+    pub(in crate::elaboration) file: crate::pom::FileId,
+}
+
+/// A contribution to a branch whose flow sum is read where code stands alone.
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) struct FlowTerm {
+    /// The branch as the contribution names it.
+    pub(in crate::elaboration) plus: Terminal,
+    /// The second terminal of the contribution.
+    pub(in crate::elaboration) minus: Terminal,
+    /// What the contribution adds, under the conditions it sits in; `None` when it does not lower where code stands alone.
+    pub(in crate::elaboration) term: Option<LoweredExpr>,
 }
 
 /// The branch and site context of the analog code being lowered: the `limit`, `ac_stim` and `bound_step` sites, the
 /// branches and contributions, the arms the code sits in, and how a value a primitive evaluates on its own is read.
 #[derive(Default)]
 pub(in crate::elaboration) struct AnalogScope {
+    /// Whether a read of a flow sum is a placeholder patched at the end of the `analog` code: set where code stands alone.
+    pub(in crate::elaboration) flow_reads_are_patched: bool,
     /// The `limit` sites met so far.
     pub(in crate::elaboration) limits: Vec<AnalogSite>,
     /// The `ac_stim` sites met so far.

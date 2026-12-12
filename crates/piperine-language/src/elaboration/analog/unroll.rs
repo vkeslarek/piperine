@@ -229,7 +229,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The bindings read inside the arguments of a primitive of `module` that evaluates them where code stands alone, and
     /// inside the initializer of every `let` among them.
-    fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
+    pub(in crate::elaboration) fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
         let mut read = BTreeSet::new();
         for expr in self.module_expressions(module) {
             let reads_alone = matches!(self.state.types.callee(expr), Some(Callee::CoreModule(LanguageItem::Limit | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Noise | LanguageItem::Convolve | LanguageItem::LastAccepted) | Callee::CoreFunction(LanguageItem::Ddx)));
@@ -252,7 +252,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Adds to `out` every binding read inside `expr`.
-    fn collect_bindings_read(&self, expr: BodyExpressionId, out: &mut BTreeSet<DeclarationId>) {
+    pub(in crate::elaboration) fn collect_bindings_read(&self, expr: BodyExpressionId, out: &mut BTreeSet<DeclarationId>) {
         let mut inside = vec![expr];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
         for node in inside {
@@ -264,7 +264,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The `let`s written in the behaviors of `module` that bind a name, each with its initializer.
-    fn initializers_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
+    pub(in crate::elaboration) fn initializers_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let mut lets = Vec::new();
         for block in &data.behaviors {

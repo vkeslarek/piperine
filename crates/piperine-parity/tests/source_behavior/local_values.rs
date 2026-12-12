@@ -77,3 +77,9 @@ fn ddx_reads_a_let_assigned_in_a_loop_that_stays_a_loop() {
     // F15 `m = 1; n = 0; while n < 3 { m = m * v; n += 1 }` is `3 v^2` = 1.47; F25 `y = y * 3` twice is 9; F14 a `for` of three products is 1.47
     LocalValues::assert_all(&[("Bench15", 1.47), ("Bench25", 9.0), ("Bench14", 1.47)]);
 }
+
+#[test]
+fn a_flow_read_inside_the_input_of_a_core_module_is_the_sum() {
+    // F24 `v(o) +> ddt(i(a)) + delay(i(a), 1n); i(a) +> 1`: the sum of the branch is 1, `ddt` of a constant is 0 and `delay` holds 1 at the operating point
+    LocalValues::assert_all(&[("Bench24", 1.0)]);
+}
