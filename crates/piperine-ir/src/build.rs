@@ -543,11 +543,6 @@ impl IrBuilder {
         self.statements.get(id.index())
     }
 
-    /// The statement `id` added before; `None` for an id this builder never handed out.
-    pub(crate) fn statement_data(&self, id: StatementId) -> Option<&Statement> {
-        self.statements.get(id.index())
-    }
-
     /// The function `id` added before; `None` for an id this builder never handed out.
     pub(crate) fn function_data(&self, id: FunctionId) -> Option<&FunctionData> {
         self.functions.get(id.index())

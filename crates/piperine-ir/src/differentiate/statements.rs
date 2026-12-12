@@ -1,0 +1,492 @@
+//! Tangent statements beside the statements of a function (§14.2.3).
+//!
+//! The tangent of a statement is a statement beside it, under the same control flow: `let x = e` gains `let dx = de`,
+//! `x = e` (of a local, a field or an element) gains `dx = de` before it, and a `while`, a `loop`, a `for`, a `break`,
+//! a `continue` and an early `return` run as written, each carrying its tangent: a loop whose value holds an `f64`
+//! breaks with the value and its tangent, a `return` returns what the function being written returns. The tangent is
+//! that of the computation as it ran.
+//!
+//! The expression rules of the differentiator read an expression more than once (the product rule reads both
+//! factors), so they apply to a *pure* expression only: one with no statement and no control. [`Differentiation::flatten`]
+//! makes an expression pure by writing its statements and its control flow out to the statement list being written,
+//! before it, and binding what they yield to a local whose tangent local is bound beside it. A pattern `let` and an
+//! `if let` are `let`s of the parts of a composite and choices over them, so they need no rule of their own.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::build::IrBuilder;
+use crate::ids::{ExpressionId, StatementId};
+use crate::model::{BinaryOp, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
+
+use super::shape::{Part, Tangent, TangentShape};
+use super::{Differentiation, NotDifferentiable};
+
+/// The locals of the function being written, and the statement list its tangent statements go to.
+pub(crate) struct TangentFrame {
+    /// The locals of the function being written: the original's, then the tangent locals and the temporaries.
+    pub(crate) locals: Vec<Local>,
+    /// The tangent local of each local whose tangent is held in one.
+    pub(crate) tangent_of: BTreeMap<u32, u32>,
+    /// The locals written more than once (assigned, declared mutable, or bound by more than one `let`): their tangent
+    /// is held in a local from their first binding, zero or not.
+    held: BTreeSet<u32>,
+    /// The statements written so far into the innermost statement list.
+    written: Vec<StatementId>,
+    /// Whether each enclosing loop, innermost last, breaks with a value that holds an `f64`.
+    loops: Vec<bool>,
+}
+
+impl TangentFrame {
+    /// The frame of a function with the locals `locals` whose body is `body`.
+    pub(crate) fn of_function(builder: &IrBuilder, locals: Vec<Local>, body: ExpressionId) -> Self {
+        let mut bindings: BTreeMap<u32, usize> = BTreeMap::new();
+        let mut held: BTreeSet<u32> = locals.iter().enumerate().filter(|(_, local)| local.mutable).map(|(index, _)| index as u32).collect();
+        let mut open = vec![body];
+        let mut seen = BTreeSet::new();
+        while let Some(expression) = open.pop() {
+            if !seen.insert(expression) {
+                continue;
+            }
+            let Some(kind) = builder.expression_kind(expression) else { continue };
+            if matches!(kind, Expression::Closure { .. }) {
+                continue;
+            }
+            open.extend(kind.operands());
+            for statement in kind.statements() {
+                match builder.statement_kind(*statement) {
+                    Some(Statement::Let { local, .. }) => *bindings.entry(*local).or_default() += 1,
+                    Some(Statement::Assign { place, .. }) => {
+                        held.insert(place.local);
+                    }
+                    _ => {}
+                }
+                open.extend(builder.statement_kind(*statement).map(Statement::operands).unwrap_or_default());
+            }
+        }
+        held.extend(bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
+        TangentFrame { locals, tangent_of: BTreeMap::new(), held, written: Vec::new(), loops: Vec::new() }
+    }
+
+    /// Whether the tangent of `local` is held in a local from its first binding.
+    pub(crate) fn holds(&self, local: u32) -> bool {
+        self.held.contains(&local)
+    }
+}
+
+impl Differentiation<'_> {
+    /// The frame of the function being written; outside a function, the refusal of a local.
+    fn frame_mut(&mut self, origin: &IrOrigin) -> Result<&mut TangentFrame, NotDifferentiable> {
+        self.frame.as_mut().ok_or_else(|| NotDifferentiable { form: "a local outside a function", origin: origin.clone() })
+    }
+
+    /// Appends `statement` to the statement list being written.
+    fn write(&mut self, statement: Statement, origin: &IrOrigin) -> Result<StatementId, NotDifferentiable> {
+        let id = self.builder.statement(statement);
+        self.frame_mut(origin)?.written.push(id);
+        Ok(id)
+    }
+
+    /// A new local of the function being written, of `value_type`, named `name`.
+    pub(crate) fn fresh_local(&mut self, name: String, value_type: ValueType, mutable: bool, origin: &IrOrigin) -> Result<u32, NotDifferentiable> {
+        let frame = self.frame_mut(origin)?;
+        frame.locals.push(Local { name, value_type, mutable });
+        Ok(frame.locals.len() as u32 - 1)
+    }
+
+    /// The tangent local of `local`: the one already made for a local held from its first binding, else a new one.
+    fn tangent_slot(&mut self, local: u32, origin: &IrOrigin) -> Result<u32, NotDifferentiable> {
+        let frame = self.frame_mut(origin)?;
+        if frame.holds(local)
+            && let Some(slot) = frame.tangent_of.get(&local)
+        {
+            return Ok(*slot);
+        }
+        let (name, value_type) = frame.locals.get(local as usize).map_or(("d".to_string(), ValueType::F64), |l| (format!("d{}", l.name), l.value_type.clone()));
+        let mutable = frame.holds(local);
+        let slot = self.fresh_local(name, value_type, mutable, origin)?;
+        self.frame_mut(origin)?.tangent_of.insert(local, slot);
+        Ok(slot)
+    }
+
+    /// The value of `body`, the body of the function being written, with its tangent: the statements of `entry`, then
+    /// those `body` writes out, then the expression `result` makes of the pure value and its tangent.
+    pub(crate) fn function_body(&mut self, body: ExpressionId, entry: Vec<StatementId>, body_type: &ValueType, result: &mut dyn FnMut(&mut Self, ExpressionId, ExpressionId, &IrOrigin) -> ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        let origin = self.origin_of(body);
+        self.frame_mut(&origin)?.written = entry;
+        let value = self.flatten(body)?;
+        let tangent = self.tangent(value)?;
+        let tangent = self.written_tangent(tangent, value, &origin);
+        let value = result(self, value, tangent, &origin);
+        let statements = std::mem::take(&mut self.frame_mut(&origin)?.written);
+        if statements.is_empty() {
+            return Ok(value);
+        }
+        Ok(self.add_expression(Expression::Block { statements, value: Some(value) }, body_type.clone(), &origin))
+    }
+
+    /// Whether `expression` is pure: it holds no statement, no loop, no `break`, `continue` or `return` (a closure's body
+    /// is not read: it runs where the closure is called).
+    pub(crate) fn is_pure(&self, expression: ExpressionId) -> bool {
+        let mut open = vec![expression];
+        while let Some(at) = open.pop() {
+            let Some(kind) = self.builder.expression_kind(at) else { continue };
+            match kind {
+                Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) => return false,
+                // a closure is a value: its body runs where it is called
+                Expression::Closure { .. } => {}
+                Expression::Block { statements, .. } if !statements.is_empty() => return false,
+                _ => open.extend(kind.operands()),
+            }
+        }
+        true
+    }
+
+    /// Whether `expression` reads a local held from its first binding, which a statement written after it may change.
+    fn reads_held_local(&self, expression: ExpressionId) -> bool {
+        let Some(frame) = &self.frame else { return false };
+        let mut open = vec![expression];
+        while let Some(at) = open.pop() {
+            match self.builder.expression_kind(at) {
+                Some(Expression::Local(local)) if frame.holds(*local) => return true,
+                Some(kind) => open.extend(kind.operands()),
+                None => {}
+            }
+        }
+        false
+    }
+
+    /// `expression` as a pure expression of the same value: its statements and its control flow are written out to the
+    /// statement list being written, with their tangent statements, and what they yield is bound to a local.
+    pub(crate) fn flatten(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        if self.is_pure(expression) {
+            return Ok(expression);
+        }
+        let kind = self.builder.expression_kind(expression).cloned().unwrap_or(Expression::Unit);
+        let (value_type, origin) = (self.type_of(expression), self.origin_of(expression));
+        match kind {
+            Expression::Block { statements, value } => {
+                for statement in statements {
+                    self.statement(statement)?;
+                }
+                match value {
+                    Some(value) => self.flatten(value),
+                    None => Ok(self.unit(&origin)),
+                }
+            }
+            Expression::Loop { body } => {
+                let repeated = self.repeat(&body, &value_type, &origin)?;
+                self.bind_result(repeated, &value_type, &origin)
+            }
+            Expression::While { condition, body } => {
+                let condition = self.inline(condition)?;
+                let body = self.loop_body(&body, false, &origin)?;
+                let looped = self.add_expression(Expression::While { condition, body }, ValueType::Unit, &origin);
+                self.write(Statement::Expression(looped), &origin)?;
+                Ok(self.unit(&origin))
+            }
+            Expression::ForRange { local, low, high, inclusive, reverse, body } => {
+                let (low, high) = (self.flatten(low)?, self.flatten(high)?);
+                let body = self.loop_body(&body, false, &origin)?;
+                let looped = self.add_expression(Expression::ForRange { local, low, high, inclusive, reverse, body }, ValueType::Unit, &origin);
+                self.write(Statement::Expression(looped), &origin)?;
+                Ok(self.unit(&origin))
+            }
+            Expression::Break(_) | Expression::Continue | Expression::Return(_) => self.exit(expression, &kind, &value_type, &origin),
+            Expression::If { condition, then, otherwise } => {
+                let condition = self.flatten(condition)?;
+                let carries = self.carries(&value_type);
+                let (then, otherwise) = (self.inline_arm(then, carries)?, self.inline_arm(otherwise, carries)?);
+                let chosen_type = self.yield_type(&value_type);
+                let chosen = self.add_expression(Expression::If { condition, then, otherwise }, chosen_type, &origin);
+                self.bind_result(chosen, &value_type, &origin)
+            }
+            Expression::Binary { operator: operator @ (BinaryOp::And | BinaryOp::Or), left, right } => {
+                let left = self.flatten(left)?;
+                let right = self.inline(right)?;
+                let joined = self.add_expression(Expression::Binary { operator, left, right }, value_type.clone(), &origin);
+                self.bind(joined, &origin)
+            }
+            Expression::Closure { .. } => Err(NotDifferentiable { form: "a closure or a call through a function value", origin }),
+            other => self.flatten_operands(&other, &value_type, &origin),
+        }
+    }
+
+    /// A form whose operands are all evaluated, in order, with its impure operands made pure. An operand read before an
+    /// impure one is bound first when it reads a local the impure one's statements may change.
+    fn flatten_operands(&mut self, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        let operands = kind.operands();
+        let mut flat: Vec<ExpressionId> = Vec::with_capacity(operands.len());
+        for operand in operands {
+            if !self.is_pure(operand) {
+                for earlier in flat.iter_mut() {
+                    if self.reads_held_local(*earlier) {
+                        *earlier = self.bind(*earlier, origin)?;
+                    }
+                }
+            }
+            flat.push(self.flatten(operand)?);
+        }
+        let rebuilt = kind.with_operands(&flat).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone() })?;
+        Ok(self.add_expression(rebuilt, value_type.clone(), origin))
+    }
+
+    /// The type a loop or a choice yields when its value carries a tangent: the value and its tangent, a pair.
+    fn yield_type(&self, value_type: &ValueType) -> ValueType {
+        if self.carries(value_type) { ValueType::Tuple(vec![value_type.clone(), value_type.clone()]) } else { value_type.clone() }
+    }
+
+    /// The unit value `()`.
+    fn unit(&mut self, origin: &IrOrigin) -> ExpressionId {
+        self.add_expression(Expression::Unit, ValueType::Unit, origin)
+    }
+
+    /// The pure `expression` bound to a new local, with its tangent bound beside it; a read of that local.
+    fn bind(&mut self, expression: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        let value_type = self.type_of(expression);
+        let local = self.fresh_local("value".into(), value_type.clone(), false, origin)?;
+        self.write(Statement::Let { local, initial_value: expression }, origin)?;
+        if let Tangent::Of(tangent) = self.tangent(expression)? {
+            let slot = self.fresh_local("dvalue".into(), value_type.clone(), false, origin)?;
+            self.write(Statement::Let { local: slot, initial_value: tangent }, origin)?;
+            self.frame_mut(origin)?.tangent_of.insert(local, slot);
+        }
+        Ok(self.add_expression(Expression::Local(local), value_type, origin))
+    }
+
+    /// What a loop or a choice yields, bound: its value, and its tangent when its value carries one (`yield_type`); a
+    /// unit value is run as a statement.
+    fn bind_result(&mut self, yielded: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        if *value_type == ValueType::Unit {
+            self.write(Statement::Expression(yielded), origin)?;
+            return Ok(self.unit(origin));
+        }
+        if !self.carries(value_type) {
+            let local = self.fresh_local("value".into(), value_type.clone(), false, origin)?;
+            self.write(Statement::Let { local, initial_value: yielded }, origin)?;
+            return Ok(self.add_expression(Expression::Local(local), value_type.clone(), origin));
+        }
+        let pair_type = self.yield_type(value_type);
+        let pair = self.fresh_local("pair".into(), pair_type.clone(), false, origin)?;
+        self.write(Statement::Let { local: pair, initial_value: yielded }, origin)?;
+        let (value, slot) = (self.fresh_local("value".into(), value_type.clone(), false, origin)?, self.fresh_local("dvalue".into(), value_type.clone(), false, origin)?);
+        for (local, index) in [(value, 0), (slot, 1)] {
+            let read = self.add_expression(Expression::Local(pair), pair_type.clone(), origin);
+            let part = self.part_of(read, Part::Field(index), value_type, origin);
+            self.write(Statement::Let { local, initial_value: part }, origin)?;
+        }
+        self.frame_mut(origin)?.tangent_of.insert(value, slot);
+        Ok(self.add_expression(Expression::Local(value), value_type.clone(), origin))
+    }
+
+    /// `expression` made pure inside a statement list of its own, which runs where it stands: a block of those
+    /// statements and the pure value, or the value alone when it writes none.
+    fn inline(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        self.inline_with(expression, false)
+    }
+
+    /// An arm of a choice made pure where it stands; with `carries`, it yields its value and its tangent.
+    fn inline_arm(&mut self, expression: ExpressionId, carries: bool) -> Result<ExpressionId, NotDifferentiable> {
+        self.inline_with(expression, carries)
+    }
+
+    /// `expression` made pure in a statement list of its own, yielding its value, or with `carries` the pair of its value
+    /// and its tangent.
+    fn inline_with(&mut self, expression: ExpressionId, carries: bool) -> Result<ExpressionId, NotDifferentiable> {
+        let origin = self.origin_of(expression);
+        let saved = std::mem::take(&mut self.frame_mut(&origin)?.written);
+        let result = self.inline_value(expression, carries, &origin);
+        let written = std::mem::replace(&mut self.frame_mut(&origin)?.written, saved);
+        let (value, value_type) = result?;
+        if written.is_empty() {
+            return Ok(value);
+        }
+        Ok(self.add_expression(Expression::Block { statements: written, value: Some(value) }, value_type, &origin))
+    }
+
+    /// The pure value of `expression`, or with `carries` the pair of it and its tangent, with its type.
+    fn inline_value(&mut self, expression: ExpressionId, carries: bool, origin: &IrOrigin) -> Result<(ExpressionId, ValueType), NotDifferentiable> {
+        let value = self.flatten(expression)?;
+        let value_type = self.type_of(expression);
+        if !carries {
+            return Ok((value, value_type));
+        }
+        let tangent = self.tangent(value)?;
+        let tangent = self.written_tangent(tangent, value, origin);
+        let pair_type = self.yield_type(&value_type);
+        Ok((self.add_expression(Expression::Tuple(vec![value, tangent]), pair_type.clone(), origin), pair_type))
+    }
+
+    /// A `break`, a `continue` or a `return` written as a statement: a `break` out of a loop whose value carries a tangent
+    /// breaks with its value and its tangent, a `return` returns what the function being written returns. The
+    /// expression stands for its own value, which no one reads: control has left first.
+    fn exit(&mut self, expression: ExpressionId, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        let exit = match kind {
+            Expression::Break(Some(value)) => {
+                let value = self.flatten(*value)?;
+                let carries = self.frame_mut(origin)?.loops.last().copied().unwrap_or(false);
+                let value = if carries { self.inline_value(value, true, origin)?.0 } else { value };
+                self.add_expression(Expression::Break(Some(value)), value_type.clone(), origin)
+            }
+            Expression::Return(Some(value)) => {
+                let value = self.flatten(*value)?;
+                let tangent = self.tangent(value)?;
+                let tangent = self.written_tangent(tangent, value, origin);
+                self.add_expression(Expression::Return(Some(tangent)), value_type.clone(), origin)
+            }
+            _ => expression,
+        };
+        self.write(Statement::Expression(exit), origin)?;
+        Ok(exit)
+    }
+
+    /// `loop { body }` with its tangent statements; its value and its tangent when its value carries one.
+    fn repeat(&mut self, body: &[StatementId], value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        let carries = self.carries(value_type);
+        let body = self.loop_body(body, carries, origin)?;
+        let loop_type = self.yield_type(value_type);
+        Ok(self.add_expression(Expression::Loop { body }, loop_type, origin))
+    }
+
+    /// The body of a loop with its tangent statements; with `carries`, its `break`s carry their tangents.
+    fn loop_body(&mut self, body: &[StatementId], carries: bool, origin: &IrOrigin) -> Result<Vec<StatementId>, NotDifferentiable> {
+        self.frame_mut(origin)?.loops.push(carries);
+        let written = self.statement_list(body, origin);
+        self.frame_mut(origin)?.loops.pop();
+        written
+    }
+
+    /// `statements` with their tangent statements, as a statement list of its own.
+    fn statement_list(&mut self, statements: &[StatementId], origin: &IrOrigin) -> Result<Vec<StatementId>, NotDifferentiable> {
+        let saved = std::mem::take(&mut self.frame_mut(origin)?.written);
+        let mut result = Ok(());
+        for statement in statements {
+            result = self.statement(*statement);
+            if result.is_err() {
+                break;
+            }
+        }
+        let written = std::mem::replace(&mut self.frame_mut(origin)?.written, saved);
+        result.map(|()| written)
+    }
+
+    /// Writes `statement` and its tangent statement to the statement list being written.
+    fn statement(&mut self, statement: StatementId) -> Result<(), NotDifferentiable> {
+        let Some(data) = self.builder.statement_kind(statement).cloned() else { return Ok(()) };
+        let origin = data.operands().first().map_or(IrOrigin { file: String::new(), line: 0, column: 0 }, |e| self.origin_of(*e));
+        match data {
+            Statement::Let { local, initial_value } => self.bind_local(local, initial_value, &origin),
+            Statement::Assign { place, operator, value } => self.assign(&place, operator, value, &origin),
+            Statement::Expression(expression) if self.is_pure(expression) => self.write(Statement::Expression(expression), &origin).map(|_| ()),
+            // what an impure expression statement yields is dropped; its statements are written
+            Statement::Expression(expression) => self.flatten(expression).map(|_| ()),
+            Statement::Trace { site, fields } => {
+                let fields = self.pure_fields(fields)?;
+                self.write(Statement::Trace { site, fields }, &origin).map(|_| ())
+            }
+            Statement::Emit { stream, fields } => {
+                let fields = self.pure_fields(fields)?;
+                self.write(Statement::Emit { stream, fields }, &origin).map(|_| ())
+            }
+            _ => Err(NotDifferentiable { form: "a statement that is no `let`", origin }),
+        }
+    }
+
+    /// The fields of a record, each value made pure.
+    fn pure_fields(&mut self, fields: Vec<EmitField>) -> Result<Vec<EmitField>, NotDifferentiable> {
+        fields
+            .into_iter()
+            .map(|field| match field {
+                EmitField::Value { field, value } => self.flatten(value).map(|value| EmitField::Value { field, value }),
+                text => Ok(text),
+            })
+            .collect()
+    }
+
+    /// `let local = value;` and, for a value that carries a tangent, `let dlocal = dvalue;` beside it.
+    fn bind_local(&mut self, local: u32, initial_value: ExpressionId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
+        let value = self.flatten(initial_value)?;
+        self.write(Statement::Let { local, initial_value: value }, origin)?;
+        let local_type = self.frame_mut(origin)?.locals.get(local as usize).map_or(ValueType::Unit, |l| l.value_type.clone());
+        if !self.carries(&local_type) {
+            return Ok(());
+        }
+        let tangent = self.tangent(value)?;
+        let held = self.frame_mut(origin)?.holds(local);
+        match (tangent, held) {
+            (Tangent::Zero, false) => {
+                self.frame_mut(origin)?.tangent_of.remove(&local);
+            }
+            (tangent, _) => {
+                let read = self.add_expression(Expression::Local(local), local_type, origin);
+                let tangent = self.written_tangent(tangent, read, origin);
+                let slot = self.tangent_slot(local, origin)?;
+                self.write(Statement::Let { local: slot, initial_value: tangent }, origin)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `place = value;` or `place op= value;`, preceded by the assignment of the tangent of what the place becomes to
+    /// the same place of the local's tangent local.
+    fn assign(&mut self, place: &Place, operator: Option<BinaryOp>, value: ExpressionId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
+        let value = self.flatten(value)?;
+        let mut path = Vec::with_capacity(place.path.len());
+        for step in &place.path {
+            path.push(match step {
+                Projection::Index(index) => Projection::Index(self.flatten(*index)?),
+                field => *field,
+            });
+        }
+        let local_type = self.frame_mut(origin)?.locals.get(place.local as usize).map_or(ValueType::Unit, |l| l.value_type.clone());
+        if self.carries(&local_type) {
+            let (read, part_type) = self.place_read(place.local, &local_type, &path, origin);
+            let becomes = match operator {
+                Some(operator) => self.add_expression(Expression::Binary { operator, left: read, right: value }, part_type.clone(), origin),
+                None => value,
+            };
+            // the tangent of a part with no `f64` is the part itself: a tangent's other parts are the value's
+            let tangent = if self.carries(&part_type) {
+                let tangent = self.tangent(becomes)?;
+                self.written_tangent(tangent, becomes, origin)
+            } else {
+                becomes
+            };
+            let slot = self.held_slot(place.local, &local_type, origin)?;
+            self.write(Statement::Assign { place: Place { local: slot, path: path.clone() }, operator: None, value: tangent }, origin)?;
+        }
+        self.write(Statement::Assign { place: Place { local: place.local, path }, operator, value }, origin)?;
+        Ok(())
+    }
+
+    /// The tangent local of an assigned local: the one its binding made, or for one with no binding yet a new one bound to
+    /// its zero tangent.
+    fn held_slot(&mut self, local: u32, local_type: &ValueType, origin: &IrOrigin) -> Result<u32, NotDifferentiable> {
+        if let Some(slot) = self.frame_mut(origin)?.tangent_of.get(&local) {
+            return Ok(*slot);
+        }
+        let read = self.add_expression(Expression::Local(local), local_type.clone(), origin);
+        let zero = self.written_tangent(Tangent::Zero, read, origin);
+        let slot = self.tangent_slot(local, origin)?;
+        self.write(Statement::Let { local: slot, initial_value: zero }, origin)?;
+        Ok(slot)
+    }
+
+    /// The read of the place `path` of `local`, and its type.
+    fn place_read(&mut self, local: u32, local_type: &ValueType, path: &[Projection], origin: &IrOrigin) -> (ExpressionId, ValueType) {
+        let mut read = self.add_expression(Expression::Local(local), local_type.clone(), origin);
+        let mut read_type = local_type.clone();
+        for step in path {
+            let part = match step {
+                Projection::Field(index) => Part::Field(*index),
+                Projection::Index(_) => Part::Element(0),
+            };
+            let part_type = TangentShape::part_type(self.builder, &read_type, part).unwrap_or(ValueType::Unit);
+            read = match step {
+                Projection::Field(index) => self.add_expression(Expression::Field { expression: read, index: *index }, part_type.clone(), origin),
+                Projection::Index(index) => self.add_expression(Expression::Index { expression: read, index: *index }, part_type.clone(), origin),
+            };
+            read_type = part_type;
+        }
+        (read, read_type)
+    }
+}

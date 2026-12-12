@@ -43,7 +43,6 @@ spec-closure	C106	run lang-elab-values names no test closures::elab01_ac3_closur
 spec-closure	C107	run lang-elab-values names no test closures::elab01_ac4_call_chain_through_environments_passes_call_depth
 spec-closure	C108	run lang-elab-values names no test elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read
 spec-closure	C109	run lang-elab-digital names no test commits::elab02_ac2_mem_addr_usize_7_written_addr_signal
-spec-closure	C11	run ir-model names no test tangents::sm05_ac1_ddx_taken_through_fn_whose_body_has
 spec-closure	C110	run lang-elab-digital names no test commits::elab02_ac3_index_dispatched_commit_read_out_range_run
 spec-closure	C111	run lang-elab-digital names no test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc
 spec-closure	C112	run lang-elab-digital names no test commits::elab02_ac5_commit_s_selector_not_const_drive_checks

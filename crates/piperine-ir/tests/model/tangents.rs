@@ -6,7 +6,7 @@
 use crate::machine::{Machine, Point, Value};
 use piperine_ir::{
     BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, LevelPart, Local, MathFn,
-    ModelTypeKind, NodeRef, NodeRole, BodyParam, Statement, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueType, Variable,
+    ModelTypeKind, NodeRef, NodeRole, BodyParam, Place, Projection, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueType, Variable,
 };
 use piperine_ir_fixtures::devices::Devices;
 use piperine_ir_fixtures::operators::Operators;
@@ -96,6 +96,21 @@ impl<'b> Writer<'b> {
     /// A call of `function`, whose result has type `value_type`.
     fn call(&mut self, function: FunctionId, arguments: Vec<ExpressionId>, value_type: ValueType) -> ExpressionId {
         self.add(Expression::Call { function, arguments }, value_type)
+    }
+
+    /// A block of `statements` whose value is `value`.
+    fn block(&mut self, statements: Vec<StatementId>, value: Option<ExpressionId>, value_type: ValueType) -> ExpressionId {
+        self.add(Expression::Block { statements, value }, value_type)
+    }
+
+    /// `let local = initial_value;`.
+    fn bind(&mut self, local: u32, initial_value: ExpressionId) -> StatementId {
+        self.builder.statement(Statement::Let { local, initial_value })
+    }
+
+    /// `local.path = value;`, or `local.path op= value;` with `operator`.
+    fn assign(&mut self, local: u32, path: Vec<Projection>, operator: Option<BinaryOp>, value: ExpressionId) -> StatementId {
+        self.builder.statement(Statement::Assign { place: Place { local, path }, operator, value })
     }
 
     /// The function `name` with the params `params` and the further locals `locals`, returning `return_type`.
@@ -363,4 +378,193 @@ fn eval08_ac2_e_reads_struct_tuple_array_enum_option() {
         let p = s.variable();
         s.binary(BinaryOp::Mul, real, p)
     });
+}
+
+/// The functions whose bodies run statements and control flow, each of one `f64` param `u`, written into one builder.
+struct Bodies;
+
+impl Bodies {
+    /// `power(u) { let mut r = 1.0; let mut n = 0; while n < 3 { r = r * u; n = n + 1; } r }`: u³.
+    fn power(s: &mut Writer<'_>) -> FunctionId {
+        let (one, zero) = (s.real(1.0), s.integer(0));
+        let (bind_r, bind_n) = (s.bind(1, one), s.bind(2, zero));
+        let (n, three) = (s.local(2, ValueType::Integer(32)), s.integer(3));
+        let condition = s.binary(BinaryOp::LessThan, n, three);
+        let (r, u) = (s.local(1, ValueType::F64), s.local(0, ValueType::F64));
+        let product = s.binary(BinaryOp::Mul, r, u);
+        let grow = s.assign(1, vec![], None, product);
+        let (n, step) = (s.local(2, ValueType::Integer(32)), s.integer(1));
+        let next = s.binary(BinaryOp::Add, n, step);
+        let count = s.assign(2, vec![], None, next);
+        let looped = s.add(Expression::While { condition, body: vec![grow, count] }, ValueType::Unit);
+        let run = s.builder.statement(Statement::Expression(looped));
+        let r = s.local(1, ValueType::F64);
+        let body = s.block(vec![bind_r, bind_n, run], Some(r), ValueType::F64);
+        s.function("power", &[("u", ValueType::F64)], &[("r", ValueType::F64, true), ("n", ValueType::Integer(32), true)], ValueType::F64, body)
+    }
+
+    /// `grow(u) { let mut r = u; loop { if r > 4 { break r * 2 } r = r * u; } }`: 2u⁴ for u in (√2, 4^(1/3)).
+    fn grow(s: &mut Writer<'_>) -> FunctionId {
+        let u = s.local(0, ValueType::F64);
+        let bind_r = s.bind(1, u);
+        let (r, four) = (s.local(1, ValueType::F64), s.real(4.0));
+        let over = s.binary(BinaryOp::GreaterThan, r, four);
+        let (r, two) = (s.local(1, ValueType::F64), s.real(2.0));
+        let doubled = s.binary(BinaryOp::Mul, r, two);
+        let leave = s.add(Expression::Break(Some(doubled)), ValueType::Unit);
+        let unit = s.add(Expression::Unit, ValueType::Unit);
+        let test = s.add(Expression::If { condition: over, then: leave, otherwise: unit }, ValueType::Unit);
+        let test = s.builder.statement(Statement::Expression(test));
+        let (r, u) = (s.local(1, ValueType::F64), s.local(0, ValueType::F64));
+        let product = s.binary(BinaryOp::Mul, r, u);
+        let step = s.assign(1, vec![], None, product);
+        let looped = s.add(Expression::Loop { body: vec![test, step] }, ValueType::F64);
+        let body = s.block(vec![bind_r], Some(looped), ValueType::F64);
+        s.function("grow", &[("u", ValueType::F64)], &[("r", ValueType::F64, true)], ValueType::F64, body)
+    }
+
+    /// `skip(u) { let mut r = 0.0; for i in 0..4 { if i == 1 { continue } r = r + u * u; } r }`: 3u².
+    fn skip(s: &mut Writer<'_>) -> FunctionId {
+        let zero = s.real(0.0);
+        let bind_r = s.bind(1, zero);
+        let (i, one) = (s.local(2, ValueType::Integer(32)), s.integer(1));
+        let first = s.binary(BinaryOp::Eq, i, one);
+        let next = s.add(Expression::Continue, ValueType::Unit);
+        let unit = s.add(Expression::Unit, ValueType::Unit);
+        let test = s.add(Expression::If { condition: first, then: next, otherwise: unit }, ValueType::Unit);
+        let test = s.builder.statement(Statement::Expression(test));
+        let (r, u, v) = (s.local(1, ValueType::F64), s.local(0, ValueType::F64), s.local(0, ValueType::F64));
+        let square = s.binary(BinaryOp::Mul, u, v);
+        let sum = s.binary(BinaryOp::Add, r, square);
+        let add = s.assign(1, vec![], None, sum);
+        let (low, high) = (s.integer(0), s.integer(4));
+        let looped = s.add(Expression::ForRange { local: 2, low, high, inclusive: false, reverse: false, body: vec![test, add] }, ValueType::Unit);
+        let run = s.builder.statement(Statement::Expression(looped));
+        let r = s.local(1, ValueType::F64);
+        let body = s.block(vec![bind_r, run], Some(r), ValueType::F64);
+        s.function("skip", &[("u", ValueType::F64)], &[("r", ValueType::F64, true), ("i", ValueType::Integer(32), false)], ValueType::F64, body)
+    }
+
+    /// `clip(u) { if u > 1 { return u * u } u * 3 }`: u² above 1, 3u below.
+    fn clip(s: &mut Writer<'_>) -> FunctionId {
+        let (u, one) = (s.local(0, ValueType::F64), s.real(1.0));
+        let over = s.binary(BinaryOp::GreaterThan, u, one);
+        let (u, v) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64));
+        let square = s.binary(BinaryOp::Mul, u, v);
+        let early = s.add(Expression::Return(Some(square)), ValueType::Unit);
+        let unit = s.add(Expression::Unit, ValueType::Unit);
+        let test = s.add(Expression::If { condition: over, then: early, otherwise: unit }, ValueType::Unit);
+        let test = s.builder.statement(Statement::Expression(test));
+        let (u, three) = (s.local(0, ValueType::F64), s.real(3.0));
+        let tripled = s.binary(BinaryOp::Mul, u, three);
+        let body = s.block(vec![test], Some(tripled), ValueType::F64);
+        s.function("clip", &[("u", ValueType::F64)], &[], ValueType::F64, body)
+    }
+
+    /// `unpack(u) { let (a, b) = (u * u, u); a * b }`, the pattern `let` as the IR holds it: u³.
+    fn unpack(s: &mut Writer<'_>) -> FunctionId {
+        let pair = ValueType::Tuple(vec![ValueType::F64, ValueType::F64]);
+        let (u, v, w) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64), s.local(0, ValueType::F64));
+        let square = s.binary(BinaryOp::Mul, u, v);
+        let made = s.tuple(vec![square, w]);
+        let bind_pair = s.bind(1, made);
+        let (whole, again) = (s.local(1, pair.clone()), s.local(1, pair.clone()));
+        let (first, second) = (s.field(whole, 0, ValueType::F64), s.field(again, 1, ValueType::F64));
+        let (bind_a, bind_b) = (s.bind(2, first), s.bind(3, second));
+        let (a, b) = (s.local(2, ValueType::F64), s.local(3, ValueType::F64));
+        let product = s.binary(BinaryOp::Mul, a, b);
+        let body = s.block(vec![bind_pair, bind_a, bind_b], Some(product), ValueType::F64);
+        s.function("unpack", &[("u", ValueType::F64)], &[("pair", pair, false), ("a", ValueType::F64, false), ("b", ValueType::F64, false)], ValueType::F64, body)
+    }
+
+    /// `maybe(u) { let o = if u > 0 { Some(u * u) } else { None }; if let Some(v) = o { v * u } else { 0 } }`, the
+    /// `if let` as the IR holds it: u³ above 0.
+    fn maybe(s: &mut Writer<'_>) -> FunctionId {
+        let option = ValueType::Option(Box::new(ValueType::F64));
+        let (u, zero, v, w) = (s.local(0, ValueType::F64), s.real(0.0), s.local(0, ValueType::F64), s.local(0, ValueType::F64));
+        let positive = s.binary(BinaryOp::GreaterThan, u, zero);
+        let square = s.binary(BinaryOp::Mul, v, w);
+        let packed = s.add(Expression::OptionPack { is: positive, value: square }, option.clone());
+        let bind_o = s.bind(1, packed);
+        let o = s.local(1, option.clone());
+        let is = s.add(Expression::OptionPart { option: o, part: LevelPart::Is }, ValueType::Bool);
+        let o = s.local(1, option.clone());
+        let payload = s.add(Expression::OptionPart { option: o, part: LevelPart::Value }, ValueType::F64);
+        let bind_v = s.bind(2, payload);
+        let (v, u) = (s.local(2, ValueType::F64), s.local(0, ValueType::F64));
+        let product = s.binary(BinaryOp::Mul, v, u);
+        let arm = s.block(vec![bind_v], Some(product), ValueType::F64);
+        let none = s.real(0.0);
+        let chosen = s.choice(is, arm, none);
+        let body = s.block(vec![bind_o], Some(chosen), ValueType::F64);
+        s.function("maybe", &[("u", ValueType::F64)], &[("o", option, false), ("v", ValueType::F64, false)], ValueType::F64, body)
+    }
+
+    /// `fields(u) { let mut s = Pair { a: u, n: 1 }; s.a = s.a * u; s.a += u; s.n = 5; s.a * s.n as f64 }`: 5(u² + u).
+    fn fields(s: &mut Writer<'_>, types: &Types) -> FunctionId {
+        let pair = ValueType::Struct(types.pair);
+        let (u, one) = (s.local(0, ValueType::F64), s.integer(1));
+        let made = s.add(Expression::StructOf { value_type: types.pair, fields: vec![u, one] }, pair.clone());
+        let bind_s = s.bind(1, made);
+        let held = s.local(1, pair.clone());
+        let (a, u) = (s.field(held, 0, ValueType::F64), s.local(0, ValueType::F64));
+        let product = s.binary(BinaryOp::Mul, a, u);
+        let scale = s.assign(1, vec![Projection::Field(0)], None, product);
+        let u = s.local(0, ValueType::F64);
+        let add = s.assign(1, vec![Projection::Field(0)], Some(BinaryOp::Add), u);
+        let five = s.integer(5);
+        let count = s.assign(1, vec![Projection::Field(1)], None, five);
+        let (held, again) = (s.local(1, pair.clone()), s.local(1, pair.clone()));
+        let (a, n) = (s.field(held, 0, ValueType::F64), s.field(again, 1, ValueType::Integer(32)));
+        let n = s.add(Expression::Cast { expression: n, to: ValueType::F64 }, ValueType::F64);
+        let product = s.binary(BinaryOp::Mul, a, n);
+        let body = s.block(vec![bind_s, scale, add, count], Some(product), ValueType::F64);
+        s.function("fields", &[("u", ValueType::F64)], &[("s", pair, true)], ValueType::F64, body)
+    }
+
+    /// `elements(u) { let mut a = [u, 0.0]; a[1] = a[0] * u; a[1] *= u; a[1] }`: u³.
+    fn elements(s: &mut Writer<'_>) -> FunctionId {
+        let array = ValueType::Array(Box::new(ValueType::F64), 2);
+        let (u, zero) = (s.local(0, ValueType::F64), s.real(0.0));
+        let made = s.add(Expression::Array(vec![u, zero]), array.clone());
+        let bind_a = s.bind(1, made);
+        let (held, first) = (s.local(1, array.clone()), s.index(0));
+        let (read, u) = (s.element(held, first), s.local(0, ValueType::F64));
+        let product = s.binary(BinaryOp::Mul, read, u);
+        let second = s.index(1);
+        let set = s.assign(1, vec![Projection::Index(second)], None, product);
+        let (u, second) = (s.local(0, ValueType::F64), s.index(1));
+        let scale = s.assign(1, vec![Projection::Index(second)], Some(BinaryOp::Mul), u);
+        let (held, second) = (s.local(1, array.clone()), s.index(1));
+        let read = s.element(held, second);
+        let body = s.block(vec![bind_a, set, scale], Some(read), ValueType::F64);
+        s.function("elements", &[("u", ValueType::F64)], &[("a", array, true)], ValueType::F64, body)
+    }
+}
+
+#[test]
+fn sm05_ac1_ddx_taken_through_fn_whose_body_has() {
+    // each row: the function, the point, the closed form of d f(x) / dx there
+    type Make = fn(&mut Writer<'_>, &Types) -> FunctionId;
+    let rows: Vec<(&str, Make, f64, f64)> = vec![
+        ("a while", |s, _| Bodies::power(s), 0.7, 3.0 * 0.49),
+        ("a loop and a break with a value", |s, _| Bodies::grow(s), 1.5, 8.0 * 1.5f64.powi(3)),
+        ("a for and a continue", |s, _| Bodies::skip(s), 0.7, 6.0 * 0.7),
+        ("an early return, taken", |s, _| Bodies::clip(s), 1.5, 3.0),
+        ("an early return, not taken", |s, _| Bodies::clip(s), 0.7, 3.0),
+        ("a pattern let", |s, _| Bodies::unpack(s), 0.7, 3.0 * 0.49),
+        ("an if let, Some", |s, _| Bodies::maybe(s), 0.7, 3.0 * 0.49),
+        ("an if let, None", |s, _| Bodies::maybe(s), -0.7, 0.0),
+        ("a field assignment", Bodies::fields, 0.7, 5.0 * (2.0 * 0.7 + 1.0)),
+        ("an element assignment", |s, _| Bodies::elements(s), 0.7, 3.0 * 0.49),
+    ];
+    for (row, make, x, closed) in rows {
+        Bench::agrees(row, x, closed, |b| {
+            let types = Types::new(b);
+            let mut s = Writer::new(b);
+            let function = make(&mut s, &types);
+            let argument = s.variable();
+            s.call(function, vec![argument], ValueType::F64)
+        });
+    }
 }

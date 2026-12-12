@@ -3525,7 +3525,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C11 (SM-05 AC 1): `tangents::sm05_ac1_ddx_taken_through_fn_whose_body_has` passes (`ir-model`)
+- [x] C11 (SM-05 AC 1): `tangents::sm05_ac1_ddx_taken_through_fn_whose_body_has` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs` (closed forms)
 **Gate**: Build; Run ir-model

@@ -21,7 +21,7 @@ impl RoundTrip {
 use devices::Devices;
 use piperine_ir::{
     BodySpec, Branch, BranchKind, ConvolutionSite, TypeConstant, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, BodyParam, IrReal, Statement, DependencyTarget, Terminal, ValueType,
-    BodyNode, BodyId, PartialDerivative, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Place, FunctionId, Local,
+    BodyNode, BodyId, PartialDerivative, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, FunctionId, Local,
 };
 
 #[test]
@@ -601,21 +601,6 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
     // a local in the standalone expression of a body
     let local = refused(&|b| Operators::expression_builder(b).local(0));
     assert_eq!(local.form, "a local outside a function");
-    // an assignment inside a function the call reaches
-    let assignment = refused(&|b| {
-        let mut e = Operators::expression_builder(b);
-        let initial_value = e.real(0.0);
-        let bind = b.statement(Statement::Let { local: 1, initial_value });
-        let value = Operators::expression_builder(b).real(1.0);
-        let assign = b.statement(Statement::Assign { place: Place { local: 1, path: vec![] }, operator: None, value });
-        let result = Operators::expression_builder(b).local(1);
-        let body = Operators::expression_builder(b).block(vec![bind, assign], Some(result), ValueType::F64);
-        let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: true };
-        let f = b.function(BuildFunctionSpec { name: "bump".into(), origin: Operators::at(), params: vec![local("u")], return_type: ValueType::F64, locals: vec![local("u"), local("t")], body });
-        let x = Calculus::variable(b);
-        Operators::expression_builder(b).call(f, vec![x])
-    });
-    assert_eq!(assignment.form, "an assignment");
     // a recursive function: f(u) = f(u)
     let recursion = refused(&|b| {
         let again_arg = Operators::expression_builder(b).local(0);
