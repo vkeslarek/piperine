@@ -301,6 +301,13 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// The pair of an `Option` `let` of the `analog` block read where code stands alone (a `ddx` value): its source, since
+    /// it holds no local there and cannot be assigned (`lower_option_let`). `None` after a diagnostic.
+    fn lower_option_source(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId) -> Option<Pair> {
+        let source = scope.values.let_sources[&decl];
+        self.lower_option(scope, source)
+    }
+
     /// The pair an `Option` expression lowers to. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_option(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<Pair> {
         let node = self.state.design.expression_node(expr).clone();
@@ -442,6 +449,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             // an `Option` parameter or `let` of a `fn` expanded in a differentiated value: the pair it holds
             PomResolution::Declaration(decl) if let Some((is, val)) = scope.analog.option_values.get(&decl).copied() => Some(Pair { is, value: val, literal: None }),
+            PomResolution::Declaration(decl) if scope.digital.no_locals && !scope.values.options.contains_key(&decl) && scope.values.let_sources.contains_key(&decl) => self.lower_option_source(scope, decl),
             PomResolution::Declaration(decl) => match (scope.values.options.get(&decl).copied(), self.structure().input_of(scope, decl)) {
                 (Some((is, val)), _) => {
                     let (is_ty, val_ty) = (scope.values.locals[is as usize].value_type.clone(), scope.values.locals[val as usize].value_type.clone());
@@ -779,6 +787,7 @@ impl ValueLowering<'_, '_, '_> {
         out.push(self.statement(Statement::Let { local: is, initial_value: pair.is }));
         out.push(self.statement(Statement::Let { local: is + 1, initial_value: pair.value }));
         scope.values.options.insert(binding, (is, is + 1));
+        scope.values.let_sources.insert(binding, init);
         true
     }
 

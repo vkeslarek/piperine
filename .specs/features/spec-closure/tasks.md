@@ -3781,7 +3781,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `derivative::ddx_through_an_option_local_is_its_payloads` passes (`parity-behavior`)
+- [x] `derivative::ddx_through_an_option_local_is_its_payloads` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run parity-behavior

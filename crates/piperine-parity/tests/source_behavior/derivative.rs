@@ -167,3 +167,9 @@ fn ddx_through_a_fn_with_a_loop_is_the_closed_form() {
     // function. The sum is 3 x² + 2 x at x = 0.7
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("looped", "v(o)", Coordinate::Time(0.0)), 3.0 * 0.49 + 1.4, DerivativeOperatingPoint::output("LoopedDerivativeBench"));
 }
+
+#[test]
+fn ddx_through_an_option_local_is_its_payloads() {
+    // `held` is `Some(v(a)^2)`: the derivative of the option is that of its payload, 2 x at x = 0.7
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("option", "v(o)", Coordinate::Time(0.0)), 1.4, DerivativeOperatingPoint::output("OptionLocalBench"));
+}

@@ -221,3 +221,19 @@ module LoopedDerivativeBench() {
     let l = LoopedDerivative(a, o);
 }
 analog for LoopedDerivativeBench { v(a, gnd) +> 0.7; }
+
+// -- EVAL-08: `ddx` through an `Option` local
+
+/// `let o = Some(v(a) * v(a)); ddx(o.unwrap_or(0.0), v(a))` is the derivative of the payload, `2 v(a)`: 1.4 at 0.7.
+module OptionLocal(a: Electrical, o: Electrical) {}
+analog for OptionLocal {
+    let held: Option<f64> = Some(v(a, gnd) * v(a, gnd));
+    v(o, gnd) +> ddx(held.unwrap_or(0.0), v(a, gnd));
+}
+
+module OptionLocalBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let l = OptionLocal(a, o);
+}
+analog for OptionLocalBench { v(a, gnd) +> 0.7; }
