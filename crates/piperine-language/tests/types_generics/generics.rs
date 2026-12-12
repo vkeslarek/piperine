@@ -551,35 +551,35 @@ fn sm06_ac3_while_length_read_inside_generic_definition_hold() {
 }
 
 #[test]
-fn v3_3_two_lengths_with_a_cast_in_the_same_tokens_are_one_type() {
+fn two_lengths_with_a_cast_in_the_same_tokens_are_one_type() {
     // §1.2.3: `N as usize + 1` written twice is the same expression token for token, the type `u8` named at two sites alike
     let source = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as usize + 1] { a }\n";
     assert_eq!(GenericSources::standard_codes(source), Vec::<String>::new());
 }
 
 #[test]
-fn v3_3_two_lengths_with_a_path_of_two_segments_in_the_same_tokens_are_one_type() {
+fn two_lengths_with_a_path_of_two_segments_in_the_same_tokens_are_one_type() {
     // `k::K` resolves to one const, whatever its segment count
     let source = "mod k { pub const K: usize = 2; }\nfn f<const N: usize>(a: [f64; N + k::K]) -> [f64; N + k::K] { a }\n";
     assert_eq!(GenericSources::standard_codes(source), Vec::<String>::new());
 }
 
 #[test]
-fn v3_3_a_cast_to_another_type_is_another_length() {
+fn a_cast_to_another_type_is_another_length() {
     // the key reads the type, so `as usize` and `as u64` are two lengths
     let source = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as u64 + 1] { a }\n";
     assert_eq!(GenericSources::standard_codes(source), ["E0180"]);
 }
 
 #[test]
-fn v3_4_a_bare_param_and_the_same_param_plus_zero_are_two_lengths_of_the_definition() {
+fn a_bare_param_and_the_same_param_plus_zero_are_two_lengths_of_the_definition() {
     // §1.2.3 narrowed: two lengths of the definition being checked are one type only token for token; `N` is one token
     let source = "fn f<const N: usize>(a: [f64; N]) -> [f64; N + 0] { a }\n";
     assert_eq!(GenericSources::standard_codes(source), ["E0180"]);
 }
 
 #[test]
-fn v3_4_a_callee_length_not_yet_substituted_is_compared_by_value_at_the_instantiation() {
+fn a_callee_length_not_yet_substituted_is_compared_by_value_at_the_instantiation() {
     // §1.2.3 narrowed: the callee's `N + 1` is not a length of `g`, so `f::<M>(y)` with `y: [f64; 1 + M]` is judged at the
     // instantiation, where `M + 1` and `1 + M` are equal
     let source = "fn f<const N: usize>(x: [f64; N + 1]) -> f64 { x[0] }\nfn g<const M: usize>(y: [f64; 1 + M]) -> f64 { f::<M>(y) }\n";

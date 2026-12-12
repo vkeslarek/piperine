@@ -212,7 +212,7 @@ const SWITCH_AND_FLOW_SOURCE: &str = "pub module Resistor(p: Electrical, n: Elec
     module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let x = LeakySource(a, gnd, b);\n    let r1 = Resistor(a, gnd) { r: 2k };\n    let r2 = Resistor(b, gnd) { r: 1k };\n}\n";
 
 #[test]
-fn v3_8_the_current_of_a_source_is_its_potential_branch_else_its_switch_branch_else_its_one_flow() {
+fn the_current_of_a_source_is_its_potential_branch_else_its_switch_branch_else_its_one_flow() {
     // Part III 8.3 (the instance with a value input), §11 rule 2: `i(x)` is read from the potential branch, else the switch branch, else the
     // one flow contribution. This source has a switch branch and one unconditional flow: the switch wins, so `i(x)` is the current
     // the source supplies (1 V over 2 kOhm and over the leak and 1 kOhm in series, 0.5 mA through the leak: 1 mA, negative from
@@ -222,7 +222,7 @@ fn v3_8_the_current_of_a_source_is_its_potential_branch_else_its_switch_branch_e
 }
 
 #[test]
-fn v3_8_the_current_of_a_module_with_one_flow_and_no_other_branch_is_that_flow() {
+fn the_current_of_a_module_with_one_flow_and_no_other_branch_is_that_flow() {
     // the third case of the rule: `r1` has no potential and no switch branch, so `i(r1)` is its one flow contribution, 1 V over 2 kOhm
     let table = PlacerRun::open(SWITCH_AND_FLOW_SOURCE, &["i(r1)"]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ValueInputRun::value(&table, "i(Top.r1)") - 0.5e-3).abs() < 1e-9, "{table:?}");

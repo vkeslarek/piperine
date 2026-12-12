@@ -126,7 +126,7 @@ impl NestedLength {
 }
 
 #[test]
-fn v3_5_a_length_over_a_const_generic_placed_under_a_generic_placer_is_judged_at_the_placer_instance() {
+fn a_length_over_a_const_generic_placed_under_a_generic_placer_is_judged_at_the_placer_instance() {
     // §1.2.3: `c: [f64; N + 1]` placed as `Tri::<M>` inside `Outer::<2>` is `[f64; 3]`: three values fit
     let ir = ModuleElaboration::run(&NestedLength::source("N + 1", "1.0, 2.0, 3.0", 2), "Top").unwrap_or_else(|found| panic!("{found:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
@@ -136,7 +136,7 @@ fn v3_5_a_length_over_a_const_generic_placed_under_a_generic_placer_is_judged_at
 }
 
 #[test]
-fn v3_5_a_wrong_count_of_values_under_a_generic_placer_is_e0180_naming_the_instance() {
+fn a_wrong_count_of_values_under_a_generic_placer_is_e0180_naming_the_instance() {
     // three values against `[f64; 4]` at `Outer::<3>`, and five against `[f64; 6]`
     for (length, values, argument) in [("N + 1", "1.0, 2.0, 3.0", 3), ("N * (N + 1) / 2", "1.0, 2.0, 3.0, 4.0, 5.0", 3)] {
         let found = ModuleElaboration::refused(&NestedLength::source(length, values, argument), "Top");

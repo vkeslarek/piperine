@@ -68,20 +68,20 @@ impl ScaleDesign {
 }
 
 #[test]
-fn v3_2_a_deferred_param_whose_where_is_false_refuses_the_run_with_e0317() {
+fn a_deferred_param_whose_where_is_false_refuses_the_run_with_e0317() {
     // `Scale(v(i)) { k: g }` with `g = -2`: `k > 0.0` is false, as for `Res { r: rr }` with `rr = -1` (E0317)
     let text = ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::with("-2.0"), &[]), "u.");
     assert!(text.contains("E0317"), "{text}");
 }
 
 #[test]
-fn v3_2_a_deferred_param_whose_where_holds_runs() {
+fn a_deferred_param_whose_where_holds_runs() {
     let table = ScaleDesign::run(&ScaleDesign::with("3.0"), &[]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 3.0).abs() < 1e-9, "{table:?}");
 }
 
 #[test]
-fn v3_2_a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_keeps_it_true_is_read() {
+fn a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_keeps_it_true_is_read() {
     // `--param u.g=-5` breaks `k > 0.0`; `--param u.g=5` reads in place: 5
     let design = ScaleDesign::with("3.0");
     ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("u.g", "-5")]), "u.g");
@@ -90,7 +90,7 @@ fn v3_2_a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_k
 }
 
 #[test]
-fn v3_2_a_laplace_denominator_that_ends_in_zero_is_refused() {
+fn a_laplace_denominator_that_ends_in_zero_is_refused() {
     // `den: [1.0, tau]` with `tau = r * c`: `den[D - 1] != 0.0` is false at `c = 0`, by default and by `--param line.c=0`
     ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::line("0.0"), &[]), "line.");
     let design = ScaleDesign::line("1.0e-9");
