@@ -211,7 +211,10 @@ impl DigitalLowering<'_, '_, '_> {
         let lowered: Vec<Option<EmitField>> = fields.into_iter().map(|field| self.lower_site_field(scope, index, expr, field)).collect();
         let ok = lowered.iter().all(Option::is_some);
         let lowered: Vec<EmitField> = lowered.into_iter().flatten().collect();
-        if ok && scope.analog.in_analog_code {
+        if ok && scope.values.in_replay {
+            // the replay of a loop (`replays.rs`) reads the values of the loop, and the loop it replays has made its site: nothing is
+            // written twice, and no second site is declared
+        } else if ok && scope.analog.in_analog_code {
             // `emit` in the `analog` block is a trace (§19 rule 4): one `TRACE` watch per site,
             // written where the statement executes (`traces.rs`)
             let site = self.state.digital.structure.traces.len() as u32;
