@@ -16,7 +16,11 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn bound_limit_result(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId) -> Option<LoweredExpr> {
         let node = scope.analog.limit_results.get(&decl).copied()?;
         let call = self.peel_parentheses(*scope.values.let_sources.get(&decl)?);
-        self.limit_site_read(scope, node, call)
+        // the argument of the `limit` is read as it stood where the `let` was bound
+        let entered = scope.enter_environment_of(decl);
+        let read = self.limit_site_read(scope, node, call);
+        scope.restore_environment(entered);
+        read
     }
 
     /// The `Limit` node `node` of the `limit` call `call`, with the expression its derivative is taken of recorded;

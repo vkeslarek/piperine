@@ -113,6 +113,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The statements of a loop body, lowered with the frame of a loop whose value has type
     /// `value` pushed (`break` reads it).
     pub(super) fn lower_loop_body(&mut self, scope: &mut ElaboratorScope, body: &BlockNode) -> Option<Vec<LoweredStmt>> {
+        self.refuse_loop_carried_reads(scope, body);
         scope.values.loops.push(ValueLoopFrame);
         let raised = scope.values.inline_exits.last().map(|frame| frame.flag_uses);
         let lowered = self.lower_statements(scope, &body.statements);

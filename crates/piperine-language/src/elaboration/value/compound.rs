@@ -305,7 +305,10 @@ impl ValueLowering<'_, '_, '_> {
     /// it holds no local there and cannot be assigned (`lower_option_let`). `None` after a diagnostic.
     fn lower_option_source(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId) -> Option<Pair> {
         let source = scope.values.let_sources[&decl];
-        self.lower_option(scope, source)
+        let entered = scope.enter_environment_of(decl);
+        let lowered = self.lower_option(scope, source);
+        scope.restore_environment(entered);
+        lowered
     }
 
     /// The pair an `Option` expression lowers to. `None` after a diagnostic.
@@ -789,7 +792,7 @@ impl ValueLowering<'_, '_, '_> {
         out.push(self.statement(Statement::Let { local: is, initial_value: pair.is }));
         out.push(self.statement(Statement::Let { local: is + 1, initial_value: pair.value }));
         scope.values.options.insert(binding, (is, is + 1));
-        scope.values.let_sources.insert(binding, init);
+        self.bind_source(scope, binding, init);
         self.analog().note_option_observable(scope, binding, is, init);
         true
     }
@@ -806,7 +809,7 @@ impl ValueLowering<'_, '_, '_> {
         let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.peel_parentheses(init)).kind.clone() else { return false };
         for (pat, item) in pats.iter().zip(items) {
             if let BodyPatternKind::Identifier { binding, sub: None, .. } = self.state.design.pattern_node(*pat).kind {
-                scope.values.let_sources.insert(binding, item);
+                self.bind_source(scope, binding, item);
             }
         }
         true

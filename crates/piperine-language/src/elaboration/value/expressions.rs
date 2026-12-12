@@ -485,8 +485,8 @@ impl ValueLowering<'_, '_, '_> {
             // after the assignments written before the read (`assignments.rs`); one assigned where that value cannot be named
             // is refused.
             None if scope.reads_lets_as_values() && scope.values.replay_held.contains_key(&decl) && !scope.values.may_bind_locals => self.refuse_replay(scope, decl),
-            None if scope.reads_lets_as_values() && scope.values.assigned_values.contains_key(&decl) => scope.values.assigned_values.get(&decl).copied(),
             None if scope.reads_lets_as_values() && scope.values.unreadable.contains_key(&decl) => self.refuse_unreadable(scope, decl),
+            None if scope.reads_lets_as_values() && scope.values.assigned_values.contains_key(&decl) => scope.values.assigned_values.get(&decl).copied(),
             // The result of a `limit` is a named value: a read in a `ddx` value reads the expression the `let` bound, one site
             // (a named result), and the derivative of its argument is taken where no local is readable (`results.rs`). Code evaluated on
             // its own at a solution (a `noise` density, a `delay` input, even inside a `ddx`) reads the source, whose `limit` is
@@ -495,7 +495,10 @@ impl ValueLowering<'_, '_, '_> {
             None if scope.reads_lets_as_values() && scope.values.pattern_values.contains_key(&decl) => scope.values.pattern_values.get(&decl).copied(),
             None if (scope.reads_lets_as_values() || scope.values.inline_lets) && scope.values.let_sources.contains_key(&decl) => {
                 let source = scope.values.let_sources[&decl];
-                self.lower_expression(scope, source)
+                let entered = scope.enter_environment_of(decl);
+                let lowered = self.lower_expression(scope, source);
+                scope.restore_environment(entered);
+                lowered
             }
             None => {
                 self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
@@ -764,7 +767,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Option(_))) => self.lower_option_let(scope, out, binding, init),
             // An iterator or a range holds no value: the name stands for the chain it was bound to (`iterators.rs`).
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) => {
-                scope.values.let_sources.insert(binding, init);
+                self.bind_source(scope, binding, init);
                 true
             }
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
@@ -774,12 +777,12 @@ impl ValueLowering<'_, '_, '_> {
             }
             // In the argument of an event a `let` stands for its source expression: nothing binds a local (SM-15)
             BodyPatternKind::Identifier { binding, sub: None, .. } if scope.values.inline_lets => {
-                scope.values.let_sources.insert(binding, init);
+                self.bind_source(scope, binding, init);
                 true
             }
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let local = self.bind_local(scope, binding);
-                scope.values.let_sources.insert(binding, init);
+                self.bind_source(scope, binding, init);
                 let name = self.state.design.declaration_data(binding).name.as_ref().map(|n| n.text.clone());
                 scope.analog.limit_name = name.map(|n| (self.peel_parentheses(init), n));
                 let init_expression = init;

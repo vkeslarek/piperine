@@ -541,6 +541,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `while let p = e { body }` as `loop { let s = e; if test(s, p) { let names; body } else { break } }`,
     /// `e` read again at each iteration.
     pub(super) fn lower_while_let(&mut self, scope: &mut ElaboratorScope, pat: PatternId, scrutinee: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
+        self.refuse_loop_carried_reads(scope, body);
         scope.values.loops.push(super::control::ValueLoopFrame);
         let looped = self.lower_while_let_body(scope, pat, scrutinee, body, &origin);
         scope.values.loops.pop();

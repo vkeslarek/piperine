@@ -9,9 +9,9 @@
 //!   a run-time index an element-wise `if` over its positions;
 //! * an assignment in an unrolled loop (`unroll.rs`) is one assignment per iteration, the loop variable its constant.
 //!
-//! A `let` bound from a `let` that is assigned later keeps the value it was bound to: before the assignment is noted, each
-//! such dependent holds its own value (`freeze_readers`), so `let d = m * m; m = m * 10.0;` leaves `d` as the `m` of
-//! the `let` (§14.2.3, "The unit").
+//! A `let` bound from a `let` that is assigned later keeps the value it was bound to: its source is read in the environment
+//! of its binding (`environment.rs`), so `let d = m * m; m = m * 10.0;` leaves `d` as the `m` of the `let` (§14.2.3,
+//! "The unit").
 //!
 //! A `limit` the value reads is read as its site: the value is the limited value transformed by the assignments, and the
 //! derivative is taken through the `limit` (`results.rs`). An assignment whose value cannot be named, because it sits in a loop
@@ -65,7 +65,6 @@ impl ValueLowering<'_, '_, '_> {
             return;
         }
         let Some((binding, steps)) = self.assigned_place(scope, note.target) else { return };
-        self.freeze_readers(scope, binding);
         let outcome = self.tracked_value(scope, binding, &steps, note);
         // the result of a `limit` the `let` bound is what it held before: the value after the assignment is read from here on
         scope.analog.limit_results.remove(&binding);
@@ -75,74 +74,13 @@ impl ValueLowering<'_, '_, '_> {
                 scope.values.unreadable.remove(&binding);
             }
             Err(refusals) => {
-                scope.values.assigned_values.remove(&binding);
+                // a loop that stays a loop starts from the value held before it (`replays.rs`)
+                if scope.values.loops.is_empty() {
+                    scope.values.assigned_values.remove(&binding);
+                }
                 scope.values.unreadable.insert(binding, refusals);
             }
         }
-    }
-
-    /// Holds, before `binding` is assigned, the value of every other `let` bound from it: a `let` is the value it was bound
-    /// to, whatever is assigned afterwards (§14.2.3, "The unit"), so `let d = m * m; m = m * 10.0;` leaves `d` holding the
-    /// `m` of the `let`. A `let` whose value cannot be named where code stands alone is left refused when read, as an
-    /// assignment that cannot be named is.
-    fn freeze_readers(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId) {
-        let mut dependents: Vec<DeclarationId> = scope.values.let_sources.keys().copied().filter(|other| *other != binding).collect();
-        dependents.retain(|other| self.holds_a_value_read_from(scope, *other, binding));
-        for dependent in dependents {
-            let reported = self.state.diagnostics.len();
-            let held = self.value_before_assignment(scope, dependent);
-            match held {
-                Some(held) => {
-                    scope.values.assigned_values.insert(dependent, held);
-                    scope.values.unreadable.remove(&dependent);
-                }
-                None => {
-                    let refusals = self.state.diagnostics.split_off(reported);
-                    scope.values.assigned_values.remove(&dependent);
-                    scope.values.unreadable.insert(dependent, refusals);
-                }
-            }
-        }
-    }
-
-    /// Whether the `let` `candidate` is a plain value (no sequence, text, node or `Option`) not yet held, whose source reads
-    /// the `let` `binding` directly or through another `let` of the block.
-    fn holds_a_value_read_from(&self, scope: &ElaboratorScope, candidate: DeclarationId, binding: DeclarationId) -> bool {
-        let plain = !self.is_sequence_binding(candidate) && !matches!(self.typed_local(candidate), Some(crate::types::CheckedType::Str | crate::types::CheckedType::Fn(..) | crate::types::CheckedType::Option(_) | crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode));
-        let unheld = !scope.values.assigned_values.contains_key(&candidate) && !scope.values.unreadable.contains_key(&candidate) && !scope.analog.limit_results.contains_key(&candidate);
-        plain && unheld && self.reads_through_lets(scope, candidate, binding, &mut Vec::new())
-    }
-
-    /// Whether the source of the `let` `from` reads `binding`, directly or through the sources of the `let`s it reads.
-    fn reads_through_lets(&self, scope: &ElaboratorScope, from: DeclarationId, binding: DeclarationId, seen: &mut Vec<DeclarationId>) -> bool {
-        if seen.contains(&from) {
-            return false;
-        }
-        seen.push(from);
-        let Some(source) = scope.values.let_sources.get(&from).copied() else { return false };
-        let mut descendants = Vec::new();
-        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(source, &mut descendants);
-        descendants.into_iter().any(|expression| match &self.state.design.expression_node(expression).kind {
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(PomResolution::Declaration(read)) => read == binding || (scope.values.let_sources.contains_key(&read) && self.reads_through_lets(scope, read, binding, seen)),
-                _ => false,
-            },
-            _ => false,
-        })
-    }
-
-    /// The value the `let` `dependent` holds now, lowered where no local is readable; `None` after a diagnostic.
-    fn value_before_assignment(&mut self, scope: &mut ElaboratorScope, dependent: DeclarationId) -> Option<LoweredExpr> {
-        let mut standalone = AnalogLowering::standalone_scope(scope);
-        standalone.analog.differentiated = true;
-        standalone.analog.value_input = true;
-        standalone.analog.read_limit_sites = true;
-        let held = self.value_before(&mut standalone, dependent)?;
-        if !standalone.values.locals.is_empty() {
-            return None;
-        }
-        scope.adopt_standalone(&mut standalone);
-        Some(held)
     }
 
     /// Refuses the read of the `let` `binding` that an assignment left unreadable, by the diagnostics of that assignment.
@@ -192,10 +130,7 @@ impl ValueLowering<'_, '_, '_> {
                 let refused = scope.values.unreadable.contains_key(&binding);
                 scope.values.loop_assigned.entry(binding).or_insert(refused);
             }
-            let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-            let message = format!("`{name}` is assigned in a loop that stays a loop, so its value cannot be named for code that stands alone: give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
-            self.report(scope.values.file, Diagnostic::new("E0416", message, span, "assigned in a loop that is not unrolled"));
-            return Err(self.state.diagnostics.split_off(reported));
+            return Err(self.loop_refusal(scope, binding, span));
         }
         let nameable = scope.analog.nesting == 0 && (scope.values.decisions == 0 || !scope.analog.guards.is_empty());
         if nameable && let Some(held) = self.assigned_value(scope, binding, steps, note) {
@@ -205,6 +140,47 @@ impl ValueLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
         }
         Err(self.state.diagnostics.split_off(reported))
+    }
+
+    /// The diagnostics a read of `binding` is refused by where code stands alone while a loop that stays a loop assigns it: the
+    /// assignment at `span` has no value that can be named (`E0416`).
+    fn loop_refusal(&mut self, scope: &ElaboratorScope, binding: DeclarationId, span: crate::msl::Span) -> Vec<DesignDiagnostic> {
+        let reported = self.state.diagnostics.len();
+        let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let message = format!("`{name}` is assigned in a loop that stays a loop, so its value cannot be named for code that stands alone: give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
+        self.report(scope.values.file, Diagnostic::new("E0416", message, span, "assigned in a loop that is not unrolled"));
+        self.state.diagnostics.split_off(reported)
+    }
+
+    /// Before the outermost loop that stays a loop is lowered: every `let` of the block that its body assigns holds, in the
+    /// body, a value that changes with the iteration, so code that stands alone there (a `ddx` value, a site input) cannot read
+    /// the value it was bound to. Each is refused when read there, by the diagnostics of its first assignment; where the
+    /// loop ends, its replay holds what they are (`replays.rs`).
+    pub(super) fn refuse_loop_carried_reads(&mut self, scope: &mut ElaboratorScope, body: &crate::pom::BlockNode) {
+        if !scope.values.loops.is_empty() {
+            return;
+        }
+        let walk = crate::pom::BodyWalk::new(self.state.design);
+        let mut expressions = Vec::new();
+        for statement in walk.nested_statements(&body.statements) {
+            for own in walk.statement_own_expressions(statement) {
+                expressions.push(own);
+                walk.descendants_depth_first(own, &mut expressions);
+            }
+        }
+        for expression in expressions {
+            let BodyExpressionKind::Assign { left, .. } = self.state.design.expression_node(expression).kind else { continue };
+            let Some((binding, _)) = self.assigned_place(scope, left) else { continue };
+            let refused = scope.values.unreadable.contains_key(&binding);
+            if !scope.digital.no_locals {
+                scope.values.loop_assigned.entry(binding).or_insert(refused);
+            }
+            if !refused {
+                let span = self.state.design.expression_node(left).span;
+                let refusals = self.loop_refusal(scope, binding, span);
+                scope.values.unreadable.insert(binding, refusals);
+            }
+        }
     }
 
     /// The value the assigned `let` holds after `note`, lowered where no local is readable and where a `limit` is its
@@ -246,7 +222,10 @@ impl ValueLowering<'_, '_, '_> {
             return self.analog().bound_limit_result(standalone, binding);
         }
         let source = standalone.values.let_sources.get(&binding).copied()?;
-        self.lower_expression(standalone, source)
+        let entered = standalone.enter_environment_of(binding);
+        let lowered = self.lower_expression(standalone, source);
+        standalone.restore_environment(entered);
+        lowered
     }
 
     /// The whole `let` after the assignment: its value before with the part `steps` name replaced by the value written.

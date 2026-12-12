@@ -138,6 +138,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.values.keys = scope.values.keys.clone();
         standalone.values.let_sources = scope.values.let_sources.clone();
         standalone.values.assigned_values = scope.values.assigned_values.clone();
+        standalone.values.let_environment = scope.values.let_environment.clone();
         standalone.values.unreadable = scope.values.unreadable.clone();
         standalone.values.replay_held = scope.values.replay_held.clone();
         standalone.values.pattern_values = scope.values.pattern_values.clone();

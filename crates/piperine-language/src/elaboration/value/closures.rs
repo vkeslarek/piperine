@@ -119,10 +119,12 @@ impl ValueLowering<'_, '_, '_> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
         let callee = self.peel_parentheses(*callee);
         // the closure is written where it is called, or the `let` the name stands for bound it
+        let mut bound_as = None;
         let source = match &self.state.design.expression_node(callee).kind {
             BodyExpressionKind::Closure { .. } => callee,
             BodyExpressionKind::Path(path) => {
                 let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+                bound_as = Some(decl);
                 scope.values.let_sources.get(&decl).copied()?
             }
             _ => return None,
@@ -140,7 +142,10 @@ impl ValueLowering<'_, '_, '_> {
         }
         let before = scope.analog.values.clone();
         scope.analog.values.extend(names.into_iter().zip(values));
+        // a closure captures by value where it is made (§1.5.14): its body reads what the `let` that bound it read
+        let entered = bound_as.and_then(|decl| scope.enter_environment_of(decl));
         let lowered = self.lower_expression(scope, body);
+        scope.restore_environment(entered);
         scope.analog.values = before;
         Some(lowered)
     }

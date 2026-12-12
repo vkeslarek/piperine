@@ -5,6 +5,7 @@ mod closures;
 pub(super) mod compound;
 mod control;
 mod derived;
+pub(super) mod environment;
 mod exits;
 pub(super) mod expressions;
 pub(super) mod files;

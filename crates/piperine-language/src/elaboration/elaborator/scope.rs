@@ -3,7 +3,8 @@
 use crate::elaboration::analog::state::AnalogScope;
 use crate::elaboration::digital::state::DigitalScope;
 use crate::elaboration::value::state::ValueScope;
-use crate::pom::FileId;
+use crate::elaboration::value::environment::BoundEnvironment;
+use crate::pom::{DeclarationId, FileId};
 
 /// What names the code being lowered: the owner's params and locals (its nodes are those of its
 /// frame, `Frame::nodes`), one part per concern.
@@ -50,5 +51,44 @@ impl ElaboratorScope {
     /// The scope of code written in `file`: no param, no local, frame 0, outside every analog block, loop and function.
     pub(in crate::elaboration) fn new(file: FileId) -> Self {
         ElaboratorScope { values: ValueScope::new(file), analog: AnalogScope::default(), digital: DigitalScope::default() }
+    }
+
+    /// The environment the scope reads its `let`s in now.
+    pub(in crate::elaboration) fn current_environment(&self) -> BoundEnvironment {
+        BoundEnvironment {
+            assigned_values: self.values.assigned_values.clone(),
+            unreadable: self.values.unreadable.clone(),
+            replay_held: self.values.replay_held.clone(),
+            limit_results: self.analog.limit_results.clone(),
+        }
+    }
+
+    /// Makes `environment` the one the scope reads its `let`s in, and gives the one it replaces.
+    fn exchange_environment(&mut self, environment: BoundEnvironment) -> BoundEnvironment {
+        BoundEnvironment {
+            assigned_values: std::mem::replace(&mut self.values.assigned_values, environment.assigned_values),
+            unreadable: std::mem::replace(&mut self.values.unreadable, environment.unreadable),
+            replay_held: std::mem::replace(&mut self.values.replay_held, environment.replay_held),
+            limit_results: std::mem::replace(&mut self.analog.limit_results, environment.limit_results),
+        }
+    }
+
+    /// Enters the environment the `let` `binding` was bound in; the result is what to give [`Self::restore_environment`]
+    /// once the source has been read.
+    pub(in crate::elaboration) fn enter_environment_of(&mut self, binding: DeclarationId) -> Option<BoundEnvironment> {
+        let bound = self.values.let_environment.get(&binding).cloned()?;
+        Some(self.exchange_environment(BoundEnvironment {
+            assigned_values: bound.assigned_values.clone(),
+            unreadable: bound.unreadable.clone(),
+            replay_held: bound.replay_held.clone(),
+            limit_results: bound.limit_results.clone(),
+        }))
+    }
+
+    /// Leaves the environment [`Self::enter_environment_of`] entered.
+    pub(in crate::elaboration) fn restore_environment(&mut self, entered: Option<BoundEnvironment>) {
+        if let Some(outer) = entered {
+            self.exchange_environment(outer);
+        }
     }
 }

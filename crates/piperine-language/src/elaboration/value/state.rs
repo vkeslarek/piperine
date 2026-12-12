@@ -99,6 +99,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The `let`s whose assigned value cannot be named where code stands alone (an assignment in a loop that stays a loop),
     /// each with the diagnostics a read of it is refused by.
     pub(in crate::elaboration) unreadable: BTreeMap<DeclarationId, Vec<crate::pom::DesignDiagnostic>>,
+    /// What each block-local `let` read where it was bound: the values the lets it reads held at that point
+    /// (`environment.rs`). A read of the `let` reads its source in this environment, whatever is assigned afterwards.
+    pub(in crate::elaboration) let_environment: BTreeMap<DeclarationId, std::rc::Rc<super::environment::BoundEnvironment>>,
     /// The `let`s assigned in the loop that stays a loop being lowered, each with whether it was already refused: the loop is
     /// replayed where it ends to hold what they are after it (`replays.rs`).
     pub(in crate::elaboration) loop_assigned: BTreeMap<DeclarationId, bool>,
@@ -151,6 +154,7 @@ impl ValueScope {
             unrolled: Bindings::new(),
             let_sources: BTreeMap::new(),
             assigned_values: BTreeMap::new(),
+            let_environment: BTreeMap::new(),
             unreadable: BTreeMap::new(),
             loop_assigned: BTreeMap::new(),
             replay_held: BTreeMap::new(),
