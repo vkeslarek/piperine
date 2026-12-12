@@ -1,5 +1,6 @@
-//! The argument of `at` from source, run (Part IV §13 rule 4): a `let` of a name or of a tuple, an `if` and a `match`
-//! over discrete values arm `at` at the value of the whole expression, and a change of a carrier the argument reads re-arms it.
+//! The argument of `at` from source, run (Part IV §13 rule 4): a `let` of a name or of a tuple, an `if`, a `match` over
+//! discrete values and a `match` that binds the payload of an `Option` arm `at` at the value of the whole expression, and a
+//! change of a carrier the argument reads re-arms it.
 #![cfg(unix)]
 
 use std::cell::RefCell;
@@ -60,4 +61,11 @@ fn sm15_ac1_an_at_whose_argument_is_a_pattern_let_runs_again_when_the_carrier_ch
 #[test]
 fn sm15_ac1_an_at_whose_argument_is_a_match_runs_again_when_the_carrier_changes() {
     ArmedDesign::assert_fires("match sel { 0 => 5n, _ => 25n }", &[5e-9, 25e-9]);
+}
+
+/// A `match` that binds the payload of an `Option` the carrier decides: `t` names the payload read again at each test, so the same
+/// two instants.
+#[test]
+fn sm15_ac1_an_at_whose_argument_is_a_match_that_binds_a_payload_runs_again_when_the_carrier_changes() {
+    ArmedDesign::assert_fires("match (if sel > 0 { Some(20n) } else { None }) { Some(t) => t + 5n, None => 5n }", &[5e-9, 25e-9]);
 }

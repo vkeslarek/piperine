@@ -284,9 +284,10 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.state.locator.origin(scope.values.file, node.span);
         let value = match &node.kind {
             BodyPatternKind::Wild => return Some(PatternTest::when(present)),
-            // a value input of an analog operator holds no local: a new name takes the payload read again, and `bind_names` makes
-            // the name stand for it
-            BodyPatternKind::Identifier { binding, resolution: PomResolution::Unresolved, sub: None, .. } if scope.analog.value_input => {
+            // a value input of an analog operator and the argument of an event (`at(match d { Some(t) => t + 1n, None => 1n })`, whose
+            // `match` reads its scrutinee at each test, §13 rule 4) hold no local: a new name takes the payload read again, and
+            // `bind_names` makes the name stand for it
+            BodyPatternKind::Identifier { binding, resolution: PomResolution::Unresolved, sub: None, .. } if scope.analog.value_input || scope.values.inline_lets => {
                 let payload = self.read_pair(scope, subject, true, origin.clone())?;
                 let mut found = PatternTest::when(present);
                 found.bindings.push((*binding, payload));

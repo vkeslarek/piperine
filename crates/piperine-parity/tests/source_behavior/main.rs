@@ -11,6 +11,7 @@ mod environment;
 mod flow_inputs;
 mod last_accepted;
 mod limited_exponential;
+mod loop_exits;
 mod noise_density;
 mod partial;
 mod slew;

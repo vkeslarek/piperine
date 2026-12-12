@@ -6,7 +6,7 @@
 //! carrier, a tuple, an array, a struct, an enum or an `Option` by its `CellShape`. A `let` of a nested block or of a type
 //! with no `Repr` is not listed, so its path names nothing (`E0801`, the fall-through of `Probe::resolve`).
 
-use piperine_ir::{InstanceHandle, Ir, ValueType};
+use piperine_ir::{InstanceHandle, Ir, UnlistedPlacement, ValueType};
 use piperine_plan::BodyPlan;
 
 use crate::composite::CellShape;
@@ -34,10 +34,15 @@ impl ObservablePath {
         let body = instance.body();
         let label = format!("{}.{name}", instance.path());
         let Some(k) = body.observables().iter().position(|observable| observable.name == name) else {
-            return body.unlisted_observables().iter().any(|unlisted| unlisted.name == name).then(|| {
-                let message = format!(
-                    "`{label}` is a `let` whose value places a primitive (a `ddt`, a `delay` or a `convolve`): its operating-point variable would add a site to every design, so it is not listed (GAPS.md L105)"
-                );
+            return body.unlisted_observables().iter().find(|unlisted| unlisted.name == name).map(|unlisted| {
+                let message = match &unlisted.placement {
+                    UnlistedPlacement::Primitive => format!(
+                        "`{label}` is a `let` whose value places a primitive (a `ddt`, a `delay` or a `convolve`): its operating-point variable would add a site to every design, so it is not listed (GAPS.md L105)"
+                    ),
+                    UnlistedPlacement::Module(module) => format!(
+                        "`{label}` is a `let` whose value places the module `{module}` inside an expression: that placement is inlined into its placer with no instance of its own, so its value is not listed (GAPS.md L104)"
+                    ),
+                };
                 Err(Failure::Host { code: "P0001", message })
             });
         };

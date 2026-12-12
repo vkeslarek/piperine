@@ -1,0 +1,69 @@
+//! Exits under a condition that reads a potential, in loops that are not unrolled, run from source (Part IV §14.2, §11 rule 12):
+//! the design is in `tests/structure/loop_exits.msl`. What follows a `break`, a `continue`, a `while` that breaks or an early
+//! `return` depends on the exit's condition, so its term is evaluated at the iterate, never as an affine sum taken at 0 V: the
+//! value, its `ddx` and its `sens` are those of the iterations that ran, at two operating points.
+#![cfg(unix)]
+
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::source::run::SourceRun;
+use piperine_solver::prelude::{AnalogVariable, AnalysisContext, NodeIdentifier, SensitivityAnalysisOptions};
+
+/// The model file of `tests/structure/`.
+const RUN: SourceRun = SourceRun::in_directory("tests/structure");
+
+/// The outputs of `Values`, each a form of exit.
+const VALUES: [&str; 5] = ["o1", "o2", "o3", "o4", "o5"];
+
+/// The two operating points: the top, and per output of `Values` its value (the `ddx` of `Slopes` is the slope).
+const POINTS: [(&str, [f64; 5], [f64; 5]); 2] = [("ExitsHigh", [2.8, 2.8, 2.8, 2.8, 1.4], [4.0, 4.0, 4.0, 4.0, 2.0]), ("ExitsLow", [4.8, 4.8, 4.8, 4.8, 1.2], [16.0, 16.0, 16.0, 16.0, 4.0])];
+
+/// The derivative of each output of `top` with respect to its source's `dc`, by `sens`.
+struct ExitSensitivity;
+
+impl ExitSensitivity {
+    /// `d v(<top>.<name>) / d <top>.s.dc` for each name.
+    fn of(top: &str, names: &[&str]) -> Vec<f64> {
+        let mut running = RUN.project("loop_exits.msl").compile(top).unwrap_or_else(|r| panic!("{r}"));
+        let outputs: Vec<_> = names
+            .iter()
+            .map(|name| {
+                let node = running.ir.node_at(&format!("{top}.{name}")).unwrap_or_else(|| panic!("node {name}"));
+                let variable = AnalogVariable::Node(NodeIdentifier::Anonymous(node.id().index()));
+                running.circuit.nets().into_iter().find(|net| net.analog_variable().is_some_and(|v| **v == variable)).unwrap_or_else(|| panic!("a net for v({name})"))
+            })
+            .collect();
+        let labels: Vec<String> = outputs.iter().map(|net| net.label().to_string()).collect();
+        let source = format!("{top}.s");
+        let options = SensitivityAnalysisOptions::new(outputs, vec![(source.clone(), "dc".to_string())]);
+        let result = running.circuit.sensitivity(options, AnalysisContext::default()).and_then(|solver| solver.solve()).unwrap_or_else(|error| panic!("the sensitivity does not solve: {error}"));
+        labels.iter().map(|label| result.get(label, &source, "dc").unwrap_or_else(|| panic!("d {label} / d dc"))).collect()
+    }
+}
+
+#[test]
+fn a_break_a_continue_a_while_and_a_return_under_a_potential_give_the_value_of_the_iterations_that_ran() {
+    // at 0.7 V `v(a) * k > 1` from k = 2 on: two doublings (2.8), two currents of 0.7 A into 1 Ω (1.4); at 0.3 V never: four
+    // doublings (4.8), four currents of 0.3 A (1.2); an affine sum taken at 0 V would give 11.2 and 2.8 at 0.7 V
+    for (top, values, _) in POINTS {
+        let seen = RUN.operating_point("loop_exits.msl", top, &VALUES);
+        for ((name, wanted), actual) in ["break", "continue", "while", "return", "contribution after a break"].into_iter().zip(values).zip(seen) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), wanted, actual);
+        }
+    }
+}
+
+#[test]
+fn the_ddx_and_the_sens_of_a_value_after_a_conditional_exit_are_the_slope_of_the_iterations_that_ran() {
+    // `ddx` against `v(a)` (the loop it reads is unrolled) and `sens` against the source's `dc` (the loop is not): 4 at 0.7 V,
+    // 16 at 0.3 V, and the summed currents 2 and 4
+    for (top, _, slopes) in POINTS {
+        let ddx = RUN.operating_point("loop_exits.msl", top, &["s1", "s2", "s4"]);
+        for ((name, wanted), actual) in ["ddx after a break", "ddx after a continue", "ddx after a return"].into_iter().zip([slopes[0], slopes[1], slopes[3]]).zip(ddx) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), wanted, actual);
+        }
+        let sens = ExitSensitivity::of(top, &VALUES);
+        for ((name, wanted), actual) in ["sens after a break", "sens after a continue", "sens after a while", "sens after a return", "sens of the contribution after a break"].into_iter().zip(slopes).zip(sens) {
+            ToleranceContract::SENSITIVITY.assert(&Point::new(top, name, Coordinate::OperatingPoint), wanted, actual);
+        }
+    }
+}

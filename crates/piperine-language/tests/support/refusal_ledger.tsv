@@ -358,6 +358,7 @@ Structure	LetWrittenInGenerationReadAsNo	templates	implemented	7
 Structure	ModuleResult	templates	implemented	7
 Structure	ParamOfType	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	ParamOfTypeThatHasNoValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
+Structure	PlacementInsideBlockOfModuleThatIsNotHoisted	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
 Structure	PlacementThatSets	templates	implemented	7
 Structure	PlacementThroughTemplateValue	templates	implemented	7
 Structure	PortDefaultValue	templates	implemented	7

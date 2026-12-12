@@ -609,7 +609,8 @@ of `&&` whose left operand is an `Event`.
      current one fires at the next microstep. A later time is a scheduled time (§17.2).
   4. `at` never fires in an analysis without time (§16.1.3).
 
-  The argument is any `f64` expression; a `let`, an `if` and a `match` over discrete values are expressions like any, and `at` is
+  The argument is any `f64` expression; a `let`, an `if` and a `match`, one that binds the payload of an `Option` included
+  (`at(match d { Some(t) => t + 1n, None => 1n })`), are expressions like any, and `at` is
   armed at the value of the whole expression and re-armed when a carrier or param it reads changes.
 
   A periodic event is an `at` re-armed by a count: the stdlib `every(t0, period)` (§22.1).

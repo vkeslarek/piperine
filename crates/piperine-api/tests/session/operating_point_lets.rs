@@ -287,3 +287,30 @@ fn sm03_ac2_a_body_let_that_places_a_delay_is_p0001_by_name_never_names_nothing(
         Ok(_) => panic!("`x.h.late` places a delay"),
     }
 }
+
+/// `Top`: a source of 1 V at `a`, and `x`, whose body `let viaload = 2.0 * Load(d);` places a module with a result inside an
+/// expression.
+const VIA_LOAD_SOURCE: &str = "pub module Load(p: Electrical) -> f64 { r: f64 = 1k; v(p) / r }\n\
+    pub module VoltageSource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for VoltageSource { v(p, n) +> dc; }\n\
+    pub module H(d: Electrical) { let viaload = 2.0 * Load(d); }\nanalog for H { i(d, gnd) +> 1e-3 * viaload; }\n\
+    module Top() {\n    signal a: Electrical;\n    let v1 = VoltageSource(a, gnd);\n    let x = H(a);\n}\n";
+
+#[test]
+fn sm03_ac2_a_body_let_that_places_a_module_with_a_result_is_p0001_naming_the_module() {
+    // GAPS.md L104: `Load` is a user module with a result, inlined into `H` with no instance of its own, so `viaload` is not
+    // listed; the path is refused by name, and the text names the module, never a primitive
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["x.viaload".into()], ..RequestOverrides::default() };
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("via_load.msl");
+    std::fs::write(&file, VIA_LOAD_SOURCE).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    match Session::open(&project, &spec, &CompileCache::shared().settings()) {
+        Err(Failure::Host { code: "P0001", message }) => {
+            assert!(message.contains("Top.x.viaload") && message.contains("the module `Load`") && message.contains("L104"), "{message}");
+            assert!(!message.contains("primitive"), "{message}");
+        }
+        Err(other) => panic!("P0001 for `x.viaload`, found {other}"),
+        Ok(_) => panic!("`x.viaload` places a module"),
+    }
+}

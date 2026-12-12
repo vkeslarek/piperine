@@ -432,3 +432,150 @@ Every run used `CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify1` (with
 - R2-5: the spec amendment of §8.1.19 and §5.1.5 (a spec self-contradiction; the user's approval or a delegated ruling).
 - R2-7: whether the `Option` half of SM-13 AC 1 waits for L86 (that is a deferral, against the user's rule) or is delivered now.
 - V-3's `spec.md` amendment, which per COMPAT-01 AC 3 is the user's to review.
+
+## Round 3 (the round 2 fixes, `sc-1-fix2`, and the merges of `sc-2b`/`sc-2c`)
+
+**Verifier**: Opus, independent. It wrote none of phase 1, of the round 2 fixes (`41bc68d52`, `a7f1dfdb0`, `da4149f42`, `2098b1f5d`, `47747d636`) or of phase 2.
+**Head verified**: `a7755eca3` (`feature/spec-closure`), in the worktree `sc-verify1r3`.
+**Sources**: round 2 above, the orchestrator's rulings on R2-1 to R2-12, `tasks.md`, `spec.md`, `docs/spec`, `GAPS.md`, the code, the probes. No implementer report was used as evidence.
+
+**Verdict: FAIL.** The build is clean and every gate target is green. R2-1, R2-2, R2-4 to R2-11 are resolved in the code. R2-3 is resolved for the case it named, but the new §8.3 text it landed is wrong for another case (R3-2). R2-12 is resolved except for one item (R3-6). One blocking finding: §8.3, Appendix C.1.2 and L104 state an inlining that the code does not do (R3-2). A probe of R2-11 also found a silent wrong value. It predates phase 1, but it is the very form R2-11 rules on (R3-1). The flaky transpile panic is not a defect.
+
+### Runs
+
+Every run used `CARGO_TARGET_DIR=/var/tmp/piperine-target-closure-verify1r3` (with `CACHEDIR.TAG`), ran one at a time inside `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0`, with ngspice-47 on `PATH`.
+
+| Run | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | exit 0, 0 `warning`/`error` lines |
+| `piperine-ir` | ok: 1, 156, 14 |
+| `piperine-plan` | ok: 6, 38, 75 |
+| `piperine-solver` | ok: 40, 27, 26, 1, 55, 6, 81, 122 |
+| `piperine-analog-solver` | ok: 45, 50, 22, 7 |
+| `piperine-abi` | ok: 101, 43, 48, 3 |
+| `piperine-api --lib` / `--test session` | ok, 92 / ok, 97 |
+| `piperine-language` (all) | ok, every target, 0 failed |
+| `piperine-transpile` | ok: 78, 43, 1, 53, 52, 7, 19 |
+| `piperine-numbers` | ok: 21, 4 |
+| `piperine-parity --test source_behavior` / `--test parity` / `--test source_values` | ok, 94 / 65 / 116 |
+| `piperine-cli --test twins` | ok, 5 |
+| `piperine --test integrated` / `--test book` | ok, 42 / 401 |
+| `piperine-repository-guards` (lib and every target) | ok: 93, 2, 27, 29, 5, 5, 4, 5, 41, 9 |
+
+### Probes (through the `piperine` binary; files in the scratchpad `verify1r3-probes/`, none in the tree)
+
+| Probe | Expected | Outcome |
+| --- | --- | --- |
+| round 2's `unwrap` of a local `None` / `Some(2.0)`, no digital form | `E0105` naming the instance and the time; the payload | `E0105 … in Unwrap.x1 at t = 0e0 s`; runs (R2-1 resolved) |
+| round 2's `Option` lets `opt`, `given`, enum, `u64`, `f16` | their values | `Some(1.5)`, `Some(2.0)`, `Shape::Line(1.5)`, 5, 1.5 (R2-4 resolved) |
+| body `let held = factor;`, `let unheld = none_given;` (`Option` params) | `Some(3.0)`, `None` | as expected |
+| body `let y = 2.0 * delay(v(d), 1n)` | named refusal (ruling) | `P0001 … places a primitive … (GAPS.md L105)` |
+| body `let viaload = 2.0 * Load(d)` (a module with a result) | named refusal | `P0001` with the text "places a primitive (a `ddt`, a `delay` or a `convolve`)", which is false here (R3-4) |
+| `let` of a struct without `Repr` | `E0801` | `E0801` (R2-10 resolved) |
+| `tf --print g.id` | `P0010` | `P0010 … refused rather than dropped` (R2-10 resolved) |
+| unrolled loop (a `ddx` reads the let), `break`/`continue` under `v(a) > 0.5`, with `;` and as the tail | `ddx` 1 | 1 for all four (R2-11 resolved) |
+| unrolled loop, `if v(a)·k > 1 { break; }`, contribution `y` | 2.8 | 2.8 |
+| the same loop **not** unrolled (no primitive reads `y`), `break`; also `continue`, and a `while` with `break` | 2.8 | **11.2** (silent; the same on `main` `620d86fa5`) (R3-1) |
+| `for k in 0..n`, `n` an `i32` param, assignment and contribution | 8; 0.3 | 8; 0.3 (R2-11 resolved) |
+| body `let gain = gain_of(3.0)` / `let held = factor` under `ddt(if ..)`, 1 kV/s ramp | 3 V | 3 V, 3 V (R2-7 resolved) |
+| `at({ let (t, u) = (2n, 1n); t + u })`, `let (t, _) = ..`, `let p = (2n, 1n); let (t, u) = p;` | fires at 3 ns | 3 ns for all three (R2-6 resolved) |
+| `at(match d { Some(t) => t + 1n, None => 1n })` | outside "a `match` over discrete values" | `P0001` "a binding inside `Some` in a definition" (observation, not a finding) |
+| `signal s: Bit<u8> = now() as u8;` and `= temperature() as u8` | `E0323` (§5.1.5 amended) | `E0323` for both |
+| bound param `{ r: g.unwrap() }` with `g` `None` | `E0104` (H.4 rule 2) | `E0104` |
+| `laplace_nd::<1, 2>(..) { den: [1.0, r * c] }` | L101 claims it still refuses | `P0001` "a param value of a placed module that reads a param" (the narrowing of L101 is right) |
+| `let l = Load(a);` (a result), `--print l.r` | `E0801` (new §8.3, L104) | `E0801` |
+| `Placer(p: Electrical, g: f64)` given `1m`, placing `let r1 = Resistor { r: 1k }(p, gnd);`; `--print i(x.r1) --print x.r1.r` | §8.3: inlined, `E0801` | **`i(Top.x.r1) = 1.5e-3`, `Top.x.r1.r = 1000`**: an instance (R3-2) |
+| `Placer(p) -> f64` placing the same resistor | §8.3: inlined, `E0801` | **`P0001`** "a hoisted module that holds a placement of a module that is not hoisted" (L95) (R3-2) |
+
+### Round 2 findings, judged against the code
+
+| Finding | State | Evidence |
+| --- | --- | --- |
+| R2-1 | resolved | `Transpiler::has_unwrap` (`transpiler.rs:130`) embeds the runtime whenever `Expression::Unwrap` is in the IR. `runtime::Unwrap` is printed only from `Expression::Unwrap` (`print/expression.rs:753`), and `Ir::expressions` walks every expression of the design. So this is equivalent to "always embedded" for every design that needs it, though it is not that ruling's letter. `option_unwrap.rs` tests param and local, `Some` and `None`, through `Session`, with no digital form. The `Idle` workaround is gone from `unwrap.msl`. |
+| R2-2 | resolved | §14.8.1, §14.14.12, §1.5.12 and H.4 rule 2 are landed, and their rows are released. `TextDecision::task_is_complete` makes a held row of a ticked task a fault, and a self-test covers it. But §1.5.12's example is not legal MSL (R3-3). |
+| R2-3 | resolved for `let l = Load(a)` (`E0801`, L104 widened, row 58 holds the general sentence for T310) | the new wording is wrong for a placement of a plain module (R3-2) |
+| R2-4 | resolved | An `Option` let is listed through `note_option_observable` (`OptionPack`). Body lets are lowered through `lower_stored`. A primitive placement is named (`unlisted_observable`, `P0001`, L105, owner T310, accepted by the ruling). Three silent `continue`s remain in `body_observables` (`observables.rs:85-95`: `stored_value_type`, `lower_stored`, `has_repr`). No probe reached them, so they are not a finding. |
+| R2-5 | resolved | §8.1.19 and §5.1.5 now say "an environment function (§14.4 …) is `E0323`". `bound_values.rs` pins `now()`. My probes give `E0323` for `now()` and `temperature()` in an initial value. |
+| R2-6 | resolved | `inline_tuple_let`, plus the general path for other tuple lets. `event_arguments.rs` runs re-arming for a name `let`, a tuple `let` and a `match`. |
+| R2-7 | resolved | `derivative.msl` body-`let` benches, `fn` and `Option`. Probe: 3 V. |
+| R2-8 | resolved | H20 is owned by T338, whose What names both halves. L97 is closed, with legal-after rows in `compat/phase-1.md` and `spec.md`. L101 is narrowed: the fixer's claim holds. `laplace_nd` has a result, so it is inlined, and the inlined path still refuses (`ConstFault::UnboundParam`). T62's bench binds a `Pole` that keeps its instance. |
+| R2-9 | resolved | Run, with values: noise at m = 2 and m = 4 (`a_density_that_reads_the_multiplicity_scales_with_it`); convolve closure and `Option` forms against the inline twin; `bound_params.rs` (6 S, 8 S); `element_assignment.rs` (8); the flow-input `dc` sweep at four points; `option_unwrap.rs` for C29. |
+| R2-10 | resolved | `tf`/`pz` refuse a print entry with `P0010` (`session.rs:587`). The `sens` and `tf`/`pz` tests are in `operating_point_lets.rs:257-270`. `declares_repr` checks the derive or an `impl Repr`, pinned by `sm03_ac2_a_struct_that_derives_no_repr_is_no_operating_point_variable`. |
+| R2-11 | resolved for unrolled loops, as ruled | `lower_unrolled_exit` records a runtime exit, and `guard_after_exits` / `enter_after_exits` guard the rest of the iteration and every later one. Values and `ddx` are right by probe and by `assigned_derivative.rs`. A param read by an unrolled range is structural (`structural.rs`). The `E0416` text is true. The non-unrolled loop is wrong (R3-1). |
+| R2-12 | resolved except one item | The noise tolerance is now `ToleranceContract::NOISE_CLOSED_FORM`. The stale `P0001` comment is gone. Compat row 6 names `sm07_ac1_…`. SM-12 AC 2 uses `r#out`. `ObservableLines` is in the fixtures. The `spice-models` T150 Done note is still missing (R3-6). |
+
+### Regressions (T47 to T75) and the merged phase 2 work
+None found. Every phase 1 test target named in round 2 is green at this head, and so are the merged float `%` and `last_accepted` work. Every round 2 probe that was correct is still correct: `cond`, `limitlocal`, `loopconst`, `elemassign`, `typed`, and the param-`unwrap` probe.
+
+### The flaky transpile panic (scope 4)
+This is not a defect. It reproduced in my `piperine-transpile` run: `thread '<unnamed>' panicked at …/cache/rust/.staging-<key>-<pid>-478/mutated.rs:69:75: boom at 200` (and `at 300`), printed right before `compiled::a_panic_in_compiled_code_is_a_fault_and_the_instance_survives … ok`.
+- That test makes a compiled device panic on purpose. The thunk catches the panic with `catch_unwind` (`piperine-abi/src/thunk.rs:216`).
+- The default panic hook prints the message anyway.
+- The location names the staging directory because `rustc` recorded the source path when it compiled there. The entry is renamed into place only afterwards.
+
+`Cache::build`/`abi`/`place` stage under a per-process, per-build unique name. They rename atomically and accept a lost race only when the target is complete. `two_racing_builds_leave_one_entry_and_no_staging` covers eight concurrent builds both ways. No race was found.
+
+There is one cosmetic point and no fix is required. The panic location of every device panic names a staging path that no longer exists after the rename. The run's `E0105` text is not affected.
+
+### Findings of round 3
+
+**R3-1 (major; silent wrong value; predates phase 1, the same on `main` `620d86fa5`): a `break` or `continue` under a condition that reads a pin, in a loop that is not unrolled, is dropped from the Jacobian and the value**
+- **Where**:
+  - `crates/piperine-ir/src/model/reading/dependencies/walk/expressions.rs:91-96`. `Break`/`Continue` push only `Task::Escape`. The code after the exit, and the later iterations, are not marked as control-dependent on the condition that guards the exit.
+  - So `BodyDependencies.affine` holds for the contribution. The plan writes the term as "affine, c + Σ g·x from the evaluation at 0" (generated `terms`). At 0 V the condition is false.
+- **Failure**:
+  - `let y = v(a); for k in 0..4 { if v(a) * (k as f64) > 1.0 { break; } y = y * 2.0; } v(o) +> y;` at v(a) = 0.7 gives `v(o)` = 11.2. The answer is 2.8.
+  - The same happens with `continue` (2.8 expected, 11.2 given), with `while k < 4 { if .. { break; } .. k = k + 1; }`, and with the exit after the assignment.
+  - With an `if` that assigns, and no exit, the value is right (2.1). When a `ddx` reads `y`, the loop is unrolled and the value is right (2.8).
+  - No refusal is given and GAPS has no row for it. The rule is fail loud, and the GAPS count is 0 silent.
+- **Fix**:
+  - Make an escape under a condition mark what follows it in the loop body, and the loop's later iterations, as depending on that condition. The term is then not affine and is evaluated at the iterate.
+  - Add a parity value test for `break`, `continue` and `while` in a loop that is not unrolled.
+  - If the fix is not made now, add a GAPS §3 (silent) row with an owner, as the orchestrator rules. This is outside phase 1's tasks, and the orchestrator must place it.
+
+**R3-2 (blocking; spec ahead of the code; R2-3 residue): §8.3, Appendix C.1.2 and L104 say every placement in a placer that has a result or a value input is inlined, `E0801`. A plain module placed there is an instance, or is refused by L95.**
+- **Where**:
+  - `docs/spec/part_iii_structure.md:497-505`.
+  - `docs/spec/appendix_c_implementation.md:38`.
+  - `GAPS.md:130` (L104).
+  - Code: `hoist.rs:54` `keeps_instance` decides only for a module that `is_hoisted` (`queries.rs:233`: it has a result or a value input). A module with neither is never hoisted. It is an instance wherever its placer keeps an instance, and a hoisted placer that holds one is `P0001` (`StructureForm::HoistedModuleThatHolds`, L95).
+- **Failure**:
+  - `pub module Placer(p: Electrical, g: f64) { let r1 = Resistor { r: 1k }(p, gnd); }`, placed as `Placer(a, 1m)`, answers `--print i(x.r1)` with 1.5 mA and `--print x.r1.r` with 1000. §8.3 says that placement "is inlined … `E0801`".
+  - `pub module Placer(p: Electrical) -> f64 { let r1 = Resistor { .. }(p, gnd); v(p) }` is `P0001` (L95). It is not inlined.
+- **Fix**:
+  - State the conditions for what they govern. A placement of a module that has a result or takes a value input is inlined, unless the module has no result, the placement is in a module body, the placer has neither a result nor a value input, and each value input is a param value.
+  - A placement of a module with neither a result nor a value input is an instance, except inside a placer that is itself inlined, where it is `P0001` (`GAPS.md` L95). Reword C.1.2 and L104 to match.
+  - Add a test that reads `i(x.r1)` for a plain module placed in a value-input placer that keeps its instance.
+
+**R3-3 (minor; T71's landed text): §1.5.12's example is a parse error**
+- **Where**: `docs/spec/part_i_values.md:516-517`: "(`out[k] = x;` with `out` a local array …)".
+- **Failure**:
+  - `out` is reserved (Appendix A.1, line 38 and the resolution at line 80). As written, the example is `E0900`/`E0903`.
+  - SM-12 AC 2 was corrected to `r#out` in round 2, but the spec sentence it landed was not.
+- **Fix**: write `r#out[k] = x;` (or another name, `buf[k] = x;`).
+
+**R3-4 (minor; text of L105): a body `let` that places a module with a result is refused with the text "places a primitive (a `ddt`, a `delay` or a `convolve`)"**
+- **Where**:
+  - `crates/piperine-api/src/session/observables.rs:39`.
+  - `crates/piperine-language/src/elaboration/analog/observables.rs:104` (`places_a_module` matches `Callee::Module` as well as `Callee::CoreModule`).
+  - `GAPS.md:131` (L105 names primitives only).
+- **Failure**: `pub module H(d) { let viaload = 2.0 * Load(d); }` gives `--print h.viaload` → `P0001 … places a primitive (a ddt, a delay or a convolve) … (L105)`. `Load` is a user module.
+- **Fix**:
+  - Say "places a primitive or a module" in the text, and widen L105 to cover a placement of a module with a result.
+  - Or route that case to L104, whose owner T310 is the same.
+  - Add a test.
+
+**R3-5 (minor; §21 rule 5 landed by T53): the rule says every top-level `let` of a type with `Repr` is read, and names neither refusal**
+- **Where**: `docs/spec/part_vi_io.md:229-232`.
+- **Failure**:
+  - A body `let` that places a primitive (L105) and a `let` that reads a carrier holding an array (H20) are `P0001`, while the rule states they are read.
+  - §8.3 now names its own exception (L104) beside its rule. Rule 5 does not name L105 or H20.
+- **Fix**: add the sentence that names the two `P0001` cases and their rows. Or hold the general clause for T310 and T338 in `text_decisions.tsv`, as row 58 does for §8.3.
+
+**R3-6 (minor; R2-12 residue): `spice-models` `tasks.md` T150 still has no Done note**
+- **Where**: `.specs/features/spice-models/tasks.md:2129`. Its box `the refusal and the L102 row are gone` is open.
+- **Failure**: `spec-closure` T55 closed L102, and nothing in T150 says so. A `spice-models` lane would redo it.
+- **Fix**: add the Done note naming `spec-closure` T55 and its test, and tick or retire the box.
+
+### What the orchestrator must rule (outside a fix)
+- R3-1: fix it now (the user's "no deferral"), or record it as a silent GAPS row with an owner. It predates phase 1, so placing it is a decision, not a phase 1 fix.

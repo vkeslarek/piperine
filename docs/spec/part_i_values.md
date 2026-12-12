@@ -514,7 +514,7 @@ The table gives the operators from the tightest binding to the loosest.
   [Appendix H](appendix_h_library.md), H.6, and `a..b` and `a..=b` over an integer type are
   iterators (H.7).
 - **§1.5.12** An assignment `place = value` has the type `()`. A **place** is a local, a field
-  of a place, or an element of a place, **an element of a local array included** (`out[k] = x;` with `out` a local array is an
+  of a place, or an element of a place, **an element of a local array included** (`buf[k] = x;` with `buf` a local array is an
   assignment of one element: it does not change the other elements and is legal in a `fn`). A **local** is a name bound by a `let`, or by the
   pattern of a `match` arm, of an `if let`, of a `while let` or of a `for`. Every local is a
   place: no marker makes it one. A carrier, a param, a `const`, a body `let` of a module
