@@ -51,6 +51,14 @@ impl Substitution {
         self.values.iter().map(|(parameter, value)| (*parameter, value))
     }
 
+    /// The const parameters this replaces and the terms they are replaced by, in the definition that writes the substitution.
+    pub fn const_terms(&self) -> Vec<(DeclarationId, ConstTerm)> {
+        self.entries().filter_map(|(parameter, value)| match value {
+            GenericValue::Const(term) => Some((parameter, term.clone())),
+            _ => None,
+        }).collect()
+    }
+
     /// Whether nothing is replaced.
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()

@@ -720,6 +720,15 @@ impl ModuleTyping<'_, '_> {
 
     /// `{ name: value }` of a placement or a template (`placement` tells which): each value against the declared type of its param.
     pub(super) fn param_block(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>, placement: bool) {
+        // a length of the placed module over its const params is judged under the arguments the placement gives them
+        let under = substitution.map_or_else(Vec::new, Substitution::const_terms);
+        let outer = std::mem::replace(&mut self.state.generics.length_under, under);
+        self.param_fields(fields, substitution, placement);
+        self.state.generics.length_under = outer;
+    }
+
+    /// The fields of [`ModuleTyping::param_block`], each against the declared type of its param.
+    fn param_fields(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>, placement: bool) {
         for field in fields {
             self.no_placement_in(field.value);
             let param = match field.resolution {

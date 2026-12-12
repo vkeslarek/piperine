@@ -88,7 +88,8 @@ fn a_false_where_is_e0127_naming_the_instantiation() {
 fn instantiation_errors_name_the_item_and_its_arguments() {
     // GN-07 AC 3: two lengths that differ at an instantiation, and a const expression that fails, are reported at the
     // instantiation naming the item and its arguments
-    let items = "fn grown<const N: usize>(a: [f64; N]) -> [f64; N + 1] { a }\nfn shrunk<const N: usize>(a: [f64; N]) -> f64 { let b = [0.0; N - 1]; 1.0 }";
+    // the lengths meet through a callee: `need`'s `K + 1` is not a length of `grown`, so `grown` is judged at each instantiation (§1.2.3)
+    let items = "fn need<const K: usize>(a: [f64; K + 1]) -> f64 { a[0] }\nfn grown<const N: usize>(a: [f64; N]) -> f64 { need::<N>(a) }\nfn shrunk<const N: usize>(a: [f64; N]) -> f64 { let b = [0.0; N - 1]; 1.0 }";
     let lengths = GenericCall::found(items, "let r = grown([1.0, 2.0]);");
     assert!(lengths.iter().any(|(code, message)| code == "E0180" && message.contains("`grown::<2>`") && message.contains("an array of 3 elements is expected, found one of 2")), "{lengths:?}");
     let constant = GenericCall::found(items, "let e: [f64; 0] = []; let r = shrunk(e);");

@@ -34,6 +34,9 @@ pub enum Obligation {
         expected: Length,
         /// The length that was found.
         found: Length,
+        /// What the callee's const params stand for in the definition, when `expected` is a length of the module a generic module
+        /// places (`Tri::<M>`): the callee's own params are not the definition's (`GenericsTables::length_under`).
+        under: Vec<(DeclarationId, ConstTerm)>,
     },
     /// A const expression over const parameters (an array length `N + 1`), which must fold for the
     /// instantiation.
@@ -44,6 +47,9 @@ pub enum Obligation {
         file: FileId,
         /// The expression's span.
         span: Span,
+        /// What the callee's const params stand for in the definition, when the expression is written in the module a generic module
+        /// places (`Tri::<M>`).
+        under: Vec<(DeclarationId, ConstTerm)>,
     },
 }
 
@@ -75,7 +81,8 @@ impl GenericsSolver<'_, '_> {
             return false;
         }
         for (found, expected) in deferred {
-            self.defer(Obligation::SameLength { file, span, expected, found });
+            let under = self.state.generics.length_under.clone();
+            self.defer(Obligation::SameLength { file, span, expected, found, under });
         }
         true
     }
@@ -84,7 +91,8 @@ impl GenericsSolver<'_, '_> {
     /// checked: it must fold for each instantiation.
     pub(in crate::types) fn defer_constant(&mut self, expr: BodyExpressionId) {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-        self.defer(Obligation::Constant { expression: expr, file, span });
+        let under = self.state.generics.length_under.clone();
+        self.defer(Obligation::Constant { expression: expr, file, span, under });
     }
 
     /// `ty` with the arguments of `substitution` replaced, and each array length that is an

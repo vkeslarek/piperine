@@ -110,3 +110,36 @@ fn a_generic_module_passing_its_resolved_nature_on_lowers_its_inner_instances_at
     let names: Vec<String> = ir.bodies().map(|body| body.name().to_string()).collect();
     assert!(names.iter().any(|name| name == "Tran::<Line>") && names.iter().all(|name| !name.contains("::<W>")), "{names:?}");
 }
+
+/// `Tri` has a param of length `N + 1`, placed by `Outer` at its own `M`: the length is judged at each instantiation of `Outer`.
+struct NestedLength;
+
+impl NestedLength {
+    /// The design of `Outer::<top_argument>` placing `Tri::<M>` with `values` as its coefficients, `length` the length `Tri` declares.
+    fn source(length: &str, values: &str, top_argument: u32) -> String {
+        format!(
+            "module Tri<const N: usize>(p: Electrical, n: Electrical) {{ c: [f64; {length}]; }}\nanalog<N> for Tri<N> {{ i(p, n) +> v(p, n) * c[0]; }}\n\
+             module Outer<const M: usize>(p: Electrical) {{ let t = Tri::<M> {{ c: [{values}] }}(p, gnd); }}\n\
+             module Top() {{ signal a: Electrical; let o = Outer::<{top_argument}>(a); }}\n"
+        )
+    }
+}
+
+#[test]
+fn v3_5_a_length_over_a_const_generic_placed_under_a_generic_placer_is_judged_at_the_placer_instance() {
+    // §1.2.3: `c: [f64; N + 1]` placed as `Tri::<M>` inside `Outer::<2>` is `[f64; 3]`: three values fit
+    let ir = ModuleElaboration::run(&NestedLength::source("N + 1", "1.0, 2.0, 3.0", 2), "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    assert!(ir.check().is_empty(), "{:?}", ir.check());
+    // `N * (N + 1) / 2` at `Outer::<3>` is `[f64; 6]`
+    let triangle = ModuleElaboration::run(&NestedLength::source("N * (N + 1) / 2", "1.0, 2.0, 3.0, 4.0, 5.0, 6.0", 3), "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    assert!(triangle.check().is_empty(), "{:?}", triangle.check());
+}
+
+#[test]
+fn v3_5_a_wrong_count_of_values_under_a_generic_placer_is_e0180_naming_the_instance() {
+    // three values against `[f64; 4]` at `Outer::<3>`, and five against `[f64; 6]`
+    for (length, values, argument) in [("N + 1", "1.0, 2.0, 3.0", 3), ("N * (N + 1) / 2", "1.0, 2.0, 3.0, 4.0, 5.0", 3)] {
+        let found = ModuleElaboration::refused(&NestedLength::source(length, values, argument), "Top");
+        assert!(found.iter().any(|(code, message)| code == "E0180" && message.contains("Outer::<3>")), "{length}: {found:?}");
+    }
+}

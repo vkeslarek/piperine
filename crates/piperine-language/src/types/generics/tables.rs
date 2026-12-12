@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::pom::{BodyExpressionId, DeclarationId};
 
-use crate::types::Substitution;
+use crate::types::{ConstTerm, Substitution};
 
 /// What typing generic items (§3.8) is under: the generic item being checked and the substitutions in force.
 #[derive(Default)]
@@ -18,6 +18,10 @@ pub(in crate::types) struct GenericsTables {
     pub(super) bound_substitution: Option<Substitution>,
     /// The expression that stands for each length written over const parameters, by its tokens (`length_identity.rs`).
     pub(super) canonical_lengths: BTreeMap<String, BodyExpressionId>,
+    /// What the const params of the generic module being placed stand for in the definition being checked, while a value given to
+    /// one of its params is checked (`Tri::<M> { c: .. }`): a length written in that module over its own params is judged under
+    /// them at each instantiation of the definition (`Obligation::SameLength`).
+    pub(in crate::types) length_under: Vec<(DeclarationId, ConstTerm)>,
 }
 
 impl GenericsTables {

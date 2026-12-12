@@ -60,8 +60,9 @@ impl ExpressionTyping<'_, '_> {
                 }
             }
             let found = self.expected_flow(expr, &node, file, expected, code);
-            self.report_found_mismatch(expr, file, node.span, found, expected, code);
-            self.state.result.expressions[expr.index()] = Some(expected.clone());
+            self.report_found_mismatch(expr, file, node.span, found.clone(), expected, code);
+            let recorded = found.filter(|found| found.has_a_length_the_expected_expression_hides(expected));
+            self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or_else(|| expected.clone()));
         })
     }
 

@@ -391,6 +391,14 @@ pub enum ConstTerm {
 }
 
 impl CheckedType {
+    /// Whether this is an array whose length is a number or a const param of the definition where `expected` is an array whose
+    /// length is an expression over the const params of another item (`Tri::<M> { c: [1.0, 2.0, 3.0] }` against `[f64; N + 1]`): the
+    /// expression has the length it is written with, which an instantiation can fold, not the callee's expression, which it cannot
+    /// (`Obligation::SameLength` compares the two there).
+    pub fn has_a_length_the_expected_expression_hides(&self, expected: &CheckedType) -> bool {
+        matches!((self, expected), (CheckedType::Array(_, Length::Fixed(_) | Length::Generic(ConstTerm::Param(_))), CheckedType::Array(_, Length::Generic(ConstTerm::Expression(_)))))
+    }
+
     /// Whether this is a carrier, a node, or an array of them: what an array of carriers is made of.
     pub fn is_carrier_element(&self) -> bool {
         match self {

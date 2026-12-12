@@ -177,7 +177,11 @@ impl GenericsSolver<'_, '_> {
         let params: Vec<CheckedType> = params.iter().map(|param| self.substitute(&substitution, param)).collect();
         let ret = self.substitute(&substitution, &ret);
         self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone())));
-        self.expressions().finish_call(expr, callee, function, params, ret, args, false)
+        // a length of the callee over its own params meets the arguments under what this call gives those params
+        let outer = std::mem::replace(&mut self.state.generics.length_under, substitution.const_terms());
+        let finished = self.expressions().finish_call(expr, callee, function, params, ret, args, false);
+        self.state.generics.length_under = outer;
+        finished
     }
 
     /// The arguments a call of the generic method `function` gives its own parameters (§3.8.5): learnt from the arguments
