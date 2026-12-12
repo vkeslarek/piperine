@@ -183,8 +183,7 @@ impl AnalogLowering<'_, '_, '_> {
         for (at, read) in reads.iter().enumerate() {
             let own: Vec<&FlowTerm> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).collect();
             if own.iter().any(|term| term.term.is_none()) {
-                let message = "the flow of a branch without a potential contribution is read where code stands alone, and a contribution to it reads a local the code there cannot reach".to_string();
-                self.report(read.file, Diagnostic::new("E0353", message, read.span, "no unknown holds the flow here"));
+                self.refuse(read.file, read.span, crate::refusal::forms::AnalogForm::FlowSumContributionThatBindsLocal);
                 broken[at] = true;
                 continue;
             }

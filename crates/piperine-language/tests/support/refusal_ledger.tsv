@@ -238,6 +238,7 @@ Pattern	WildcardPattern	all	implemented; a pattern over a type it cannot match E
 Analog	AnalysisOfSomethingOtherThanAnAnalysisVariant	event forms	implemented	6
 Analog	AssignmentToSomethingThatIsNoName	"binds a local" inputs	implemented	6
 Analog	BoundStepInsideClosureOrOptionMethod	"binds a local" inputs	implemented	6
+Analog	FlowSumContributionThatBindsLocal	"binds a local" inputs	unimplemented; L108	6
 Analog	BoundStepUnderConditionWhoseStepBinds	"binds a local" inputs	implemented	6
 Analog	BreakContinueOrNestedWhileInLoop	loops	a run-time loop that makes no structure is lowered as a loop; else E0416, E0351	6
 Analog	CallAsEvent	event forms	implemented	6

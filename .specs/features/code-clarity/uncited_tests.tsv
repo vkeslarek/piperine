@@ -590,3 +590,4 @@ piperine-parity	source_behavior	ddx_reads_a_let_assigned_in_a_loop_that_stays_a_
 piperine-parity	source_behavior	ddx_reads_the_locals_a_let_read_as_they_stand_at_the_let	kept: asserts a ddx reads each let as it stood when bound, by the values 2, 1.4, 9.8, 4.2 and 29.4
 piperine-parity	source_behavior	sm18_ac8_a_jump_solve_is_accepted_and_the_next_point_reads_its_value	kept: asserts the zero-width solve at a breakpoint is accepted and the next point reads its value
 piperine-parity	source_behavior	sm18_ac8_a_reaction_reads_the_value_of_the_solution_at_the_instant	kept: asserts a reaction at the instant reads the value of the solution at that instant
+piperine-language	elab_analog	a_contribution_to_a_flow_a_primitive_reads_that_binds_a_local_is_refused_by_name	kept: asserts a contribution whose right side binds an assigned local, read in a delay input, is the named P0001 and not E0353
