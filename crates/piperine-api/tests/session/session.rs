@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Mutex;
 
-use piperine_api::{SessionBuilt, Failure, RequestOverrides, ParamValue, ApiProject, RunSpec, Session};
+use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamValue, ApiProject, RunSpec, Session};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -298,6 +298,57 @@ fn a_session_times_the_setup_the_steps_and_the_teardown_of_its_transient() {
     let timing = session.run_timing().expect("the phases of a transient");
     assert!(timing.steps() > std::time::Duration::ZERO, "the steps after the start took time");
     assert!(timing.setup() + timing.steps() + timing.teardown() <= wall, "the phases lie within the run");
+}
+
+/// Opens the transient of `tran_rc.msl` and returns the session with the wall the open took.
+struct TimedOpen;
+
+impl TimedOpen {
+    fn rc() -> (Session, std::time::Duration) {
+        TimedOpen::rc_with(&SessionOpening::shared())
+    }
+
+    /// `rc` built into the cache of `settings`.
+    fn rc_with(settings: &Settings) -> (Session, std::time::Duration) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
+        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), print: vec!["out".into()], ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let started = std::time::Instant::now();
+        let session = Session::open(&project, &spec, settings).unwrap_or_else(|f| panic!("{f}"));
+        (session, started.elapsed())
+    }
+}
+
+#[test]
+fn the_stages_of_an_open_sum_to_the_open() {
+    // FS-01: the eight stages are present and their sum is within 5 % of the open the host timed
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let (session, wall) = TimedOpen::rc();
+    let timing = session.compile_timing();
+    for stage in CompileStage::ALL {
+        assert!(timing.stage(stage) > std::time::Duration::ZERO, "the stage `{}` took no time: {timing:?}", stage.name());
+    }
+    let total = timing.total().as_secs_f64();
+    assert!((total - wall.as_secs_f64()).abs() <= 0.05 * wall.as_secs_f64(), "the stages sum to {total} s, the open took {} s", wall.as_secs_f64());
+}
+
+#[test]
+fn a_cached_open_reports_no_compiler_run() {
+    // FS-01 and FS-P1 AC 2: the second open of one design finds it in the cache; the compiler does not run, and the
+    // build stage of that open is the time of the lookup alone: above zero, and a small fraction of the first open's
+    // build. The first open builds into a cache of its own, so it is cold whatever ran before.
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let counting = Counting::new();
+    let (first, _) = TimedOpen::rc_with(&counting.settings);
+    assert!(first.compile_timing().compiler_ran(), "the first open of an empty cache builds: {:?}", first.compile_timing());
+    let (second, _) = TimedOpen::rc_with(&counting.settings);
+    let timing = second.compile_timing();
+    assert!(!timing.compiler_ran(), "the compiler ran on the second open: {timing:?}");
+    let lookup = timing.stage(CompileStage::Build);
+    let built = first.compile_timing().stage(CompileStage::Build);
+    assert!(lookup > std::time::Duration::ZERO, "the lookup took no time: {timing:?}");
+    assert!(lookup * 10 < built, "the lookup {lookup:?} is not a small fraction of the first build {built:?}");
 }
 
 /// A leaf with an integer, an enum and an `Option` param, on a source across a resistor, as

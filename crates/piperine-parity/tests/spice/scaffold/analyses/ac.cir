@@ -1,0 +1,6 @@
+* an RC low-pass with its corner at 100 kHz
+V1 vin 0 DC 0 AC 1
+R1 vin out 1000
+C1 out 0 1.5915494309189535e-9
+.ac dec 10 1k 10Meg
+.end

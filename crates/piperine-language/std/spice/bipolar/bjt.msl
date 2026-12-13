@@ -1,0 +1,722 @@
+// Derived from ngspice-47: src/spicelib/devices/bjt/bjtload.c, src/spicelib/devices/bjt/bjtsetup.c, src/spicelib/devices/bjt/bjttemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The bipolar junction transistor of ngspice (`Q`, level 1): the Gummel-Poon currents with the Early effect, the
+//! high-injection roll-off (`nkf`), leakage, the base resistance with its current crowding, the resistances of the
+//! three terminals with their internal nodes, the substrate junction (vertical or lateral), Kull's quasi-saturation
+//! resistance, the limiting of the junction voltages and the temperature update. The charges, the noise and the reported
+//! quantities are not in this file yet.
+
+use std::spice::constants::{CELSIUS_TO_KELVIN, EULER_NUMBER};
+
+use std::spice::junction::{critical_voltage, thermal_voltage};
+
+use std::spice::temperature::device_kelvin;
+
+/// The type of a transistor: the sign of its junction voltages.
+pub enum BjtPolarity {
+    /// `npn`: the junction voltages are the node differences.
+    Npn,
+    /// `pnp`: the junction voltages are the node differences with their sign changed.
+    Pnp,
+}
+
+/// The largest exponent `exp` takes without overflow (`MAX_EXP_ARG` of ngspice).
+const MAXIMUM_EXPONENT: f64 = 709.0;
+
+/// `1 + first * delta + second * delta^2`: the factor of a temperature coefficient pair. From ngspice-47 `bjttemp.c`.
+fn quadratic_factor(first: f64, second: f64, delta: f64) -> f64 {
+    1.0 + first * delta + second * delta * delta
+}
+
+/// The inverse of `value * factor`, or zero when `value` is zero or left out: the Early voltages, the knee currents and
+/// the resistances of ngspice, which are given and nonzero or are not there. From ngspice-47 `bjttemp.c`.
+fn inverse_of_given(value: Option<f64>, factor: f64) -> f64 {
+    let given = value.unwrap_or(0.0);
+    if given != 0.0 {
+        1.0 / (given * factor)
+    } else {
+        0.0
+    }
+}
+
+/// The exponent of the saturation currents' temperature factor, `factlog` of `bjttemp.c`:
+/// `(T / Tn - 1) eg / vt + xti ln(T / Tn)`.
+fn saturation_exponent(kelvin: f64, nominal: f64, energy_gap: f64, exponent: f64) -> f64 {
+    (kelvin / nominal - 1.0) * energy_gap / thermal_voltage(kelvin) + exponent * (kelvin / nominal).ln()
+}
+
+/// The current of a junction with saturation current `saturation` at the voltage `voltage`, emission voltage
+/// `emission_voltage`: the exponential above `-3 emission_voltage` and the cubic reverse form below. Zero when the
+/// saturation current is zero. From ngspice-47 `bjtload.c`.
+fn junction_current(voltage: f64, saturation: f64, emission_voltage: f64) -> f64 {
+    if saturation == 0.0 {
+        0.0
+    } else if voltage >= -3.0 * emission_voltage {
+        saturation * ((voltage / emission_voltage).exp() - 1.0)
+    } else {
+        let arg = 3.0 * emission_voltage / (voltage * EULER_NUMBER);
+        -saturation * (1.0 + arg * arg * arg)
+    }
+}
+
+/// The current of the substrate junction, without `gmin`: the exponential cut at `MAX_EXP_ARG` above `-3 vts` and the
+/// cubic reverse form below. From ngspice-47 `bjtload.c`.
+fn substrate_current(voltage: f64, saturation: f64, emission_voltage: f64) -> f64 {
+    if voltage <= -3.0 * emission_voltage {
+        let arg = 3.0 * emission_voltage / (voltage * EULER_NUMBER);
+        -saturation * (1.0 + arg * arg * arg)
+    } else {
+        saturation * ((voltage / emission_voltage).min(MAXIMUM_EXPONENT).exp() - 1.0)
+    }
+}
+
+/// The base charge `qb`: the Early effect `q1` and, with a knee current, the high-injection factor of exponent `nkf` (a
+/// square root when `nkf` is left out). From ngspice-47 `bjtload.c`.
+fn base_charge(
+    vbe: f64,
+    vbc: f64,
+    forward: f64,
+    reverse: f64,
+    inverse_early_forward: f64,
+    inverse_early_reverse: f64,
+    inverse_knee_forward: f64,
+    inverse_knee_reverse: f64,
+    nkf: Option<f64>,
+) -> f64 {
+    let q1 = 1.0 / (1.0 - inverse_early_forward * vbc - inverse_early_reverse * vbe);
+    if inverse_knee_forward == 0.0 && inverse_knee_reverse == 0.0 {
+        q1
+    } else {
+        let arg = (1.0 + 4.0 * (inverse_knee_forward * forward + inverse_knee_reverse * reverse)).max(0.0);
+        let root = if arg == 0.0 {
+            1.0
+        } else if nkf.is_some() {
+            arg.powf(nkf.unwrap_or(0.5).min(1.0))
+        } else {
+            arg.sqrt()
+        };
+        q1 * (1.0 + root) / 2.0
+    }
+}
+
+/// The conductance of the base resistance: the minimum plus the share of `rb - rbm` the base charge leaves, or, with a
+/// half-resistance current `irb`, the crowding form of the base current `cb`. Zero when the resistance is zero.
+/// From ngspice-47 `bjtload.c`.
+fn base_conductance(
+    cb: f64,
+    qb: f64,
+    base_resistance: f64,
+    minimum_resistance: f64,
+    half_current: f64,
+) -> f64 {
+    let share = base_resistance - minimum_resistance;
+    let resistance = if half_current != 0.0 {
+        let ratio = (cb / half_current).max(1e-9);
+        let angle = (-1.0 + (1.0 + 14.59025 * ratio).sqrt()) / 2.4317 / ratio.sqrt();
+        let tangent = angle.tan();
+        minimum_resistance + 3.0 * share * (tangent - angle) / angle / tangent / tangent
+    } else {
+        minimum_resistance + share / qb
+    };
+    if resistance != 0.0 {
+        1.0 / resistance
+    } else {
+        0.0
+    }
+}
+
+/// The current of the epitaxial collector resistance in Kull's quasi-saturation model, `Irci` of ngspice without its
+/// `gmin`: ohmic below zero voltage, and above it the ohmic current corrected by the injection and limited by the
+/// saturation velocity. From ngspice-47 `bjtload.c`.
+fn quasi_saturation_current(
+    vrci: f64,
+    vbc: f64,
+    vbcx: f64,
+    vt: f64,
+    doping: f64,
+    resistance: f64,
+    saturation_voltage: f64,
+) -> f64 {
+    if vrci > 0.0 {
+        let internal = (1.0 + doping * (vbc / vt).exp()).sqrt();
+        let external = (1.0 + doping * (vbcx / vt).exp()).sqrt();
+        let correction = vt * (internal - external - ((1.0 + internal) / (1.0 + external)).ln());
+        (vrci + correction) / resistance / (1.0 + vrci.abs() / saturation_voltage)
+    } else {
+        vrci / resistance
+    }
+}
+
+/// A bipolar junction transistor with collector `c`, base `b`, emitter `e` and substrate `s` (ngspice level 1): the
+/// currents of the Gummel-Poon model, the resistances with their internal nodes (`rc`, `re`, `rb` and the quasi-saturation
+/// `rco`), the substrate junction and the temperature update of `bjttemp.c`. An internal node exists when its resistance is
+/// given and not zero, as in `bjtsetup.c`.
+/// From ngspice-47 `src/spicelib/devices/bjt/bjtload.c, src/spicelib/devices/bjt/bjtsetup.c, src/spicelib/devices/bjt/bjttemp.c`; see `std/spice/NOTICE`.
+pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
+    /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `npn` or `pnp` of the model card).
+    polarity: BjtPolarity = BjtPolarity::Npn;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial B-E voltage [V].
+    icvbe: Option<f64>;
+    /// Initial C-E voltage [V].
+    icvce: Option<f64>;
+    /// (Emitter) Area factor.
+    area: Option<f64>;
+    /// Base area factor.
+    areab: Option<f64>;
+    /// Collector area factor.
+    areac: Option<f64>;
+    /// Parallel Multiplier.
+    m: Option<f64>;
+    /// Instance temperature [°C].
+    temp: Option<f64>;
+    /// Instance temperature delta from circuit [K].
+    dtemp: f64 = 0.0;
+    /// Substrate junction: 1 vertical, -1 lateral; left out, vertical for an `Npn` and lateral for a `Pnp` (any other value is replaced by that default).
+    subs: Option<i32>;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Saturation Current [A].
+    is: f64 = 1e-16;
+    /// Base-Emitter saturation Current [A].
+    ibe: Option<f64>;
+    /// Base-Collector saturation Current [A].
+    ibc: Option<f64>;
+    /// Ideal forward beta.
+    bf: f64 = 100.0;
+    /// Forward emission coefficient.
+    nf: f64 = 1.0;
+    /// Forward Early voltage [V].
+    vaf: Option<f64>;
+    /// Forward beta roll-off corner current [A].
+    ikf: Option<f64>;
+    /// B-E leakage saturation current [A].
+    ise: f64 = 0.0;
+    /// B-E leakage emission coefficient.
+    ne: f64 = 1.5;
+    /// Ideal reverse beta.
+    br: f64 = 1.0;
+    /// Reverse emission coefficient.
+    nr: f64 = 1.0;
+    /// Reverse Early voltage [V].
+    var: Option<f64>;
+    /// Reverse beta roll-off corner current [A].
+    ikr: Option<f64>;
+    /// B-C leakage saturation current [A].
+    isc: f64 = 0.0;
+    /// B-C leakage emission coefficient.
+    nc: f64 = 2.0;
+    /// Zero bias base resistance [Ω].
+    rb: f64 = 0.0;
+    /// Current for base resistance=(rb+rbm)/2 [A].
+    irb: Option<f64>;
+    /// Minimum base resistance [Ω].
+    rbm: Option<f64>;
+    /// Emitter resistance [Ω].
+    re: Option<f64>;
+    /// Collector resistance [Ω].
+    rc: Option<f64>;
+    /// Zero bias B-E depletion capacitance [F].
+    cje: f64 = 0.0;
+    /// B-E built in potential [V].
+    vje: f64 = 0.75;
+    /// B-E junction grading coefficient.
+    mje: f64 = 0.33;
+    /// Ideal forward transit time [s].
+    tf: f64 = 0.0;
+    /// Coefficient for bias dependence of TF.
+    xtf: f64 = 0.0;
+    /// Voltage giving VBC dependence of TF [V].
+    vtf: Option<f64>;
+    /// High current dependence of TF [A].
+    itf: f64 = 0.0;
+    /// Excess phase [deg].
+    ptf: f64 = 0.0;
+    /// Zero bias B-C depletion capacitance [F].
+    cjc: f64 = 0.0;
+    /// B-C built in potential [V].
+    vjc: f64 = 0.75;
+    /// B-C junction grading coefficient.
+    mjc: f64 = 0.33;
+    /// Fraction of B-C cap to internal base.
+    xcjc: f64 = 1.0;
+    /// Ideal reverse transit time [s].
+    tr: f64 = 0.0;
+    /// Zero bias Substrate capacitance [F].
+    cjs: f64 = 0.0;
+    /// Substrate junction built in potential [V].
+    vjs: f64 = 0.75;
+    /// Substrate junction grading coefficient.
+    mjs: f64 = 0.0;
+    /// Forward and reverse beta temp. exp.
+    xtb: f64 = 0.0;
+    /// Energy gap for IS temp. dependency [eV].
+    eg: f64 = 1.11;
+    /// Temp. exponent for IS.
+    xti: f64 = 3.0;
+    /// Forward bias junction fit parameter.
+    fc: Option<f64>;
+    /// Flicker Noise Coefficient.
+    kf: f64 = 0.0;
+    /// Flicker Noise Exponent.
+    af: f64 = 1.0;
+    /// Substrate Jct. Saturation Current [A].
+    iss: Option<f64>;
+    /// Substrate current emission coefficient.
+    ns: f64 = 1.0;
+    /// Intrinsic coll. resistance [Ω].
+    rco: Option<f64>;
+    /// Epi drift saturation voltage [V].
+    vo: f64 = 10.0;
+    /// Epi doping parameter [V^0.5].
+    gamma: f64 = 1e-11;
+    /// Epi Charge parameter [C].
+    qco: f64 = 0.0;
+    /// Temperature law of the currents: 0 the exponential law, 1 the linear law of the current gain, 3 the power law with `tis1`, `tis2`, `tise1`, `tise2`, `tisc1`, `tisc2`, `tiss1`, `tiss2`.
+    tlev: i32 = 0 where tlev == 0 || tlev == 1 || tlev == 3;
+    /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `cte`, `ctc`, `cts`, `tvje`, `tvjc`, `tvjs`.
+    tlevc: i32 = 0 where tlevc == 0 || tlevc == 1;
+    /// BF 1. temperature coefficient.
+    tbf1: Option<f64>;
+    /// BF 2. temperature coefficient.
+    tbf2: Option<f64>;
+    /// BR 1. temperature coefficient.
+    tbr1: Option<f64>;
+    /// BR 2. temperature coefficient.
+    tbr2: Option<f64>;
+    /// IKF 1. temperature coefficient.
+    tikf1: f64 = 0.0;
+    /// IKF 2. temperature coefficient.
+    tikf2: f64 = 0.0;
+    /// IKR 1. temperature coefficient.
+    tikr1: f64 = 0.0;
+    /// IKR 2. temperature coefficient.
+    tikr2: f64 = 0.0;
+    /// IRB 1. temperature coefficient.
+    tirb1: f64 = 0.0;
+    /// IRB 2. temperature coefficient.
+    tirb2: f64 = 0.0;
+    /// NC 1. temperature coefficient.
+    tnc1: f64 = 0.0;
+    /// NC 2. temperature coefficient.
+    tnc2: f64 = 0.0;
+    /// NE 1. temperature coefficient.
+    tne1: f64 = 0.0;
+    /// NE 2. temperature coefficient.
+    tne2: f64 = 0.0;
+    /// NF 1. temperature coefficient.
+    tnf1: f64 = 0.0;
+    /// NF 2. temperature coefficient.
+    tnf2: f64 = 0.0;
+    /// NR 1. temperature coefficient.
+    tnr1: f64 = 0.0;
+    /// NR 2. temperature coefficient.
+    tnr2: f64 = 0.0;
+    /// RB 1. temperature coefficient [1/K].
+    trb1: f64 = 0.0;
+    /// RB 2. temperature coefficient [1/K^2].
+    trb2: f64 = 0.0;
+    /// RC 1. temperature coefficient [1/K].
+    trc1: f64 = 0.0;
+    /// RC 2. temperature coefficient [1/K^2].
+    trc2: f64 = 0.0;
+    /// RE 1. temperature coefficient [1/K].
+    tre1: f64 = 0.0;
+    /// RE 2. temperature coefficient [1/K^2].
+    tre2: f64 = 0.0;
+    /// RBM 1. temperature coefficient [1/K].
+    trm1: f64 = 0.0;
+    /// RBM 2. temperature coefficient [1/K^2].
+    trm2: f64 = 0.0;
+    /// VAF 1. temperature coefficient.
+    tvaf1: f64 = 0.0;
+    /// VAF 2. temperature coefficient.
+    tvaf2: f64 = 0.0;
+    /// VAR 1. temperature coefficient.
+    tvar1: f64 = 0.0;
+    /// VAR 2. temperature coefficient.
+    tvar2: f64 = 0.0;
+    /// CJC temperature coefficient [1/K].
+    ctc: f64 = 0.0;
+    /// CJE temperature coefficient [1/K].
+    cte: f64 = 0.0;
+    /// CJS temperature coefficient [1/K].
+    cts: f64 = 0.0;
+    /// VJC temperature coefficient.
+    tvjc: f64 = 0.0;
+    /// VJE temperature coefficient.
+    tvje: f64 = 0.0;
+    /// VJS temperature coefficient.
+    tvjs: f64 = 0.0;
+    /// ITF 1. temperature coefficient.
+    titf1: f64 = 0.0;
+    /// ITF 2. temperature coefficient.
+    titf2: f64 = 0.0;
+    /// TF 1. temperature coefficient.
+    ttf1: f64 = 0.0;
+    /// TF 2. temperature coefficient.
+    ttf2: f64 = 0.0;
+    /// TR 1. temperature coefficient.
+    ttr1: f64 = 0.0;
+    /// TR 2. temperature coefficient.
+    ttr2: f64 = 0.0;
+    /// MJE 1. temperature coefficient.
+    tmje1: f64 = 0.0;
+    /// MJE 2. temperature coefficient.
+    tmje2: f64 = 0.0;
+    /// MJC 1. temperature coefficient.
+    tmjc1: f64 = 0.0;
+    /// MJC 2. temperature coefficient.
+    tmjc2: f64 = 0.0;
+    /// MJS 1. temperature coefficient.
+    tmjs1: f64 = 0.0;
+    /// MJS 2. temperature coefficient.
+    tmjs2: f64 = 0.0;
+    /// NS 1. temperature coefficient.
+    tns1: f64 = 0.0;
+    /// NS 2. temperature coefficient.
+    tns2: f64 = 0.0;
+    /// NKF High current beta rolloff exponent.
+    nkf: Option<f64>;
+    /// IS 1. temperature coefficient.
+    tis1: f64 = 0.0;
+    /// IS 2. temperature coefficient.
+    tis2: f64 = 0.0;
+    /// ISE 1. temperature coefficient.
+    tise1: f64 = 0.0;
+    /// ISE 2. temperature coefficient.
+    tise2: f64 = 0.0;
+    /// ISC 1. temperature coefficient.
+    tisc1: f64 = 0.0;
+    /// ISC 2. temperature coefficient.
+    tisc2: f64 = 0.0;
+    /// ISS 1. temperature coefficient.
+    tiss1: f64 = 0.0;
+    /// ISS 2. temperature coefficient.
+    tiss2: f64 = 0.0;
+    /// Quasi-saturation temperature law: 0 none, 1 the laws of `cn`, `d` and `vg`.
+    quasimod: i32 = 0 where quasimod == 0 || quasimod == 1;
+    /// Energy gap for QS temp. dependency [V].
+    vg: f64 = 1.206;
+    /// Temperature exponent of RCI.
+    cn: Option<f64>;
+    /// Temperature exponent of VO [m].
+    d: Option<f64>;
+    /// Maximum voltage B-E junction [V].
+    vbe_max: f64 = 1e99;
+    /// Maximum voltage B-C junction [V].
+    vbc_max: f64 = 1e99;
+    /// Maximum voltage C-E branch [V].
+    vce_max: f64 = 1e99;
+    /// Maximum device power dissipation [W].
+    pd_max: Option<f64>;
+    /// Maximum collector current [A].
+    ic_max: f64 = 1e99;
+    /// Maximum base current [A].
+    ib_max: f64 = 1e99;
+    /// Maximum temperature [K].
+    te_max: f64 = 1e99;
+    /// Thermal resistance junction to ambient [K/W].
+    rth0: Option<f64>;
+    /// The collector behind its resistance `rc`.
+    signal cx: Electrical;
+    /// The collector behind the quasi-saturation resistance `rco`.
+    signal cp: Electrical;
+    /// The base behind its resistance `rb`.
+    signal bp: Electrical;
+    /// The emitter behind its resistance `re`.
+    signal ep: Electrical;
+}
+
+analog for Bjt {
+    let polarity_sign = match polarity {
+        BjtPolarity::Npn => 1.0,
+        BjtPolarity::Pnp => -1.0,
+    };
+    let is_npn = polarity_sign > 0.0;
+    let vertical = match subs {
+        Some(1) => true,
+        Some(-1) => false,
+        _ => is_npn,
+    };
+    let substrate_sign = if vertical {
+        polarity_sign
+    } else {
+        -polarity_sign
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    let emitter_area = area.unwrap_or(1.0);
+    let base_area = areab.unwrap_or(emitter_area);
+    let collector_area = areac.unwrap_or(emitter_area);
+    let kelvin = device_kelvin(temp, dtemp);
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let delta = kelvin - nominal;
+    let vt = thermal_voltage(kelvin);
+    let ratio = kelvin / nominal;
+
+    let inverse_early_forward = inverse_of_given(vaf, quadratic_factor(tvaf1, tvaf2, delta));
+    let inverse_early_reverse = inverse_of_given(var, quadratic_factor(tvar1, tvar2, delta));
+    let inverse_knee_forward = inverse_of_given(ikf, quadratic_factor(tikf1, tikf2, delta)) / emitter_area;
+    let inverse_knee_reverse = inverse_of_given(ikr, quadratic_factor(tikr1, tikr2, delta)) / emitter_area;
+    let collector_conductance = inverse_of_given(rc, quadratic_factor(trc1, trc2, delta)) * emitter_area;
+    let emitter_conductance = inverse_of_given(re, quadratic_factor(tre1, tre2, delta)) * emitter_area;
+    let minimum_base_resistance_value = rbm.unwrap_or(rb);
+    let base_resistance = rb * quadratic_factor(trb1, trb2, delta) / emitter_area;
+    let minimum_base_resistance = minimum_base_resistance_value * quadratic_factor(trm1, trm2, delta) / emitter_area;
+    let half_current = irb.unwrap_or(0.0) * quadratic_factor(tirb1, tirb2, delta) * emitter_area;
+    let emission_forward = nf * quadratic_factor(tnf1, tnf2, delta);
+    let emission_reverse = nr * quadratic_factor(tnr1, tnr2, delta);
+    let leak_emission_base_emitter = ne * quadratic_factor(tne1, tne2, delta);
+    let leak_emission_base_collector = nc * quadratic_factor(tnc1, tnc2, delta);
+    let emission_substrate = ns * quadratic_factor(tns1, tns2, delta);
+
+    let exponent = saturation_exponent(kelvin, nominal, eg, xti);
+    let both_given = ibe.is_some() && ibc.is_some();
+    let power_main = quadratic_factor(tis1, tis2, delta);
+    let saturation = if tlev == 3 {
+        emitter_area * is.powf(power_main)
+    } else {
+        emitter_area * is * exponent.exp()
+    };
+    let saturation_base_emitter = if both_given {
+        if tlev == 3 {
+            emitter_area * ibe.unwrap_or(0.0).powf(power_main)
+        } else {
+            emitter_area * ibe.unwrap_or(0.0) * (exponent / nf).exp()
+        }
+    } else {
+        saturation
+    };
+    let saturation_base_collector_basic = if both_given {
+        if tlev == 3 {
+            ibc.unwrap_or(0.0).powf(power_main)
+        } else {
+            ibc.unwrap_or(0.0) * (exponent / nr).exp()
+        }
+    } else {
+        saturation
+    };
+    let saturation_base_collector = saturation_base_collector_basic * (if vertical {
+        base_area
+    } else {
+        collector_area
+    });
+    let has_substrate_junction = iss.is_some();
+    let substrate_factor = if both_given {
+        (exponent / nr).exp()
+    } else {
+        exponent.exp()
+    };
+    let substrate_area = if both_given {
+        if vertical {
+            collector_area
+        } else {
+            base_area
+        }
+    } else {
+        emitter_area
+    };
+    let saturation_substrate = if has_substrate_junction {
+        (if tlev == 3 {
+            iss.unwrap_or(0.0).powf(quadratic_factor(tiss1, tiss2, delta))
+        } else {
+            iss.unwrap_or(0.0) * substrate_factor
+        }) * substrate_area
+    } else {
+        0.0
+    };
+
+    let beta_factor = if tlev == 0 {
+        (ratio.ln() * xtb).exp()
+    } else if tlev == 1 {
+        1.0 + xtb * delta
+    } else {
+        1.0
+    };
+    let beta_forward = if tbf1.is_some() || tbf2.is_some() {
+        bf * quadratic_factor(tbf1.unwrap_or(0.0), tbf2.unwrap_or(0.0), delta)
+    } else {
+        bf * beta_factor
+    };
+    let beta_reverse = if tbr1.is_some() || tbr2.is_some() {
+        br * quadratic_factor(tbr1.unwrap_or(0.0), tbr2.unwrap_or(0.0), delta)
+    } else {
+        br * beta_factor
+    };
+    let leak_base_emitter_given = if ise > 1e-4 {
+        is * ise
+    } else {
+        ise
+    };
+    let leak_base_collector_given = if isc > 1e-4 {
+        is * isc
+    } else {
+        isc
+    };
+    let leak_base_emitter = if tlev == 3 {
+        emitter_area * leak_base_emitter_given.powf(quadratic_factor(tise1, tise2, delta))
+    } else {
+        emitter_area * leak_base_emitter_given * (exponent / ne).exp() / beta_factor
+    };
+    let leak_base_collector = (if tlev == 3 {
+        leak_base_collector_given.powf(quadratic_factor(tisc1, tisc2, delta))
+    } else {
+        leak_base_collector_given * (exponent / nc).exp() / beta_factor
+    }) * (if vertical {
+        base_area
+    } else {
+        collector_area
+    });
+
+    let has_epitaxial = rco.is_some();
+    let epitaxial_resistance_value = rco.unwrap_or(0.01).max(0.01);
+    let epitaxial_ratio = ratio;
+    let epitaxial_resistance = if quasimod == 1 {
+        epitaxial_resistance_value * epitaxial_ratio.powf(
+            cn.unwrap_or(
+                if is_npn {
+                    2.42
+                } else {
+                    2.2
+                },
+            ),
+        )
+    } else {
+        epitaxial_resistance_value
+    };
+    let epitaxial_saturation_voltage = if quasimod == 1 {
+        vo * epitaxial_ratio.powf(
+            d.unwrap_or(
+                if is_npn {
+                    0.87
+                } else {
+                    0.52
+                },
+            ),
+        )
+    } else {
+        vo
+    };
+    let epitaxial_doping = if quasimod == 1 {
+        gamma * epitaxial_ratio.powf(xti) * (-vg * (1.0 - epitaxial_ratio) / vt).exp()
+    } else {
+        gamma
+    };
+
+    let critical = critical_voltage(vt, saturation);
+    let critical_substrate = if has_substrate_junction {
+        critical_voltage(vt, saturation_substrate)
+    } else {
+        50.0
+    };
+    let seed_base_emitter = if off {
+        0.0
+    } else {
+        critical
+    };
+
+    // the internal nodes: each resistance that is given and not zero has its node, the others are short
+    if collector_conductance != 0.0 {
+        i(c, cx) +> multiplier * collector_conductance * v(c, cx);
+    } else {
+        v(c, cx) +> 0.0;
+    }
+    if emitter_conductance != 0.0 {
+        i(e, ep) +> multiplier * emitter_conductance * v(e, ep);
+    } else {
+        v(e, ep) +> 0.0;
+    }
+
+    let vbe = limit(
+        polarity_sign * v(bp, ep),
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_base_emitter,
+    );
+    let vbc = limit(polarity_sign * v(bp, cp), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbcx = polarity_sign * v(bp, cx);
+    let vrci = vbc - vbcx;
+
+    let vtn_forward = vt * emission_forward;
+    let vtn_reverse = vt * emission_reverse;
+    let vte = vt * leak_emission_base_emitter;
+    let vtc = vt * leak_emission_base_collector;
+    let cbe = junction_current(vbe, saturation_base_emitter, vtn_forward);
+    let cben = junction_current(vbe, leak_base_emitter, vte) + gmin() * vbe;
+    let cbc = junction_current(vbc, saturation_base_collector, vtn_reverse);
+    let cbcn = junction_current(vbc, leak_base_collector, vtc) + gmin() * vbc;
+    let qb = base_charge(
+        vbe,
+        vbc,
+        cbe,
+        cbc,
+        inverse_early_forward,
+        inverse_early_reverse,
+        inverse_knee_forward,
+        inverse_knee_reverse,
+        nkf,
+    );
+    let cc = (cbe - cbc) / qb - cbc / beta_reverse - cbcn;
+    let cb = cbe / beta_forward + cben + cbc / beta_reverse + cbcn;
+    let gx = base_conductance(cb, qb, base_resistance, minimum_base_resistance, half_current);
+
+    if base_resistance != 0.0 {
+        i(b, bp) +> multiplier * gx * v(b, bp);
+    } else {
+        v(b, bp) +> 0.0;
+    }
+
+    let held = analysis(Analysis::Transient) && is_static();
+    if icvbe.is_some() && held {
+        v(bp, ep) +> polarity_sign * icvbe.unwrap();
+    } else {
+        i(bp, ep) +> multiplier * polarity_sign * cb;
+    }
+    if icvce.is_some() && held {
+        v(cp, ep) +> polarity_sign * icvce.unwrap();
+    } else {
+        i(cp, ep) +> multiplier * polarity_sign * cc;
+    }
+
+    if has_epitaxial {
+        let current = quasi_saturation_current(
+            vrci,
+            vbc,
+            vbcx,
+            vt,
+            epitaxial_doping,
+            epitaxial_resistance,
+            epitaxial_saturation_voltage,
+        ) + gmin() * vrci;
+        i(cx, cp) +> multiplier * polarity_sign * current;
+    } else {
+        v(cx, cp) +> 0.0;
+    }
+
+    if vertical {
+        let vsub = limit(
+            substrate_sign * v(s, cp),
+            |new, old| pnjlim(new, old, vt, critical_substrate),
+            0.0,
+        );
+        let current = (if has_substrate_junction {
+            substrate_current(vsub, saturation_substrate, vt * emission_substrate)
+        } else {
+            0.0
+        }) + gmin() * vsub;
+        i(s, cp) +> multiplier * substrate_sign * current;
+    } else {
+        let vsub = limit(
+            substrate_sign * v(s, bp),
+            |new, old| pnjlim(new, old, vt, critical_substrate),
+            0.0,
+        );
+        let current = (if has_substrate_junction {
+            substrate_current(vsub, saturation_substrate, vt * emission_substrate)
+        } else {
+            0.0
+        }) + gmin() * vsub;
+        i(s, bp) +> multiplier * substrate_sign * current;
+    }
+}

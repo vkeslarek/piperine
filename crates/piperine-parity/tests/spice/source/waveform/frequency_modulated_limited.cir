@@ -1,0 +1,7 @@
+* a modulation index above fc/fm is limited to it
+V1 vin 0 SFFM(0 1 100k 50 20k 0 0 0)
+R1 vin out 1000
+R2 out 0 1000
+.options interp
+.tran 0.05u 40u 0 0.5n
+.end

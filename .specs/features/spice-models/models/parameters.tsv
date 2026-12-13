@@ -1,12 +1,12 @@
 device	table	ngspice name	MSL name	type	exclusion
-res	instance	resistance	resistance	real	
+res	instance	resistance	r	real	
 res	instance	ac	ac	real	
 res	instance	temp	temp	real	
 res	instance	dtemp	dtemp	real	
 res	instance	l	l	real	
 res	instance	w	w	real	
 res	instance	m	m	real	
-res	instance	tc	tc	real	
+res	instance	tc	tc1	real	
 res	instance	tc2	tc2	real	
 res	instance	tce	tce	real	
 res	instance	bv_max	bv_max	real	
@@ -18,7 +18,7 @@ res	model	short	short	real
 res	model	tc1	tc1	real	
 res	model	tc2	tc2	real	
 res	model	tce	tce	real	
-res	model	defw	defw	real	
+res	model	defw	w	real	
 res	model	l	l	real	
 res	model	kf	kf	real	
 res	model	af	af	real	
@@ -28,7 +28,7 @@ res	model	bv_max	bv_max	real
 res	model	lf	lf	real	
 res	model	wf	wf	real	
 res	model	ef	ef	real	
-cap	instance	capacitance	capacitance	real	
+cap	instance	capacitance	c	real	
 cap	instance	ic	ic	real	
 cap	instance	temp	temp	real	
 cap	instance	dtemp	dtemp	real	
@@ -39,11 +39,11 @@ cap	instance	tc1	tc1	real
 cap	instance	tc2	tc2	real	
 cap	instance	bv_max	bv_max	real	
 cap	instance	scale	scale	real	
-cap	model	cap	cap	real	
+cap	model	cap	c	real	
 cap	model	cj	cj	real	
 cap	model	cjsw	cjsw	real	
-cap	model	defw	defw	real	
-cap	model	defl	defl	real	
+cap	model	defw	w	real	
+cap	model	defl	l	real	
 cap	model	narrow	narrow	real	
 cap	model	short	short	real	
 cap	model	del	del	real	

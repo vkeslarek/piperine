@@ -858,5 +858,5 @@ holds none of these: they live in `Types`, in the evaluator's side tables and in
 | Requirement of `E0231` for an initial value | At elaboration | The old approved Q2 asked for it |
 
 Project-level decisions (the five principles, T1 as the one description of a position, the stage list, the path of
-an anonymous instance, streams global, `where` as the one check form, fixed point as a library) become `MD-93` and
+an anonymous instance, streams global, `where` as the one check form, fixed point as a library) become `MD-95` and
 following in `.specs/STATE.md` after the user approves them. None is written now.

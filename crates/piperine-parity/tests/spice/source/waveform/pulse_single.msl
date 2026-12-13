@@ -1,0 +1,12 @@
+//! Twin of `pulse_single.cir`: one pulse that never repeats.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, exponential, pulse, sine};
+
+module PulseSingle() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(vin, gnd, Some(pulse { v1: -1.0, v2: 1.0, td: 2u, tr: 1u, tf: 1u, pw: Some(4u) }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

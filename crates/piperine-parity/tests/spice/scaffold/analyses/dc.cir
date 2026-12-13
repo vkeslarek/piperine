@@ -1,0 +1,6 @@
+* the divider swept from 0 to 1 V: the current of the source at each value
+V1 vin 0 DC 0
+R1 vin mid 1k
+R2 mid 0 3k
+.dc v1 0 1 0.25
+.end

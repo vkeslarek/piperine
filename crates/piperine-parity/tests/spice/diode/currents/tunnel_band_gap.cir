@@ -1,0 +1,7 @@
+* tunnelling by the band-gap law with its own gap coefficients, exponent and activation factor
+V1 vin 0 DC -0.8
+R1 vin out 1000
+D1 out 0 dm temp=60
+.model dm D is=1e-9 jtun=2e-9 ntun=4 tlev=2 gap1=5e-4 gap2=900 keg=1.1 xtitun=2.5 tnom=30
+.op
+.end

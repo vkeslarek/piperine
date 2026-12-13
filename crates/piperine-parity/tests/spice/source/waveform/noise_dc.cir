@@ -1,0 +1,7 @@
+* DC beside noise: ngspice adds the DC value to the noise and random waveforms
+V1 vin 0 DC 1 TRNOISE(0 1n 0 0)
+R1 vin out 1000
+R2 out 0 1000
+.options interp
+.tran 0.05u 1u 0 5n
+.end

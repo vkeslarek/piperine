@@ -10,6 +10,7 @@ mod corpus;
 mod crates;
 mod design;
 mod docs;
+mod implementations;
 mod reflect;
 mod resolve;
 mod tree;

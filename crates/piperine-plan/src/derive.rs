@@ -5,7 +5,16 @@
 //! what derives from it, so the plan lists every such binding, a parent before its children (a
 //! chain derives top-down), with the parent's params each one reads.
 
+use std::cell::Cell;
+
 use piperine_ir::{ChildValue, Expression, ExpressionId, Ir, ValueType};
+
+use crate::child_index::ChildIndex;
+
+thread_local! {
+    /// How many derive plans this thread has computed: what `DerivePlan::computed_on_this_thread` reads.
+    static COMPUTED: Cell<u64> = const { Cell::new(0) };
+}
 
 /// One derived param: `child`'s `param` is `expr` over the params of `parent`.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,13 +46,15 @@ pub struct DerivePlan {
 impl DerivePlan {
     /// The derived bindings of `ir`: one per `ChildValue::Expression` of each instance's placement, the
     /// instances in the IR's order (a parent before its children), a placement's params in the
-    /// order they were set.
+    /// order they were set. A child is found among its parent's children by name, through one `ChildIndex`.
     pub fn of(ir: &Ir) -> DerivePlan {
+        COMPUTED.with(|computed| computed.set(computed.get() + 1));
+        let children = ChildIndex::of(ir);
         let mut bindings = Vec::new();
         for child in ir.instances() {
             let Some(parent) = child.parent() else { continue };
             let parent_body = parent.body();
-            let Some(placed) = parent_body.children().iter().position(|c| c.name == child.name()) else { continue };
+            let Some(placed) = children.position(parent_body.id(), child.name()) else { continue };
             for (index, value) in parent_body.child_params(placed) {
                 let ChildValue::Expression(expr) = value else { continue };
                 let Some(param) = child.body().params().get(*index as usize) else { continue };
@@ -62,6 +73,12 @@ impl DerivePlan {
             }
         }
         DerivePlan { bindings }
+    }
+
+    /// How many derive plans `DerivePlan::of` has computed on the calling thread since it started: an open computes
+    /// one, and its print, its load and its bind read that one.
+    pub fn computed_on_this_thread() -> u64 {
+        COMPUTED.with(Cell::get)
     }
 
     /// The bindings, `k` the index of each.

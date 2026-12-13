@@ -1,0 +1,12 @@
+//! Twin of `random_dc.cir`: the DC value is added to the waveform.
+mod devices;
+use devices::*;
+use std::spice::source::{RandomKind, VoltageSource, transient_noise, transient_random};
+
+module RandomDc() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(vin, gnd, Some(transient_random { kind: RandomKind::Uniform, ts: 1n, param1: 0.0, param2: 0.5, dc: 1.0 }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

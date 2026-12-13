@@ -1,6 +1,8 @@
 //! The compiled design as modules and a circuit (checks C26, C27, C28, C29, C105): each running body is bound to the module the library gives
 //! under its name, as the plan says which bodies run; every loaded default shape equals the plan's
 //! shape entry by entry; a library whose shape differs from its plan is refused naming the entry;
+//! the shape of every golden body and of the digital bodies of two bench cases, their discrete pins read from the
+//! table file, equals its plan's table by table;
 //! a panic in compiled code comes back as a fault with its message and the instance answers the
 //! next call; and the compiled divider solves to the divider ratio.
 #![cfg(unix)]
@@ -10,6 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{List, RawDeviceType, RawRead, RawShape, RawWrite, status};
+use piperine_abi::shape::view::ShapeView;
 use piperine_ir::{BodyId, Ir, IrBuilder, NodeRef};
 use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
@@ -20,7 +23,9 @@ use piperine_ir_fixtures::circuits;
 
 use circuits::HandCircuits;
 use devices::Devices;
+use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::digital_cases::BenchCases;
 
 /// Writing an executable and exec'ing it races with another thread's `fork` holding the write
 /// descriptor (ETXTBSY); the tests here take turns.
@@ -161,6 +166,35 @@ fn loaded_shapes_equal_the_plans_entry_by_entry() {
         checked += 1;
     }
     assert_eq!(checked, 5, "Resistor, Capacitor, Vsource, Isource, Diode");
+}
+
+// FS-P4 AC 2 (check C25 of front-end-scaling): the shape a loaded library returns for a body equals its plan's, table
+// by table, its discrete pins declared from the table file: the five golden bodies, and the digital bodies of the
+// bench cases `counter64` and `dpwm`, whose pins are rows of the table (one of them a custom layout with an initial value).
+#[test]
+fn the_loaded_shape_of_every_golden_body_equals_its_plan() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let settings = CompileTarget::shared();
+    let mut designs = vec![("the five golden bodies".to_string(), AllFiveDesign::all_five())];
+    for case in ["counter64", "dpwm"] {
+        let bench = BenchCases::named(case).unwrap_or_else(|| panic!("no bench case {case}"));
+        designs.push((case.to_string(), SourceElaboration::ir(&bench.source, bench.top)));
+    }
+    let (mut bodies, mut discrete) = (0, 0);
+    for (name, ir) in designs {
+        let compiled = CompileTarget::compile(&ir, &settings);
+        for body in ir.bodies() {
+            let Some(module) = Modules::module(&compiled, body.id()) else { continue };
+            let plan = BodyPlan::build(body).unwrap_or_else(|e| panic!("{name}: {} plans: {e:?}", body.name()));
+            let expected = ShapeView::of(plan.shape()).expect("the plan's shape reads");
+            let loaded = ShapeView::of(module.default_shape()).unwrap_or_else(|e| panic!("{name}: {}: {e:?}", body.name()));
+            assert_eq!(loaded.tables(), expected.tables(), "{name}: {}: the loaded shape is the plan's, table by table", body.name());
+            bodies += 1;
+            discrete += expected.discrete_pins().count();
+        }
+    }
+    assert!(bodies >= 7, "the five golden bodies and the digital ones: {bodies}");
+    assert!(discrete > 0, "a body with discrete pins, read from the table");
 }
 
 // RS-05 AC 2: a library whose shape differs from the plan's is refused with the body and the

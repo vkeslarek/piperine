@@ -230,7 +230,7 @@ impl<'a> MemberResolution<'a> {
     /// second answer says whether a carrier method was applied to an array of carriers or to a whole bundle (`E0211`).
     fn method(&self, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Misapplied) {
         let design = self.design;
-        let in_impls = |target: DeclarationId| design.impls_of(target).into_iter().find_map(|i| self.child_fn(i, name)).map(PomResolution::Declaration);
+        let in_impls = |target: DeclarationId| design.impls_while_resolving(target).into_iter().find_map(|i| self.child_fn(i, name)).map(PomResolution::Declaration);
         let carrier_method = |nature: Option<DeclarationId>| -> Option<PomResolution> {
             BuiltinId::method_named(name).map(PomResolution::Builtin).or_else(|| {
                 let nature = nature?;

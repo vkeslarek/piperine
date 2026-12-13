@@ -1,0 +1,58 @@
+# The parity matrix of the random sources by their statistics (design §6.2, R2-6): each cell is a run of 32768 samples of an independent generator, held to ngspice-47's by the class STATISTICAL, one test each.
+
+[[cell]]
+condition = "gaussian samples compared by their statistics"
+analysis = "tran"
+case = "stat_gaussian"
+quantities = ["statistics(v(out))"]
+contract = "STATISTICAL"
+
+[[cell]]
+condition = "uniform samples compared by their statistics"
+analysis = "tran"
+case = "stat_uniform"
+quantities = ["statistics(v(out))"]
+contract = "STATISTICAL"
+
+[[cell]]
+condition = "exponential samples compared by their statistics"
+analysis = "tran"
+case = "stat_exponential"
+quantities = ["statistics(v(out))"]
+contract = "STATISTICAL"
+
+[[cell]]
+condition = "white_noise samples compared by their statistics"
+analysis = "tran"
+case = "stat_white_noise"
+quantities = ["statistics(v(out))"]
+contract = "STATISTICAL"
+
+[[cell]]
+condition = "the 1/f part of transient_noise, by its spectrum"
+analysis = "tran"
+reason = "recorded deviation of ngspice-47, not of the library: 1-f-code.c lines 77-78 (the FFTW build, which the oracle runs) multiply the in-place r2c outputs as hfa[i]*wfa[i] - hfa[i+1]*wfa[i+1] while complex i is stored at [2i], [2i+1], so neighbouring real and imaginary parts mix; ngspice-47 measures 1.5, 1.9 and 2.3 times Kasdin's closed form namp^2/|2 sin(w/2)|^nalpha at nalpha 0.6, 1 and 1.5, its top bands lower; the twin (cases stat_flicker, stat_flicker_shallow, stat_flicker_steep) is held to the closed form by `the_flicker_noise_has_the_closed_form_spectrum` and the bank by `the_flicker_bank_has_the_closed_form_density_from_the_angle_of_nfmin_to_pi`; the measurements are in .specs/features/spice-models/oracle.md"
+
+[[cell]]
+condition = "the 1/f part of transient_noise at exponent 0.6, by its spectrum"
+analysis = "tran"
+reason = "recorded deviation of ngspice-47, not of the library: 1-f-code.c lines 77-78 (the FFTW build, which the oracle runs) multiply the in-place r2c outputs as hfa[i]*wfa[i] - hfa[i+1]*wfa[i+1] while complex i is stored at [2i], [2i+1], so neighbouring real and imaginary parts mix; ngspice-47 measures 1.5, 1.9 and 2.3 times Kasdin's closed form namp^2/|2 sin(w/2)|^nalpha at nalpha 0.6, 1 and 1.5, its top bands lower; the twin (cases stat_flicker, stat_flicker_shallow, stat_flicker_steep) is held to the closed form by `the_flicker_noise_has_the_closed_form_spectrum` and the bank by `the_flicker_bank_has_the_closed_form_density_from_the_angle_of_nfmin_to_pi`; the measurements are in .specs/features/spice-models/oracle.md"
+
+[[cell]]
+condition = "the 1/f part of transient_noise at exponent 1.5, by its spectrum"
+analysis = "tran"
+reason = "recorded deviation of ngspice-47, not of the library: 1-f-code.c lines 77-78 (the FFTW build, which the oracle runs) multiply the in-place r2c outputs as hfa[i]*wfa[i] - hfa[i+1]*wfa[i+1] while complex i is stored at [2i], [2i+1], so neighbouring real and imaginary parts mix; ngspice-47 measures 1.5, 1.9 and 2.3 times Kasdin's closed form namp^2/|2 sin(w/2)|^nalpha at nalpha 0.6, 1 and 1.5, its top bands lower; the twin (cases stat_flicker, stat_flicker_shallow, stat_flicker_steep) is held to the closed form by `the_flicker_noise_has_the_closed_form_spectrum` and the bank by `the_flicker_bank_has_the_closed_form_density_from_the_angle_of_nfmin_to_pi`; the measurements are in .specs/features/spice-models/oracle.md"
+
+[[cell]]
+condition = "poisson samples compared by their statistics"
+analysis = "tran"
+case = "stat_poisson"
+quantities = ["statistics(v(out))"]
+contract = "STATISTICAL"
+
+[[cell]]
+condition = "a random telegraph signal compared by its spectrum"
+analysis = "tran"
+case = "stat_telegraph"
+quantities = ["spectrum(v(out))"]
+contract = "STATISTICAL"

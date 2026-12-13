@@ -1,0 +1,7 @@
+* a delayed list that repeats from its second corner; the delay is off the 50 ns print grid, because at an exact multiple of the repeat length ngspice floors a quotient that rounds either way
+V1 vin 0 PWL(0 0 1u 1 2u 0.5 4u 2) r=1u td=1.013u
+R1 vin out 1000
+R2 out 0 1000
+.options interp
+.tran 0.05u 12u 0 5n
+.end

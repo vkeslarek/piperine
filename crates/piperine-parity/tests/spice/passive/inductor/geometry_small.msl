@@ -1,0 +1,12 @@
+//! Twin of `geometry_small.cir`: a coil under 1 um: no correction factor.
+mod devices;
+use devices::*;
+use std::spice::passive::{GeometricInductor, Inductor};
+
+module GeometrySmall() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let l1 = GeometricInductor { nt: Some(100.0), csect: 1e-13, length: 5e-7 }(r#out, gnd);
+}

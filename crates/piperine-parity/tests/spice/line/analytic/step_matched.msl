@@ -1,0 +1,16 @@
+//! A step into a matched line, held against its exact answer by `the_line_step_and_short_equal_their_exact_answers`:
+//! ngspice-47 interpolates the delayed corner by a quadratic and is off the exact value there.
+mod devices;
+use devices::*;
+use std::spice::line::LosslessTransmissionLine;
+use std::spice::source::{VoltageSource, pulse};
+
+module StepMatched() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource { }(s, gnd, Some(pulse { v1: 0.0, v2: 1.0, td: 5n, tr: 10n, tf: 10n }()));
+    let rs = Resistor { r: 50.0 }(s, a);
+    let t1 = LosslessTransmissionLine { z0: 50.0, td: Some(10.07n) }(a, gnd, b, gnd);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}

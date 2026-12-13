@@ -1,0 +1,15 @@
+//! Twin of `frequency_and_length.cir`: the delay from f and nl.
+mod devices;
+use devices::*;
+use std::spice::line::LosslessTransmissionLine;
+use std::spice::source::{VoltageSource, sine};
+
+module FrequencyAndLength() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource { }(s, gnd, Some(sine { vo: 0.0, va: 1.0, freq: 2M, phase: 90.0 }()));
+    let rs = Resistor { r: 50.0 }(s, a);
+    let t1 = LosslessTransmissionLine { z0: 50.0, f: 5M, nl: 0.5 }(a, gnd, b, gnd);
+    let rl = Resistor { r: 1000000000.0 }(b, gnd);
+}

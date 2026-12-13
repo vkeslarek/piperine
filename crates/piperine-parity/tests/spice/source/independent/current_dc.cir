@@ -1,0 +1,5 @@
+* a DC current source with a multiplier of two into a resistor
+I1 0 out DC 1m m=2
+R1 out 0 1000
+.op
+.end

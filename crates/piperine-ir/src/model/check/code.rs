@@ -67,22 +67,29 @@ impl TypeCheck<'_> {
 
     /// The observables of a body: the expression of each is well formed where the host reads it (at the accepted
     /// solution), has a type a `Repr` can hold, and an `analog` one reads one local of the body.
+    /// One walk serves every observable of a kind (an `analog` one, one of the body), so an expression two observables share
+    /// is checked once.
     fn observables(&mut self, body: &BodyData) {
         let ir = self.reader.ir;
+        let mut walks: [Option<CodeWalk>; 2] = [None, None];
         for observable in &body.observables {
             let item = format!("body {} observable {}", body.name, observable.name);
             let Some(data) = ir.expressions.get(observable.expression.index()) else { continue };
             let analog = observable.scope == ObservableScope::Analog;
-            let mut owner = Owner::of_body(ir, body, analog && body.analog.is_some(), item.clone());
-            owner.value_input = true;
-            let mut walk = CodeWalk::new(owner, body.locals.len());
+            let reads_locals = analog && body.analog.is_some();
+            let walk = walks[usize::from(reads_locals)].get_or_insert_with(|| {
+                let mut owner = Owner::of_body(ir, body, reads_locals, item.clone());
+                owner.value_input = true;
+                CodeWalk::new(owner, body.locals.len())
+            });
+            walk.owner.item = item.clone();
             if analog && !self.reads_locals_only(&data.kind) {
                 self.findings.report(item.clone(), observable.origin.clone(), "an `analog` observable reads a local of the body, or the pair of locals an `Option` is held by".to_string());
             }
             if matches!(data.value_type, ValueType::Unit | ValueType::Fn(..)) {
                 self.findings.report(item, observable.origin.clone(), format!("a value of type {} has no `Repr`", data.value_type));
             }
-            self.walk_from(&mut walk, WalkStep::Expression(observable.expression, WalkPosition::top()));
+            self.walk_from(walk, WalkStep::Expression(observable.expression, WalkPosition::top()));
         }
     }
 

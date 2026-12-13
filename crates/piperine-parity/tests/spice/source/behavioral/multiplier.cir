@@ -1,0 +1,7 @@
+* a multiplier of three
+V1 a 0 DC 2
+V2 b 0 DC 3
+B1 out 0 V=v(a)*v(b) m=3
+R1 out 0 1000
+.op
+.end

@@ -46,6 +46,7 @@ impl Workshop {
             .build(&Key::of(&[key.as_bytes()]), self.rustc.version_text(), Rustc::FLAGS, |staging| {
                 let entry = CacheEntry::at(staging);
                 std::fs::write(entry.runtime(), "// no runtime").unwrap();
+                std::fs::write(entry.tables(), "no tables").unwrap();
                 std::fs::write(entry.source(), "// no source").unwrap();
                 fill(&entry);
                 Ok(())

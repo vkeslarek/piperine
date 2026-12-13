@@ -1,0 +1,44 @@
+// Derived from ngspice-47: src/spicelib/devices/vsrc/vsrcacld.c, src/spicelib/devices/vsrc/vsrcload.c, src/spicelib/devices/vsrc/vsrcpar.c, src/spicelib/devices/vsrc/vsrctemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The independent voltage source of ngspice (`V`).
+
+use std::spice::constants::PI;
+
+/// An independent voltage source. In the operating point and a DC sweep it forces `dc` scaled by source stepping when
+/// `dc` is given; in every other case it forces the `waveform` value (its value at time 0 in the operating point of a
+/// transient), else `dc`, else 0. The small-signal stimulus is `acmag` at the angle `acphase` (degrees); `acmag`, left
+/// out while `acphase` is given, is 1.
+/// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacld.c, src/spicelib/devices/vsrc/vsrcload.c, src/spicelib/devices/vsrc/vsrcpar.c, src/spicelib/devices/vsrc/vsrctemp.c`; see `std/spice/NOTICE`.
+pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) {
+    /// DC value [V] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0.
+    /// In a transient the waveform replaces it: the `DC` an ngspice card writes beside `TRNOISE` or `TRRANDOM` is added to those
+    /// waveforms, so a translation gives it as the `dc` of `transient_noise` or `transient_random`, not as this param, which a
+    /// transient drops.
+    dc: Option<f64>;
+    /// Small-signal magnitude [V] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0.
+    acmag: Option<f64>;
+    /// Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0.
+    acphase: Option<f64>;
+}
+
+analog for VoltageSource {
+    let magnitude = acmag.unwrap_or(
+        if acphase.is_some() {
+            1.0
+        } else {
+            0.0
+        },
+    );
+    let radians = acphase.unwrap_or(0.0) * PI / 180.0;
+    if dc.is_some() && !analysis(Analysis::Transient) {
+        v(p, n) +> dc.unwrap_or(0.0) * source_scale() + ac_stim(magnitude, radians);
+    } else {
+        let stepped = if analysis(Analysis::Transient) && is_static() {
+            source_scale()
+        } else {
+            1.0
+        };
+        v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)) * stepped + ac_stim(magnitude, radians);
+    }
+}

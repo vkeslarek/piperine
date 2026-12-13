@@ -1,0 +1,7 @@
+* the band-gap law at a hot instance, with a breakdown that moves with temperature
+V1 vin 0 DC 1.0
+R1 vin out 10000
+D1 out 0 dm temp=90
+.model dm D is=3e-14 n=1.2 tnom=30 tlev=2 eg=1.2 xti=2 bv=5 tcv=1e-3
+.op
+.end

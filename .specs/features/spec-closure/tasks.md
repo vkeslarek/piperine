@@ -4304,7 +4304,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] merge-point.md records the user's words and, on yes, the three stages of the gate green and the merge commit
+- [x] merge-point.md records the user's words and, on yes, the three stages of the gate green and the merge commit
 
 **Tests**: the full gate on yes (Gate Check Commands, "Feature")
 **Gate**: Build; Run lang-spec
@@ -11833,7 +11833,7 @@ T461 -> T462
 
 #### T453: Appendix G and the `MD` entries
 
-**What**: Check that Appendix G records G1 and G2 with the answers (T333) and closes G.67 and G.68 (T154, T303), which it lands none of; `.specs/STATE.md` holds the decisions of this feature as `MD-93` and following.
+**What**: Check that Appendix G records G1 and G2 with the answers (T333) and closes G.67 and G.68 (T154, T303), which it lands none of; `.specs/STATE.md` holds the decisions of this feature as `MD-95` and following.
 **Where**: `.specs/STATE.md`
 **Depends on**: T452
 **Requirement**: PROOF-04

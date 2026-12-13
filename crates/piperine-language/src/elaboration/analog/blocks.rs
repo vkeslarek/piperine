@@ -5,9 +5,10 @@ use super::AnalogLowering;
 use piperine_ir::{ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::bound_lets::NamedValues;
 use crate::refusal::forms::AnalogForm;
 use crate::types::Callee;
-use crate::pom::{BehaviorKind, BuiltinKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind};
+use crate::pom::{BehaviorKind, BuiltinKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
@@ -22,6 +23,12 @@ impl AnalogLowering<'_, '_, '_> {
         if !sums.is_empty() {
             stmts = Some(sums);
         }
+        // the body `let`s the `analog` blocks read twice or more are bound once, at the top (`bound_lets.rs`)
+        let bodies: Vec<BodyStatementId> = blocks.iter().filter_map(|block| match &self.state.design.declaration_data(*block).kind {
+            DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog => Some(behavior.body.clone()),
+            _ => None,
+        }).flatten().collect();
+        scope.values.named = NamedValues::of_function(self.values().count_named_reads(&bodies));
         for block in blocks {
             let decl = self.state.design.declaration_data(block).clone();
             let DeclarationKind::Behavior(behavior) = &decl.kind else { continue };
@@ -48,6 +55,8 @@ impl AnalogLowering<'_, '_, '_> {
             let span = self.state.design.declaration_data(module).span;
             stmts = self.order_flow_sums(scope, all, opened, span);
         }
+        scope.analog.bound_body_lets = scope.values.named.bound_lets().clone();
+        scope.values.named = NamedValues::default();
         // The `bound_step` calls met under a condition or in a nested block go last, at the top.
         let steps = std::mem::take(&mut scope.analog.hoisted_steps);
         if !steps.is_empty() {
@@ -296,11 +305,15 @@ impl AnalogLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(expr).span;
         let enabled = self.standalone_guard(scope, span, "a `limit`")?;
         let site = scope.analog.limits.len() as u32;
-        let name = match scope.analog.limit_name.take() {
-            // the copies of an unrolled loop are one site each: the name of the `let` is theirs once, then it is numbered
-            Some((at, name)) if at == expr && !scope.analog.limits.iter().any(|known| known.name == name) => name,
+        let named = match scope.analog.limit_name.take() {
+            Some((at, name)) if at == expr => name,
             _ => format!("limit{site}"),
         };
+        // two sites written with one name (the same `let` in two branches) are two functions: a later one is numbered, as a later `ac_stim` is, since the transpiler prints a site by its name
+        let mut name = named.clone();
+        while scope.analog.limits.iter().any(|earlier| earlier.name == name) {
+            name = if name == named { format!("{named}{site}") } else { format!("{name}_") };
+        }
         scope.analog.limits.push(AnalogSite { name, origin: origin.clone(), enabled });
         let (x, f, seed) = match enabled {
             None => {

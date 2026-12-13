@@ -1,0 +1,12 @@
+//! Twin of `reverse.cir`: reverse between -3 vte and the breakdown, with the knee and recombination.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module Reverse() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: -2.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let d1 = Diode { is: 1e-6, n: 1.2, ikr: Some(1e-5), isr: 1e-7, nr: 1.6 }(r#out, gnd);
+}

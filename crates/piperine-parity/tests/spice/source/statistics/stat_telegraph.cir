@@ -1,0 +1,6 @@
+* statistics of telegraph: the samples of ngspice and of its twin have the same distribution
+V1 out 0 TRNOISE(0 1u 0 0 2 3u 6u)
+R1 out 0 1000
+.options interp
+.tran 1u 32.768m
+.end

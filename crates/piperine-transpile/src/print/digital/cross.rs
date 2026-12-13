@@ -53,6 +53,8 @@ impl<'a> DigitalPrinter<'a> {
             .map(|(i, s)| {
                 if *i < f.slots {
                     format!("RealDual::<{}>::seeded({}, {i})", f.slots, names[*i])
+                } else if let Some(lifted) = self.names.lifted(*s, &names[*i], f.slots) {
+                    lifted
                 } else if self.names.is_plain(*s) {
                     names[*i].clone()
                 } else {

@@ -1,0 +1,12 @@
+//! Twin of `dc_and_sine_op.cir`: a DC value beside a sine: the operating point is the DC value.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, pulse, sine, piecewise_linear};
+
+module DcAndSineOp() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { dc: Some(2.0) }(vin, gnd, Some(sine { vo: 0.5, va: 1.0, freq: 1k, phase: 30.0 }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

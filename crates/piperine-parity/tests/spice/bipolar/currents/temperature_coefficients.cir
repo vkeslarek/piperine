@@ -1,0 +1,11 @@
+* every temperature coefficient of the currents and the resistances, a gain by its own coefficients
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 0.7
+V3 vs 0 DC 0.5
+R1 vcc c 1000.0
+R2 vb b 10000.0
+R3 vs s 100.0
+Q1 c b 0 s qm temp=60.0
+.model qm NPN (is=1e-16 bf=100.0 br=2.0 vaf=50.0 tvaf1=0.001 tvaf2=1e-06 var=20.0 tvar1=0.002 tvar2=2e-06 ikf=0.03 tikf1=0.001 tikf2=1e-06 ikr=0.01 tikr1=0.002 tikr2=2e-06 rb=80.0 trb1=0.001 trb2=1e-06 rbm=20.0 trm1=0.002 trm2=2e-06 irb=0.002 tirb1=0.001 tirb2=1e-06 rc=5.0 trc1=0.001 trc2=1e-06 re=2.0 tre1=0.002 tre2=2e-06 nf=1.01 tnf1=0.001 tnf2=1e-06 nr=1.02 tnr1=0.002 tnr2=2e-06 ise=1e-14 ne=1.5 tne1=0.001 tne2=1e-06 isc=1e-14 nc=1.9 tnc1=0.002 tnc2=2e-06 iss=1e-14 ns=1.1 tns1=0.001 tns2=1e-06 tbf1=0.001 tbf2=1e-06 tbr1=0.002 tbr2=2e-06 tnom=30.0)
+.op
+.end

@@ -19,8 +19,15 @@ use crate::shape_check::ShapeCheck;
 /// What one `Transpiler::compile` cost.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CompiledReport {
+    /// Planning each body that runs (`Transpiler::new`), before the compile.
+    pub plan: Duration,
     /// Printing the IR as Rust.
     pub transpile: Duration,
+    /// Everything between the print and the library: locating the compiler, the cache keys, the look in the
+    /// cache and the build (running `rustc` is `compile`, within it).
+    pub build: Duration,
+    /// Binding each running body to its module and checking its shape against the plan (`Compiled::bind`).
+    pub shape: Duration,
     /// Running `rustc` (the ABI `rlib` when it was missing, and the design's `cdylib`); zero on
     /// a cache hit.
     pub compile: Duration,
@@ -50,20 +57,23 @@ pub struct Compiled {
     fusion: FusionPlan,
     /// The plan of each fused unit, by domain.
     unit_plans: Vec<FusedUnitPlan>,
+    /// The params the design derives from others: the transpiler's plan, which the host's param table reads.
+    derived: DerivePlan,
 }
 
 impl Compiled {
     /// Binds each running body of `ir` (one with a plan) to the module of the library that
     /// carries its name, and each fused unit to the module named `fused:<domain>`, after checking that module's default
     /// shape against the plan's shape entry by entry: a mismatch is a transpiler defect, named here instead of
-    /// simulated wrongly.
+    /// simulated wrongly. `derived` is the transpiler's derive plan, kept for the host.
     pub(crate) fn bind(
         ir: Arc<Ir>,
-        (plans, fused): (&[Option<BodyPlan>], &FusedUnits),
+        (plans, fused, derived): (&[Option<BodyPlan>], &FusedUnits, &DerivePlan),
         entry: CacheEntry,
         loaded: Loaded,
-        report: CompiledReport,
+        mut report: CompiledReport,
     ) -> Result<Compiled, TranspileError> {
+        let bound = std::time::Instant::now();
         let mut modules = Vec::new();
         for body in ir.bodies() {
             let Some(plan) = plans.get(body.id().index()).and_then(Option::as_ref) else {
@@ -80,14 +90,14 @@ impl Compiled {
             modules.push(Some(module));
         }
         let units = Self::units(&loaded, fused)?;
-        let recomputed = !DerivePlan::of(&ir).bindings().is_empty();
-        if recomputed && !loaded.derives() {
+        if !derived.is_empty() && !loaded.derives() {
             return Err(TranspileError::Load {
                 file: loaded.file().to_path_buf(),
                 cause: format!("has no symbol `{}` and the design derives params from others", crate::print::derive::SYMBOL),
             });
         }
-        Ok(Compiled { ir, entry, loaded, report, modules, units, fusion: fused.plan.clone(), unit_plans: fused.shapes.clone() })
+        report.shape = bound.elapsed();
+        Ok(Compiled { ir, entry, loaded, report, modules, units, fusion: fused.plan.clone(), unit_plans: fused.shapes.clone(), derived: derived.clone() })
     }
 
     /// The module of each unit of `fused` in each mode (`FusionMode::Full`, then `FusionMode::Tracked`), each default
@@ -148,6 +158,12 @@ impl Compiled {
     /// The fusion plan the library's units were printed from.
     pub fn fusion(&self) -> &FusionPlan {
         &self.fusion
+    }
+
+    /// The params the design derives from others: the plan the transpiler computed and printed the derive functions
+    /// from.
+    pub fn derive_plan(&self) -> &DerivePlan {
+        &self.derived
     }
 
     /// The design this was built from.

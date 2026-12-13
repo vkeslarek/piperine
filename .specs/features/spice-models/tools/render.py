@@ -114,9 +114,16 @@ RENAMES = {("dio", "model", "m"): "mj", ("vdmos", "model", "m"): "mj", ("mesa", 
            ("jfet", "instance", "ic-vds"): "icvds", ("jfet", "instance", "ic-vgs"): "icvgs",
            ("jfet2", "instance", "ic-vds"): "icvds", ("jfet2", "instance", "ic-vgs"): "icvgs"}
 
+# One quantity that ngspice names twice, once in the instance table and once in the model table, is one param (design.md section
+# 3.2 rule 3, and the names of interface-review.md sections 3.1 and 3.2): both rows map to the MSL name given here.
+SYNONYMS = {("res", "instance", "resistance"): "r", ("res", "instance", "tc"): "tc1", ("res", "model", "defw"): "w",
+            ("cap", "instance", "capacitance"): "c", ("cap", "model", "cap"): "c", ("cap", "model", "defw"): "w", ("cap", "model", "defl"): "l"}
+
 def msl_name(name, dev="", key=""):
     if (dev, key, name) in RENAMES:
         return RENAMES[(dev, key, name)]
+    if (dev, key, name) in SYNONYMS:
+        return SYNONYMS[(dev, key, name)]
     n = name.lower().replace("-", "_").replace(".", "_").replace("/", "_per_")
     if n in KEYWORDS:
         n += "_"

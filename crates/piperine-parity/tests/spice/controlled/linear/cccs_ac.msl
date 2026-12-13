@@ -1,0 +1,16 @@
+//! Twin of `cccs_ac.cir`.
+mod devices;
+use devices::*;
+use std::spice::controlled::CurrentControlledCurrentSource;
+use std::spice::passive::Capacitor;
+
+module CccsAc() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 1.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(mid, gnd);
+    let rl = Resistor { r: 1000.0 }(r#out, gnd);
+    let cl = Capacitor { c: 1n }(r#out, gnd);
+    let f1 = CurrentControlledCurrentSource { gain: 3.0 }(gnd, r#out, vin, mid);
+}

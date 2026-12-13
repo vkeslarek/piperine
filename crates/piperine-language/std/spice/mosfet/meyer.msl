@@ -1,0 +1,213 @@
+// Derived from ngspice-47: src/spicelib/devices/devsup.c, src/spicelib/devices/mos1/mos1load.c, src/spicelib/devices/mos1/mos1temp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The parts every MOS transistor of `std::spice` shares: the Meyer gate capacitances, the limiting of the gate and drain
+//! voltages, the current and the depletion charge of a bulk junction with its area and perimeter, the overlap
+//! capacitances and the drain and source conductances. Each is a pure function that restates lines of `devsup.c`,
+//! `mos1load.c` or `mos1temp.c`, in their order; a device passes its own parameters.
+
+use std::spice::junction::{depletion_capacitance, depletion_charge};
+
+/// The least saturation voltage the Meyer model takes (`MAGIC_VDS` of `devsup.c`), so that the capacitances are defined
+/// at `vds` of zero.
+const MINIMUM_SATURATION_VOLTAGE: f64 = 0.025;
+
+/// The largest exponent `exp` takes without overflow (`MAX_EXP_ARG` of ngspice).
+const MAXIMUM_EXPONENT: f64 = 709.0;
+
+/// Half of the gate-source capacitance of the Meyer model, which ngspice averages with the one of the previous time point
+/// and adds to the overlap capacitance. `vgs` and `vgd` are the gate voltages against the source and the drain, `von` the
+/// threshold, `vdsat` the saturation voltage, `phi` the surface potential and `cox` the oxide capacitance.
+/// From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVqmeyer`); see `std/spice/NOTICE`.
+pub fn meyer_gate_source_capacitance(vgs: f64, vgd: f64, von: f64, vdsat: f64, phi: f64, cox: f64) -> f64 {
+    let saturation = vdsat.max(MINIMUM_SATURATION_VOLTAGE);
+    let vgst = vgs - von;
+    let vds = vgs - vgd;
+    if vgst <= -phi / 2.0 {
+        0.0
+    } else if vgst <= 0.0 {
+        let capacitance = vgst * cox / (1.5 * phi) + cox / 3.0;
+        if vds >= saturation {
+            capacitance
+        } else {
+            let difference = 2.0 * saturation - vds;
+            let first = saturation - vds;
+            capacitance * (1.0 - first * first / (difference * difference))
+        }
+    } else if saturation <= vds {
+        cox / 3.0
+    } else {
+        let difference = 2.0 * saturation - vds;
+        let first = saturation - vds;
+        cox * (1.0 - first * first / (difference * difference)) / 3.0
+    }
+}
+
+/// Half of the gate-drain capacitance of the Meyer model; the arguments are those of `meyer_gate_source_capacitance`.
+/// From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVqmeyer`); see `std/spice/NOTICE`.
+pub fn meyer_gate_drain_capacitance(vgs: f64, vgd: f64, von: f64, vdsat: f64, phi: f64, cox: f64) -> f64 {
+    let saturation = vdsat.max(MINIMUM_SATURATION_VOLTAGE);
+    let vgst = vgs - von;
+    let vds = vgs - vgd;
+    if vgst <= 0.0 {
+        if vgst <= -phi / 2.0 || vds >= saturation {
+            0.0
+        } else {
+            let capacitance = vgst * cox / (1.5 * phi) + cox / 3.0;
+            let difference = 2.0 * saturation - vds;
+            capacitance * (1.0 - saturation * saturation / (difference * difference))
+        }
+    } else if saturation <= vds {
+        0.0
+    } else {
+        let difference = 2.0 * saturation - vds;
+        cox * (1.0 - saturation * saturation / (difference * difference)) / 3.0
+    }
+}
+
+/// Half of the gate-bulk capacitance of the Meyer model; the arguments are those of `meyer_gate_source_capacitance`.
+/// From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVqmeyer`); see `std/spice/NOTICE`.
+pub fn meyer_gate_bulk_capacitance(vgs: f64, von: f64, phi: f64, cox: f64) -> f64 {
+    let vgst = vgs - von;
+    if vgst <= -phi {
+        cox / 2.0
+    } else if vgst <= 0.0 {
+        -vgst * cox / (2.0 * phi)
+    } else {
+        0.0
+    }
+}
+
+/// The per-iteration limiting of the drain-source voltage: above 3.5 V it may rise to three times `old` plus 2 and fall to 2,
+/// below it rise to 4 and fall to -0.5. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVlimvds`); see `std/spice/NOTICE`.
+pub fn limit_drain_source_voltage(new: f64, old: f64) -> f64 {
+    if old >= 3.5 {
+        if new > old {
+            new.min(3.0 * old + 2.0)
+        } else if new < 3.5 {
+            new.max(2.0)
+        } else {
+            new
+        }
+    } else if new > old {
+        new.min(4.0)
+    } else {
+        new.max(-0.5)
+    }
+}
+
+/// The per-iteration limiting of the gate voltage against the threshold `threshold` (`vto`): the change is bounded in each
+/// region of the device. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVfetlim`); see `std/spice/NOTICE`.
+pub fn limit_gate_source_voltage(new: f64, old: f64, threshold: f64) -> f64 {
+    let high = (2.0 * (old - threshold)).abs() + 2.0;
+    let low = (old - threshold).abs() + 1.0;
+    let oxide = threshold + 3.5;
+    let change = new - old;
+    if old >= threshold {
+        if old >= oxide {
+            if change <= 0.0 {
+                if new >= oxide {
+                    if -change > low {
+                        old - low
+                    } else {
+                        new
+                    }
+                } else {
+                    new.max(threshold + 2.0)
+                }
+            } else if change >= high {
+                old + high
+            } else {
+                new
+            }
+        } else if change <= 0.0 {
+            new.max(threshold - 0.5)
+        } else {
+            new.min(threshold + 4.0)
+        }
+    } else if change <= 0.0 {
+        if -change > high {
+            old - high
+        } else {
+            new
+        }
+    } else {
+        let edge = threshold + 0.5;
+        if new <= edge {
+            if change > low {
+                old + low
+            } else {
+                new
+            }
+        } else {
+            edge
+        }
+    }
+}
+
+/// The current of a bulk junction at `voltage`, with the thermal voltage `thermal`, the saturation current `saturation` and
+/// the shunt `gmin`: the reverse form `gmin v - is` below `-3 vt` and the exponential cut at `MAX_EXP_ARG` above.
+/// From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`; see `std/spice/NOTICE`.
+pub fn bulk_junction_current(voltage: f64, saturation: f64, thermal: f64, gmin: f64) -> f64 {
+    if voltage <= -3.0 * thermal {
+        gmin * voltage - saturation
+    } else {
+        saturation * ((voltage / thermal).min(MAXIMUM_EXPONENT).exp() - 1.0) + gmin * voltage
+    }
+}
+
+/// The depletion charge of a bulk junction at `voltage`: its bottom part of zero-bias capacitance `bottom` and grading
+/// `bottom_grading` and its sidewall part of `side` and `side_grading`, both of potential `potential` and linearized above
+/// `coefficient * potential`. From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`, `mos1temp.c`; see `std/spice/NOTICE`.
+pub fn bulk_junction_charge(
+    voltage: f64,
+    bottom: f64,
+    side: f64,
+    potential: f64,
+    bottom_grading: f64,
+    side_grading: f64,
+    coefficient: f64,
+) -> f64 {
+    depletion_charge(voltage, bottom, potential, bottom_grading, coefficient) + depletion_charge(voltage, side, potential, side_grading, coefficient)
+}
+
+/// The depletion capacitance of a bulk junction at `voltage`; the arguments are those of `bulk_junction_charge`.
+/// From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`, `mos1temp.c`; see `std/spice/NOTICE`.
+pub fn bulk_junction_capacitance(
+    voltage: f64,
+    bottom: f64,
+    side: f64,
+    potential: f64,
+    bottom_grading: f64,
+    side_grading: f64,
+    coefficient: f64,
+) -> f64 {
+    depletion_capacitance(voltage, bottom, potential, bottom_grading, coefficient) + depletion_capacitance(voltage, side, potential, side_grading, coefficient)
+}
+
+/// A gate overlap capacitance: the factor of the model per unit of `size` (the width, or the effective length for the gate
+/// and the bulk), times the size and the multiplier. From ngspice-47 `src/spicelib/devices/mos1/mos1load.c`; see `std/spice/NOTICE`.
+pub fn overlap_capacitance(factor: f64, size: f64, multiplier: f64) -> f64 {
+    factor * multiplier * size
+}
+
+/// The conductance of a series resistance given by its value: the multiplier over the resistance, zero for a resistance of
+/// zero. From ngspice-47 `src/spicelib/devices/mos1/mos1temp.c`; see `std/spice/NOTICE`.
+pub fn resistance_conductance(resistance: f64, multiplier: f64) -> f64 {
+    if resistance != 0.0 {
+        multiplier / resistance
+    } else {
+        0.0
+    }
+}
+
+/// The conductance of a series resistance given by the sheet resistance and the squares of the diffusion: the multiplier
+/// over their product, zero when the sheet resistance or the squares are zero. From ngspice-47
+/// `src/spicelib/devices/mos1/mos1temp.c`; see `std/spice/NOTICE`.
+pub fn sheet_conductance(sheet_resistance: f64, squares: f64, multiplier: f64) -> f64 {
+    if sheet_resistance != 0.0 && squares != 0.0 {
+        multiplier / (sheet_resistance * squares)
+    } else {
+        0.0
+    }
+}

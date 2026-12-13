@@ -1,0 +1,6 @@
+* a pulse on a current source
+I1 0 out PULSE(0 2m 1u 1u 1u 3u 8u)
+R1 out 0 1000
+.options interp
+.tran 0.05u 12u 0 5n
+.end

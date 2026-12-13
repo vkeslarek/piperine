@@ -1,0 +1,9 @@
+* the quasi-saturation collector resistance, in saturation, with no temperature law
+V1 vcc 0 DC 3.0
+V2 vb 0 DC 1.0
+R1 vcc c 100.0
+R2 vb b 1000.0
+Q1 c b 0 0 qm
+.model qm NPN (is=1e-16 bf=100.0 rco=20.0 vo=8.0 gamma=2e-12 rc=3.0)
+.op
+.end

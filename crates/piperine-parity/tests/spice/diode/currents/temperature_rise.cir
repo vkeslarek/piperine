@@ -1,0 +1,7 @@
+* the temperature of the run raised by dtemp, resistance by its coefficients
+V1 vin 0 DC 2.0
+R1 vin out 500
+D1 out 0 dm dtemp=15
+.model dm D is=1e-14 rs=20 trs=2e-3 trs2=1e-5 tnom=27
+.op
+.end

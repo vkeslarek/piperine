@@ -1,0 +1,10 @@
+//! Twin of `current_pulse.cir`: a pulse on a current source.
+mod devices;
+use devices::*;
+use std::spice::source::{CurrentSource, VoltageSource, pulse, sine};
+
+module CurrentPulse() {
+    signal r#out: Electrical;
+    let i1 = CurrentSource { }(gnd, r#out, Some(pulse { v1: 0.0, v2: 2m, td: 1u, tr: 1u, tf: 1u, pw: Some(3u), per: Some(8u) }()));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

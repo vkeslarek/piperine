@@ -9,6 +9,7 @@ use piperine_solver::device_authoring::{AnalogError, FusedMemberPlace, SolverDom
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;
+use crate::bind_index::BindIndex;
 use crate::array::ArrayPin;
 use crate::fusion::{FusedUnitPlan, FusionMode, FusionModeRequest, FusionPlan};
 use crate::pin::PinLayout;
@@ -134,7 +135,8 @@ impl<'a> PlanNetlist<'a> {
     /// a `signal` other instances' carriers meet on that its body binds to no child (the
     /// signal's pin is private, so they would never meet).
     pub fn circuit(&self, modules: &impl Modules) -> Result<CircuitInstance> {
-        self.refuse_unbound_forms()?;
+        let index = BindIndex::of(self.ir);
+        self.refuse_unbound_forms(&index)?;
         let ir = self.ir;
         let mut builder = CircuitBuilder::new(ir.top().path());
         let nodes: Vec<_> = ir.nodes().map(|n| builder.node(n.path())).collect();
@@ -168,7 +170,7 @@ impl<'a> PlanNetlist<'a> {
             }
             let Some(module) = modules.module(instance.body().id()) else { continue };
             // a port on a unit's internal net is no reader of it (the fusion plan saw none): it is given a net of its own
-            let ports = self.instance_ports(instance, &nodes, &ground).into_iter().map(|port| match port {
+            let ports = self.instance_ports(instance, (&nodes, &ground), &index).into_iter().map(|port| match port {
                 BindPort::Net(net) if detached.contains_key(&net) => BindPort::Net(detached[&net].clone()),
                 port => port,
             });
@@ -223,7 +225,7 @@ impl<'a> PlanNetlist<'a> {
 
     /// The ports of `instance`: its nodes by position (`ground` for the reference), then each carrier that is a port,
     /// each element drive's window and each resolved carrier's drive and others pins.
-    fn instance_ports(&self, instance: InstanceHandle<'_>, nodes: &[AnalogReference], ground: &AnalogReference) -> Vec<BindPort> {
+    fn instance_ports(&self, instance: InstanceHandle<'_>, (nodes, ground): (&[AnalogReference], &AnalogReference), index: &BindIndex) -> Vec<BindPort> {
         let body = instance.body();
         let mut ports: Vec<BindPort> = instance
             .bindings()
@@ -237,7 +239,7 @@ impl<'a> PlanNetlist<'a> {
             if !BodyPlan::carrier_is_port(body, c as u32) {
                 continue;
             }
-            ports.push(match (instance.net(c), Self::window_of(instance, c)) {
+            ports.push(match (instance.net(c), Self::window_of(instance, c, index)) {
                 (Some(net), Some(window)) => BindPort::Window { net: net.path().to_string(), first: window.first, length: window.length.unwrap_or(1) },
                 (Some(net), None) => BindPort::Net(net.path().to_string()),
                 (None, _) => BindPort::Open,
@@ -318,23 +320,21 @@ impl<'a> PlanNetlist<'a> {
 
     /// The window of an array of carriers the parent of `instance` gives carrier `c` of it (an `in` or `out` port),
     /// `None` when it is given the whole net, or `c` is no port the parent binds.
-    fn window_of(instance: piperine_ir::InstanceHandle<'_>, c: usize) -> Option<piperine_ir::CarrierWindow> {
+    fn window_of(instance: piperine_ir::InstanceHandle<'_>, c: usize, index: &BindIndex) -> Option<piperine_ir::CarrierWindow> {
         let parent = instance.parent()?;
-        let child = parent.children().position(|i| i.id() == instance.id())?;
-        let body = instance.body();
-        let slot = body.carriers().iter().take(c).filter(|x| matches!(x.role, CarrierRole::In | CarrierRole::Out)).count();
+        let child = index.child_position(instance.id())?;
+        let slot = index.port_slot(instance.body().id(), c)?;
         parent.body().child_windows(child).get(slot).copied().flatten()
     }
 
     /// The wiring this netlist cannot give the solver, as an error naming it (see `circuit`).
-    fn refuse_unbound_forms(&self) -> Result<()> {
+    fn refuse_unbound_forms(&self, index: &BindIndex) -> Result<()> {
         for net in self.ir.nets() {
-            let Some(init) = net.initial_value() else { continue };
+            if net.initial_value().is_none() {
+                continue;
+            }
             let declarer = net.declared_by();
-            let carried = declarer.body().carriers().iter().enumerate().any(|(c, carrier)| {
-                carrier.initial_value == Some(init) && declarer.net(c).is_some_and(|n| n.path() == net.path())
-            });
-            if !carried {
+            if !index.carries_initial_value(net.id()) {
                 return Err(AnalogError::simple(
                     SolverDomain::Digital,
                     format!(
@@ -354,7 +354,7 @@ impl<'a> PlanNetlist<'a> {
                     continue;
                 }
                 let Some(net) = instance.net(c) else { continue };
-                if let Some(other) = net.instances().into_iter().find(|i| i.path() != instance.path()) {
+                if let Some(other) = index.other_instance(net.id(), instance.id()).map(|other| self.ir.instance(other)) {
                     return Err(AnalogError::simple(
                         SolverDomain::Digital,
                         format!(

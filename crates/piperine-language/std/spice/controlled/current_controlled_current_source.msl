@@ -1,0 +1,19 @@
+// Derived from ngspice-47: src/spicelib/devices/cccs/cccsload.c, src/spicelib/devices/cccs/cccspar.c, src/spicelib/devices/cccs/cccsset.c, src/spicelib/devices/cccs/cccssacl.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The current-controlled current source of ngspice (`F`).
+
+/// A current-controlled current source: the device owns its sensing branch `(sp, sn)`, a short (0 V) whose flow is the control; the current `m * gain * i(sp, sn)` flows from `p` through the source to `n`.
+/// From ngspice-47 `src/spicelib/devices/cccs/cccsload.c, src/spicelib/devices/cccs/cccspar.c, src/spicelib/devices/cccs/cccsset.c, src/spicelib/devices/cccs/cccssacl.c`; see `std/spice/NOTICE`.
+pub module CurrentControlledCurrentSource(p: Electrical, n: Electrical, sp: Electrical, sn: Electrical) {
+    /// Current gain.
+    gain: f64;
+    /// Parallel multiplier; left out, `multiplicity()`, else 1.
+    m: Option<f64>;
+}
+
+analog for CurrentControlledCurrentSource {
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    v(sp, sn) +> 0.0;
+    i(p, n) +> multiplier * gain * i(sp, sn);
+}

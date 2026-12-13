@@ -1,0 +1,7 @@
+* the insulator by di and thick: an RC low-pass at 1 kOhm read at five frequencies per decade
+V1 vin 0 DC 0 AC 1
+R1 vin out 1000
+C1 out 0 cm l=100u w=50u
+.model cm C di=7 thick=20n
+.ac dec 5 1k 10Meg
+.end

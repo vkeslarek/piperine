@@ -1,0 +1,141 @@
+# The parity matrix of the transistor currents and temperature (design §6.2): the library's Bjt against ngspice-47.
+
+[[cell]]
+condition = "the Gummel plot of an npn over ten decades: the base and the collector current"
+analysis = "dc"
+case = "gummel_npn"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the Gummel plot of a pnp over ten decades"
+analysis = "dc"
+case = "gummel_pnp"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the three resistances, the base crowding by irb and the knee exponent nkf"
+analysis = "op"
+case = "resistances_crowding"
+quantities = ["v(c)", "v(b)", "v(e)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the base resistance without a half-resistance current, rbm left out"
+analysis = "op"
+case = "base_resistance_plain"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quasi-saturation collector resistance, in saturation, with no temperature law"
+analysis = "op"
+case = "quasi_saturation"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quasi-saturation laws of temperature, cn, d and vg"
+analysis = "op"
+case = "quasi_saturation_temperature"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quasi-saturation of a pnp with the default exponents of its polarity"
+analysis = "op"
+case = "quasi_saturation_pnp"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the substrate junction of a vertical npn, forward biased"
+analysis = "op"
+case = "substrate_vertical"
+quantities = ["v(c)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the substrate junction of a lateral pnp, forward biased"
+analysis = "op"
+case = "substrate_lateral"
+quantities = ["v(c)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the substrate current of a lateral pnp, forward biased against the base, read as a current"
+analysis = "op"
+case = "substrate_lateral"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pnp whose substrate is vertical by subs"
+analysis = "op"
+case = "substrate_vertical_pnp"
+quantities = ["v(c)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the substrate current of a pnp whose substrate is vertical, forward biased against the collector, read as a current"
+analysis = "op"
+case = "substrate_vertical_pnp"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the saturation currents by their own areas, given separately, with a multiplier and off"
+analysis = "op"
+case = "areas_and_multiplier"
+quantities = ["v(c)", "v(b)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a leakage current above 1e-4 is a ratio of is"
+analysis = "op"
+case = "leakage_ratio"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the exponential law at a hot instance"
+analysis = "op"
+case = "temperature_exponential"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the linear law of the current gain at a cold instance"
+analysis = "op"
+case = "temperature_linear"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the power law of the currents"
+analysis = "op"
+case = "temperature_power"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "every temperature coefficient of the currents and the resistances, a gain by its own coefficients"
+analysis = "op"
+case = "temperature_coefficients"
+quantities = ["v(c)", "v(b)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a transistor whose temperature is the run's plus dtemp"
+analysis = "op"
+case = "temperature_dtemp"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the base-collector leakage conducting in a saturated npn, read as the collector and base currents"
+analysis = "op"
+case = "collector_leakage"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"

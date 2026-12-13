@@ -1,0 +1,12 @@
+//! Twin of `geometry_long.cir`: a long solenoid, where the diameter is below the length.
+mod devices;
+use devices::*;
+use std::spice::passive::{GeometricInductor, Inductor};
+
+module GeometryLong() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let l1 = GeometricInductor { nt: Some(200.0), dia: Some(1m), length: 50m }(r#out, gnd);
+}

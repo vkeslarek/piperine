@@ -101,3 +101,11 @@ The guard's purpose stands: a large model that grows faster than linearly, or a 
 The headroom policy is the spike's: twice the largest ratio, rounded up, and 0.5 for a stage that cost under a tenth of its reference. The compile's spread (3.1 to 8.6) is the wall clock under other processes; its bound still fails a model whose `rustc` grows as it did from 100 to 300 `let`s above (six times).
 
 **The runs that hold it.** With the bounds in place, three runs of the test alone, all green: load 3.3 (elaborate 4.52, compile 4.45, transient 2.73), load 3.1 (4.43, 4.49, 2.83), load 3.0 (4.61, 4.67, 2.85); every other stage within the ranges above; 5.4 to 6.3 s each. The whole `source_execution` target at load 2.8: 44 passed in 8.4 s.
+
+## R4: the form of the Meyer gate capacitances (T68)
+
+**Not decided** (verification round 2, 2026-12-11). The form `c * ddt(v)`, with the capacitance evaluated at the present solution (`meyer_gate_*_capacitance` at twice the half ngspice keeps, plus the overlap), does not follow ngspice-47's level 1 on the gate-charging twin (a gate through 100 Ohm driven by a 200 ns ramp from 0 V through the threshold). An earlier text here said it was chosen because the twin passed; it passed only because the comparison began at 20 ns, which removed the points where the two disagree, and that window was a fit.
+
+Measured: the start of the run, where ngspice's first steps differ from the analytic charge by 4 to 8 percent, is an RC effect and is gone by about 4 ns (the time constant is about 4 ns). Compared from a 4 ns start, the cell fails at 19 to 20 ns, at `v(g)` 0.41 to 0.44 V, by 1.2 to 1.8 times `TRAN_VOLTAGE`. ngspice integrates `q_n = q_{n-1} + (v_n - v_{n-1})(c_n + c_{n-1})/2` (`mos1load.c` 778-822), which is not `ddt` of a charge of the present voltages, and no form of the language gives the previous accepted value without a jump (need SC21, tasks.md).
+
+The two options, the user's choice: (1) a form for the value of an analog expression at the previous accepted time point (SC21 of `spec-closure`), then the exact averaging; (2) a recorded deviation citing `mos1load.c` 778-822, with `c * ddt(v)`. Until then the cell is a recorded reason in `tests/spice/mosfet/gate_charging/matrix.toml` and the twin waits in `tests/spice/pending/mosfet_gate_charging` (its deck starts the comparison at 4 ns, no later).

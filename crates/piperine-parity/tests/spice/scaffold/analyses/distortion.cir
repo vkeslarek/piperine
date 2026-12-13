@@ -1,0 +1,8 @@
+* a sine of 2 V at 1 kHz clipped by a hyperbolic tangent: odd harmonics
+V1 in 0 SIN(0 2 1k)
+B1 out 0 V=tanh(v(in))
+R1 out 0 1k
+.options reltol=1e-6
+.tran 1u 4m
+.four 1k v(out)
+.end

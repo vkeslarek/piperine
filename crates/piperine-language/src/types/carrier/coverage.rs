@@ -147,10 +147,8 @@ impl CarrierTyping<'_, '_> {
         if self.state.carriers.book.undelayed.contains(&decl) {
             coverage.cover(Element::Whole);
         }
-        for (carrier, element, _) in &self.state.carriers.book.undelayed_elements {
-            if *carrier == decl {
-                coverage.cover(*element);
-            }
+        for (element, _) in self.state.carriers.book.defined_elements.of(decl) {
+            coverage.cover(*element);
         }
         coverage
     }
@@ -162,10 +160,8 @@ impl CarrierTyping<'_, '_> {
         if self.state.carriers.book.refused.contains(&decl) {
             coverage.cover(Element::Whole);
         }
-        for (carrier, element, _, _) in &self.state.carriers.book.handed {
-            if *carrier == decl {
-                coverage.cover(*element);
-            }
+        for element in self.state.carriers.book.handed_carriers.of(decl) {
+            coverage.cover(*element);
         }
         coverage
     }
@@ -173,8 +169,8 @@ impl CarrierTyping<'_, '_> {
     /// `E0338` for an array of carriers with an initial value whose every element an undelayed definition names: the
     /// initial value would apply to no element (§8.2.21). With an element left, the initial value is that element's.
     pub(in crate::types) fn initial_values_under_element_definitions(&mut self, children: &[DeclarationId]) {
-        let defined: BTreeSet<DeclarationId> = self.state.carriers.book.undelayed_elements.iter().map(|(carrier, _, _)| *carrier).collect();
-        for decl in children.iter().copied().filter(|decl| defined.contains(decl)) {
+        let defined: Vec<DeclarationId> = children.iter().copied().filter(|decl| self.state.carriers.book.defined_elements.holds(*decl)).collect();
+        for decl in defined {
             let Some(held) = self.state.result.carriers.get(&decl).cloned() else { continue };
             if !self.has_initial(decl) {
                 continue;
@@ -187,7 +183,7 @@ impl CarrierTyping<'_, '_> {
             if !coverage.is_complete() {
                 continue;
             }
-            let Some((_, _, span)) = self.state.carriers.book.undelayed_elements.iter().find(|(carrier, _, _)| *carrier == decl).copied() else { continue };
+            let Some((_, span)) = self.state.carriers.book.defined_elements.of(decl).first().copied() else { continue };
             let data = self.state.design.declaration_data(decl);
             let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             let message = format!("`{name}` has an initial value and an undelayed definition of every element: the definitions would replace it in the microstep that commits them (§8.2.21)");

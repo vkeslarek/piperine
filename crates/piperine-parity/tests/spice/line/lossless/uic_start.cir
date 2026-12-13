@@ -1,0 +1,8 @@
+* a line started from initial conditions that are not its operating point: 0.2 V at end 1, 0.3 V at end 2, no current, with uic; compared up to 90 ns, before the first reflection, because the jump from the seeded wave to the real one is a corner that ngspice interpolates
+V1 s 0 DC 1
+Rs s a 50
+T1 a 0 b 0 Z0=50 TD=100.07n IC=0.2,0,0.3,0
+Rl b 0 50
+.options interp
+.tran 1n 90n 0 1n uic
+.end

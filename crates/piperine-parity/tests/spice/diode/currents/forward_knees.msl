@@ -1,0 +1,12 @@
+//! Twin of `forward_knees.cir`: forward with series resistance, the high-injection knee and recombination.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module ForwardKnees() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 5.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let d1 = Diode { is: 2.5e-14, n: 1.7, rs: 10.0, ikf: Some(0.01), isr: 1e-12 }(r#out, gnd);
+}

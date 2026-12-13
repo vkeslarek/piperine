@@ -1,1 +1,5 @@
-//! The SPICE diode: the diodes (D). No module is delivered yet.
+//! The SPICE diode: the diodes (D). The DC current of the junction diode with its temperature update is delivered.
+
+pub mod diode;
+
+pub use diode::Diode;

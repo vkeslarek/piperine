@@ -1,0 +1,6 @@
+* an AC current source of 1 A at 30 degrees with a multiplier of two into an RC
+I1 0 out DC 0 AC 1 30 m=2
+R1 out 0 1000
+C1 out 0 1n
+.ac dec 5 1k 10Meg
+.end

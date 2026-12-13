@@ -1,0 +1,43 @@
+//! The twins' own sources and resistor: the library's `Resistor` and `VoltageSource` are not placed here until their phase closes.
+/// An ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// An independent voltage source: a DC value scaled by source stepping, plus a small-signal stimulus.
+pub module Source(p: Electrical, n: Electrical) {
+    dc: f64 = 0.0;
+    ac: f64 = 0.0;
+}
+analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
+
+use std::spice::mosfet::{meyer_gate_bulk_capacitance, meyer_gate_drain_capacitance, meyer_gate_source_capacitance, overlap_capacitance};
+
+/// The gate of an n-channel MOS transistor at level 1 with its drain, source and bulk at one potential, reduced to what the
+/// shared parts hold: the three Meyer capacitances at the present solution and the three overlap capacitances. The channel
+/// carries no current at `vds` of zero. A twin of `mos1load.c` for the gate-charging cells only.
+pub module MeyerGate(g: Electrical, d: Electrical, s: Electrical, b: Electrical) {
+    vto: f64 = 0.7;
+    phi: f64 = 0.6;
+    cox: f64;
+    cgso: f64;
+    cgdo: f64;
+    cgbo: f64;
+    w: f64;
+    l: f64;
+}
+analog for MeyerGate {
+    let vgs = v(g, s);
+    let vgd = v(g, d);
+    let von = vto;
+    let vdsat = (vgs - von).max(0.0);
+    let oxide = cox * l * w;
+    // the Meyer capacitances are twice the halves the shared functions return; the overlaps are the factors per unit of width, and of length for the bulk
+    let gate_source = 2.0 * meyer_gate_source_capacitance(vgs, vgd, von, vdsat, phi, oxide) + overlap_capacitance(cgso, w, 1.0);
+    let gate_drain = 2.0 * meyer_gate_drain_capacitance(vgs, vgd, von, vdsat, phi, oxide) + overlap_capacitance(cgdo, w, 1.0);
+    let gate_bulk = 2.0 * meyer_gate_bulk_capacitance(vgs, von, phi, oxide) + overlap_capacitance(cgbo, l, 1.0);
+    i(g, s) +> gate_source * ddt(v(g, s));
+    i(g, d) +> gate_drain * ddt(v(g, d));
+    i(g, b) +> gate_bulk * ddt(v(g, b));
+}

@@ -1,0 +1,100 @@
+# The parity matrix of the behavioral sources (design §6.2): the library's BehavioralVoltageSource and BehavioralCurrentSource against ngspice-47.
+
+[[cell]]
+condition = "a product of two voltages"
+analysis = "op"
+case = "product"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a nonlinear function of two voltages"
+analysis = "op"
+case = "nonlinear"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a current source that is a product of two voltages"
+analysis = "op"
+case = "current_source"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the small-signal gain of a product around a bias"
+analysis = "ac"
+case = "ac_around_bias"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a polynomial of two voltages, the form a POLY source translates to"
+analysis = "op"
+case = "polynomial"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "coefficients under the run temperature of 60 C"
+analysis = "op"
+case = "temperature_run"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "coefficients under an instance temperature of 80 C"
+analysis = "op"
+case = "temperature_instance"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "coefficients under dtemp over a run at 50 C"
+analysis = "op"
+case = "temperature_delta"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "coefficients under a run at -20 C"
+analysis = "op"
+case = "temperature_cold"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the temperature factor divides under reciproctc"
+analysis = "op"
+case = "temperature_reciprocal"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a multiplier of three"
+analysis = "op"
+case = "multiplier"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a multiplier that divides"
+analysis = "op"
+case = "multiplier_reciprocal"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a nominal temperature other than 27 C"
+analysis = "op"
+reason = "ngspice-47 takes the coefficients against 300.15 K, not tnom (its own FIXME in asrcload.c); the device has no tnom, so no cell can vary it"
+
+[[cell]]
+condition = "an expression over a sensed current"
+analysis = "op"
+reason = "a flow probe read as a value in the value input of a placement (`BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`) is P0001 'flow probe read as a value is not supported yet', and `i(vs)` of an instance is E0333; the front end refuses it, so the cell has no twin (need SC10 of tasks.md, first task T37)"
+
+[[cell]]
+condition = "the small-signal gain of an expression over a sensed current"
+analysis = "ac"
+reason = "the same refusal as the operating-point cell: the expression cannot name a branch current (need SC10 of tasks.md)"

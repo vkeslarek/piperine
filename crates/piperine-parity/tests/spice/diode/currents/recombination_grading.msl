@@ -1,0 +1,12 @@
+//! Twin of `recombination_grading.cir`: recombination with its junction potential and a grading that moves with temperature, off at the first iterate, with an initial condition that an operating point ignores.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module RecombinationGrading() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.9 }(vin, gnd);
+    let r1 = Resistor { r: 5000.0 }(vin, r#out);
+    let d1 = Diode { isr: 5e-12, nr: 1.8, vj: 0.7, mj: 0.4, tm1: 1e-3, tm2: 2e-6, tnom: 25.0, temp: Some(70.0), off: true, ic: Some(0.2) }(r#out, gnd);
+}

@@ -1,0 +1,12 @@
+//! Twin of `temperature_rise.cir`: the temperature of the run raised by dtemp, resistance by its coefficients.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module TemperatureRise() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 2.0 }(vin, gnd);
+    let r1 = Resistor { r: 500.0 }(vin, r#out);
+    let d1 = Diode { is: 1e-14, rs: 20.0, trs: 2e-3, trs2: 1e-5, dtemp: 15.0 }(r#out, gnd);
+}

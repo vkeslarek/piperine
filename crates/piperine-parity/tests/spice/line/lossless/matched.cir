@@ -1,0 +1,8 @@
+* a matched line: the sine arrives after one delay with no reflection
+V1 s 0 SIN(0 1 2Meg 0 0 90)
+Rs s a 50
+T1 a 0 b 0 Z0=50 TD=100.07n
+Rl b 0 50
+.options interp
+.tran 1n 1u 0 1n
+.end

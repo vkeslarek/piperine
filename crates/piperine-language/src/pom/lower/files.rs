@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use super::Lowerer;
-use crate::msl::{Diagnostic, Span, parser};
+use crate::msl::{Diagnostic, Span, ast, parser};
 use crate::pom::declaration::{DeclarationKind, NamespaceData, NamespaceOrigin};
 use crate::pom::design::SourceFileData;
 use crate::pom::ids::DeclarationId;
@@ -43,12 +43,13 @@ impl Lowerer<'_> {
         let provider = self.provider;
         let read = self.standard_library.as_mut().and_then(|reach| reach.take_parsed(&path, provider));
         let parsed = read.unwrap_or_else(|| parser::SourceParser::parse_bytes(bytes));
+        let tree = SourceFileData::compact(parsed.file);
         let data = SourceFileData {
             name: path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned()),
             path: Some(path.clone()),
             crate_id: self.design.file_data(self.file).crate_id,
             text: String::from_utf8_lossy(bytes).into_owned(),
-            ast: parsed.file.clone(),
+            ast: ast::File { inner_docs: Vec::new(), items: Vec::new(), span: tree.span },
             root: id,
         };
         let file = self.design.push_file(data);
@@ -57,7 +58,7 @@ impl Lowerer<'_> {
         }
         let decl = self.design.declaration_mut(id);
         decl.kind = DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::External { file: Some(file) } });
-        decl.meta.docs.extend(parsed.file.inner_docs.iter().map(|d| Lowerer::doc(d, true, file)));
+        decl.meta.docs.extend(tree.inner_docs.iter().map(|d| Lowerer::doc(d, true, file)));
 
         let canonical = self.provider.canonical(&path);
         let saved_file = std::mem::replace(&mut self.file, file);
@@ -66,7 +67,7 @@ impl Lowerer<'_> {
         let saved_inline = std::mem::take(&mut self.inline);
         self.chain.push(canonical);
         self.within(id, |lw| {
-            for item in &parsed.file.items {
+            for item in &tree.items {
                 lw.item(item);
             }
         });
@@ -75,5 +76,6 @@ impl Lowerer<'_> {
         self.is_root = saved_root;
         self.path = saved_path;
         self.file = saved_file;
+        self.design.keep_syntax_tree(file, tree);
     }
 }

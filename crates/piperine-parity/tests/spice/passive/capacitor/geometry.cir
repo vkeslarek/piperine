@@ -1,0 +1,7 @@
+* capacitance by geometry: an RC low-pass at 1 kOhm read at five frequencies per decade
+V1 vin 0 DC 0 AC 1
+R1 vin out 1000
+C1 out 0 cm l=20u w=15u
+.model cm C cj=1.2m cjsw=0.3n narrow=0.5u short=0.7u
+.ac dec 5 1k 10Meg
+.end

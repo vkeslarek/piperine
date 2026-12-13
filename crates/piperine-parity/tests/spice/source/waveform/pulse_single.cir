@@ -1,0 +1,7 @@
+* one pulse that never repeats
+V1 vin 0 PULSE(-1 1 2u 1u 1u 4u)
+R1 vin out 1000
+R2 out 0 1000
+.options interp
+.tran 0.05u 20u 0 5n
+.end

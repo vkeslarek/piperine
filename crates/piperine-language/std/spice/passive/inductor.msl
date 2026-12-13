@@ -1,0 +1,162 @@
+// Derived from ngspice-47: src/spicelib/devices/ind/indload.c, src/spicelib/devices/ind/indparam.c, src/spicelib/devices/ind/indsetup.c, src/spicelib/devices/ind/indtemp.c, src/spicelib/devices/ind/mutparam.c, src/spicelib/devices/ind/muttemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The inductors of ngspice (`L`) and their coupling (`K`): an inductor by its value, an inductor by its coil geometry and
+//! the mutual inductor.
+
+use std::spice::constants::{CELSIUS_TO_KELVIN, VACUUM_PERMEABILITY};
+
+use std::spice::temperature::device_kelvin;
+
+/// The `PI` of `indsetup.c`, which is not `M_PI`: ngspice-47's inductor model reads its own 3.141592654.
+const INDUCTOR_PI: f64 = 3.141592654;
+
+/// The carrier of the coupling between inductors: the potential is `sqrt(l)` times the branch current of an inductor and
+/// the flow into it is what the mutual inductors push, so that `sqrt(l)` times that flow is the coupled flux (design §5.2).
+pub nature FluxLink {
+    potential: LinkedCurrent { access: link_current, units: "sqrt(H) A", abstol: 1p },
+    flow: CoupledFlux { access: link_flux, units: "sqrt(H) A", abstol: 1p },
+}
+
+/// The factor of the inductance at the device's temperature: `1 + tc1 ΔT + tc2 ΔT²`, with `ΔT` the device's temperature
+/// (kelvin) less `tnom` (degrees Celsius).
+fn inductance_temperature_factor(temp: Option<f64>, dtemp: f64, tnom: f64, tc1: f64, tc2: f64) -> f64 {
+    let difference = device_kelvin(temp, dtemp) - (tnom + CELSIUS_TO_KELVIN);
+    1.0 + tc1 * difference + tc2 * difference * difference
+}
+
+/// Nagaoka's coefficient of a solenoid by Lundin's handbook formula (`indsetup.c`): 1 when the coil is smaller than 1 µm.
+fn nagaoka_coefficient(length: f64, cross_section: f64) -> f64 {
+    let ratio = (cross_section / INDUCTOR_PI).sqrt() * 2.0 / length;
+    let square = ratio * ratio;
+    let fourth = square * square;
+    if cross_section < 1e-12 || length < 1e-6 {
+        1.0
+    } else if ratio < 1.0 {
+        (1.0 + 0.383901 * square + 0.017108 * fourth) / (1.0 + 0.258952 * square) - 4.0 * ratio / (3.0 * INDUCTOR_PI)
+    } else {
+        let numerator = (4.0 * ratio).ln() - 0.5;
+        let corrected = numerator * (1.0 + 0.383901 / square + 0.017108 / fourth) / (1.0 + 0.258952 / square);
+        let tail = 0.093842 / square + 0.002029 / fourth - 0.000801 / (square * fourth);
+        2.0 * (corrected + tail) / (INDUCTOR_PI * ratio)
+    }
+}
+
+/// The inductance of one turn of a coil: `mu μ0 csect / length` times Nagaoka's coefficient, 0 for a coil with no length.
+fn one_turn_inductance(mu: f64, cross_section: f64, length: f64) -> f64 {
+    if length > 0.0 {
+        mu * VACUUM_PERMEABILITY * cross_section / length * nagaoka_coefficient(length, cross_section)
+    } else {
+        0.0
+    }
+}
+
+/// An inductor by its value: the voltage of the branch is the derivative of the flux, `l / m` times the current plus the
+/// flux coupled in through `link`. Given `ic`, the branch current is held at it in the operating point of a transient and
+/// released at the first step (§16 H7).
+/// From ngspice-47 `src/spicelib/devices/ind/indload.c, src/spicelib/devices/ind/indparam.c, src/spicelib/devices/ind/indsetup.c, src/spicelib/devices/ind/indtemp.c, src/spicelib/devices/ind/mutparam.c, src/spicelib/devices/ind/muttemp.c`; see `std/spice/NOTICE`.
+pub module Inductor(p: Electrical, n: Electrical) {
+    /// Inductance at `tnom` [H] (ngspice: `inductance`, `ind`).
+    l: f64;
+    /// Initial current [A]: given, the branch is held at it in the operating point of a transient.
+    ic: Option<f64>;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Parallel multiplier: the branch is the inductance over `m`.
+    m: Option<f64>;
+    /// Multiplies the inductance.
+    scale: f64 = 1.0;
+    /// First-order temperature coefficient [1/K].
+    tc1: f64 = 0.0;
+    /// Second-order temperature coefficient [1/K²].
+    tc2: f64 = 0.0;
+    /// Temperature at which `l` holds [°C].
+    tnom: f64 = 27.0;
+    /// The node the mutual inductors attach to (decision D10).
+    pub signal link: FluxLink;
+}
+
+analog for Inductor {
+    let inductance = l * inductance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let root = inductance.sqrt();
+    if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+        i(p, n) +> ic.unwrap_or(0.0);
+        potential(link, gnd) +> root * ic.unwrap_or(0.0);
+    } else {
+        potential(link, gnd) +> root * i(p, n);
+        v(p, n) +> ddt(inductance * i(p, n)) / multiplier + ddt(root * flow(link, gnd));
+    }
+}
+
+/// An inductor by its coil geometry: `l`, when given, is the inductance; else it is `nt²` times the inductance of one turn
+/// of the solenoid (`mu`, `csect` or `dia`, `length`, with Nagaoka's coefficient). The rest is as `Inductor`.
+/// From ngspice-47 `src/spicelib/devices/ind/indload.c, src/spicelib/devices/ind/indparam.c, src/spicelib/devices/ind/indsetup.c, src/spicelib/devices/ind/indtemp.c, src/spicelib/devices/ind/mutparam.c, src/spicelib/devices/ind/muttemp.c`; see `std/spice/NOTICE`.
+pub module GeometricInductor(p: Electrical, n: Electrical) {
+    /// Inductance at `tnom` [H]; given, the geometry is not used (ngspice: `inductance`, `ind`).
+    l: Option<f64>;
+    /// Number of turns (ngspice: `nt`, instance and model); left out, 0.
+    nt: Option<f64>;
+    /// Relative permeability of the core.
+    mu: f64 = 1.0;
+    /// Cross section [m²]; left out while `dia` is given, `π dia² / 4`.
+    csect: f64 = 0.0;
+    /// Coil diameter [m]; it takes preference over `csect`.
+    dia: Option<f64>;
+    /// Coil length [m]; the one-turn inductance is 0 when it is not positive.
+    length: f64 = 0.0;
+    /// Initial current [A]: given, the branch is held at it in the operating point of a transient.
+    ic: Option<f64>;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Parallel multiplier: the branch is the inductance over `m`.
+    m: Option<f64>;
+    /// Multiplies the inductance.
+    scale: f64 = 1.0;
+    /// First-order temperature coefficient [1/K].
+    tc1: f64 = 0.0;
+    /// Second-order temperature coefficient [1/K²].
+    tc2: f64 = 0.0;
+    /// Temperature at which the inductance holds [°C].
+    tnom: f64 = 27.0;
+    /// The node the mutual inductors attach to (decision D10).
+    pub signal link: FluxLink;
+}
+
+analog for GeometricInductor {
+    let diameter = dia.unwrap_or(0.0);
+    let section = if dia.is_some() {
+        INDUCTOR_PI * diameter * diameter / 4.0
+    } else {
+        csect
+    };
+    let turns = nt.unwrap_or(0.0);
+    let nominal = l.unwrap_or(turns * turns * one_turn_inductance(mu, section, length));
+    let inductance = nominal * inductance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let root = inductance.sqrt();
+    if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+        i(p, n) +> ic.unwrap_or(0.0);
+        potential(link, gnd) +> root * ic.unwrap_or(0.0);
+    } else {
+        potential(link, gnd) +> root * i(p, n);
+        v(p, n) +> ddt(inductance * i(p, n)) / multiplier + ddt(root * flow(link, gnd));
+    }
+}
+
+/// A coupling between two inductors, the `link` nodes `a` and `b`: the mutual inductance is `k sqrt(l1 l2)`, which each
+/// inductor sees as `k` times the other's `sqrt(l) i` pushed into its own link.
+/// From ngspice-47 `src/spicelib/devices/ind/indload.c, src/spicelib/devices/ind/indparam.c, src/spicelib/devices/ind/indsetup.c, src/spicelib/devices/ind/indtemp.c, src/spicelib/devices/ind/mutparam.c, src/spicelib/devices/ind/muttemp.c`; see `std/spice/NOTICE`.
+pub module MutualInductor(a: FluxLink, b: FluxLink) {
+    /// Coupling coefficient (ngspice: `k`, `coefficient`).
+    k: f64 where k.abs() <= 1.0;
+}
+
+analog for MutualInductor {
+    flow(a, gnd) +> -k * potential(b, gnd);
+    flow(b, gnd) +> -k * potential(a, gnd);
+}
