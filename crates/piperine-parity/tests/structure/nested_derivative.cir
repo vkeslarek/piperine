@@ -1,0 +1,29 @@
+* nested_derivative: the ngspice twin of RampBench and ParabolaBench of nested_derivative.msl. Each ddt of a ddt is two
+* ideal differentiators in cascade: a 1 F capacitor from the differentiated potential into a 0 V source, whose current
+* (the derivative) a 1 Ohm CCVS turns back into a potential. ramp is 1 + 1000 t, so the derivative of the derivative
+* of 1u v(ramp)^2 is 2 V once the transient moves; parabola is 1 + 1e6 t^2, so that of 1u v(parabola) is 2 V.
+* `method=gear` because ngspice's trapezoidal rule rings without damping on a differentiator of a differentiator (the
+* derivative of a step), where the twin's TR-BDF2 damps it in its BDF2 stage. The transient is capped at 10 us.
+Br ramp 0 V=1+1e3*time
+Bp parabola 0 V=1+1e6*time*time
+Bq q 0 V=1u*v(ramp)*v(ramp)
+C1 q n1 1
+Vs1 n1 0 0
+H1 r 0 Vs1 1
+C2 r n2 1
+Vs2 n2 0 0
+H2 square 0 Vs2 1
+Bq2 q2 0 V=1u*v(parabola)
+C3 q2 n3 1
+Vs3 n3 0 0
+H3 r2 0 Vs3 1
+C4 r2 n4 1
+Vs4 n4 0 0
+H4 line 0 Vs4 1
+.options method=gear
+.control
+tran 10u 1m 0 10u
+wrdata nested_derivative_square v(square)
+wrdata nested_derivative_line v(line)
+.endc
+.end

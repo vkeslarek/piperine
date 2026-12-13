@@ -21,6 +21,8 @@ use piperine_abi::validate::Validator;
 use crate::error::AnalogError;
 use crate::netlist::{AnalogReference, AnalogNetlist};
 
+use super::rates::{Differentiators, RateRead, RateReader};
+
 /// What the owner bound one pin of an instance to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AnalogBinding {
@@ -177,6 +179,8 @@ pub(crate) struct TermPlan {
     pub direct: Vec<(usize, AnalogReference)>,
     /// `(partial, held value)`: partials of the value against a limit's or a small-signal source's value.
     pub via: Vec<(usize, HeldRead)>,
+    /// The rate unknowns a `TIME_DERIVATIVE` term's value reads (`Differentiators`): empty for any other term.
+    pub rates: Vec<RateRead>,
 }
 
 /// Which description of a `CONVOLUTION` term's kernel a function writes (ABI §6.1.1, §7.3 condition 4:
@@ -331,6 +335,8 @@ pub struct AnalogPlan {
     /// instance, reaction and read order; `None` for ground.
     pub(crate) samples: Vec<Option<usize>>,
     pattern: Vec<(AnalogReference, AnalogReference)>,
+    /// The `TIME_DERIVATIVE` terms that read rate unknowns (`Differentiators`), in instance and term order.
+    pub(crate) rate_readers: Vec<RateReader>,
 }
 
 
@@ -362,8 +368,9 @@ impl AnalogPlan {
                 }
             }
         }
+        let rate_readers = Differentiators::of(&bound).link(&mut bound);
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, rate_readers })
     }
 
     /// Refuses a function that writes a `CONVOLUTION` term's kernel value, steady gain or response and
@@ -673,6 +680,7 @@ impl AnalogPlan {
                 },
                 direct: Vec::new(),
                 via: Vec::new(),
+                rates: Vec::new(),
             });
         }
         Ok(terms)

@@ -19,8 +19,9 @@ use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::watch::{WatchAccepted, TraceRecord, Watched, Watches};
 use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
+use super::rates::RateRead;
 use crate::error::{AnalogError, RunCode, SolverDomain};
-use crate::math::integration::DdtState;
+use crate::math::integration::{DdtState, StateRate};
 use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
 use crate::terms::last_accepted::{LastAccepted, LastAcceptedStamp};
@@ -757,10 +758,32 @@ impl Assembly {
                     charge: [h.back(3), h.back(2), h.back(1)],
                     current: [h.current_back(3), h.current_back(1)],
                     abstol: abstol.filter(|a| a.is_finite() && *a > 0.0),
+                    rates: Vec::new(),
                 });
             }
         }
+        for reader in &self.plan.rate_readers {
+            let term = &self.plan.instances[reader.instance].terms[reader.term];
+            let rates = term.rates.iter().filter_map(|read| self.state_rate(reader.instance, term, read)).collect();
+            if let Some(state) = out.get_mut(reader.state) {
+                state.rates = rates;
+            }
+        }
         out
+    }
+
+    /// The read `read` of term `term` of instance `instance`, at the last solve: the position of the state the rate
+    /// differentiates and `|∂q/∂r|` over the magnitude of the rate's coefficient in its row; `None` when either partial
+    /// is not written or the coefficient is 0.
+    fn state_rate(&self, instance: usize, term: &TermPlan, read: &RateRead) -> Option<StateRate> {
+        let partial = |i: usize, t: &TermPlan, p: usize| -> Option<f64> {
+            let (writer, _) = t.value?;
+            self.state[i].functions.get(writer)?.jacobian.get(p).copied()
+        };
+        let (di, dt, dp) = read.direct;
+        let coefficient = partial(di, &self.plan.instances[di].terms[dt], dp)?.abs();
+        let reading = partial(instance, term, read.partial)?.abs();
+        (coefficient > 0.0 && coefficient.is_finite() && reading.is_finite()).then_some(StateRate { state: read.state, weight: reading / coefficient })
     }
 
     /// `∂F/∂param` of one instance at the equilibrium iterate `x` (ABI Annex D
