@@ -5987,6 +5987,8 @@ T461 -> T462
 **Gate**: Build; Run lang-types-values
 **Commit**: `refactor(lang): option is typed as any enum`
 
+**Note (verifier of 4b, 2026-12-13)**: three places still recognise only a written `Option<..>` path and not `T?`: `pom/resolve/classify.rs:326` `is_written_option`, `pom/reflect/module.rs:288` `is_required` (reports `k: f64?` with no default as required), and the port-kind fallback at `classify.rs:270`; T188 covers them.
+
 ---
 
 #### T189: `Option` laid out by the derived-enum rule
