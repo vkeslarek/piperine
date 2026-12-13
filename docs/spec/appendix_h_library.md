@@ -3,9 +3,9 @@
 This appendix is normative. It is the closed catalogue of the library of the value language: the methods of the numeric types, `Option`, arrays, ranges and iterators, and the traits and types a model may name without declaring them. Each entry is given with its signature and its meaning. §0.4 says the specification is complete; this appendix is where that holds for the library.
 
 1. A method, trait or type that this appendix does not list, and that neither the model nor the standard library (§22) declares, does not resolve (`E0161`). The catalogue is closed.
-2. The carrier and value methods of B.1 (`changed`, `prev`, `others`, `inflow`) and the functions a model declares are not in this appendix.
+2. The carrier and value methods of B.1 (`changed`, `prev`, `others`, `inflow`) and the functions a model declares are not in this appendix: the first four are the methods of the intrinsic traits `Changes<V>`, `Shared<V>` and `Conserved` of `std::core` (Part II).
 3. A method listed here has the behavior its section states, in every analysis and at elaboration alike (§3.9.7). A panic is a panic of §1 rule 11.
-4. The signatures use the notation of §3 with two shorthands. `impl Fn(A) -> R` stands for any function or closure that satisfies the bound `Fn(A) -> R` (§3.8.6): the declaration in the standard library writes it as a type parameter with that bound (`fn map<U, F: Fn(T) -> U>(self, f: F)`). `Iterator<T>` stands for an iterator of elements of type `T` (H.7), the `extern "intrinsic"` struct of §22.10 that only a declaration of the standard library writes (H.9). Every receiver, argument and result is a value: a method reads a copy of its receiver, and the receiver stays as it was (§1.4.6).
+4. The signatures use the notation of §3 with one shorthand: `Iterator<T>` stands for an iterator of elements of type `T` (H.7), the `extern "intrinsic"` struct of §22.10 that only a declaration of the standard library writes (H.9). A method that takes a closure is generic with an `Fn` bound, written in the table as the declaration in `std` writes it: `fn map<U, F: Fn(T) -> U>(self, f: F)` (§3.8.6); a row is never typed by contract: every method of this appendix is typed by the signature written in its row. Every receiver, argument and result is a value: a method reads a copy of its receiver, and the receiver stays as it was (§1.4.6).
 
 > **Resolution.** Without a list, the library of a language has no edge. A method a fence of this specification calls is a row below; the type checker is written against these rows.
 
@@ -24,12 +24,22 @@ This appendix is normative. It is the closed catalogue of the library of the val
 | `pow` | `fn pow(self, e: u32) -> Self` | wraps |
 | `rem_euclid` | `fn rem_euclid(self, d: Self) -> Self` | panics if `d` is zero |
 | `signum` | `fn signum(self) -> Self` | signed types only |
-| `checked_add` | `fn checked_add(self, o: Self) -> Option<Self>` | `None` on overflow |
-| `checked_sub` | `fn checked_sub(self, o: Self) -> Option<Self>` | `None` on overflow |
-| `checked_mul` | `fn checked_mul(self, o: Self) -> Option<Self>` | `None` on overflow |
+| `checked_add` | `fn checked_add(self, o: Self) -> Self?` | `None` on overflow |
+| `checked_sub` | `fn checked_sub(self, o: Self) -> Self?` | `None` on overflow |
+| `checked_mul` | `fn checked_mul(self, o: Self) -> Self?` | `None` on overflow |
 | `saturating_add` | `fn saturating_add(self, o: Self) -> Self` | clamps at the bounds |
 | `saturating_sub` | `fn saturating_sub(self, o: Self) -> Self` | clamps at the bounds |
 | `saturating_mul` | `fn saturating_mul(self, o: Self) -> Self` | clamps at the bounds |
+| `abs_diff` | `fn abs_diff(self, o: Self) -> UInt<N>` | the distance, never negative; for `UInt<N>` the result is `Self` |
+| `wrapping_add` | `fn wrapping_add(self, o: Self) -> Self` | modulo `2^N` |
+| `wrapping_sub` | `fn wrapping_sub(self, o: Self) -> Self` | modulo `2^N` |
+| `wrapping_mul` | `fn wrapping_mul(self, o: Self) -> Self` | modulo `2^N` |
+| `leading_zeros` | `fn leading_zeros(self) -> u32` | zero bits above the highest set bit, among the `N` |
+| `trailing_zeros` | `fn trailing_zeros(self) -> u32` | zero bits below the lowest set bit |
+| `count_ones` | `fn count_ones(self) -> u32` | set bits |
+| `rotate_left` | `fn rotate_left(self, n: u32) -> Self` | the `N` bits rotated; `n` is taken modulo `N` |
+| `rotate_right` | `fn rotate_right(self, n: u32) -> Self` | likewise |
+| `div_euclid` | `fn div_euclid(self, d: Self) -> Self` | panics if `d` is zero |
 
 **Dynamic semantics**
 
@@ -41,6 +51,21 @@ This appendix is normative. It is the closed catalogue of the library of the val
 6. `signum` is `-1`, `0` or `1` as the value is negative, zero or positive.
 7. `checked_add`, `checked_sub` and `checked_mul` are `Some` of the mathematical result when it fits the type, and `None` otherwise.
 8. `saturating_add`, `saturating_sub` and `saturating_mul` are the mathematical result when it fits the type, the greatest value of the type when it lies above, and the least when it lies below.
+9. `abs_diff` is `|self - o|` computed in the integers, as `UInt<N>`: it does not wrap for a signed type.
+10. `wrapping_add`, `wrapping_sub` and `wrapping_mul` are the mathematical result modulo `2^N`, in the representation of the type; for the operators `+`, `-` and `*` this is what arithmetic already does (§1 rule 6), so they are the named form of it.
+11. `leading_zeros` is `N` for the value 0 and `N - 1 - k` for a value whose highest set bit is bit `k`; `trailing_zeros` is `N` for 0; `count_ones` is the number of bits equal to 1, among the `N`.
+12. `rotate_left(n)` moves each bit `n mod N` places toward the high end, the bits that leave entering at the low end; `rotate_right` is the opposite. A rotation by a multiple of `N` is the value.
+13. `div_euclid` is the integer `q` of the division `self = q · d + r` with `0 <= r < |d|`, the same `r` as `rem_euclid` (rule 5). For the least value of `Int<N>` and `d = -1` it wraps to the least value, as `abs` does (rule 1).
+
+**Associated constants.** The associated constants of the integer types are declared in their `std` impls and are items of the table:
+
+| Name | Declaration | Value |
+| --- | --- | --- |
+| `MIN` | `const MIN: Self` | `0` for `UInt<N>`, `-2^(N-1)` for `Int<N>` |
+| `MAX` | `const MAX: Self` | `2^N - 1` for `UInt<N>`, `2^(N-1) - 1` for `Int<N>` |
+| `BITS` | `const BITS: u32` | `N` |
+
+`u8::MAX`, `i16::MIN` and `u32::BITS` resolve (§1.1 Resolution).
 
 ## H.2 Float types
 
@@ -99,10 +124,24 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 8. `y.atan2(x)` is the angle of the point `(x, y)`, from `-π` to `π`. `x.hypot(y)` is the square root of `x² + y²`, computed without overflow in the squares.
 9. `rem_euclid` is the remainder `r = x - d · q`, with `q` the integer that makes `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
 10. `is_nan` is true for NaN. `is_infinite` is true for the two infinities. `is_finite` is true for every other value.
-11. **Float `%`.** `a % b` on floats is the remainder of the division truncated toward zero: `a - b · trunc(a / b)`, with the sign
-    of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the built-in operator of the four
-    float widths (§1.5; H.10 rule 5 gives the arithmetic operators no trait), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const
-    context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`.
+11. **Float `%`.** `a % b` on floats is the remainder of the division truncated toward zero: `a - b · trunc(a / b)`, with the sign of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the function of `Rem` for the four float widths (H.10), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`.
+12. `copysign(s)` is the magnitude of the value with the sign bit of `s`, NaN included. `mul_add(a, b)` is `self · a + b` rounded once.
+13. `to_degrees` is the value times `180.0 / PI` and `to_radians` the value times `PI / 180.0`, each constant computed in the format. `cbrt` is the real cube root, odd (`cbrt(-8.0)` is `-2.0`). `exp_m1` is `exp(x) - 1` and `ln_1p` is `ln(1 + x)`, each accurate when `x` is near 0 (rule 6 bounds both); `ln_1p(-1.0)` is `-inf`, and below `-1.0` it is NaN (rule 7).
+14. `div_euclid(d)` is the `q` of rule 9: `x = d · q + r`, `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
+
+**Associated constants.**
+
+| Name | Declaration | Value |
+| --- | --- | --- |
+| `EPSILON` | `const EPSILON: Self` | the difference between 1.0 and the next value of the format |
+| `MIN_POSITIVE` | `const MIN_POSITIVE: Self` | the least positive normal value |
+| `MAX` | `const MAX: Self` | the greatest finite value |
+| `MIN` | `const MIN: Self` | `-MAX` |
+| `INFINITY` | `const INFINITY: Self` | positive infinity |
+| `NEG_INFINITY` | `const NEG_INFINITY: Self` | negative infinity |
+| `NAN` | `const NAN: Self` | a NaN (its bits are implementation-defined, G.69) |
+
+`f64::EPSILON` resolves (§1.1 Resolution).
 
 ## H.3 `bool`
 
@@ -110,8 +149,8 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 | Name | Signature | Note |
 | --- | --- | --- |
-| `then` | `fn then<T>(self, f: impl Fn() -> T) -> Option<T>` | `Some(f())` when true |
-| `then_some` | `fn then_some<T>(self, v: T) -> Option<T>` | `Some(v)` when true |
+| `then` | `fn then<T, F: Fn() -> T>(self, f: F) -> T?` | `Some(f())` when true |
+| `then_some` | `fn then_some<T>(self, v: T) -> T?` | `Some(v)` when true |
 
 **Dynamic semantics**
 
@@ -120,7 +159,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.4 `Option`
 
-`Option` is declared in the standard library (§22.11): `pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. `?` (§1.8.14), a left-out trailing parameter (§3.2.2) and the implicit `Some` (§3.2.3) name this declaration. Its methods are declared there too, as `extern "intrinsic"` methods of `impl<T> Option<T>`; one that takes a closure is generic with an `Fn` bound, which `impl Fn(A) -> R` below stands for (rule 4).
+`Option` is declared in the standard library as an ordinary enum, in MSL (`std/option.msl`): `#[derive(..)] pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. No rule of the compiler names it: it is laid out by the derived-enum rule of §2 (one tag level, true for `Some`, then `T`), it has the traits that every enum has when its parts have them (so `Option<u8>` is ordered and `Option<bool>` is not), and `Option<T>` is written `T?` in every type position (§1.2.15). `?` (§1.8.14) is the function of the trait `Try` that `Option` implements, a left-out trailing parameter (§3.2.2) is `Omittable::omitted()`, which is `None` for `T?`, and an argument that is a `T` where a `T?` is wanted is `Lift::lift(x)`, `Some(x)` (§3.2.3); all three are in H.10. Its methods are declared there too, written in MSL, with no intrinsic body except `expect` (§22.11); one that takes a closure is generic with an `Fn` bound. `unwrap` is `match self { Some(v) => v, None => panic("unwrap on None") }`, `panic` being the `std::core` function of §1 rule 11.
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -129,10 +168,10 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 | `unwrap` | `fn unwrap(self) -> T` | panics on `None` (§1 rule 11) |
 | `expect` | `fn expect(self, msg: str) -> T` | panics on `None` |
 | `unwrap_or` | `fn unwrap_or(self, d: T) -> T` |  |
-| `unwrap_or_else` | `fn unwrap_or_else(self, f: impl Fn() -> T) -> T` |  |
-| `map` | `fn map<U>(self, f: impl Fn(T) -> U) -> Option<U>` |  |
-| `and_then` | `fn and_then<U>(self, f: impl Fn(T) -> Option<U>) -> Option<U>` |  |
-| `or` | `fn or(self, o: Option<T>) -> Option<T>` |  |
+| `unwrap_or_else` | `fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T` |  |
+| `map` | `fn map<U, F: Fn(T) -> U>(self, f: F) -> U?` |  |
+| `and_then` | `fn and_then<U, F: Fn(T) -> U?>(self, f: F) -> U?` |  |
+| `or` | `fn or(self, o: T?) -> T?` |  |
 
 **Dynamic semantics**
 
@@ -144,7 +183,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.5 Arrays
 
-`[T; N]`, for every `N`. The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T, const N: usize> [T; N]`.
+`[T; N]`, for every `N`. The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T, const N: usize> [T; N]`, which also implements `IntoIterator<T>` and `Reversible<T>` (H.7, H.8).
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -152,9 +191,9 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 | `is_empty` | `fn is_empty(self) -> bool` |  |
 | `iter` | `fn iter(self) -> Iterator<T>` | an iterator, see H.7 |
 | `contains` | `fn contains(self, x: T) -> bool` | `T: PartialEq` |
-| `first` | `fn first(self) -> Option<T>` |  |
-| `last` | `fn last(self) -> Option<T>` |  |
-| `get` | `fn get(self, i: usize) -> Option<T>` | `None` past the end |
+| `first` | `fn first(self) -> T?` |  |
+| `last` | `fn last(self) -> T?` |  |
+| `get` | `fn get(self, i: usize) -> T?` | `None` past the end |
 
 **Dynamic semantics**
 
@@ -166,7 +205,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.6 Ranges
 
-`a..b` and `a..=b`, of the type `Range<T>` (H.9). A range is also an iterator (H.7). The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Range<T>`; an integer range with both bounds also has those of `Iterator<T>` (rule 3).
+`a..b` and `a..=b`, of the type `Range<T>` (H.9). A range is also an iterator (H.7). The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Range<T>`; an integer range with both bounds implements `IntoIterator<T>`, and its inherent `impl` in `std` declares the methods of `Iterator<T>`, each written as `self.into_iter().f(..)`, so they are found in rank 1 of the lookup (§3.7.8) like any inherent function; a range has no `Repr` and is an elaboration value (§1.5.11). `Range<T>` implements `IntoIterator<T>` and, over an integer type, `Reversible<T>` (rule 3).
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -181,26 +220,26 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.7 Iterator adaptors
 
-The ten adaptors and consumers below, on an array's `iter()` and on a range. They are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Iterator<T>`; one that takes a closure is generic with an `Fn` bound. Whether `rev` applies (rule 3) is the engine's to know: `Iterator<T>` names one type.
+The ten adaptors and consumers below, on an array's `iter()` and on a range. They are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Iterator<T>`; one that takes a closure is generic with an `Fn` bound. `Iterator<T>` names one type; whether `rev` applies is the impl of `Reversible<T>` (rule 3).
 
 | Name | Signature | Note |
 | --- | --- | --- |
-| `map` | `fn map<U>(self, f: impl Fn(T) -> U) -> Iterator<U>` |  |
-| `filter` | `fn filter(self, f: impl Fn(T) -> bool) -> Iterator<T>` |  |
-| `fold` | `fn fold<A>(self, init: A, f: impl Fn(A, T) -> A) -> A` |  |
-| `sum` | `fn sum(self) -> T` | numeric `T` |
+| `map` | `fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>` |  |
+| `filter` | `fn filter<F: Fn(T) -> bool>(self, f: F) -> Iterator<T>` |  |
+| `fold` | `fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A` | `A` is inferred from `init` and the expected type |
+| `sum` | `fn sum(self) -> T` | declared in `impl<T: Add + Zero> Iterator<T>`: `T` implements `Add` and `Zero` |
 | `count` | `fn count(self) -> usize` |  |
-| `zip` | `fn zip<U>(self, o: Iterator<U>) -> Iterator<(T, U)>` |  |
+| `zip` | `fn zip<U, I: IntoIterator<U>>(self, o: I) -> Iterator<(T, U)>` | `o` is any `IntoIterator<U>`: an iterator, an integer range or an array |
 | `enumerate` | `fn enumerate(self) -> Iterator<(usize, T)>` |  |
-| `rev` | `fn rev(self) -> Iterator<T>` | arrays and ranges |
-| `any` | `fn any(self, f: impl Fn(T) -> bool) -> bool` |  |
-| `all` | `fn all(self, f: impl Fn(T) -> bool) -> bool` |  |
+| `rev` | `fn rev(self) -> Iterator<T>` | the function of `Reversible<T>` (H.8), implemented by the reversible sources |
+| `any` | `fn any<F: Fn(T) -> bool>(self, f: F) -> bool` |  |
+| `all` | `fn all<F: Fn(T) -> bool>(self, f: F) -> bool` |  |
 
 **Static semantics**
 
 1. An iterator is a value that yields a finite sequence of elements, in order, once. It comes from `iter()` of an array (H.5), from an integer range (H.6), or from an adaptor below. Its type is `Iterator<T>`, `T` the type of its elements (H.9); it can be bound by a `let`, passed to a `for` (§1.8.9) and be the receiver of the methods of this section, and nothing else.
 2. `map`, `filter`, `zip`, `enumerate` and `rev` are adaptors: each yields a new iterator. `fold`, `sum`, `count`, `any` and `all` are consumers: each reads the sequence and yields a value.
-3. `rev` is allowed on `iter()` of an array, on an integer range, and on a `map`, `enumerate`, `zip` or `rev` of those. `sum` requires an integer or a float element type.
+3. `rev` is the function of `Reversible<T>`, implemented for the iterator of an array, for an integer range, and for a `map`, `enumerate`, `zip` or `rev` of those; a `rev` on any other iterator has no impl and is `E0180`, naming the missing impl. `sum` requires `Add` and `Zero` of the element type, which `std` implements for the integer and float types.
 
 **Dynamic semantics**
 
@@ -226,25 +265,30 @@ The traits a model may name in a bound, a derive or an `impl`. Each is declared 
 | `Debug` | `#[derive(Debug)]`, `T: Debug` |  |
 | `Hash` | `#[derive(Hash)]`, `T: Hash` |  |
 | `From<T>` | `impl From<A> for B`, `B: From<A>` | `B::from(a)`; a total conversion |
+| `Zero` | `trait Zero { const ZERO: Self; }`, `T: Zero` | implemented for the integer and float types; the start of `sum` |
+| `IntoIterator<T>` | `trait IntoIterator<T> { fn into_iter(self) -> Iterator<T>; }` | implemented for `Iterator<T>`, for integer `Range<T>` and for `[T; N]`; `zip` takes any |
+| `Reversible<T>` | `trait Reversible<T> { fn rev(self) -> Iterator<T>; }` | implemented by the reversible sources of H.7 rule 3 |
+| `As<T>` | `trait As<T> { fn cast(self) -> T; }` | an intrinsic trait whose impls are `std`'s, one per row of §1.4.5 (H.10); a model writes none |
+| `TableRow` | `#[derive(TableRow)]`, `T: TableRow` | the row type of `parse_table`; implemented for the number types, `bool` and `T?`, and structurally for a tuple, an array and a struct; derivable |
 
 **Static semantics**
 
 1. Copying is not a trait. Every value is copied where it is used (§1.4.6), so the table has no `Clone` and no `Copy`, and no method `clone`. Written in a derive or in a bound, either name is a name outside the table: it does not resolve (`E0161`), by the rule above and no rule of its own.
 2. `PartialEq<Rhs = Self, Out = bool>` gives `==` and `!=`: `fn eq(self, other: Rhs) -> Out; fn ne(self, other: Rhs) -> Out;`. A bound or a derive that writes `PartialEq` alone means `PartialEq<Self, bool>`, the form that `contains`, `match` on a literal and derived comparison require. Derived, two values are equal when they are the same variant and their fields are equal, field by field. `Eq` adds nothing a model calls: it states that every value equals itself, and requires `PartialEq`.
 3. `PartialOrd` gives `<`, `<=`, `>` and `>=`. Derived, a struct orders by its fields in declaration order, the first difference deciding; an enum orders by the discriminant of the variant (§1.3.7), then by the fields. It requires `PartialEq`. `Ord` adds nothing a model calls: it states that any two values are ordered, and requires `Eq` and `PartialOrd`.
-4. `Default` gives `T::default()`, the value a carrier, a drive or a param starts at when it has no initial value (§3.3.4). Derived on a struct, each field has its own default, and the derive requires every field to implement `Default` (`E0187` naming the field and its type). The built-in types that implement `Default` are `()`, `Option<T>` (`None`, for every `T`), and a tuple or an array `[T; N]` when every part does; the library type `Logic<N>` implements it (X on every level, §22.1). **`bool`, `UInt<N>`, `Int<N>`, `Float<N>` and `str` do not implement `Default`**: `u8::default()` is `E0187` naming the type. This differs from Rust on purpose (§3.3.4). An enum does not derive `Default`; it may implement it by hand.
+4. `Default` gives `T::default()`, the value a carrier, a drive or a param starts at when it has no initial value (§3.3.4). Derived on a struct, each field has its own default, and the derive requires every field to implement `Default` (`E0187` naming the field and its type). The built-in types that implement `Default` are `()`, `Option<T>` (`None`, for every `T`, by an `impl` in `std/option.msl`), and a tuple or an array `[T; N]` when every part does; the library type `Logic<N>` implements it (X on every level, §22.1). **`bool`, `UInt<N>`, `Int<N>`, `Float<N>` and `str` do not implement `Default`**: `u8::default()` is `E0187` naming the type. This differs from Rust on purpose (§3.3.4). An enum does not derive `Default`; it may implement it by hand.
 5. `Debug` and `Hash` add nothing a model calls. A type may state them, and a bound may require them.
 6. A derive on a struct or an enum requires every field to implement the trait (§2 rule 3 for `Repr`). A derive on a generic type holds for the arguments that implement it.
-7. The built-in types implement these traits:
-    - `bool`, `UInt<N>` and `Int<N>`: all of them but `Default`;
-    - `()`: all seven;
+7. The built-in types implement these traits by impls written in `std`, and the structural types by P1.12:
+    - `bool`, `UInt<N>` and `Int<N>`: all of them but `Default` (`bool` has no `PartialOrd`);
+    - `()`: all of them, with a `Repr` of width 0;
     - `Float<N>`: `PartialEq`, `PartialOrd` and `Debug`;
-    - `str`: `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Debug` and `Hash`;
+    - `str`: `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Debug` and `Hash`, ordered lexicographically by code point;
     - a tuple and an array `[T; N]`: each trait that every part implements;
-    - an `Option<T>`: each trait that `T` implements, and `Default` for every `T`;
+    - an `Option<T>`, like any enum with `#[derive(..)]`: each trait that `T` implements, and `Default` for every `T`;
     - a function pointer: `Debug`.
 
-8. `From<T>` is `trait From<T> { fn from(x: T) -> Self; }`. `B::from(a)` is the function of the one `impl From<A> for B`. When `B` has no `impl From` at all, `from` is not a name of `B` and does not resolve (`E0161`, the code of every name that does not resolve); when `B` has an `impl From<C> for B` for another type and `a` is not a `C`, the call is `E0180`, naming the missing impl. The generic resolution does this and no rule of its own names `from`. A conversion that can fail returns an `Option` instead (`to_bits`, §22.1). The library implements `Logic<N>: From<UInt<N>>` and `Logic<1>: From<bool>` (§22.1).
+8. `From<T>` is `trait From<T> { fn from(x: T) -> Self; }`. `B::from(a)` is the function of the one `impl From<A> for B`. When `B` has no `impl From` at all, `from` is not a name of `B` and does not resolve (`E0161`, the code of every name that does not resolve); when `B` has an `impl From<C> for B` for another type and `a` is not a `C`, the call is `E0180`, naming the missing impl. The generic resolution does this and no rule of its own names `from`. A conversion that can fail returns a `T?` instead (`to_bits`, §22.1). The library implements `Logic<N>: From<UInt<N>>` and `Logic<1>: From<bool>` (§22.1).
 
 > **Resolution.** A float has no `Eq`, `Ord` or `Hash` because NaN is not equal to itself (§1.5.23). A type with a float field therefore derives `PartialEq` and `PartialOrd` only.
 
@@ -258,7 +302,7 @@ The types a model may name besides the carriers of Part II and the types it decl
 | `UInt<N>` | unsigned integer of `N` levels; `uN`, `usize` | §1 rule 5 |
 | `Int<N>` | signed integer of `N` levels; `iN`, `isize` | §1 rule 5 |
 | `Float<N>` | IEEE 754 float; `fN` | §1 |
-| `Option<T>` | an optional value, the enum of §22.11 | §1, §3.2 |
+| `T?` | the optional type: `Option<T>`, the enum of §22.11 | §1, §3.2 |
 | `str` | the type of a string | §1.2.9 |
 
 The unit type, tuples, arrays and function pointers are written with the type syntax of §1.2 and have no name. A closure has a type that cannot be written (§1.2.11).
@@ -267,7 +311,7 @@ The unit type, tuples, arrays and function pointers are written with the type sy
 
 ## H.10 Operator traits
 
-An operator on a struct, an enum or a library type is the function of an operator trait, so a type has an operator when it implements the trait: a capability in the sense of §3.7.13. `a & b` is `BitAnd::bitand(a, b)` of the one `impl` for the two operand types. A trait holds no type (§3.7.1), so the result type is a trait parameter. The six traits are declared in the standard library (§22.7); an `impl` that leaves out `Rhs` or `Out` takes its default (§3.8.7).
+An operator on a struct, an enum or a library type is the function of an operator trait, so a type has an operator when it implements the trait: a capability in the sense of §3.7.13. `a & b` is `BitAnd::bitand(a, b)` of the one `impl` for the two operand types. A trait holds no type (§3.7.1), so the result type is a trait parameter. Every operator is the function of a trait declared in the standard library (§22.7); an `impl` that leaves out `Rhs` or `Out` takes its default (§3.8.7).
 
 | Operator | Trait | Function |
 | --- | --- | --- |
@@ -277,13 +321,40 @@ An operator on a struct, an enum or a library type is the function of an operato
 | bitwise not, `!a` | `Not<Out = Self>` | `fn not(self) -> Out` |
 | shifts, `a << k` and `a >> k` | `Shl<Rhs = usize, Out = Self>`, `Shr<Rhs = usize, Out = Self>` | `fn shl(self, rhs: Rhs) -> Out`, `fn shr(self, rhs: Rhs) -> Out` |
 | equality, `a == b` and `a != b` | `PartialEq<Rhs = Self, Out = bool>` | `fn eq`, `fn ne` (H.8 rule 2) |
+| addition, `a + b` | `Add<Rhs = Self, Out = Self>` | `fn add(self, rhs: Rhs) -> Out` |
+| subtraction, `a - b` | `Sub<Rhs = Self, Out = Self>` | `fn sub(self, rhs: Rhs) -> Out` |
+| multiplication, `a * b` | `Mul<Rhs = Self, Out = Self>` | `fn mul(self, rhs: Rhs) -> Out` |
+| division, `a / b` | `Div<Rhs = Self, Out = Self>` | `fn div(self, rhs: Rhs) -> Out` |
+| remainder, `a % b` | `Rem<Rhs = Self, Out = Self>` | `fn rem(self, rhs: Rhs) -> Out` |
+| negation, `-a` | `Neg<Out = Self>` | `fn neg(self) -> Out` |
+| ordering, `a < b`, `a <= b`, `a > b`, `a >= b` | `PartialOrd<Rhs = Self>` | `fn lt`, `fn le`, `fn gt`, `fn ge` (H.8 rule 3) |
+| `a \|\| b` | `LogicalOr<Rhs = Self, Out = Self>` | `fn logical_or<F: Fn() -> Rhs>(self, rhs: F) -> Out` |
+| `a && b` | `LogicalAnd<Rhs = Self, Out = Self>` | `fn logical_and<F: Fn() -> Rhs>(self, rhs: F) -> Out` |
+
+The number types get their operators from impls in `std` with intrinsic bodies (`impl<const N: usize> Add for UInt<N> { extern "intrinsic" fn add(self, rhs: Self) -> Self; }`, and so on for `Int` and `Float`, with `Rem` for the four float widths), and `bool` and `str` for `PartialEq` and `PartialOrd`. What a type lacks, it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`.
 
 **Static semantics**
 
-1. An operator on a struct or an enum is the function of the one `impl` whose type is the left operand's and whose `Rhs` is the right operand's. When none exists the operator is `E0180`.
-2. For one operator trait, one type and one `Rhs`, at most one `impl` exists (`E0187`), so `Out` follows from the operands.
+1. An operator on operands is the function of the one `impl` whose type is the left operand's and whose `Rhs` is the right operand's; with none it is `E0180`, naming the missing impl and, in a generic body, the missing bound.
+2. For one operator trait, one type and one `Rhs`, at most one `impl` exists (`E0187`). `Out` is inferred as §1.5.1 to §1.5.5 say.
 3. The built-in types implement these traits with the meaning §1.5 gives; §1.5 is unchanged.
 4. A compound assignment `a &= b` is `a = a & b`.
-5. The arithmetic and ordering operators have no trait: they apply to the types §1.5 lists and, for ordering, to a derived `PartialOrd`.
+5. An operator is typed as the path form `Add::add(a, b)` (§1.5.1 to §1.5.5 state it).
+
+`||` and `&&` are the functions of `LogicalOr` and `LogicalAnd`: `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`. The `bool` impls are MSL (`if self { true } else { rhs() }`), so short-circuit is the body of the impl and no rule of evaluation. `impl LogicalOr for Event` and `impl LogicalAnd<bool> for Event` have intrinsic bodies (§13 rule 1); `!` has no `Not` impl on `Event` and `bool && Event` has no impl, so outside a guard and a reaction body both are `E0180`. `settle() || ev` is `Event || Event`. A model may implement both traits for its own types.
+
+**The traits of syntax.** These are `std` traits that a form of the language calls; none is an operator, and none has a special case in the compiler.
+
+| Form | Trait | Declaration |
+| --- | --- | --- |
+| `x?` | `Try<T, R>` | `trait Try<T, R> { fn branch(self) -> ControlFlow<T, R>; }` |
+| (the result of `branch`) | `ControlFlow<C, B>` | `enum ControlFlow<C, B> { Continue(C), Break(B) }` |
+| a left-out optional parameter | `Omittable` | `trait Omittable { fn omitted() -> Self; }` |
+| an argument that does not unify with its parameter | `Lift<U>` | `trait Lift<U> { fn lift(x: U) -> Self; }` |
+| `x as T` | `As<T>` | `trait As<T> { fn cast(self) -> T; }` (H.8) |
+
+1. `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, `R` being the result type of the enclosing function or closure. `Option` implements `Try` in MSL: `impl<T, U> Try<T, U?> for T?`. A result type with no impl is `E0180`; `?` outside a function and a closure is `E0185`. A model may implement `Try` for its own types.
+2. `Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for T?` is the one `std` impl of `Lift`, so `idt(x, 0.5)` passes `Some(0.5)` and `idt(x, Some(0.5))` is legal. `Lift` is consulted only at an argument, a connection or a param-block value, after unification fails, in one step, never for a receiver, an operand, a `let`, a result or a field, never at a bare type parameter; two impls that accept one argument are `E0181`, none with the types differing `E0180`.
+3. `x as T` is `As::cast(x)` of the one `impl As<T>` for the type of `x`. The impls are written in `std`, one per row of §1.4.5; an enum without fields implements `As<uN>` and `As<iN>` by its declaration; with none the cast is `E0182`. The last row of §1.4.5 (a type to the same type) is a definition, `x`, with the warning `W0101`. A model writes no impl of `As`. `x as T?` is `(x as T)?` (B.3.7).
 
 > **Resolution.** `Logic<N>` (§22.1) needs `&` that gives a `Logic` and an `==` that gives a `Logic`. Neither can be a library `impl` unless the operator names a trait and the trait names its result type. That is the whole reason for the `Out` parameter; the common case, an operator that returns what it took, writes one argument or none.
