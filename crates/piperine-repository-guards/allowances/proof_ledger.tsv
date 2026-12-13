@@ -36,7 +36,6 @@ ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_
 spec-closure	C100	run lang-std names no test library::name13_ac1_declare_option_t_std_enum_derive_appendix
 spec-closure	C101	run plan-shape names no test composite_shape::name13_ac2_lay_option_t_out_derived_enum_rule
 spec-closure	C102	run lang-types-values names no test options::name13_ac3_t_written_type_position_type_let_field
-spec-closure	C103	run lang-msl names no test parser::name13_ac4_x_t_written_read_operator_applied_x
 spec-closure	C104	run lang-elab-values names no test elaboration_values::elab01_ac1_treat_value_whose_type_has_no_repr
 spec-closure	C105	run lang-elab-values names no test closures::elab01_ac2_closure_reassigned_under_run_time_reassigned_inside
 spec-closure	C106	run lang-elab-values names no test closures::elab01_ac3_closure_captures_local_capture_value_local_had
@@ -327,7 +326,6 @@ spec-closure	C56	run lang-types-generics names no test generic_modules::name04_a
 spec-closure	C57	run lang-types-carriers names no test carriers::name04_ac5_nature_has_several_impl_resolve_x_v
 spec-closure	C58	run lang-elab-analog names no test ground::name05_ac1_gnd_read_where_value_name_read_fn
 spec-closure	C59	run lang-pom names no test resolve::name05_ac2_item_any_kind_port_signal_let_param
-spec-closure	C60	run lang-msl names no test parser::name05_ac3_struct_field_enum_variant_named_gnd_accept
 spec-closure	C61	run lang-elab-analog names no test ground::name05_ac4_model_writes_v_gnd_give_negated_potential
 spec-closure	C62	run api-analyses names no test ground::name05_ac5_analog_design_has_node_no_path_gnd
 spec-closure	C63	run lang-types-generics names no test lookup::name06_ac1_x_f_called_x_t_take_first
