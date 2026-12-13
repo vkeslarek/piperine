@@ -23,7 +23,7 @@ time-dependent behavior is written in `analog for` and `digital for` blocks (§1
 ```
 module_decl    ::= attrs 'pub'? ( 'extern' STRING )? 'module' IDENT generics?
                    '(' ( port ',' )* ')' ( '->' type )? ( 'where' expr )? '{' module_item* expr? '}'
-port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input
+port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input; attrs: `#[stage(S)]` alone, as on a parameter (any other is `E0904`)
 dir            ::= 'in' | 'out'
 sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat '=' expr ';' )

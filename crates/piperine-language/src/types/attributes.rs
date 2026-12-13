@@ -18,7 +18,8 @@ enum AttributeSite {
     ExternModule,
     /// An `extern "intrinsic"` function or module: `#[stage(S)]` (outside `std` the item itself is `E0125`).
     IntrinsicItem,
-    /// Any item (and any node that carries attributes): `#[doc = ".."]`.
+    /// Any item, and a statement; not a parameter or a port, which take only the attributes whose row names them
+    /// (`#[stage(S)]`): `#[doc = ".."]`.
     Any,
 }
 
@@ -32,7 +33,7 @@ impl AttributeSite {
             AttributeSite::ExternFunction => matches!(kind, DeclarationKind::Fn(f) if f.abi.is_some()),
             AttributeSite::ExternModule => matches!(kind, DeclarationKind::Module(m) if m.abi.is_some()),
             AttributeSite::IntrinsicItem => Self::is_intrinsic_item(kind) || Self::is_parameter_of_intrinsic(design, decl),
-            AttributeSite::Any => true,
+            AttributeSite::Any => !matches!(kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)),
         }
     }
 

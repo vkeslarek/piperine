@@ -1328,6 +1328,14 @@ extern \"intrinsic\" module M(a: f64) {}
 }
 
 #[test]
+fn an_attribute_on_self_is_e0904() {
+    // B.3.2: `self` takes no attribute, `#[stage(S)]` included; the parser refuses it.
+    let result = SourceParser::parse("impl S { fn g(#[stage(param)] self) -> f64 { 0.0 } }");
+    let codes: Vec<String> = result.diagnostics.iter().map(|d| d.code.to_string()).collect();
+    assert_eq!(codes, ["E0904"], "{:?}", result.diagnostics);
+}
+
+#[test]
 fn a_stage_attribute_parses_on_a_parameter() {
     // §3 rule 10, B.3.2: `#[stage(S)]` stands before a parameter of an intrinsic, named or variadic, and the tree keeps it.
     let item = ParsedSource::only_item("extern \"intrinsic\" fn f(#[stage(param)] x: f64, #[stage(const)] ..rest: f64) -> f64;");

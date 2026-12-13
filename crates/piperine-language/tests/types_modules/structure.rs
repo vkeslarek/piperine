@@ -218,8 +218,18 @@ fn a_listed_attribute_on_the_wrong_item_is_e0904() {
 fn an_attribute_other_than_stage_on_a_parameter_is_e0904() {
     // A.1, B.3.6: a parameter takes `#[stage(S)]` alone, and only on an `extern "intrinsic"` item; any other attribute
     // on a parameter is `E0904` (a doc comment there is `E0900`, at parse).
-    for attribute in ["#[inline]", "#[stage(param)]"] {
+    for attribute in ["#[inline]", "#[stage(param)]", "#[doc = \"x\"]"] {
         let src = format!("fn f({attribute} x: f64) -> f64 {{ x }}\nmodule Top() {{ }}");
+        let codes = CheckedSource::standard_expected_diagnostics(&src).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>();
+        assert_eq!(codes, ["E0904"], "{attribute}");
+    }
+}
+
+#[test]
+fn an_attribute_other_than_stage_on_a_port_is_e0904() {
+    // A port is a parameter declaration, not an item: `#[doc]` ("any item", A.1) does not reach it.
+    for attribute in ["#[inline]", "#[stage(param)]", "#[doc = \"x\"]"] {
+        let src = format!("module Top({attribute} x: f64) {{ }}");
         let codes = CheckedSource::standard_expected_diagnostics(&src).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>();
         assert_eq!(codes, ["E0904"], "{attribute}");
     }

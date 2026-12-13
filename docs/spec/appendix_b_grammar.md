@@ -196,7 +196,7 @@ struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype ) ( '=' expr )? 
 impl_block     ::= 'impl' generics? type ( 'for' type )? '{' impl_item* '}'  // `impl<T, const N: usize> [T; N]`: a type, not a path
 impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 fn_decl        ::= 'const'? ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )
-fn_param       ::= attrs ( 'self' | IDENT ':' type | '..' IDENT ':' type )    // attrs: `#[stage(S)]` alone, on a parameter of an `extern "intrinsic"` item in `std` (§3 rule 10); another attribute is `E0904`, a doc comment `E0900` (B.3.6)
+fn_param       ::= 'self' | attrs ( IDENT ':' type | '..' IDENT ':' type )    // attrs: `#[stage(S)]` alone, on a parameter of an `extern "intrinsic"` item in `std` (§3 rule 10); another attribute is `E0904`, a doc comment `E0900` (B.3.6); `self` takes no attrs (an attribute on it is `E0904`)
 
 // ---- calls ----------------------------------------------------------------------------------
 
@@ -211,7 +211,7 @@ template       ::= path '{' ( IDENT ( ':' expr )? ',' )* '}'                    
 
 module_decl    ::= attrs 'pub'? ( 'extern' STRING )? 'module' IDENT generics?
                    '(' ( port ',' )* ')' ( '->' type )? ( 'where' expr )? '{' module_item* expr? '}'
-port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input
+port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input; attrs: `#[stage(S)]` alone, as on a parameter (any other is `E0904`)
 dir            ::= 'in' | 'out'
 sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat1 '=' expr ';' )   // `pat1`, as the `let` of `stmt`
@@ -296,7 +296,7 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | --- | --- | --- | --- |
 | 1 | `nature_decl`, `module_decl` | `attrs 'pub'?` in front | `pub module idt` (§8.3), the prelude exports of §22 |
 | 2 | `nature_decl` | fields separated by `,` with an optional last one | the declarations of §4 |
-| 3 | `fn_decl`, `fn_param` | optional `const`; `self` as a parameter; a named variadic `..name: F` (§3.2.11); an `attrs` on a parameter, `#[stage(S)]` alone (any other attribute is `E0904`, a doc comment `E0900`; B.3.6) | `const fn` parsers (§20); `pub fn celsius(self)` (§3.1); §3 rule 10 |
+| 3 | `fn_decl`, `fn_param` | optional `const`; `self` as a parameter; a named variadic `..name: F` (§3.2.11); an `attrs` on a parameter, `#[stage(S)]` alone (any other attribute, `#[doc]` included, is `E0904`, a doc comment `E0900`; an attribute on `self` is `E0904`; B.3.6) | `const fn` parsers (§20); `pub fn celsius(self)` (§3.1); §3 rule 10 |
 | 4 | `impl_block`, `impl_item` | an `impl` may hold `const` items | `pub const Z: Logic` (§22.3) |
 | 5 | `method_call` | new: a method call takes named arguments too | §3.2: one rule covers methods |
 | 6 | `instance`, `callee` | the callee may be a call or a parenthesized expression | `nch(0.13u, 2u)(d, g, s, b)` (§8.4) |
@@ -344,7 +344,7 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 | the never type (`!`) | `E0900` | a unit return type |
 | raw-pointer types (`*const T`, `*mut T`) | `E0900` | a value or an array |
 | named function-pointer parameters (`fn(x: f64) -> f64`) | `E0900` | the types only: `fn(f64) -> f64` |
-| attributes and doc comments on a generic parameter or a struct-literal field (`fn f<#[a] T>()`); a doc comment on a parameter; an attribute other than `#[stage]` on a parameter | `E0900` (the first two), `E0904` (the attribute on a parameter) | the attribute or comment on the item |
+| attributes and doc comments on a generic parameter or a struct-literal field (`fn f<#[a] T>()`); a doc comment on a parameter; an attribute other than `#[stage]` on a parameter, a port or `self` | `E0900` (the first two), `E0904` (the attribute on a parameter) | the attribute or comment on the item |
 | `union` items | `E0900` | a `struct` or an `enum` |
 | `extern` blocks | `E0900` | an `extern "C" fn` item |
 | `extern crate` items | `E0900` | a dependency named under `[dependencies]` of the manifest |
