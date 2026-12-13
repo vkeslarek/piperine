@@ -788,6 +788,51 @@ module ClosureParametersBench() {
 }
 analog for ClosureParametersBench { v(a, gnd) +> 0.7; }
 
+/// The tangent through a cast of an aggregate to its own type, in the `analog` block and in a called `fn` (§1.4.5).
+fn tuple_cast(x: f64) -> f64 { ((x, x * x) as (f64, f64)).1 }
+
+/// The tangent through a cast of a struct to its own type in a called `fn`.
+fn struct_cast(x: f64) -> f64 { (Gains { low: x * x, high: 1.0 } as Gains).low }
+
+/// `ddx` of `x^2` read back through a tuple, a struct, an array and a generic struct cast to their own types, through a `let` of
+/// each cast and through a `fn` that casts.
+module AggregateCasts(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical, o7: Electrical, o8: Electrical) {}
+analog for AggregateCasts {
+    let x = v(a, gnd);
+    v(o1, gnd) +> ddx(((x, x * x) as (f64, f64)).1, v(a, gnd));
+    v(o2, gnd) +> ddx((Gains { low: x * x, high: 1.0 } as Gains).low, v(a, gnd));
+    v(o3, gnd) +> ddx(([x * x, 1.0] as [f64; 2])[0], v(a, gnd));
+    v(o4, gnd) +> ddx((Generic { f: x * x } as Generic<f64>).f, v(a, gnd));
+    let pair = (x, x * x) as (f64, f64);
+    v(o5, gnd) +> ddx(pair.1, v(a, gnd));
+    let gains = Gains { low: x * x, high: 1.0 } as Gains;
+    v(o6, gnd) +> ddx(gains.low, v(a, gnd));
+    v(o7, gnd) +> ddx(tuple_cast(x), v(a, gnd));
+    v(o8, gnd) +> ddx(struct_cast(x), v(a, gnd));
+}
+
+module AggregateCastsBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    signal o5: Electrical; signal o6: Electrical; signal o7: Electrical; signal o8: Electrical;
+    let c = AggregateCasts(a, o1, o2, o3, o4, o5, o6, o7, o8);
+}
+analog for AggregateCastsBench { v(a, gnd) +> 0.7; }
+
+/// A local assigned the value a `loop` gives by `break`, read by a `ddx`: refused by name (GAPS L109).
+module LoopBreakValue(a: Electrical, o: Electrical) {}
+analog for LoopBreakValue { let m = 1.0; let n = 0; m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakValueBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakValue(a, o); }
+analog for LoopBreakValueBench { v(a, gnd) +> 0.7; }
+
+/// A `let` bound to a `loop` whose break value is a constant, read by a `ddx`: refused by name (GAPS L109).
+module LoopBreakConstant(a: Electrical, o: Electrical) {}
+analog for LoopBreakConstant { let n = 0; let m = loop { n += 1; if n > 2 { break 3.0; } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakConstantBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakConstant(a, o); }
+analog for LoopBreakConstantBench { v(a, gnd) +> 0.7; }
+
 // -- EVAL-08 AC 7: a `fn` form with no finite symbolic reading, differentiated by its tangent function
 
 /// `x^2` by a `while`.

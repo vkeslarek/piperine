@@ -315,6 +315,28 @@ fn a_closure_that_calls_its_parameter_or_reads_a_part_of_it_runs() {
 }
 
 #[test]
+fn a_ddx_through_a_cast_of_an_aggregate_to_its_own_type_passes_the_tangent() {
+    // §1.4.5: a cast to the type a value already has is the value, so its tangent is the tangent of the value. At x = 0.7, `ddx` of
+    // `x^2` read back through a tuple, a struct, an array and a generic struct cast to their own types, a `let` of the tuple and of
+    // the struct, and a `fn` that casts a tuple and one that casts a struct, 2 x = 1.4 each
+    let nodes = ["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8"];
+    for (node, found) in nodes.iter().zip(DerivativeOperatingPoint::outputs_of("AggregateCastsBench", &nodes)) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("aggregate casts", &format!("v({node})"), Coordinate::Time(0.0)), 1.4, found);
+    }
+}
+
+#[test]
+fn a_ddx_of_the_break_value_of_a_loop_is_refused_by_name() {
+    // GAPS L109: the replay after a `loop` does not carry the value it gives by `break`, so a `ddx` that reads it is refused by
+    // name, a local assigned the loop (`break v(a)^2`) and a `let` bound to it (`break 3.0`); `main` read 0 for both
+    for top in ["LoopBreakValueBench", "LoopBreakConstantBench"] {
+        let Err(refused) = DerivativeModels::project().compile(top) else { panic!("{top} compiles") };
+        let found: Vec<(String, String)> = refused.diagnostics.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
+        assert_eq!(found, [("P0001".to_string(), "the break value of a `loop` read by a `ddx` is not supported yet".to_string())], "{top}");
+    }
+}
+
+#[test]
 fn a_fn_with_no_finite_symbolic_reading_runs_and_its_ddx_is_the_closed_form() {
     // EVAL-08 AC 7, SM-05: each `fn` is left to the differentiator and its derivative is a call of its tangent function. At x = 0.7: a
     // `while` squaring, 2 x = 1.4; a `break` after one pass of `s += x`, 2; a `for` whose bound `(3 x) as u8` = 2 does not fold, 3;

@@ -216,6 +216,8 @@ impl<'b> Differentiation<'b> {
             Expression::FunctionRef(_) => Ok(Tangent::Zero),
             Expression::Closure { params, body } => self.closure_tangent(&params, body, &value_type, &origin),
             Expression::Block { statements, value } => self.block(&statements, value, &origin),
+            // a cast to the type its operand already has is the operand (§1.4.5), whatever its shape: it passes its tangent
+            Expression::Cast { expression: inner, .. } if self.type_of(inner) == value_type => self.tangent(inner),
             other => self.scalar_form(expression, other, &origin),
         }
     }
@@ -249,8 +251,8 @@ impl<'b> Differentiation<'b> {
             Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(op, lhs, rhs, expression, origin)?,
             Expression::Math { function: f, arguments: args } => self.math(f, args[0], expression, origin)?,
             Expression::Method { method, receiver, arguments: args } => self.method(method, receiver, &args, expression, origin)?,
-            // a cast to `f64` of an `f64` passes its tangent; of an integer or a `bool`, a step function of the
-            // variable, it is constant
+            // a cast of an `f64` to another float passes its tangent; of an integer or a `bool`, a step function of the
+            // variable, it is constant (a cast of an `f64` to `f64` is the operand, `tangent`)
             Expression::Cast { expression: inner, .. } if self.type_of(inner) == ValueType::F64 => self.scalar(inner)?,
             Expression::Cast { .. } => self.zero(origin),
             Expression::Table { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableSlope { abscissa, table, control }, origin)?,
