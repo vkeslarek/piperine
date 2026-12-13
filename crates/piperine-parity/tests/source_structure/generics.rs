@@ -165,6 +165,49 @@ fn a_capturing_closure_a_plain_closure_and_a_function_name_pass_for_an_fn_bound(
     );
 }
 
+/// `struct Holder { f: fn(u8) -> u8 }` and `struct Generic<T> { f: T }` of the model `held_calls.msl`, the field named `function`.
+struct Holder<F> {
+    function: F,
+}
+
+/// `fn triple(x: u8) -> u8` and `fn next(x: u8) -> u8` of the model, `triple` as `three_times`.
+impl RustOracle {
+    fn three_times(x: u8) -> u8 {
+        x * 3
+    }
+
+    fn next(x: u8) -> u8 {
+        x + 1
+    }
+
+    /// `through_loop` of the model: a holder of `next` assigned a holder of `triple` twice in a `while`, then called at 5.
+    fn through_loop() -> u8 {
+        let mut held = Holder { function: RustOracle::next as fn(u8) -> u8 };
+        for _ in 0..2 {
+            held = Holder { function: RustOracle::three_times };
+        }
+        (held.function)(5)
+    }
+}
+
+#[test]
+fn a_function_value_called_directly_through_a_struct_field_runs_in_a_reaction() {
+    // §1.2.10, §1.2.11: `(h.f)(4)` of `triple` in a `fn` field, in the reaction and in a `fn`; a holder assigned in a `while`,
+    // called through its field; a closure that captures `gain` in a generic struct, called through its field
+    let gain = 4.0;
+    let generic = Holder { function: |v: f64| v * gain };
+    RUN.assert_commits(
+        "held_calls.msl",
+        &["m0", "m1", "m2", "m3"],
+        &[
+            CarrierBytes::byte((Holder { function: RustOracle::three_times }.function)(4)),
+            CarrierBytes::byte(RustOracle::through_loop()),
+            CarrierBytes::real((generic.function)(2.0)),
+            CarrierBytes::byte((Holder { function: RustOracle::three_times }.function)(4)),
+        ],
+    );
+}
+
 /// `struct Pair<T> { a: T, b: T }` of the model `types.msl`, with the method of its `impl<T>`.
 #[derive(Clone, Copy)]
 struct Pair<T> {

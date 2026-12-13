@@ -601,7 +601,7 @@ fn a_function_value_returned_by_a_function_compiles_and_runs() {
     assert!(text.contains("fn doubler<R: RuntimeReal>() -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(twice::<R>) as std::rc::Rc<dyn Fn(R) -> R>\n}"), "{text}");
     assert!(text.contains("fn scaler<R: RuntimeReal>(k: R) -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(move |y| y * k) as std::rc::Rc<dyn Fn(R) -> R>\n}"), "{text}");
     assert!(text.contains("let f = f.clone();\n        let g = g.clone();\n        std::rc::Rc::new(move |y| f(g(y)))"), "{text}");
-    assert!(text.contains("compose(s.clone(), doubler::<R>())(x) + s(x)"), "{text}");
+    assert!(text.contains("(compose(s.clone(), doubler::<R>()))(x) + s(x)"), "{text}");
 
     let mut main = String::from("fn main() {\n");
     let mut expected = Vec::new();

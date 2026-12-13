@@ -253,7 +253,10 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `callee(args)` where `callee` is a value of function type: a local is called by its name,
-    /// through the `Rc` it holds, not cloned.
+    /// through the `Rc` it holds, not cloned. Every other callee (a field, an index, a call result,
+    /// a block, anything that is not a plain path) is printed in parentheses, `(callee)(args)`:
+    /// Rust reads `h.f(args)` as a method call, and the parentheses make every form a call of the
+    /// value.
     pub(super) fn call_value(&self, e: ExpressionId, callee: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         if !matches!(self.ir.expression_type(callee), ValueType::Fn(..)) {
             return Err(self.unsupported(e, "a call through a value that is not a function"));
@@ -264,7 +267,7 @@ impl<'a> ExpressionPrinter<'a> {
                 Some(name) => name.to_string(),
                 None => return Err(self.unsupported(callee, "a local out of range")),
             },
-            _ => self.piece(callee)?.at(Precedence::Atom),
+            _ => format!("({})", self.piece(callee)?.text),
         };
         Ok(ExpressionPiece::new(format!("{called}({})", printed.join(", ")), Precedence::Atom))
     }
