@@ -328,7 +328,7 @@ transient step that reads the change, so the set has no solve of its own.
    integrator: the first step after the operating point (H2), the first step after a time
    point whose instant changed a carrier or a param that `analog` reads (a landing at which
    nothing `analog` reads changed restarts nothing), the step that arrives at a time point
-   after a settle commit (S3), and the step that reads a host `set`. Restarting (except §17.2 Resolution "a derivative of a derivative", rule 2), the trapezoidal stage drops the previous
+   after a settle commit (S3), and the step that reads a host `set`. Restarting, the trapezoidal stage drops the previous
    derivative and runs as backward Euler over its sub-step. **The step that reads a jump is
    first order throughout: its second stage also runs as backward Euler, over the whole step
    from the step's start, so the derivative it ends with is the change of each state across
@@ -342,10 +342,7 @@ transient step that reads the change, so the set has no solve of its own.
    **The step that reads a jump is tested for truncation error with the first-order estimate
    of its two stages, against the tolerance of §17.2 rule 1; a step that fails is rejected and
    retaken smaller, and it is still the step that reads the jump.**
-   In every other case the controller's proposal is kept. A chain of derivatives keeps rules of
-   its own at a restart (§17.2 Resolution "a derivative of a derivative", rules 2 and 4): a
-   restart that changes nothing its values read carries it as any step, and its floor holds
-   over the tenth.
+   In every other case the controller's proposal is kept.
 7. The step that reads a jump converges under §17.1. Each primitive has in it the meaning of
    the "Jump solve" column of §16.2, which is the meaning in a transient step.
    `is_static()` is false and `now()` is the time of the step.
@@ -604,8 +601,7 @@ points. Between them it runs the event times that are not time points (§15).
 ### 17.1 Convergence
 
 Every solve but a small-signal sweep is a Newton iteration. It has **converged** when all
-three hold (and, in a transient of a circuit with a chain of derivatives, it is not the first
-iteration, rule 6):
+three hold:
 
 1. **Update.** Every unknown moved by at most `reltol · max(|x|, |x_old|) + abstol`. `abstol`
    is the smaller of the session's and the nature's: for a node, the session `vntol` and the
@@ -623,10 +619,6 @@ iteration, rule 6):
    (`E0507`).
 5. `reltol` is a session option. Appendix C.2 gives its default and the reference
    implementation's damping and bypass, which **MUST NOT** change what counts as converged.
-6. In a circuit with a chain of derivatives (§17.2 Resolution "a derivative of a derivative"),
-   no solve of a transient step converges at its first Newton iteration: a further `ddt`
-   divides what that iteration leaves unconverged by the step. Every other solve may converge
-   at its first iteration.
 
 > **Resolution.** In rule 2, `scale` is the largest magnitude among the terms summed in the
 > row. Where several natures meet at a node (§4 rule 5), the row uses the smallest of their
@@ -727,60 +719,15 @@ A digital clock that nothing analog depends on costs the solver nothing.
 
 > **Resolution ("a derivative of a derivative").** A `ddt` **integrates** when its argument
 > depends, through the equations, on the value of that `ddt` (a capacitor, an inductor, an
-> equation written with `ddt`); otherwise it **differentiates**. A value is **exact** when it is
-> solved from drives and from differentiating `ddt`s of exact values alone, no integrating `ddt`
-> taking part. A **chain** is a differentiating `ddt` of an exact value whose derivative a further
-> differentiating `ddt` reads, directly (`ddt(ddt(x))`) or through unknowns. Rule 1 and §17.1 hold
-> for a chain as written, with these additions:
->
-> 1. **Start.** A `ddt` that reads a chain's derivative reads 0 at the operating point and until
->    the derivatives it reads have been formed from time points after it and the rounding of the
->    values they differentiate has been measured (rule 4), a few time points. The
->    operating point's derivatives are 0 by definition (§16.2), no samples of the motion, and a
->    derivative taken across them would be a jump the circuit does not make.
-> 2. **Restarts.** At a restart (§15.2.6) that changes no discrete value read by an instance the
->    chain's values depend on, the chain carries across, as across any step. At one that changes
->    such a value, the step that reads the jump differentiates by backward Euler from the restart
->    point, as every `ddt` does there (§15.2.6 rule 6), and the steps after it differentiate from the
->    time points after the restart, their order rising as those gather: a corner of the chain's
->    argument (a jump in its slope) is read as a jump in its derivative. A jump of the argument
->    itself, a change in that step larger than `reltol` of the argument's magnitude plus 64 times
->    its rounding (rule 4) beyond what a slope through the step's two stages accounts for, stops the
->    run with `E0512`, naming the `ddt`: the derivative of its derivative is a Dirac.
-> 3. **Length.** A transient forms a chain of two differentiations in a row and no longer one. A
->    chain of three or more (`ddt(ddt(ddt(x)))`, directly or through unknowns) stops the transient
->    with `E0512` before its first step, whatever the step, naming the `ddt` the chain ends in and
->    the number of differentiations. A small-signal analysis, which forms each derivative as `jω`
->    times its argument, runs a chain of any length.
-> 4. **Rounding.** At every accepted step the run bounds the rounding of the derivative each chain
->    ends with. The rounding of a value is the larger of the unit roundoff of the largest value the
->    formula that differentiates it reads and the rounding measured in the values themselves (how
->    far each lies from the polynomial through the six before it, a value formed by cancellation
->    carrying the roundoff of its larger operands); the bound carries it through the weights of
->    each formula and the partials of the second `ddt`'s argument. The bound grows as the step
->    shrinks. The chain's **floor** is the step that keeps it within half the tolerance, `reltol`
->    of the derivative's magnitude plus the `vntol` of a potential contribution or the `abstol` of a
->    flow: the step controller takes no smaller step, a restart's tenth (§15.2.6 rule 6) included,
->    and an attempt at the floor that fails only rule 1 is accepted and counted, as at the
->    smallest step (`E0508`). An attempt whose bound exceeds the tolerance is retaken at the floor
->    when the controller alone chose its size; when the largest step, a `bound_step` cap, the stop
->    time, a landing or a Newton failure forced it, the run stops with `E0512`, naming the `ddt`
->    and the cause. Rule 1 holds a chain's truncation error as it holds any `ddt`'s.
-> 5. **Landing.** In a circuit with a chain, a step that would leave to the stop time less than
->    its own length or the floor ends halfway to the stop time when half the remainder is at least
->    the floor, and at the stop time otherwise, so the run never ends in a sliver of a step.
-> 6. **Refused.** A differentiating `ddt` whose argument depends on a value that an integrating
->    `ddt` solves, where that integrating `ddt`'s own argument reads a derivative solved outside
->    its own equations (a capacitor from a differentiator's output, its other node then
->    differentiated), cannot be formed: that value is integrated from the derivative of a
->    derivative and carries the integration's stage error. A transient of such a circuit stops
->    with `E0512` before its first step, naming the `ddt`. Without the further `ddt` the circuit
->    runs as any other.
-> 7. **Iteration.** In a circuit with a chain, no transient solve converges at its first Newton
->    iteration (§17.1 rule 6).
->
-> A circuit with no chain, and none refused, runs exactly as without this Resolution. How each
-> derivative is formed is the simulator's (Appendix C.2).
+> equation written with `ddt` of its own unknowns); otherwise it **differentiates**: its
+> argument is known before its value, as a `ddt` of a drive is. A differentiating `ddt` whose
+> argument depends, through the equations, on the value of another differentiating `ddt` is a
+> **chain**: it differentiates a derivative (`ddt(ddt(x))` of a drive, a `ddt` of a
+> differentiator's output, directly or through any node it moves). A transient of a circuit
+> with a chain stops with `E0512` before its operating point, whatever its step, naming both
+> `ddt`s by instance and source position. A small-signal analysis runs a chain, each `ddt`
+> being `jω` times its argument. A `ddt(ddt(x))` that integrates, a second-order equation
+> written on its own unknown, is no chain and runs.
 
 **Errors**
 
@@ -788,7 +735,7 @@ A digital clock that nothing analog depends on costs the solver nothing.
 | --- | --- | --- |
 | `E0508` | A transient step cannot be completed at the smallest step the simulator takes: Newton does not converge there, an attempt already at that step having failed (a step first cut to it is retaken there once; a step that fails the truncation error (§17.2 rule 1) at it is accepted and counted, as ngspice does, never failed). The report names the time and the failing unknowns or `limit` instances. | run |
 | `E0509` | `bound_step(dt)` evaluated with `dt` not finite or `dt ≤ 0`. | run |
-| `E0512` | A derivative of a chain of `ddt`s that a transient cannot form (§17.2 Resolution "a derivative of a derivative", rules 2, 3, 4 and 6): a chain of more than two differentiations, a differentiator of a value an integrating `ddt` solves from a derivative, a jump of a chain's argument, or a rounding bound above the tolerance at a step a cause other than the controller forced. The report names the `ddt`'s term and instance, the length of a chain too long, the jump, and for the rounding the step, its cause, the bound, the tolerance and the floor. | run |
+| `E0512` | A transient of a circuit with a chain of derivatives: a differentiating `ddt` whose argument depends on the value of another differentiating `ddt` (Resolution "a derivative of a derivative"). The report names both `ddt`s by instance and source position. | run |
 
 ### 17.3 Locating crossings
 

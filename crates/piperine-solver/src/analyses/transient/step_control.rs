@@ -46,23 +46,6 @@ pub(super) struct StepPrediction {
     pub(super) kind: StepKind,
 }
 
-/// A step a chain of derivatives may move before it lands on the stop or the next scheduled time (§17.2 Resolution
-/// "a derivative of a derivative", rule 5): where it starts, where the controller would end it, the time it lands on,
-/// the longest step the cap and the largest step allow, and the chain floor.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct ChainLanding {
-    /// The start of the step.
-    pub(super) start: f64,
-    /// Its proposed end.
-    pub(super) end: f64,
-    /// The time it lands on: the stop or the next scheduled time.
-    pub(super) stop: f64,
-    /// The longest step the cap and the largest step allow.
-    pub(super) cap: f64,
-    /// The chain floor; 0 without a chain.
-    pub(super) floor: f64,
-}
-
 /// Why an attempt was rejected.
 #[derive(Clone, Copy)]
 pub(super) enum StepControlRejection {
@@ -296,11 +279,6 @@ impl TransientSolver<'_> {
                 dt = dt.min(Self::JUMP_FRACTION * span).max(self.options.min_time_step);
             }
         }
-        // A chain of derivatives keeps its floor (§17.2 Resolution "a derivative of a derivative", rule 4) over the
-        // controller and the restart's tenth, never over the largest step.
-        if run.chain_floor > 0.0 {
-            dt = dt.max(run.chain_floor).min(self.options.max_time_step);
-        }
         let cap_end = st.current_time + run.cap;
         let mut end = (st.current_time + dt).min(st.stop).min(cap_end);
         // A step that would end within two ticks short of the stop ends at the stop: the
@@ -310,9 +288,6 @@ impl TransientSolver<'_> {
         if st.stop - end < 2.0 * run.sample_point {
             end = st.stop.min(st.current_time + run.cap);
         }
-        let target = next_due.filter(|due| *due > st.current_time && *due < st.stop).unwrap_or(st.stop);
-        let longest = run.cap.min(self.options.max_time_step);
-        let end = self.balanced_landing(ChainLanding { start: st.current_time, end, stop: target, cap: longest, floor: run.chain_floor });
         run.proposed = end;
         run.bound = if end == cap_end && end < st.current_time + dt {
             ProposalBound::Cap
@@ -324,27 +299,6 @@ impl TransientSolver<'_> {
             ProposalBound::Controller
         };
         run.proposed
-    }
-
-    /// The end of the step `landing` proposes, in a circuit whose `ddt`s differentiate derivatives (§17.2
-    /// Resolution "a derivative of a derivative", rule 5): a step that would leave to the time it lands on (the stop
-    /// or the next scheduled time) less than its own length or the chain floor ends halfway there when half the
-    /// remainder is at least the floor, and there itself when it is not and the cap allows, so the run never reaches
-    /// it in a sliver, whose derivative of a derivative carries its rounding over the sliver's square. The proposed
-    /// end itself in every other circuit.
-    fn balanced_landing(&self, landing: ChainLanding) -> f64 {
-        let ChainLanding { start, end, stop, cap, floor } = landing;
-        if end >= stop || stop - end >= (end - start).max(floor) || !self.system.circuit.abi.analog.differentiates_derivatives() {
-            return end;
-        }
-        let remainder = stop - start;
-        if 0.5 * remainder >= floor {
-            start + 0.5 * remainder
-        } else if remainder <= cap {
-            stop
-        } else {
-            end
-        }
     }
 
     /// Whether a step of `dt_actual` is at the floor: within one tick of `dt_min` (a step on the
@@ -367,16 +321,10 @@ impl TransientSolver<'_> {
         }
         st.jump_retakes += usize::from(st.sets_just_applied);
         st.last_step_accepted = false;
-        run.newton_cut |= matches!(cause, StepControlRejection::Newton);
         // The step that reads a jump is clamped below the controller's proposal (§15.2 rule 6), so
         // its retake is an eighth of the step that failed, or it would be retaken at the same size.
         let failed_from = if prediction.kind.reads_jump() { prediction.time_step_actual } else { prediction.time_step_proposed };
         st.time_step = self.plan.stepper_mut().reject_time_step(failed_from, &self.options.step_limits());
-        // A step the error test failed is retaken no smaller than the chain floor (§17.2 Resolution "a derivative of
-        // a derivative", rule 4), where an attempt that fails it again is accepted and counted.
-        if matches!(cause, StepControlRejection::Truncation) {
-            st.time_step = st.time_step.max(run.chain_floor);
-        }
         let falls_to_floor = st.time_step <= self.options.min_time_step;
         if falls_to_floor && !at_floor {
             st.time_step = self.options.min_time_step;

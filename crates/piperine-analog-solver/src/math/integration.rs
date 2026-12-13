@@ -39,9 +39,6 @@ pub struct DdtState {
     /// The instance's own `abstol` (§14, §17.2 Resolution), when it gave one: it replaces the
     /// run's flow `abstol` for this state.
     pub abstol: Option<f64>,
-    /// The bound on the rounding the state's values carry: 0 but for a `ddt` that reads the derivative of
-    /// a chain (§17.2 Resolution "a derivative of a derivative"), whose state is that derivative.
-    pub noise: f64,
 }
 
 /// TR-BDF2 — the sole transient integration scheme. Owns the per-phase
@@ -125,17 +122,14 @@ impl TrBdf2 {
     }
 
     /// The truncation error of a step over its `ddt` states, normalized as ngspice's `CKTterr`:
-    /// per state, Milne's difference `|q_{n+1} − (q_{n+γ} + ((1−γ)/γ)(q_{n+γ} − q_n))|`, less what the
-    /// rounding of its three values can make of it (the state's `noise` times the sum of the magnitudes of
-    /// the difference's coefficients; 0 for every state but one that reads a chain's derivative), over
+    /// per state, Milne's difference `|q_{n+1} − (q_{n+γ} + ((1−γ)/γ)(q_{n+γ} − q_n))|` over
     /// [`state_bound`](Self::state_bound); the worst is returned. No state is skipped and a
     /// run with no state returns `0.0` (nothing limits the step).
     pub fn state_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
         let slope_scale = (1.0 - Self::GAMMA) / Self::GAMMA;
         Self::worst_ratio(states, tol, h, |state| {
             let [q_n, q_gamma, q_n1] = state.charge;
-            let rounding = (2.0 + 2.0 * slope_scale) * state.noise;
-            Self::less_rounding((q_n1 - (q_gamma + slope_scale * (q_gamma - q_n))).abs(), rounding)
+            (q_n1 - (q_gamma + slope_scale * (q_gamma - q_n))).abs()
         })
     }
 
@@ -143,23 +137,15 @@ impl TrBdf2 {
     /// [`state_lte`](Self::state_lte). Both stages of that step are backward Euler from `q_n`, so
     /// the two secants `s_γ = (q_{n+γ} − q_n)/(γh)` and `s_1 = (q_{n+1} − q_n)/h` differ by
     /// `q''·(1−γ)h/2`, and backward Euler's local error over `h` is `(h²/2)·q''`, which gives
-    /// `h·|s_1 − s_γ|/(1−γ)` per state, less what the rounding of the values can make of it. It uses only
-    /// the step's own two stages, nothing from
+    /// `h·|s_1 − s_γ|/(1−γ)` per state. It uses only the step's own two stages, nothing from
     /// before the jump, so the jump itself is not measured. A run with no state returns `0.0`.
     pub fn jump_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
         Self::worst_ratio(states, tol, h, |state| {
             let [q_n, q_gamma, q_n1] = state.charge;
             let secant_gamma = (q_gamma - q_n) / (Self::GAMMA * h);
             let secant_whole = (q_n1 - q_n) / h;
-            let rounding = (2.0 + 2.0 / Self::GAMMA) / (1.0 - Self::GAMMA) * state.noise;
-            Self::less_rounding(h * (secant_whole - secant_gamma).abs() / (1.0 - Self::GAMMA), rounding)
+            h * (secant_whole - secant_gamma).abs() / (1.0 - Self::GAMMA)
         })
-    }
-
-    /// An error estimate less what rounding can make of it, never below 0; the estimate itself, untouched,
-    /// when the rounding is 0 (every state but one that reads a chain's derivative).
-    fn less_rounding(error: f64, rounding: f64) -> f64 {
-        if rounding > 0.0 { (error - rounding).max(0.0) } else { error }
     }
 
     /// The tolerance one state's error is measured against, as ngspice's `CKTterr` takes it: the
@@ -182,42 +168,6 @@ impl TrBdf2 {
             }
         }
         worst
-    }
-}
-
-/// The derivative of the polynomial through a value and the values before it, at the newest: the
-/// formula a `ddt` whose derivative another `ddt` reads takes (§17.2 Resolution "a derivative of a
-/// derivative"). Through `k + 1` values its error is of order `k` on any spacing.
-pub struct BackwardDifference;
-
-impl BackwardDifference {
-    /// The weights `w_j` of `p'(t_0) = Σ w_j·q(t_j)` for the polynomial `p` through the points at
-    /// `offsets`, the newest first and every offset distinct: `w_0 = Σ_{m>0} 1/(t_0 − t_m)` and, for
-    /// `j > 0`, `w_j = Π_{m≠0,j}(t_0 − t_m) / Π_{m≠j}(t_j − t_m)`. Two points give the secant; one gives
-    /// no derivative, the weight 0.
-    pub fn weights(offsets: &[f64]) -> Vec<f64> {
-        let Some((&newest, older)) = offsets.split_first() else { return Vec::new() };
-        let mut weights = Vec::with_capacity(offsets.len());
-        weights.push(older.iter().map(|t| 1.0 / (newest - t)).sum());
-        for (j, &tj) in offsets.iter().enumerate().skip(1) {
-            let numerator: f64 = older.iter().enumerate().filter(|(m, _)| m + 1 != j).map(|(_, t)| newest - t).product();
-            let denominator: f64 = offsets.iter().enumerate().filter(|(m, _)| *m != j).map(|(_, t)| tj - t).product();
-            weights.push(numerator / denominator);
-        }
-        weights
-    }
-
-    /// The weights of the value at the newest of `offsets` of the polynomial through the older ones: the
-    /// Lagrange weights `ℓ_j = Π_{m>0, m≠j}(t_0 − t_m) / Π_{m>0, m≠j}(t_j − t_m)` for `j > 0`, older first
-    /// after the newest, every offset distinct. Empty for fewer than two offsets.
-    pub fn extrapolation(offsets: &[f64]) -> Vec<f64> {
-        let Some((&newest, older)) = offsets.split_first() else { return Vec::new() };
-        (0..older.len())
-            .map(|j| {
-                let others = || older.iter().enumerate().filter(move |(m, _)| *m != j).map(|(_, t)| *t);
-                others().map(|t| newest - t).product::<f64>() / others().map(|t| older[j] - t).product::<f64>()
-            })
-            .collect()
     }
 }
 
@@ -353,7 +303,7 @@ mod tests {
         // q = [0, 1e-16, 3e-16] C, no current, abstol 0: Milne's difference is
         // 3e-16 − (1e-16 + 0.7071…·1e-16) = 1.2929e-16 C. With chgtol 1e-14 the bound is
         // reltol·chgtol = 1e-17 C → 12.929; with chgtol 1e-16 it is reltol·3e-16 = 3e-19 C → 430.97.
-        let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: Some(0.0), noise: 0.0 };
+        let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: Some(0.0) };
         let slope_scale = (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA;
         let error = 3e-16 - (1e-16 + slope_scale * 1e-16);
         let under = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
@@ -368,7 +318,7 @@ mod tests {
         // q(t) = 2e-9·t is exact for the linear predictor at t = 0, γh, h.
         let h = 1e-6;
         let q = |fraction: f64| 2e-9 * fraction * h;
-        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None, noise: 0.0 };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None };
         assert!(TrBdf2::state_lte(&[state], &Tolerances::default(), h) < 1e-9);
         assert_eq!(TrBdf2::state_lte(&[], &Tolerances::default(), h), 0.0, "no state, nothing limits the step");
     }
@@ -377,7 +327,7 @@ mod tests {
     fn the_jump_estimate_is_zero_for_a_state_linear_in_time() {
         let h = 1e-6;
         let q = |fraction: f64| 2e-9 * fraction * h;
-        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None, noise: 0.0 };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None };
         assert!(TrBdf2::jump_lte(&[state], &Tolerances::default(), h) < 1e-9);
     }
 
@@ -389,7 +339,7 @@ mod tests {
         let h = 1e-3;
         let tol = Tolerances::default();
         let q = |fraction: f64| (fraction * h).powi(2);
-        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: Some(0.0), noise: 0.0 };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: Some(0.0) };
         let ratio = TrBdf2::jump_lte(&[state], &tol, h);
         let expected = 1.0 / tol.reltol;
         assert!((ratio - expected).abs() < 0.01 * expected, "ratio {ratio}, expected {expected}");
@@ -406,7 +356,7 @@ mod tests {
         // ratio of the results is the ratio of the errors.
         let h = 1e-6;
         let tol = Tolerances::default();
-        let state = DdtState { charge: [0.0, 1e-10, 4e-10], current: [0.0, 1e-4], abstol: None, noise: 0.0 };
+        let state = DdtState { charge: [0.0, 1e-10, 4e-10], current: [0.0, 1e-4], abstol: None };
         let milne = (4e-10 - (1e-10 + (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA * 1e-10_f64)).abs();
         let secants = h * (4e-10 / h - 1e-10 / (TrBdf2::GAMMA * h)).abs() / (1.0 - TrBdf2::GAMMA);
         let ratio = TrBdf2::jump_lte(&[state], &tol, h) / TrBdf2::state_lte(&[state], &tol, h);
@@ -418,46 +368,9 @@ mod tests {
         // Flat over γh, a rise of 1e-9 C over the rest: the old node estimate skipped it (the
         // asymmetric differences), the state estimate measures 1e-9 / (reltol·1e-9) = 1000.
         let tol = Tolerances::default();
-        let state = DdtState { charge: [0.0, 0.0, 1e-9], current: [0.0, 1e-3], abstol: None, noise: 0.0 };
+        let state = DdtState { charge: [0.0, 0.0, 1e-9], current: [0.0, 1e-3], abstol: None };
         let error = TrBdf2::state_lte(&[state], &tol, 1e-6);
         assert!(error > tol.trtol, "error {error} against trtol {}", tol.trtol);
-    }
-
-    #[test]
-    fn a_backward_difference_is_exact_for_a_polynomial_of_its_degree() {
-        // through four points at uneven spacing the weights differentiate a cubic exactly: q = 2 − t + 3t² − 5t³
-        // has q'(0) = −1; the secant of two points is the plain difference quotient.
-        let offsets = [0.0, -0.3, -1.0, -1.7];
-        let q = |t: f64| 2.0 - t + 3.0 * t * t - 5.0 * t * t * t;
-        let weights = BackwardDifference::weights(&offsets);
-        let derivative: f64 = weights.iter().zip(&offsets).map(|(w, t)| w * q(*t)).sum();
-        assert!((derivative + 1.0).abs() < 1e-12, "q'(0) = {derivative}");
-        assert_eq!(BackwardDifference::weights(&[0.0, -2.0]), vec![0.5, -0.5]);
-        assert_eq!(BackwardDifference::weights(&[0.0]), vec![0.0]);
-    }
-
-    #[test]
-    fn an_extrapolation_is_exact_for_a_polynomial_through_the_older_points() {
-        // the quadratic through three older points at uneven spacing is the same quadratic at the newest: q = 1 + 2t − t²
-        // at t = 0 is 1.
-        let offsets = [0.0, -0.4, -1.1, -2.0];
-        let q = |t: f64| 1.0 + 2.0 * t - t * t;
-        let weights = BackwardDifference::extrapolation(&offsets);
-        let value: f64 = weights.iter().zip(&offsets[1..]).map(|(w, t)| w * q(*t)).sum();
-        assert!((value - 1.0).abs() < 1e-12, "q(0) = {value}");
-        assert_eq!(BackwardDifference::extrapolation(&[0.0, -1.0]), vec![1.0]);
-        assert!(BackwardDifference::extrapolation(&[0.0]).is_empty());
-    }
-
-    #[test]
-    fn three_backward_points_are_the_bdf2_formula() {
-        // the polynomial through t_{n+1}, t_{n+γ}, t_n is the BDF2 stage's own: the same weights.
-        let h = 1e-6;
-        let weights = BackwardDifference::weights(&[0.0, -(1.0 - TrBdf2::GAMMA) * h, -h]);
-        let (c0, c1, c2) = TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, h);
-        for (got, wanted) in weights.iter().zip([c0, c1, c2]) {
-            assert!((got - wanted).abs() < 1e-9 * wanted.abs(), "{got} against {wanted}");
-        }
     }
 
     #[test]

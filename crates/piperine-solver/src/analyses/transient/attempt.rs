@@ -61,11 +61,6 @@ pub(crate) struct DeviceRun {
     pub(super) undo: Option<AcceptUndo>,
     /// The last acceptance was taken back, and the step to be attempted next is its retake.
     pub(super) retaking: bool,
-    /// The smallest step at which every chain of derivatives keeps the bound on its rounding within half its
-    /// tolerance (§17.2 Resolution "a derivative of a derivative", rule 4); 0 in a circuit with none.
-    pub(super) chain_floor: f64,
-    /// A Newton failure cut the step being attempted, since the last acceptance.
-    pub(super) newton_cut: bool,
 }
 
 impl DeviceRun {
@@ -94,8 +89,6 @@ impl DeviceRun {
             retaken: None,
             undo: None,
             retaking: false,
-            chain_floor: 0.0,
-            newton_cut: false,
         }
     }
 }
@@ -409,12 +402,8 @@ impl TransientSolver<'_> {
             // The floor rule, ngspice's (`dctran.c`, "Timestep too small"): nothing smaller than
             // `dt_min` is tried, so an attempt already at it that only fails the truncation test
             // is accepted and counted; a Newton failure there ends the run (below).
-            let over_error_at_floor = !assessment.accept && (self.is_at_floor(run, prediction.time_step_actual) || self.is_at_chain_floor(run, prediction.time_step_actual));
+            let over_error_at_floor = !assessment.accept && self.is_at_floor(run, prediction.time_step_actual);
             if assessment.accept || over_error_at_floor {
-                if self.chain_verdict(run, &prediction, landing)? {
-                    self.retake_at_chain_floor(run);
-                    return Ok(AttemptOutcome::Rejected);
-                }
                 run.pending = Some(PendingStep { prediction, snapshot, milne: assessment.milne, over_error_at_floor });
                 // §17.3 rule 8: a step that reads a jump does not locate its crossings.
                 if run.locates && !kind.reads_jump()
@@ -437,104 +426,9 @@ impl TransientSolver<'_> {
         Ok(AttemptOutcome::Rejected)
     }
 
-    /// Tests the chains of derivatives at the converged attempt `prediction` (§17.2 Resolution "a derivative of a
-    /// derivative", rules 2 to 4) and sets the run's chain floor. A first differentiation whose argument jumped in a
-    /// step that read a jump stops the run with `E0512`: the derivative of its derivative is a Dirac. A chain whose
-    /// rounding bound exceeds its tolerance, `reltol` of its magnitude plus the `vntol` of a potential or the
-    /// `abstol` of a flow, asks for the attempt to be retaken at the step that brings the bound within half of it
-    /// (`true`) when only the controller chose the attempt's size, and stops the run with `E0512` naming the cause
-    /// that forced the size otherwise.
-    fn chain_verdict(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, landing: bool) -> crate::circuit::result::Result<bool> {
-        use piperine_analog_solver::error::{AnalogError, RunCode, SolverDomain};
-        let tolerances = self.system.context.tolerances.clone();
-        let analog = &self.system.circuit.abi.analog;
-        for chain in analog.chain_jumps() {
-            let jump = chain.jump;
-            let continuous = (tolerances.reltol * jump.magnitude + Self::JUMP_ROUNDINGS * jump.rounding).max(0.5 * jump.change.abs());
-            if jump.jump.abs() > continuous {
-                let detail = format!(
-                    "the argument of term `{}` of `{}`, the first of a chain of two `ddt`s, jumps by {:e}: the derivative of its derivative is a Dirac, which a transient does not form",
-                    chain.term, chain.instance, jump.jump
-                );
-                return Err(AnalogError::run(RunCode::E0512, SolverDomain::Transient, detail).with_time(self.system.time));
-            }
-        }
-        let step = prediction.time_step_actual;
-        let mut floor: f64 = 0.0;
-        let mut exceeded = None;
-        for chain in analog.chain_roundings() {
-            let allowed = tolerances.reltol * chain.magnitude + if chain.branch { tolerances.vntol } else { tolerances.abstol };
-            let target = 0.5 * allowed;
-            let needed = if chain.bound <= target { step * (chain.bound / target).sqrt() } else { step * chain.bound / target };
-            floor = floor.max(needed);
-            if chain.bound > allowed && exceeded.is_none() {
-                exceeded = Some((chain, allowed));
-            }
-        }
-        let Some((chain, allowed)) = exceeded else {
-            run.chain_floor = floor;
-            return Ok(false);
-        };
-        let Some(cause) = self.forced_step_cause(run, prediction, landing) else {
-            run.chain_floor = run.chain_floor.max(floor);
-            return Ok(true);
-        };
-        let detail = format!(
-            "the derivative of the chain of `ddt`s that ends in term `{}` of `{}` cannot be formed to the run's tolerance at a step of {:e} s, which {cause}: its rounding bound {:e} exceeds {:e}, and a step of {:e} s would keep it within",
-            chain.term, chain.instance, step, chain.bound, allowed, floor
-        );
-        Err(AnalogError::run(RunCode::E0512, SolverDomain::Transient, detail).with_time(self.system.time))
-    }
-
-    /// How many times the rounding of its values a jump of a chain's argument must exceed, beside `reltol` of its
-    /// magnitude, to be told from the rounding of a continuous value; it must also be more than half the step's
-    /// whole change, which a continuous value's slope makes, however short the step.
-    const JUMP_ROUNDINGS: f64 = 64.0;
-
-    /// What forced the size of the attempt `prediction`, in words, or `None` when the step controller chose it
-    /// alone: the user's largest step, a `bound_step` cap, the stop time, a landing on a crossing or a scheduled
-    /// time, or a Newton failure that cut it.
-    fn forced_step_cause(&self, run: &DeviceRun, prediction: &StepPrediction, landing: bool) -> Option<String> {
-        if run.newton_cut {
-            return Some("Newton's failures cut".to_string());
-        }
-        if landing || (prediction.time_next - run.proposed).abs() >= run.sample_point {
-            return Some("a landing on a crossing or on a scheduled time forced".to_string());
-        }
-        match run.bound {
-            ProposalBound::Controller => None,
-            ProposalBound::MaxStep => Some(format!("the largest step `max_step` of {:e} s forced", self.options.max_time_step)),
-            ProposalBound::Cap => Some(format!("a `bound_step` cap of {:e} s forced", run.cap)),
-            ProposalBound::Stop => Some("the landing on the stop time forced".to_string()),
-        }
-    }
-
-    /// Takes back the converged attempt that `chain_verdict` asked to retake: the next attempt starts from the
-    /// chain floor, which the step controller keeps from then on.
-    fn retake_at_chain_floor(&mut self, run: &mut DeviceRun) {
-        let st = &mut run.time_loop;
-        st.rejected_truncation += 1;
-        st.last_step_accepted = false;
-        st.time_step = run.chain_floor;
-    }
-
-    /// Whether an attempt of `step` is at the chain floor: within one tick of it.
-    fn is_at_chain_floor(&self, run: &DeviceRun, step: f64) -> bool {
-        run.chain_floor > 0.0 && step <= run.chain_floor + run.sample_point
-    }
-
-    /// Refuses a transient of a circuit whose chain of derivatives it cannot form (§17.2 Resolution "a derivative of
-    /// a derivative", rules 3 and 6): `E0512`, naming the `ddt`. Its first attempt fails, before any step.
-    fn refuse_chain(&self) -> crate::circuit::result::Result<()> {
-        use piperine_analog_solver::error::{AnalogError, RunCode, SolverDomain};
-        let Some(detail) = self.system.circuit.abi.analog.chain_refusal() else { return Ok(()) };
-        Err(AnalogError::run(RunCode::E0512, SolverDomain::Transient, detail).with_time(self.system.time))
-    }
-
     /// What the step to `t_next` is expected to be, and the jump position the system reads it from. A step that does not
     /// advance is the solver's error.
     fn predict(&mut self, run: &mut DeviceRun, t_next: f64) -> crate::circuit::result::Result<StepPrediction> {
-        self.refuse_chain()?;
         run.attempted = t_next;
         let st = &mut run.time_loop;
         if t_next <= st.current_time {
@@ -619,7 +513,6 @@ impl TransientSolver<'_> {
         let PendingStep { prediction, snapshot, milne, over_error_at_floor } =
             run.pending.take().expect("accept follows a converged attempt");
         run.retaking = false;
-        run.newton_cut = false;
         run.undo = Some(AcceptUndo {
             time_loop: run.time_loop.clone(),
             prev_time_step: self.system.prev_time_step,

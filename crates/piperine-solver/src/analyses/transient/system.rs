@@ -72,8 +72,6 @@ pub struct TransientSystem<'a> {
     pub uic_clamps: Vec<UicClamp>,
     /// While true, the clamps stamp — released after the first accepted step.
     pub uic_hold: bool,
-    /// The zero-based Newton iteration being assembled, for [`converged`](NonLinearSystem::converged).
-    pub(super) iteration: usize,
     /// An error a Newton callback met (they return nothing): the driver
     /// takes it after the solve that raised it.
     pub(super) callback_error: Option<piperine_analog_solver::error::AnalogError>,
@@ -105,17 +103,8 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         !self.circuit.abi.analog.limiting_active().is_empty()
     }
 
-    /// A circuit where a `ddt` reads a `ddt` never accepts the first iteration of a solve, which
-    /// linearizes at the predicted point: ngspice's rule for every transient solve (§17.2 Resolution
-    /// "a derivative of a derivative"). The value a further `ddt` differentiates carries the error
-    /// the update test lets through, amplified by every differentiation after it.
-    fn converged(&self, _state: &CircularArrayBuffer2<f64>, _delta: &ArrayView1<f64>) -> bool {
-        self.iteration > 0 || !self.circuit.abi.analog.differentiates_derivatives()
-    }
-
     /// Every Newton iteration but the first ends here (ABI §6.2).
     fn before_iter_callback(&mut self, _state: &CircularArrayBuffer2<f64>, iteration_number: usize) {
-        self.iteration = iteration_number;
         if iteration_number > 0 {
             self.circuit.abi.analog.end_iteration();
         }

@@ -80,8 +80,8 @@ pub enum RunCode {
     E0507,
     /// A transient step fails at the smallest step.
     E0508,
-    /// The derivative a chain of `ddt`s ends with cannot be formed to the run's tolerance: its rounding
-    /// bound exceeds it at the step taken.
+    /// A transient of a circuit in which a differentiating `ddt` reads the derivative of another (§17.2 Resolution
+    /// "a derivative of a derivative").
     E0512,
 }
 

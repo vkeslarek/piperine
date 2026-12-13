@@ -10,8 +10,7 @@ use piperine_abi::shape::index::DiscretePinIndex;
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
 use super::cell::RealCell;
-use super::ddt::{DdtStamp, History, DdtStage, JumpPosition, ValueJump};
-use super::differentiation::ChainRefusal;
+use super::ddt::{DdtStamp, History, DdtStage, JumpPosition};
 use super::convolution::{CompactionTolerances, ConvolutionStamp, ConvolutionStep, Convolved};
 use super::delay::{DelayStamp, Delayed};
 use super::flow::FlowStamp;
@@ -301,34 +300,6 @@ pub struct AssemblySnapshot {
     watched: Vec<Watched>,
 }
 
-/// The bound on the rounding of the derivative a chain of `ddt`s ends with (§17.2 Resolution "a derivative of a
-/// derivative"), as the transient tests it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ChainRounding {
-    /// The instance path of the term.
-    pub instance: String,
-    /// The term's name.
-    pub term: String,
-    /// The bound on the rounding of its latest derivative.
-    pub bound: f64,
-    /// The largest magnitude of its derivative over the rows it holds.
-    pub magnitude: f64,
-    /// Whether the term adds to a branch row (a potential contribution), whose unknowns are potentials.
-    pub branch: bool,
-}
-
-/// A jump in the argument of a chain's first differentiation (§17.2 Resolution "a derivative of a derivative",
-/// rule 2), as the transient tests it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ChainJump {
-    /// The instance path of the term.
-    pub instance: String,
-    /// The term's name.
-    pub term: String,
-    /// The jump and what tells it from a corner.
-    pub jump: ValueJump,
-}
-
 /// The device assembly of one circuit: its plan, the discrete slots its
 /// functions read, and every function's last call.
 #[derive(Debug)]
@@ -373,7 +344,7 @@ impl Assembly {
                     })
                     .collect(),
                 held: vec![AssemblyHeld::default(); inst.limits.len()],
-                ddt: inst.terms.iter().map(|t| History::of(t.derivative)).collect(),
+                ddt: vec![History::default(); inst.terms.len()],
                 delay: vec![Delayed::default(); inst.terms.len()],
                 convolution: vec![Convolved::default(); inst.terms.len()],
                 last_accepted: vec![LastAccepted::default(); inst.terms.len()],
@@ -443,28 +414,24 @@ impl Assembly {
         Ok(())
     }
 
-    /// Whether a term of the circuit takes a derivative rule other than the companion's: a
-    /// `ddt` of a `ddt` (§17.2 Resolution "a derivative of a derivative"). Such a circuit never
-    /// accepts the first Newton iteration of a transient solve.
-    pub fn differentiates_derivatives(&self) -> bool {
-        self.plan.differentiates
-    }
-
-    /// Why a transient cannot form a derivative of the circuit, naming the `ddt` (§17.2 Resolution "a derivative of
-    /// a derivative", rules 3 and 6): a chain of more than two differentiations in a row, or a differentiator of a
-    /// node an integrating term solves from a derivative its own state reads. `None` in every other circuit.
+    /// Why a transient cannot run the circuit, when a differentiating `ddt` reads the derivative another forms
+    /// (§17.2 Resolution "a derivative of a derivative"): the report names both, by instance and source position.
+    /// `None` in every other circuit.
     pub fn chain_refusal(&self) -> Option<String> {
-        let name = |(i, t): (usize, usize)| (self.plan.instances[i].path.clone(), self.plan.instances[i].terms[t].name.clone());
-        Some(match self.plan.refusal? {
-            ChainRefusal::Deep { at, depth } => {
-                let (instance, term) = name(at);
-                format!("the chain of `ddt`s that ends in term `{term}` of `{instance}` differentiates {depth} times in a row: a transient forms a `ddt` of a `ddt`, two in a row, and no longer chain")
-            }
-            ChainRefusal::Unformable { at } => {
-                let (instance, term) = name(at);
-                format!("the derivative of term `{term}` of `{instance}` cannot be formed: what it differentiates is integrated by a `ddt` whose own state reads a derivative, so it carries the derivative of that derivative with the integration's stage error")
-            }
-        })
+        let chain = self.plan.chain?;
+        let place = |(i, t): (usize, usize)| {
+            let instance = &self.plan.instances[i];
+            let term = &instance.terms[t];
+            let origin = if term.origin.is_empty() { term.name.as_str() } else { term.origin.as_str() };
+            format!("the `ddt` at {origin} in `{}`", instance.path)
+        };
+        let (reader, source) = (place(chain.reader), place(chain.source));
+        let what = if reader == source {
+            format!("a further `ddt` differentiates the derivative that {source} forms")
+        } else {
+            format!("{reader} differentiates the derivative that {source} forms")
+        };
+        Some(format!("{what}: a transient does not form a derivative of a derivative; a small-signal analysis does"))
     }
 
     /// The limits that veto convergence of the iteration just assembled:
@@ -646,9 +613,6 @@ impl Assembly {
     ) -> Result<(), AnalogError> {
         self.evaluate(x, amb)?;
         self.stage = stage;
-        if stage.is_some_and(|stage| stage.restarts()) {
-            self.decide_carries();
-        }
         self.jump_read = stage.is_some_and(|stage| stage.jump == JumpPosition::Reads);
         out.clear();
         if stage.is_some() {
@@ -790,112 +754,29 @@ impl Assembly {
             for (ti, t) in inst.terms.iter().enumerate() {
                 if t.operator == TermOperator::TimeDerivative {
                     let q = Limits::new(inst).linear(t, st).value;
-                    let i = stage.map_or(0.0, |stage| st.ddt[ti].derivative_at(stage, q));
-                    st.ddt[ti].push(q, i, stage);
-                    if st.ddt[ti].moves() {
-                        st.ddt[ti].remember_inputs(Self::input_bytes(&self.slots, &t.chain.inputs));
-                    }
+                    let i = stage.map_or(0.0, |stage| st.ddt[ti].companion_current(stage, q));
+                    st.ddt[ti].push(q, i);
                 }
             }
         }
         Ok(())
     }
 
-    /// The bytes of the slots `inputs`, one after the other.
-    fn input_bytes(slots: &[Vec<u8>], inputs: &[usize]) -> Vec<u8> {
-        inputs.iter().flat_map(|slot| slots[*slot].iter().copied()).collect()
-    }
-
-    /// At a restart, decides for every term of a chain whether its motion carries across: when no slot its
-    /// inputs read changed since the latest converged solve (§17.2 Resolution "a derivative of a derivative").
-    fn decide_carries(&mut self) {
-        let Assembly { plan, state, slots, .. } = self;
-        for (inst, st) in plan.instances.iter().zip(state.iter_mut()) {
-            for (ti, t) in inst.terms.iter().enumerate() {
-                if t.operator == TermOperator::TimeDerivative && st.ddt[ti].moves() {
-                    st.ddt[ti].decide_carry(&Self::input_bytes(slots, &t.chain.inputs));
-                }
-            }
-        }
-    }
-
-    /// The bound on the rounding of the derivative of every term that ends a chain (a `ddt` that reads a
-    /// derivative) at the latest converged solve, with the largest magnitude of that derivative over its rows
-    /// (§17.2 Resolution "a derivative of a derivative"). Each term's bound reads the bounds of the derivatives its
-    /// state reads, each times the magnitude of the state's partial against the unknown that derivative's row solves.
-    pub fn chain_roundings(&self) -> Vec<ChainRounding> {
-        let mut out = Vec::new();
-        for (i, inst) in self.plan.instances.iter().enumerate() {
-            for (ti, t) in inst.terms.iter().enumerate() {
-                if t.operator == TermOperator::TimeDerivative && !t.chain.sources.is_empty() {
-                    let bound = self.state[i].ddt[ti].rounding(self.input_rounding((i, ti)));
-                    let branch = [&t.plus, &t.minus].into_iter().flatten().any(|end| end.is_branch());
-                    out.push(ChainRounding { instance: inst.path.clone(), term: t.name.clone(), bound, magnitude: self.state[i].ddt[ti].magnitude(), branch });
-                }
-            }
-        }
-        out
-    }
-
-    /// The jumps the arguments of the chains' first differentiations made in the latest step, which read a jump
-    /// (§17.2 Resolution "a derivative of a derivative", rule 2): one per term whose value the step changed by more
-    /// than a slope accounts for. Empty after any other step.
-    pub fn chain_jumps(&self) -> Vec<ChainJump> {
-        let mut out = Vec::new();
-        for (inst, st) in self.plan.instances.iter().zip(&self.state) {
-            for (ti, t) in inst.terms.iter().enumerate() {
-                if t.operator == TermOperator::TimeDerivative && t.derivative.points > 0
-                    && let Some(jump) = st.ddt[ti].jump()
-                {
-                    out.push(ChainJump { instance: inst.path.clone(), term: t.name.clone(), jump });
-                }
-            }
-        }
-        out
-    }
-
-    /// The bound on the rounding the state of term `at` carries from the derivatives it reads: each source's
-    /// bound times the magnitude of the state's partial against the unknown the source's row solves. A source
-    /// reads no derivative itself (a chain is two differentiations at most).
-    fn input_rounding(&self, at: (usize, usize)) -> f64 {
-        let inst = &self.plan.instances[at.0];
-        let term = &inst.terms[at.1];
-        if term.chain.sources.is_empty() {
-            return 0.0;
-        }
-        let st = &self.state[at.0];
-        let partials: Vec<(Option<usize>, f64)> = Limits::new(inst).linear(term, st).cols().map(|(column, g)| (column.index(), g)).collect();
-        term.chain
-            .sources
-            .iter()
-            .map(|source| {
-                let gain: f64 = partials.iter().filter(|(column, _)| source.column.is_some() && *column == source.column).map(|(_, g)| g.abs()).sum();
-                gain * self.state[source.at.0].ddt[source.at.1].rounding(0.0)
-            })
-            .sum()
-    }
-
     /// The `DDT` states of the step the last two stages completed: per term, its value at `t_n`,
     /// `t_{n+γ}` and `t_{n+1}` (the three newest history rows), its companion current at `t_n`
     /// and `t_{n+1}`, and its own `abstol` when the instance gave a finite positive one. What the
     /// truncation test measures (§15.2 rule 1, §17.2 Resolution); a row no stage produced reads
-    /// 0 for its current. A state that reads a derivative is left out while one of its three rows is
-    /// no sample of its motion (§17.2 Resolution "a derivative of a derivative").
+    /// 0 for its current.
     pub fn ddt_states(&self) -> Vec<DdtState> {
         let mut out = Vec::new();
-        for (i, (inst, st)) in self.plan.instances.iter().zip(&self.state).enumerate() {
+        for (inst, st) in self.plan.instances.iter().zip(&self.state) {
             for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| t.operator == TermOperator::TimeDerivative) {
                 let h = &st.ddt[ti];
-                if !h.measured() {
-                    continue;
-                }
                 let abstol = t.abstol.map(|s| RealCell::read(&self.slots[s]));
-                let noise = self.input_rounding((i, ti));
                 out.push(DdtState {
                     charge: [h.back(3), h.back(2), h.back(1)],
                     current: [h.current_back(3), h.current_back(1)],
                     abstol: abstol.filter(|a| a.is_finite() && *a > 0.0),
-                    noise,
                 });
             }
         }
