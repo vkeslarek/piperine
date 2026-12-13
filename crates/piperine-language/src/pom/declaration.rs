@@ -327,6 +327,8 @@ pub struct DeclaredVariantData {
 /// `trait Name<..>: Super { items }`; generics and items are children.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TraitData {
+    /// `extern "intrinsic" trait`: the ABI string, kept as written (§3 rule 10).
+    pub abi: Option<Literal>,
     /// Written supertrait paths.
     pub supertraits: Vec<PathId>,
 }

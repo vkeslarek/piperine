@@ -540,6 +540,19 @@ impl<'d> ReflectedTrait<'d> {
         self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
+    /// The ABI string of `extern "intrinsic" trait`, without quotes.
+    pub fn abi(self) -> Option<&'d str> {
+        match &self.data().abi {
+            Some(Literal { kind: LiteralKind::Str { text, .. }, .. }) => Some(text.as_str()),
+            _ => None,
+        }
+    }
+
+    /// Whether the trait is `extern "intrinsic"`: a trait of `std` the core provides (§3 rule 10).
+    pub fn is_intrinsic(self) -> bool {
+        self.data().abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
+    }
+
     /// The declared supertrait paths in source order.
     pub fn supertraits(self) -> Vec<ReflectedPath<'d>> {
         self.data().supertraits.iter().map(|p| self.declaration.design().path(*p)).collect()

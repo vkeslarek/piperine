@@ -607,6 +607,8 @@ A variant of an enum.
 | --- | --- | --- |
 | `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the trait. |
 | `impls(self)` | `Vec<Impl<'d>>` | The `impl Trait for Type` blocks of this trait (its implementors), in source order. |
+| `abi(self)` | `Option<&'d str>` | The ABI string of `extern "intrinsic" trait`, without quotes; none for a plain trait. |
+| `is_intrinsic(self)` | `bool` | Whether the trait is `extern "intrinsic"`: a trait of `std` the core provides. |
 | `supertraits(self)` | `Vec<ReflectedPath<'d>>` | The `: Super` bounds, as paths. |
 | `items(self)` | `Vec<Declaration<'d>>` | The functions and constants, in source order. |
 

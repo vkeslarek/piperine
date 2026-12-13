@@ -107,8 +107,9 @@ impl SyntaxPrinter<'_> {
                 } else {
                     format!(": {}", t.supertraits.iter().map(|p| self.path(p)).collect::<Vec<_>>().join(" + "))
                 };
+                let abi = t.abi.as_ref().map_or(String::new(), |abi| format!("extern {} ", self.literal(abi)));
                 format!(
-                    "trait {}{}{supers} {}",
+                    "{abi}trait {}{}{supers} {}",
                     t.name.spelled(),
                     self.generics(&t.generics),
                     Self::braces(&self.impl_items(&t.items, brace))

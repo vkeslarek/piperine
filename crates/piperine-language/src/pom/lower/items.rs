@@ -113,7 +113,7 @@ impl Lowerer<'_> {
         self.generics(&t.generics);
         let supertraits = t.supertraits.iter().map(|p| self.path(p)).collect();
         self.impl_items(&t.items);
-        DeclarationKind::Trait(TraitData { supertraits })
+        DeclarationKind::Trait(TraitData { abi: t.abi.clone(), supertraits })
     }
 
     /// An `impl`: generics, then its items, as children of the block.

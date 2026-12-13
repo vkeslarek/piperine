@@ -461,6 +461,7 @@ impl<'d> Rebuild<'d> {
                 }),
             }),
             DeclarationKind::Trait(t) => ast::ItemKind::Trait(ast::TraitDeclaration {
+                abi: t.abi.clone(),
                 name: Self::identifier(self.name(d)),
                 generics: self.generics(d),
                 supertraits: t.supertraits.iter().map(|p| self.path(*p)).collect(),

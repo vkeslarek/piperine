@@ -427,8 +427,11 @@ impl ItemGrammar {
                 },
             });
 
-        let trait_decl = TokenInput::keyword(Keyword::Trait)
-            .ignore_then(TokenInput::identifier())
+        let trait_decl = TokenInput::keyword(Keyword::Extern)
+            .ignore_then(TokenInput::string_literal())
+            .or_not()
+            .then_ignore(TokenInput::keyword(Keyword::Trait))
+            .then(TokenInput::identifier())
             .then(GenericsGrammar::parameters(h).or_not())
             .then(
                 TokenInput::punctuation(Punctuation::Colon)
@@ -437,8 +440,8 @@ impl ItemGrammar {
             )
             .then_ignore(ItemGrammar::removed_where())
             .then(ItemGrammar::impl_items(h))
-            .map(|(((name, generics), supertraits), items)| {
-                ItemKind::Trait(TraitDeclaration { name, generics, supertraits: supertraits.unwrap_or_default(), items })
+            .map(|((((abi, name), generics), supertraits), items)| {
+                ItemKind::Trait(TraitDeclaration { abi, name, generics, supertraits: supertraits.unwrap_or_default(), items })
             });
 
         // A leading `::` is removed (B.3.6): reported at the `::`, the tree kept.

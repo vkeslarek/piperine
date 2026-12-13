@@ -1298,3 +1298,31 @@ fn a_stage_attribute_parses_on_an_item() {
         assert!(matches!(&args[..], [AttributeArgument::Path(path)] if path.segments[0].identifier.name == stage), "{stage}");
     }
 }
+
+#[test]
+fn extern_intrinsic_parses_on_every_item_kind() {
+    // §3 rule 10, B.3.2: `extern "intrinsic"` stands before a `struct`, a `trait`, a `fn`, a method and a `module`.
+    let source = "\
+extern \"intrinsic\" struct S;
+extern \"intrinsic\" trait Tr { extern \"intrinsic\" fn m(self) -> f64; }
+extern \"intrinsic\" fn f(x: f64) -> f64;
+impl S { extern \"intrinsic\" fn g(self) -> f64; }
+extern \"intrinsic\" module M(a: f64) {}
+";
+    let file = ParsedSource::file(source);
+    assert_eq!(file.items.len(), 5);
+    let is_intrinsic = |abi: &Option<Literal>| abi.as_ref().is_some_and(Literal::is_intrinsic_abi);
+    let ItemKind::Struct(s) = &file.items[0].kind else { panic!("{:?}", file.items[0].kind) };
+    assert!(is_intrinsic(&s.abi));
+    let ItemKind::Trait(t) = &file.items[1].kind else { panic!("{:?}", file.items[1].kind) };
+    assert!(is_intrinsic(&t.abi));
+    let ImplItemKind::Fn(method) = &t.items[0].kind else { panic!("not a fn") };
+    assert!(is_intrinsic(&method.abi));
+    let ItemKind::Fn(f) = &file.items[2].kind else { panic!("{:?}", file.items[2].kind) };
+    assert!(is_intrinsic(&f.abi));
+    let ItemKind::Impl(i) = &file.items[3].kind else { panic!("{:?}", file.items[3].kind) };
+    let ImplItemKind::Fn(method) = &i.items[0].kind else { panic!("not a fn") };
+    assert!(is_intrinsic(&method.abi));
+    let ItemKind::Module(m) = &file.items[4].kind else { panic!("{:?}", file.items[4].kind) };
+    assert!(is_intrinsic(&m.abi));
+}

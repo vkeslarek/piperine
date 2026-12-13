@@ -846,3 +846,35 @@ const B: u32 = 2;
     let constant = design.find("B").unwrap().attribute("stage").expect("attribute stage");
     assert_eq!(constant.paths().iter().map(|p| p.text()).collect::<Vec<_>>(), ["const"]);
 }
+
+#[test]
+fn an_intrinsic_marker_is_kept_as_written() {
+    // §3 rule 10: the POM keeps `extern "intrinsic"` on a struct, a trait, a function and a module as written, and a
+    // declaration without it keeps none.
+    let text = "\
+extern \"intrinsic\" struct S;
+extern \"intrinsic\" trait Tr { extern \"intrinsic\" fn m(self) -> f64; }
+extern \"intrinsic\" fn f(x: f64) -> f64;
+extern \"intrinsic\" module M(a: f64) {}
+trait Plain {}
+fn g() {}
+";
+    let design = PomSource::build(text);
+    let items = design.root().children();
+    let intrinsic = items
+        .iter()
+        .map(|d| match d.kind() {
+            DeclarationKind::Struct(s) => s.is_intrinsic(),
+            DeclarationKind::Trait(_) => d.as_trait().expect("a trait").is_intrinsic(),
+            DeclarationKind::Fn(f) => f.is_intrinsic(),
+            DeclarationKind::Module(m) => m.is_intrinsic(),
+            other => panic!("{other:?}"),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(intrinsic, [true, true, true, true, false, false]);
+    let tr = items[1].as_trait().expect("trait Tr");
+    assert_eq!(tr.abi(), Some("intrinsic"));
+    assert!(tr.is_intrinsic());
+    let method = tr.items().into_iter().next().and_then(|d| d.as_function()).expect("method m");
+    assert!(method.is_intrinsic());
+}

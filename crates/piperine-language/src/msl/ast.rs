@@ -1049,6 +1049,8 @@ pub enum ImplItemKind {
 /// An authored trait, its supertraits and its items.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TraitDeclaration {
+    /// `extern "intrinsic" trait`: the ABI string of a trait the core provides (§3 rule 10).
+    pub abi: Option<Literal>,
     /// Trait name.
     pub name: Identifier,
     /// Generic parameters, if written.
