@@ -30,16 +30,6 @@ This appendix is normative. It is the closed catalogue of the library of the val
 | `saturating_add` | `fn saturating_add(self, o: Self) -> Self` | clamps at the bounds |
 | `saturating_sub` | `fn saturating_sub(self, o: Self) -> Self` | clamps at the bounds |
 | `saturating_mul` | `fn saturating_mul(self, o: Self) -> Self` | clamps at the bounds |
-| `abs_diff` | `fn abs_diff(self, o: Self) -> UInt<N>` | the distance, never negative; for `UInt<N>` the result is `Self` |
-| `wrapping_add` | `fn wrapping_add(self, o: Self) -> Self` | modulo `2^N` |
-| `wrapping_sub` | `fn wrapping_sub(self, o: Self) -> Self` | modulo `2^N` |
-| `wrapping_mul` | `fn wrapping_mul(self, o: Self) -> Self` | modulo `2^N` |
-| `leading_zeros` | `fn leading_zeros(self) -> u32` | zero bits above the highest set bit, among the `N` |
-| `trailing_zeros` | `fn trailing_zeros(self) -> u32` | zero bits below the lowest set bit |
-| `count_ones` | `fn count_ones(self) -> u32` | set bits |
-| `rotate_left` | `fn rotate_left(self, n: u32) -> Self` | the `N` bits rotated; `n` is taken modulo `N` |
-| `rotate_right` | `fn rotate_right(self, n: u32) -> Self` | likewise |
-| `div_euclid` | `fn div_euclid(self, d: Self) -> Self` | panics if `d` is zero |
 
 **Dynamic semantics**
 
@@ -51,21 +41,6 @@ This appendix is normative. It is the closed catalogue of the library of the val
 6. `signum` is `-1`, `0` or `1` as the value is negative, zero or positive.
 7. `checked_add`, `checked_sub` and `checked_mul` are `Some` of the mathematical result when it fits the type, and `None` otherwise.
 8. `saturating_add`, `saturating_sub` and `saturating_mul` are the mathematical result when it fits the type, the greatest value of the type when it lies above, and the least when it lies below.
-9. `abs_diff` is `|self - o|` computed in the integers, as `UInt<N>`: it does not wrap for a signed type.
-10. `wrapping_add`, `wrapping_sub` and `wrapping_mul` are the mathematical result modulo `2^N`, in the representation of the type; for the operators `+`, `-` and `*` this is what arithmetic already does (§1 rule 6), so they are the named form of it.
-11. `leading_zeros` is `N` for the value 0 and `N - 1 - k` for a value whose highest set bit is bit `k`; `trailing_zeros` is `N` for 0; `count_ones` is the number of bits equal to 1, among the `N`.
-12. `rotate_left(n)` moves each bit `n mod N` places toward the high end, the bits that leave entering at the low end; `rotate_right` is the opposite. A rotation by a multiple of `N` is the value.
-13. `div_euclid` is the integer `q` of the division `self = q · d + r` with `0 <= r < |d|`, the same `r` as `rem_euclid` (rule 5). For the least value of `Int<N>` and `d = -1` it wraps to the least value, as `abs` does (rule 1).
-
-**Associated constants.** The associated constants of the integer types are declared in their `std` impls and are items of the table:
-
-| Name | Declaration | Value |
-| --- | --- | --- |
-| `MIN` | `const MIN: Self` | `0` for `UInt<N>`, `-2^(N-1)` for `Int<N>` |
-| `MAX` | `const MAX: Self` | `2^N - 1` for `UInt<N>`, `2^(N-1) - 1` for `Int<N>` |
-| `BITS` | `const BITS: u32` | `N` |
-
-`u8::MAX`, `i16::MIN` and `u32::BITS` resolve (§1.1 Resolution).
 
 ## H.2 Float types
 
@@ -125,23 +100,6 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 9. `rem_euclid` is the remainder `r = x - d · q`, with `q` the integer that makes `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
 10. `is_nan` is true for NaN. `is_infinite` is true for the two infinities. `is_finite` is true for every other value.
 11. **Float `%`.** `a % b` on floats is the remainder of the division truncated toward zero: `a - b · trunc(a / b)`, with the sign of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the function of `Rem` for the four float widths (H.10), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`.
-12. `copysign(s)` is the magnitude of the value with the sign bit of `s`, NaN included. `mul_add(a, b)` is `self · a + b` rounded once.
-13. `to_degrees` is the value times `180.0 / PI` and `to_radians` the value times `PI / 180.0`, each constant computed in the format. `cbrt` is the real cube root, odd (`cbrt(-8.0)` is `-2.0`). `exp_m1` is `exp(x) - 1` and `ln_1p` is `ln(1 + x)`, each accurate when `x` is near 0 (rule 6 bounds both); `ln_1p(-1.0)` is `-inf`, and below `-1.0` it is NaN (rule 7).
-14. `div_euclid(d)` is the `q` of rule 9: `x = d · q + r`, `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
-
-**Associated constants.**
-
-| Name | Declaration | Value |
-| --- | --- | --- |
-| `EPSILON` | `const EPSILON: Self` | the difference between 1.0 and the next value of the format |
-| `MIN_POSITIVE` | `const MIN_POSITIVE: Self` | the least positive normal value |
-| `MAX` | `const MAX: Self` | the greatest finite value |
-| `MIN` | `const MIN: Self` | `-MAX` |
-| `INFINITY` | `const INFINITY: Self` | positive infinity |
-| `NEG_INFINITY` | `const NEG_INFINITY: Self` | negative infinity |
-| `NAN` | `const NAN: Self` | a NaN (its bits are implementation-defined, G.69) |
-
-`f64::EPSILON` resolves (§1.1 Resolution).
 
 ## H.3 `bool`
 
@@ -183,7 +141,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.5 Arrays
 
-`[T; N]`, for every `N`. The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T, const N: usize> [T; N]`, which also implements `IntoIterator<T>` and `Reversible<T>` (H.7, H.8).
+`[T; N]`, for every `N`. The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T, const N: usize> [T; N]`, which also implements `IntoIterator<T>` and `Reversible<T>` (H.7, §22.7).
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -231,7 +189,7 @@ The ten adaptors and consumers below, on an array's `iter()` and on a range. The
 | `count` | `fn count(self) -> usize` |  |
 | `zip` | `fn zip<U, I: IntoIterator<U>>(self, o: I) -> Iterator<(T, U)>` | `o` is any `IntoIterator<U>`: an iterator, an integer range or an array |
 | `enumerate` | `fn enumerate(self) -> Iterator<(usize, T)>` |  |
-| `rev` | `fn rev(self) -> Iterator<T>` | the function of `Reversible<T>` (H.8), implemented by the reversible sources |
+| `rev` | `fn rev(self) -> Iterator<T>` | the function of `Reversible<T>` (§22.7), implemented by the reversible sources |
 | `any` | `fn any<F: Fn(T) -> bool>(self, f: F) -> bool` |  |
 | `all` | `fn all<F: Fn(T) -> bool>(self, f: F) -> bool` |  |
 
@@ -346,7 +304,7 @@ The number types get their operators from impls in `std` with intrinsic bodies (
 | (the result of `branch`) | `ControlFlow<C, B>` | `enum ControlFlow<C, B> { Continue(C), Break(B) }` |
 | a left-out optional parameter | `Omittable` | `trait Omittable { fn omitted() -> Self; }` |
 | an argument that does not unify with its parameter | `Lift<U>` | `trait Lift<U> { fn lift(x: U) -> Self; }` |
-| `x as T` | `As<T>` | `trait As<T> { fn cast(self) -> T; }` (H.8) |
+| `x as T` | `As<T>` | `trait As<T> { fn cast(self) -> T; }` (§22.7) |
 
 1. `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, `R` being the result type of the enclosing function or closure. `Option` implements `Try` in MSL: `impl<T, U> Try<T, U?> for T?`. A result type with no impl is `E0180`; `?` outside a function and a closure is `E0185`. A model may implement `Try` for its own types.
 2. `Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for T?` is the one `std` impl of `Lift`, so `idt(x, 0.5)` passes `Some(0.5)` and `idt(x, Some(0.5))` is legal. `Lift` is consulted only at an argument, a connection or a param-block value, after unification fails, in one step, never for a receiver, an operand, a `let`, a result or a field, never at a bare type parameter; two impls that accept one argument are `E0181`, none with the types differing `E0180`.

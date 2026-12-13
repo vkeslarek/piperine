@@ -1012,7 +1012,7 @@ of the functions it calls. A function may belong to several classes; the restric
   `extern "intrinsic" struct Name<T>;` with no field: no struct expression makes one (`E0186`). An intrinsic trait takes impls in `std`
   alone (§3.7.7). A method whose body the core provides is found by the ordinary lookup (§3.7.8) and typed from its **declared
   signature**, with no row typed by contract: `sum` is bounded by `Add` and by `Zero`, `fold` types its accumulator by P5.2, `zip`
-  takes any `IntoIterator<T>`, `and_then` takes any `Fn` value, and a generic argument is inferred from the expected type (P5.2). The
+  takes any `IntoIterator<T>`, and a generic argument is inferred from the expected type (P5.2). The
   compiler recognises an item of `std` by the identity of its declaration, never by a spelling or by the length of the path written
   (P1.7). That `extern "intrinsic"` and `#[stage]` stand in `std` alone is **exception** 4.
 - **§3 rule 11.** `#[derivative(f, …)]` names one function for each `f64` parameter, in order.
