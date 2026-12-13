@@ -1,11 +1,11 @@
 //! A `ddt` of a `ddt` run from MSL source (Part IV §14.5.1: the argument of `ddt` is any `f64` expression; §17.2
 //! Resolution "a derivative of a derivative"): a transient refuses every chain, a differentiating `ddt` that reads the
-//! derivative another forms, before its operating point and whatever its step, with `E0512` naming both `ddt`s by
+//! derivative another forms, before its operating point and whatever its step, with `E0512` naming the `ddt`s by
 //! instance and source position: inline, through a node, through a current, three in a row, summed over an unrolled
-//! `for` and under `ddx`. A second-order equation written with `ddt(ddt(..))` of its own node integrates and runs, as
-//! ngspice-47's series RLC does; a differentiator into a capacitor is no chain and runs; the small-signal analysis of a
-//! chain is `−ω²` times its argument. The twin is `tests/structure/nested_derivative.msl`, the deck
-//! `tests/structure/nested_ode.cir`; the tolerances are the existing `TRAN_VOLTAGE` and `AC_MAGNITUDE`.
+//! `for`, under `ddx` and through an RC node. A second-order equation written with `ddt(ddt(..))` of its own node
+//! integrates and runs, as ngspice-47's series RLC does; a differentiator into a capacitor is no chain and runs; the
+//! small-signal analysis of a chain is `−ω²` times its argument. The twin is `tests/structure/nested_derivative.msl`,
+//! the deck `tests/structure/nested_ode.cir`; the tolerances are the existing `TRAN_VOLTAGE` and `AC_MAGNITUDE`.
 
 #![cfg(unix)]
 
@@ -109,6 +109,16 @@ fn a_chain_of_derivatives_is_refused_before_the_transient_starts() {
     Bench { top: "ThriceBench" }.refused_with(&Refusal::between(
         "the `ddt` at nested_derivative.msl:21:36 in `ThriceBench.m`",
         "the `ddt` at nested_derivative.msl:21:40 in `ThriceBench.m`",
+    ));
+}
+
+#[test]
+fn a_chain_through_an_rc_node_is_refused() {
+    // the second differentiator reads the node of an RC that the first differentiator drives, so it differentiates a
+    // derivative through the solve, although the capacitor between them integrates: refused as a chain written inline.
+    Bench { top: "RcChainBench" }.refused_with(&Refusal::between(
+        "the `ddt` at nested_derivative.msl:39:46 in `RcChainBench.d2`",
+        "the `ddt` at nested_derivative.msl:39:46 in `RcChainBench.d1`",
     ));
 }
 

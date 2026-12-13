@@ -86,3 +86,7 @@ module DifferentiatorRcBench() { signal a: Electrical; signal m: Electrical; sig
 
 /// `Line` on a small-signal source of magnitude 1: `v(o) = −ω²·1 µ·v(a)` at every frequency.
 module SmallSignalBench() { signal a: Electrical; signal o: Electrical; let s = SmallSignalSource { ac: 1.0 }(a); let m = Line(a, o); }
+
+/// A differentiator of the parabola (`v(m) = 2000·t` V) through 1 kΩ into 100 nF, and a differentiator of the RC node:
+/// the node moves with the first derivative, so the second differentiator reads a derivative through the solve.
+module RcChainBench() { signal a: Electrical; signal m: Electrical; signal n: Electrical; signal o: Electrical; let s = Parabola(a); let d1 = Differentiator(a, m); let r = Resistor(m, n); let c = Capacitor(n, gnd); let d2 = Differentiator(n, o); }
