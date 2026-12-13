@@ -404,6 +404,24 @@ fn an_underscore_in_the_signature_of_an_item_is_e0181() {
 }
 
 #[test]
+fn a_closure_that_captures_cast_to_a_function_pointer_is_refused() {
+    // §1.2.10, §1.2.11, §1.4.5, GAPS L85: a cast to `fn(f64) -> f64` is a conversion like any other, so a closure that captures
+    // does not become a function pointer through `as`, whether it is called, passed, held by a field or bound by an annotated
+    // `let`; a closure that captures nothing cast so runs
+    let capturing = "let k = 0.49; let c = |y: f64| y * k;";
+    for use_ in [
+        "let p = c as fn(f64) -> f64; let r = p(2.0);",
+        "let p = c as fn(f64) -> f64; let r = apply(p, 2.0);",
+        "let p = c as fn(f64) -> f64; let h = Holder { f: p }; let r = (h.f)(2.0);",
+        "let p = c as fn(f64) -> f64; let q: fn(f64) -> f64 = p; let r = q(2.0);",
+        "let r = (c as fn(f64) -> f64)(2.0);",
+    ] {
+        CaptureCases::assert_refused(&format!("{capturing} {use_}"));
+    }
+    assert_eq!(CaptureCases::outcome("let c = |y: f64| y * 3.0; let p = c as fn(f64) -> f64; let r = apply(p, 2.0);"), []);
+}
+
+#[test]
 fn a_closure_that_captures_returned_through_a_function_pointer_result_is_refused() {
     // §1.2.10, §1.2.11, GAPS L85: a result of type `fn(f64) -> f64` is a function pointer, so a closure that captures returned
     // through it is refused by name, the value of the body or a `return`; one that captures nothing is returned

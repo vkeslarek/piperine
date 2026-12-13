@@ -526,14 +526,19 @@ impl ExpressionTyping<'_, '_> {
         {
             return Some(target);
         }
-        if let Some(source) = source
-            && source != target
-            && !(numeric(&target) && (numeric(&source) || (source == CheckedType::Bool && target.is_integer())))
+        if let Some(source) = &source
+            && *source != target
+            && !(numeric(&target) && (numeric(source) || (*source == CheckedType::Bool && target.is_integer())))
         {
             let file = self.file_of_expression(operand);
             let span = self.state.design.expression_node(operand).span;
             let (found, wanted) = (source.name(self.state.design), target.name(self.state.design));
             self.coded(file, "E0182", span, format!("no `as` conversion from `{found}` to `{wanted}`"), &format!("`{found}` does not convert `as` `{wanted}`"));
+        }
+        // a cast to the same type is a conversion like any other: a value that may be a closure that captures does not become
+        // a written function pointer through it (§1.2.10, §1.2.11)
+        if let Some(source) = source.filter(|found| *found == target) {
+            self.convert_capture(operand, &source, &target);
         }
         Some(target)
     }
