@@ -19,6 +19,7 @@ use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{BinaryOp, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
 
+use super::dispatch::Dispatch;
 use super::shape::{Part, Tangent, TangentShape};
 use super::{Differentiation, NotDifferentiable};
 
@@ -85,8 +86,9 @@ pub(crate) struct TangentFrame {
     pub(crate) locals: Vec<Local>,
     /// The tangent local of each local whose tangent is held in one.
     pub(crate) tangent_of: BTreeMap<u32, u32>,
-    /// The closure each local is bound to, by the `let` that bound it: a call of the local runs that closure where it stands.
-    pub(crate) closures: BTreeMap<u32, ExpressionId>,
+    /// The function value each local is bound to, by the `let` that bound it, when the differentiator can name its leaves
+    /// (`dispatch`): a call of the local runs the leaf it holds where it stands.
+    pub(crate) function_values: BTreeMap<u32, ExpressionId>,
     /// The locals written more than once (assigned, declared mutable, or bound by more than one `let`): their tangent
     /// is held in a local from their first binding, zero or not.
     held: BTreeSet<u32>,
@@ -122,7 +124,7 @@ impl TangentFrame {
         }
         let mut held = scan.held;
         held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), closures: BTreeMap::new(), held, written: Vec::new(), loops: Vec::new() }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, written: Vec::new(), loops: Vec::new() }
     }
 
     /// Whether the tangent of `local` is held in a local from its first binding.
@@ -218,9 +220,9 @@ impl Differentiation<'_> {
                 Expression::Closure { .. } => {}
                 Expression::Block { statements, .. } if !statements.is_empty() => return false,
                 Expression::Call { function, .. } if self.binds_calls() && self.calls_a_tangent_function(*function) => return false,
-                // a call of a function or a closure the frame knows, whose result carries a tangent, is written out where
-                // it stands; a call of a value it does not know is read as it is (`Differentiation::value_call`)
-                Expression::CallValue { callee, .. } if self.frame.is_some() && self.carries(&self.type_of(at)) && self.resolved_callee(*callee).is_some() => return false,
+                // a call of a function value whose leaves the frame can name, whose result carries a tangent, is written out
+                // where it stands (`dispatch`); a call of a value it cannot is read as it is (`Differentiation::value_call`)
+                Expression::CallValue { callee, .. } if self.frame.is_some() && self.carries(&self.type_of(at)) && self.dispatch_of(*callee).is_some() => return false,
                 _ => open.extend(kind.operands()),
             }
         }
@@ -323,37 +325,75 @@ impl Differentiation<'_> {
         Ok(flat)
     }
 
-    /// The call `callee(arguments)` of a function value, written where it stands: a call of a named function is that call,
-    /// and a call of a closure binds its params to the arguments, with their tangents, and runs its body in the frame, so
-    /// what the closure captured keeps its tangent. A value that is neither is a call through a function value.
+    /// The call `callee(arguments)` of a function value, written where it stands (`dispatch`): a call of a named function is
+    /// that call, a call of a closure binds its params to the arguments, with their tangents, and runs its body in the frame,
+    /// so what the closure captured keeps its tangent, and a callee chosen at run time is the same choice over the calls of
+    /// its leaves, the arguments bound once before it, none of which may move (§14.2.3, the one refusal). A value whose leaves
+    /// the frame cannot name is a call through a `fn` pointer.
     fn called_value(&mut self, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
-        match self.resolved_callee(callee) {
-            Some(Expression::FunctionRef(function)) => {
+        match self.dispatch_of(callee) {
+            Some(Dispatch::Function(function)) => {
                 let call = self.add_expression(Expression::Call { function, arguments: arguments.to_vec() }, value_type.clone(), origin);
                 self.flatten(call)
             }
-            Some(Expression::Closure { params, body }) if params.len() == arguments.len() => {
+            Some(Dispatch::Closure { params, body }) if params.len() == arguments.len() => {
                 let values = self.flatten_list(arguments, origin)?;
                 for (param, value) in params.iter().zip(values) {
                     self.bind_local(*param, value, origin)?;
                 }
                 self.flatten(body)
             }
+            Some(dispatch) if !dispatch.is_leaf() => {
+                // a value chosen at run time is a `fn` pointer of the source: an argument that moves has no `f'` to be given
+                // to (§14.2.3, the one refusal), and the call carries the tangent of what its leaves captured
+                let mut values = self.flatten_list(arguments, origin)?;
+                for value in &values {
+                    if self.tangent(*value)? != Tangent::Zero {
+                        return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+                    }
+                }
+                // every leaf reads the arguments: each is computed once
+                for value in values.iter_mut() {
+                    if !matches!(self.builder.expression_kind(*value), Some(Expression::Local(_) | Expression::Real(_) | Expression::Integer(_) | Expression::Bool(_))) {
+                        *value = self.bind(*value, origin)?;
+                    }
+                }
+                let call = self.call_through(&dispatch, &values, value_type, origin)?;
+                self.flatten(call)
+            }
             _ => Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() }),
         }
     }
 
-    /// The function or the closure `callee` is: a named function, a closure written there, or a local bound once to one.
-    fn resolved_callee(&self, callee: ExpressionId) -> Option<Expression> {
-        let mut at = callee;
-        for _ in 0..self.builder.expression_count() {
-            match self.builder.expression_kind(at)? {
-                found @ (Expression::FunctionRef(_) | Expression::Closure { .. }) => return Some(found.clone()),
-                Expression::Local(local) => at = *self.frame.as_ref()?.closures.get(local)?,
-                _ => return None,
-            }
-        }
-        None
+    /// The tangent of the closure `|params| body`: the closure of the same params whose body is the tangent of `body` with
+    /// the params held, its tangent statements written inside it, so what the closure captured keeps its tangent; `Zero`
+    /// when the body does not move with the leaf.
+    pub(crate) fn closure_tangent(&mut self, params: &[u32], body: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        // the params are held: a tangent an earlier call bound to one is not this closure's
+        let frame = self.frame.as_mut().ok_or_else(|| NotDifferentiable { form: "a closure outside a function", origin: origin.clone() })?;
+        let bound: Vec<(u32, u32)> = params.iter().filter_map(|param| frame.tangent_of.remove(param).map(|slot| (*param, slot))).collect();
+        let written = std::mem::take(&mut frame.written);
+        let result = self.closure_body_tangent(body, origin);
+        let frame = self.frame.as_mut().ok_or_else(|| NotDifferentiable { form: "a closure outside a function", origin: origin.clone() })?;
+        let statements = std::mem::replace(&mut frame.written, written);
+        frame.tangent_of.extend(bound);
+        let Some(tangent) = result? else { return Ok(Tangent::Zero) };
+        let body = if statements.is_empty() {
+            tangent
+        } else {
+            let tangent_type = self.type_of(tangent);
+            self.add_expression(Expression::Block { statements, value: Some(tangent) }, tangent_type, origin)
+        };
+        Ok(Tangent::Of(self.add_expression(Expression::Closure { params: params.to_vec(), body }, value_type.clone(), origin)))
+    }
+
+    /// The tangent of the body of a closure, its statements written to the list being written; `None` when it is 0.
+    fn closure_body_tangent(&mut self, body: ExpressionId, origin: &IrOrigin) -> Result<Option<ExpressionId>, NotDifferentiable> {
+        let value = self.flatten(body)?;
+        Ok(match self.tangent(value)? {
+            Tangent::Zero => None,
+            tangent => Some(self.written_tangent(tangent, value, origin)),
+        })
     }
 
     /// A call of a function with a tangent function, its arguments made pure and bound with its tangent: the pair of the
@@ -548,8 +588,8 @@ impl Differentiation<'_> {
     fn bind_local(&mut self, local: u32, initial_value: ExpressionId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
         let value = self.flatten(initial_value)?;
         self.write(Statement::Let { local, initial_value: value }, origin)?;
-        if self.resolved_callee(value).is_some() && !self.frame_mut(origin)?.holds(local) {
-            self.frame_mut(origin)?.closures.insert(local, value);
+        if !self.frame_mut(origin)?.holds(local) && self.dispatch_of(value).is_some() {
+            self.frame_mut(origin)?.function_values.insert(local, value);
         }
         let local_type = self.frame_mut(origin)?.locals.get(local as usize).map_or(ValueType::Unit, |l| l.value_type.clone());
         if !self.carries(&local_type) {

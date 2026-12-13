@@ -22,8 +22,11 @@
 //!   differentiating one (a second derivative, or a name that holds a `ddx`) takes the tangent of its tangent statements;
 //! * a composite written out is the same form over the tangents of its parts, and a part read from a composite is that
 //!   part of the composite's tangent (`shape`);
-//! * a form with no rule (a closure, a call through a value, a statement outside a function) is
-//!   [`NotDifferentiable`], naming the form.
+//! * a function value has the tangent of its environment, a function of its own type (`shape`): a closure's is the closure
+//!   of the tangent of its body, a named function's is 0; a call through a value whose leaves the frame can name runs the
+//!   leaf where it stands (`dispatch`), and any other call through a value is its callee's tangent called with the same
+//!   arguments, which may not move (the one refusal);
+//! * a form with no rule (a statement outside a function) is [`NotDifferentiable`], naming the form.
 //!
 //! A zero is folded as it is built (`0 + x`, `0 · x`), so the derivative of an expression that
 //! does not read the variable is the literal `0.0`.
@@ -31,6 +34,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+mod dispatch;
 mod functions;
 mod remainder;
 mod shape;
@@ -206,7 +210,10 @@ impl<'b> Differentiation<'b> {
             Expression::Break(_) | Expression::Continue | Expression::Return(_) if self.frame.is_some() => Ok(Tangent::Zero),
             Expression::If { condition, then, otherwise } => self.choice(condition, then, otherwise, &value_type, &origin),
             Expression::Call { function, arguments } => self.call(function, &arguments, &origin),
-            Expression::CallValue { arguments, .. } => self.value_call(&arguments, &origin),
+            Expression::CallValue { callee, arguments } => self.value_call(callee, &arguments, &value_type, &origin),
+            // a named function captures nothing: its tangent, a function of its own type, gives 0 (`shape`)
+            Expression::FunctionRef(_) => Ok(Tangent::Zero),
+            Expression::Closure { params, body } => self.closure_tangent(&params, body, &value_type, &origin),
             Expression::Block { statements, value } => self.block(&statements, value, &origin),
             other => self.scalar_form(expression, other, &origin),
         }
@@ -215,16 +222,20 @@ impl<'b> Differentiation<'b> {
     /// The spelling of a call through a function value the frame does not know (a `fn` pointer), whose argument moves.
     pub const FN_POINTER_CALL: &'static str = "a call through a `fn` pointer with a tangent";
 
-    /// The tangent of a call through a function value that is neither a named function nor a closure of the frame: a `fn`
-    /// pointer has no tangent function to call, so it is 0 when no argument moves with the leaf and
-    /// [`Differentiation::FN_POINTER_CALL`] otherwise (§14.2.3, the one refusal).
-    fn value_call(&mut self, arguments: &[ExpressionId], origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+    /// The tangent of a call through a function value whose leaves the frame cannot name (`dispatch`): a `fn` pointer has no
+    /// tangent function to call, so an argument that moves with the leaf is [`Differentiation::FN_POINTER_CALL`] (§14.2.3,
+    /// the one refusal); with the arguments held, the call's tangent is the tangent of the callee, a function of its own
+    /// type, called with the same arguments: 0 for a named function, the tangent through what it captured for a closure.
+    fn value_call(&mut self, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         for argument in arguments {
             if self.tangent(*argument)? != Tangent::Zero {
                 return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
             }
         }
-        Ok(Tangent::Zero)
+        Ok(match self.tangent(callee)? {
+            Tangent::Zero => Tangent::Zero,
+            Tangent::Of(tangent) => Tangent::Of(self.add_expression(Expression::CallValue { callee: tangent, arguments: arguments.to_vec() }, value_type.clone(), origin)),
+        })
     }
 
     /// The tangent of a form of the `f64` arithmetic: an operator, a math function, a method, a cast.

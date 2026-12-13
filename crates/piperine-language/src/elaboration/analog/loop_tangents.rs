@@ -308,11 +308,15 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.differentiated = true;
         standalone.analog.value_input = true;
         standalone.analog.read_limit_sites = true;
+        // the params of a closure the value holds take the ids after the table's own, which the body declares
+        let own = scope.values.locals.len();
+        standalone.values.locals = scope.values.locals.clone();
         let held = self.values().value_before(&mut standalone, binding);
-        let nameless = standalone.values.locals.is_empty();
+        let nameless = held.is_some_and(|held| self.values().binds_only_closure_params(held, own..standalone.values.locals.len()));
         let tangent = match held {
             Some(held) if nameless => {
                 scope.adopt_standalone(&mut standalone);
+                scope.values.locals = std::mem::take(&mut standalone.values.locals);
                 let origin = self.state.locator.origin(scope.values.file, span);
                 self.differentiated(scope, held, variable, None, span, &origin)
             }

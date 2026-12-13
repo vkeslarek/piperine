@@ -4,7 +4,10 @@
 //! `f64` tangent. A struct, a tuple, an array, an enum and an `Option` that hold an `f64` have a tangent of their own
 //! type: each `f64` part is the tangent of the value's part there, and every other part is the value's own, so the
 //! tangent of an enum is in the value's variant and the tangent of an `Option` is `Some` where the value is. A type with
-//! no `f64` part (an integer, a `bool`, a text, a float of another width, a function) is constant: it has no tangent.
+//! no `f64` part (an integer, a `bool`, a text, a float of another width) is constant: it has no tangent. A function value
+//! whose result holds an `f64` has the tangent of its environment (§14.2.3), a function of its own type: called with the
+//! same arguments, it gives the tangent of the call with the arguments held, so a named `fn`, which captures nothing, has
+//! the zero tangent, and a closure the tangent of its body through what it captured.
 //!
 //! [`TangentShape`] answers which types carry a tangent and what type each part has; the methods of
 //! [`Differentiation`] here rebuild a value part by part ([`Differentiation::rebuild_by_parts`]), which gives the zero
@@ -58,6 +61,8 @@ impl TangentShape {
             ValueType::Array(element, length) => *length > 0 && Self::carries(builder, element),
             ValueType::Option(inner) => Self::carries(builder, inner),
             ValueType::Struct(id) | ValueType::Enum(id) => builder.type_entry(*id).is_some_and(|data| Self::field_types(&data.kind).iter().any(|field| Self::carries(builder, field))),
+            // a function value whose result holds an `f64` has the tangent of its environment: a function of its own type
+            ValueType::Fn(_, result) => Self::carries(builder, result),
             _ => false,
         }
     }
@@ -165,6 +170,7 @@ impl Differentiation<'_> {
         match value_type {
             ValueType::F64 => leaf(self, values, origin),
             ValueType::Enum(_) => self.rebuild_enum(values, value_type, origin, leaf),
+            ValueType::Fn(params, result) => self.rebuild_function(values, (params, result), origin, leaf),
             ValueType::Option(_) => {
                 let is = self.part_is(values[0], origin);
                 let parts = self.rebuild_parts(values, &TangentShape::parts(self.builder, value_type), origin, leaf);
@@ -181,6 +187,26 @@ impl Differentiation<'_> {
                 self.add_expression(kind, value_type.clone(), origin)
             }
         }
+    }
+
+    /// The function values `values` of the type `(params, result)` rebuilt as one function of that type: a closure whose
+    /// params are new locals and whose body is the result of each value called with them, rebuilt part by part (the zero
+    /// tangent of a function value is the function that gives the zero tangent of its result). Outside a frame, which has no
+    /// local to bind a param to, `values[0]`.
+    fn rebuild_function(&mut self, values: &[ExpressionId], (params, result): (&[ValueType], &ValueType), origin: &IrOrigin, leaf: LeafRule<'_>) -> ExpressionId {
+        let Some(frame) = self.frame.as_mut() else { return values[0] };
+        let mut bound = Vec::with_capacity(params.len());
+        for param in params {
+            frame.locals.push(crate::model::Local { name: "argument".into(), value_type: param.clone(), mutable: false });
+            bound.push(frame.locals.len() as u32 - 1);
+        }
+        let mut called = Vec::with_capacity(values.len());
+        for value in values {
+            let arguments = bound.iter().zip(params).map(|(local, param)| self.add_expression(Expression::Local(*local), param.clone(), origin)).collect();
+            called.push(self.add_expression(Expression::CallValue { callee: *value, arguments }, result.clone(), origin));
+        }
+        let body = self.rebuild_by_parts(&called, result, origin, leaf);
+        self.add_expression(Expression::Closure { params: bound, body }, ValueType::Fn(params.to_vec(), Box::new(result.clone())), origin)
     }
 
     /// Each part of `parts` of the values rebuilt, in order.

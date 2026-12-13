@@ -125,6 +125,11 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Closure { .. } => callee,
             BodyExpressionKind::Path(path) => {
                 let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+                // a `let` assigned since it was bound no longer holds its source: the call reads the value it holds (§14.2.3, the
+                // value last assigned), as any read of it does
+                if scope.values.assigned_values.contains_key(&decl) || scope.values.unreadable.contains_key(&decl) || scope.values.replay_held.contains_key(&decl) {
+                    return None;
+                }
                 bound_as = Some(decl);
                 scope.values.let_sources.get(&decl).copied()?
             }

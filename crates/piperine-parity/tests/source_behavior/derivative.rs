@@ -177,6 +177,30 @@ fn a_function_value_chosen_at_run_time_runs_and_its_ddx_is_the_derivative_throug
 }
 
 #[test]
+fn a_closure_chosen_at_run_time_carries_the_tangent_of_what_it_captured() {
+    // EVAL-08 AC 2, §14.2.3 (the tangent of a function value is that of its environment): at x = 0.7, w = 0.3, `k1 = x^2`,
+    // `k2 = 10 x`. `if x > 0.5 { y k1 } else { y }` at 2 is `2 x^2`, 4 x = 2.8; the arm `y k2`, 20; `squared` beside `y k1`, 2.8;
+    // the `match` arm `y k1`, 2.8; `[y k1, y k2]` at 0 and 1, `2 x^2 + 10 x`, 12.8; `f(2) x`, 6 x^2 = 2.94; `ddx` of that `ddx`, 4;
+    // `y k1` then `y k2` under `x > 0.5`, 20; the field `high = k2` and the element `ks[1] = k2`, 20 each; `y k1` returned by
+    // a `fn`, 2.8; `y x w` against x and w, `2 w + 10 (2 x)` = 14.6; `y k1 k2` assigned last under `x > 0.6`, `20 x^3`, 29.4;
+    // `fs[(2 x) as i64]` = `fs[1]`, 20; a block that assigns `y k2` to its own closure, 20; `f(y) + k2`, 2.8 + 10 = 12.8; the
+    // choice inside a `fn`, 2.8; one closure `y k1` called at x, `x^3`, 1.47
+    let wanted = [("o1", 2.8), ("o2", 20.0), ("o3", 2.8), ("o4", 2.8), ("o5", 12.8), ("o6", 2.94), ("o7", 4.0), ("o8", 20.0), ("o9", 20.0), ("o10", 20.0), ("o11", 2.8), ("o12", 14.6), ("o13", 29.4), ("o14", 20.0), ("o15", 20.0), ("o16", 12.8), ("o17", 2.8), ("o18", 1.47)];
+    for (node, value) in wanted {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("chosen closure", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("ChosenClosureBench", node));
+    }
+    // in loops that stay loops, at x = 0.7: the `for` sums `2 j x`' = 2 j, 0 + 2 + 4 = 6; the `while` adds 2.8 twice, 5.6; the
+    // `while` adds 2.8 for `y k1`, then 20 for `y k2` twice, 42.8; the `while` adds 0 for `y`, 2 for `y x`, 2.8 for `y x^2`, 4.8
+    for (node, value) in [("o1", 6.0), ("o2", 5.6), ("o3", 42.8), ("o4", 4.8)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("looped closure", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("LoopedClosureBench", node));
+    }
+    // a moving argument through the capturing choice has no `f'` to be given to: `E0459`
+    let Err(refused) = DerivativeModels::project().compile("MovingChosenClosureBench") else { panic!("a tangent through a moving chosen closure runs") };
+    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0459"], "{found:?}");
+}
+
+#[test]
 fn a_fn_with_no_finite_symbolic_reading_runs_and_its_ddx_is_the_closed_form() {
     // EVAL-08 AC 7, SM-05: each `fn` is left to the differentiator and its derivative is a call of its tangent function. At x = 0.7: a
     // `while` squaring, 2 x = 1.4; a `break` after one pass of `s += x`, 2; a `for` whose bound `(3 x) as u8` = 2 does not fold, 3;

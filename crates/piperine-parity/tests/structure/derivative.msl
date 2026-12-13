@@ -341,6 +341,126 @@ module MovingChosenFunctionBench() {
 }
 analog for MovingChosenFunctionBench { v(a, gnd) +> 0.7; }
 
+// -- EVAL-08 AC 2, §14.2.3: a function value chosen at run time that captured an `f64` carries the tangent of what it captured
+
+/// Two gains of one value, read by a closure through a field.
+struct Gains { low: f64, high: f64 }
+
+/// A closure of `k` chosen by `c`: `y k` when it holds, else `y + k`.
+fn scaled_or_shifted(c: bool, k: f64) -> fn(f64) -> f64 { if c { |y: f64| y * k } else { |y: f64| y + k } }
+
+/// `f(y)` with `f` a closure of `k` chosen by `c` inside the function.
+fn chosen_inside(c: bool, k: f64, y: f64) -> f64 { let f = if c { |z: f64| z * k } else { |z: f64| z }; f(y) }
+
+/// Closures chosen at run time that captured values of the probe `x = v(a)` (and `w = v(b)`), and `ddx` through each call:
+/// an `if`, two capturing arms, a `fn` beside a closure, a `match`, an array read at a constant and at a run-time index, a
+/// product, a `ddx` of a `ddx`, an assignment under an `if` and two of them, a struct field and an array element captured, a
+/// closure a `fn` returns, two probes, a block of the argument that assigns its own closure, a closure that calls the chosen
+/// one, a choice inside a `fn`, and one closure whose argument moves.
+module ChosenClosure(a: Electrical, b: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical, o7: Electrical, o8: Electrical, o9: Electrical, o10: Electrical, o11: Electrical, o12: Electrical, o13: Electrical, o14: Electrical, o15: Electrical, o16: Electrical, o17: Electrical, o18: Electrical) {}
+analog for ChosenClosure {
+    let k1 = v(a, gnd) * v(a, gnd);
+    let k2 = v(a, gnd) * 10.0;
+    let f = if v(a, gnd) > 0.5 { |y: f64| y * k1 } else { |y: f64| y };
+    v(o1, gnd) +> ddx(f(2.0), v(a, gnd));
+    let both = if v(a, gnd) > 0.9 { |y: f64| y * k1 } else { |y: f64| y * k2 };
+    v(o2, gnd) +> ddx(both(2.0), v(a, gnd));
+    let mixed = if v(a, gnd) > 0.9 { squared } else { |y: f64| y * k1 };
+    v(o3, gnd) +> ddx(mixed(2.0), v(a, gnd));
+    let i = 1;
+    let matched = match i { 0 => squared, _ => |y: f64| y * k1 };
+    v(o4, gnd) +> ddx(matched(2.0), v(a, gnd));
+    let fs = [|y: f64| y * k1, |y: f64| y * k2];
+    v(o5, gnd) +> ddx(fs[0](2.0) + fs[1](1.0), v(a, gnd));
+    v(o6, gnd) +> ddx(f(2.0) * v(a, gnd), v(a, gnd));
+    v(o7, gnd) +> ddx(ddx(f(2.0), v(a, gnd)), v(a, gnd));
+    let g = |y: f64| y * k1;
+    if v(a, gnd) > 0.5 { g = |y: f64| y * k2; }
+    v(o8, gnd) +> ddx(g(2.0), v(a, gnd));
+    let gains = Gains { low: k1, high: k2 };
+    let fielded = if v(a, gnd) > 0.5 { |y: f64| y * gains.high } else { |y: f64| y * gains.low };
+    v(o9, gnd) +> ddx(fielded(2.0), v(a, gnd));
+    let ks = [k1, k2];
+    let indexed = if v(a, gnd) > 0.5 { |y: f64| y * ks[1] } else { |y: f64| y * ks[0] };
+    v(o10, gnd) +> ddx(indexed(2.0), v(a, gnd));
+    let returned = scaled_or_shifted(v(a, gnd) > 0.5, k1);
+    v(o11, gnd) +> ddx(returned(2.0), v(a, gnd));
+    let kw = v(a, gnd) * v(b, gnd);
+    let fw = if v(a, gnd) > 0.5 { |y: f64| y * kw } else { |y: f64| y };
+    v(o12, gnd) +> ddx(fw(2.0), v(a, gnd)) + 10.0 * ddx(fw(2.0), v(b, gnd));
+    let h = |y: f64| y * k1;
+    if v(a, gnd) > 0.5 { h = |y: f64| y * k2; }
+    if v(a, gnd) > 0.6 { h = |y: f64| y * k1 * k2; }
+    v(o13, gnd) +> ddx(h(2.0), v(a, gnd));
+    let at = (v(a, gnd) * 2.0) as i64;
+    v(o14, gnd) +> ddx(fs[at](2.0), v(a, gnd));
+    v(o15, gnd) +> ddx({ let q = |y: f64| y * k1; if v(a, gnd) > 0.5 { q = |y: f64| y * k2; } q(2.0) }, v(a, gnd));
+    let outer = |y: f64| f(y) + k2;
+    v(o16, gnd) +> ddx(outer(2.0), v(a, gnd));
+    v(o17, gnd) +> ddx(chosen_inside(v(a, gnd) > 0.5, k1, 2.0), v(a, gnd));
+    let single = |y: f64| y * k1;
+    v(o18, gnd) +> ddx(single(v(a, gnd)), v(a, gnd));
+}
+
+module ChosenClosureBench() {
+    signal a: Electrical; signal b: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical; signal o6: Electrical;
+    signal o7: Electrical; signal o8: Electrical; signal o9: Electrical; signal o10: Electrical; signal o11: Electrical; signal o12: Electrical;
+    signal o13: Electrical; signal o14: Electrical; signal o15: Electrical; signal o16: Electrical; signal o17: Electrical; signal o18: Electrical;
+    let c = ChosenClosure(a, b, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15, o16, o17, o18);
+}
+analog for ChosenClosureBench { v(a, gnd) +> 0.7; v(b, gnd) +> 0.3; }
+
+/// Closures under a `ddx` in loops that stay loops: a `for` whose closure captured a value of its iteration, a `while` that
+/// chooses a capturing closure each pass, a `while` that assigns a capturing closure, and a `while` whose closure captured the
+/// value of an earlier pass. Each `while` is bounded by a count, so it ends at any potential.
+module LoopedClosure(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical) {}
+analog for LoopedClosure {
+    let k1 = v(a, gnd) * v(a, gnd);
+    let k2 = v(a, gnd) * 10.0;
+    let s1 = 0.0;
+    for j in 0..3 { let kj = v(a, gnd) * (j as f64); let f = if v(a, gnd) > 0.5 { |y: f64| y * kj } else { |y: f64| y }; s1 = s1 + ddx(f(2.0), v(a, gnd)); }
+    v(o1, gnd) +> s1;
+    let s2 = 0.0;
+    let n2 = 0;
+    while s2 < 3.0 && n2 < 10 { let f = if v(a, gnd) > 0.5 { |y: f64| y * k1 } else { |y: f64| y }; s2 = s2 + ddx(f(2.0), v(a, gnd)); n2 += 1; }
+    v(o2, gnd) +> s2;
+    let g = |y: f64| y * k1;
+    let s3 = 0.0;
+    let n3 = 0;
+    while s3 < 25.0 && n3 < 10 { s3 = s3 + ddx(g(2.0), v(a, gnd)); g = |y: f64| y * k2; n3 += 1; }
+    v(o3, gnd) +> s3;
+    let m = v(a, gnd);
+    let h = |y: f64| y;
+    let s4 = 0.0;
+    let n4 = 0;
+    while s4 < 4.0 && n4 < 10 { s4 = s4 + ddx(h(2.0), v(a, gnd)); let c = m; h = |y: f64| y * c; m = m * v(a, gnd); n4 += 1; }
+    v(o4, gnd) +> s4;
+}
+
+module LoopedClosureBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    let c = LoopedClosure(a, o1, o2, o3, o4);
+}
+analog for LoopedClosureBench { v(a, gnd) +> 0.7; }
+
+/// `ddx(f(v(a)), v(a))` through a capturing closure chosen at run time: the argument moves with the probe, so it is refused
+/// (`E0459`) as a `fn` pointer of the other arm is.
+module MovingChosenClosure(a: Electrical, o: Electrical) {}
+analog for MovingChosenClosure {
+    let k = v(a, gnd) * v(a, gnd);
+    let f = if v(a, gnd) > 0.5 { |y: f64| y * k } else { |y: f64| y };
+    v(o, gnd) +> ddx(f(v(a, gnd)), v(a, gnd));
+}
+
+module MovingChosenClosureBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let c = MovingChosenClosure(a, o);
+}
+analog for MovingChosenClosureBench { v(a, gnd) +> 0.7; }
+
 // -- EVAL-08 AC 7: a `fn` form with no finite symbolic reading, differentiated by its tangent function
 
 /// `x^2` by a `while`.

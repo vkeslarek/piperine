@@ -882,7 +882,9 @@ entering the module at its port `p`.
     block, and of the body `let`s it reads, exist for the leaf `p`. A value input is the placer's expression, read where the instance
     reads it, so it is differentiated as written.
   - *The one refusal.* A call through a `fn` pointer has no `f'` to name. If any argument's tangent is not identically zero it is
-    `E0459`; otherwise its tangent is 0. A callee that is an elaboration value is dispatched first (P2.3) and each leaf has its `f'`.
+    `E0459`; otherwise its tangent is that of the environment of the function it holds: 0 for a named `fn`, which captures nothing,
+    and for a closure the tangent of its body through what it captured. A callee that is an elaboration value is dispatched first
+    (P2.3) and each leaf has its `f'`.
   - *The loop rule.* A `ddx` whose argument reads, through what a loop carries, a value made from that `ddx`'s own result reads a
     tangent one order higher at each iteration, so no tangent of a fixed order holds it. Such a loop has a constant trip count and is
     unrolled, one copy per iteration (§11 rule 12); without one it is `E0416`. This is a rule of the loop, not of the form: the `ddx`

@@ -511,13 +511,33 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
     });
     assert_eq!(through_value.form, "a call through a `fn` pointer with a tangent");
     assert_eq!(through_value.origin, Operators::at());
-    // a form with no row is a named error, never a silent 0: a closure used as a value, which has no tangent
-    let closure = refused(&|b| {
-        let body = Calculus::variable(b);
-        b.expression(Expression::Closure { params: vec![], body }, ValueType::F64, Operators::at())
+    // a form with no row is a named error, never a silent 0: the levels of a value cast where an `f64` is read
+    let cast = refused(&|b| {
+        let expression = Calculus::variable(b);
+        b.expression(Expression::LevelCast { expression, to: ValueType::F64, tags: None }, ValueType::F64, Operators::at())
     });
-    assert_eq!(closure.form, "a closure or a function used as a value");
-    assert_eq!(closure.origin, Operators::at());
+    assert_eq!(cast.form, "an `unwrap`, `same` or `cast::<..>`");
+    assert_eq!(cast.origin, Operators::at());
+}
+
+#[test]
+fn a_closure_has_the_tangent_of_what_it_captured_a_function_of_its_own_type() {
+    // §14.2.3, the tangent of a function value is that of its environment: the closure `|| x` has the tangent `|| 1`, a
+    // closure of its own type, and a closure that reads nothing that moves has the zero tangent `|| 0`
+    let mut b = IrBuilder::new();
+    let function_type = ValueType::Fn(Vec::new(), Box::new(ValueType::F64));
+    let body = Calculus::variable(&mut b);
+    let closure = b.expression(Expression::Closure { params: vec![], body }, function_type.clone(), Operators::at());
+    let tangent = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(closure).expect("a closure differentiates");
+    assert_eq!(b.expression_type(tangent), Some(&function_type));
+    let Some(Expression::Closure { params, body }) = b.expression_kind(tangent).cloned() else { panic!("the tangent is not a closure: {:?}", b.expression_kind(tangent)) };
+    assert!(params.is_empty());
+    assert!(matches!(b.expression_kind(body), Some(Expression::Real(r)) if r.get() == 1.0), "{:?}", b.expression_kind(body));
+    let fixed = Calculus::gain(&mut b);
+    let still = b.expression(Expression::Closure { params: vec![], body: fixed }, function_type.clone(), Operators::at());
+    let zero = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(still).expect("a closure of a constant");
+    let Some(Expression::Closure { body, .. }) = b.expression_kind(zero).cloned() else { panic!("the zero tangent is not a closure: {:?}", b.expression_kind(zero)) };
+    assert!(matches!(b.expression_kind(body), Some(Expression::Real(r)) if r.get() == 0.0), "{:?}", b.expression_kind(body));
 }
 
 #[test]

@@ -202,14 +202,39 @@ impl ValueLowering<'_, '_, '_> {
         standalone.analog.differentiated = true;
         standalone.analog.value_input = true;
         standalone.analog.read_limit_sites = true;
+        // the params of a closure the value holds take the ids after the table's own, which the body declares
+        let own = scope.values.locals.len();
+        standalone.values.locals = scope.values.locals.clone();
         let held = self.held_value(&mut standalone, binding, steps, note).and_then(|assigned| self.under_arms(scope, &mut standalone, binding, note.target, assigned))?;
-        if !standalone.values.locals.is_empty() {
+        if !self.binds_only_closure_params(held, own..standalone.values.locals.len()) {
             let span = self.state.design.expression_node(note.target).span;
             self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
             return None;
         }
         scope.adopt_standalone(&mut standalone);
+        scope.values.locals = standalone.values.locals;
         Some(held)
+    }
+
+    /// Whether every local of `added` is a param of a closure the lowered `held` holds: a value that binds any other local
+    /// has no value that can be named where code stands alone.
+    pub(in crate::elaboration) fn binds_only_closure_params(&self, held: LoweredExpr, added: std::ops::Range<usize>) -> bool {
+        if added.is_empty() {
+            return true;
+        }
+        let mut params = std::collections::BTreeSet::new();
+        let (mut open, mut seen) = (vec![held], std::collections::BTreeSet::new());
+        while let Some(at) = open.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            let Some(kind) = self.state.builder.expression_kind(at) else { continue };
+            if let Expression::Closure { params: bound, .. } = kind {
+                params.extend(bound.iter().map(|param| *param as usize));
+            }
+            open.extend(kind.operands());
+        }
+        added.into_iter().all(|local| params.contains(&local))
     }
 
     /// `assigned` where the arms the assignment sits in hold, the value `binding` held before where they do not; `assigned`
@@ -245,6 +270,11 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The whole `let` after the assignment: its value before with the part `steps` name replaced by the value written.
     fn held_value(&mut self, standalone: &mut ElaboratorScope, binding: DeclarationId, steps: &[WrittenStep], note: &AssignmentNote) -> Option<LoweredExpr> {
+        // `y = e` holds `e` alone: the value before is read only where a part or an operator keeps some of it, so it binds no
+        // local the value does not hold (the params of a closure it was bound to)
+        if steps.is_empty() && note.operator.is_none() && note.method.is_none() {
+            return self.lower_expression(standalone, note.value);
+        }
         let before = self.value_before(standalone, binding)?;
         let steps = self.lowered_steps(standalone, steps)?;
         let origin = self.expression_origin(note.target);
