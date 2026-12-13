@@ -240,7 +240,8 @@ impl ValueLowering<'_, '_, '_> {
         let lhs = self.lower_expression(scope, lhs);
         // `a && b` runs `b` when `a` holds, `a || b` when it does not.
         if short_circuit {
-            scope.analog.guards.push(ArmCondition::If { condition: left, holds: matches!(op, BinaryOperator::And) });
+            let environment = std::rc::Rc::new(scope.current_environment());
+            scope.analog.guards.push(ArmCondition::If { condition: left, holds: matches!(op, BinaryOperator::And), environment });
         }
         let rhs = self.lower_expression(scope, rhs);
         if short_circuit {
@@ -271,14 +272,16 @@ impl ValueLowering<'_, '_, '_> {
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
         let source = cond;
         let cond = self.lower_expression(scope, cond);
+        // both arms read the condition again as it was tested, before an assignment in either changed a `let` it reads
+        let tested = std::rc::Rc::new(scope.current_environment());
         scope.values.decisions += 1;
         let arm = AnalogLowering::enter_arm(scope, cond, true);
-        scope.analog.guards.push(ArmCondition::If { condition: source, holds: true });
+        scope.analog.guards.push(ArmCondition::If { condition: source, holds: true, environment: tested.clone() });
         let then = self.lower_block(scope, file, then, span);
         scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         let arm = AnalogLowering::enter_arm(scope, cond, false);
-        scope.analog.guards.push(ArmCondition::If { condition: source, holds: false });
+        scope.analog.guards.push(ArmCondition::If { condition: source, holds: false, environment: tested });
         let otherwise = match else_ {
             Some(else_) => self.lower_expression(scope, else_),
             None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),

@@ -545,6 +545,184 @@ module MovingLoopAssignedClosureBench() {
 }
 analog for MovingLoopAssignedClosureBench { v(a, gnd) +> 0.7; }
 
+/// A `ddx` after a loop that stays a loop and stands in an arm, and after the chain of statements that assign a `let` around
+/// one: the `let` holds what the chain left, its control structure kept. A loop in an `if` that does not run, the same `if`
+/// that runs, a loop in a `match` arm that does not run, the `if` inside a block, a loop that runs and a second in an `if` that
+/// does not, the value beside the `ddx`, a closure assigned in an `if` that does not run, an `if` inside the loop inside an
+/// `if`, an `if` whose condition reads the `let` its arm assigns first, the same with plain assignments, and an assignment
+/// after the loop. Each loop is bounded by a count, so it ends at any potential.
+module LoopInArm(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical, o7: Electrical, o8: Electrical, o9: Electrical, o10: Electrical, o11: Electrical) {}
+analog for LoopInArm {
+    let k = v(a, gnd) * v(a, gnd);
+    let m1 = 1.0;
+    let n1 = 0;
+    if v(a, gnd) > 0.9 { while n1 < 2 { m1 = m1 * v(a, gnd); n1 += 1; } }
+    v(o1, gnd) +> ddx(m1, v(a, gnd));
+    let m2 = 1.0;
+    let n2 = 0;
+    if v(a, gnd) > 0.5 { while n2 < 2 { m2 = m2 * v(a, gnd); n2 += 1; } }
+    v(o2, gnd) +> ddx(m2, v(a, gnd));
+    let m3 = 1.0;
+    let n3 = 0;
+    match v(a, gnd) > 0.9 { true => { while n3 < 2 { m3 = m3 * v(a, gnd); n3 += 1; } } false => {} }
+    v(o3, gnd) +> ddx(m3, v(a, gnd));
+    let m4 = 1.0;
+    let n4 = 0;
+    { if v(a, gnd) > 0.9 { while n4 < 2 { m4 = m4 * v(a, gnd); n4 += 1; } } }
+    v(o4, gnd) +> ddx(m4, v(a, gnd));
+    let m5 = 1.0;
+    let n5 = 0;
+    while n5 < 2 { m5 = m5 * v(a, gnd); n5 += 1; }
+    let p5 = 0;
+    if v(a, gnd) > 0.9 { while p5 < 2 { m5 = k * k; p5 += 1; } }
+    v(o5, gnd) +> ddx(m5, v(a, gnd));
+    let m6 = 10.0;
+    let n6 = 0;
+    if v(a, gnd) > 0.9 { while n6 < 2 { m6 = k; n6 += 1; } }
+    v(o6, gnd) +> m6 + 100.0 * ddx(m6, v(a, gnd));
+    let f7 = |y: f64| y * 10.0;
+    let n7 = 0;
+    if v(a, gnd) > 0.9 { while n7 < 2 { f7 = |y: f64| y * k; n7 += 1; } }
+    v(o7, gnd) +> ddx(f7(2.0), v(a, gnd));
+    let m8 = 1.0;
+    let n8 = 0;
+    if v(a, gnd) > 0.5 { while n8 < 2 { if n8 == 0 { m8 = m8 * v(a, gnd); } n8 += 1; } }
+    v(o8, gnd) +> ddx(m8, v(a, gnd));
+    let m9 = 1.0;
+    let n9 = 0;
+    if m9 > 0.5 { m9 = 0.0; while n9 < 2 { m9 = m9 + v(a, gnd); n9 += 1; } }
+    v(o9, gnd) +> ddx(m9, v(a, gnd));
+    let m10 = 1.0;
+    if m10 > 0.5 { m10 = 0.0; m10 = m10 + v(a, gnd) * 2.0; }
+    v(o10, gnd) +> ddx(m10, v(a, gnd));
+    let m11 = 10.0;
+    let n11 = 0;
+    while n11 < 2 { m11 = k; n11 += 1; }
+    m11 = m11 * v(a, gnd);
+    v(o11, gnd) +> ddx(m11, v(a, gnd));
+}
+
+module LoopInArmBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical; signal o6: Electrical;
+    signal o7: Electrical; signal o8: Electrical; signal o9: Electrical; signal o10: Electrical; signal o11: Electrical;
+    let c = LoopInArm(a, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11);
+}
+analog for LoopInArmBench { v(a, gnd) +> 0.7; }
+
+/// A call of a function value under `ddx` whose argument or callee is a local written again after its binding: each is read as
+/// what it holds at the call. A constant argument assigned a moving value after the call, a closure assigned another after
+/// its call, a copy of a closure kept when the closure is assigned another, and a moving argument assigned a constant before
+/// the call.
+module RebindAtCall(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical) {}
+analog for RebindAtCall {
+    let k = v(a, gnd) * v(a, gnd);
+    v(o1, gnd) +> ddx({ let c = 2.0; let f = if v(a, gnd) > 0.5 { |y: f64| y * k } else { |y: f64| y }; let s = f(c); c = v(a, gnd); s + c }, v(a, gnd));
+    v(o2, gnd) +> ddx({ let f = |y: f64| y * k; let s = f(v(a, gnd)); f = |y: f64| y; s + f(2.0) }, v(a, gnd));
+    v(o3, gnd) +> ddx({ let f = |y: f64| y * k; let g = f; f = |y: f64| y; g(v(a, gnd)) + f(2.0) }, v(a, gnd));
+    v(o4, gnd) +> ddx({ let c = v(a, gnd); let f = if v(a, gnd) > 0.5 { |y: f64| y * k } else { |y: f64| y }; c = 2.0; f(c) }, v(a, gnd));
+}
+
+module RebindAtCallBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    let c = RebindAtCall(a, o1, o2, o3, o4);
+}
+analog for RebindAtCallBench { v(a, gnd) +> 0.7; }
+
+/// A constant argument of a chosen closure assigned in an `if` arm before the call: what the arm leaves is not known at the
+/// call, so the argument may move and the call is refused (`E0459`).
+module ArmBeforeCall(a: Electrical, o: Electrical) {}
+analog for ArmBeforeCall {
+    let k = v(a, gnd) * v(a, gnd);
+    v(o, gnd) +> ddx({ let c = 2.0; let f = if v(a, gnd) > 0.5 { |y: f64| y * k } else { |y: f64| y }; if v(a, gnd) > 0.9 { c = v(a, gnd); } f(c) }, v(a, gnd));
+}
+
+module ArmBeforeCallBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let c = ArmBeforeCall(a, o);
+}
+analog for ArmBeforeCallBench { v(a, gnd) +> 0.7; }
+
+// -- function values held by structs and enums (§1.2.10, §1.2.11)
+
+/// A struct whose field is a function pointer.
+struct Holder { f: fn(f64) -> f64 }
+
+/// A struct that holds a `Holder`.
+struct HolderPair { h: Holder, s: f64 }
+
+/// A struct generic over the type of its field.
+struct Generic<T> { f: T }
+
+/// An enum whose variant holds a function pointer.
+enum Held { F(fn(f64) -> f64), Empty }
+
+/// An enum generic over the type of its payload.
+enum GenericHeld<T> { F(T), Empty }
+
+/// `cubed` held by a `Holder` when `c`, else `squared`.
+fn holder_of(c: bool) -> Holder { if c { Holder { f: cubed } } else { Holder { f: squared } } }
+
+/// The function `h` holds, at `y` and at 1.
+fn call_held(h: Holder, y: f64) -> f64 { let g = h.f; g(y) + g(1.0) }
+
+/// Function values held by structs and enums, read with and without `ddx`: a named `fn` in a field, read and differentiated,
+/// a `Holder` inside a struct, an array of them, one passed twice to a `fn`, one returned by a `fn`, a field assigned
+/// another `fn`, a `fn` in a variant, read and differentiated, the variant matched twice, a capturing closure in a generic
+/// struct, read and differentiated, one in a generic enum matched twice, a `Holder` in an `Option`, and a closure that
+/// captures nothing in a `fn` field.
+module HeldFunctions(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical, o7: Electrical, o8: Electrical, o9: Electrical, o10: Electrical, o11: Electrical, o12: Electrical, o13: Electrical, o14: Electrical, o15: Electrical) {}
+analog for HeldFunctions {
+    let k = v(a, gnd) * v(a, gnd);
+    let h = Holder { f: squared };
+    let g = h.f;
+    v(o1, gnd) +> g(2.0);
+    v(o2, gnd) +> ddx(g(v(a, gnd)), v(a, gnd));
+    let pair = HolderPair { h: Holder { f: cubed }, s: v(a, gnd) };
+    let gp = pair.h.f;
+    v(o3, gnd) +> ddx(gp(v(a, gnd)) + pair.s, v(a, gnd));
+    let hs = [Holder { f: squared }, Holder { f: cubed }];
+    let ga = hs[1].f;
+    v(o4, gnd) +> ga(2.0);
+    v(o5, gnd) +> call_held(h, 3.0) + call_held(h, 2.0);
+    let r = holder_of(v(a, gnd) > 0.5);
+    let gr = r.f;
+    v(o6, gnd) +> gr(2.0);
+    let w = Holder { f: squared };
+    w.f = cubed;
+    let gw = w.f;
+    v(o7, gnd) +> ddx(gw(v(a, gnd)), v(a, gnd));
+    let e = Held::F(squared);
+    v(o8, gnd) +> match e { Held::F(f) => f(2.0), Held::Empty => 0.0 };
+    v(o9, gnd) +> ddx(match e { Held::F(f) => f(v(a, gnd)), Held::Empty => 0.0 }, v(a, gnd));
+    let e2 = Held::F(cubed);
+    let first = match e2 { Held::F(f) => f(2.0), Held::Empty => 0.0 };
+    v(o10, gnd) +> first + match e2 { Held::F(f) => f(1.0), Held::Empty => 0.0 };
+    let gs = Generic { f: |y: f64| y * k };
+    let gg = gs.f;
+    v(o11, gnd) +> gg(2.0);
+    v(o12, gnd) +> ddx(gg(2.0), v(a, gnd));
+    let ge = GenericHeld::F(|y: f64| y * k);
+    let once = match ge { GenericHeld::F(f) => f(2.0), GenericHeld::Empty => 0.0 };
+    v(o13, gnd) +> once + match ge { GenericHeld::F(f) => f(1.0), GenericHeld::Empty => 0.0 };
+    let maybe = Some(Holder { f: cubed });
+    v(o14, gnd) +> match maybe { Some(held) => { let gm = held.f; gm(2.0) } None => 0.0 };
+    let plain = Holder { f: |y: f64| y * 3.0 };
+    let gc = plain.f;
+    v(o15, gnd) +> gc(2.0) + ddx(gc(v(a, gnd)), v(a, gnd));
+}
+
+module HeldFunctionsBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical;
+    signal o6: Electrical; signal o7: Electrical; signal o8: Electrical; signal o9: Electrical; signal o10: Electrical;
+    signal o11: Electrical; signal o12: Electrical; signal o13: Electrical; signal o14: Electrical; signal o15: Electrical;
+    let c = HeldFunctions(a, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15);
+}
+analog for HeldFunctionsBench { v(a, gnd) +> 0.7; }
+
 // -- EVAL-08 AC 7: a `fn` form with no finite symbolic reading, differentiated by its tangent function
 
 /// `x^2` by a `while`.

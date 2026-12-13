@@ -36,6 +36,7 @@ use std::fmt;
 
 mod dispatch;
 mod functions;
+mod point;
 mod remainder;
 mod shape;
 mod statements;
@@ -228,7 +229,7 @@ impl<'b> Differentiation<'b> {
     /// type, called with the same arguments: 0 for a named function, the tangent through what it captured for a closure.
     fn value_call(&mut self, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         for argument in arguments {
-            if self.tangent(*argument)? != Tangent::Zero {
+            if self.tangent_at_point(*argument)? != Tangent::Zero {
                 return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
             }
         }
@@ -312,6 +313,10 @@ impl<'b> Differentiation<'b> {
         let Some(frame) = &self.frame else {
             return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
         };
+        // the decision of a call of a function value reads a held local's tangent where it stands (`point.rs`)
+        if frame.reading_point && frame.point.zero_tangent(local) {
+            return Ok(Tangent::Zero);
+        }
         if let Some(tangent) = frame.tangent_of.get(&local).copied() {
             let value_type = frame.locals.get(tangent as usize).map_or(ValueType::F64, |l| l.value_type.clone());
             return Ok(Tangent::Of(self.add_expression(Expression::Local(tangent), value_type, origin)));

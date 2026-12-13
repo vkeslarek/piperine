@@ -160,14 +160,15 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The `if` chain of `arms` over `subject`, from the last arm back: the last arm, or the
     /// first that matches everything, is the final value. The names a guarded arm's pattern binds
-    /// are `let`s pushed to `prelude`, before any test: each is a read of the subject.
+    /// are `let`s pushed to `prelude`, before any test: each is a read of the subject. Every arm reads the scrutinee again in the
+    /// environment where it was read (`read`), before an assignment in an arm changed a `let` it reads.
     fn arms_chain(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, subject: &PatternSubject, arms: &[BodyArm], base: &ValueType, half: Option<LevelPart>, origin: &IrOrigin, prelude: &mut Vec<StatementId>) -> Option<LoweredExpr> {
         let mut tests = Vec::new();
         let mut bodies = Vec::new();
         let mut ok = true;
         // The body of arm `k` runs when no test before it held and its own does: the conditions
         // of the `if` chain this lowers to (§11, `Body::contributions`).
-        let enclosing = scope.analog.conditions.len();
+        let (enclosing, read) = (scope.analog.conditions.len(), std::rc::Rc::new(scope.current_environment()));
         for (k, arm) in arms.iter().enumerate() {
             let last = k + 1 == arms.len();
             let Some(tested) = self.test_arm(scope, subject, arm) else {
@@ -185,7 +186,7 @@ impl ValueLowering<'_, '_, '_> {
             let own = AnalogLowering::enter_arm(scope, test, true);
             let condition = match arm.guard {
                 Some(_) => ArmCondition::Guarded,
-                None => ArmCondition::MatchArm { scrutinee, earlier: arms[..k].iter().map(|a| a.pattern).collect(), pattern: (!last).then_some(arm.pattern) },
+                None => ArmCondition::MatchArm { scrutinee, earlier: arms[..k].iter().map(|a| a.pattern).collect(), pattern: (!last).then_some(arm.pattern), environment: read.clone() },
             };
             scope.analog.guards.push(condition);
             // The names of a guarded arm are bound before the first test, so its guard reads them;

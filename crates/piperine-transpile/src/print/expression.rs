@@ -757,7 +757,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Integer(v) => atom(format!("{}::new({v})", self.integer_path(self.ir.expression_type(e), e)?)),
             Expression::FloatBits(_) | Expression::Wide(_) => self.number_literal(e),
             Expression::Local(i) => match self.locals.get(*i as usize) {
-                Some(name) => atom(Self::local_value(name, self.ir.expression_type(e))),
+                Some(name) => atom(self.local_value(name, self.ir.expression_type(e))),
                 None => Err(self.unsupported(e, "a local out of range")),
             },
             Expression::Param(i) => match self.params.get(*i as usize) {

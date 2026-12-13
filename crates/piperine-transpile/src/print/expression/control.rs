@@ -9,7 +9,7 @@ use piperine_ir::{Expression, ExpressionId, FunctionId, StatementId, ValueType};
 
 use crate::TranspileError;
 use crate::print::expression::{ExpressionPrinter, ExpressionPiece, Precedence};
-use crate::print::Text;
+use crate::print::{Text, TypeItems};
 
 impl<'a> ExpressionPrinter<'a> {
     /// A loop, `loop`, `while` or `for`: plain Rust counted by an `runtime::Trips`.
@@ -138,10 +138,11 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new(format!("{} as {ty}", piece.at(Precedence::Atom)), Precedence::Unary))
     }
 
-    /// The read of local `name` of type `ty` as a value: a function value is cloned (the `Rc` is
-    /// shared, the read leaves the local usable); any other local is its name.
-    pub(super) fn local_value(name: &str, ty: &ValueType) -> String {
-        if matches!(ty, ValueType::Fn(..)) { format!("{name}.clone()") } else { name.to_string() }
+    /// The read of local `name` of type `ty` as a value: a value that holds a function value, itself or a part of an aggregate,
+    /// is cloned (the `Rc` is shared, the read leaves the local usable; its type is not `Copy`, `TypeItems::holds_function`);
+    /// any other local is its name.
+    pub(super) fn local_value(&self, name: &str, ty: &ValueType) -> String {
+        if TypeItems::holds_function(self.ir, ty) { format!("{name}.clone()") } else { name.to_string() }
     }
 
     /// The closure `e` as a function value: `std::rc::Rc::new(move |..| ..)`. A `move` closure

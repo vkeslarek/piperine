@@ -70,6 +70,11 @@ impl ValueLowering<'_, '_, '_> {
         scope.analog.limit_results.remove(&binding);
         match outcome {
             Ok(held) => {
+                // a value that reads the replay of a loop binds the locals of that replay: it is read only where they may be bound
+                match self.replays_read(scope, held) {
+                    Some(refusals) => scope.values.replay_held.insert(binding, refusals),
+                    None => scope.values.replay_held.remove(&binding),
+                };
                 scope.values.assigned_values.insert(binding, held);
                 scope.values.unreadable.remove(&binding);
             }
@@ -202,6 +207,9 @@ impl ValueLowering<'_, '_, '_> {
         standalone.analog.differentiated = true;
         standalone.analog.value_input = true;
         standalone.analog.read_limit_sites = true;
+        // the value may read the replay of a loop that ended before it (`replays.rs`), where the code holds locals: the `let`
+        // then holds the chain of the statements that assigned it, the loop's replay and this assignment over it
+        standalone.values.may_bind_locals = !scope.digital.no_locals;
         // the params of a closure the value holds take the ids after the table's own, which the body declares
         let own = scope.values.locals.len();
         standalone.values.locals = scope.values.locals.clone();
@@ -214,6 +222,30 @@ impl ValueLowering<'_, '_, '_> {
         scope.adopt_standalone(&mut standalone);
         scope.values.locals = standalone.values.locals;
         Some(held)
+    }
+
+    /// The diagnostics a read of the lowered `held` is refused by where no local may be bound, when it reads the value a `let`
+    /// holds that holds the replay of a loop (`ValueScope::replay_held`); `None` when it reads none.
+    fn replays_read(&self, scope: &ElaboratorScope, held: LoweredExpr) -> Option<Vec<DesignDiagnostic>> {
+        let replays: std::collections::BTreeMap<LoweredExpr, DeclarationId> = scope.values.replay_held.keys().filter_map(|binding| scope.values.assigned_values.get(binding).map(|value| (*value, *binding))).collect();
+        if replays.is_empty() {
+            return None;
+        }
+        let (mut open, mut seen, mut refusals, mut read) = (vec![held], std::collections::BTreeSet::new(), Vec::new(), false);
+        while let Some(at) = open.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            if let Some(binding) = replays.get(&at) {
+                read = true;
+                refusals.extend(scope.values.replay_held.get(binding).cloned().unwrap_or_default());
+                continue;
+            }
+            if let Some(kind) = self.state.builder.expression_kind(at) {
+                open.extend(kind.operands());
+            }
+        }
+        read.then_some(refusals)
     }
 
     /// Whether every local of `added` is a param of a closure the lowered `held` holds: a value that binds any other local

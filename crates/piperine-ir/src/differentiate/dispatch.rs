@@ -1,5 +1,5 @@
 //! A call through a function value, dispatched to what the value holds (§14.2.3, "The one refusal"): a callee chosen by an
-//! `if`, a `match`, an element of an array, a field, a block or a local bound once is followed to its leaves, each a named
+//! `if`, a `match`, an element of an array, a field, the field of a variant, a block or a local bound once is followed to its leaves, each a named
 //! function or a closure, and the call becomes the same choice over the calls of its leaves. A named function's call is
 //! the call of its tangent function; a closure's call runs its body where it stands, its params bound to the arguments, so
 //! what the closure captured keeps its tangent. The twin of a function value is so the choice itself: a value chosen at
@@ -64,6 +64,8 @@ enum PendingPart {
     Field(u32),
     /// An element of an array, by the index expression.
     Index(ExpressionId),
+    /// A field of a variant of an enum: the variant, and the field's position in it.
+    Variant(u32, u32),
 }
 
 impl Differentiation<'_> {
@@ -89,7 +91,9 @@ impl Differentiation<'_> {
                 Some(if statements.is_empty() { value } else { Dispatch::Block { statements: statements.clone(), value: Box::new(value) } })
             }
             Expression::Local(local) => {
-                let bound = *self.frame.as_ref()?.function_values.get(local)?;
+                // a local bound once holds what its `let` bound; a held one what its last binding gave it, where it is known
+                let frame = self.frame.as_ref()?;
+                let bound = frame.function_values.get(local).copied().or_else(|| frame.point.function_value(*local))?;
                 self.dispatch_at(bound, pending, budget)
             }
             Expression::Field { expression, index } => {
@@ -100,13 +104,22 @@ impl Differentiation<'_> {
                 pending.push(PendingPart::Index(*index));
                 self.dispatch_at(*expression, pending, budget)
             }
+            Expression::VariantField { expression, variant, field } => {
+                pending.push(PendingPart::Variant(*variant, *field));
+                self.dispatch_at(*expression, pending, budget)
+            }
             Expression::Tuple(parts) | Expression::StructOf { fields: parts, .. } => match pending.pop()? {
                 PendingPart::Field(position) => self.dispatch_at(*parts.get(position as usize)?, pending, budget),
-                PendingPart::Index(_) => None,
+                PendingPart::Index(_) | PendingPart::Variant(..) => None,
             },
             Expression::Array(elements) => match pending.pop()? {
                 PendingPart::Index(index) => self.element_dispatch(elements, index, pending, budget),
-                PendingPart::Field(_) => None,
+                PendingPart::Field(_) | PendingPart::Variant(..) => None,
+            },
+            // the field of the variant a value of an enum was made as; another variant holds no such field
+            Expression::VariantOf { variant: made, fields, .. } => match pending.pop()? {
+                PendingPart::Variant(variant, position) if variant == *made => self.dispatch_at(*fields.get(position as usize)?, pending, budget),
+                _ => None,
             },
             _ => None,
         }

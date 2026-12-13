@@ -98,7 +98,10 @@ impl ExpressionTyping<'_, '_> {
                     self.check(lhs, &found);
                 }
             }
-            (None, Some(place)) => self.check(rhs, &place),
+            (None, Some(place)) => {
+                self.check(rhs, &place);
+                self.refuse_capturing_field_store(lhs, rhs);
+            }
             (None, None) => {
                 // `let x;` takes the type of its first assignment.
                 if let (Some(found), Some(root)) = (self.infer(rhs), &target) {
@@ -127,6 +130,19 @@ impl ExpressionTyping<'_, '_> {
             self.state.values.places.record(root.local, expr, rhs);
         }
         Some(CheckedType::Unit)
+    }
+
+    /// `P0001` where `lhs` is a field whose declared type is a function pointer and `rhs` a closure that captures (§1.2.10,
+    /// §1.2.11), as a struct expression refuses it.
+    fn refuse_capturing_field_store(&mut self, lhs: BodyExpressionId, rhs: BodyExpressionId) {
+        let BodyExpressionKind::Field { expression: base, name, .. } = self.state.design.expression_node(lhs).kind.clone() else { return };
+        let Some(CheckedType::Struct(nominal)) = self.state.result.expressions.get(base.index()).cloned().flatten() else { return };
+        let Some(fields) = self.fields_of(nominal.declaration) else { return };
+        if let Some(field) = fields.iter().find(|field| field.name.as_deref() == Some(name.text.as_str()))
+            && matches!(field.value_type, CheckedType::Fn(..))
+        {
+            self.refuse_capturing_field_value(rhs);
+        }
     }
 
     /// The type of the place `lhs` without reading it: a local's recorded type, or, below a local,

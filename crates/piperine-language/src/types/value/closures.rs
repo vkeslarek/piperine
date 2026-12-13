@@ -268,6 +268,53 @@ impl ExpressionTyping<'_, '_> {
         closure.and_then(|c| self.state.values.closures.get(&c)).is_some_and(|info| !info.captures.is_empty())
     }
 
+    /// Whether `expr` may be a closure that captures: a closure written there, the value of a block, an arm of an `if` or of
+    /// a `match` that is one, or a `let` bound to one.
+    pub(super) fn may_be_capturing_closure(&self, expr: BodyExpressionId) -> bool {
+        self.captures_through(expr, &mut Vec::new())
+    }
+
+    /// `P0001` where a value that may be a closure that captures is stored in a field whose declared type is a function
+    /// pointer (§1.2.10, §1.2.11): only a closure that captures nothing is one, and the field holds whichever the value is.
+    pub(super) fn refuse_capturing_field_value(&mut self, expr: BodyExpressionId) {
+        if self.may_be_capturing_closure(expr) {
+            let file = self.file_of_expression(expr);
+            let span = self.state.design.expression_node(expr).span;
+            self.refuse(file, span, ValueForm::ClosureThatCapturesWhereFunctionPointerFn);
+        }
+    }
+
+    /// Whether `expr` may be a closure that captures; `followed` holds the `let`s already read, so each is read once.
+    fn captures_through(&self, expr: BodyExpressionId, followed: &mut Vec<DeclarationId>) -> bool {
+        if let Some(closure) = self.closure_expression(expr) {
+            return self.state.values.closures.get(&closure).is_some_and(|info| !info.captures.is_empty());
+        }
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.captures_through(*inner, followed),
+            BodyExpressionKind::Block(block) => self.block_captures(block, followed),
+            BodyExpressionKind::If { then, else_, .. } => self.block_captures(then, followed) || else_.is_some_and(|other| self.captures_through(other, followed)),
+            BodyExpressionKind::Match { arms, .. } => arms.iter().any(|arm| self.captures_through(arm.body, followed)),
+            BodyExpressionKind::Path(_) => match self.callee_resolution(expr) {
+                Some(PomResolution::Declaration(decl)) if !followed.contains(&decl) => {
+                    followed.push(decl);
+                    let bound = self.state.values.closure_locals.get(&decl).or_else(|| self.state.values.let_values.get(&decl)).copied();
+                    bound.is_some_and(|value| self.captures_through(value, followed))
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether the value of `block`, its last expression, may be a closure that captures.
+    fn block_captures(&self, block: &crate::pom::BlockNode, followed: &mut Vec<DeclarationId>) -> bool {
+        let Some(last) = block.statements.last() else { return false };
+        match &self.state.design.statement_node(*last).kind {
+            crate::pom::BodyStatementKind::Expression { expression, semi: false } => self.captures_through(*expression, followed),
+            _ => false,
+        }
+    }
+
     /// `P0001` where a closure that captures is written where a function pointer is required: a
     /// parameter of a user `fn`, or an annotated `let`. Only a closure that captures nothing is
     /// a function pointer.

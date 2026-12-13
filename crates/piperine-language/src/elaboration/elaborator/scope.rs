@@ -77,12 +77,18 @@ impl ElaboratorScope {
     /// once the source has been read.
     pub(in crate::elaboration) fn enter_environment_of(&mut self, binding: DeclarationId) -> Option<BoundEnvironment> {
         let bound = self.values.let_environment.get(&binding).cloned()?;
-        Some(self.exchange_environment(BoundEnvironment {
-            assigned_values: bound.assigned_values.clone(),
-            unreadable: bound.unreadable.clone(),
-            replay_held: bound.replay_held.clone(),
-            limit_results: bound.limit_results.clone(),
-        }))
+        Some(self.enter_environment(&bound))
+    }
+
+    /// Enters `environment`, a copy of what the `let`s held at one point; the result is what to give
+    /// [`Self::restore_environment`] once the code read there has been lowered.
+    pub(in crate::elaboration) fn enter_environment(&mut self, environment: &BoundEnvironment) -> BoundEnvironment {
+        self.exchange_environment(BoundEnvironment {
+            assigned_values: environment.assigned_values.clone(),
+            unreadable: environment.unreadable.clone(),
+            replay_held: environment.replay_held.clone(),
+            limit_results: environment.limit_results.clone(),
+        })
     }
 
     /// Leaves the environment [`Self::enter_environment_of`] entered.

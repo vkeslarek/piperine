@@ -1,0 +1,32 @@
+//! Closures that capture stored where a field is a function pointer, refused by name (§1.2.10, §1.2.11, GAPS L85). Its own
+//! file: the refusal stops the whole design, so the benches of `derivative.msl` would not build beside it.
+
+/// A struct whose field is a function pointer.
+struct Holder { f: fn(f64) -> f64 }
+
+/// An enum whose variant holds a function pointer.
+enum Held { F(fn(f64) -> f64), Empty }
+
+/// `x^2`.
+fn squared(x: f64) -> f64 { x * x }
+
+/// A closure that captures stored where the field is a function pointer, which only a closure that captures nothing is
+/// (§1.2.10, §1.2.11): in a struct expression, chosen by an `if` under a `ddx`, in a variant, and by an assignment of the field.
+module CapturingFunctionFields(a: Electrical, o: Electrical) {}
+analog for CapturingFunctionFields {
+    let k = v(a, gnd) * v(a, gnd);
+    let h = Holder { f: |y: f64| y * k };
+    let chosen = Holder { f: if v(a, gnd) > 0.5 { |y: f64| y * k } else { |y: f64| y } };
+    let g = chosen.f;
+    let e = Held::F(|y: f64| y * k);
+    let w = Holder { f: squared };
+    w.f = |y: f64| y * k;
+    v(o, gnd) +> ddx(g(2.0), v(a, gnd));
+}
+
+module CapturingFunctionFieldsBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let c = CapturingFunctionFields(a, o);
+}
+analog for CapturingFunctionFieldsBench { v(a, gnd) +> 0.7; }

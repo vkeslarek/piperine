@@ -194,7 +194,34 @@ impl<'a> TypeItems<'a> {
             derives.copy = true;
             derives.partial_eq = true;
         }
+        // a Rust type is `Copy` only when every field is: a function value is an `Rc`, cloned where it is read
+        derives.copy &= !Self::holds_function(self.ir, &Self::as_value(self.ir, id));
         derives
+    }
+
+    /// Whether a value of `ty` holds a function value, directly or through a part: its Rust type is then not `Copy`, and a
+    /// read of it clones it (`ExpressionPrinter::local_value`).
+    pub fn holds_function(ir: &Ir, ty: &ValueType) -> bool {
+        Self::holds_function_visiting(ir, ty, &mut BTreeSet::new())
+    }
+
+    /// Whether `ty` holds a function value; `visited` holds the arena entries being walked.
+    fn holds_function_visiting(ir: &Ir, ty: &ValueType, visited: &mut BTreeSet<usize>) -> bool {
+        match ty {
+            ValueType::Fn(..) => true,
+            ValueType::Tuple(parts) => parts.iter().any(|part| Self::holds_function_visiting(ir, part, visited)),
+            ValueType::Array(element, _) | ValueType::Option(element) => Self::holds_function_visiting(ir, element, visited),
+            ValueType::Struct(id) | ValueType::Enum(id) => {
+                if !visited.insert(id.index()) {
+                    return false;
+                }
+                match &ir.type_data(*id).kind {
+                    ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| Self::holds_function_visiting(ir, field, visited)),
+                    ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| Self::holds_function_visiting(ir, field, visited))),
+                }
+            }
+            ValueType::F64 | ValueType::Bool | ValueType::Unit | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,
+        }
     }
 
     /// The printed name and Rust type of each field.

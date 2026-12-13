@@ -22,6 +22,12 @@ impl DerivativeModels {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/derivative.msl");
         ParityProject::new(&path)
     }
+
+    /// The model file `tests/structure/capturing_fields.msl`, whose benches are refused, loaded as a project.
+    fn refused_project() -> ParityProject {
+        let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/capturing_fields.msl");
+        ParityProject::new(&path)
+    }
 }
 
 /// What the derivative benches record and how many steps they take.
@@ -151,6 +157,19 @@ impl DerivativeOperatingPoint {
         let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.get_node(&o).expect("v(o)")
     }
+
+    /// The nodes `nodes` of the bench `top` at one operating point, in order.
+    fn outputs_of(top: &str, nodes: &[&str]) -> Vec<f64> {
+        let mut running = DerivativeModels::project().compile(top).unwrap_or_else(|report| panic!("{report}"));
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+        nodes.iter().map(|node| solved.get_node(&NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.{node}")).expect("the node").id().index())).expect("v(node)")).collect()
+    }
+
+    /// The codes of the diagnostics that refuse the bench `top` of `project`, in order.
+    fn refusal_codes(project: &ParityProject, top: &str) -> Vec<String> {
+        let Err(refused) = project.compile(top) else { panic!("{top} compiles") };
+        refused.diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect()
+    }
 }
 
 #[test]
@@ -223,6 +242,50 @@ fn a_ddx_after_a_loop_that_assigns_a_closure_reads_the_closure_the_loop_left() {
     let Err(refused) = DerivativeModels::project().compile("MovingLoopAssignedClosureBench") else { panic!("a tangent through a moving loop-assigned closure runs") };
     let found: Vec<(String, String)> = refused.diagnostics.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0459"], "{found:?}");
+}
+
+#[test]
+fn a_ddx_after_a_loop_in_an_arm_reads_the_chain_of_statements_that_assign_the_let() {
+    // EVAL-08 AC 2, §14.2.3 with §11 rule 12: the `let` holds what the statements that assign it left, the arms they stand in
+    // kept. At x = 0.7, `k = x^2`: a loop in an `if` (or a `match` arm, or an `if` in a block) that does not run leaves `m = 1`, 0;
+    // the `if` that runs leaves `x^2`, 2 x = 1.4; a loop that runs (`x^2`) then one in an `if` that does not, 1.4; `m + 100 ddx(m)`
+    // with `m = 10` left, 10; the closure `y 10` left, 0; the `if` inside the loop runs once, `x`, 1; the condition `m > 0.5` is read
+    // as it was before its arm set `m = 0`, so the arm runs: `2 x`, 2, for the loop and for the plain assignments; `k` then `m x`
+    // after the loop, `x^3`, 3 x^2 = 1.47
+    let nodes = ["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9", "o10", "o11"];
+    let values = [0.0, 1.4, 0.0, 0.0, 1.4, 10.0, 0.0, 1.0, 2.0, 2.0, 1.47];
+    for ((node, value), found) in nodes.iter().zip(values).zip(DerivativeOperatingPoint::outputs_of("LoopInArmBench", &nodes)) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("loop in an arm", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
+    }
+}
+
+#[test]
+fn a_call_of_a_function_value_reads_its_argument_and_callee_as_they_are_at_the_call() {
+    // EVAL-08 AC 2, §14.2.3 (`E0459` only for an argument that moves): at x = 0.7, `k = x^2`. `f(c)` with `c = 2` at the call is
+    // `2 k`, 4 x, plus `c = x` after it, 1: 3.8; `f(x) = x k` before `f` is assigned `y`, 3 x^2 = 1.47, and `f(2) = 2` after; the copy
+    // `g` keeps `y k`, 1.47; `c` assigned 2 before the call, `2 k`, 2.8
+    let nodes = ["o1", "o2", "o3", "o4"];
+    for ((node, value), found) in nodes.iter().zip([3.8, 1.47, 1.47, 2.8]).zip(DerivativeOperatingPoint::outputs_of("RebindAtCallBench", &nodes)) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("rebind at the call", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
+    }
+    // an argument assigned in an arm before the call may move there: `E0459`
+    assert_eq!(DerivativeOperatingPoint::refusal_codes(&DerivativeModels::project(), "ArmBeforeCallBench"), ["E0459"]);
+}
+
+#[test]
+fn a_function_value_held_by_a_struct_or_an_enum_runs_with_and_without_ddx() {
+    // §1.2.10, §1.2.11, EVAL-08 AC 2: at x = 0.7, `k = x^2`. `squared` in a field: 4 at 2, 2 x = 1.4 under `ddx`; `cubed` in a
+    // nested `Holder` plus the field `x`: 3 x^2 + 1 = 2.47; `hs[1]` is `cubed`, 8; `call_held` gives `y^2 + 1`, 10 + 5 = 15;
+    // `holder_of(true)` is `cubed`, 8; the field assigned `cubed`, 1.47; `squared` in a variant, 4 and 1.4; `cubed` matched twice,
+    // 8 + 1 = 9; `y k` in a generic struct, 2 k = 0.98 and 4 x = 2.8; in a generic enum matched twice, 3 k = 1.47; `cubed` in an
+    // `Option`, 8; `y 3`, which captures nothing, in a `fn` field, 6 + 3 = 9
+    let nodes = ["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9", "o10", "o11", "o12", "o13", "o14", "o15"];
+    let values = [4.0, 1.4, 2.47, 8.0, 15.0, 8.0, 1.47, 4.0, 1.4, 9.0, 0.98, 2.8, 1.47, 8.0, 9.0];
+    for ((node, value), found) in nodes.iter().zip(values).zip(DerivativeOperatingPoint::outputs_of("HeldFunctionsBench", &nodes)) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("held functions", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
+    }
+    // a closure that captures, stored in a `fn` field (a struct expression, chosen under `ddx`, a variant, an assignment): L85
+    assert_eq!(DerivativeOperatingPoint::refusal_codes(&DerivativeModels::refused_project(), "CapturingFunctionFieldsBench"), ["P0001", "P0001", "P0001", "P0001"]);
 }
 
 #[test]

@@ -3,7 +3,9 @@
 //! Where the loop ends, it is *replayed*: lowered again in a scope whose locals are real, the `let`s it assigns bound there as
 //! locals that start from the value they held before the loop, and every `let` outside it read as its value. A `let` the loop
 //! assigned then holds a block, `{ let m = <before>; <the loop>; m }`, which runs as written wherever it is read, and a `ddx`
-//! of it is the tangent of that block (the tangent statements of the loop, `Differentiation`).
+//! of it is the tangent of that block (the tangent statements of the loop, `Differentiation`). The loop is one statement that
+//! assigns its `let`s, held as an assignment is: under the arms of an `if` or `match` the block where they hold and the value
+//! before where they do not, so the `let` holds the chain of the statements that assign it, in their control structure.
 //!
 //! The block binds locals of its own, so it is read only where the code may bind them: the argument of a `ddx` the `analog`
 //! block holds. Anywhere else (the input of a core module) the read is refused by the diagnostic the assignment would have
@@ -65,22 +67,31 @@ impl ValueLowering<'_, '_, '_> {
         replay.values.locals = initial.values.locals.clone();
         let mut statements = Vec::new();
         let mut bound = Vec::new();
+        let mut befores = Vec::new();
         for (binding, initial_value) in starts {
             let local = self.bind_local(&mut replay, binding)?;
             let span = self.state.design.declaration_data(binding).span;
             self.bind_let(&mut replay, &mut statements, local, initial_value, span);
             bound.push((binding, local));
+            befores.push(initial_value);
         }
         let origin = self.expression_origin(looped);
         let ran = self.lower_expression(&mut replay, looped)?;
         statements.extend(std::mem::take(&mut replay.values.pending));
         statements.push(self.statement(Statement::Expression(ran)));
+        // the loop runs only where the arms it sits in hold, as an assignment there does (`assignments.rs`, `under_arms`)
+        let span = self.state.design.expression_node(looped).span;
+        let guard = self.analog().standalone_guard(scope, span, "an assignment")?;
         scope.adopt_standalone(&mut initial);
         scope.adopt_standalone(&mut replay);
-        for (binding, local) in bound {
+        for ((binding, local), before) in bound.into_iter().zip(befores) {
             let value_type = replay.values.locals[local as usize].value_type.clone();
             let read = self.emit(Expression::Local(local), value_type.clone(), origin.clone());
-            let held = self.emit(Expression::Block { statements: statements.clone(), value: Some(read) }, value_type, origin.clone());
+            let ran = self.emit(Expression::Block { statements: statements.clone(), value: Some(read) }, value_type.clone(), origin.clone());
+            let held = match guard {
+                Some(condition) => self.emit(Expression::If { condition, then: ran, otherwise: before }, value_type, origin.clone()),
+                None => ran,
+            };
             let refusals = scope.values.unreadable.remove(&binding).unwrap_or_default();
             scope.values.assigned_values.insert(binding, held);
             scope.values.replay_held.insert(binding, refusals);

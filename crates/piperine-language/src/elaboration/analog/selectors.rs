@@ -21,10 +21,12 @@
 
 use super::AnalogLowering;
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, Terminal};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::environment::BoundEnvironment;
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationKind, BodyExpressionId, FileId, PatternId};
@@ -52,11 +54,12 @@ pub(super) struct SelectorReads {
 /// in reach (§14 rule 9): what its `enabled` or `when` is made of.
 #[derive(Clone)]
 pub(in crate::elaboration) enum ArmCondition {
-    /// The arm of `if condition` taken when `holds`, or the right operand of `&&` (`holds`) or `||`.
-    If { condition: BodyExpressionId, holds: bool },
+    /// The arm of `if condition` taken when `holds`, or the right operand of `&&` (`holds`) or `||`; the condition is read
+    /// again in `environment`, what the `let`s held where it was tested, not what an assignment in the arm left in them.
+    If { condition: BodyExpressionId, holds: bool, environment: Rc<BoundEnvironment> },
     /// The arm of a `match` on `scrutinee` whose pattern is `pat` (`None`: the last arm), reached
-    /// when none of the patterns `earlier` matched.
-    MatchArm { scrutinee: BodyExpressionId, earlier: Vec<PatternId>, pattern: Option<PatternId> },
+    /// when none of the patterns `earlier` matched; the scrutinee is read again in `environment`, where it was read.
+    MatchArm { scrutinee: BodyExpressionId, earlier: Vec<PatternId>, pattern: Option<PatternId>, environment: Rc<BoundEnvironment> },
     /// The arm of a test already lowered, taken when it `holds`: the arm after a `break` or a `continue` of an unrolled loop that is
     /// decided in the run, which a later iteration cannot lower again from the source (its loop variable has another value there).
     Lowered { condition: piperine_ir::ExpressionId, holds: bool, origin: piperine_ir::IrOrigin },
@@ -221,15 +224,23 @@ impl AnalogLowering<'_, '_, '_> {
         let mut tests: Vec<LoweredExpr> = Vec::new();
         for guard in &scope.analog.guards.clone() {
             match guard {
-                ArmCondition::If { condition, holds } => {
-                    let test = self.values().lower_expression(&mut standalone, *condition)?;
+                ArmCondition::If { condition, holds, environment } => {
+                    let entered = standalone.enter_environment(environment);
+                    let test = self.values().lower_expression(&mut standalone, *condition);
+                    standalone.restore_environment(Some(entered));
+                    let test = test?;
                     let origin = self.expression_origin(*condition);
                     tests.push(if *holds { test } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
                 }
                 ArmCondition::Lowered { condition, holds, origin } => {
                     tests.push(if *holds { *condition } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: *condition }, piperine_ir::ValueType::Bool, origin.clone()) });
                 }
-                ArmCondition::MatchArm { scrutinee, earlier, pattern: pat } => tests.extend(self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *pat)?),
+                ArmCondition::MatchArm { scrutinee, earlier, pattern: pat, environment } => {
+                    let entered = standalone.enter_environment(environment);
+                    let arm_tests = self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *pat);
+                    standalone.restore_environment(Some(entered));
+                    tests.extend(arm_tests?);
+                }
                 ArmCondition::IfLet => {
                     self.refuse_with(scope.values.file, span, ValueForm::UnderIfLet, [what.to_string()]);
                     return None;

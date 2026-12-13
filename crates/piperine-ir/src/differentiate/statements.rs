@@ -20,6 +20,7 @@ use crate::ids::{ExpressionId, StatementId};
 use crate::model::{BinaryOp, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
 
 use super::dispatch::Dispatch;
+use super::point::HeldAtPoint;
 use super::shape::{Part, Tangent, TangentShape};
 use super::{Differentiation, NotDifferentiable};
 
@@ -109,6 +110,11 @@ pub(crate) struct TangentFrame {
     written: Vec<StatementId>,
     /// Whether each enclosing loop, innermost last, breaks with a value that holds an `f64`.
     loops: Vec<bool>,
+    /// What the held locals hold at the point being written (`point.rs`).
+    pub(crate) point: HeldAtPoint,
+    /// Whether a read of a held local whose tangent is 0 at the point reads 0: set while a call of a function value decides
+    /// whether its arguments move.
+    pub(crate) reading_point: bool,
 }
 
 impl TangentFrame {
@@ -141,7 +147,7 @@ impl TangentFrame {
         // a closure's params and the locals its body binds are bound again by every call
         held.extend(scan.per_call.keys().copied());
         held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new() }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), point: HeldAtPoint::default(), reading_point: false }
     }
 
     /// Whether `local` is held from its first binding: a read of it is bound before a statement written after it may change it.
@@ -153,12 +159,30 @@ impl TangentFrame {
     pub(crate) fn holds_tangent(&self, local: u32) -> bool {
         self.held.contains(&local) && !self.per_call.contains(&local)
     }
+
+    /// Notes that the held `local` was written here, holding `function` and a tangent that is 0 when `zero` (`point.rs`); a
+    /// local bound once needs no note, its `let` says what it holds.
+    fn note_written(&mut self, local: u32, function: Option<ExpressionId>, zero: bool) {
+        if self.holds(local) {
+            self.point.note(local, function, zero);
+        }
+    }
 }
 
 impl Differentiation<'_> {
     /// The frame of the function being written; outside a function, the refusal of a local.
     fn frame_mut(&mut self, origin: &IrOrigin) -> Result<&mut TangentFrame, NotDifferentiable> {
         self.frame.as_mut().ok_or_else(|| NotDifferentiable { form: "a local outside a function", origin: origin.clone() })
+    }
+
+    /// The tangent of `value` where it stands, a held local read with the tangent its last binding gave it when that is 0
+    /// (`point.rs`): what a call of a function value reads to decide whether its arguments move.
+    pub(crate) fn tangent_at_point(&mut self, value: ExpressionId) -> Result<Tangent, NotDifferentiable> {
+        let origin = self.origin_of(value);
+        self.frame_mut(&origin)?.reading_point = true;
+        let tangent = self.tangent(value);
+        self.frame_mut(&origin)?.reading_point = false;
+        tangent
     }
 
     /// Appends `statement` to the statement list being written.
@@ -249,6 +273,30 @@ impl Differentiation<'_> {
             }
         }
         true
+    }
+
+    /// The function value `value` holds, as an expression that names its leaves whatever is written after it: `value` itself
+    /// when it reads no held local of a function type, what a held local holds here when it is a read of one (`point.rs`),
+    /// and `None` when the leaves are not named or a held function value it reads may change before the call.
+    fn frozen_function(&self, value: ExpressionId) -> Option<ExpressionId> {
+        self.dispatch_of(value)?;
+        let frame = self.frame.as_ref()?;
+        if let Some(Expression::Local(local)) = self.builder.expression_kind(value)
+            && frame.holds(*local)
+        {
+            return frame.point.function_value(*local);
+        }
+        // a closure's body runs where it is called, over its params and the copies of what it captured
+        let held_function = |local: u32| frame.holds(local) && matches!(frame.locals.get(local as usize).map(|l| &l.value_type), Some(ValueType::Fn(..)));
+        let mut open = vec![value];
+        while let Some(at) = open.pop() {
+            match self.builder.expression_kind(at) {
+                Some(Expression::Local(local)) if held_function(*local) => return None,
+                Some(Expression::Closure { .. }) | None => {}
+                Some(kind) => open.extend(kind.operands()),
+            }
+        }
+        Some(value)
     }
 
     /// Whether `expression` reads a local held from its first binding, which a statement written after it may change.
@@ -370,7 +418,7 @@ impl Differentiation<'_> {
                 // to (§14.2.3, the one refusal), and the call carries the tangent of what its leaves captured
                 let mut values = self.flatten_list(arguments, origin)?;
                 for value in &values {
-                    if self.tangent(*value)? != Tangent::Zero {
+                    if self.tangent_at_point(*value)? != Tangent::Zero {
                         return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
                     }
                 }
@@ -408,8 +456,11 @@ impl Differentiation<'_> {
         let frame = self.frame_mut(origin)?;
         let bound: Vec<(u32, u32)> = params.iter().filter_map(|param| frame.tangent_of.remove(param).map(|slot| (*param, slot))).collect();
         let written = std::mem::take(&mut frame.written);
+        // the body runs where the closure is called, not here
+        let saved = frame.point.enter_arm();
         let result = self.closure_body_tangent(body, origin);
         let frame = self.frame_mut(origin)?;
+        frame.point.leave_arm(saved);
         let statements = std::mem::replace(&mut frame.written, written);
         frame.tangent_of.extend(bound);
         let Some(tangent) = result? else { return Ok(Tangent::Zero) };
@@ -506,7 +557,10 @@ impl Differentiation<'_> {
     fn inline_with(&mut self, expression: ExpressionId, carries: bool) -> Result<ExpressionId, NotDifferentiable> {
         let origin = self.origin_of(expression);
         let saved = std::mem::take(&mut self.frame_mut(&origin)?.written);
+        // the statements may or may not run: an arm of a choice, the right operand of `&&` or `||`, a loop's condition
+        let point = self.frame_mut(&origin)?.point.enter_arm();
         let result = self.inline_value(expression, carries, &origin);
+        self.frame_mut(&origin)?.point.leave_arm(point);
         let written = std::mem::replace(&mut self.frame_mut(&origin)?.written, saved);
         let (value, value_type) = result?;
         if written.is_empty() {
@@ -564,9 +618,13 @@ impl Differentiation<'_> {
 
     /// The body of a loop with its tangent statements; with `carries`, its `break`s carry their tangents.
     fn loop_body(&mut self, body: &[StatementId], carries: bool, origin: &IrOrigin) -> Result<Vec<StatementId>, NotDifferentiable> {
+        // an iteration begins after the one before it, and the loop may end after any: what a held local holds is not known
+        self.frame_mut(origin)?.point.forget();
         self.frame_mut(origin)?.loops.push(carries);
         let written = self.statement_list(body, origin);
-        self.frame_mut(origin)?.loops.pop();
+        let frame = self.frame_mut(origin)?;
+        frame.loops.pop();
+        frame.point.forget();
         written
     }
 
@@ -623,14 +681,19 @@ impl Differentiation<'_> {
     fn bind_local(&mut self, local: u32, initial_value: ExpressionId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
         let value = self.flatten(initial_value)?;
         self.write(Statement::Let { local, initial_value: value }, origin)?;
-        if !self.frame_mut(origin)?.holds(local) && self.dispatch_of(value).is_some() {
-            self.frame_mut(origin)?.function_values.insert(local, value);
+        let function = self.frozen_function(value);
+        if let Some(function) = function
+            && !self.frame_mut(origin)?.holds(local)
+        {
+            self.frame_mut(origin)?.function_values.insert(local, function);
         }
         let local_type = self.frame_mut(origin)?.locals.get(local as usize).map_or(ValueType::Unit, |l| l.value_type.clone());
         if !self.carries(&local_type) {
+            self.frame_mut(origin)?.note_written(local, function, true);
             return Ok(());
         }
         let tangent = self.tangent(value)?;
+        self.frame_mut(origin)?.note_written(local, function, tangent == Tangent::Zero);
         let held = self.frame_mut(origin)?.holds_tangent(local);
         match (tangent, held) {
             (Tangent::Zero, false) => {
@@ -665,14 +728,24 @@ impl Differentiation<'_> {
                 None => value,
             };
             // the tangent of a part with no `f64` is the part itself: a tangent's other parts are the value's
-            let tangent = if self.carries(&part_type) {
+            let (tangent, zero) = if self.carries(&part_type) {
                 let tangent = self.tangent(becomes)?;
-                self.written_tangent(tangent, becomes, origin)
+                let zero = tangent == Tangent::Zero;
+                (self.written_tangent(tangent, becomes, origin), zero)
             } else {
-                becomes
+                (becomes, true)
             };
+            // the whole local holds what it was given; a part written leaves its tangent 0 only where it was and the part's is
+            let whole = path.is_empty();
+            let function = if whole { self.frozen_function(becomes) } else { None };
+            let frame = self.frame_mut(origin)?;
+            let zero = zero && (whole || frame.point.zero_tangent(place.local));
+            frame.note_written(place.local, function, zero);
             let slot = self.held_slot(place.local, &local_type, origin)?;
             self.write(Statement::Assign { place: Place { local: slot, path: path.clone() }, operator: None, value: tangent }, origin)?;
+        } else {
+            let function = if path.is_empty() && operator.is_none() { self.frozen_function(value) } else { None };
+            self.frame_mut(origin)?.note_written(place.local, function, true);
         }
         self.write(Statement::Assign { place: Place { local: place.local, path }, operator, value }, origin)?;
         Ok(())

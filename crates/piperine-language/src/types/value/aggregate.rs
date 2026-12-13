@@ -224,9 +224,11 @@ impl ExpressionTyping<'_, '_> {
             seen.push(name);
             values.push((position, init.value));
         }
+        let written: Vec<CheckedType> = declared.iter().map(|field| field.value_type.clone()).collect();
         let (ty, layout) = self.generics().close_constructor(expr, open, declared, &values, file, node.span)?;
         for (position, value) in &values {
             self.check(*value, &layout[*position].value_type);
+            self.refuse_capturing_field(&written[*position], *value);
         }
         let left_out: Vec<String> = layout.iter().filter_map(|f| f.name.as_deref()).filter(|n| !seen.contains(n)).map(|n| format!("`{n}`")).collect();
         if !left_out.is_empty() {
@@ -268,6 +270,7 @@ impl ExpressionTyping<'_, '_> {
             self.refuse(file, node.span, ValueForm::CallOfStructOrVariantWithNamed);
             return None;
         }
+        let written: Vec<CheckedType> = declared.iter().map(|field| field.value_type.clone()).collect();
         let positional: Vec<(usize, BodyExpressionId)> = args.iter().enumerate().filter(|(_, arg)| arg.name.is_none()).map(|(position, arg)| (position, arg.value)).collect();
         let (ty, layout) = if declared.len() == args.len() { self.generics().close_constructor(expr, open, declared, &positional, file, node.span)? } else { (open, declared) };
         if layout.len() != args.len() {
@@ -285,7 +288,18 @@ impl ExpressionTyping<'_, '_> {
             }
             self.check(arg.value, &field.value_type);
         }
+        for (arg, field) in args.iter().zip(&written) {
+            self.refuse_capturing_field(field, arg.value);
+        }
         Some(ty)
+    }
+
+    /// `P0001` where a closure that captures is stored in a field whose declared type is a function pointer (§1.2.10,
+    /// §1.2.11): only a closure that captures nothing is one. A field of a type parameter takes the closure's own type.
+    fn refuse_capturing_field(&mut self, declared: &CheckedType, value: BodyExpressionId) {
+        if matches!(declared, CheckedType::Fn(..)) {
+            self.refuse_capturing_field_value(value);
+        }
     }
 
     /// A struct or a variant named as a value: a unit one is its value, any other is a
