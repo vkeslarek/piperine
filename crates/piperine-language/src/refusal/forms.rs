@@ -49,6 +49,8 @@ pub enum ValueForm {
     BreakContinueOrReturnOutsideLoopOr,
     /// a `break` outside a loop
     BreakOutsideLoop,
+    /// the break value of a `loop` read by a `ddx`
+    BreakValueOfLoopReadByDdx,
     /// built-in `{}`
     BuiltIn,
     /// a built-in name used as a value
@@ -453,6 +455,7 @@ impl ValueForm {
         ValueForm::Break,
         ValueForm::BreakContinueOrReturnOutsideLoopOr,
         ValueForm::BreakOutsideLoop,
+        ValueForm::BreakValueOfLoopReadByDdx,
         ValueForm::BuiltIn,
         ValueForm::BuiltInNameUsedAsValue,
         ValueForm::Call,
@@ -667,6 +670,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::Break), text: "`break`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::BreakContinueOrReturnOutsideLoopOr), text: "a `break`, `continue` or `return` outside the loop or function it leaves in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::BreakOutsideLoop), text: "a `break` outside a loop", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::BreakValueOfLoopReadByDdx), text: "the break value of a `loop` read by a `ddx`", owner: RefusalOwner::Gap("L109") },
         RefusalRow { form: RefusedForm::Value(ValueForm::BuiltIn), text: "built-in `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::BuiltInNameUsedAsValue), text: "a built-in name used as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Call), text: "call", owner: RefusalOwner::Unswept },

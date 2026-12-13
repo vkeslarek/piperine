@@ -167,6 +167,12 @@ impl ValueLowering<'_, '_, '_> {
                 self.hold_loop_assignments(scope, expr, lowered.is_some());
                 lowered
             }
+            // the value a `loop` that assigns gives by `break`, read where code stands alone (a `ddx`, a site input): the replay of
+            // a loop does not carry break values yet (GAPS L109)
+            BodyExpressionKind::Loop { body } if scope.analog.differentiated && !matches!(self.typed(expr), Some(CheckedType::Never | CheckedType::Unit)) && self.assigns_in(body) => {
+                self.refuse(file, node.span, ValueForm::BreakValueOfLoopReadByDdx);
+                None
+            }
             BodyExpressionKind::Loop { body } => {
                 let lowered = self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin);
                 self.hold_loop_assignments(scope, expr, lowered.is_some());
@@ -193,6 +199,19 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
         }
+    }
+
+    /// Whether the statements of `body`, at any depth, hold an assignment.
+    fn assigns_in(&self, body: &crate::pom::BlockNode) -> bool {
+        let walk = crate::pom::BodyWalk::new(self.state.design);
+        let mut expressions = Vec::new();
+        for statement in walk.nested_statements(&body.statements) {
+            for own in walk.statement_own_expressions(statement) {
+                expressions.push(own);
+                walk.descendants_depth_first(own, &mut expressions);
+            }
+        }
+        expressions.iter().any(|expression| matches!(self.state.design.expression_node(*expression).kind, BodyExpressionKind::Assign { .. }))
     }
 
     /// A constant integer expression, or a method of a module type run on the template its param holds (§3.1.4, §8.4.5),
