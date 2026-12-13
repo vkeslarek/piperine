@@ -4633,7 +4633,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C53 (NAME-04 AC 1): `library::name04_ac1_declare_changed_prev_changes_v_others_shared` passes (`lang-std`)
+- [x] C53 (NAME-04 AC 1): `library::name04_ac1_declare_changed_prev_changes_v_others_shared` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std

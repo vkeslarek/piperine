@@ -55,6 +55,42 @@ pub extern "intrinsic" trait Probe {}
 /// `impl` of it is written.
 pub extern "intrinsic" trait RecordFields {}
 
+/// The history of a carrier (§5.1.7, §5.3.1): `V` is the value type of its nature. The impl below gives it to every
+/// discrete nature; the engine gives it to a param name and to a field or element of a discrete carrier.
+pub extern "intrinsic" trait Changes<V> {
+    /// Whether the value changed at the instant.
+    fn changed(self) -> bool;
+
+    /// The value before the instant.
+    fn prev(self) -> V;
+}
+
+/// The drives of a resolved carrier (§5.2.7): `V` is the value they combine into.
+pub extern "intrinsic" trait Shared<V> {
+    /// The value the other drives combine into.
+    fn others(self) -> V;
+}
+
+/// The current into a port of a nature with a flow (§6 rule 10).
+pub extern "intrinsic" trait Conserved {
+    /// The flow into the port.
+    fn inflow(self) -> f64;
+}
+
+impl<V, N: Discrete<V>> Changes<V> for N {
+    extern "intrinsic" fn changed(self) -> bool;
+
+    extern "intrinsic" fn prev(self) -> V;
+}
+
+impl<X: Repr, V: Repr, N: Resolve<X, V>> Shared<V> for N {
+    extern "intrinsic" fn others(self) -> V;
+}
+
+impl<N: Conservative> Conserved for N {
+    extern "intrinsic" fn inflow(self) -> f64;
+}
+
 /// `x as T` (§1.4.5): one `impl` per row of the table, each with the row's text as its body. An enum without fields
 /// implements `As<uN>` and `As<iN>` by its declaration. A model writes no impl of `As`.
 pub extern "intrinsic" trait As<T> {

@@ -188,6 +188,17 @@ impl Design {
         self.file_data(self.declaration_data(declaration).file).crate_id == self.std_crate
     }
 
+    /// Whether `declaration` is a function of an `impl` of an `extern "intrinsic"` trait of `std`, written in `std`: the engine
+    /// gives its body, its signature being all there is to check (§3.7.7).
+    pub fn is_function_of_an_intrinsic_trait_impl(&self, declaration: DeclarationId) -> bool {
+        let data = self.declaration_data(declaration);
+        let Some(parent) = data.parent.filter(|_| self.is_declared_in_std(declaration)) else { return false };
+        let DeclarationKind::Impl(implementation) = &self.declaration_data(parent).kind else { return false };
+        let Some(trait_path) = implementation.trait_ else { return false };
+        let PomResolution::Declaration(found) = self.path_node(trait_path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution) else { return false };
+        matches!(&self.declaration_data(found).kind, DeclarationKind::Trait(declared) if declared.is_intrinsic())
+    }
+
     /// The class of the core function or the core module `declaration` (§14), read from the namespace that declares it;
     /// `None` when it is neither.
     pub fn core_function_class(&self, declaration: DeclarationId) -> Option<CoreFunctionClass> {

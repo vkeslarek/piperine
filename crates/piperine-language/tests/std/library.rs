@@ -820,7 +820,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 47);
+    assert_eq!(intrinsics.len(), 48);
 }
 
 #[test]
@@ -1177,5 +1177,21 @@ fn name02_ac1_declare_bool_str_event_uint_const_n() {
     }
     for name in ["UInt", "Int", "Float"] {
         assert_eq!(StdItem::intrinsic_struct(&design, &format!("core::{name}")), (vec!["N".to_string()], true), "`{name}` is an intrinsic struct over `const N: usize`");
+    }
+}
+
+#[test]
+fn name04_ac1_declare_changed_prev_changes_v_others_shared() {
+    let design = StdDesign::embedded();
+    let traits: [(&str, &[&str], &[&str]); 3] = [("Changes", &["V"], &["changed", "prev"]), ("Shared", &["V"], &["others"]), ("Conserved", &[], &["inflow"])];
+    for (name, generics, methods) in traits {
+        let declared = design.std_crate().find(&format!("core::{name}")).unwrap_or_else(|| panic!("std declares `{name}`"));
+        let found = declared.as_trait().unwrap_or_else(|| panic!("`{name}` is a trait"));
+        assert!(found.is_intrinsic(), "`{name}` is an intrinsic trait");
+        let written: Vec<String> = found.generics().iter().map(|parameter| parameter.name().unwrap_or_default().to_string()).collect();
+        assert_eq!(written, generics, "the generic parameters of `{name}`");
+        let declared_methods: Vec<String> = found.items().iter().filter_map(|item| item.name().map(String::from)).collect();
+        assert_eq!(declared_methods, methods, "the methods of `{name}`");
+        assert_eq!(found.impls().len(), 1, "`{name}` has one blanket impl in std");
     }
 }

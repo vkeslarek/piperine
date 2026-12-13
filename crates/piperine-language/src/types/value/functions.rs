@@ -92,10 +92,12 @@ impl ExpressionTyping<'_, '_> {
         }
         // a generic `extern "intrinsic"` function (the library's `logic`, `matches_bits`, `parse_table`) is typed through
         // the generic path like any generic function; a core function of `std/core.msl` (§14) by its declared signature;
-        // `finish`, `check` and `include_str`, which the engine runs, are typed as any function (§19 rule 4, §20); the
+        // `finish`, `check` and `include_str`, which the engine runs, are typed as any function (§19 rule 4, §20), and so is
+        // a function of an `impl` of an intrinsic trait in `std`, whose body the engine gives; the
         // other `extern` functions keep their refusal
         let typed_as_declared = self.state.design.language_items().item(decl).is_some_and(LanguageItem::is_typed_as_declared);
-        if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && self.state.design.core_function_class(decl).is_none() {
+        let intrinsic_of_std = f.is_intrinsic() && self.state.design.is_function_of_an_intrinsic_trait_impl(decl);
+        if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && !intrinsic_of_std && self.state.design.core_function_class(decl).is_none() {
             self.refuse(data.file, data.span, ValueForm::ExternFunction);
             ok = false;
         }

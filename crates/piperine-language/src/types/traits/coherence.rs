@@ -26,7 +26,8 @@ enum CoherenceSubject {
 }
 
 impl TraitTyping<'_, '_> {
-    /// Holds the `impl` `decl` to the rules of §3.1: `E0131` for a method named like a carrier method,
+    /// Holds the `impl` `decl` to the rules of §3.1: `E0131` for a method named like a carrier method (the impls of `std` are the
+    /// declarations of those methods, so they are exempt),
     /// `E0132` for an item that is not a function in an inherent `impl` on a nature or a bundle,
     /// `E0134` for a trait `impl` on a bundle.
     pub(in crate::types) fn coherence(&mut self, decl: DeclarationId) {
@@ -39,7 +40,7 @@ impl TraitTyping<'_, '_> {
             let (file, span) = (item.file, item.span);
             let name = item.name.as_ref().map_or_else(String::new, |n| n.text.clone());
             match &item.kind {
-                DeclarationKind::Fn(_) if CARRIER_METHOD_NAMES.contains(&name.as_str()) => {
+                DeclarationKind::Fn(_) if CARRIER_METHOD_NAMES.contains(&name.as_str()) && !self.state.design.is_declared_in_std(decl) => {
                     self.coded(file, "E0131", span, format!("a method named `{name}` repeats a method of every carrier (§3.1.3)"), "a carrier method's name");
                 }
                 DeclarationKind::Const(_) if inherent && matches!(subject, CoherenceSubject::Nature | CoherenceSubject::Bundle) => {
