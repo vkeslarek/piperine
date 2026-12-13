@@ -466,7 +466,8 @@ The attributes (A.4, `E0904`, with the derivable set, which gains `TableRow`). T
 | `E0457` | kept, its set changed: any item and any binding of a value named `gnd`; `Nature` and `str` leave the row |
 | `E0112`, `E0606` | rows unchanged; `()` leaves both |
 | `E0341` | defined as the instance-depth limit of C.2 |
-| `E0182`, `E0183`, `E0185`, `E0187`, `E0211`, `E0224`, `E0230`, `E0243`, `E0314`, `E0351`, `E0352`, `E0414`, `E0416`, `E0452` | used as written (the model corrected earlier rounds that named the wrong code) |
+| `E0182`, `E0183`, `E0185`, `E0187`, `E0211`, `E0224`, `E0230`, `E0243`, `E0314`, `E0352`, `E0414`, `E0416`, `E0452` | used as written (the model corrected earlier rounds that named the wrong code) |
+| `E0351` | retired: a placement in a loop whose trip count is not a constant is `E0416`, the one code of §11 rule 12 (ELAB-04 AC 1) |
 | `E0803` | not touched: reaching it is L61, outside |
 | new `E0106` | a required evaluation passes the step limit of C.2, or one function passes the specialisation limit |
 | new `E0164` | two candidates of one rank for a method call (closes G.67) |

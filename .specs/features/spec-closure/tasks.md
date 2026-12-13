@@ -8286,7 +8286,7 @@ T461 -> T462
 
 #### T303: The `Analog` family
 
-**What**: Empty the `Analog` rows: functions under `ddx`, inputs that bind a local, event forms, node and probe arguments (misuse `E0180`, `E0206`, `E0413`; out of reach `E0244`; no probe `E0410`, `E0451`), `str` readers (`E0188`, `E0702`, `E0703`, `E0706`), loops (`E0416`, `E0351`), `E0459`, and the four unnamed rows of D-1. Lands the text of Appendix G.68 closed (`Tran` as the argument of `analysis` is `E0180`; draft `amendment/appendix_g_scope.md`), held back from phase 0.
+**What**: Empty the `Analog` rows: functions under `ddx`, inputs that bind a local, event forms, node and probe arguments (misuse `E0180`, `E0206`, `E0413`; out of reach `E0244`; no probe `E0410`, `E0451`), `str` readers (`E0188`, `E0702`, `E0703`, `E0706`), loops (`E0416`; `E0351` is retired, §11 rule 12 having one code), `E0459`, and the four unnamed rows of D-1. Lands the text of Appendix G.68 closed (`Tran` as the argument of `analysis` is `E0180`; draft `amendment/appendix_g_scope.md`), held back from phase 0.
 **Where**: `crates/piperine-language/src/refusal/analog_forms.rs`
 **Depends on**: T302
 **Requirement**: REF-05
@@ -12883,7 +12883,7 @@ Proof: run lang-elab-values | test value_forms::ref04_ac1_row_value_family_names
 **C318** - The system SHALL keep exactly four rows of the family, `ExternFunction`, `ExternModule`, `CallOfFunctionWithNoBodyExtern` and `CallOfGenericExternFunction`, each owned by `foreign-models` with its GAPS row. (REF-04, AC 2)
 Proof: run lang-refusals | test ref04_ac2_keep_exactly_four_rows_family_externfunction_externmodule ... ok
 
-**C319** - WHEN a row of the `Analog` family names a form the spec makes legal THEN the system SHALL run it, and WHEN it names a refusal THEN the system SHALL report the code of its sub-family (`E0141`, `E0180`, `E0188`, `E0206`, `E0244`, `E0351`, `E0410`, `E0413`, `E0416`, `E0451`, `E0459`, `E0702`, `E0703`, `E0706`). (REF-05, AC 1)
+**C319** - WHEN a row of the `Analog` family names a form the spec makes legal THEN the system SHALL run it, and WHEN it names a refusal THEN the system SHALL report the code of its sub-family (`E0141`, `E0180`, `E0188`, `E0206`, `E0244`, `E0410`, `E0413`, `E0416`, `E0451`, `E0459`, `E0702`, `E0703`, `E0706`). (REF-05, AC 1)
 Proof: run lang-elab-analog | test analog_forms::ref05_ac1_row_analog_family_names_form_spec_makes ... ok
 
 **C320** - WHEN a row of the `Digital` family names an operation on an array of carriers, a `let` in a definition or a carrier of a single-variant enum THEN the system SHALL run it, and WHEN it names a refusal THEN the system SHALL report `E0112`, `E0187`, `E0188`, `E0211`, `E0224`, `E0230`, `E0342` or `E0105` as its sub-family states. (REF-06, AC 1)
