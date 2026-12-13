@@ -189,3 +189,150 @@ impl bool {
     /// `Some(v)` when true, `None` otherwise.
     pub extern "intrinsic" fn then_some<T>(self, v: T) -> Option<T>;
 }
+
+/// `a + b` on `UInt<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Add for UInt<N> {
+    extern "intrinsic" fn add(self, rhs: Self) -> Self;
+}
+
+/// `a - b` on `UInt<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Sub for UInt<N> {
+    extern "intrinsic" fn sub(self, rhs: Self) -> Self;
+}
+
+/// `a * b` on `UInt<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Mul for UInt<N> {
+    extern "intrinsic" fn mul(self, rhs: Self) -> Self;
+}
+
+/// `a / b` on `UInt<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Div for UInt<N> {
+    extern "intrinsic" fn div(self, rhs: Self) -> Self;
+}
+
+/// `a % b` on `UInt<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Rem for UInt<N> {
+    extern "intrinsic" fn rem(self, rhs: Self) -> Self;
+}
+
+/// `==` and `!=` on `UInt<N>` (H.8 rule 2).
+impl<const N: usize> PartialEq for UInt<N> {
+    extern "intrinsic" fn eq(self, other: Self) -> bool;
+    extern "intrinsic" fn ne(self, other: Self) -> bool;
+}
+
+/// `<`, `<=`, `>` and `>=` on `UInt<N>` (H.8 rule 3).
+impl<const N: usize> PartialOrd for UInt<N> {
+    extern "intrinsic" fn lt(self, other: Self) -> bool;
+    extern "intrinsic" fn le(self, other: Self) -> bool;
+    extern "intrinsic" fn gt(self, other: Self) -> bool;
+    extern "intrinsic" fn ge(self, other: Self) -> bool;
+}
+
+/// `a + b` on `Int<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Add for Int<N> {
+    extern "intrinsic" fn add(self, rhs: Self) -> Self;
+}
+
+/// `a - b` on `Int<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Sub for Int<N> {
+    extern "intrinsic" fn sub(self, rhs: Self) -> Self;
+}
+
+/// `a * b` on `Int<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Mul for Int<N> {
+    extern "intrinsic" fn mul(self, rhs: Self) -> Self;
+}
+
+/// `a / b` on `Int<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Div for Int<N> {
+    extern "intrinsic" fn div(self, rhs: Self) -> Self;
+}
+
+/// `a % b` on `Int<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Rem for Int<N> {
+    extern "intrinsic" fn rem(self, rhs: Self) -> Self;
+}
+
+/// `-a` on `Int<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Neg for Int<N> {
+    extern "intrinsic" fn neg(self) -> Self;
+}
+
+/// `==` and `!=` on `Int<N>` (H.8 rule 2).
+impl<const N: usize> PartialEq for Int<N> {
+    extern "intrinsic" fn eq(self, other: Self) -> bool;
+    extern "intrinsic" fn ne(self, other: Self) -> bool;
+}
+
+/// `<`, `<=`, `>` and `>=` on `Int<N>` (H.8 rule 3).
+impl<const N: usize> PartialOrd for Int<N> {
+    extern "intrinsic" fn lt(self, other: Self) -> bool;
+    extern "intrinsic" fn le(self, other: Self) -> bool;
+    extern "intrinsic" fn gt(self, other: Self) -> bool;
+    extern "intrinsic" fn ge(self, other: Self) -> bool;
+}
+
+/// `a + b` on `Float<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Add for Float<N> {
+    extern "intrinsic" fn add(self, rhs: Self) -> Self;
+}
+
+/// `a - b` on `Float<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Sub for Float<N> {
+    extern "intrinsic" fn sub(self, rhs: Self) -> Self;
+}
+
+/// `a * b` on `Float<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Mul for Float<N> {
+    extern "intrinsic" fn mul(self, rhs: Self) -> Self;
+}
+
+/// `a / b` on `Float<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Div for Float<N> {
+    extern "intrinsic" fn div(self, rhs: Self) -> Self;
+}
+
+/// `a % b` on `Float<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Rem for Float<N> {
+    extern "intrinsic" fn rem(self, rhs: Self) -> Self;
+}
+
+/// `-a` on `Float<N>` (H.10): the arithmetic of the format.
+impl<const N: usize> Neg for Float<N> {
+    extern "intrinsic" fn neg(self) -> Self;
+}
+
+/// `==` and `!=` on `Float<N>` (H.8 rule 2).
+impl<const N: usize> PartialEq for Float<N> {
+    extern "intrinsic" fn eq(self, other: Self) -> bool;
+    extern "intrinsic" fn ne(self, other: Self) -> bool;
+}
+
+/// `<`, `<=`, `>` and `>=` on `Float<N>` (H.8 rule 3).
+impl<const N: usize> PartialOrd for Float<N> {
+    extern "intrinsic" fn lt(self, other: Self) -> bool;
+    extern "intrinsic" fn le(self, other: Self) -> bool;
+    extern "intrinsic" fn gt(self, other: Self) -> bool;
+    extern "intrinsic" fn ge(self, other: Self) -> bool;
+}
+
+/// `==` and `!=` on `bool` (H.8 rule 2).
+impl PartialEq for bool {
+    extern "intrinsic" fn eq(self, other: Self) -> bool;
+    extern "intrinsic" fn ne(self, other: Self) -> bool;
+}
+
+/// `==` and `!=` on `str` (H.8 rule 2): by code point.
+impl PartialEq for str {
+    extern "intrinsic" fn eq(self, other: Self) -> bool;
+    extern "intrinsic" fn ne(self, other: Self) -> bool;
+}
+
+/// `<`, `<=`, `>` and `>=` on `str` (H.8 rule 3): lexicographic by code point.
+impl PartialOrd for str {
+    extern "intrinsic" fn lt(self, other: Self) -> bool;
+    extern "intrinsic" fn le(self, other: Self) -> bool;
+    extern "intrinsic" fn gt(self, other: Self) -> bool;
+    extern "intrinsic" fn ge(self, other: Self) -> bool;
+}

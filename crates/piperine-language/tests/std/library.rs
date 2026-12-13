@@ -820,7 +820,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 49);
+    assert_eq!(intrinsics.len(), 50);
 }
 
 #[test]
@@ -1301,4 +1301,27 @@ fn name13_ac1_declare_option_t_std_enum_derive_appendix() {
     assert_eq!(variants, ["None", "Some"]);
     let appendix = std::fs::read_to_string(piperine_repository_guards::SourceTree::workspace_root().join("docs/spec/appendix_h_library.md")).expect("appendix H");
     assert!(appendix.contains("#[derive(..)] pub enum Option<T> { None, Some(T) }"), "Appendix H.4 states the declaration");
+}
+
+/// The types a number operator trait is implemented for, read from the impls `std` writes.
+struct OperatorImpls;
+
+impl OperatorImpls {
+    /// The self types of the impls of the trait `std::<path>`, as written.
+    fn self_types(design: &Design, path: &str) -> BTreeSet<String> {
+        let declared = design.std_crate().find(path).unwrap_or_else(|| panic!("std declares `{path}`"));
+        declared.as_trait().unwrap_or_else(|| panic!("`{path}` is a trait")).impls().iter().map(|implementation| implementation.self_value_type().text().to_string()).collect()
+    }
+}
+
+#[test]
+fn every_number_type_implements_its_operators() {
+    let design = StdDesign::embedded();
+    let wanted = |types: &[&str]| types.iter().map(|name| name.to_string()).collect::<BTreeSet<String>>();
+    for operator in ["Add", "Sub", "Mul", "Div", "Rem"] {
+        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`{operator}` is implemented for each number family");
+    }
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>"]), "`Neg` has no unsigned impl");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::PartialEq"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Logic<N>", "bool", "str"]), "the numbers, `bool` and `str` in `std::numbers`, and `Logic<N>` in `std::logic`");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::PartialOrd"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "str"]), "`bool` has no ordering");
 }
