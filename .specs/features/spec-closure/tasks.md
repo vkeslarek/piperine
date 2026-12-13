@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**507 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**508 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -137,7 +137,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4b | Grammar | T127–T130 | 4 |
 | 4c | `std` declares the language; A4: constants, natures by capability | T131–T143, T465–T474, T508 | 24 |
 | 4d | Names by declaration identity | T144–T151 | 8 |
-| 4e | Method lookup and coherence | T152–T161, T163–T168, T475, T502 | 18 |
+| 4e | Method lookup and coherence | T152–T161, T163–T168, T475, T502, T509 | 19 |
 | 4f | The one binder and expected types | T169–T176, T503 | 9 |
 | 4g | Operators, casts and Appendix H as calls | T177–T195 | 19 |
 | 4h | Phase 4's forms on today's lowering | T196–T201, T504 | 7 |
@@ -804,13 +804,14 @@ T156 -> T166
 T166 -> T167
 T152 -> T168
 T152 -> T502
+T152 -> T509
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T152, T153, T154, T155, T156, T157, T158, T159, T160, T161, T475, T163, T164, T165, T166, T167, T168, T502 | — |
+| front end: checker | T152, T153, T154, T155, T156, T157, T158, T159, T160, T161, T475, T163, T164, T165, T166, T167, T168, T502, T509 | — |
 
-**Merge point 4e**: after T502, every lane of 4e is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 4e**: after T502 and T509, every lane of 4e is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 4f: The one binder and expected types
 
@@ -5566,6 +5567,25 @@ T461 -> T462
 **Tests**: integration: `crates/piperine-language/tests/types_patterns/control.rs`
 **Gate**: Build; Run lang-types-patterns
 **Commit**: `fix(lang): an underscore in a trait method signature is e0181`
+
+---
+
+#### T509: The attributes of a match arm are checked
+
+**What**: The attributes of a `match` arm (`match_arm ::= attrs pat …`, B.3.7) go through the same check as those of a declaration or a statement: an attribute whose A.1 row does not name the site is `E0904` (`match a { #[bogus] 0 => 1.0, _ => 2.0 }`, `#[inline]` on an arm), and a doc comment or `#[doc]` on an arm checks clean (A.4 rule 1 names a match arm). Today `AttributeCatalogue::misplaced` walks only declarations and statements, so any attribute on an arm is accepted with no diagnostic (found by the phase 4b verification, 2026-12-13).
+**Where**: `crates/piperine-language/src/types/attributes.rs`
+**Depends on**: T152
+**Requirement**: DIAG-01
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `structure::an_attribute_on_a_match_arm_is_checked` passes (`lang-types-modules`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_modules/structure.rs`
+**Gate**: Build; Run lang-types-modules
+**Commit**: `fix(lang): check the attributes of a match arm`
 
 ---
 ### Phase 4f: The one binder and expected types
@@ -13511,7 +13531,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | CHK-01 | 6 | C260–C265 | T344, T346, T347, T348, T349, T350, T352 | 8b |
 | STRM-01 | 6 | C266–C271 | T379, T380, T381, T382, T383 | 9c |
 | STRM-02 | 1 | C272–C272 | T384, T385 | 9c |
-| DIAG-01 | 4 | C273–C276 | T370, T371, T372 | 9b |
+| DIAG-01 | 4 | C273–C276 | T370, T371, T372, T509 | 4e, 9b |
 | DIAG-02 | 5 | C277–C281 | T373, T374, T375, T376 | 9b |
 | DIAG-03 | 4 | C282–C285 | T364, T365, T366, T367 | 9a |
 | DIAG-04 | 5 | C286–C290 | T377, T378 | 9b |
