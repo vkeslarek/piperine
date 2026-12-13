@@ -73,9 +73,9 @@ fn a_density_that_calls_a_fn_equals_the_inline_density() {
 
 #[test]
 fn sm01_ac1_psd_noise_calls_fn_reads_let_calls() {
-    // SM-01 AC 1: a `let` that calls a `fn`, an `Option` bound by `if let` and `multiplicity()` in the `psd` of a
+    // SM-01 AC 1: a call of a `fn`, a `let` that calls a `fn`, an `Option` bound by `if let` and `multiplicity()` in the `psd` of a
     // `noise` each give the density the inline expression gives.
-    for top in ["LetBench", "OptionBench", "MultiplicityBench"] {
+    for top in ["CallBench", "LetBench", "OptionBench", "MultiplicityBench"] {
         DensityBenches::assert_matches_the_inline_density(top);
     }
 }
