@@ -2,7 +2,7 @@
 //! behavior blocks. Each is a function over the shared [`Handles`], used by
 //! [`item::build`] for the item level.
 //!
-//! `potential`, `flow`, `value`, `resolve`, `analog` and `digital` are
+//! `potential`, `flow`, `value`, `resolve`, `analog`, `digital` and `gnd` are
 //! contextual keywords: plain identifiers that mean something only at the
 //! position a production names, so [`word`] matches them by text.
 

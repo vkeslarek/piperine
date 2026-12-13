@@ -3,8 +3,9 @@
 //! A private `logos` automaton (`Raw`) recognizes the lexical shapes; [`Lexer`]
 //! and [`NumberLiteral`] classify them: keywords against [`KEYWORDS`], number
 //! literals against Appendix A.2, doc comments against A.4. Contextual
-//! keywords (`analog`, `digital`, `potential`, `flow`, `value`, `resolve`)
-//! stay [`Token::Identifier`]; the parser decides by position.
+//! keywords (`analog`, `digital`, `potential`, `flow`, `value`, `resolve`, and `gnd`, A.1)
+//! stay [`Token::Identifier`]; the parser decides by position: `gnd` is the reference node where a value name is read
+//! and an ordinary identifier after `.` or `::` and as a field or variant name (A.1 rule 6).
 //!
 //! `>` is always a single [`Punctuation::GreaterThan`] token (so `Vec<Vec<T>>` needs no
 //! splitting); the parser joins `>>`, `>=` and `>>=` from adjacent spans.
