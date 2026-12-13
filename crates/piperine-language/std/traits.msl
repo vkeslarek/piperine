@@ -148,3 +148,37 @@ pub trait IntoIterator<T> {
     /// The iterator over the elements.
     fn into_iter(self) -> Iterator<T>;
 }
+
+/// `a || b`: `b` is passed as a closure, so a body written in MSL evaluates it only when `a` does not decide (§13 rule 1).
+pub trait LogicalOr<Rhs = Self, Out = Self> {
+    /// `self || rhs()`.
+    fn logical_or<F: Fn() -> Rhs>(self, rhs: F) -> Out;
+}
+
+/// `a && b`: `b` is passed as a closure.
+pub trait LogicalAnd<Rhs = Self, Out = Self> {
+    /// `self && rhs()`.
+    fn logical_and<F: Fn() -> Rhs>(self, rhs: F) -> Out;
+}
+
+impl LogicalOr for bool {
+    fn logical_or<F: Fn() -> bool>(self, rhs: F) -> bool {
+        if self { true } else { rhs() }
+    }
+}
+
+impl LogicalAnd for bool {
+    fn logical_and<F: Fn() -> bool>(self, rhs: F) -> bool {
+        if self { rhs() } else { false }
+    }
+}
+
+/// Two events: fires in a microstep when either fires; a reaction on it runs once there (§13 rule 1).
+impl LogicalOr for Event {
+    extern "intrinsic" fn logical_or<F: Fn() -> Event>(self, rhs: F) -> Event;
+}
+
+/// An event and a guard: fires when the event fires and the guard, called in that microstep, is true (§13 rule 1).
+impl LogicalAnd<bool> for Event {
+    extern "intrinsic" fn logical_and<F: Fn() -> bool>(self, rhs: F) -> Event;
+}

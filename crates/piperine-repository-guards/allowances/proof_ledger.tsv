@@ -323,7 +323,6 @@ spec-closure	C84	run lang-types-values names no test values::name09_ac3_parse_ta
 spec-closure	C85	run lang-types-values names no test casts::name10_ac1_type_x_t_t_cast_x_one
 spec-closure	C86	run lang-types-values names no test casts::name10_ac2_x_t_has_no_impl_report_e0182
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
-spec-closure	C88	run lang-std names no test library::name11_ac1_declare_logicalor_rhs_self_out_self_logicaland
 spec-closure	C89	run lang-elab-values names no test control::name11_ac2_b_b_evaluated_b_type_bool_evaluate
 spec-closure	C90	run lang-elab-digital names no test digital::name11_ac3_e1_e2_written_two_event_values_give
 spec-closure	C91	run lang-elab-digital names no test digital::name11_ac4_e_c_written_e_event_c_bool

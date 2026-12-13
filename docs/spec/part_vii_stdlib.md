@@ -87,6 +87,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `impl Option<T>` | §22.11 | the representation the core gives an option (H.4) |
 | `impl bool` | §22.12 | an `Option` made from a condition (H.3) |
 | `impl N` | §22.8.1 | the history, the drives and the flow of a carrier, which only the engine holds (§5.1.7, §5.2.7, §6 rule 10) |
+| `impl Event` | §22.7 | the events only the engine holds (§13 rule 1) |
 
 > **Resolution.** An implementation **MAY** implement an item natively when the result is observably equal to the definition: same values, same events, same time points, same records.
 
@@ -145,6 +146,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
 | `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` | trait | §22.7 | H.10 |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | trait | §22.7 | H.10 |
+| `LogicalOr`, `LogicalAnd` | trait | §22.7 | §13 rule 1, H.10 |
 | `Zero`, `IntoIterator` | trait | §22.7 | H.7 |
 | `Resolve` | trait | §22.7 | §4 rule 8 |
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
@@ -2373,7 +2375,7 @@ The number types get their operators from `impl`s in `std/numbers.msl` whose bod
 
 `||` and `&&` are the functions of two traits whose right operand is a closure, so a body written in MSL evaluates it only when the left operand does not decide (§13 rule 1):
 
-```msl
+```rust
 /// `a || b`: `b` is passed as a closure, so a body written in MSL evaluates it only when `a` does not decide (§13 rule 1).
 pub trait LogicalOr<Rhs = Self, Out = Self> {
     /// `self || rhs()`.

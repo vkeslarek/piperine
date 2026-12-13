@@ -820,7 +820,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 48);
+    assert_eq!(intrinsics.len(), 49);
 }
 
 #[test]
@@ -1237,5 +1237,19 @@ fn the_operator_traits_are_declared_with_their_signatures() {
         let (generics, items) = shape.declared(&design);
         assert_eq!(generics, shape.generics, "the generic parameters of `{}`", shape.path);
         assert_eq!(items, shape.items, "the items of `{}`", shape.path);
+    }
+}
+
+#[test]
+fn name11_ac1_declare_logicalor_rhs_self_out_self_logicaland() {
+    let design = StdDesign::embedded();
+    for (path, method) in [("traits::LogicalOr", "logical_or"), ("traits::LogicalAnd", "logical_and")] {
+        let declared = design.std_crate().find(path).unwrap_or_else(|| panic!("std declares `{path}`"));
+        let found = declared.as_trait().unwrap_or_else(|| panic!("`{path}` is a trait"));
+        let generics: Vec<String> = found.generics().iter().map(|parameter| parameter.name().unwrap_or_default().to_string()).collect();
+        assert_eq!(generics, ["Rhs", "Out"], "the generic parameters of `{path}`");
+        let items: Vec<String> = found.items().iter().filter_map(|item| item.name().map(String::from)).collect();
+        assert_eq!(items, [method], "the function of `{path}`");
+        assert_eq!(found.impls().len(), 2, "`{path}` is implemented for `bool` and for `Event`");
     }
 }

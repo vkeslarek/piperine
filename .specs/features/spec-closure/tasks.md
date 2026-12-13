@@ -4671,7 +4671,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C88 (NAME-11 AC 1): `library::name11_ac1_declare_logicalor_rhs_self_out_self_logicaland` passes (`lang-std`)
+- [x] C88 (NAME-11 AC 1): `library::name11_ac1_declare_logicalor_rhs_self_out_self_logicaland` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std
