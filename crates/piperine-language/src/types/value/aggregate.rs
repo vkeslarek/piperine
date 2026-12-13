@@ -298,7 +298,7 @@ impl ExpressionTyping<'_, '_> {
     /// §1.2.11): only a closure that captures nothing is one. A field of a type parameter takes the closure's own type.
     fn refuse_capturing_field(&mut self, declared: &CheckedType, value: BodyExpressionId) {
         if matches!(declared, CheckedType::Fn(..)) {
-            self.refuse_capturing_field_value(value);
+            self.refuse_capturing_pointer(value);
         }
     }
 

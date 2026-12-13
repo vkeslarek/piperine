@@ -256,32 +256,10 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Whether `expr` is a closure that captures something: no function pointer (§1.2.10).
-    pub(super) fn is_capturing_closure(&self, expr: BodyExpressionId) -> bool {
-        let closure = match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(_) => match self.callee_resolution(expr) {
-                Some(PomResolution::Declaration(decl)) => self.state.values.closure_locals.get(&decl).copied(),
-                _ => None,
-            },
-            _ => self.closure_expression(expr),
-        };
-        closure.and_then(|c| self.state.values.closures.get(&c)).is_some_and(|info| !info.captures.is_empty())
-    }
-
-    /// Whether `expr` may be a closure that captures: a closure written there, the value of a block, an arm of an `if` or of
-    /// a `match` that is one, or a `let` bound to one.
-    pub(super) fn may_be_capturing_closure(&self, expr: BodyExpressionId) -> bool {
+    /// Whether `expr` may be a closure that captures, which is no function pointer (§1.2.10): a closure written there, the
+    /// value of a block, an arm of an `if` or of a `match` that is one, or a `let` bound to one.
+    fn may_be_capturing_closure(&self, expr: BodyExpressionId) -> bool {
         self.captures_through(expr, &mut Vec::new())
-    }
-
-    /// `P0001` where a value that may be a closure that captures is stored in a field whose declared type is a function
-    /// pointer (§1.2.10, §1.2.11): only a closure that captures nothing is one, and the field holds whichever the value is.
-    pub(super) fn refuse_capturing_field_value(&mut self, expr: BodyExpressionId) {
-        if self.may_be_capturing_closure(expr) {
-            let file = self.file_of_expression(expr);
-            let span = self.state.design.expression_node(expr).span;
-            self.refuse(file, span, ValueForm::ClosureThatCapturesWhereFunctionPointerFn);
-        }
     }
 
     /// Whether `expr` may be a closure that captures; `followed` holds the `let`s already read, so each is read once.
@@ -315,11 +293,11 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `P0001` where a closure that captures is written where a function pointer is required: a
-    /// parameter of a user `fn`, or an annotated `let`. Only a closure that captures nothing is
-    /// a function pointer.
+    /// `P0001` where a value that may be a closure that captures reaches a function-pointer type `fn(..) -> R` (§1.2.10,
+    /// §1.2.11, GAPS L85): a parameter of a user `fn`, an annotated `let`, or a field so declared, whether the closure is
+    /// written there or chosen at run time. Only a closure that captures nothing is a function pointer.
     pub(super) fn refuse_capturing_pointer(&mut self, expr: BodyExpressionId) {
-        if self.is_capturing_closure(expr) {
+        if self.may_be_capturing_closure(expr) {
             let file = self.file_of_expression(expr);
             let span = self.state.design.expression_node(expr).span;
             self.refuse(file, span, ValueForm::ClosureThatCapturesWhereFunctionPointerFn);

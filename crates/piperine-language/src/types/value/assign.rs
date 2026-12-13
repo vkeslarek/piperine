@@ -141,7 +141,7 @@ impl ExpressionTyping<'_, '_> {
         if let Some(field) = fields.iter().find(|field| field.name.as_deref() == Some(name.text.as_str()))
             && matches!(field.value_type, CheckedType::Fn(..))
         {
-            self.refuse_capturing_field_value(rhs);
+            self.refuse_capturing_pointer(rhs);
         }
     }
 
