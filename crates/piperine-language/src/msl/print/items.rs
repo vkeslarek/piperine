@@ -66,6 +66,11 @@ impl SyntaxPrinter<'_> {
                 _ => format!("({})", items.iter().map(|t| self.value_type(t)).collect::<Vec<_>>().join(", ")),
             },
             SyntaxTypeKind::Flip(inner) => format!("flip {}", self.value_type(inner)),
+            // `T?` binds tighter than `flip` and `fn(..) -> R`: a type of those two forms is parenthesized.
+            SyntaxTypeKind::Optional(inner) if matches!(inner.kind, SyntaxTypeKind::Flip(_) | SyntaxTypeKind::FnPointer { .. }) => {
+                format!("({})?", self.value_type(inner))
+            }
+            SyntaxTypeKind::Optional(inner) => format!("{}?", self.value_type(inner)),
             SyntaxTypeKind::FnPointer { params, return_type: ret } => {
                 let ret = ret.as_ref().map_or(String::new(), |r| format!(" -> {}", self.value_type(r)));
                 format!("fn({}){ret}", params.iter().map(|t| self.value_type(t)).collect::<Vec<_>>().join(", "))

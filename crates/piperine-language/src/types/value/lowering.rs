@@ -105,6 +105,8 @@ impl ExpressionTyping<'_, '_> {
                     None
                 }
             },
+            // §1.2.15: `T?` is `Option<T>`
+            BodyTypeKind::Optional(inner) => Some(CheckedType::Option(Box::new(self.lower_type(*inner)?))),
             BodyTypeKind::Tuple(items) if items.is_empty() => Some(CheckedType::Unit),
             BodyTypeKind::Tuple(items) => self.tuple_type(items),
             BodyTypeKind::Array { element: elem, len } => self.array_type(file, node.span, *elem, *len),
@@ -161,7 +163,7 @@ impl ExpressionTyping<'_, '_> {
         let design = self.state.design;
         match &design.type_node(ty).kind {
             BodyTypeKind::Tuple(items) => items.clone(),
-            BodyTypeKind::Array { element, .. } | BodyTypeKind::Flip(element) => vec![*element],
+            BodyTypeKind::Array { element, .. } | BodyTypeKind::Flip(element) | BodyTypeKind::Optional(element) => vec![*element],
             BodyTypeKind::FnPointer { params, return_type } => params.iter().chain(return_type).copied().collect(),
             BodyTypeKind::Path(path) => design.path_node(*path).segments.iter().filter_map(|segment| segment.arguments.as_ref()).flat_map(|arguments| match arguments {
                 GenericArgumentsNode::Angle { arguments, .. } => arguments.iter().filter_map(|argument| match argument {

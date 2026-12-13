@@ -108,7 +108,10 @@ impl<'a, I> In<'a> for I where I: ValueInput<'a, Token = Token, Span = Span> {}
 /// The mutually recursive parsers, declared up front and defined once.
 #[derive(Clone)]
 pub(crate) struct Handles<'a, I: In<'a>> {
+    /// A type, with the `?` forms after it (`type`, B.3.7).
     pub value_type: Rec<'a, I, SyntaxType>,
+    /// A type with no `?` after it (`type_base`, B.3.7): the type after `as`.
+    pub base_type: Rec<'a, I, SyntaxType>,
     /// A pattern, alternatives (`a | b`) included.
     pub pattern: Rec<'a, I, SyntaxPattern>,
     /// A pattern with no top-level alternative: `let`, parameters, `for`.
@@ -125,6 +128,7 @@ impl<'a, I: In<'a>> Handles<'a, I> {
     pub(crate) fn declare() -> Handles<'a, I> {
         let mut h = Handles {
             value_type: Recursive::declare(),
+            base_type: Recursive::declare(),
             pattern: Recursive::declare(),
             pattern1: Recursive::declare(),
             expression: Recursive::declare(),
@@ -132,6 +136,8 @@ impl<'a, I: In<'a>> Handles<'a, I> {
             block: Recursive::declare(),
             item: Recursive::declare(),
         };
+        let p = TypeGrammar::base(&h);
+        h.base_type.define(p);
         let p = TypeGrammar::definition(&h);
         h.value_type.define(p);
         let (pat, pat1) = PatternGrammar::definition(&h);

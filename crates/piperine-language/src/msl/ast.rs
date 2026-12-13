@@ -252,6 +252,8 @@ pub enum SyntaxTypeKind {
     Tuple(Vec<SyntaxType>),
     /// `flip T`: reverses every direction of a bundle type.
     Flip(Box<SyntaxType>),
+    /// `T?`: the type `Option<T>`, written as sugar in every type position (B.3.7, §1.2.15).
+    Optional(Box<SyntaxType>),
     /// `fn(A, B) -> R`: a function-pointer type (`ret` is `None` for `fn()`).
     FnPointer {
         /// Parameter types.

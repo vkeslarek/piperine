@@ -151,7 +151,12 @@ impl SyntaxPrinter<'_> {
                 let sym = op.map_or("=".to_string(), |o| format!("{}=", Self::binary_operator(o)));
                 format!("{} {sym} {}", self.expression(lhs), self.expression(rhs))
             }
-            SyntaxExpressionKind::Cast { expression: x, value_type: t } => format!("{} as {}", self.expression(x), self.value_type(t)),
+            SyntaxExpressionKind::Cast { expression: x, value_type: t } => {
+                // After `as`, a `?` is the operator (B.3.7 rule 3): a cast to `T?` is written `as (T?)`.
+                let target = self.value_type(t);
+                let target = if matches!(t.kind, SyntaxTypeKind::Optional(_)) { format!("({target})") } else { target };
+                format!("{} as {target}", self.expression(x))
+            }
             SyntaxExpressionKind::Call { callee, arguments: a, params } => {
                 let mut s = format!("{}{}", self.expression(callee), self.list("(", self.arguments(a), ")"));
                 if let Some(p) = params {

@@ -321,7 +321,7 @@ impl Names<'_, '_> {
                 self.value_type(*elem);
                 self.expression(*len);
             }
-            BodyTypeKind::Flip(inner) => self.value_type(*inner),
+            BodyTypeKind::Flip(inner) | BodyTypeKind::Optional(inner) => self.value_type(*inner),
             BodyTypeKind::Tuple(items) => {
                 for t in items {
                     self.value_type(*t);

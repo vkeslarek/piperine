@@ -99,6 +99,8 @@ pub enum BodyTypeKind {
     Tuple(Vec<BodyTypeId>),
     /// `flip T`
     Flip(BodyTypeId),
+    /// `T?`, as written: the type `Option<T>` (§1.2.15).
+    Optional(BodyTypeId),
     /// `fn(A, B) -> R`; `ret` is `None` for `fn()`.
     FnPointer {
         /// Parameter types in source order.

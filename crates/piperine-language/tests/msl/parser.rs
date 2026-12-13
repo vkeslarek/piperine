@@ -1362,3 +1362,35 @@ fn name05_ac3_struct_field_enum_variant_named_gnd_accept() {
     let (tokens, _) = piperine_language::msl::lexer::Lexer::tokenize("gnd");
     assert!(matches!(tokens[0].0, piperine_language::msl::lexer::Token::Identifier(ref name) if name == "gnd"), "{tokens:?}");
 }
+
+#[test]
+fn name13_ac4_x_t_written_read_operator_applied_x() {
+    // NAME-13 AC 4, B.3.7 rule 3: after `as T`, a `?` is the operator: `x as T?` is `(x as T)?`, and `T??` after `as`
+    // is the operator twice.
+    let read = ParsedSource::expression("x as u8?");
+    let SyntaxExpressionKind::Try(cast) = &read.kind else { panic!("{:?}", read.kind) };
+    let SyntaxExpressionKind::Cast { value_type, .. } = &cast.kind else { panic!("{:?}", cast.kind) };
+    assert!(matches!(value_type.kind, SyntaxTypeKind::Path(_)), "{value_type:?}");
+    let twice = ParsedSource::expression("x as u8??");
+    let SyntaxExpressionKind::Try(inner) = &twice.kind else { panic!("{:?}", twice.kind) };
+    assert!(matches!(inner.kind, SyntaxExpressionKind::Try(_)), "{:?}", inner.kind);
+}
+
+#[test]
+fn an_optional_type_parses_in_every_type_position() {
+    // §1.2.15, B.3.7: `T?` is a type wherever a type is written, `T??` nests, and `flip` and `fn` types keep their own reading.
+    let optional = ParsedSource::value_type("f64?");
+    assert!(matches!(&optional.kind, SyntaxTypeKind::Optional(inner) if matches!(inner.kind, SyntaxTypeKind::Path(_))));
+    let nested = ParsedSource::value_type("u8??");
+    assert!(matches!(&nested.kind, SyntaxTypeKind::Optional(inner) if matches!(inner.kind, SyntaxTypeKind::Optional(_))));
+    let argument = ParsedSource::value_type("Vec<f64?>");
+    assert!(matches!(&SyntaxReading::angle_arguments(&argument)[0], GenericArgument::Type(t) if matches!(t.kind, SyntaxTypeKind::Optional(_))));
+    let source = "\
+struct S { a: f64?, b: [u8?; 2] }
+fn f(x: f64?, y: (u8?, bool)) -> f64? { let z: u8? = None; z }
+module M(p: Electrical, k: f64? = None) -> f64? { k? }
+analog for M { let w: f64? = None; }
+";
+    let file = ParsedSource::file(source);
+    assert_eq!(file.items.len(), 4);
+}

@@ -193,8 +193,20 @@ impl TypeGrammar {
             .boxed()
     }
 
-    /// The type parser (also `sigtype` of B.3: `flip` and arrays are types).
+    /// The type parser (also `sigtype` of B.3: `flip` and arrays are types): a base type and the `?` after it, each one
+    /// wrapping the type before it, `T??` being `Option<Option<T>>` (B.3.7).
     pub(crate) fn definition<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxType> {
+        h.base_type
+            .clone()
+            .foldl_with(TokenInput::punctuation(Punctuation::Question).repeated(), |inner, _, e| SyntaxType {
+                kind: SyntaxTypeKind::Optional(Box::new(inner)),
+                span: Location(e.span()),
+            })
+            .boxed()
+    }
+
+    /// A type with no `?` after it (`type_base`, B.3.7): the type after `as`, where a `?` is the operator.
+    pub(crate) fn base<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxType> {
         let ty = h.value_type.clone();
         let mk = |kind: SyntaxTypeKind, span: Span| SyntaxType { kind, span: Location(span) };
 

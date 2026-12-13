@@ -357,7 +357,7 @@ impl<'design> BundleShape<'design> {
     fn check_nature_argument(&self, file: FileId, ty: BodyTypeId, out: &mut Vec<(FileId, Diagnostic)>) {
         let node = self.design.type_node(ty);
         match &node.kind {
-            BodyTypeKind::Array { element: elem, .. } | BodyTypeKind::Flip(elem) => self.check_nature_argument(file, *elem, out),
+            BodyTypeKind::Array { element: elem, .. } | BodyTypeKind::Flip(elem) | BodyTypeKind::Optional(elem) => self.check_nature_argument(file, *elem, out),
             BodyTypeKind::Tuple(items) => items.iter().for_each(|item| self.check_nature_argument(file, *item, out)),
             BodyTypeKind::Path(path) => {
                 let Some(last) = self.design.path_node(*path).segments.last() else { return };

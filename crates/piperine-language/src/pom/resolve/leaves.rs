@@ -254,6 +254,13 @@ impl<'design> TypeSubstitution<'design> {
                 }
                 BodyTypeKind::Flip(replaced)
             }
+            BodyTypeKind::Optional(inner) => {
+                let replaced = self.of_type(*inner);
+                if replaced == *inner {
+                    return ty;
+                }
+                BodyTypeKind::Optional(replaced)
+            }
             BodyTypeKind::FnPointer { .. } | BodyTypeKind::Infer => return ty,
         };
         self.design.push_type(TypeNode { kind, span: node.span, owner: node.owner })

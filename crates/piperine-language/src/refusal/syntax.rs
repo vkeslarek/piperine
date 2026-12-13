@@ -107,6 +107,8 @@ impl RefusedForm {
             BodyTypeKind::Tuple(items) if items.is_empty() => ValueForm::UnitType.into(),
             BodyTypeKind::Tuple(_) => ValueForm::TupleType.into(),
             BodyTypeKind::Flip(_) => ValueForm::FlipType.into(),
+            // `T?` is never refused: it lowers to `Option<T>`, refused only through its inner type.
+            BodyTypeKind::Optional(_) => ValueForm::TypeName.into(),
             BodyTypeKind::FnPointer { .. } => ValueForm::FunctionType.into(),
             BodyTypeKind::Infer => ValueForm::InferredType.into(),
         }

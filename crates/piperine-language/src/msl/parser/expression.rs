@@ -271,7 +271,7 @@ impl ExpressionGrammar {
     /// One precedence-climbing loop replaces a parser per precedence level, so
     /// a nesting level costs one frame chain rather than a dozen.
     fn operators<'a, I: In<'a>>(handles: &Handles<'a, I>, atom: P<'a, I, SyntaxExpression>, allow_struct: bool) -> P<'a, I, SyntaxExpression> {
-        let cast = TokenInput::keyword(Keyword::As).ignore_then(handles.value_type.clone()).then_ignore(Self::not_before_angle());
+        let cast = TokenInput::keyword(Keyword::As).ignore_then(handles.base_type.clone()).then_ignore(Self::not_before_angle());
         atom.pratt((
             postfix(15, Self::postfix_operator(handles, allow_struct), Self::apply_postfix::<I>),
             prefix(14, Self::unary_operator(), |op, rhs: SyntaxExpression, e| match op {

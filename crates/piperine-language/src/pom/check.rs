@@ -243,7 +243,7 @@ impl Refs {
                 self.types.push(*elem);
                 self.expressions.push(*len);
             }
-            BodyTypeKind::Flip(t) => self.types.push(*t),
+            BodyTypeKind::Flip(t) | BodyTypeKind::Optional(t) => self.types.push(*t),
             BodyTypeKind::Tuple(items) => self.types.extend(items),
             BodyTypeKind::FnPointer { params, return_type: ret } => {
                 self.types.extend(params);

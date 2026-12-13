@@ -66,6 +66,7 @@ impl Lowerer<'_> {
                 return_type: ret.as_ref().map(|r| self.value_type(r)),
             },
             ast::SyntaxTypeKind::Flip(inner) => BodyTypeKind::Flip(self.value_type(inner)),
+            ast::SyntaxTypeKind::Optional(inner) => BodyTypeKind::Optional(self.value_type(inner)),
             ast::SyntaxTypeKind::Infer => BodyTypeKind::Infer,
         };
         self.design.push_type(TypeNode { kind, span: t.span.0, owner: self.owner })

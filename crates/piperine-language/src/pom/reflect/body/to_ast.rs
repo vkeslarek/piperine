@@ -157,6 +157,7 @@ impl<'d> Rebuild<'d> {
                 return_type: ret.map(|r| Box::new(self.value_type(r))),
             },
             BodyTypeKind::Flip(inner) => ast::SyntaxTypeKind::Flip(Box::new(self.value_type(*inner))),
+            BodyTypeKind::Optional(inner) => ast::SyntaxTypeKind::Optional(Box::new(self.value_type(*inner))),
             BodyTypeKind::Infer => ast::SyntaxTypeKind::Infer,
         };
         ast::SyntaxType { kind, span: Self::location(node.span) }

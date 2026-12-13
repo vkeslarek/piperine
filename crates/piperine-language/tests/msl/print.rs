@@ -380,3 +380,21 @@ fn the_printer_and_the_object_model_hold_no_removed_form() {
         assert!(marker.is_none(), "{label}: the printer wrote a marker: {marker:?}");
     }
 }
+
+#[test]
+fn an_optional_type_prints_back_as_written() {
+    // §1.2.15, B.3.7: `T?` is printed as written, parenthesized only where the form inside binds looser (`flip`, `fn`),
+    // and a cast to `T?` keeps its parentheses so that `as T?` stays `(x as T)?`.
+    for (source, expected) in [
+        ("fn f(x: f64?) -> u8?? { x }", "f64?"),
+        ("struct S { a: [u8?; 2], b: (bool?, f64) }", "[u8?; 2]"),
+        ("fn f(x: (flip Stream<T>)?) { }", "(flip Stream<T>)?"),
+        ("fn f(x: (fn(f64) -> f64)?) { }", "(fn(f64) -> f64)?"),
+        ("fn f(x: flip Stream<T>?) { }", "flip Stream<T>?"),
+        ("fn f(x: f64) -> f64? { x as u8? }", "x as u8?"),
+        ("fn f(x: f64) -> u8? { x as (u8?) }", "x as (u8?)"),
+    ] {
+        let text = PrintAndParse::assert_roundtrip(source, source);
+        assert!(text.contains(expected), "{source}: {text}");
+    }
+}

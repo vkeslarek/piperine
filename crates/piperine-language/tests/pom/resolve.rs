@@ -144,7 +144,8 @@ impl BuiltinCatalogue {
             .filter(|l| l.starts_with("| `"))
             .map(|l| {
                 let cell = l.trim_start_matches('|').split('|').next().unwrap().trim().trim_matches('`');
-                cell.split('<').next().unwrap().to_string()
+                // H.9 writes `Option<T>` as `T?` (§1.2.15): the row names the type `Option`
+                if cell == "T?" { "Option".to_string() } else { cell.split('<').next().unwrap().to_string() }
             })
             .collect()
     }

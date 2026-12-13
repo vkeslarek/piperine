@@ -72,6 +72,7 @@ impl KindNames {
             BodyTypeKind::Array { .. } => "Array",
             BodyTypeKind::Tuple(_) => "Tuple",
             BodyTypeKind::Flip(_) => "Flip",
+            BodyTypeKind::Optional(_) => "Optional",
             BodyTypeKind::FnPointer { .. } => "FnPtr",
             BodyTypeKind::Infer => "Infer",
         }
