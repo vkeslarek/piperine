@@ -438,12 +438,14 @@ impl ReadSet {
     }
 }
 
-/// What a branch receives from the `analog` block, and where it was first written.
+/// What a branch receives from the `analog` block, where it was first written, and where its
+/// first whole `ddt` was written (the origin of its `charge` term).
 #[derive(Clone, Debug, Default)]
 struct PlanReceived {
     direct: bool,
     ddt: bool,
     origin: Option<IrOrigin>,
+    ddt_origin: Option<IrOrigin>,
 }
 
 /// The pin indices of a body's shape.
@@ -998,7 +1000,12 @@ impl BodyPlan {
             for a in contribution.addends {
                 match a.operator {
                     Operator::Direct => r.direct = true,
-                    Operator::Ddt => r.ddt |= !switch || contribution.conditions.is_empty(),
+                    Operator::Ddt => {
+                        r.ddt |= !switch || contribution.conditions.is_empty();
+                        if r.ddt && r.ddt_origin.is_none() {
+                            r.ddt_origin = body.whole_derivatives().iter().find(|w| w.value == a.value).map(|w| w.origin.clone());
+                        }
+                    }
                 }
                 if r.origin.is_none() {
                     r.origin = Some(ir.expression_origin(a.value).clone());

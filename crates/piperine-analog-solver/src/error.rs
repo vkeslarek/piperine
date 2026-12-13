@@ -80,6 +80,9 @@ pub enum RunCode {
     E0507,
     /// A transient step fails at the smallest step.
     E0508,
+    /// A transient of a circuit in which a differentiating `ddt` reads the derivative of another (§17.2 Resolution
+    /// "a derivative of a derivative").
+    E0512,
 }
 
 impl RunCode {
@@ -91,6 +94,7 @@ impl RunCode {
             RunCode::E0505 => "E0505",
             RunCode::E0507 => "E0507",
             RunCode::E0508 => "E0508",
+            RunCode::E0512 => "E0512",
         }
     }
 }

@@ -11,7 +11,7 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ObservableNames, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
 
@@ -251,6 +251,7 @@ impl IrBuilder {
             session_parameters: Vec::new(),
             traces: Vec::new(),
             partial_derivatives: Vec::new(),
+            whole_derivatives: Vec::new(),
             observables: Vec::new(),
             unlisted_observables: Vec::new(),
             hoisted: Vec::new(),
@@ -463,6 +464,13 @@ impl IrBuilder {
     pub fn partial_derivative(&mut self, body: BodyId, partial: PartialDerivative) -> Result<u32, BuildError> {
         let list = &mut self.body_data(body)?.partial_derivatives;
         list.push(partial);
+        Ok(list.len() as u32 - 1)
+    }
+
+    /// Records a `ddt` of `body` that is a whole addend of a contribution: returns its index.
+    pub fn whole_derivative(&mut self, body: BodyId, whole: WholeDerivative) -> Result<u32, BuildError> {
+        let list = &mut self.body_data(body)?.whole_derivatives;
+        list.push(whole);
         Ok(list.len() as u32 - 1)
     }
 

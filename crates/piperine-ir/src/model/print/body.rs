@@ -140,6 +140,12 @@ impl<'a> IrPrinter<'a> {
             let at = self.at(&partial.origin);
             self.line(1, &format!("ddx{i} {:?}{at}", partial.name));
         }
+        // A whole `ddt` records only where it was written: the structural form prints no origin.
+        if !self.structural {
+            for (i, whole) in body.whole_derivatives.iter().enumerate() {
+                self.line(1, &format!("whole ddt{i} e{}{}", whole.value.0, self.at(&whole.origin)));
+            }
+        }
         for (i, site) in body.traces.iter().enumerate() {
             let stream = body.streams.get(site.stream as usize).map_or(format!("<bad stream {}>", site.stream), |s| format!("{:?}", s.name));
             let at = self.at(&site.origin);
