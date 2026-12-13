@@ -265,11 +265,6 @@ The traits a model may name in a bound, a derive or an `impl`. Each is declared 
 | `Debug` | `#[derive(Debug)]`, `T: Debug` |  |
 | `Hash` | `#[derive(Hash)]`, `T: Hash` |  |
 | `From<T>` | `impl From<A> for B`, `B: From<A>` | `B::from(a)`; a total conversion |
-| `Zero` | `trait Zero { const ZERO: Self; }`, `T: Zero` | implemented for the integer and float types; the start of `sum` |
-| `IntoIterator<T>` | `trait IntoIterator<T> { fn into_iter(self) -> Iterator<T>; }` | implemented for `Iterator<T>`, for integer `Range<T>` and for `[T; N]`; `zip` takes any |
-| `Reversible<T>` | `trait Reversible<T> { fn rev(self) -> Iterator<T>; }` | implemented by the reversible sources of H.7 rule 3 |
-| `As<T>` | `trait As<T> { fn cast(self) -> T; }` | an intrinsic trait whose impls are `std`'s, one per row of §1.4.5 (H.10); a model writes none |
-| `TableRow` | `#[derive(TableRow)]`, `T: TableRow` | the row type of `parse_table`; implemented for the number types, `bool` and `T?`, and structurally for a tuple, an array and a struct; derivable |
 
 **Static semantics**
 
@@ -302,7 +297,7 @@ The types a model may name besides the carriers of Part II and the types it decl
 | `UInt<N>` | unsigned integer of `N` levels; `uN`, `usize` | §1 rule 5 |
 | `Int<N>` | signed integer of `N` levels; `iN`, `isize` | §1 rule 5 |
 | `Float<N>` | IEEE 754 float; `fN` | §1 |
-| `T?` | the optional type: `Option<T>`, the enum of §22.11 | §1, §3.2 |
+| `Option<T>` | an optional value, the enum of §22.11 (written `T?`, §1.2.15) | §1, §3.2 |
 | `str` | the type of a string | §1.2.9 |
 
 The unit type, tuples, arrays and function pointers are written with the type syntax of §1.2 and have no name. A closure has a type that cannot be written (§1.2.11).
