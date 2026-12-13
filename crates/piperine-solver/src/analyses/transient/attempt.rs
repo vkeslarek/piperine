@@ -404,6 +404,7 @@ impl TransientSolver<'_> {
             // is accepted and counted; a Newton failure there ends the run (below).
             let over_error_at_floor = !assessment.accept && self.is_at_floor(run, prediction.time_step_actual);
             if assessment.accept || over_error_at_floor {
+                self.refuse_rounding(prediction.time_step_actual)?;
                 run.pending = Some(PendingStep { prediction, snapshot, milne: assessment.milne, over_error_at_floor });
                 // §17.3 rule 8: a step that reads a jump does not locate its crossings.
                 if run.locates && !kind.reads_jump()
@@ -426,9 +427,43 @@ impl TransientSolver<'_> {
         Ok(AttemptOutcome::Rejected)
     }
 
+    /// Refuses the step of size `step` just accepted when the rounding bound of the derivative a chain of
+    /// `ddt`s ends with exceeds the run's tolerance on it, `reltol` of its magnitude plus the `vntol` of a
+    /// potential or the `abstol` of a flow (§17.2 Resolution "a derivative of a derivative"): `E0512`,
+    /// naming the term. A smaller step only raises the bound, so the run ends there.
+    fn refuse_rounding(&self, step: f64) -> crate::circuit::result::Result<()> {
+        use piperine_analog_solver::error::{AnalogError, RunCode, SolverDomain};
+        let tolerances = &self.system.context.tolerances;
+        for chain in self.system.circuit.abi.analog.chain_roundings() {
+            let floor = if chain.branch { tolerances.vntol } else { tolerances.abstol };
+            let allowed = tolerances.reltol * chain.magnitude + floor;
+            if chain.bound > allowed {
+                let detail = format!(
+                    "the derivative of the chain of `ddt`s that ends in term `{}` of `{}` cannot be formed to the run's tolerance at a step of {:e} s: its rounding bound {:e} exceeds {:e}",
+                    chain.term, chain.instance, step, chain.bound, allowed
+                );
+                return Err(AnalogError::run(RunCode::E0512, SolverDomain::Transient, detail).with_time(self.system.time));
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses a transient of a circuit in which a `ddt` differentiates a node that an integrating term solves
+    /// from a derivative its own state reads (§17.2 Resolution "a derivative of a derivative"): `E0512`, naming
+    /// the differentiator. Its first attempt fails, before any step.
+    fn refuse_unformable(&self) -> crate::circuit::result::Result<()> {
+        use piperine_analog_solver::error::{AnalogError, RunCode, SolverDomain};
+        let Some((instance, term)) = self.system.circuit.abi.analog.unformable_derivative() else { return Ok(()) };
+        let detail = format!(
+            "the derivative of term `{term}` of `{instance}` cannot be formed: what it differentiates is integrated by a `ddt` whose own state reads a derivative, so it carries the derivative of that derivative with the integration's stage error"
+        );
+        Err(AnalogError::run(RunCode::E0512, SolverDomain::Transient, detail).with_time(self.system.time))
+    }
+
     /// What the step to `t_next` is expected to be, and the jump position the system reads it from. A step that does not
     /// advance is the solver's error.
     fn predict(&mut self, run: &mut DeviceRun, t_next: f64) -> crate::circuit::result::Result<StepPrediction> {
+        self.refuse_unformable()?;
         run.attempted = t_next;
         let st = &mut run.time_loop;
         if t_next <= st.current_time {

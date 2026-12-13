@@ -3,25 +3,26 @@
 //!
 //! The pattern's rows are matched to its unknowns (Hopcroft and Karp) and split into strongly connected
 //! blocks (Tarjan): a block's unknowns are solved together, after the blocks they read. A `TIME_DERIVATIVE`
-//! term **differentiates into** one of its rows when no unknown its state reads is solved in that row's block:
-//! its state is known before its derivative, as a `ddt` of a drive is. It **integrates** when some unknown its
-//! state reads is solved in one of its rows' blocks: its derivative takes part in solving its own state, as a
-//! capacitor's on a node does, and the companion is the integration method there. A block that holds the row
-//! of an integrating term with a state unknown in it is a block of states; any other block **carries** the
-//! derivatives of the terms that differentiate into its rows and those the blocks it reads carry. A term whose
-//! state reads an unknown of a carrying block reads those derivatives.
+//! term **integrates** when some unknown its state reads is solved in one of its rows' blocks: its derivative
+//! takes part in solving its own state, as a capacitor's on a node does, and the companion is the integration
+//! method there. Otherwise it **differentiates**: its state is known before its derivative, as a `ddt` of a drive
+//! is. A block is **exact** when no integrating term adds to one of its rows and every block it reads is exact; a
+//! differentiating term whose every row is in an exact block is a **member**, and only members carry their
+//! derivatives to the blocks that read them. A term whose state reads an unknown of a block that carries
+//! derivatives reads those derivatives.
 //!
-//! A term that differentiates into every one of its rows (a differentiator) and whose derivative is read by a
-//! chain of `k ≥ 1` more differentiations takes the polynomial through its last `k + 3` values; a differentiator
-//! that reads derivatives has its first sample at the row of a motion from which every derivative it reads is
-//! formed in full. Every other term keeps the companion alone, so a circuit with no derivative read by a `ddt`
-//! is unchanged.
+//! A member whose derivative is read by a chain of `k ≥ 1` more member differentiations takes the polynomial
+//! through its last `k + 3` values; a term that reads derivatives has its first sample at the row of a motion from
+//! which every derivative it reads is formed in full. Every other term, a capacitor and a `ddt` of a value a
+//! capacitor integrates included, keeps the companion alone, so a circuit with no derivative of a member read by a
+//! `ddt` is unchanged. A differentiating term that reads, at or upstream of its state, a node an integrating term
+//! solves from a derivative read outside its own block is **unformable**: the transient refuses it.
 
 use std::collections::HashMap;
 
 use piperine_abi::shape::specification::TermOperator;
 
-use super::plan::{DeviceInstancePlan, HeldRead, TermPlan};
+use super::plan::{DeviceInstancePlan, DevicePlanSource, HeldRead, TermPlan};
 
 /// How a `TIME_DERIVATIVE` term takes its derivative.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,6 +34,25 @@ pub(crate) struct DerivativeRule {
     /// reads is formed in full, since the restart point holds the operating point's or the jump's
     /// derivative and the rows after it a derivative formed from fewer values than its rule takes.
     pub first_sample: usize,
+}
+
+/// What a term of a chain reads besides its own state: the discrete slots whose change can make what it
+/// differentiates jump, and the terms whose derivatives its state reads. Empty for a term of the companion's rule.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ChainInputs {
+    /// The discrete slots read by the functions of every instance that adds to a row its state depends on.
+    pub inputs: Vec<usize>,
+    /// Each term whose derivative its state reads.
+    pub sources: Vec<ChainSource>,
+}
+
+/// A term whose derivative a term of a chain reads: where it is, and the unknown its row solves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ChainSource {
+    /// Its instance and term.
+    pub at: (usize, usize),
+    /// The unknown the row it adds its derivative to solves, when a row does.
+    pub column: Option<usize>,
 }
 
 /// The rows a matching gives each column and the column it gives each row; `None` where none.
@@ -203,30 +223,70 @@ struct DerivativeTerm {
     columns: Vec<usize>,
 }
 
+/// What the classification of a circuit's `TIME_DERIVATIVE` terms finds beside their rules.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ClassifiedDerivatives {
+    /// Whether any term took another rule than the companion.
+    pub differentiates: bool,
+    /// The instance and term of the differentiator whose derivative cannot be formed in a transient, if any.
+    pub unformable: Option<(usize, usize)>,
+}
+
 /// The rules of a circuit's `TIME_DERIVATIVE` terms.
 pub(crate) struct DerivativeClassification;
 
 impl DerivativeClassification {
     /// Gives every `TIME_DERIVATIVE` term of `instances` its rule: the companion alone unless it is a
-    /// differentiator whose derivative is read by a `ddt` or which reads a derivative. Returns whether
-    /// any term took another rule.
-    pub fn classify(instances: &mut [DeviceInstancePlan]) -> bool {
+    /// differentiator of an exact value whose derivative another `ddt` reads, or one that reads such a
+    /// derivative; and gives each such term its chain inputs (the discrete slots that can make what it
+    /// differentiates jump, and the terms whose derivatives it reads). Returns whether any term took another rule
+    /// and the differentiator whose derivative cannot be formed, if any.
+    pub fn classify(instances: &mut [DeviceInstancePlan]) -> ClassifiedDerivatives {
         let derivatives = Self::derivatives(instances);
         if derivatives.len() < 2 {
-            return false;
+            return ClassifiedDerivatives::default();
         }
         let (adjacency, unknowns) = Self::adjacency(instances);
-        let rules = Self::rules(&derivatives, &adjacency, unknowns);
-        let differentiates = rules.iter().any(|rule| *rule != DerivativeRule::default());
-        for (d, rule) in derivatives.iter().zip(rules) {
-            instances[d.at.0].terms[d.at.1].derivative = rule;
+        let chain = Self::chain(&derivatives, &adjacency, unknowns);
+        let unformable = chain.unformable.map(|k| derivatives[k].at);
+        let differentiates = chain.rules.iter().any(|rule| *rule != DerivativeRule::default());
+        if !differentiates {
+            return ClassifiedDerivatives { differentiates, unformable };
         }
-        differentiates
+        let writers = Self::writers(instances, unknowns);
+        for (k, d) in derivatives.iter().enumerate() {
+            let rule = chain.rules[k];
+            if rule == DerivativeRule::default() {
+                continue;
+            }
+            let mut owners: Vec<usize> = chain.upstream[k].iter().flat_map(|row| writers[*row].iter().copied()).collect();
+            owners.push(d.at.0);
+            owners.sort_unstable();
+            owners.dedup();
+            let mut inputs: Vec<usize> = owners.iter().flat_map(|i| Self::slots(&instances[*i])).collect();
+            inputs.sort_unstable();
+            inputs.dedup();
+            let sources = chain.consumed[k].iter().map(|other| ChainSource { at: derivatives[*other].at, column: chain.solved[*other] }).collect();
+            let term = &mut instances[d.at.0].terms[d.at.1];
+            term.derivative = rule;
+            term.chain = ChainInputs { inputs, sources };
+        }
+        ClassifiedDerivatives { differentiates, unformable }
     }
 
     /// The rule of each of `derivatives` in the pattern `adjacency` (the columns of each row) over `unknowns`
     /// unknowns.
+    #[cfg(test)]
     fn rules(derivatives: &[DerivativeTerm], adjacency: &[Vec<usize>], unknowns: usize) -> Vec<DerivativeRule> {
+        Self::chain(derivatives, adjacency, unknowns).rules
+    }
+
+    /// The chain of `derivatives` in the pattern `adjacency` over `unknowns` unknowns. A block is **exact** when
+    /// no integrating term adds to one of its rows and every block it reads is exact: its values are those of
+    /// drives and of differentiators of exact values, with no companion in them. A differentiator whose every row
+    /// is in an exact block is a **member**; only members carry derivatives, and only a member's derivative read
+    /// by a further differentiation takes another formula than the companion.
+    fn chain(derivatives: &[DerivativeTerm], adjacency: &[Vec<usize>], unknowns: usize) -> Chain {
         let mut readers = vec![Vec::new(); unknowns];
         for (row, columns) in adjacency.iter().enumerate() {
             for &column in columns {
@@ -240,18 +300,151 @@ impl DerivativeClassification {
             .iter()
             .map(|d| d.rows.iter().any(|row| d.columns.iter().any(|column| block_of_column(*column) == Some(blocks.of_row[*row]))))
             .collect();
-        let carried = Self::carried(derivatives, &integrates, &blocks, &readers, &matching);
+        let read = Self::block_reads(adjacency, &blocks, &block_of_column);
+        let exact = Self::exact(derivatives, &integrates, &blocks, &read);
+        let members: Vec<bool> = derivatives.iter().zip(&integrates).map(|(d, integrates)| !integrates && d.rows.iter().all(|row| exact[blocks.of_row[*row]])).collect();
+        let carried = Self::carried(derivatives, &members, &exact, &blocks, &readers, &matching);
         let consumed: Vec<Vec<usize>> = derivatives
             .iter()
             .enumerate()
             .map(|(k, d)| {
+                if integrates[k] {
+                    return Vec::new();
+                }
                 let mut read: Vec<usize> = d.columns.iter().filter_map(|c| block_of_column(*c)).flat_map(|b| carried[b].iter().copied()).filter(|other| *other != k).collect();
                 read.sort_unstable();
                 read.dedup();
                 read
             })
             .collect();
-        ChainRules::of(&integrates, &consumed)
+        let rules = ChainRules::of(&members, &consumed);
+        let upstream = derivatives
+            .iter()
+            .map(|d| {
+                let start: Vec<usize> = d.columns.iter().filter_map(|c| block_of_column(*c)).collect();
+                Self::upstream_rows(&start, &read, &blocks)
+            })
+            .collect();
+        let solved = derivatives.iter().map(|d| d.rows.iter().find_map(|row| matching.column_of_row[*row])).collect();
+        let unformable = Self::unformable(derivatives, &integrates, &blocks, &read, &block_of_column);
+        Chain { rules, consumed, upstream, solved, unformable }
+    }
+
+    /// The first differentiator whose value is solved, at or upstream of the blocks its state reads, by an
+    /// integrating term whose own state reads the output of a differentiator from another block: a capacitor whose
+    /// charge reads a derivative integrates its node from the derivative of that derivative, which carries the
+    /// stage error of TR-BDF2's companion into the node, and a further derivative of that node cannot be formed.
+    fn unformable(
+        derivatives: &[DerivativeTerm],
+        integrates: &[bool],
+        blocks: &Blocks,
+        read: &[Vec<Option<usize>>],
+        block_of_column: &dyn Fn(usize) -> Option<usize>,
+    ) -> Option<usize> {
+        let mut differentiated = vec![false; blocks.count];
+        for (d, _) in derivatives.iter().zip(integrates).filter(|(_, integrates)| !**integrates) {
+            for row in &d.rows {
+                differentiated[blocks.of_row[*row]] = true;
+            }
+        }
+        let reads_derivative = |d: &DerivativeTerm| {
+            d.columns.iter().filter_map(|column| block_of_column(*column)).any(|block| differentiated[block] && !d.rows.iter().any(|row| blocks.of_row[*row] == block))
+        };
+        let mixed: Vec<&DerivativeTerm> = derivatives.iter().zip(integrates).filter(|(d, integrates)| **integrates && reads_derivative(d)).map(|(d, _)| d).collect();
+        if mixed.is_empty() {
+            return None;
+        }
+        (0..derivatives.len()).find(|k| {
+            if integrates[*k] {
+                return false;
+            }
+            let start: Vec<usize> = derivatives[*k].columns.iter().filter_map(|c| block_of_column(*c)).collect();
+            let upstream = Self::upstream_blocks(&start, read, blocks.count);
+            mixed.iter().any(|d| d.rows.iter().any(|row| upstream[blocks.of_row[*row]]))
+        })
+    }
+
+    /// Per block, the other blocks its rows read.
+    fn block_reads(adjacency: &[Vec<usize>], blocks: &Blocks, block_of_column: &dyn Fn(usize) -> Option<usize>) -> Vec<Vec<Option<usize>>> {
+        let mut read: Vec<Vec<Option<usize>>> = vec![Vec::new(); blocks.count];
+        for (row, columns) in adjacency.iter().enumerate() {
+            let block = blocks.of_row[row];
+            for column in columns {
+                let other = block_of_column(*column);
+                if other != Some(block) {
+                    read[block].push(other);
+                }
+            }
+        }
+        for list in &mut read {
+            list.sort_unstable();
+            list.dedup();
+        }
+        read
+    }
+
+    /// Per block, whether it is exact: no integrating term adds to one of its rows, and every block it reads
+    /// is exact (a column no row solves is not).
+    fn exact(derivatives: &[DerivativeTerm], integrates: &[bool], blocks: &Blocks, read: &[Vec<Option<usize>>]) -> Vec<bool> {
+        let mut companion = vec![false; blocks.count];
+        for (d, integrates) in derivatives.iter().zip(integrates) {
+            if *integrates {
+                for row in &d.rows {
+                    companion[blocks.of_row[*row]] = true;
+                }
+            }
+        }
+        let mut exact = vec![false; blocks.count];
+        for block in (0..blocks.count).rev() {
+            exact[block] = !companion[block] && read[block].iter().all(|other| other.is_some_and(|other| exact[other]));
+        }
+        exact
+    }
+
+    /// The rows of the blocks `start` and of every block they read, transitively.
+    fn upstream_rows(start: &[usize], read: &[Vec<Option<usize>>], blocks: &Blocks) -> Vec<usize> {
+        let seen = Self::upstream_blocks(start, read, blocks.count);
+        blocks.of_row.iter().enumerate().filter(|(_, block)| seen[**block]).map(|(row, _)| row).collect()
+    }
+
+    /// Per block of `count`, whether it is one of `start` or a block they read, transitively.
+    fn upstream_blocks(start: &[usize], read: &[Vec<Option<usize>>], count: usize) -> Vec<bool> {
+        let mut seen = vec![false; count];
+        let mut stack: Vec<usize> = start.to_vec();
+        while let Some(block) = stack.pop() {
+            if std::mem::replace(&mut seen[block], true) {
+                continue;
+            }
+            stack.extend(read[block].iter().flatten().copied());
+        }
+        seen
+    }
+
+    /// Per row, the instances with a term that adds to it.
+    fn writers(instances: &[DeviceInstancePlan], unknowns: usize) -> Vec<Vec<usize>> {
+        let mut writers = vec![Vec::new(); unknowns];
+        for (i, inst) in instances.iter().enumerate() {
+            for term in &inst.terms {
+                for row in [&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index()) {
+                    if row < unknowns && writers[row].last() != Some(&i) {
+                        writers[row].push(i);
+                    }
+                }
+            }
+        }
+        writers
+    }
+
+    /// The discrete slots the analog functions of `inst` read, as they stand or before their latest change.
+    fn slots(inst: &DeviceInstancePlan) -> Vec<usize> {
+        inst.functions
+            .iter()
+            .flat_map(|f| f.reads.iter())
+            .filter_map(|(source, _)| match source {
+                DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => Some(*slot),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Every `TIME_DERIVATIVE` term with a row: its rows and the unknowns its state reads, directly or
@@ -305,28 +498,23 @@ impl DerivativeClassification {
         (adjacency, unknowns)
     }
 
-    /// Per block, the terms whose derivative it carries: none in a block that holds an integrating term's
-    /// row; else the terms that add their derivative to one of its rows and what the blocks it reads carry.
-    fn carried(derivatives: &[DerivativeTerm], integrates: &[bool], blocks: &Blocks, readers: &[Vec<usize>], matching: &Matching) -> Vec<Vec<usize>> {
-        let mut states = vec![false; blocks.count];
+    /// Per block, the members whose derivative it carries: none in a block that is not exact; else the members
+    /// that add their derivative to one of its rows and what the blocks it reads carry.
+    fn carried(derivatives: &[DerivativeTerm], members: &[bool], exact: &[bool], blocks: &Blocks, readers: &[Vec<usize>], matching: &Matching) -> Vec<Vec<usize>> {
         let mut own: Vec<Vec<usize>> = vec![Vec::new(); blocks.count];
-        for (k, d) in derivatives.iter().enumerate() {
+        for (k, d) in derivatives.iter().enumerate().filter(|(k, _)| members[*k]) {
             for row in &d.rows {
-                let block = blocks.of_row[*row];
-                if integrates[k] && d.columns.iter().any(|c| matching.row_of_column[*c].map(|r| blocks.of_row[r]) == Some(block)) {
-                    states[block] = true;
-                } else {
-                    own[block].push(k);
-                }
+                own[blocks.of_row[*row]].push(k);
             }
         }
-        let mut members: Vec<Vec<usize>> = vec![Vec::new(); blocks.count];
+        let mut rows_of: Vec<Vec<usize>> = vec![Vec::new(); blocks.count];
         for (row, block) in blocks.of_row.iter().enumerate() {
-            members[*block].push(row);
+            rows_of[*block].push(row);
         }
         let mut carried: Vec<Vec<usize>> = vec![Vec::new(); blocks.count];
         for block in (0..blocks.count).rev() {
-            if states[block] {
+            if !exact[block] {
+                carried[block].clear();
                 continue;
             }
             let mut set = std::mem::take(&mut own[block]);
@@ -336,7 +524,7 @@ impl DerivativeClassification {
             if set.is_empty() {
                 continue;
             }
-            for row in &members[block] {
+            for row in &rows_of[block] {
                 let Some(column) = matching.column_of_row[*row] else { continue };
                 for reader in &readers[column] {
                     let next = blocks.of_row[*reader];
@@ -347,19 +535,29 @@ impl DerivativeClassification {
             }
             carried[block] = set;
         }
-        for (block, state) in states.iter().enumerate() {
-            if *state {
-                carried[block].clear();
-            }
-        }
         carried
     }
 }
 
+/// What the classification finds: per term, its rule, the terms whose derivatives it reads and the rows its
+/// state depends on.
+struct Chain {
+    /// Per term, its rule.
+    rules: Vec<DerivativeRule>,
+    /// Per term, the members whose derivatives its state reads.
+    consumed: Vec<Vec<usize>>,
+    /// Per term, the rows of the blocks its state reads and of every block they read.
+    upstream: Vec<Vec<usize>>,
+    /// Per term, the unknown its first row with one solves.
+    solved: Vec<Option<usize>>,
+    /// The differentiator whose derivative cannot be formed ([`DerivativeClassification::unformable`]), if any.
+    unformable: Option<usize>,
+}
+
 /// The rules the consumption relation gives: heights and first samples of the differentiators.
 struct ChainRules<'a> {
-    /// Per term, whether it integrates.
-    integrates: &'a [bool],
+    /// Per term, whether it is a member of a chain.
+    members: &'a [bool],
     /// Per term, the terms whose derivatives its state reads.
     consumed: &'a [Vec<usize>],
     /// Per term, the terms that read its derivative.
@@ -372,17 +570,17 @@ struct ChainRules<'a> {
 
 impl ChainRules<'_> {
     /// The rule of each term.
-    fn of(integrates: &[bool], consumed: &[Vec<usize>]) -> Vec<DerivativeRule> {
+    fn of(members: &[bool], consumed: &[Vec<usize>]) -> Vec<DerivativeRule> {
         let mut consumers = vec![Vec::new(); consumed.len()];
         for (k, read) in consumed.iter().enumerate() {
             for other in read {
                 consumers[*other].push(k);
             }
         }
-        let mut rules = ChainRules { integrates, consumed, consumers, heights: HashMap::new(), first_samples: HashMap::new() };
+        let mut rules = ChainRules { members, consumed, consumers, heights: HashMap::new(), first_samples: HashMap::new() };
         (0..consumed.len())
             .map(|k| {
-                if integrates[k] {
+                if !members[k] {
                     return DerivativeRule::default();
                 }
                 let height = rules.height(k, consumed.len());
@@ -391,9 +589,10 @@ impl ChainRules<'_> {
             .collect()
     }
 
-    /// How many differentiations still follow term `k`'s derivative: 0 when no term reads it, else one
-    /// more than the most that follow a reader's (none after an integrating reader). `budget` bounds the
-    /// chain, which has no cycle (a cycle would make its terms integrate).
+    /// How many differentiations still follow term `k`'s derivative: 0 when no differentiator reads it, else
+    /// one more than the most that follow a reader's (none after a reader that is no member, whose
+    /// derivative is the companion's). An integrating term reads no derivative, so it adds none. `budget`
+    /// bounds the chain, which has no cycle (a cycle would make its terms integrate).
     fn height(&mut self, k: usize, budget: usize) -> usize {
         if let Some(height) = self.heights.get(&k) {
             return *height;
@@ -401,7 +600,7 @@ impl ChainRules<'_> {
         let readers = self.consumers[k].clone();
         let height = readers
             .into_iter()
-            .map(|reader| 1 + if self.integrates[reader] || budget == 0 { 0 } else { self.height(reader, budget - 1) })
+            .map(|reader| 1 + if !self.members[reader] || budget == 0 { 0 } else { self.height(reader, budget - 1) })
             .max()
             .unwrap_or(0);
         self.heights.insert(k, height);
@@ -424,7 +623,7 @@ impl ChainRules<'_> {
     /// rows its formula reads back (`points − 1`); 2 for a term that keeps the companion, whose
     /// restarted trapezoidal stage is backward Euler.
     fn settled(&mut self, k: usize, budget: usize) -> usize {
-        if self.integrates[k] || budget == 0 {
+        if !self.members[k] || budget == 0 {
             return 2;
         }
         let height = self.height(k, budget);
@@ -477,6 +676,14 @@ mod tests {
                 derivatives.iter().enumerate().map(|(k, (rows, columns))| DerivativeTerm { at: (0, k), rows: rows.to_vec(), columns: columns.to_vec() }).collect();
             DerivativeClassification::rules(&derivatives, &adjacency, rows.len())
         }
+
+        /// The differentiator among `derivatives` over the pattern `rows` whose derivative cannot be formed.
+        fn unformable(rows: &[&[usize]], derivatives: &[(&[usize], &[usize])]) -> Option<usize> {
+            let adjacency: Vec<Vec<usize>> = rows.iter().map(|columns| columns.to_vec()).collect();
+            let derivatives: Vec<DerivativeTerm> =
+                derivatives.iter().enumerate().map(|(k, (rows, columns))| DerivativeTerm { at: (0, k), rows: rows.to_vec(), columns: columns.to_vec() }).collect();
+            DerivativeClassification::chain(&derivatives, &adjacency, rows.len()).unformable
+        }
     }
 
     #[test]
@@ -510,14 +717,51 @@ mod tests {
     #[test]
     fn a_chain_of_differentiators_takes_heights_and_first_samples() {
         // three differentiators in a chain: 0 is read by 1, 1 by 2.
-        let rules = ChainRules::of(&[false, false, false], &[vec![], vec![0], vec![1]]);
+        let rules = ChainRules::of(&[true, true, true], &[vec![], vec![0], vec![1]]);
         // 0 takes five points and is formed in full four rows into a motion, where 1's samples start; 1 takes
         // four and is formed in full three rows later, where 2's start.
         assert_eq!(rules[0], DerivativeRule { points: 5, first_sample: 0 });
         assert_eq!(rules[1], DerivativeRule { points: 4, first_sample: 4 });
         assert_eq!(rules[2], DerivativeRule { points: 0, first_sample: 7 });
-        // an integrating reader keeps the companion and leaves its source one height.
-        let rules = ChainRules::of(&[false, true], &[vec![], vec![0]]);
+        // a differentiating reader that is no member keeps the companion and leaves its source one height; an
+        // integrating reader reads no derivative and leaves its source the companion.
+        let rules = ChainRules::of(&[true, false], &[vec![], vec![0]]);
         assert_eq!(rules, vec![DerivativeRule { points: 4, first_sample: 0 }, DerivativeRule::default()]);
+        let rules = ChainRules::of(&[true, false], &[vec![], vec![]]);
+        assert_eq!(rules, vec![DerivativeRule::default(), DerivativeRule::default()]);
+    }
+
+    #[test]
+    fn a_ddt_of_a_ddt_of_an_rc_node_keeps_the_companion() {
+        // 0 = the RC node (its row reads itself: the capacitor and the resistor), 1 = the inner rate (its row
+        // reads 1 and the inner state's 0), 2 = v(o), 3 = the output's branch (reads 2 and the outer state's 1).
+        // The capacitor integrates, so the node is no exact value and neither `ddt` is a member.
+        let rows: [&[usize]; 4] = [&[0], &[0, 1], &[3], &[1, 2]];
+        let rules = Pattern::rules(&rows, &[(&[0], &[0]), (&[1], &[0]), (&[3], &[1])]);
+        assert!(rules.iter().all(|rule| *rule == DerivativeRule::default()), "{rules:?}");
+    }
+
+    #[test]
+    fn a_differentiator_read_by_a_capacitor_keeps_the_companion() {
+        // 0 = v(a), 1 = the source's branch, 2 = v(m), 3 = the differentiator's branch (reads 2 and its state's 0),
+        // 4 = the node n of the capacitor from m (rows 2 and 4 read 2 and 4) and the resistor to ground.
+        let rows: [&[usize]; 5] = [&[1], &[0], &[2, 3, 4], &[0, 2], &[2, 4]];
+        let rules = Pattern::rules(&rows, &[(&[3], &[0]), (&[2, 4], &[2, 4])]);
+        assert!(rules.iter().all(|rule| *rule == DerivativeRule::default()), "{rules:?}");
+        assert_eq!(Pattern::unformable(&rows, &[(&[3], &[0]), (&[2, 4], &[2, 4])]), None, "no `ddt` reads the capacitor's node");
+    }
+
+    #[test]
+    fn a_ddt_of_a_node_a_capacitor_integrates_from_a_derivative_cannot_be_formed() {
+        // the pattern of the test above, and a differentiator of n: 5 = v(o), 6 = its branch (reads 5 and its
+        // state's 4). The capacitor's charge reads the derivative v(m), so n is integrated from the derivative of
+        // that derivative, and the third term's derivative of n cannot be formed.
+        let rows: [&[usize]; 7] = [&[1], &[0], &[2, 3, 4], &[0, 2], &[2, 4], &[6], &[4, 5]];
+        let derivatives: [(&[usize], &[usize]); 3] = [(&[3], &[0]), (&[2, 4], &[2, 4]), (&[6], &[4])];
+        assert_eq!(Pattern::unformable(&rows, &derivatives), Some(2));
+        // through a resistor instead (n's capacitor to ground reads n alone), the node integrates no derivative.
+        let rows: [&[usize]; 7] = [&[1], &[0], &[2, 3, 4], &[0, 2], &[2, 4], &[6], &[4, 5]];
+        let derivatives: [(&[usize], &[usize]); 3] = [(&[3], &[0]), (&[4], &[4]), (&[6], &[4])];
+        assert_eq!(Pattern::unformable(&rows, &derivatives), None);
     }
 }

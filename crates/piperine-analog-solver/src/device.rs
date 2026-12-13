@@ -16,7 +16,7 @@ mod small_signal;
 mod watch;
 pub mod plan;
 
-pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, Rising};
+pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, ChainRounding, Rising};
 pub use convolution::CompactionTolerances;
 pub use ddt::{JumpPosition, DdtStage};
 pub use limit::LimitState;

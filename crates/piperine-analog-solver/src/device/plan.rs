@@ -21,7 +21,7 @@ use piperine_abi::validate::Validator;
 use crate::error::AnalogError;
 use crate::netlist::{AnalogReference, AnalogNetlist};
 
-use super::differentiation::{DerivativeClassification, DerivativeRule};
+use super::differentiation::{ChainInputs, DerivativeClassification, DerivativeRule};
 
 /// What the owner bound one pin of an instance to.
 #[derive(Clone, Debug, PartialEq)]
@@ -182,6 +182,8 @@ pub(crate) struct TermPlan {
     /// How a `TIME_DERIVATIVE` term takes its derivative (§17.2 Resolution "a derivative of a derivative"):
     /// the companion alone unless `DerivativeClassification` finds otherwise.
     pub derivative: DerivativeRule,
+    /// What a term of a chain reads besides its state (§17.2 Resolution "a derivative of a derivative").
+    pub chain: ChainInputs,
 }
 
 /// Which description of a `CONVOLUTION` term's kernel a function writes (ABI §6.1.1, §7.3 condition 4:
@@ -338,6 +340,9 @@ pub struct AnalogPlan {
     pattern: Vec<(AnalogReference, AnalogReference)>,
     /// Whether a `ddt` of the circuit reads a `ddt` (§17.2 Resolution "a derivative of a derivative").
     pub(crate) differentiates: bool,
+    /// The instance and term of a differentiator whose derivative a transient cannot form (§17.2 Resolution
+    /// "a derivative of a derivative"), if any.
+    pub(crate) unformable: Option<(usize, usize)>,
 }
 
 
@@ -351,7 +356,7 @@ impl AnalogPlan {
         for inst in instances {
             bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
-        let differentiates = DerivativeClassification::classify(&mut bound);
+        let classified = DerivativeClassification::classify(&mut bound);
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
         for inst in &bound {
@@ -371,7 +376,7 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, differentiates })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, differentiates: classified.differentiates, unformable: classified.unformable })
     }
 
     /// Refuses a function that writes a `CONVOLUTION` term's kernel value, steady gain or response and
@@ -682,6 +687,7 @@ impl AnalogPlan {
                 direct: Vec::new(),
                 via: Vec::new(),
                 derivative: DerivativeRule::default(),
+                chain: ChainInputs::default(),
             });
         }
         Ok(terms)

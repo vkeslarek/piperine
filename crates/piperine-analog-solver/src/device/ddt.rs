@@ -60,7 +60,7 @@ impl DdtStage {
     /// Whether the stage starts a motion: the trapezoidal stage of a step whose previous derivative is
     /// dropped (§15.2.6: after the operating point, a delivered change or a host `set`), whose newest row
     /// is the restart point.
-    fn restarts(&self) -> bool {
+    pub(crate) fn restarts(&self) -> bool {
         matches!(self.phase, TrBdf2Phase::Trapezoidal) && (self.prev_time_step <= 0.0 || self.jump == JumpPosition::Reads)
     }
 
@@ -86,8 +86,8 @@ pub(crate) struct DerivativeFormula {
 }
 
 /// The rows of a term whose rule is not the companion alone (§17.2 Resolution "a derivative of a
-/// derivative"): its values newest first, the time between each two, and how many rows belong to the
-/// present motion.
+/// derivative"): its values newest first, the time between each two, how many rows belong to the
+/// present motion, and what the bound on its rounding reads.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Motion {
     /// The rule of the term.
@@ -100,6 +100,22 @@ pub(crate) struct Motion {
     stored: usize,
     /// How many rows the present motion has, its restart point included.
     rows: usize,
+    /// Whether the present motion started at an equilibrium solve, whose derivatives are 0: then the rows
+    /// before `rule.first_sample` are no samples and the derivative reads 0 there.
+    hold: bool,
+    /// Whether the restart being solved leaves every discrete slot the term's inputs read as it was: the
+    /// motion then carries across it as across any step.
+    carry: bool,
+    /// The full step of the latest second stage; 0 before one.
+    previous_step: f64,
+    /// The bytes of the term's input slots at the latest converged solve.
+    inputs: Vec<u8>,
+    /// The sum of the magnitudes of the weights of the formula at the latest converged solve.
+    gain: f64,
+    /// The largest magnitude among the values that formula read.
+    span: f64,
+    /// The largest magnitude of the derivative over the rows held.
+    scale: Vec<f64>,
 }
 
 impl Motion {
@@ -107,22 +123,74 @@ impl Motion {
     /// TR-BDF2 companion reads.
     fn of(rule: DerivativeRule) -> Motion {
         let capacity = rule.points.saturating_sub(1).max(3);
-        Motion { rule, charge: vec![0.0; capacity], spacing: vec![0.0; capacity], stored: 0, rows: 0 }
+        Motion {
+            rule,
+            charge: vec![0.0; capacity],
+            spacing: vec![0.0; capacity],
+            stored: 0,
+            rows: 0,
+            hold: true,
+            carry: false,
+            previous_step: 0.0,
+            inputs: Vec::new(),
+            gain: 0.0,
+            span: 0.0,
+            scale: vec![0.0; capacity + 1],
+        }
+    }
+
+    /// The stage as this motion takes it: a restart, or a step in or after a jump, whose inputs did not
+    /// change is a regular step over the motion's own previous step (§17.2 Resolution "a derivative of a
+    /// derivative"); any other stage as it is.
+    fn effective(&self, stage: DdtStage) -> DdtStage {
+        let special = stage.restarts() || stage.jump != JumpPosition::None;
+        if special && self.carry && self.previous_step > 0.0 {
+            DdtStage { prev_time_step: self.previous_step, jump: JumpPosition::None, ..stage }
+        } else {
+            stage
+        }
     }
 
     /// Records the value `q` of a converged solve of `stage` (`None` for an equilibrium solve, which
-    /// is a restart point).
-    fn push(&mut self, q: f64, stage: Option<DdtStage>) {
+    /// starts a motion that holds), its derivative `i` and the formula that gave it.
+    fn push(&mut self, q: f64, i: f64, stage: Option<DdtStage>, formula: Option<&DerivativeFormula>) {
+        self.span = formula.map_or(0.0, |formula| self.charge.iter().take(formula.weights.len() - 1).fold(q.abs(), |span, value| span.max(value.abs())));
+        self.gain = formula.map_or(0.0, |formula| formula.weights.iter().map(|weight| weight.abs()).sum());
         self.charge.rotate_right(1);
         self.charge[0] = q;
         self.spacing.rotate_right(1);
         self.spacing[0] = stage.map_or(0.0, |stage| stage.sub_step());
+        self.scale.rotate_right(1);
+        self.scale[0] = i.abs();
         self.stored = (self.stored + 1).min(self.charge.len());
-        self.rows = match stage {
-            None => 1,
-            Some(stage) if stage.restarts() => 2,
+        let effective = stage.map(|stage| self.effective(stage));
+        self.rows = match effective {
+            None => {
+                self.hold = true;
+                1
+            }
+            Some(stage) if stage.restarts() => {
+                self.hold &= self.rows <= 1;
+                2
+            }
             Some(_) => self.rows + 1,
         };
+        if let Some(stage) = stage.filter(|stage| matches!(stage.phase, TrBdf2Phase::Bdf2)) {
+            self.previous_step = stage.time_step;
+        }
+    }
+
+    /// The bound on the rounding of the derivative at the latest converged solve when its state's values
+    /// carry a rounding of `input`: the unit roundoff of the largest value the formula read, which the
+    /// solve of the derivative's own row leaves, plus `input`, times the sum of the magnitudes of the
+    /// formula's weights.
+    fn rounding(&self, input: f64) -> f64 {
+        self.gain * (f64::EPSILON * self.span + input)
+    }
+
+    /// The largest magnitude of the derivative over the rows held.
+    fn magnitude(&self) -> f64 {
+        self.scale.iter().copied().fold(0.0, f64::max)
     }
 
     /// Whether the three newest rows, those the truncation test reads, are all samples of the motion.
@@ -131,22 +199,33 @@ impl Motion {
     }
 
     /// The derivative at the solve of `stage`, `None` when the term has no derivative there: the value
-    /// at the solve is no sample of its motion yet, or no row before it is one. `history` gives the
-    /// stored derivative a trapezoidal stage after a jump subtracts.
+    /// at the solve is no sample of its motion yet, or no row before it is one. A motion that holds counts
+    /// its samples from `rule.first_sample`; after a jump, the step that reads it differentiates from the
+    /// restart point, as backward Euler does, and the steps after it from the rows after that point, the
+    /// order climbing as they gather. `history` gives the stored derivative a trapezoidal stage after a
+    /// jump subtracts.
     fn formula(&self, history: &History, stage: DdtStage) -> Option<DerivativeFormula> {
-        let rows = if stage.restarts() { 1 } else { self.rows };
-        if rows < self.rule.first_sample {
+        let effective = self.effective(stage);
+        let rows = if effective.restarts() { 1 } else { self.rows };
+        let first = if self.hold {
+            self.rule.first_sample
+        } else if effective.jump == JumpPosition::Reads || effective.restarts() {
+            0
+        } else {
+            1
+        };
+        if rows < first {
             return None;
         }
-        let samples = (rows - self.rule.first_sample).min(self.stored);
+        let samples = (rows - first).min(self.stored);
         if samples == 0 {
             return None;
         }
-        if let Some(formula) = self.companion(history, stage, samples) {
+        if let Some(formula) = self.companion(history, effective, samples) {
             return Some(formula);
         }
         let read = if self.rule.points == 0 { 2 } else { self.rule.points - 1 };
-        Some(DerivativeFormula { weights: BackwardDifference::weights(&self.offsets(stage, samples.min(read))), constant: 0.0 })
+        Some(DerivativeFormula { weights: BackwardDifference::weights(&self.offsets(effective, samples.min(read))), constant: 0.0 })
     }
 
     /// The companion's own formula when every row it reads is a sample: for a term of the
@@ -216,12 +295,48 @@ impl History {
     /// Records the value of a converged solve of `stage` (`None` for an equilibrium solve) and the
     /// derivative at it.
     pub fn push(&mut self, q: f64, i: f64, stage: Option<DdtStage>) {
+        let formula = match (&self.motion, stage) {
+            (Some(motion), Some(stage)) if stage.time_step > 0.0 => motion.formula(self, stage),
+            _ => None,
+        };
         self.charge = [q, self.charge[0], self.charge[1]];
         self.current = [i, self.current[0], self.current[1]];
         self.len = (self.len + 1).min(3);
         if let Some(motion) = &mut self.motion {
-            motion.push(q, stage);
+            motion.push(q, i, stage, formula.as_ref());
         }
+    }
+
+    /// Whether the term keeps a motion (its rule is not the companion alone).
+    pub fn moves(&self) -> bool {
+        self.motion.is_some()
+    }
+
+    /// Records the bytes of the term's input slots at a converged solve.
+    pub fn remember_inputs(&mut self, bytes: Vec<u8>) {
+        if let Some(motion) = &mut self.motion {
+            motion.inputs = bytes;
+        }
+    }
+
+    /// Decides, at a restart, whether the motion carries across it: when `bytes`, the input slots now, are
+    /// those of the latest converged solve.
+    pub fn decide_carry(&mut self, bytes: &[u8]) {
+        if let Some(motion) = &mut self.motion {
+            motion.carry = motion.inputs == bytes;
+        }
+    }
+
+    /// The bound on the rounding of the latest derivative when the state's values carry a rounding of
+    /// `input`; 0 for the companion's rule.
+    pub fn rounding(&self, input: f64) -> f64 {
+        self.motion.as_ref().map_or(0.0, |motion| motion.rounding(input))
+    }
+
+    /// The largest magnitude of the derivative over the rows the motion holds; that of the latest one for
+    /// the companion's rule.
+    pub fn magnitude(&self) -> f64 {
+        self.motion.as_ref().map_or(self.current[0].abs(), |motion| motion.magnitude())
     }
 
     /// Whether the truncation test reads this term's three newest rows: always, except for a state

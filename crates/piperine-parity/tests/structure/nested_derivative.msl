@@ -125,3 +125,60 @@ module OfPartialBench() { signal a: Electrical; signal o: Electrical; let s = Pa
 
 /// `PartialLoop` on the ramp: 2 + 4 = 6 V.
 module PartialLoopBench() { signal a: Electrical; signal o: Electrical; let s = Ramp(a); let m = PartialLoop(a, o); }
+
+/// `ddt(ddt(ddt(ddt(1n·v(a)))))`: the fourth derivative, 0 V on the cubic.
+module Fourth(a: Electrical, o: Electrical) {}
+analog for Fourth { v(o, gnd) +> ddt(ddt(ddt(ddt(v(a, gnd) * 1n)))); }
+
+/// `Fourth` on the cubic: 0 V, a derivative of rounding alone.
+module CubicFourthBench() { signal a: Electrical; signal o: Electrical; let s = Cubic(a); let m = Fourth(a, o); }
+
+/// A potential `1000·t` volts, from 0 V at the operating point.
+module RampFromZero(p: Electrical) {}
+analog for RampFromZero { v(p, gnd) +> 1.0e3 * now(); }
+
+/// A resistor of `r` ohms.
+module Resistor(p: Electrical, n: Electrical) { r: f64 = 1000.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A capacitor of `c` farads.
+module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1e-7; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+
+/// A potential `ddt(1m·v(a))` on `o`: one differentiator.
+module Differentiator(a: Electrical, o: Electrical) {}
+analog for Differentiator { v(o, gnd) +> ddt(v(a, gnd) * 1m); }
+
+/// `Line` on the node of an RC (1 kΩ, 100 nF, τ = 100 µs) under the ramp from 0 V: the node is
+/// `1000·(t − τ·(1 − e^(−t/τ)))`, so `ddt(ddt(1µ·v(n)))` is `10·e^(−t/τ)` V.
+module RcSecondBench() { signal a: Electrical; signal n: Electrical; signal o: Electrical; let s = RampFromZero(a); let r = Resistor(a, n); let c = Capacitor(n, gnd); let m = Line(n, o); }
+
+/// A differentiator of the parabola (`v(m) = 2·t` V), a capacitor from `m` to `n`, a resistor from `n` to ground and a
+/// differentiator of `n`: `n` is integrated from the derivative of `v(m)`, a derivative of a derivative.
+module MixedBench() { signal a: Electrical; signal m: Electrical; signal n: Electrical; signal o: Electrical; let s = Parabola(a); let d1 = Differentiator(a, m); let c = Capacitor(m, n); let r = Resistor(n, gnd); let d2 = Differentiator(n, o); }
+
+/// A bit that toggles every 100 µs.
+module Toggle(out hit: Bit = false) {}
+digital for Toggle { on every(100u, 100u) { hit <- !hit; } }
+
+/// A conductance of 1 mS, 2 mS while `gate` is high, through a 1 µs transition: each toggle restarts the analog side.
+module SwitchedLoad(p: Electrical, in gate: Bit) {
+    let level = transition(if gate { 1.0 } else { 0.0 }, 0.0, 1u, 1u);
+}
+analog for SwitchedLoad { i(p, gnd) +> (1e-3 + 1e-3 * level) * v(p, gnd); }
+
+/// A held 1 V source.
+module Held(p: Electrical) {}
+analog for Held { v(p, gnd) +> 1.0; }
+
+/// `Square` on the ramp, 2 V, beside a load the toggle switches: the restarts change nothing the chain reads.
+module RestartBench() { signal a: Electrical; signal o: Electrical; signal l: Electrical; signal g: Bit; let s = Ramp(a); let m = Square(a, o); let t = Toggle(g); let h = Held(l); let ld = SwitchedLoad(l, g); }
+
+/// A pulse from the toggle through a 20 µs transition.
+module TransitionPulse(p: Electrical, in gate: Bit) {
+    let level = transition(if gate { 1.0 } else { 0.0 }, 0.0, 20u, 20u);
+}
+analog for TransitionPulse { v(p, gnd) +> level; }
+
+/// `Line` on the pulse: 0 V away from its corners, where the slope of `1µ·v(a)` jumps by 50 mV/µs.
+module PulseBench() { signal a: Electrical; signal o: Electrical; signal g: Bit; let t = Toggle(g); let p = TransitionPulse(a, g); let m = Line(a, o); }

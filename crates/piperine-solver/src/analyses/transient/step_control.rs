@@ -288,6 +288,7 @@ impl TransientSolver<'_> {
         if st.stop - end < 2.0 * run.sample_point {
             end = st.stop.min(st.current_time + run.cap);
         }
+        let end = self.balanced_landing(st.current_time, end, st.stop);
         run.proposed = end;
         run.bound = if end == cap_end && end < st.current_time + dt {
             ProposalBound::Cap
@@ -299,6 +300,19 @@ impl TransientSolver<'_> {
             ProposalBound::Controller
         };
         run.proposed
+    }
+
+    /// The end of a step from `start` proposed to end at `end`, in a circuit whose `ddt`s differentiate
+    /// derivatives (§17.2 Resolution "a derivative of a derivative"): a step that would leave a remainder to
+    /// `stop` shorter than itself ends halfway to `stop` instead, so the run lands in two steps of half the
+    /// remainder and never in a sliver, whose derivative of a derivative would carry its rounding divided by
+    /// the sliver's power. `end` itself in every other circuit.
+    fn balanced_landing(&self, start: f64, end: f64, stop: f64) -> f64 {
+        if end < stop && stop - end < end - start && self.system.circuit.abi.analog.differentiates_derivatives() {
+            start + 0.5 * (stop - start)
+        } else {
+            end
+        }
     }
 
     /// Whether a step of `dt_actual` is at the floor: within one tick of `dt_min` (a step on the

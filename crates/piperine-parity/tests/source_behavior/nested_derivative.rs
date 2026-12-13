@@ -9,7 +9,9 @@
 //! of the motion. A `ddt` that reads one takes its first sample where the derivatives it reads are formed in full
 //! (§17.2 Resolution "a derivative of a derivative"): its value is held at 0 until then and is first order for one step
 //! after. That start, two accepted steps under a `ddt` of a `ddt` and four under a `ddt` of that, is no value of the
-//! closed form; every point after it is compared.
+//! closed form; every point after it is compared. A chain carries across a restart that changes nothing it reads, and
+//! differentiates a corner as a jump; a derivative whose rounding would exceed the run's tolerance, and one of a node a
+//! capacitor integrates from a derivative, stop the run with `E0512`; a `ddt` of a `ddt` of an RC node keeps the companion.
 #![cfg(unix)]
 
 use std::f64::consts::PI;
@@ -20,7 +22,7 @@ use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_parity::project::ParityProject;
 use piperine_parity::waveform::Waveform;
-use piperine_solver::prelude::NodeIdentifier;
+use piperine_solver::prelude::{NodeIdentifier, Solver, TransientAnalysisOptions};
 
 /// One transient of a bench of `tests/structure/nested_derivative.msl`.
 #[derive(Clone, Copy)]
@@ -56,6 +58,24 @@ impl Run {
     /// The same run at the 1 µs cap of the sine.
     fn on_sine(self) -> Run {
         Run { step: 1e-6, ..self }
+    }
+
+    /// The same run at the cap `step`.
+    fn capped(self, step: f64) -> Run {
+        Run { step, ..self }
+    }
+
+    /// The error the transient stops with; panics when it completes.
+    fn refusal(&self) -> String {
+        let built = BuiltDesign::of(&ParityProject::new(&Self::path("nested_derivative.msl")), self.top);
+        let circuit = built.compiled.circuit().expect("the circuit binds");
+        let mut options = TransientAnalysisOptions::new(Self::STOP, self.step);
+        options.max_time_step = self.step;
+        let mut solver = Solver::new(circuit).with_tran_opts(options).build();
+        match solver.tran().expect("the transient sets up").solve() {
+            Ok(_) => panic!("{}: the transient completes, it is refused", self.top),
+            Err(error) => format!("{error:#}"),
+        }
     }
 
     /// The file `name` under `tests/structure/`.
@@ -164,4 +184,52 @@ fn ddx_reads_a_derivative_of_a_derivative_as_a_leaf_and_differentiates_under_one
     Run::twice("PartialBench").holds(|_| 2.0);
     Run::twice("PartialLoopBench").holds(|_| 6.0);
     Run::twice("OfPartialBench").holds(|_| 4.0);
+}
+
+#[test]
+fn a_derivative_that_rounding_would_swamp_is_refused_by_name() {
+    // §17.2 Resolution "a derivative of a derivative" rule 3: the fourth derivative of the cubic is 0, so any rounding
+    // exceeds its tolerance; the third derivative of the cubic, 6 V at the 10 µs and 1 µs caps, carries at a 0.1 µs cap a
+    // rounding bound above `reltol` of 6 V. Both stop with `E0512`, naming the term the chain ends in.
+    let fourth = Run::thrice("CubicFourthBench").refusal();
+    assert!(fourth.contains("E0512") && fourth.contains("`CubicFourthBench.m`") && fourth.contains("cannot be formed to the run's tolerance"), "{fourth}");
+    Run::thrice("CubicJerkBench").capped(1e-6).holds(|_| 6.0);
+    let third = Run::thrice("CubicJerkBench").capped(1e-7).refusal();
+    assert!(third.contains("E0512") && third.contains("`CubicJerkBench.m`") && third.contains("its rounding bound"), "{third}");
+}
+
+#[test]
+fn a_derivative_of_a_node_a_capacitor_integrates_from_a_derivative_is_refused_by_name() {
+    // rule 5: the capacitor from the differentiator's output integrates `n` from the derivative of a derivative, so the
+    // differentiator of `n` cannot be formed; the transient stops with `E0512` before its first step, naming it.
+    let refusal = Run::twice("MixedBench").refusal();
+    assert!(refusal.contains("E0512") && refusal.contains("term `b0.charge` of `MixedBench.d2`") && refusal.contains("at t = 0"), "{refusal}");
+}
+
+#[test]
+fn a_derivative_of_a_derivative_of_an_integrated_node_keeps_the_companion() {
+    // the `ddt` of a `ddt` of an RC node reads a value the capacitor integrates, so both keep TR-BDF2's companion; at the
+    // 1 µs cap the result follows `10·e^(−t/τ)` from the first step on.
+    Run { top: "RcSecondBench", step: 1e-6, start: 1 }.holds(|t| 10.0 * (-t / 1e-4).exp());
+}
+
+#[test]
+fn a_restart_that_changes_nothing_a_chain_reads_carries_it() {
+    // rule 2: every 100 µs the toggle restarts the analog side through the switched load, which the chain on the ramp
+    // does not read; the chain carries across each restart and reads 2 V at every point after its start.
+    let points = Run::twice("RestartBench").holds(|_| 2.0);
+    assert!(points.iter().filter(|(time, _)| *time > 0.0 && (*time % 1e-4).abs() < 1e-12).count() >= 5, "the run lands on the toggles: {points:?}");
+}
+
+#[test]
+fn a_derivative_of_a_corner_is_a_jump_and_zero_away_from_it() {
+    // rule 2: at each corner of the pulse the derivative of `1µ·v(a)` jumps by 50 mV/µs, so its derivative is that jump
+    // over the step that reads it; 5 µs from every corner the second derivative of the straight segments is 0 V.
+    let points = Run { top: "PulseBench", step: 1e-6, start: 1 }.output();
+    let corners: Vec<f64> = (0..11).flat_map(|k| [k as f64 * 1e-4, k as f64 * 1e-4 + 2e-5]).collect();
+    let far: Vec<&(f64, f64)> = points.iter().filter(|(time, _)| corners.iter().all(|corner| (time - corner).abs() > 5e-6)).collect();
+    assert!(far.len() > 500, "the run steps between the corners: {}", far.len());
+    for (time, value) in far {
+        ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("PulseBench", "v(o)", Coordinate::Time(*time)), 0.0, *value);
+    }
 }

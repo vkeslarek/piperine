@@ -601,7 +601,8 @@ points. Between them it runs the event times that are not time points (§15).
 ### 17.1 Convergence
 
 Every solve but a small-signal sweep is a Newton iteration. It has **converged** when all
-three hold:
+three hold (and, in a transient of a circuit with a chain of derivatives, it is not the first
+iteration, rule 6):
 
 1. **Update.** Every unknown moved by at most `reltol · max(|x|, |x_old|) + abstol`. `abstol`
    is the smaller of the session's and the nature's: for a node, the session `vntol` and the
@@ -619,6 +620,10 @@ three hold:
    (`E0507`).
 5. `reltol` is a session option. Appendix C.2 gives its default and the reference
    implementation's damping and bypass, which **MUST NOT** change what counts as converged.
+6. In a circuit with a chain of derivatives (§17.2 Resolution "a derivative of a derivative"),
+   no solve of a transient step converges at its first Newton iteration: a further `ddt`
+   divides what that iteration leaves unconverged by the step. Every other solve may converge
+   at its first iteration.
 
 > **Resolution.** In rule 2, `scale` is the largest magnitude among the terms summed in the
 > row. Where several natures meet at a node (§4 rule 5), the row uses the smallest of their
@@ -717,16 +722,45 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > for convergence (§17.1), and a circuit with no `ddt` state has no truncation error to
 > limit the step.
 
-> **Resolution ("a derivative of a derivative").** A `ddt` **differentiates** when its argument
-> does not depend, through the equations, on the value of that `ddt`; one whose argument does (a
-> capacitor, an inductor, an equation written with `ddt`) **integrates**. A differentiating `ddt`
-> may read the derivative of another, directly (`ddt(ddt(x))`) or through unknowns, to any depth.
-> Rule 1 and §17.1 hold for such a chain as written, with two additions. A `ddt` that reads a
-> derivative reads 0 until every derivative it reads has been formed from time points of the
-> present motion, those since the operating point or the latest restart (§15.2.6), as the `ddt` of
-> an operating point is 0; the start-up lasts a few time points. In a circuit with such a chain, no
-> transient solve converges at its first Newton iteration (§17.1). How each derivative is formed is
-> the simulator's (Appendix C.2).
+> **Resolution ("a derivative of a derivative").** A `ddt` **integrates** when its argument
+> depends, through the equations, on the value of that `ddt` (a capacitor, an inductor, an
+> equation written with `ddt`); otherwise it **differentiates**. A value is **exact** when it is
+> solved from drives and from differentiating `ddt`s of exact values alone, no integrating `ddt`
+> taking part. A **chain** is a differentiating `ddt` of an exact value whose derivative a further
+> differentiating `ddt` reads, directly (`ddt(ddt(x))`) or through unknowns, and the `ddt`s that
+> read it in turn. Rule 1 and §17.1 hold for a chain as written, with these additions:
+>
+> 1. **Start.** A `ddt` that reads a chain's derivative reads 0 at the operating point and until
+>    every derivative it reads has been formed from time points after it, a few time points. The
+>    operating point's derivatives are 0 by definition (§16.2), no samples of the motion, and a
+>    derivative taken across them would be a jump the circuit does not make.
+> 2. **Restarts.** At a restart (§15.2.6) that changes no discrete value read by an instance the
+>    chain's values depend on, the chain carries across, as across any step. At one that changes
+>    such a value, the step that reads the jump differentiates by backward Euler from the restart
+>    point, as every `ddt` does there (rule 6): the derivative of a jump is a jump. The steps after
+>    it differentiate from the time points after the restart, their order rising as those gather.
+> 3. **Tolerance.** A chain's last derivative is formed to the run's tolerance or the run stops.
+>    At a step whose bound on the rounding of that derivative exceeds `reltol` of its largest
+>    recent magnitude plus the `vntol` of a potential contribution (the `abstol` of a flow), the
+>    run stops with `E0512`, naming the `ddt`. The bound grows as the step shrinks, as the inverse
+>    of the step to the power of the chain's length, so the length that runs depends on the step:
+>    a third derivative of a cubic runs at the default steps and at a 1 µs cap and stops at a
+>    0.1 µs cap; a fourth derivative of a quartic runs at the default steps and stops at a 1 µs cap;
+>    a chain whose derivative is 0 (a fourth derivative of a cubic) stops at its first steps.
+> 4. **Landing.** In a circuit with a chain, a step that would leave to the stop time less than
+>    its own length ends halfway to the stop time, so the run never ends in a sliver of a step.
+> 5. **Refused.** A differentiating `ddt` whose argument depends on a value that an integrating
+>    `ddt` solves, where that integrating `ddt`'s own argument reads a derivative solved outside
+>    its own equations (a capacitor from a differentiator's output, its other node then
+>    differentiated), cannot be formed: that value is integrated from the derivative of a
+>    derivative and carries the integration's stage error. A transient of such a circuit stops
+>    with `E0512` before its first step, naming the `ddt`. Without the further `ddt` the circuit
+>    runs as any other.
+> 6. **Iteration.** In a circuit with a chain, no transient solve converges at its first Newton
+>    iteration (§17.1 rule 6).
+>
+> A circuit with no chain runs exactly as without this Resolution. How each derivative is formed
+> is the simulator's (Appendix C.2).
 
 **Errors**
 
@@ -734,6 +768,7 @@ A digital clock that nothing analog depends on costs the solver nothing.
 | --- | --- | --- |
 | `E0508` | A transient step cannot be completed at the smallest step the simulator takes: Newton does not converge there, an attempt already at that step having failed (a step first cut to it is retaken there once; a step that fails the truncation error (§17.2 rule 1) at it is accepted and counted, as ngspice does, never failed). The report names the time and the failing unknowns or `limit` instances. | run |
 | `E0509` | `bound_step(dt)` evaluated with `dt` not finite or `dt ≤ 0`. | run |
+| `E0512` | The derivative a chain of `ddt`s ends with cannot be formed to the run's tolerance (§17.2 Resolution "a derivative of a derivative", rules 3 and 5): its rounding bound at an accepted step exceeds that tolerance, or it differentiates a value an integrating `ddt` solves from a derivative. The report names the `ddt`'s term and instance, and for rule 3 the step, the bound and the tolerance. | run |
 
 ### 17.3 Locating crossings
 
