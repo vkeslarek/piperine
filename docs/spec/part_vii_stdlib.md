@@ -144,6 +144,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
 | `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
 | `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` | trait | §22.7 | H.10 |
+| `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | trait | §22.7 | H.10 |
+| `Zero`, `IntoIterator` | trait | §22.7 | H.7 |
 | `Resolve` | trait | §22.7 | §4 rule 8 |
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
 | `Analysis` | value type | §22.8.1 | §11.1.1 |
@@ -2244,9 +2246,9 @@ pub trait Eq: PartialEq {}
 
 ```
 
-`PartialOrd` has the four functions below; the block is marked `msl` and not `rust` until `std/traits.msl` holds them (phase 4c):
+`PartialOrd` has the four functions below:
 
-```msl
+```rust
 /// `<`, `<=`, `>` and `>=` (H.8 rule 3, H.10).
 pub trait PartialOrd<Rhs = Self>: PartialEq<Rhs> {
     /// `self < other`.
@@ -2327,9 +2329,9 @@ pub trait Shr<Rhs = usize, Out = Self> {
 }
 ```
 
-`std` declares the six arithmetic traits too (phase 4c); they have the same form and are marked `msl` until the file holds them:
+`std` declares the six arithmetic traits too; they have the same form:
 
-```msl
+```rust
 /// `a + b` (H.10).
 pub trait Add<Rhs = Self, Out = Self> {
     /// `self + rhs`.
@@ -2426,24 +2428,28 @@ A nature may have several `impl Resolve<X, V>`, one per driven type (§5.2.15); 
 
 6. `Zero`, `Reversible` and `IntoIterator` are the traits of the iterators; `As`, the trait of `x as T`, is declared in `std::core` (§22.8.1).
 
-```msl
+```rust
 /// The additive identity of a number type, for `sum` (H.7).
 pub trait Zero {
     /// The zero of the type.
     const ZERO: Self;
 }
 
+/// What `zip` takes (H.7): an iterator, an integer range or an array.
+pub trait IntoIterator<T> {
+    /// The iterator over the elements.
+    fn into_iter(self) -> Iterator<T>;
+}
+```
+
+`Reversible` is declared with the iterators; the block is marked `msl` and not `rust` until `std/sequences.msl` holds it (phase 4c):
+
+```msl
 /// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
 /// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
 pub trait Reversible<T> {
     /// The elements in reverse order.
     fn rev(self) -> Iterator<T>;
-}
-
-/// What `zip` takes (H.7): an iterator, an integer range or an array.
-pub trait IntoIterator<T> {
-    /// The iterator over the elements.
-    fn into_iter(self) -> Iterator<T>;
 }
 ```
 

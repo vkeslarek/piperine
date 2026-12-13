@@ -156,16 +156,18 @@ struct StdLibraryBuilder;
 
 impl StdLibraryBuilder {
     /// `items` as the `pub` content of `std::prelude` (what `.prelude(name, items)` used to register), beside the
-    /// library traits of `std/traits.msl` and the `Option` of `std/option.msl` their signatures name, which the prelude
-    /// re-exports. It is a second std file so the fixture's own `//!` comments stay legal.
+    /// library traits of `std/traits.msl`, the `Option` of `std/option.msl` and the `Iterator` of `std/sequences.msl` their
+    /// signatures name, which the prelude re-exports. It is a second std file so the fixture's own `//!` comments stay legal.
     fn std_lib(builder: DesignBuilder, items: &str) -> DesignBuilder {
         let traits = piperine_language::pom::StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
         let option = piperine_language::pom::StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
+        let sequences = piperine_language::pom::StandardLibrary::file("std/sequences.msl").expect("the embedded library declares `Iterator`");
         builder
-            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\n")
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod sequences;\n")
             .std_source("traits.msl", traits)
             .std_source("option.msl", option)
-            .std_source("prelude.msl", format!("{items}\npub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\n"))
+            .std_source("sequences.msl", sequences)
+            .std_source("prelude.msl", format!("{items}\npub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\n"))
     }
 }
 

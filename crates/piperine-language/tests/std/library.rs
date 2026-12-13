@@ -1195,3 +1195,47 @@ fn name04_ac1_declare_changed_prev_changes_v_others_shared() {
         assert_eq!(found.impls().len(), 1, "`{name}` has one blanket impl in std");
     }
 }
+
+/// What a trait of `std::traits` declares: its generic parameters and its functions or constants, in order.
+struct TraitShape {
+    /// The path of the trait from the root of `std`.
+    path: &'static str,
+    /// The names of its generic parameters.
+    generics: &'static [&'static str],
+    /// The names of its items.
+    items: &'static [&'static str],
+}
+
+impl TraitShape {
+    /// The operator traits of H.10, the ordering functions of H.8 and the iterator traits of H.7.
+    const OPERATORS: [TraitShape; 9] = [
+        TraitShape { path: "traits::Add", generics: &["Rhs", "Out"], items: &["add"] },
+        TraitShape { path: "traits::Sub", generics: &["Rhs", "Out"], items: &["sub"] },
+        TraitShape { path: "traits::Mul", generics: &["Rhs", "Out"], items: &["mul"] },
+        TraitShape { path: "traits::Div", generics: &["Rhs", "Out"], items: &["div"] },
+        TraitShape { path: "traits::Rem", generics: &["Rhs", "Out"], items: &["rem"] },
+        TraitShape { path: "traits::Neg", generics: &["Out"], items: &["neg"] },
+        TraitShape { path: "traits::PartialOrd", generics: &["Rhs"], items: &["lt", "le", "gt", "ge"] },
+        TraitShape { path: "traits::Zero", generics: &[], items: &["ZERO"] },
+        TraitShape { path: "traits::IntoIterator", generics: &["T"], items: &["into_iter"] },
+    ];
+
+    /// The shape `std` declares for this trait.
+    fn declared(&self, design: &Design) -> (Vec<String>, Vec<String>) {
+        let declared = design.std_crate().find(self.path).unwrap_or_else(|| panic!("std declares `{}`", self.path));
+        let found = declared.as_trait().unwrap_or_else(|| panic!("`{}` is a trait", self.path));
+        let generics = found.generics().iter().map(|parameter| parameter.name().unwrap_or_default().to_string()).collect();
+        let items = found.items().iter().filter_map(|item| item.name().map(String::from)).collect();
+        (generics, items)
+    }
+}
+
+#[test]
+fn the_operator_traits_are_declared_with_their_signatures() {
+    let design = StdDesign::embedded();
+    for shape in TraitShape::OPERATORS {
+        let (generics, items) = shape.declared(&design);
+        assert_eq!(generics, shape.generics, "the generic parameters of `{}`", shape.path);
+        assert_eq!(items, shape.items, "the items of `{}`", shape.path);
+    }
+}

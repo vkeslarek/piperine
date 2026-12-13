@@ -223,6 +223,8 @@ The traits a model may name in a bound, a derive or an `impl`. Each is declared 
 | `Debug` | `#[derive(Debug)]`, `T: Debug` |  |
 | `Hash` | `#[derive(Hash)]`, `T: Hash` |  |
 | `From<T>` | `impl From<A> for B`, `B: From<A>` | `B::from(a)`; a total conversion |
+| `Zero` | `trait Zero { const ZERO: Self; }`, `T: Zero` | implemented for the integer and float types; the start of `sum` |
+| `IntoIterator<T>` | `trait IntoIterator<T> { fn into_iter(self) -> Iterator<T>; }` | implemented for `Iterator<T>`, for integer `Range<T>` and for `[T; N]`; `zip` takes any |
 
 **Static semantics**
 

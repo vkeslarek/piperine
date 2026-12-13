@@ -7094,6 +7094,8 @@ digital for Watchdog {
 <tr><td><code>Debug</code>, <code>Hash</code></td><td>Stated by a type, asked for by a bound; nothing to call.</td></tr>
 <tr><td><code>From</code></td><td><code>B::from(a)</code>, a conversion that cannot fail.</td></tr>
 <tr><td><code>BitAnd</code>, <code>BitOr</code>, <code>BitXor</code>, <code>Not</code>, <code>Shl</code>, <code>Shr</code></td><td>The operators <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>!</code>, <code>&lt;&lt;</code> and <code>&gt;&gt;</code> on a type of your own. The right operand and the result are type parameters with defaults, so <code>impl BitAnd for Flags</code> means <code>BitAnd&lt;Flags, Flags&gt;</code>.</td></tr>
+<tr><td><code>Add</code>, <code>Sub</code>, <code>Mul</code>, <code>Div</code>, <code>Rem</code>, <code>Neg</code></td><td>The operators <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code> and unary <code>-</code> on a type of your own, with the same defaults as the bit operators.</td></tr>
+<tr><td><code>Zero</code>, <code>IntoIterator</code></td><td>The additive identity that <code>sum</code> starts from, and what <code>zip</code> takes: an iterator, an integer range or an array.</td></tr>
 <tr><td><code>Resolve</code></td><td>How a discrete nature combines several drives into one value.</td></tr>
 </tbody></table></div>
 

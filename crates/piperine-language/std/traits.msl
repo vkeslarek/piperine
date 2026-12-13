@@ -25,8 +25,17 @@ pub trait PartialEq<Rhs = Self, Out = bool> {
 /// Every value equals itself (H.8 rule 2); it adds nothing a model calls.
 pub trait Eq: PartialEq {}
 
-/// `<`, `<=`, `>` and `>=` (H.8 rule 3).
-pub trait PartialOrd: PartialEq {}
+/// `<`, `<=`, `>` and `>=` (H.8 rule 3, H.10).
+pub trait PartialOrd<Rhs = Self>: PartialEq<Rhs> {
+    /// `self < other`.
+    fn lt(self, other: Rhs) -> bool;
+    /// `self <= other`.
+    fn le(self, other: Rhs) -> bool;
+    /// `self > other`.
+    fn gt(self, other: Rhs) -> bool;
+    /// `self >= other`.
+    fn ge(self, other: Rhs) -> bool;
+}
 
 /// Any two values are ordered (H.8 rule 3); it adds nothing a model calls.
 pub trait Ord: Eq + PartialOrd {}
@@ -90,4 +99,52 @@ pub trait Shr<Rhs = usize, Out = Self> {
 pub trait Resolve<X: Repr, V: Repr = X> {
     /// The value the drives combine into.
     fn resolve<const N: usize>(drives: [X; N]) -> V;
+}
+
+/// `a + b` (H.10).
+pub trait Add<Rhs = Self, Out = Self> {
+    /// `self + rhs`.
+    fn add(self, rhs: Rhs) -> Out;
+}
+
+/// `a - b` (H.10).
+pub trait Sub<Rhs = Self, Out = Self> {
+    /// `self - rhs`.
+    fn sub(self, rhs: Rhs) -> Out;
+}
+
+/// `a * b` (H.10).
+pub trait Mul<Rhs = Self, Out = Self> {
+    /// `self * rhs`.
+    fn mul(self, rhs: Rhs) -> Out;
+}
+
+/// `a / b` (H.10).
+pub trait Div<Rhs = Self, Out = Self> {
+    /// `self / rhs`.
+    fn div(self, rhs: Rhs) -> Out;
+}
+
+/// `a % b` (H.10).
+pub trait Rem<Rhs = Self, Out = Self> {
+    /// `self % rhs`.
+    fn rem(self, rhs: Rhs) -> Out;
+}
+
+/// `-a` (H.10).
+pub trait Neg<Out = Self> {
+    /// `-self`.
+    fn neg(self) -> Out;
+}
+
+/// The additive identity of a number type, for `sum` (H.7).
+pub trait Zero {
+    /// The zero of the type.
+    const ZERO: Self;
+}
+
+/// What `zip` takes (H.7): an iterator, an integer range or an array.
+pub trait IntoIterator<T> {
+    /// The iterator over the elements.
+    fn into_iter(self) -> Iterator<T>;
 }

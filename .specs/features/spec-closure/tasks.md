@@ -4652,7 +4652,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `library::the_operator_traits_are_declared_with_their_signatures` passes (`lang-std`)
+- [x] `library::the_operator_traits_are_declared_with_their_signatures` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std
