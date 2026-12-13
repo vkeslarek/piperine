@@ -112,7 +112,10 @@ pub const DEFAULT_MULTIPLICITY: f64 = 1.0;
   ([§8.2](part_iii_structure.md#82-the-body)); at an instant in a reaction; at every iterate
   in `analog`.
 - **§1 rule 11.** A value-level failure is a **panic**: an out-of-range index, an integer
-  division by zero, `unwrap` on `None`, an explicit `panic` path of a standard method. During
+  division by zero, `unwrap` on `None`, an explicit `panic` path of a standard method. An explicit panic is the call of `panic`, an `extern "intrinsic"`
+  function of `std::core` (`fn panic<T>(msg: str) -> T`, Part VII §22.8.1): the one declaration of the panic of this rule, which
+  a `std` method (`unwrap` of H.4) or a model calls. Its result type is any `T`, taken from the expected type (P5.2), because
+  it never returns. During
   elaboration it is an elaboration error. During a run it fails the analysis, naming the
   instance and the instant. One loop that runs more than 2^24 iterations in one evaluation, and a
   call nested more than 1 024 deep, are panics of this kind (Appendix C.2.1 lists both bounds).
@@ -162,9 +165,9 @@ The scalar types are `bool`, the integer types and the float types.
 - **§1.1.4** `Float<N>` is the IEEE 754 binary interchange format of `N` bits, for `N` in
   {16, 32, 64, 128}. Its values are the finite numbers of that format, the two zeros, the two
   infinities and NaN.
-- **§1.1.5** A scalar type has no associated item other than the methods of
-  [Appendix H](appendix_h_library.md). The largest value of a type is written as a literal;
-  positive infinity is the prelude constant `inf`.
+- **§1.1.5** A scalar type has the associated constants and the methods its `impl`s in
+  `std` declare ([§1.1.9](#11-scalar-types), Appendix H). The largest value of a type is `u8::MAX`; positive infinity is the
+  prelude constant `inf`.
 - **§1.1.6** The operators of each scalar type are those of [§1.5](#15-expressions). No scalar
   type converts to another implicitly ([§1.4.3](#14-typing-inference-and-conversion)).
 
@@ -177,10 +180,13 @@ The scalar types are `bool`, the integer types and the float types.
   `0.0 * inf`, an operation with a NaN operand. The sign and payload of a NaN result are
   implementation-defined; every NaN behaves alike under the operators and methods of this
   specification, except through `encode` ([§2](#2-repr)).
+- **§1.1.9** The associated constants of the integer types are `MIN`, `MAX` and `BITS`; those of the float types are `EPSILON`,
+  `MIN_POSITIVE`, `MAX`, `MIN`, `INFINITY`, `NEG_INFINITY` and `NAN`. Each is declared in the `impl` of the type in `std`.
 
-> **Resolution.** Rule 1.1.5 closes the scalar types: `u8::MAX` and `f64::EPSILON` are paths
-> that do not resolve (`E0161`). Rule 1.1.8 leaves one implementation-defined result, the bit
-> pattern of a NaN ([G.69](appendix_g_scope.md)).
+> **Resolution.** `u8::MAX` and `f64::EPSILON` resolve: `u8` is a name the prelude answers for `UInt<8>` (a family of
+> names `uN`, `iN`, `fN`, `usize` and `isize`, exception 7; P1.3), and `MAX` is an associated constant of that type's
+> `impl` ([§3.9](#39-constants)). A path `T::NAME` where `T` has no such constant is `E0161`. Rule 1.1.8 leaves one
+> implementation-defined result, the bit pattern of a NaN ([G.69](appendix_g_scope.md)).
 
 ### 1.2 Composite types
 
@@ -226,11 +232,11 @@ type           ::= path
   as one value ([§1.4.6](#14-typing-inference-and-conversion)). A string, a function pointer
   and a closure are values in the same way; none of the three has `Repr`
   ([§1](#1-value-types) rules 8 and 9).
-- **§1.2.8** `Option<T>` is the enum with the variants `None` and `Some(T)`
-  ([§1.3](#13-structs-and-enums)), declared in the standard library
-  ([§22.11](part_vii_stdlib.md#2211-option)). `Option`, `Some` and `None` are prelude names. `?`
-  ([§1.8](#18-control-flow)), a trailing parameter left out (§3.2.2) and the implicit `Some` of
-  an argument (§3.2.3) name that declaration; a model's own `Option` is another enum.
+- **§1.2.8** `Option<T>` is an ordinary enum of `std` (`std/option.msl`), `enum Option<T> { None, Some(T) }` with
+  `#[derive(..)]`, and `T?` is the type syntax for it in every type position ([§1.2.15](#12-composite-types)). `Option`, `Some` and
+  `None` are prelude names, shadowed like any other (§3.4.8). `?` ([§1.5.15](#15-expressions)), an optional parameter left out
+  (§3.2.2) and the `Lift` of an argument (§3.2.3) are the functions of the `std` traits `Try`, `Omittable` and `Lift` that `Option`
+  implements, written in MSL; no rule of the language names `Option`. A model's own `Option` is another enum.
 - **§1.2.9** `str` is the type of a string: a sequence of Unicode scalar values. It is a
   value type without `Repr`. Every string is the text of a literal
   ([§1](#1-value-types) rule 8), so its length is fixed at elaboration and is not part of the
@@ -249,10 +255,9 @@ type           ::= path
   ([§1.8.1](#18-control-flow), [§1.8.4](#18-control-flow)). Whether a closure captures
   is part of that type: the type where they meet captures when any closure that reaches it
   does, and a value of it is passed to a function-pointer parameter only when none does.
-- **§1.2.12** `_` in a type asks for the type to be inferred
-  ([§1.4.4](#14-typing-inference-and-conversion)). It is allowed in the annotation of a `let`
-  or of a closure parameter and in the generic arguments of an expression, and nowhere in the
-  signature of an item.
+- **§1.2.12** `_` in a type asks for the type to be inferred by the rule of [§1.4.4](#14-typing-inference-and-conversion):
+  from the arguments, the param block and the expected type of the position. It is allowed in the annotation of a `let` or of a
+  closure parameter and in the generic arguments of an expression; `_` in the signature of an item is `E0181`.
 - **§1.2.13** `Self` names the type an `impl` or a `trait` is about
   ([§3.7](#37-traits)).
 
@@ -264,12 +269,15 @@ type           ::= path
 > exception that let `&'static str` alone be stored in a `const`. One rule stands in their
 > place: every type of the table of [§1](#1-value-types) is a value type, and a value is
 > copied ([§1.4.6](#14-typing-inference-and-conversion)). [§3.2.3](#32-parameters-and-calls)
-> stays the only implicit conversion ([G.71](appendix_g_scope.md)).
+> stays the only implicit conversion ([G.71](appendix_g_scope.md)), now said of `Lift` (P5.1; D-18).
 
 **Dynamic semantics**
 
 - **§1.2.14** The elements of an array expression and the fields of a tuple expression are
   evaluated left to right.
+- **§1.2.15** `T?` is type syntax for `Option<T>`: the type of a `let`, a field, a result, a parameter, a param, a generic
+  argument and an `analog` `let` may be written `T?`. The two spellings are one type; the POM keeps the one written. `x as T?` is
+  `(x as T)?` ([§1.5.7](#15-expressions)).
 
 **Examples**
 
@@ -315,18 +323,19 @@ struct_expr    ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
   only where a `use` imports it (`use Tx::Idle;`, `use Tx::*;`). A variant with positional
   fields is built by a call, `Tx::Data(3)`; one with named fields by a struct expression,
   `Tx::Data { n: 3 }`; one without fields by its name.
-- **§1.3.7** A variant may carry a discriminant, `Add = 0b00`, when no variant of the enum has
-  a field. The discriminant is a const expression of an integer type. A variant without one
-  has the discriminant of the variant before it plus one, and the first has 0. Two variants
-  **MUST NOT** have the same discriminant (`E0111`, [§2](#2-repr)).
+- **§1.3.7** A variant may carry a discriminant, `Add = 0b00`, when no variant of the enum has a field. The discriminant is
+  a const expression of an integer type, a position of T1 row 1: a value later than `const` there is `E0188`. A variant without one
+  has the discriminant of the variant before it plus one, and the first has 0. Two variants **MUST NOT** have the same discriminant
+  (`E0111`, [§2](#2-repr)). An enum without fields implements `As<uN>` and `As<iN>` by its declaration, and `Op::Sub as u8` is that
+  discriminant ([§1.4.5](#14-typing-inference-and-conversion)).
 - **§1.3.8** A type **MUST NOT** contain itself, directly or through other structs, enums,
   tuples and arrays: a value has a fixed size and there is no indirection.
 - **§1.3.9** A struct or an enum may be generic ([§3.8](#38-generics-and-bounds)) and may
   carry `#[derive(…)]` ([Appendix H](appendix_h_library.md), H.8) and, on an enum,
   `#[repr(uN)]` ([§2](#2-repr)).
-- **§1.3.10** The operators `==`, `!=`, `<`, `<=`, `>` and `>=` apply to a struct or an enum
-  only when it implements `PartialEq` or `PartialOrd`, derived or written
-  ([Appendix H](appendix_h_library.md), H.8).
+- **§1.3.10** The operators `==`, `!=`, `<`, `<=`, `>` and `>=` apply to a struct or an enum only when it implements
+  `PartialEq` or `PartialOrd`: derived, or written by an `impl` of the trait ([§1.5.5](#15-expressions), Appendix H.8). A written
+  `impl` orders what its functions say; nothing else orders a type.
 
 **Dynamic semantics**
 
@@ -377,13 +386,19 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   accepted only where a `T` is required. An integer literal is not a float, and an integer of
   one width is not an integer of another. The single exception is
   [§3.2.3](#32-parameters-and-calls).
-- **§1.4.4** Inference is local to one body: a function body, the initializer of a `const`, or
-  one expression of a module body. A `let` without a type takes the type of its initializer.
-  Where the initializer does not fix its own type (a literal without a suffix, `None`,
-  an empty array `[]`, a closure parameter), the uses of the binding in the same
-  body fix it. A type that the body does not fix, other than by the defaults of rule 2, is
-  `E0181`.
-- **§1.4.5** `expr as T` converts between the types of the table. Any other pair is `E0182`.
+- **§1.4.4** Inference is local to one body: a function body, the initializer of a `const`, or one expression of a module
+  body. **Expected types flow inward**: every expression is checked against the type its position requires when there is one, so a
+  literal, `None`, `[]`, `..`, a closure parameter, a generic constructor, a trait function with no `self` (`Default::default()`)
+  and the argument of a generic placement take their type from the position. Generic and const arguments are inferred from
+  everything the use gives: the arguments, the param block, the expected type (`W::<16>::mk(192)` types the literal `192` as
+  `Int<16>`). A `let` without a type takes the type of its initializer. Inference from later uses of the binding stays for the
+  unsuffixed integer literal and the closure parameter only; the type of `None`, `[]` or a float literal that only a later use fixes
+  is `E0181`, as is any type the body leaves unfixed after the defaults of rule 2.
+- **§1.4.5** `expr as T` is the function `As<T>::cast` of an intrinsic trait of
+  `std::core`, `trait As<T> { fn cast(self) -> T; }`, whose impls are written in `std`, one per row of the table below, each with an
+  intrinsic body that is the row's text. A model writes no impl of `As`. `x as T` with no impl is `E0182`. The last row, a type to
+  the same type, is a definition, not an impl: `x as T` with `x: T` is `x`, with the warning `W0101`. The table stays as the
+  description of the impls.
 
 | From | To | Result |
 | --- | --- | --- |
@@ -393,7 +408,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 | a float type | a float type | the nearest value of the target, ties to even; a magnitude beyond the largest finite value gives an infinity; NaN gives NaN |
 | `bool` | an integer type | 0 for `false`, 1 for `true` |
 | an enum without fields | an integer type | the discriminant of the variant (§1.3.7), modulo `2^N` for a target of `N` bits |
-| a type | the same type | the value |
+| a type | the same type | the value: a definition, not an impl, with the warning `W0101` |
 
 - **§1.4.6** A value is **copied** wherever it is used. Reading a variable, a field or an
   element, passing an argument, returning a result, binding a name in a pattern, capturing in
@@ -442,9 +457,9 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)) | elaboration |
-| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), or `_` in the signature of an item (§1.2.12) | elaboration |
-| `E0182` | an `as` between two types that are not a row of §1.4.5 | elaboration |
+| `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
+| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None`, `[]` or a float literal fixed only by a later use (§1.4.4); two impls of `Lift` that accept one argument (§3.2.3) | elaboration |
+| `E0182` | an `as` with no `As` impl for the pair, that is no row of §1.4.5 | elaboration |
 | `E0183` | a variable read before it was assigned ([§1.7.5](#17-statements-and-blocks)); an assignment to something that is not a place ([§1.5.12](#15-expressions)) | elaboration |
 
 **Examples**
@@ -491,20 +506,34 @@ The table gives the operators from the tightest binding to the loosest.
 
 **Static semantics**
 
-- **§1.5.1** The arithmetic operators `+`, `-`, `*`, `/` and `%` take two operands of one
-  integer type or of one float type and yield that type.
-- **§1.5.2** Prefix `-` takes an integer or a float and yields its type. Prefix `!` takes a
-  `bool` or an integer and yields its type.
-- **§1.5.3** `&`, `|` and `^` take two operands of one integer type, or two `bool`, and yield
-  that type. Both operands are always evaluated.
-- **§1.5.4** `<<` and `>>` take an integer on the left and an integer of any integer type on
-  the right, and yield the type of the left operand.
-- **§1.5.5** `==` and `!=` take two operands of one type that implements `PartialEq`; `<`,
-  `<=`, `>` and `>=` take two operands of one type that implements `PartialOrd`. Each yields a
-  `bool`. The scalar types, `()`, strings, and the tuples, arrays and `Option`s of comparable
-  types are comparable; a struct or an enum is when it derives or implements the trait
-  (§1.3.10). A comparison does not chain.
-- **§1.5.6** `&&` and `||` take two `bool` and yield a `bool`.
+**Operators are the functions of the traits of `std::traits`** (P1.10). `a + b` is `Add::add(a, b)`,
+and likewise `Sub`, `Mul`, `Div`, `Rem` and `Neg` for `-a`; `a == b` and `a != b` are the `PartialEq` functions; `a < b`, `a <= b`,
+`a > b` and `a >= b` are the `PartialOrd` functions `lt`, `le`, `gt`, `ge`; `&`, `|`, `^`, `<<`, `>>` and `!` are the functions of
+their traits as H.10 declares them. Each of `Add`, `Sub`, `Mul`, `Div`, `Rem` has the form `<Rhs = Self, Out = Self>`; `Neg` has
+no `Rhs`. An operator is typed as the path form `Add::add(a, b)`, never as the dot form `a.add(b)`: the path form chooses the
+nature's impl first and the value's after (§3.7.8), so an operand that is a carrier reads (P2.8) and a user nature with
+`impl Add for MyNature` is added as that impl says. `Out` is inferred like any generic argument; two impls that differ only in `Out`
+make `a * b` with no expected type `E0181`. An operator applied to operands with no impl is `E0180`, naming the missing impl and,
+in a generic body, the missing bound.
+
+The impls of the number types are written in `std` with intrinsic bodies: `Add`, `Sub`, `Mul`, `Div` and `Neg` for the integers and
+the floats, `Rem` for the integers and for the four float widths, the bitwise and shift traits for the integers, the bitwise traits
+for `bool`, and `PartialEq` and `PartialOrd` for `str`, lexicographic by code point. What a type lacks it lacks by having no impl:
+floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the integers, the floats and `str` have no `Default`.
+
+- **§1.5.1** `+`, `-`, `*`, `/`, `%` take two operands of one integer type or of one float type and yield that type: the impls
+  of `std`.
+- **§1.5.2** Prefix `-` is `Neg::neg` and takes an integer or a float; prefix `!` takes a `bool` or an integer and yields its type.
+- **§1.5.3** `&`, `|`, `^` take two operands of one integer type, or two `bool`. Both operands are always evaluated.
+- **§1.5.4** `<<` and `>>` take an integer on the left and an integer of any integer type on the right and yield the left type.
+- **§1.5.5** `==` and `!=` take two operands of one type that implements `PartialEq`; `<`, `<=`, `>`, `>=` two operands of one
+  type that implements `PartialOrd`. The scalar types except `bool` for ordering, `()`, strings, and every tuple, array, struct
+  and enum whose parts implement the trait (P1.12) are comparable. A comparison does not chain.
+- **§1.5.6** `&&` and `||` are the functions of `LogicalAnd` and `LogicalOr`, whose right operand is a closure
+  (P1.16): `a || b` is `LogicalOr::logical_or(a, || b)`. The `bool` impls are written in MSL (`if self { true } else { rhs() }`), so
+  the short-circuit of [§1.5.24](#15-expressions) is the body of the impl and no rule of evaluation. `impl LogicalOr for Event` and
+  `impl LogicalAnd<bool> for Event` have intrinsic bodies ([§13](part_iv_behavior.md#13-events) rules 1 and 2). A model may implement
+  both traits for its own types.
 - **§1.5.7** `expr as T` is the conversion of [§1.4.5](#14-typing-inference-and-conversion).
   After `as T`, a `<` is read as the start of generic arguments of `T`: write `(a as u8) < b`.
 - **§1.5.8** A path expression names a local, a function parameter, a `const`, a function (a
@@ -516,12 +545,8 @@ The table gives the operators from the tightest binding to the loosest.
   are const expressions. The other range forms index alike: `e[a..=b]`, and `e[..b]`,
   `e[a..]` and `e[..]`, where a bound left out is 0 or the length. A range index is not a
   place.
-- **§1.5.10** A call and a method call follow [§3.2](#32-parameters-and-calls). A method
-  `e.f(args)` is looked up on the type of `e`: first the functions of the `impl` blocks of
-  that type that take `self`, then the methods of [Appendix H](appendix_h_library.md) for
-  that type, then the functions of the traits in scope that the type implements
-  ([§3.7.8](#37-traits)). On a carrier the order is that of [§3.1.7](#31-impl). A name none
-  of them has does not resolve (`E0161`).
+- **§1.5.10** A call and a method call follow [§3.2](#32-parameters-and-calls). A method `e.f(args)` is looked up by the one rule
+  of [§3.7.8](#37-traits), on the type of `e`; a name none of its candidates has does not resolve (`E0161`).
 - **§1.5.11** A range expression is `a..b` (from `a`, below `b`), `a..=b` (from `a` through
   `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type `T`. A range is a
   value of the type `Range<T>`, declared in the standard library
@@ -546,8 +571,12 @@ The table gives the operators from the tightest binding to the loosest.
   parameters and the `self` of the body that contains it: each is captured by value where the
   closure is written, so the closure holds a copy and a later assignment of the local does
   not reach it. A closure **MUST NOT** call itself.
-- **§1.5.15** `e?` takes an `Option<T>` and is allowed only in a function or a closure whose
-  result type is an `Option`. It yields the `T` of a `Some`.
+- **§1.5.15** `e?` is `match Try::branch(e) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, the
+  function of the trait `Try<T, R>`, where `R` is the result type of the enclosing function or closure taken from the expected type of
+  the position (P5.2). `Option` implements `Try` in MSL (`impl<T, U> Try<T, Option<U>> for Option<T>`), so `e?` takes an `Option<T>`
+  inside a function or a closure that returns an `Option`, and yields the `T` of a `Some`. A result type with no `impl` is `E0180`,
+  naming the missing impl; `?` outside a function and a closure is `E0185`, as `return` there. A model may implement `Try` for its
+  own types.
 - **§1.5.16** `return`, `break` and `continue` are expressions that never produce a value:
   each fits any required type. So does a `loop` with no `break`.
 - **§1.5.17** In the head of `if`, `while`, `match`, `for` and `on`, a struct expression is
@@ -573,18 +602,16 @@ The table gives the operators from the tightest binding to the loosest.
   flips its sign.
 - **§1.5.23** Integers compare by value and `false < true`. Floats compare as IEEE 754
   defines: `-0.0 == 0.0`, and NaN is neither equal to, less than nor greater than any value,
-  itself included, so `x != x` is true exactly for NaN. Tuples and arrays compare field by
-  field in order, and order lexicographically. `None` is less than every `Some`, and two
-  `Some` compare by their payloads. Strings order by their scalar values.
-- **§1.5.24** `a && b` evaluates `b` only when `a` is `true`; `a || b` evaluates `b` only when
-  `a` is `false`. Both operands are `bool` ([§3.3.5](#33-uncertainty-and-absence)).
+  itself included, so `x != x` is true exactly for NaN. Tuples and arrays compare field by field in order, and order
+  lexicographically; `()` is equal to itself; `Option<T>` is ordered when `T` is, `None` less than every `Some`, two `Some` by
+  their payloads, and `Option<bool>` is not ordered because `bool` is not. Strings order by their scalar values.
+- **§1.5.24** The short-circuit of `&&` and `||` is the body of the `bool` impl of their trait (§1.5.6): the right operand is
+  a closure called only when the left operand decides nothing.
 - **§1.5.25** An index outside `0 .. len`, a negative index included, is a panic. So is a
   range index that ends beyond the length or whose start exceeds its end.
-- **§1.5.26** `e?` evaluates `e`. On `Some(v)` its value is `v`. On `None` the enclosing
-  function or closure returns `None` at once.
-- **§1.5.27** Operators on a library type, `Logic` included, are the functions of its
-  operator-trait `impl`s ([Appendix H.10](appendix_h_library.md#h10-operator-traits)); the
-  operators of this section are those of the built-in types.
+- **§1.5.26** `e?` evaluates `Try::branch(e)`. On `Continue(v)` its value is `v`; on `Break(r)` the enclosing function or
+  closure returns `r` at once.
+- **§1.5.27** The operators of every type are the functions of its operator-trait `impl`s ([Appendix H.10](appendix_h_library.md#h10-operator-traits)); the number types' are written in `std` (§1.5.1 to §1.5.5).
 
 > **Resolution.** Rules 1.5.20 and 1.5.21 complete [§1](#1-value-types) rule 6: no integer
 > operator has an overflow error, and a shift by the width or more gives the mathematical
@@ -801,8 +828,8 @@ for_expr       ::= 'for' pat1 'in' expr block                                  /
 
 **Dynamic semantics**
 
-- **§1.8.14** Exactly one branch of an `if` and one arm of a `match` runs
-  ([§3.3.8](#33-uncertainty-and-absence)).
+- **§1.8.14** Exactly one branch of an `if` and one arm of a `match` runs ([§3.3.8](#33-uncertainty-and-absence)), and
+  `e?` is the `match` of §1.5.15, so one of its two arms runs.
 - **§1.8.15** A `for` evaluates `e` once, before the first iteration. An empty range or array
   runs the block zero times; `a..b` is empty when `a >= b`.
 - **§1.8.16** A `while` evaluates its condition before each iteration.
@@ -811,7 +838,7 @@ for_expr       ::= 'for' pat1 'in' expr block                                  /
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0185` | `break` or `continue` outside a loop; `break` with a value outside a `loop`; `return` outside a function and a closure; `?` in a function or closure whose result type is not an `Option`; the `else` block of a `let … else` that can complete | elaboration |
+| `E0185` | `break` or `continue` outside a loop; `break` with a value outside a `loop`; `return` outside a function and a closure; `?` outside a function and a closure; the `else` block of a `let … else` that can complete | elaboration |
 | §1.6 | a `match` that is not exhaustive, or a refutable pattern in a `for` (`E0184`) | elaboration |
 | [§1.4](#14-typing-inference-and-conversion) | a condition that is not a `bool`, or branches or arms of different types (`E0180`) | elaboration |
 
@@ -977,27 +1004,17 @@ of the functions it calls. A function may belong to several classes; the restric
   nothing instantiating the function; the value of a const argument, the `where` (`E0127`),
   array lengths built from const parameters and a const expression that fails (`E0104`) are
   errors of an instantiation.
-- **§3 rule 10.** A function accepts two ABI strings, `"C"` and `"intrinsic"`. The string
-  `"intrinsic"` is accepted only in the crate `std`. An `extern "C" fn` takes and returns
-  `bool`, integer and float scalars only. It **MUST** be a function of its arguments alone.
-  An `extern "intrinsic" fn` has no body, is not restricted to scalar types, takes no
-  `#[derivative]`, and has the contract its entry in Part VII gives. `"intrinsic"` also marks a
-  module of `std` ([§8.5.17](part_iii_structure.md#85-run-settings-and-extern-modules)): the
-  core modules; and a struct of `std` whose layout the core provides, written
-  `extern "intrinsic" struct Name<T>;` with no field and the ABI `"intrinsic"` alone: the core
-  makes its values and no struct expression makes one (`E0186`). A function of an inherent `impl`
-  of `std` may be `extern "intrinsic"` too: a method whose body the core provides, found by the
-  ordinary method lookup ([§3.7.8](#37-traits)) and typed from its declared signature, the
-  methods of Appendix H (Part VII §22.10 to §22.12): a generic one has its own parameters
-  inferred as any generic method does, so a bound `F: Fn(T) -> U` admits a closure, a
-  function's name or a closure variable (`and_then` alone wants a closure literal, because a function whose result is an `Option` is no value: a name or a closure variable passed to it checks and is `P0001` at elaboration); a bound of its `impl` (`T: PartialEq` of an array's
-  `contains`) is a bound like any other (`E0187`); an `Iterator<T>` a method yields is
-  reversible as Appendix H.7 rule 3 says, which the type `Iterator<T>` does not write. Three rows
-  are typed by their contract instead, because no signature of §3 states it: `sum` (its element
-  is an integer or a float, H.7 rule 3), `fold` (an integer literal accumulator takes the
-  element's type) and `zip` (its argument is an iterator or an integer range, H.6 rule 3),
-  each giving the result type its declaration writes. The items `extern "intrinsic"` may mark are a
-  function, a method, a module and a struct.
+- **§3 rule 10.** A function accepts two ABI strings, `"C"` and `"intrinsic"`. `extern "intrinsic"` and `#[stage]` are legal
+  in the crate `std` alone (`E0125`). An `extern "C" fn` takes and returns `bool`, integer and float scalars only and **MUST** be a
+  function of its arguments alone. An `extern "intrinsic"` item has no body, takes no `#[derivative]`, and states in its declaration
+  everything the front end needs: its signature and its stages (P4.5). The engine gives the body or the layout. The items
+  `extern "intrinsic"` may mark are a function, a method, a module, a struct and a trait. A struct is written
+  `extern "intrinsic" struct Name<T>;` with no field: no struct expression makes one (`E0186`). An intrinsic trait takes impls in `std`
+  alone (§3.7.7). A method whose body the core provides is found by the ordinary lookup (§3.7.8) and typed from its **declared
+  signature**, with no row typed by contract: `sum` is bounded by `Add` and by `Zero`, `fold` types its accumulator by P5.2, `zip`
+  takes any `IntoIterator<T>`, `and_then` takes any `Fn` value, and a generic argument is inferred from the expected type (P5.2). The
+  compiler recognises an item of `std` by the identity of its declaration, never by a spelling or by the length of the path written
+  (P1.7). That `extern "intrinsic"` and `#[stage]` stand in `std` alone is **exception** 4.
 - **§3 rule 11.** `#[derivative(f, …)]` names one function for each `f64` parameter, in order.
   Each has the signature of the `extern` function and returns the partial derivative with
   respect to that parameter.
@@ -1042,7 +1059,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | `E0122` | a function is called where one of its classes is not allowed. A core primitive or `emit` written directly in such a position is `E0450` or `E0601` | elaboration |
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
-| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, an ABI string other than `"intrinsic"` on a struct, the ABI `"intrinsic"` on a function, a module or a struct outside the crate `std`, an `extern "intrinsic"` struct with fields, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
+| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, an ABI string other than `"intrinsic"` on a struct or a trait, the ABI `"intrinsic"` on a function, a module, a struct or a trait outside the crate `std`, `#[stage]` outside the crate `std`, an `extern "intrinsic"` struct with fields, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
 | `E0126` | a recursion reached from `analog` that elaboration cannot unroll | elaboration |
 | `E0127` | a `where` on a function that is false for an instantiation | elaboration |
 
@@ -1083,7 +1100,9 @@ only reference a function holds, and it is not a value.
 - **§3.1.1** On a nature or a bundle, `self` is a handle that reads, never a copy.
 - **§3.1.2** Generic names follow `impl`; bounds come from the declaration
   (`impl<T> Stream<T>`).
-- **§3.1.3** Names may not repeat a carrier method: `changed`, `prev`, `others`, `inflow`.
+- **§3.1.3** A function named `changed`, `prev`, `others` or `inflow` is legal in any `impl`, of a value type too. On a nature
+  it is an inherent function in rank 1 of the lookup of §3.7.8 and hides the carrier method of that name, which stays reachable by path
+  (`Changes::changed(x)`). `E0131` is retired.
 - **§3.1.4** A module type takes `impl Tr for M { … }` and an inherent `impl M { … }`. `self`
   is the template. Its functions are pure functions of the template: they read its params,
   compute, and return values or templates; they run at elaboration. A function that probes a
@@ -1098,9 +1117,8 @@ only reference a function holds, and it is not a value.
   expected (`let c = a;`, a tail `a`, `a && true`, `if t { a } else { !a }`) stores or returns that
   value and is no `E0133`; `E0133` is for a handle kept as a handle, which only a node (the read of a
   continuous handle is the node itself) or a write through the handle can be.
-- **§3.1.7** A method call on a carrier expression is looked up in this order: the carrier
-  methods ([§14](part_iv_behavior.md#14-core-primitives)), the `impl` blocks of its nature
-  (trait `impl`s included, rule 9), then the methods of the value it reads.
+- **§3.1.7** A method call on a carrier expression is looked up by the one rule of [§3.7.8](#37-traits): a carrier is a
+  receiver like any, rank 1 decides, so an inherent function of a nature hides a carrier method of its name.
 - **§3.1.8** An `impl` on a nature with a defaulted type argument and no argument list is the
   `impl` of the default: `impl Bit` is `impl Bit<bool>`.
 - **§3.1.9** `impl Trait for Type` is accepted for a value type and for a nature. For a
@@ -1144,7 +1162,7 @@ only reference a function holds, and it is not a value.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0131` | a method named `changed`, `prev`, `others` or `inflow` | elaboration |
+| `E0131` | a method named `changed`, `prev`, `others` or `inflow`. Retired by §3.1.3: the four names are free in any `impl`; this row stays until the check goes (phase 4e) | elaboration |
 | `E0132` | an item other than a function in an `impl` on a nature or bundle | elaboration |
 | `E0133` | a handle returned, stored in a value, or written through; an `if`, `match` or block whose result is a node chosen by what the run computes (§1.4.7) | elaboration |
 | `E0134` | `impl Trait for` a bundle | elaboration |
@@ -1159,9 +1177,9 @@ impl Thermal {
 
 ### 3.2 Parameters and calls
 
-One rule covers functions, methods, core primitives and instances. There is no overloading and no
-default value in a signature. A function may declare one **named variadic** parameter
-(§3.2.11 to §3.2.15).
+**One argument rule** binds every call: a function, a method written `x.f(..)` or
+`T::f(x, ..)`, a constructor, a core primitive and the connections of a placement. There is no overloading and no default value in
+a signature. A function may declare one **named variadic** parameter (§3.2.11 to §3.2.15).
 
 **Syntax**
 
@@ -1173,27 +1191,35 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 **Static semantics**
 
 - **§3.2.1** Arguments are positional.
-- **§3.2.2** Trailing parameters of type `Option<T>` may be left out. A left-out parameter is
-  `None`.
-- **§3.2.3** An argument of type `T` passed for a parameter of type `Option<T>` is `Some` of
-  it. This is the only implicit conversion in the language.
-- **§3.2.4** After the positional arguments, optional parameters may be passed by name,
-  `name: value`, which lets a call skip earlier ones.
+- **§3.2.2** After the positional arguments, the **optional parameters** are the maximal trailing run of the parameters
+  whose type implements `Omittable`. Only they may be left out or named. A left-out optional parameter is `Omittable::omitted()`,
+  which is `None` for `T?`. `std` declares `trait Omittable { fn omitted() -> Self; }`; `Option` is the one `std` type that
+  implements it.
+- **§3.2.3** When an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it,
+  it is passed as `Lift::lift(x)`: `idt(x, 0.5)` passes `Some(0.5)`. `std` declares `trait Lift<U> { fn lift(x: U) -> Self; }`;
+  `impl<T> Lift<T> for Option<T>` is its one `std` impl. `Lift` is **the only implicit conversion in the language**. It is consulted
+  only at an argument of a call, a connection of a placement and a value of a param block; only after unification fails; in one
+  step, never in a chain; never for a receiver, an operand of an operator or of `?`, a `let`, a result or a field; and never when
+  the parameter's type is a bare type parameter. Two impls accepting one argument are `E0181`; none, with the types differing,
+  `E0180`. `Lift` does not enter method lookup. `Default` and `From` are not reused for these roles.
+- **§3.2.4** After the positional arguments, optional parameters may be passed by name, `name: value`, which lets a call skip earlier
+  ones. A function value (`fn(..) -> R`, an `Fn` bound, a closure) and a constructor have no parameter names: a named argument there
+  is `E0140` and an omitted one `E0141`.
 - **§3.2.5** The callee decides what `None` means, usually with `unwrap_or`.
-- **§3.2.6** Module params follow the same rule at an instance,
-  `Name(ports) { name: value }`. A module param may also have a default, `r: f64 = 1k`,
-  because the host lists and sets params ([§21](part_vi_io.md#21-metadata)).
-- **§3.2.7** The **optional parameters** of a callee are the maximal trailing run of its
-  parameters of type `Option<T>`. Only these may be left out or named.
-- **§3.2.8** An `Option<T>` parameter that a required parameter follows is passed
-  positionally. Rule 3 applies to it.
+- **§3.2.6** Module params follow the same rule at an instance, `Name(ports) { name: value }`, and the values of the block are
+  arguments of the rule: a value of the block that does not unify and has a `Lift` is lifted, as a call's. A module param may have a
+  default, `r: f64 = 1k`.
+- **§3.2.7** A parameter that is optional and followed by a required one is passed positionally.
+- **§3.2.8** An optional parameter of a callee whose type is a reference (`H?`, `H` a reference type) has no expression:
+  it is bound by a reference or left out, and `None` or `Some(n)` written for it is `E0180` (exception 1; P2.12).
 - **§3.2.9** A named argument **MUST** name an optional parameter that no earlier argument of
   the call has bound. Named arguments may come in any order.
-- **§3.2.10** When the argument already has the parameter's type `Option<T>`, it is passed
-  as it is. Rule 3 never wraps twice: `None` for an `Option<T>` parameter is `None`.
+- **§3.2.10** An argument that unifies with `Option<T>` is passed as it is: `idt(x, Some(0.5))` is legal and `None` for a `T?`
+  parameter is `None`. `Lift` never wraps twice.
 - **§3.2.11** A parameter written `..name: F` is a **named variadic**. It **MUST** be the last
   parameter, a function has at most one, and `F` **MUST** be a type parameter of the function
-  bounded by `RecordFields`.
+  bounded by `RecordFields`. The named variadic `..name: F` with `F: RecordFields` is the one signature form of `emit`; it is
+  **exception** 5.
 - **§3.2.12** In a call of such a function, a named argument `name: value` that names no
   optional parameter (§3.2.9) is a **field**, and so is a bare identifier `name` written after
   the arguments that bind the other parameters: it means `name: name`, as in a struct expression
@@ -1209,7 +1235,7 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 - **§3.2.15** In the body, the named variadic is a value of type `F`. A body that knows only
   `F: RecordFields` may pass it whole as the named variadic of another call, written `..name`,
   alone or after other fields; a field of the same name written twice is an error.
-- **§3.2.16** A call through a closure or a generic `Fn` bound is positional only.
+- **§3.2.16** A call through a closure or a generic `Fn` bound is positional only (§3.2.4).
 
 > **Resolution.** §3.2.14 in detail: a record type is no runtime value, so the instance a call
 > makes is inlined where the call stands, its fields bound once, in the order written, as an
@@ -1228,8 +1254,8 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0140` | a named argument that names no optional parameter, or one already bound | elaboration |
-| `E0141` | too few positional arguments for the required parameters, or too many arguments | elaboration |
+| `E0140` | a named argument that names no optional parameter, or one already bound; a named argument in a call of a function value or a constructor (§3.2.4) | elaboration |
+| `E0141` | too few positional arguments for the required parameters, or too many arguments; an omitted argument in a call of a function value or a constructor (§3.2.4) | elaboration |
 | `E0142` | a positional argument after a named one | parse |
 | `E0143` | a default value or a `...` parameter in a function signature, or a second `fn` of the same name in one namespace (an overload) | parse |
 | `E0144` | a named variadic that is not the last parameter, or whose type is not a type parameter of its function bounded by `RecordFields` (§3.2.11) | elaboration |
@@ -1373,9 +1399,9 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
   ([§8](part_iii_structure.md#8-modules)).
 - **§3.4.2** The **prelude** is the set of names imported implicitly into every file: the
   `pub` items of `std::prelude`, which re-exports the standard library
-  ([§22](part_vii_stdlib.md#22-standard-library)) ([§3.5](#35-crates) rule 9). The **core names** need no
-  import and no declaration: `gnd`, `Nature`, `str` and the core primitives
-  ([§14](part_iv_behavior.md#14-core-primitives)).
+  ([§22](part_vii_stdlib.md#22-standard-library)) ([§3.5](#35-crates) rule 9). The only core name is `gnd`, a contextual keyword (P1.6); `Nature`, `str`,
+  `bool`, `u8` and the core primitives ([§14](part_iv_behavior.md#14-core-primitives)) are declarations of `std` that the
+  prelude names, like every other prelude name.
 - **§3.4.3** A hardware module and all its behavior blocks **MUST** be in one file. Each is an
   item at namespace scope, a file or an inline `mod`; a block may sit in any namespace of its
   module's file and names the module by a path (`a::M`, `super::a::M`).
@@ -1392,7 +1418,8 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
   `struct` with fields and a `fn` of one name occupy different tables and do not collide.
 - **§3.4.8** An item or an explicit `use` shadows a glob import of the same name without a
   diagnostic. Two explicit `use` items, or an explicit `use` and an item, of one name in one
-  table collide.
+  table collide. A prelude name is shadowed like any imported item: `Nature`, `str`, `bool` and `u8` included, the names of
+  the families `uN`, `iN`, `fN`, `usize` and `isize` too (exception 7). `gnd` is no prelude name and is not shadowed (`E0457`).
 - **§3.4.9** Two glob imports that provide one name for different declarations are an error
   only where the name is used. Two that provide the same declaration are not. Two `fn` items of
   one name are `E0143`, not `E0162`.
@@ -1442,7 +1469,7 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
 | --- | --- | --- |
 | [§10](part_iv_behavior.md#10-behavior-blocks) | a behavior block for a module declared in another file (`E0401`) | elaboration |
 | `E0161` | a path, `use` or `mod` that does not resolve, a first segment that names no dependency of the crate ([§3.5](#35-crates)), or a path that names a private item | elaboration |
-| `E0162` | a name declared twice in one table of one namespace or of one block; an explicit `use` whose name collides with an item or with another explicit `use` of the same table; a name that is used while only two glob imports provide it, for different declarations | elaboration |
+| `E0162` | a name declared twice in one table of one namespace or of one block; an explicit `use` whose name collides with an item or with another explicit `use` of the same table; a name that is used while only two glob imports provide it, for different declarations; a function declared by two inherent `impl`s whose headers overlap (§3.7.6) | elaboration |
 
 ### 3.5 Crates
 
@@ -1652,22 +1679,28 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 - **§3.7.5** An `impl` may be generic, and its type may be a generic parameter:
   `impl<T: Repr> Describe for T {}` implements `Describe` for every type that implements `Repr`.
 - **§3.7.6** For one trait and one type at most one `impl` applies. Two `impl`s of a trait
-  that both apply to some type are an error, whether or not that type is used.
-- **§3.7.7** `impl Tr for T` is written in the crate that declares `Tr` or in the crate that
-  declares `T`. `impl T { … }`, without a trait, is written in the crate that declares `T`;
-  the built-in types of [§1](#1-value-types) take no such `impl`.
-- **§3.7.8** A function of a trait is called as a method, `x.f()`, where the trait is in scope:
-  declared in, imported into, or reached through the prelude from the namespace of the call.
-  It is also called by a path, `Tr::f(x)` or `T::f(x)`, where the trait need not be in scope.
-  A function of the type's own `impl` is found before a trait's
-  ([§1.5.10](#15-expressions)). Two traits in scope that both give the method are
-  [G.67](appendix_g_scope.md).
+  that both apply to some type are an error, whether or not that type is used. Two inherent `impl`s whose headers overlap
+  (the test of this rule) that both declare a function `f` are `E0162` at the second: `impl Bit { fn rise }` beside
+  `impl Bit<Logic> { fn rise }` (one nature, two types) stays legal and `impl<T> W<T> { fn f }` beside `impl W<u8> { fn f }` is
+  refused.
+- **§3.7.7** `impl Tr for T` is written in the crate that declares `Tr` or in the crate that declares `T`. `impl T { … }`,
+  without a trait, is written in the crate that declares `T`, a nature included; arrays and tuples count as `std`'s. An **intrinsic
+  trait** takes `impl`s in `std` alone; a written `impl` elsewhere is `E0187`. Its impls are written in `std` wherever MSL can write
+  them (P1.4); the engine gives an impl only where no MSL text can (exception 6): `Fn`, `RecordFields`, `Probe`, `Nature`,
+  `Discrete<V>` and `Conservative` from a `nature` declaration, `Changes<V>` for a param name and a field or element of a carrier,
+  `As<uN>` for an enum without fields, and `RecordValue` for a struct or an enum with no `#[derive]`.
+- **§3.7.8** **Method lookup, stated once** (P1.9). For `x.f(..)` with `x` of type `T`, the candidates are taken rank by
+  rank and the first rank with a candidate decides: (1) the functions of the inherent `impl`s of `T`; (2) the functions of the
+  traits implemented for `T`, the trait being in scope or not, by an `impl` the crate of the call can see (one written in that
+  crate or in a crate it depends on). A function of a trait is also called by a path, `Tr::f(x)` or `T::f(x)`, where the trait
+  need not be in scope; the path form chooses among `Tr`'s impls the nature's first, then the value's. Rank 2 holds only what the
+  calling crate can see, so `self.changed()` inside `std` has `std`'s candidates alone.
 - **§3.7.9** A function whose first parameter is `self` is a method. One without `self` is an
   associated function and is called by a path, `Logic::wired(d)`. `self` is written first and
   only in an `impl` or a trait.
 - **§3.7.10** A trait is named in three places: after a generic parameter as a bound
   ([§3.8](#38-generics-and-bounds)), after `impl` in `impl Tr for T`, and inside
-  `#[derive(…)]`. It is not a type.
+  `#[derive(…)]`. A trait is not a type: a trait named where a type stands is `E0189`.
 - **§3.7.11** The items of a trait are visible wherever the trait is. The items of an `impl`
   of a trait take no `pub`.
 - **§3.7.12** The bounds of the language itself are `Nature`
@@ -1840,6 +1873,7 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 | --- | --- | --- |
 | `E0188` | the initializer of a `const`, an array length, a bound of a range index ([§1.5.9](#15-expressions)) or a const argument that is not a const expression (§3.9.2, §3.9.3); an element index of an array of carriers or nodes that must fold at elaboration and does not (a definition, an event head, a connection, a node in `analog`); a `const fn` whose body holds a form rule 3 forbids; a `const` without a value outside a trait; a constant that depends on itself | elaboration |
 | [§1](#1-value-types) | a panic while a const expression is evaluated (`E0104`) | elaboration |
+| `E0189` | a trait named where a type stands (§3.7.10) | elaboration |
 
 **Examples**
 

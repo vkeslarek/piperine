@@ -170,9 +170,11 @@ does not define is not part of the language.
 3. The lexer and the grammar are the language's own ([Appendix A](appendix_a_lexical.md)). A
    conforming implementation need not accept a program of any other language.
 4. The library is closed too: the names a model may use without declaring them are the catalogue
-   of [Appendix H](appendix_h_library.md), the core names
-   ([§3.4.2](part_i_values.md#34-files-and-imports)) and the standard library
-   ([§22](part_vii_stdlib.md#22-standard-library)). A method, trait or type that none of them
+   of [Appendix H](appendix_h_library.md), the keywords
+   ([Appendix A](appendix_a_lexical.md)) and the declarations of the crate `std`
+   ([§22](part_vii_stdlib.md#22-standard-library)). `gnd` is the one contextual keyword that names a value; `Nature`, `str`,
+   `bool` and the families `uN`, `iN`, `fN` are declarations the prelude names
+   ([§3.4.2](part_i_values.md#34-files-and-imports)). A method, trait or type that none of them
    defines does not resolve (`E0161`).
 5. No rule of this specification takes its meaning from the definition of another language. A
    mention of Rust is informative: it tells a reader who knows Rust what to expect.
@@ -214,7 +216,7 @@ decides. Nothing with a rule of its own is left out of the table.
 
 | # | Concept | Rule | Covers | § |
 | --- | --- | --- | --- | --- |
-| 1 | value and `fn` | data with no time, each level `false` or `true`; a function keeps no state, writes no carrier and places no instance | `Repr`, `Logic`, `Option`, closures, `Event`-returning functions | [1](part_i_values.md#1-value-types), [2](part_i_values.md#2-repr), [3](part_i_values.md#3-functions) |
+| 1 | value and `fn` | data with no time, each level `false` or `true`; a function keeps no state, writes no carrier and places no instance | `Repr`, `Logic`, `Option` (an enum of `std`; `T?` is its type syntax), closures, `Event`-returning functions | [1](part_i_values.md#1-value-types), [2](part_i_values.md#2-repr), [3](part_i_values.md#3-functions) |
 | 2 | nature | says what a carrier holds and how its drives combine | `Bit` (one drive), resolved natures (`impl Resolve`), continuous natures (KCL) | [4](part_ii_carriers.md#4-natures) |
 | 3 | carrier | a signal or port of a nature: it exists over time, and is connected by being passed to a port | discrete carriers, nodes, bundles (a `struct` of carriers) | [5](part_ii_carriers.md#5-discrete-carriers), [6](part_ii_carriers.md#6-continuous-carriers), [7](part_ii_carriers.md#7-bundles) |
 | 4 | drive | what one module writes to one carrier; the carrier's value is its nature's combination of the drives | definitions (`=`), commits, initial values, `others()`; on a node, the module's branches | [5.2](part_ii_carriers.md#52-drives), [8.2](part_iii_structure.md#82-the-body) |
@@ -223,7 +225,7 @@ decides. Nothing with a rule of its own is left out of the table.
 | 7 | `let` | names an expression, evaluated wherever the name is read | value inputs and results (a `let` across the instance boundary), instances inside expressions | [8.2](part_iii_structure.md#82-the-body), [8.3](part_iii_structure.md#83-instances-inside-expressions) |
 | 8 | `analog for M` | `probe +> x` adds `x` to the flow or to the potential of a branch, a pair of nodes, at every Newton iteration | switch branches, small-signal, noise | [11](part_iv_behavior.md#11-analog) |
 | 9 | `digital for M` | a reaction `on ev { q <- x; }` runs once when `ev` fires; its commits apply at the next microstep | `after` | [12](part_iv_behavior.md#12-digital) |
-| 10 | event | a value of type `Event`: it fires at instants | `changed`, `at`, `cross`, `settle()`, `\|\|`, guards | [13](part_iv_behavior.md#13-events) |
+| 10 | event | a value of type `Event`: it fires at instants; `\|\|` and `&&` on events are the functions of `LogicalOr` and `LogicalAnd` | `changed`, `at`, `cross`, `settle()`, `\|\|`, guards | [13](part_iv_behavior.md#13-events) |
 | 11 | instant | `(t, n)`: at one time, `analog` is solved **once**, before the first microstep; microsteps then run until nothing is pending, and a change a microstep makes is read by the step that follows, not by a solve inside the instant (a jump has no solve of its own, [§15.2](part_v_execution.md#152-the-jump)); only the operating point solves again, in rounds ([§16](part_v_execution.md#16-the-operating-point) step 4) | the operating point, the jump, time points, what a `settle` commit is | [15](part_v_execution.md#15-time-and-the-instant), [16](part_v_execution.md#16-the-operating-point), [17](part_v_execution.md#17-transient) |
 
 **State is structure, and there are two kinds of callable.** A `fn` keeps no state. What keeps
@@ -370,8 +372,10 @@ Each term has one defining occurrence. The table points at it.
 | inertial delay | [§22.5.8](part_vii_stdlib.md#2258-inertial) |
 | instance, placement | [§8.3](part_iii_structure.md#83-instances-inside-expressions) |
 | instant, microstep | [§15](part_v_execution.md#15-time-and-the-instant) |
+| intrinsic item | [§3](part_i_values.md#3-functions) rule 10 |
 | irrefutable pattern, refutable pattern | [§1.6.11](part_i_values.md#16-patterns) |
 | jump, right value | [§15.2](part_v_execution.md#152-the-jump) |
+| keyword | [Appendix A](appendix_a_lexical.md) |
 | left value | [§15.2](part_v_execution.md#152-the-jump) |
 | level | [§2](part_i_values.md#2-repr) |
 | limiting | [§18](part_v_execution.md#18-limiting) |
@@ -393,7 +397,7 @@ Each term has one defining occurrence. The table points at it.
 | one-driver carrier, resolved carrier | [§5.2](part_ii_carriers.md#52-drives) |
 | operating point, round | [§16](part_v_execution.md#16-the-operating-point) |
 | operating-point variable | [§11](part_iv_behavior.md#11-analog) rule 6 |
-| optional parameters | [§3.2.7](part_i_values.md#32-parameters-and-calls) |
+| optional parameter, `Omittable`, `Lift` | [§3.2](part_i_values.md#32-parameters-and-calls) |
 | package | [§3.6](part_i_values.md#36-packages) |
 | panic | [§1](part_i_values.md#1-value-types) rule 11 |
 | place, local | [§1.5.12](part_i_values.md#15-expressions) |
