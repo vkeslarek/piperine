@@ -297,8 +297,24 @@ fn a_ddt_or_a_noise_in_a_loop_with_no_trip_count_is_e0416_naming_the_site() {
             assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{looped}");
             assert_eq!(refused[0].diagnostic.message, format!("a loop that holds {noun} must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)"));
         }
+        // and so has a `for` whose range reads a probe or a local, whose trip count does not fold, and a `for` over an array
+        for (looped, reason) in [("let n = 0; for k in 0..((v(a) * 3.0) as i64)", FOR_OVER_A_PROBE_REASON), ("let n = 2; for k in 0..n", FOR_OVER_A_PROBE_REASON), ("let n = 0; for k in [1.0, 2.0]", FOR_NOT_OVER_A_RANGE_REASON)] {
+            let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} {{ s = s + {call}; }} v(o) +> s; }}");
+            let refused = SourceElaboration::run(&src, "Top").expect_err("a site in a for with no constant trip count");
+            assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{call} in {looped}");
+            assert_eq!(refused[0].diagnostic.message, format!("{FOR_OVER_A_PROBE_HOLDS}{noun}{reason}"));
+        }
     }
 }
+
+/// The start of the `E0416` message for a `for` with no constant trip count, before the noun of what the loop holds.
+const FOR_OVER_A_PROBE_HOLDS: &str = "a loop that holds ";
+
+/// The rest of the `E0416` message for a `for` whose range reads a probe, after the noun of what the loop holds.
+const FOR_OVER_A_PROBE_REASON: &str = " must have a constant trip count: a bound reads something that is not known at elaboration (a probe, a carrier or a local); a bound may read only params, constants and the loop variables of the loops around it (§11 rule 12, §8.3.4)";
+
+/// The rest of the `E0416` message for a `for` over something other than a range, after the noun of what the loop holds.
+const FOR_NOT_OVER_A_RANGE_REASON: &str = " must have a constant trip count: a `for` that is not over a range with both bounds has no constant trip count (§11 rule 12, §8.3.4)";
 
 #[test]
 fn a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_code() {
@@ -311,6 +327,11 @@ fn a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_co
             assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{looped}");
             assert_eq!(refused[0].diagnostic.message, format!("a loop that holds {noun} must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)"));
         }
+        // a `for` whose range reads a probe has no constant trip count either (`for k in 0..(v(a) as u8)`)
+        let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; for k in 0..(v(a) as u8) {{ {statement} }} v(o) +> s; }}");
+        let refused = SourceElaboration::run(&src, "Top").expect_err("a for over a probe that makes structure");
+        assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{statement} in a for over a probe");
+        assert_eq!(refused[0].diagnostic.message, format!("{FOR_OVER_A_PROBE_HOLDS}{noun}{FOR_OVER_A_PROBE_REASON}"));
     }
 }
 
