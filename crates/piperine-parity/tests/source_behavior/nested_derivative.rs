@@ -1,17 +1,20 @@
-//! A `ddt` of a `ddt`, and a `ddt` of that, run from MSL source (Part IV §14.5.1: the argument of `ddt` is any `f64`
-//! expression): inline on a ramp, a parabola, a cubic and a sine, summed over a `for` of constant trip count, under and
-//! around `ddx`, and on a still node, each against the closed form of its derivative, and against ngspice-47's cascade
-//! of ideal differentiators where ngspice runs it. The twin is `tests/structure/nested_derivative.msl`, the decks
-//! `tests/structure/nested_derivative.cir` and `tests/structure/nested_sine.cir`; the tolerance is the existing
-//! `TRAN_VOLTAGE`, never a new one.
+//! A `ddt` of a `ddt` run from MSL source (Part IV §14.5.1: the argument of `ddt` is any `f64` expression): inline on a
+//! ramp, a parabola, a cubic and a sine, summed over a `for` of constant trip count, under and around `ddx`, on a still
+//! node, through two chains of nodes and on arguments formed by cancellation, each against the closed form of its
+//! derivative, and against ngspice-47's cascade of ideal differentiators. The twin is
+//! `tests/structure/nested_derivative.msl`, the decks `tests/structure/nested_derivative.cir` and
+//! `tests/structure/nested_sine.cir`; the tolerance is the existing `TRAN_VOLTAGE`, never a new one.
 //!
 //! The operating point holds every derivative at 0 (§16.2), so a derivative that another `ddt` reads steps at the start
 //! of the motion. A `ddt` that reads one takes its first sample where the derivatives it reads are formed in full
-//! (§17.2 Resolution "a derivative of a derivative"): its value is held at 0 until then and is first order for one step
-//! after. That start, two accepted steps under a `ddt` of a `ddt` and four under a `ddt` of that, is no value of the
-//! closed form; every point after it is compared. A chain carries across a restart that changes nothing it reads, and
-//! differentiates a corner as a jump; a derivative whose rounding would exceed the run's tolerance, and one of a node a
-//! capacitor integrates from a derivative, stop the run with `E0512`; a `ddt` of a `ddt` of an RC node keeps the companion.
+//! and the rounding of the values they differentiate is measured (§17.2 Resolution "a derivative of a derivative"): its
+//! value is held at 0 until then and is first order for one step after. That start, four accepted steps, is no value of
+//! the closed form; every point after it is compared. A chain
+//! carries across a restart that changes nothing it reads, and differentiates a corner as a jump; a chain of three
+//! `ddt`s, a jump of a chain's argument, a derivative whose rounding would exceed the run's tolerance at the step a cap
+//! forces, and one of a node a capacitor integrates from a derivative stop the run with `E0512`; a `ddt` of a `ddt` of
+//! an RC node keeps the companion.
+
 #![cfg(unix)]
 
 use std::f64::consts::PI;
@@ -31,6 +34,8 @@ struct Run {
     top: &'static str,
     /// The step cap: 10 µs on the polynomials, 1 µs on the sine.
     step: f64,
+    /// The node compared.
+    node: &'static str,
     /// The accepted points before the derivative is formed: the operating point and the start of the motion.
     start: usize,
 }
@@ -38,21 +43,20 @@ struct Run {
 impl Run {
     /// The end of every transient.
     const STOP: f64 = 1e-3;
-    /// The points of a `ddt` of a `ddt` before its derivative is formed: the operating point and two steps.
-    const TWICE: usize = 3;
-    /// The points of a `ddt` of a `ddt` of a `ddt` before its derivative is formed: the operating point and four steps.
-    const THRICE: usize = 5;
+    /// The points of a `ddt` of a `ddt` before its derivative is formed: the operating point, the three steps before the
+    /// rounding of the first `ddt`'s values is measured, and the first-order step after.
+    const TWICE: usize = 5;
     /// The angular frequency of the sine drive, 2π·1 kHz.
     const OMEGA: f64 = 2.0 * PI * 1e3;
 
     /// `top` of a `ddt` of a `ddt` on a polynomial drive, at the 10 µs cap.
     fn twice(top: &'static str) -> Run {
-        Run { top, step: 10e-6, start: Self::TWICE }
+        Run { top, step: 10e-6, node: "o", start: Self::TWICE }
     }
 
-    /// `top` of a `ddt` of a `ddt` of a `ddt` on a polynomial drive, at the 10 µs cap.
-    fn thrice(top: &'static str) -> Run {
-        Run { top, step: 10e-6, start: Self::THRICE }
+    /// The same run, comparing the node `node`.
+    fn at_node(self, node: &'static str) -> Run {
+        Run { node, ..self }
     }
 
     /// The same run at the 1 µs cap of the sine.
@@ -83,10 +87,10 @@ impl Run {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure").join(name)
     }
 
-    /// `(time, v(o))` at every accepted point of the transient, the operating point first.
+    /// `(time, v(node))` at every accepted point of the transient, the operating point first.
     fn output(&self) -> Vec<(f64, f64)> {
         let built = BuiltDesign::of(&ParityProject::new(&Self::path("nested_derivative.msl")), self.top);
-        let o = NodeIdentifier::Anonymous(built.ir.node_at(&format!("{}.o", self.top)).expect("the node o").id().index());
+        let o = NodeIdentifier::Anonymous(built.ir.node_at(&format!("{}.{}", self.top, self.node)).expect("the node compared").id().index());
         let (_, result) = built.run_with(Self::STOP, self.step);
         result.iter().map(|point| (point.time(), point.get_node(&o).expect("v(o)"))).collect()
     }
@@ -96,9 +100,16 @@ impl Run {
         let points = self.output();
         assert!(points.len() > 50, "{}: the transient takes steps: {points:?}", self.top);
         for (time, value) in points.iter().skip(self.start) {
-            ToleranceContract::TRAN_VOLTAGE.assert(&Point::new(self.top, "v(o)", Coordinate::Time(*time)), closed(*time), *value);
+            ToleranceContract::TRAN_VOLTAGE.assert(&Point::new(self.top, self.node, Coordinate::Time(*time)), closed(*time), *value);
         }
         points
+    }
+
+    /// Asserts that the transient stops with `E0512` reporting `detail`, and returns the report.
+    fn refused_with(&self, detail: &str) -> String {
+        let refusal = self.refusal();
+        assert!(refusal.contains("E0512") && refusal.contains(detail), "{}: {refusal}", self.top);
+        refusal
     }
 
     /// Asserts that the transient follows the export `name` of the deck `deck` at every exported time from ten steps of
@@ -133,14 +144,21 @@ fn a_derivative_of_a_derivative_is_the_second_derivative_of_its_argument() {
 }
 
 #[test]
-fn a_derivative_of_a_derivative_of_a_derivative_is_the_third_derivative_of_its_argument() {
-    // `ddt(ddt(ddt(1n·v(a)³)))` on the ramp is 1n·6·1000³ = 6 V; `ddt(ddt(ddt(1n·v(a)²)))` on the parabola is
-    // 1n·24e12·t = 24000·t V; `ddt(ddt(ddt(1n·v(a))))` on the cubic is 1n·6e9 = 6 V; `ddt(ddt(ddt(v(a)/ω³)))` on the sine
-    // is −cos(ωt).
-    Run::thrice("RampJerkBench").holds(|_| 6.0);
-    Run::thrice("ParabolaJerkBench").holds(|t| 24000.0 * t);
-    Run::thrice("CubicJerkBench").holds(|_| 6.0);
-    Run::thrice("SineJerkBench").on_sine().holds(|t| -(Run::OMEGA * t).cos());
+fn a_chain_of_three_derivatives_or_more_is_refused_before_its_first_step() {
+    // rule 3: a transient forms two differentiations in a row and no longer chain. `ddt(ddt(ddt(·)))` on the ramp, the
+    // parabola, the cubic and the sine, and `ddt(ddt(ddt(ddt(·))))` on the cubic, stop the transient before its first
+    // step, at every step cap, naming the term the chain ends in and its length.
+    for top in ["RampJerkBench", "ParabolaJerkBench", "CubicJerkBench", "SineJerkBench"] {
+        for step in [10e-6, 1e-7] {
+            let detail = format!(
+                "the chain of `ddt`s that ends in term `b0.charge` of `{top}.m` differentiates 3 times in a row: a transient forms a `ddt` of a `ddt`, two in a row, and no longer chain at t = 0e0 s"
+            );
+            Run::twice(top).capped(step).refused_with(&detail);
+        }
+    }
+    Run::twice("CubicFourthBench").refused_with(
+        "the chain of `ddt`s that ends in term `b0.charge` of `CubicFourthBench.m` differentiates 4 times in a row: a transient forms a `ddt` of a `ddt`, two in a row, and no longer chain at t = 0e0 s",
+    );
 }
 
 #[test]
@@ -151,15 +169,6 @@ fn a_derivative_of_a_derivative_follows_ngspice() {
     Run::twice("ParabolaBench").follows_ngspice("nested_derivative", "line");
     Run::twice("CubicBench").follows_ngspice("nested_derivative", "curve");
     Run::twice("SineBench").on_sine().follows_ngspice("nested_sine", "curvature");
-}
-
-#[test]
-fn a_derivative_of_a_derivative_of_a_derivative_follows_ngspice_on_the_cubic() {
-    // ngspice's cascade of three differentiators gives 6 V on the cubic, whose first two derivatives the operating point
-    // holds as the drive does (0 at t = 0); the twin follows it from ten steps of the cap to 1 ms. Where the operating
-    // point holds a derivative the drive does not (the ramp, the parabola, the sine), ngspice stops with "timestep too
-    // small" at the start of the motion, so only the closed form holds those.
-    Run::thrice("CubicJerkBench").follows_ngspice("nested_derivative", "jerk");
 }
 
 #[test]
@@ -187,20 +196,42 @@ fn ddx_reads_a_derivative_of_a_derivative_as_a_leaf_and_differentiates_under_one
 }
 
 #[test]
-fn a_derivative_that_rounding_would_swamp_is_refused_by_name() {
-    // §17.2 Resolution "a derivative of a derivative" rule 3: the fourth derivative of the cubic is 0, so any rounding
-    // exceeds its tolerance; the third derivative of the cubic, 6 V at the 10 µs and 1 µs caps, carries at a 0.1 µs cap a
-    // rounding bound above `reltol` of 6 V. Both stop with `E0512`, naming the term the chain ends in.
-    let fourth = Run::thrice("CubicFourthBench").refusal();
-    assert!(fourth.contains("E0512") && fourth.contains("`CubicFourthBench.m`") && fourth.contains("cannot be formed to the run's tolerance"), "{fourth}");
-    Run::thrice("CubicJerkBench").capped(1e-6).holds(|_| 6.0);
-    let third = Run::thrice("CubicJerkBench").capped(1e-7).refusal();
-    assert!(third.contains("E0512") && third.contains("`CubicJerkBench.m`") && third.contains("its rounding bound"), "{third}");
+fn a_derivative_of_an_argument_formed_by_cancellation_is_right_or_refused_by_name() {
+    // rule 4: `ln(1 + 10·t²)` is at most 1e-5 V and carries the rounding of 1, a ten-thousandth of its value; its second
+    // derivative over 10, 2·(1 − 10·t²)/(1 + 10·t²)² V, holds at the 10 µs cap and stops at the 0.1 µs cap, whose steps
+    // would carry that rounding over their square beyond `reltol`. `ln(1 + 1e-3·t²)`, at most 1e-9 V, carries the
+    // rounding of 1 in its seventh digit; its second derivative times 1000 is refused at the 10 µs cap, which forced the
+    // step, naming the floor that would have kept the bound within.
+    let near = |t: f64| 2.0 * (1.0 - 10.0 * t * t) / (1.0 + 10.0 * t * t).powi(2);
+    Run::twice("NearOneBench").holds(near);
+    let capped = Run::twice("NearOneBench").capped(1e-7).refused_with("its rounding bound");
+    assert!(capped.contains("term `b0.charge` of `NearOneBench.m`") && capped.contains("the largest step `max_step` of 1e-7 s forced"), "{capped}");
+    let nearer = Run::twice("NearerOneBench").refused_with("cannot be formed to the run's tolerance at a step of 1e-5 s, which the largest step `max_step` of 1e-5 s forced: its rounding bound");
+    assert!(nearer.contains("term `b0.charge` of `NearerOneBench.m`") && nearer.contains("would keep it within"), "{nearer}");
+}
+
+#[test]
+fn two_chains_run_together_as_each_runs_alone() {
+    // rule 4: the cubic's chain starts at steps far below those the parabola's chain alone takes; each chain keeps its
+    // own floor, so the parabola's reads 2 V and the cubic's 6000·t V after their start, together, at the default cap.
+    Run::twice("TwoChainsBench").holds(|_| 2.0);
+    Run::twice("TwoChainsBench").at_node("p").holds(|t| 6000.0 * t);
+    Run::twice("TwoChainsBench").capped(1e-7).holds(|_| 2.0);
+}
+
+#[test]
+fn a_jump_of_the_argument_of_a_chain_is_refused_at_the_jump() {
+    // rule 2: at 100 µs the switched ramp jumps by 1 V, so the second derivative of `1µ·v(a)²` is a Dirac there; the run
+    // stops with `E0512` at the jump, naming the first `ddt` of the chain, at every cap.
+    for step in [10e-6, 1e-7] {
+        let refusal = Run::twice("JumpBench").capped(step).refused_with("the argument of term `d0.state` of `JumpBench.m`, the first of a chain of two `ddt`s, jumps by");
+        assert!(refusal.contains("the derivative of its derivative is a Dirac, which a transient does not form at t = 1"), "{refusal}");
+    }
 }
 
 #[test]
 fn a_derivative_of_a_node_a_capacitor_integrates_from_a_derivative_is_refused_by_name() {
-    // rule 5: the capacitor from the differentiator's output integrates `n` from the derivative of a derivative, so the
+    // rule 6: the capacitor from the differentiator's output integrates `n` from the derivative of a derivative, so the
     // differentiator of `n` cannot be formed; the transient stops with `E0512` before its first step, naming it.
     let refusal = Run::twice("MixedBench").refusal();
     assert!(refusal.contains("E0512") && refusal.contains("term `b0.charge` of `MixedBench.d2`") && refusal.contains("at t = 0"), "{refusal}");
@@ -210,7 +241,7 @@ fn a_derivative_of_a_node_a_capacitor_integrates_from_a_derivative_is_refused_by
 fn a_derivative_of_a_derivative_of_an_integrated_node_keeps_the_companion() {
     // the `ddt` of a `ddt` of an RC node reads a value the capacitor integrates, so both keep TR-BDF2's companion; at the
     // 1 µs cap the result follows `10·e^(−t/τ)` from the first step on.
-    Run { top: "RcSecondBench", step: 1e-6, start: 1 }.holds(|t| 10.0 * (-t / 1e-4).exp());
+    Run { top: "RcSecondBench", step: 1e-6, node: "o", start: 1 }.holds(|t| 10.0 * (-t / 1e-4).exp());
 }
 
 #[test]
@@ -225,7 +256,7 @@ fn a_restart_that_changes_nothing_a_chain_reads_carries_it() {
 fn a_derivative_of_a_corner_is_a_jump_and_zero_away_from_it() {
     // rule 2: at each corner of the pulse the derivative of `1µ·v(a)` jumps by 50 mV/µs, so its derivative is that jump
     // over the step that reads it; 5 µs from every corner the second derivative of the straight segments is 0 V.
-    let points = Run { top: "PulseBench", step: 1e-6, start: 1 }.output();
+    let points = Run { top: "PulseBench", step: 1e-6, node: "o", start: 1 }.output();
     let corners: Vec<f64> = (0..11).flat_map(|k| [k as f64 * 1e-4, k as f64 * 1e-4 + 2e-5]).collect();
     let far: Vec<&(f64, f64)> = points.iter().filter(|(time, _)| corners.iter().all(|corner| (time - corner).abs() > 5e-6)).collect();
     assert!(far.len() > 500, "the run steps between the corners: {}", far.len());

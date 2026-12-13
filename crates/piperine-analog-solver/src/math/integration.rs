@@ -206,6 +206,19 @@ impl BackwardDifference {
         }
         weights
     }
+
+    /// The weights of the value at the newest of `offsets` of the polynomial through the older ones: the
+    /// Lagrange weights `ℓ_j = Π_{m>0, m≠j}(t_0 − t_m) / Π_{m>0, m≠j}(t_j − t_m)` for `j > 0`, older first
+    /// after the newest, every offset distinct. Empty for fewer than two offsets.
+    pub fn extrapolation(offsets: &[f64]) -> Vec<f64> {
+        let Some((&newest, older)) = offsets.split_first() else { return Vec::new() };
+        (0..older.len())
+            .map(|j| {
+                let others = || older.iter().enumerate().filter(move |(m, _)| *m != j).map(|(_, t)| *t);
+                others().map(|t| newest - t).product::<f64>() / others().map(|t| older[j] - t).product::<f64>()
+            })
+            .collect()
+    }
 }
 
 /// Numerical quadrature over sampled data (noise PSD integration, …).
@@ -421,6 +434,19 @@ mod tests {
         assert!((derivative + 1.0).abs() < 1e-12, "q'(0) = {derivative}");
         assert_eq!(BackwardDifference::weights(&[0.0, -2.0]), vec![0.5, -0.5]);
         assert_eq!(BackwardDifference::weights(&[0.0]), vec![0.0]);
+    }
+
+    #[test]
+    fn an_extrapolation_is_exact_for_a_polynomial_through_the_older_points() {
+        // the quadratic through three older points at uneven spacing is the same quadratic at the newest: q = 1 + 2t − t²
+        // at t = 0 is 1.
+        let offsets = [0.0, -0.4, -1.1, -2.0];
+        let q = |t: f64| 1.0 + 2.0 * t - t * t;
+        let weights = BackwardDifference::extrapolation(&offsets);
+        let value: f64 = weights.iter().zip(&offsets[1..]).map(|(w, t)| w * q(*t)).sum();
+        assert!((value - 1.0).abs() < 1e-12, "q(0) = {value}");
+        assert_eq!(BackwardDifference::extrapolation(&[0.0, -1.0]), vec![1.0]);
+        assert!(BackwardDifference::extrapolation(&[0.0]).is_empty());
     }
 
     #[test]

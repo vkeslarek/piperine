@@ -21,7 +21,7 @@ use piperine_abi::validate::Validator;
 use crate::error::AnalogError;
 use crate::netlist::{AnalogReference, AnalogNetlist};
 
-use super::differentiation::{ChainInputs, DerivativeClassification, DerivativeRule};
+use super::differentiation::{ChainInputs, ChainRefusal, DerivativeClassification, DerivativeRule};
 
 /// What the owner bound one pin of an instance to.
 #[derive(Clone, Debug, PartialEq)]
@@ -340,9 +340,9 @@ pub struct AnalogPlan {
     pattern: Vec<(AnalogReference, AnalogReference)>,
     /// Whether a `ddt` of the circuit reads a `ddt` (§17.2 Resolution "a derivative of a derivative").
     pub(crate) differentiates: bool,
-    /// The instance and term of a differentiator whose derivative a transient cannot form (§17.2 Resolution
-    /// "a derivative of a derivative"), if any.
-    pub(crate) unformable: Option<(usize, usize)>,
+    /// Why a transient cannot form a derivative of the circuit (§17.2 Resolution "a derivative of a derivative"),
+    /// if it cannot.
+    pub(crate) refusal: Option<ChainRefusal>,
 }
 
 
@@ -376,7 +376,7 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, differentiates: classified.differentiates, unformable: classified.unformable })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, differentiates: classified.differentiates, refusal: classified.refusal })
     }
 
     /// Refuses a function that writes a `CONVOLUTION` term's kernel value, steady gain or response and

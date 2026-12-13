@@ -1,6 +1,7 @@
 //! A `ddt` of a `ddt`, and of that (Part IV §14.5: the argument of `ddt` is any `f64` expression): inline, summed over
-//! a `for` that unrolls, read by `ddx` and on a node held still. The decks
-//! `nested_derivative.cir` and `nested_sine.cir` are the ngspice twins of the benches named there.
+//! a `for` that unrolls, read by `ddx`, on a node held still, through two chains of nodes, on arguments formed by
+//! cancellation and on a jump. The decks `nested_derivative.cir` and `nested_sine.cir` are the ngspice twins of the
+//! benches named there.
 
 /// A potential `1 + 1000·t` volts: a ramp from the operating point's 1 V.
 module Ramp(p: Electrical) {}
@@ -182,3 +183,42 @@ analog for TransitionPulse { v(p, gnd) +> level; }
 
 /// `Line` on the pulse: 0 V away from its corners, where the slope of `1µ·v(a)` jumps by 50 mV/µs.
 module PulseBench() { signal a: Electrical; signal o: Electrical; signal g: Bit; let t = Toggle(g); let p = TransitionPulse(a, g); let m = Line(a, o); }
+
+/// A potential `ln(1 + 10·t²)` volts: at most 1e-5 V over the run, formed by cancellation against 1, so its rounding is
+/// that of 1, not of its value.
+module LogOfNearOne(p: Electrical) {}
+analog for LogOfNearOne { v(p, gnd) +> (1.0 + 10.0 * now() * now()).ln(); }
+
+/// A potential `ln(1 + 1e-3·t²)` volts: at most 1e-9 V, a second derivative of 2e-3 V/s² carried by rounding of 1.
+module LogOfNearerOne(p: Electrical) {}
+analog for LogOfNearerOne { v(p, gnd) +> (1.0 + 1.0e-3 * now() * now()).ln(); }
+
+/// `v(o) = d²(v(a)/10)/dt²`: 2·(1 − 10·t²)/(1 + 10·t²)² V on `LogOfNearOne`.
+module TenthSecond(a: Electrical, o: Electrical) {}
+analog for TenthSecond { v(o, gnd) +> ddt(ddt(v(a, gnd) * 0.1)); }
+
+/// `v(o) = d²(1000·v(a))/dt²`: 2·(1 − 1e-3·t²)/(1 + 1e-3·t²)² V on `LogOfNearerOne`.
+module ThousandSecond(a: Electrical, o: Electrical) {}
+analog for ThousandSecond { v(o, gnd) +> ddt(ddt(v(a, gnd) * 1000.0)); }
+
+/// `TenthSecond` on `LogOfNearOne`: about 2 V, its argument's rounding about a ten-thousandth of its value.
+module NearOneBench() { signal a: Electrical; signal o: Electrical; let s = LogOfNearOne(a); let m = TenthSecond(a, o); }
+
+/// `ThousandSecond` on `LogOfNearerOne`: about 2 V, its argument's rounding about a ten-millionth of its value.
+module NearerOneBench() { signal a: Electrical; signal o: Electrical; let s = LogOfNearerOne(a); let m = ThousandSecond(a, o); }
+
+/// Two chains of two differentiators through nodes: on the parabola `o` is `1m·1m·2e6 = 2` V, on the cubic `p` is
+/// `1m·1m·6e9·t = 6000·t` V. The cubic's start takes steps far below those the parabola's chain alone takes.
+module TwoChainsBench() {
+    signal a: Electrical; signal m: Electrical; signal o: Electrical; signal c: Electrical; signal n: Electrical; signal p: Electrical;
+    let s = Parabola(a); let d1 = Differentiator(a, m); let d2 = Differentiator(m, o);
+    let s2 = Cubic(c); let e1 = Differentiator(c, n); let e2 = Differentiator(n, p);
+}
+
+/// A potential `1 + 1000·t` volts while `gate` is high and `2 + 1000·t` volts while it is low, switched with no
+/// transition: a jump of 1 V at each toggle.
+module SwitchedRamp(p: Electrical, in gate: Bit) {}
+analog for SwitchedRamp { v(p, gnd) +> (if gate { 1.0 } else { 2.0 }) + 1.0e3 * now(); }
+
+/// `Square` on the switched ramp: 2 V between the toggles, a Dirac at each.
+module JumpBench() { signal a: Electrical; signal o: Electrical; signal g: Bit; let t = Toggle(g); let s = SwitchedRamp(a, g); let m = Square(a, o); }

@@ -116,13 +116,25 @@ pub(crate) struct Motion {
     span: f64,
     /// The largest magnitude of the derivative over the rows held.
     scale: Vec<f64>,
+    /// The rounding measured in the values over the latest `Motion::WINDOW` rows that could measure it:
+    /// per row, how far the value lies from the polynomial through the `Motion::NOISE_ROWS − 1` rows before it,
+    /// over the root sum of squares of that difference's weights.
+    measured_noise: Vec<f64>,
+    /// In the latest step that read a jump: the part of the step's change that no slope through its two stages
+    /// accounts for, and the whole change; `None` after any other step.
+    jump: Option<(f64, f64)>,
 }
 
 impl Motion {
-    /// The rows of a term of rule `rule`: as many as its formula reads, and at least the three a
-    /// TR-BDF2 companion reads.
+    /// The rows the measure of the rounding reads: the value and the six before it.
+    pub(super) const NOISE_ROWS: usize = 7;
+    /// The rows over which the measured rounding is the largest.
+    const WINDOW: usize = 8;
+
+    /// The rows of a term of rule `rule`: as many as its formula reads, at least the three a TR-BDF2 companion
+    /// reads, and for the first differentiation of a chain the `NOISE_ROWS` the measure of its rounding reads.
     fn of(rule: DerivativeRule) -> Motion {
-        let capacity = rule.points.saturating_sub(1).max(3);
+        let capacity = if rule.points == 0 { 3 } else { rule.points.saturating_sub(1).max(Self::NOISE_ROWS) };
         Motion {
             rule,
             charge: vec![0.0; capacity],
@@ -136,6 +148,8 @@ impl Motion {
             gain: 0.0,
             span: 0.0,
             scale: vec![0.0; capacity + 1],
+            measured_noise: Vec::new(),
+            jump: None,
         }
     }
 
@@ -178,14 +192,63 @@ impl Motion {
         if let Some(stage) = stage.filter(|stage| matches!(stage.phase, TrBdf2Phase::Bdf2)) {
             self.previous_step = stage.time_step;
         }
+        self.measure_noise();
+        self.measure_jump(effective);
+    }
+
+    /// Adds to the window the rounding the newest value shows, for the first differentiation of a chain (whose
+    /// values are its argument, smooth between restarts: what lies off a polynomial through them is rounding)
+    /// when the `NOISE_ROWS` newest rows all belong to the present motion. The second differentiation's values are
+    /// derivatives, whose own truncation error such a measure would read as rounding; theirs is propagated instead.
+    fn measure_noise(&mut self) {
+        let rows = Self::NOISE_ROWS;
+        if self.rule.points == 0 || self.stored < rows || self.rows < rows {
+            return;
+        }
+        let mut offsets = Vec::with_capacity(rows);
+        let mut time = 0.0;
+        offsets.push(time);
+        for spacing in &self.spacing[..rows - 1] {
+            time -= spacing;
+            offsets.push(time);
+        }
+        let weights = BackwardDifference::extrapolation(&offsets);
+        // The weights sum to 1, so the distance from the extrapolation is their sum over each value's difference from
+        // the newest, which keeps the roundoff of a large constant out of it.
+        let distance: f64 = weights.iter().zip(&self.charge[1..rows]).map(|(weight, value)| weight * (value - self.charge[0])).sum();
+        let norm = (1.0 + weights.iter().map(|weight| weight * weight).sum::<f64>()).sqrt();
+        let measured = distance.abs() / norm;
+        if measured.is_finite() {
+            if self.measured_noise.len() == Self::WINDOW {
+                self.measured_noise.remove(0);
+            }
+            self.measured_noise.push(measured);
+        }
+    }
+
+    /// Records, at the second stage of a step that reads a jump (not carried), the part of the step's change that
+    /// no slope accounts for: `(q_γ − q_n) − γ/(1−γ)·(q_{n+1} − q_γ)`, 0 for a value continuous with a corner and
+    /// the jump for one that jumps; `None` after any other stage.
+    fn measure_jump(&mut self, stage: Option<DdtStage>) {
+        self.jump = stage.filter(|stage| matches!(stage.phase, TrBdf2Phase::Bdf2) && stage.jump == JumpPosition::Reads && self.stored >= 3).map(|_| {
+            let [newest, middle, oldest] = [self.charge[0], self.charge[1], self.charge[2]];
+            ((middle - oldest) - TrBdf2::GAMMA / (1.0 - TrBdf2::GAMMA) * (newest - middle), newest - oldest)
+        });
+    }
+
+    /// The rounding the values carry: the unit roundoff of the largest value the formula read, or the rounding
+    /// measured in the values themselves when larger (a value formed by cancellation, as `ln(1 + x)` for a small
+    /// `x`, carries the roundoff of the larger operands it was formed from).
+    fn value_rounding(&self) -> f64 {
+        self.measured_noise.iter().copied().fold(f64::EPSILON * self.span, f64::max)
     }
 
     /// The bound on the rounding of the derivative at the latest converged solve when its state's values
-    /// carry a rounding of `input`: the unit roundoff of the largest value the formula read, which the
-    /// solve of the derivative's own row leaves, plus `input`, times the sum of the magnitudes of the
-    /// formula's weights.
+    /// carry a rounding of `input` from the derivatives they read: the rounding of the values themselves
+    /// ([`value_rounding`](Self::value_rounding)) plus `input`, times the sum of the magnitudes of the formula's
+    /// weights.
     fn rounding(&self, input: f64) -> f64 {
-        self.gain * (f64::EPSILON * self.span + input)
+        self.gain * (self.value_rounding() + input)
     }
 
     /// The largest magnitude of the derivative over the rows held.
@@ -333,6 +396,14 @@ impl History {
         self.motion.as_ref().map_or(0.0, |motion| motion.rounding(input))
     }
 
+    /// The jump the value made in the latest step that read a jump, with the largest magnitude of the value
+    /// over that step and the rounding its values carry; `None` after any other step and for the companion's rule.
+    pub fn jump(&self) -> Option<ValueJump> {
+        let motion = self.motion.as_ref()?;
+        let (jump, change) = motion.jump?;
+        Some(ValueJump { jump, change, magnitude: self.charge.iter().fold(0.0, |most: f64, value| most.max(value.abs())), rounding: motion.value_rounding() })
+    }
+
     /// The largest magnitude of the derivative over the rows the motion holds; that of the latest one for
     /// the companion's rule.
     pub fn magnitude(&self) -> f64 {
@@ -393,6 +464,20 @@ impl History {
         }
         i
     }
+}
+
+/// The jump a value of a chain made in a step that read a jump (§17.2 Resolution "a derivative of a derivative",
+/// rule 2), with what tells it from a corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ValueJump {
+    /// The part of the step's change that no slope through its two stages accounts for.
+    pub jump: f64,
+    /// The whole change of the value over the step.
+    pub change: f64,
+    /// The largest magnitude of the value over the step.
+    pub magnitude: f64,
+    /// The rounding the values carry.
+    pub rounding: f64,
 }
 
 /// The companion stamps of one `DDT` term at the iterate: the part of the assembly its stage reads.
