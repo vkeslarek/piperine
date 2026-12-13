@@ -227,10 +227,19 @@ fn an_attribute_other_than_stage_on_a_parameter_is_e0904() {
 
 #[test]
 fn an_attribute_other_than_stage_on_a_port_is_e0904() {
-    // A port is a parameter declaration, not an item: `#[doc]` ("any item", A.1) does not reach it.
-    for attribute in ["#[inline]", "#[stage(param)]", "#[doc = \"x\"]"] {
+    // A.1, B.3.6: a port of a module that is not `extern "intrinsic"` takes no `#[stage(S)]`, and no attribute but `#[doc]`.
+    for attribute in ["#[inline]", "#[stage(param)]"] {
         let src = format!("module Top({attribute} x: f64) {{ }}");
         let codes = CheckedSource::standard_expected_diagnostics(&src).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>();
         assert_eq!(codes, ["E0904"], "{attribute}");
+    }
+}
+
+#[test]
+fn doc_stands_where_a_doc_comment_attaches() {
+    // A.1, A.4 rule 1: `#[doc]` and `///` stand on a port, a struct field and an enum variant alike; a function parameter takes neither.
+    for written in ["#[doc = \"x\"]", "/// x"] {
+        let src = format!("struct S {{ {written}\n a: f64 }}\nenum E {{ {written}\n A, B }}\nmodule Top({written}\n x: f64) {{ }}");
+        CheckedSource::assert_standard_top_clean(&src, "Top");
     }
 }

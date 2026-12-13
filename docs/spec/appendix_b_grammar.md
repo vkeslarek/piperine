@@ -211,7 +211,7 @@ template       ::= path '{' ( IDENT ( ':' expr )? ',' )* '}'                    
 
 module_decl    ::= attrs 'pub'? ( 'extern' STRING )? 'module' IDENT generics?
                    '(' ( port ',' )* ')' ( '->' type )? ( 'where' expr )? '{' module_item* expr? '}'
-port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input; attrs: `#[stage(S)]` alone, as on a parameter (any other is `E0904`)
+port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input; attrs: doc comments and `#[doc]`; `#[stage(S)]` on a port of an `extern "intrinsic"` module; any other attribute is `E0904`
 dir            ::= 'in' | 'out'
 sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat1 '=' expr ';' )   // `pat1`, as the `let` of `stmt`
@@ -344,7 +344,7 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 | the never type (`!`) | `E0900` | a unit return type |
 | raw-pointer types (`*const T`, `*mut T`) | `E0900` | a value or an array |
 | named function-pointer parameters (`fn(x: f64) -> f64`) | `E0900` | the types only: `fn(f64) -> f64` |
-| attributes and doc comments on a generic parameter or a struct-literal field (`fn f<#[a] T>()`); a doc comment on a parameter; an attribute other than `#[stage]` on a parameter, a port or `self` | `E0900` (the first two), `E0904` (the attribute on a parameter) | the attribute or comment on the item |
+| attributes and doc comments on a generic parameter or a struct-literal field (`fn f<#[a] T>()`); a doc comment on a parameter; an attribute other than `#[stage]` on a parameter or a port, or any attribute on `self` | `E0900` (the first two), `E0904` (the attribute) | the attribute or comment on the item |
 | `union` items | `E0900` | a `struct` or an `enum` |
 | `extern` blocks | `E0900` | an `extern "C" fn` item |
 | `extern crate` items | `E0900` | a dependency named under `[dependencies]` of the manifest |

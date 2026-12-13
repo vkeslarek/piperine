@@ -105,6 +105,12 @@ pub enum DeclarationKind {
 }
 
 impl DeclarationKind {
+    /// Whether a doc comment attaches to a declaration of this kind (A.4 rule 1): every kind but a function
+    /// parameter (a doc comment there is `E0900`, B.3.6). `#[doc]` stands exactly where a doc comment does (A.1).
+    pub fn takes_doc_comment(&self) -> bool {
+        !matches!(self, DeclarationKind::FnParam(_))
+    }
+
     /// The tables an imported declaration of this kind occupies: types, values.
     pub(crate) fn occupies(&self) -> (bool, bool) {
         match self {

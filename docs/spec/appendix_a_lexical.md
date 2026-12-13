@@ -112,7 +112,7 @@ applies to (A.4 rule 1). There is no inner form `#![…]`. The recognized attrib
 | `#[repr(uN)]` | `enum` | [§2](part_i_values.md#2-repr) |
 | `#[derivative(f, …)]` | `extern "C" fn` | [§3](part_i_values.md#3-functions) rules 2 and 11 |
 | `#[link(…)]` | `extern` module | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
-| `#[doc = "…"]` | any item (not a parameter, a port or `self`) | A.4: the form a doc comment stands for |
+| `#[doc = "…"]` | where a doc comment attaches (A.4 rule 1): not a parameter or `self` | A.4: the form a doc comment stands for |
 | `#[stage(S)]` with `S` one of `const`, `param`, `analysis`, `discrete`, `solve`, `continuous`, `linearized` | `extern "intrinsic"` function or module, or a parameter of one (outside `std` the item is `E0125`; on any other item the attribute is `E0904`) | [§3](part_i_values.md#3-functions) rule 10: the stage of the result |
 
 > **Resolution.** An attribute that is not in this table is an error, `#[cfg]` and `#[allow]`
@@ -201,10 +201,12 @@ longer has: what a type may hold is what its declaration says
 **Static semantics**
 
 1. A doc comment, like an attribute, attaches to the node that follows it: a module,
-   a port, a param, a signal, a `let`, a nature, a type, a function. Beyond these, an attribute may precede
+   a port, a param, a signal, a `let`, a nature, a type, a function, a struct field, an enum variant. Beyond these, an attribute may precede
    every statement, a reaction, a definition, a generation `for` or `if`, a nature field, a
-   contribution and a commit; a doc comment is an attribute and goes in the same places. Neither goes on a parameter, a generic
-   parameter or a struct-literal field ([B.3.6](appendix_b_grammar.md#b36-forms-that-are-not-part-of-the-language)). A doc comment
+   contribution and a commit; a doc comment is an attribute and goes in the same places, and `#[doc = ".."]` stands exactly
+   there and nowhere else (A.1). A function parameter, a generic parameter, a struct-literal field and `self` take no doc comment
+   and no `#[doc]` ([B.3.6](appendix_b_grammar.md#b36-forms-that-are-not-part-of-the-language)); the one attribute a parameter takes is
+   `#[stage(S)]` on a parameter of an `extern "intrinsic"` item, and a port of an `extern "intrinsic"` module takes it likewise (A.1). A doc comment
    followed by `}`, by `else` or by the end of input documents nothing and is `E0900`.
 2. The text is kept verbatim in the metadata of that node. Of the docs, the doc comments of a quantity and of
    a reaction are metadata ([§21](part_vi_io.md#21-metadata)); those of a statement are kept in

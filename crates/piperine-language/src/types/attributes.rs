@@ -18,9 +18,9 @@ enum AttributeSite {
     ExternModule,
     /// An `extern "intrinsic"` function or module: `#[stage(S)]` (outside `std` the item itself is `E0125`).
     IntrinsicItem,
-    /// Any item, and a statement; not a parameter or a port, which take only the attributes whose row names them
-    /// (`#[stage(S)]`): `#[doc = ".."]`.
-    Any,
+    /// Where a doc comment attaches (A.4 rule 1): `#[doc = ".."]`, the form a doc comment stands for (A.1). A function
+    /// parameter and `self` take no `#[doc]`, only the attributes whose row names them (`#[stage(S)]`).
+    DocComment,
 }
 
 impl AttributeSite {
@@ -33,7 +33,7 @@ impl AttributeSite {
             AttributeSite::ExternFunction => matches!(kind, DeclarationKind::Fn(f) if f.abi.is_some()),
             AttributeSite::ExternModule => matches!(kind, DeclarationKind::Module(m) if m.abi.is_some()),
             AttributeSite::IntrinsicItem => Self::is_intrinsic_item(kind) || Self::is_parameter_of_intrinsic(design, decl),
-            AttributeSite::Any => !matches!(kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)),
+            AttributeSite::DocComment => kind.takes_doc_comment(),
         }
     }
 
@@ -58,7 +58,7 @@ impl AttributeSite {
             AttributeSite::ExternFunction => "an `extern \"C\" fn`",
             AttributeSite::ExternModule => "an `extern` module",
             AttributeSite::IntrinsicItem => "an `extern \"intrinsic\"` function or module, or a parameter of one",
-            AttributeSite::Any => "any item",
+            AttributeSite::DocComment => "where a doc comment attaches (A.4 rule 1)",
         }
     }
 }
@@ -74,7 +74,7 @@ impl AttributeCatalogue {
         ("repr", AttributeSite::Enum),
         ("derivative", AttributeSite::ExternFunction),
         ("link", AttributeSite::ExternModule),
-        ("doc", AttributeSite::Any),
+        ("doc", AttributeSite::DocComment),
         ("stage", AttributeSite::IntrinsicItem),
     ];
 
@@ -123,7 +123,7 @@ impl AttributeCatalogue {
         let message = match Self::site(&name) {
             None => format!("the attribute `#[{name}]` is not one A.1 lists: attributes are not an extension point"),
             Some(site) if on_item && !site.holds(design, owner) => format!("the attribute `#[{name}]` sits on {owner_name}, but A.1 allows it only on {}", site.describe()),
-            Some(AttributeSite::Any) => return None,
+            Some(AttributeSite::DocComment) => return None,
             Some(site) if !on_item => format!("the attribute `#[{name}]` sits on a statement of {owner_name}, but A.1 allows it only on {}", site.describe()),
             Some(_) => return None,
         };
