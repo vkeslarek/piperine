@@ -191,12 +191,14 @@ impl<'d> Checker<'d> {
         self.sorted_diagnostics()
     }
 
-    /// Check the worklist until it is empty, then the conflicts between definitions.
+    /// Check the worklist until it is empty, then the conflicts between definitions and the coercions of a closure that captures to a
+    /// function pointer, which wait for every value of the check.
     fn drain(&mut self) {
         while let Some(decl) = self.worklist.queue.pop_front() {
             self.declaration(decl);
         }
         self.modules().record_conflicts();
+        self.expressions().refuse_capturing_pointers();
     }
 
     /// The diagnostics so far, in source order.

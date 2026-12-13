@@ -346,16 +346,13 @@ analog for MovingChosenFunctionBench { v(a, gnd) +> 0.7; }
 /// Two gains of one value, read by a closure through a field.
 struct Gains { low: f64, high: f64 }
 
-/// A closure of `k` chosen by `c`: `y k` when it holds, else `y + k`.
-fn scaled_or_shifted(c: bool, k: f64) -> fn(f64) -> f64 { if c { |y: f64| y * k } else { |y: f64| y + k } }
-
 /// `f(y)` with `f` a closure of `k` chosen by `c` inside the function.
 fn chosen_inside(c: bool, k: f64, y: f64) -> f64 { let f = if c { |z: f64| z * k } else { |z: f64| z }; f(y) }
 
 /// Closures chosen at run time that captured values of the probe `x = v(a)` (and `w = v(b)`), and `ddx` through each call:
 /// an `if`, two capturing arms, a `fn` beside a closure, a `match`, an array read at a constant and at a run-time index, a
 /// product, a `ddx` of a `ddx`, an assignment under an `if` and two of them, a struct field and an array element captured, a
-/// closure a `fn` returns, two probes, a block of the argument that assigns its own closure, a closure that calls the chosen
+/// closure a block gives, two probes, a block of the argument that assigns its own closure, a closure that calls the chosen
 /// one, a choice inside a `fn`, and one closure whose argument moves.
 module ChosenClosure(a: Electrical, b: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical, o7: Electrical, o8: Electrical, o9: Electrical, o10: Electrical, o11: Electrical, o12: Electrical, o13: Electrical, o14: Electrical, o15: Electrical, o16: Electrical, o17: Electrical, o18: Electrical) {}
 analog for ChosenClosure {
@@ -383,7 +380,7 @@ analog for ChosenClosure {
     let ks = [k1, k2];
     let indexed = if v(a, gnd) > 0.5 { |y: f64| y * ks[1] } else { |y: f64| y * ks[0] };
     v(o10, gnd) +> ddx(indexed(2.0), v(a, gnd));
-    let returned = scaled_or_shifted(v(a, gnd) > 0.5, k1);
+    let returned = { let s = if v(a, gnd) > 0.5 { |y: f64| y * k1 } else { |y: f64| y + k1 }; s };
     v(o11, gnd) +> ddx(returned(2.0), v(a, gnd));
     let kw = v(a, gnd) * v(b, gnd);
     let fw = if v(a, gnd) > 0.5 { |y: f64| y * kw } else { |y: f64| y };
@@ -722,6 +719,45 @@ module HeldFunctionsBench() {
     let c = HeldFunctions(a, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15);
 }
 analog for HeldFunctionsBench { v(a, gnd) +> 0.7; }
+
+/// The function `h` holds, at `y` and at 1, called straight through the field.
+fn call_through_field(h: Holder, y: f64) -> f64 { (h.f)(y) + (h.f)(1.0) }
+
+/// Function values called straight through a struct field, `(h.f)(y)`, and holders assigned in a `while`, with and without
+/// `ddx`: `cubed` in a field; a holder of `squared` assigned a holder of `cubed` in a `while`, called through the field, read
+/// into a `let` and differentiated, passed to a `fn` under `ddx`, and read and differentiated in one sum; the field itself
+/// assigned in a `while`; a `Holder` chosen by an `if` in an `Option`, matched; a closure that captures in a generic struct.
+module FieldCalls(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical, o7: Electrical, o8: Electrical) {}
+analog for FieldCalls {
+    let k = v(a, gnd) * v(a, gnd);
+    let h = Holder { f: cubed };
+    v(o1, gnd) +> (h.f)(2.0);
+    let l = Holder { f: squared };
+    let n = 0;
+    while n < 2 { l = Holder { f: cubed }; n += 1; }
+    v(o2, gnd) +> (l.f)(2.0);
+    let g = l.f;
+    v(o3, gnd) +> ddx(g(2.0) * v(a, gnd), v(a, gnd));
+    v(o4, gnd) +> ddx(call_through_field(l, 2.0) * v(a, gnd), v(a, gnd));
+    let m = Holder { f: squared };
+    let i = 0;
+    while i < 2 { m.f = cubed; i += 1; }
+    let gm = m.f;
+    v(o5, gnd) +> ddx(gm(2.0) * v(a, gnd), v(a, gnd));
+    v(o6, gnd) +> g(2.0) + ddx(g(2.0) * v(a, gnd), v(a, gnd));
+    let chosen = if v(a, gnd) > 0.5 { Some(Holder { f: cubed }) } else { Some(Holder { f: squared }) };
+    v(o7, gnd) +> match chosen { Some(held) => { let gc = held.f; gc(2.0) + ddx(gc(2.0) * v(a, gnd), v(a, gnd)) } None => 5.0 };
+    let gs = Generic { f: |y: f64| y * k };
+    v(o8, gnd) +> (gs.f)(2.0);
+}
+
+module FieldCallsBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    signal o5: Electrical; signal o6: Electrical; signal o7: Electrical; signal o8: Electrical;
+    let c = FieldCalls(a, o1, o2, o3, o4, o5, o6, o7, o8);
+}
+analog for FieldCallsBench { v(a, gnd) +> 0.7; }
 
 // -- EVAL-08 AC 7: a `fn` form with no finite symbolic reading, differentiated by its tangent function
 

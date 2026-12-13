@@ -2,8 +2,8 @@
 
 use crate::pom::{BuiltinId, BuiltinRole, DeclarationId, Design, BodyExpressionId};
 
-/// A type of the subset. There is no inference variable: what is outside the subset is refused by
-/// the checker, never given a `CheckedType`. The one open type is [`CheckedType::Param`], a generic parameter of the
+/// A type of the subset. There is no inference variable but the capture of a function type ([`Capture`]): what is outside
+/// the subset is refused by the checker, never given a `CheckedType`. The one open type is [`CheckedType::Param`], a generic parameter of the
 /// item being checked: a generic body is checked once at its definition with each parameter
 /// opaque, so it may use only what the parameter's bounds give (Q1 (c), part I §3 rule 9). `CheckedType`
 /// is ordered so that an instantiation, a list of types and values, can key a map.
@@ -25,8 +25,8 @@ pub enum CheckedType {
     Node(DeclarationId),
     /// `gnd`: a node of any nature.
     AnyNode,
-    /// `fn(A, B) -> R`.
-    Fn(Vec<CheckedType>, Box<CheckedType>),
+    /// `fn(A, B) -> R`, with whether a value of it may be a closure that captures (§1.2.10, §1.2.11).
+    Fn(Vec<CheckedType>, Box<CheckedType>, Capture),
     /// A module, by its declaration and the generic arguments its template names (§8.4.3): `G<2>` is
     /// `Module(Nominal { decl: G, arguments: [2] })`; a module that is not generic has none.
     Module(Nominal),
@@ -101,6 +101,77 @@ pub enum CheckedType {
     /// The anonymous record type the fields of one call form (§3.2.13): what the named variadic's type parameter is at
     /// that call. It cannot be written.
     Record(RecordType),
+}
+
+/// Whether a value of a function type may be a closure that captures (§1.2.10, §1.2.11): only a closure that captures
+/// nothing is a function pointer, so a value that may capture is refused where a written `fn(..) -> R` is wanted. The
+/// capture is part of the function type, carried wherever the type goes (an element, a field, a generic argument, a binding
+/// of a pattern), but it takes no part in equality, order or fit: two function types of one signature are one type for
+/// unification, for an instance and for the generated code, which holds every function value the same way.
+#[derive(Debug, Clone)]
+pub enum Capture {
+    /// A written function pointer `fn(..) -> R`: a parameter, an annotation, a field, a result. A value that may capture is
+    /// refused where one is wanted; a value of it captures nothing.
+    Pointer,
+    /// The type of a function value found in a body: it captures when one of its sources does, and none is a closure that
+    /// captures nothing (a named `fn`, a closure that captures nothing).
+    Found(std::collections::BTreeSet<CaptureSource>),
+}
+
+/// Where the capture of a function type comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CaptureSource {
+    /// A closure that captures a name of its body, written there.
+    Closure,
+    /// The values that meet in one place: a local, the arms of an `if` or a `match`, the elements of an array, a generic
+    /// argument a call or a constructor infers. Each value that meets there feeds it; it captures when one of them does.
+    Variable(u32),
+}
+
+impl Capture {
+    /// The capture of a function value that captures nothing and meets nothing: a named `fn`, a closure that captures
+    /// nothing, the callable a bound by `Fn` gives.
+    pub fn nothing() -> Capture {
+        Capture::Found(std::collections::BTreeSet::new())
+    }
+
+    /// The capture of a closure, from whether it captures a name.
+    pub fn of_closure(captures: bool) -> Capture {
+        Capture::Found(if captures { std::collections::BTreeSet::from([CaptureSource::Closure]) } else { std::collections::BTreeSet::new() })
+    }
+
+    /// The sources of the capture: none for a function pointer.
+    pub fn sources(&self) -> impl Iterator<Item = CaptureSource> + '_ {
+        let sources = match self {
+            Capture::Pointer => None,
+            Capture::Found(sources) => Some(sources),
+        };
+        sources.into_iter().flatten().copied()
+    }
+}
+
+/// A capture takes no part in the equality of types (see [`Capture`]).
+impl PartialEq for Capture {
+    fn eq(&self, _other: &Capture) -> bool {
+        true
+    }
+}
+
+/// A capture takes no part in the equality of types.
+impl Eq for Capture {}
+
+/// A capture takes no part in the order of types, which keys an instantiation.
+impl PartialOrd for Capture {
+    fn partial_cmp(&self, other: &Capture) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// A capture takes no part in the order of types.
+impl Ord for Capture {
+    fn cmp(&self, _other: &Capture) -> std::cmp::Ordering {
+        std::cmp::Ordering::Equal
+    }
 }
 
 /// The anonymous record type of the fields of one call (§3.2.13): the fields in the order written, then, for a call that
@@ -180,7 +251,7 @@ impl CheckedType {
             // a width an instantiation has not given yet agrees with every float; a number that is no float width with none
             (CheckedType::GenericFloat { width }, other) | (other, CheckedType::GenericFloat { width }) if !matches!(width, ConstTerm::Value(_)) => other.is_float(),
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)),
-            (CheckedType::Fn(found, found_result), CheckedType::Fn(wanted, wanted_result)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)) && found_result.fits(wanted_result),
+            (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)) && found_result.fits(wanted_result),
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
                 found.declaration == wanted.declaration
                     && found.arguments.len() == wanted.arguments.len()
@@ -245,7 +316,7 @@ impl CheckedType {
             }
             CheckedType::Option(inner) | CheckedType::Array(inner, _) => inner.generic_instances(out),
             CheckedType::Tuple(items) => items.iter().for_each(|item| item.generic_instances(out)),
-            CheckedType::Fn(params, ret) => {
+            CheckedType::Fn(params, ret, _) => {
                 params.iter().for_each(|param| param.generic_instances(out));
                 ret.generic_instances(out);
             }
@@ -257,7 +328,7 @@ impl CheckedType {
     pub fn has_param(&self) -> bool {
         match self {
             CheckedType::Param(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } => true,
-            CheckedType::Fn(params, ret) => params.iter().any(CheckedType::has_param) || ret.has_param(),
+            CheckedType::Fn(params, ret, _) => params.iter().any(CheckedType::has_param) || ret.has_param(),
             CheckedType::Option(inner) | CheckedType::Range { element: inner, .. } | CheckedType::Iterator { element: inner, .. } | CheckedType::Carrier { value: inner, .. } => inner.has_param(),
             CheckedType::Tuple(items) => items.iter().any(CheckedType::has_param),
             CheckedType::Record(record) => record.forward.is_some() || record.fields.iter().any(|field| field.value_type.has_param()),
@@ -606,7 +677,7 @@ impl CheckedType {
                 None => "node".to_string(),
             },
             CheckedType::AnyNode => "node".to_string(),
-            CheckedType::Fn(params, ret) => {
+            CheckedType::Fn(params, ret, _) => {
                 let params: Vec<String> = params.iter().map(|p| p.name(design)).collect();
                 format!("fn({}) -> {}", params.join(", "), ret.name(design))
             }

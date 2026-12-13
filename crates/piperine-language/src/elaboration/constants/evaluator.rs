@@ -141,7 +141,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.folded_lengths(element)), length.clone()),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
             CheckedType::Option(inner) => CheckedType::Option(Box::new(self.folded_lengths(inner))),
-            CheckedType::Fn(params, ret) => CheckedType::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret))),
+            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret)), capture.clone()),
             other => other.clone(),
         }
     }

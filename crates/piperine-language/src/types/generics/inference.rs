@@ -9,7 +9,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 
 use super::GenericsSolver;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterKind};
-use crate::types::{ConstTerm, GenericValue, Instantiation, Length, Substitution, CheckedType};
+use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Substitution, CheckedType};
 
 /// What a call of a generic function has learnt about its parameters so far.
 pub(in crate::types) struct Inference<'s> {
@@ -89,7 +89,7 @@ impl<'s> Inference<'s> {
                 }
             }
             (CheckedType::Tuple(declared), CheckedType::Tuple(given)) if declared.len() == given.len() => declared.iter().zip(given).for_each(|(declared, given)| self.unify(declared, given)),
-            (CheckedType::Fn(declared, declared_result), CheckedType::Fn(given, given_result)) if declared.len() == given.len() => {
+            (CheckedType::Fn(declared, declared_result, _), CheckedType::Fn(given, given_result, _)) if declared.len() == given.len() => {
                 declared.iter().zip(given).for_each(|(declared, given)| self.unify(declared, given));
                 self.unify(declared_result, given_result);
             }
@@ -128,7 +128,7 @@ impl<'s> Inference<'s> {
     pub(in crate::types) fn settle_open_parameters(&mut self, declared: &CheckedType, given: &CheckedType) {
         match declared {
             CheckedType::Param(parameter) if self.owns(*parameter) && self.found.get(*parameter).is_none() => self.found.bind(*parameter, GenericValue::Type(given.clone())),
-            CheckedType::Fn(parameters, result) => parameters.iter().chain(std::iter::once(&**result)).for_each(|part| self.settle_open_parameters(part, given)),
+            CheckedType::Fn(parameters, result, _) => parameters.iter().chain(std::iter::once(&**result)).for_each(|part| self.settle_open_parameters(part, given)),
             CheckedType::Option(inner) | CheckedType::Array(inner, _) => self.settle_open_parameters(inner, given),
             CheckedType::Tuple(items) => items.iter().for_each(|item| self.settle_open_parameters(item, given)),
             _ => {}
@@ -176,10 +176,10 @@ impl GenericsSolver<'_, '_> {
         self.state.result.instantiations.insert(expr, Instantiation { item: function, arguments });
         let params: Vec<CheckedType> = params.iter().map(|param| self.substitute(&substitution, param)).collect();
         let ret = self.substitute(&substitution, &ret);
-        self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone())));
+        self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone()), Capture::nothing()));
         // a length of the callee over its own params meets the arguments under what this call gives those params
         let outer = self.state.generics.replace_length_under(substitution.const_terms());
-        let finished = self.expressions().finish_call(expr, callee, function, params, ret, args, false);
+        let finished = self.expressions().finish_call(expr, callee, function, params, ret, args);
         self.state.generics.replace_length_under(outer);
         finished
     }
@@ -338,14 +338,14 @@ impl GenericsSolver<'_, '_> {
             let ty = if self.expressions().is_function_value(arg.value) && !self.mentions_open_parameter(&expected, inference) {
                 self.expressions().check(arg.value, &expected);
                 self.state.result.expressions[arg.value.index()].clone()
-            } else if let (CheckedType::Fn(parameters, _), Some(closure)) = (&expected, self.expressions().closure_expression(arg.value))
+            } else if let (CheckedType::Fn(parameters, ..), Some(closure)) = (&expected, self.expressions().closure_expression(arg.value))
                 && !parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference))
             {
                 // only the result is open (`map<U, F: Fn(T) -> U>`): the closure takes its parameters from the bound and its body gives the result
                 self.expressions().closure_typed(closure, parameters, None);
                 let typed = self.state.result.expressions[closure.index()].clone();
                 if self.closure_result_mismatch(closure, &expected, typed.as_ref())
-                    && let Some(CheckedType::Fn(_, found)) = &typed
+                    && let Some(CheckedType::Fn(_, found, _)) = &typed
                 {
                     inference.settle_open_parameters(&expected, found);
                 }
@@ -365,7 +365,7 @@ impl GenericsSolver<'_, '_> {
     /// A function value (a function's name, a closure variable) whose parameters are not the ones the bound writes, with only
     /// the result of the bound open: `E0180`, as it is where the result is known (§3.8.6).
     fn function_parameters_fit(&mut self, argument: BodyExpressionId, expected: &CheckedType, given: Option<&CheckedType>, inference: &mut Inference<'_>) {
-        let (CheckedType::Fn(wanted, _), Some(given @ CheckedType::Fn(found, _))) = (expected, given) else { return };
+        let (CheckedType::Fn(wanted, ..), Some(given @ CheckedType::Fn(found, ..))) = (expected, given) else { return };
         if wanted.len() != found.len() || wanted.iter().any(|parameter| self.mentions_open_parameter(parameter, inference)) || wanted.iter().zip(found).all(|(wanted, found)| found.fits(wanted)) {
             return;
         }
@@ -380,7 +380,7 @@ impl GenericsSolver<'_, '_> {
     /// closure against a result already known, where the open parameter alone would leave only `E0181`.
     /// Whether it reported one.
     fn closure_result_mismatch(&mut self, closure: BodyExpressionId, expected: &CheckedType, typed: Option<&CheckedType>) -> bool {
-        let (CheckedType::Fn(_, wanted), Some(CheckedType::Fn(_, found))) = (expected, typed) else { return false };
+        let (CheckedType::Fn(_, wanted, _), Some(CheckedType::Fn(_, found, _))) = (expected, typed) else { return false };
         if matches!(**wanted, CheckedType::Param(_)) || std::mem::discriminant(&**wanted) == std::mem::discriminant(&**found) {
             return false;
         }
@@ -407,13 +407,14 @@ impl GenericsSolver<'_, '_> {
             }),
             CheckedType::Array(element, _) | CheckedType::Option(element) => self.mentions_open_parameter(element, inference),
             CheckedType::Tuple(items) => items.iter().any(|item| self.mentions_open_parameter(item, inference)),
-            CheckedType::Fn(params, result) => params.iter().any(|param| self.mentions_open_parameter(param, inference)) || self.mentions_open_parameter(result, inference),
+            CheckedType::Fn(params, result, _) => params.iter().any(|param| self.mentions_open_parameter(param, inference)) || self.mentions_open_parameter(result, inference),
             _ => false,
         }
     }
 
     /// The substitution for every parameter: what was found, else the default, else `E0181` naming
-    /// the first parameter left open, a template parameter (`Fn` bound) included.
+    /// the first parameter left open, a template parameter (`Fn` bound) included. A type found is opened: the values that
+    /// give a parameter meet in it (§1.2.11).
     pub(in crate::types) fn complete_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, item: DeclarationId, function: DeclarationId, file: FileId, span: Span) -> Option<Substitution> {
         let mut substitution = Substitution::new();
         for parameter in signature.parameters() {
@@ -422,6 +423,10 @@ impl GenericsSolver<'_, '_> {
                 None if parameter.default.is_some() => self.default_argument(parameter, &substitution, file),
                 None => None,
             };
+            let value = value.map(|value| match value {
+                GenericValue::Type(ty) => GenericValue::Type(self.expressions().opened(&ty)),
+                other => other,
+            });
             let Some(value) = value else {
                 let (name, turbofish) = self.callee_names(item, function);
                 let (kind, how) = match parameter.kind {

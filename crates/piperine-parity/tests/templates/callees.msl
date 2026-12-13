@@ -7,7 +7,7 @@ analog for Dram { potential(sn) +> cs * v(a); }
 
 fn twice(y: f64) -> f64 { y * 2.0 }
 fn doubler() -> fn(f64) -> f64 { twice }
-fn scaler(k: f64) -> fn(f64) -> f64 { |y| y * k }
+fn quadrupler() -> fn(f64) -> f64 { |y| y * 4.0 }
 
 module RigCallees() {
     signal a: Electrical;
@@ -16,7 +16,7 @@ module RigCallees() {
     let literal = (|y: f64| y * 2.0)(0.25);
     let named = (twice)(0.2);
     let returned = doubler()(0.3);
-    let scaled = scaler(4.0)(0.35);
+    let scaled = quadrupler()(0.35);
     let chosen = (if true { Dram { cs: 4.0 } } else { Dram { cs: 1.0 } })(a);
     let matched = (match 1 { 0 => Dram { cs: 1.0 }, _ => Dram { cs: 5.0 } })(a);
     let blocked = ({ Dram { cs: 6.0 } })(a);

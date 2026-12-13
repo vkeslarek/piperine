@@ -11,7 +11,7 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
-use crate::types::{CalleeMethod, CheckedType};
+use crate::types::{CalleeMethod, Capture, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The range expression `lo..hi` with some bounds missing: both bounds one integer or float
@@ -135,7 +135,7 @@ impl ExpressionTyping<'_, '_> {
         } else {
             self.infer(init.value)?
         };
-        self.check_argument(function.value, &CheckedType::Fn(vec![accumulator.clone(), element.clone()], Box::new(accumulator.clone())));
+        self.check_argument(function.value, &CheckedType::Fn(vec![accumulator.clone(), element.clone()], Box::new(accumulator.clone()), Capture::nothing()));
         Some(accumulator)
     }
 

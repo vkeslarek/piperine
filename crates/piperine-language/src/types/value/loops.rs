@@ -80,7 +80,8 @@ impl ExpressionTyping<'_, '_> {
     /// The pattern of a `for`: irrefutable (§1.6.11), its names typed as the element.
     fn for_binding(&mut self, pat: PatternId, element: &CheckedType) {
         let file = self.state.design.declaration_data(self.state.design.pattern_node(pat).owner).file;
-        self.patterns().irrefutable_pattern(file, pat, element, "a `for`");
+        let element = self.opened(element);
+        self.patterns().irrefutable_pattern(file, pat, &element, "a `for`");
     }
 
     /// `break` or `break value` (§1.8.10): leaves the innermost loop; the value is allowed in a
@@ -106,7 +107,8 @@ impl ExpressionTyping<'_, '_> {
                     self.check(value, expected);
                     Some(expected.clone())
                 }
-                None => self.infer(value),
+                // the `break` values meet in the loop's type (§1.2.11)
+                None => self.infer(value).map(|found| self.opened(&found)),
             },
             None => {
                 if let Some(expected) = &frame.value {

@@ -48,7 +48,7 @@ impl ValueTypes<'_> {
             CheckedType::Unit => Some(ValueType::Unit),
             CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
             CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
-            CheckedType::Fn(params, ret) => {
+            CheckedType::Fn(params, ret, _) => {
                 let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p)).collect();
                 Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
             }

@@ -15,7 +15,7 @@ use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;
 use super::operators::OperatorTrait;
 use super::widths::FloatText;
-use crate::types::{Nominal, CheckedType};
+use crate::types::{Capture, Nominal, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// Check `expr` against `expected`. A mismatch is one diagnostic; the expression then takes
@@ -61,6 +61,9 @@ impl ExpressionTyping<'_, '_> {
             }
             let found = self.expected_flow(expr, &node, file, expected, code);
             self.report_found_mismatch(expr, file, node.span, found.clone(), expected, code);
+            if let Some(found) = &found {
+                self.convert_capture(expr, found, expected);
+            }
             let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, expected));
             let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(expected));
             self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or_else(|| expected.clone()));
@@ -219,7 +222,7 @@ impl ExpressionTyping<'_, '_> {
         let decl = self.function_named(expr)?;
         self.reach(decl);
         let (params, ret) = self.signature(decl)?;
-        Some(CheckedType::Fn(params, Box::new(ret)))
+        Some(CheckedType::Fn(params, Box::new(ret), Capture::nothing()))
     }
 
     /// The type of `expr` from the expression alone; `None` after a diagnostic.
@@ -543,7 +546,8 @@ impl ExpressionTyping<'_, '_> {
             // `if c { 0 } else { count + 1 }`: the first arm that is not a bare integer literal gives
             // the type the literal takes (local literal typing).
             Some(else_) if self.block_waits(then) => {
-                let else_ty = self.infer(else_);
+                // the arms meet in the `if`'s type (§1.2.11)
+                let else_ty = self.infer(else_).map(|found| self.opened(&found));
                 let after_else = self.state.values.flow.end_branch(&before);
                 self.statements(&then.statements, else_ty.as_ref());
                 (else_ty, self.state.values.flow.end_branch(&before), after_else)
@@ -555,6 +559,7 @@ impl ExpressionTyping<'_, '_> {
                     // a `then` that never completes takes the type of the `else`
                     (Some(else_), Some(CheckedType::Never)) => (self.infer(else_), self.state.values.flow.end_branch(&before)),
                     (Some(else_), Some(t)) => {
+                        let t = self.opened(&t);
                         self.check(else_, &t);
                         (Some(t), self.state.values.flow.end_branch(&before))
                     }
@@ -888,12 +893,10 @@ impl ExpressionTyping<'_, '_> {
         let bound = match (annotated, init) {
             (Some(t), Some(init)) => {
                 self.check(init, &t);
-                if matches!(t, CheckedType::Fn(..)) {
-                    self.refuse_capturing_pointer(init);
-                }
                 Some(t)
             }
-            (None, Some(init)) => self.infer(init),
+            // the local is a place where every value assigned to it meets the first (§1.2.11)
+            (None, Some(init)) => self.infer(init).map(|found| self.opened(&found)),
             (annotated, None) => {
                 self.state.values.deferred.insert(*binding);
                 if let Some(t) = annotated {

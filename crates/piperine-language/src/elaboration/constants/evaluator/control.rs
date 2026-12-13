@@ -542,7 +542,9 @@ impl ConstEval<'_, '_> {
         };
         let result = self.apply_value(expr, function, arguments, bindings);
         if let Some(outer) = outer {
-            self.set_substitution(outer);
+            // the substitution of the instance nests as deep as its walk did: it is dropped on a stack of its own too
+            let inner = self.set_substitution(outer);
+            crate::stack::Stack::wide(move || drop(inner));
         }
         result
     }

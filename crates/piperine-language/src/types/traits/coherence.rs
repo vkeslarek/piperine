@@ -210,8 +210,8 @@ impl TraitTyping<'_, '_> {
             (DeclarationKind::Fn(_), DeclarationKind::Fn(_)) => {
                 let (Some((wanted_params, wanted_ret)), Some((found_params, found_ret))) = (self.expressions().declared_signature(required), self.expressions().declared_signature(defined)) else { return };
                 let substitution = &self.method_generics(required, defined, substitution);
-                let wanted = CheckedType::Fn(wanted_params.iter().map(|ty| self.generics().substitute(substitution, ty)).collect(), Box::new(self.generics().substitute(substitution, &wanted_ret)));
-                (wanted, CheckedType::Fn(found_params, Box::new(found_ret)))
+                let wanted = CheckedType::Fn(wanted_params.iter().map(|ty| self.generics().substitute(substitution, ty)).collect(), Box::new(self.generics().substitute(substitution, &wanted_ret)), crate::types::Capture::nothing());
+                (wanted, CheckedType::Fn(found_params, Box::new(found_ret), crate::types::Capture::nothing()))
             }
             (DeclarationKind::Const(wanted), DeclarationKind::Const(found)) => {
                 let (wanted, found) = (wanted.value_type, found.value_type);

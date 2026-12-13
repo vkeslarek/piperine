@@ -20,7 +20,8 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Match { scrutinee, arms } = &node.kind else { return None };
-        let scrut = self.infer(*scrutinee);
+        // each name a pattern binds is a place where the values assigned to it meet (§1.2.11)
+        let scrut = self.infer(*scrutinee).map(|found| self.opened(&found));
         if let Some(t) = &scrut
             && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Option(_) | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..))
         {
@@ -92,7 +93,8 @@ impl ExpressionTyping<'_, '_> {
             let body = arms[i].body;
             match &typed {
                 None => {
-                    let t = self.infer(body);
+                    // the arms meet in the `match`'s type (§1.2.11)
+                    let t = self.infer(body).map(|found| self.opened(&found));
                     if t != Some(CheckedType::Never) {
                         typed = Some(t);
                     }
@@ -116,7 +118,7 @@ impl ExpressionTyping<'_, '_> {
             return;
         };
         let file = self.file_of_expression(cond);
-        if let Some(found) = self.infer(*expr) {
+        if let Some(found) = self.infer(*expr).map(|found| self.opened(&found)) {
             let pat_node = self.state.design.pattern_node(*pat).clone();
             // `Some(p)` over a value that is no `Option` is a mismatch of the value.
             if self.is_some_pattern(&pat_node.kind) && !matches!(found, CheckedType::Option(_)) {

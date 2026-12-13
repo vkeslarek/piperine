@@ -72,7 +72,7 @@ impl Substitution {
                 Some(GenericValue::Type(replacement)) => replacement.clone(),
                 _ => ty.clone(),
             },
-            CheckedType::Fn(params, ret) => CheckedType::Fn(params.iter().map(|p| self.apply(p)).collect(), Box::new(self.apply(ret))),
+            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|p| self.apply(p)).collect(), Box::new(self.apply(ret)), capture.clone()),
             CheckedType::Option(inner) => CheckedType::Option(Box::new(self.apply(inner))),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.apply(item)).collect()),
             CheckedType::Carrier { nature, value } => CheckedType::Carrier { nature: self.replaced_nature(*nature), value: Box::new(self.apply(value)) },

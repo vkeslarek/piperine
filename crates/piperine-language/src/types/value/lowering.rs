@@ -8,7 +8,7 @@ use crate::pom::{BuiltinId, DeclarationId, DeclarationKind, FileId, GenericArgum
 
 use super::ExpressionTyping;
 use crate::types::analog::nature_rules::NatureRules;
-use crate::types::{ConstTerm, CheckedType};
+use crate::types::{Capture, ConstTerm, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The type a type node writes, or a `P0001` and `None` for one outside the subset.
@@ -118,7 +118,7 @@ impl ExpressionTyping<'_, '_> {
                     Some(r) => self.lower_type(*r),
                     None => Some(CheckedType::Unit),
                 };
-                Some(CheckedType::Fn(params?, Box::new(ret?)))
+                Some(CheckedType::Fn(params?, Box::new(ret?), Capture::Pointer))
             }
         }
     }

@@ -115,7 +115,7 @@ impl<'d, 't> Elaboration<'d, 't> {
                 let DeclarationKind::Fn(signature) = &data.kind else { return None };
                 let inputs: Option<Vec<CheckedType>> = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).map(|param| self.typed_local(param)).collect();
                 let output = signature.return_type.and_then(|ret| self.typed_written(ret)).unwrap_or(CheckedType::Unit);
-                Some(CheckedType::Fn(inputs?, Box::new(output)))
+                Some(CheckedType::Fn(inputs?, Box::new(output), crate::types::Capture::nothing()))
             }
             _ => None,
         }

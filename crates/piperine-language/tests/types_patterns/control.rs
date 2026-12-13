@@ -4,7 +4,7 @@
 
 
 use piperine_language::pom::Design;
-use piperine_language::types::{CheckedType, Types};
+use piperine_language::types::{Capture, CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::pom::PomSource;
 
@@ -300,7 +300,7 @@ const APPLY: &str = "fn h(a: f64, b: f64) -> f64 { a }\nfn apply(f: fn(f64) -> f
 fn a_function_name_is_a_function_value() {
     // §1.2.10: a function's name is a value of type `fn(T..) -> U`, bound, called, passed and chosen.
     let src = CheckedSource::source(APPLY, "let f = h; let r = f(1.0, 2.0); let t = twice(h, 1.0); let u = twice(if true { h } else { h }, 1.0);");
-    assert_eq!(CheckedSource::local_type(&src, "f"), CheckedType::Fn(vec![CheckedType::F64, CheckedType::F64], Box::new(CheckedType::F64)));
+    assert_eq!(CheckedSource::local_type(&src, "f"), CheckedType::Fn(vec![CheckedType::F64, CheckedType::F64], Box::new(CheckedType::F64), Capture::nothing()));
     assert_eq!(CheckedSource::local_type(&src, "r"), CheckedType::F64);
     // a call through the value is typed from its signature
     CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let f = h; let r = f(1.0);"), "E0141", "expected 2 argument(s)");
@@ -324,6 +324,94 @@ fn a_capturing_closure_is_not_a_function_pointer() {
     CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let k = 2.0; let y = apply(|x: f64| x * k, 1.0);"), "P0001", "captures");
     CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let k = 2.0; let c = |x: f64| x * k; let y = apply(c, 1.0);"), "P0001", "captures");
     CheckedSource::assert_refused(&CheckedSource::source("", "let k = 2.0; let g: fn(f64) -> f64 = |x: f64| x * k;"), "P0001", "captures");
+}
+
+/// The refusal of a value whose type may be that of a closure that captures, where a function pointer is wanted (§1.2.11, GAPS L85).
+const CAPTURING_POINTER: &str = "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one) is not supported yet";
+
+/// The items of the capture cases: a function pointer parameter, a struct with a function pointer field, a struct generic over
+/// its field, a generic function over two values of one type, and a named function.
+const CAPTURE_ITEMS: &str = "fn apply(f: fn(f64) -> f64, x: f64) -> f64 { f(x) }\nstruct Holder { f: fn(f64) -> f64 }\nstruct G<T> { f: T }\nfn pick<T>(a: T, b: T) -> T { b }\nfn sq(y: f64) -> f64 { y * y }";
+
+/// The diagnostics of `body` over the capture items, as `(code, message)`.
+struct CaptureCases;
+
+impl CaptureCases {
+    /// The `(code, message)` of each diagnostic of checking `body` over [`CAPTURE_ITEMS`].
+    fn outcome(body: &str) -> Vec<(String, String)> {
+        CheckedSource::outcome(&CheckedSource::source(CAPTURE_ITEMS, body))
+    }
+
+    /// `body` is refused once, by the capture refusal with its exact message.
+    fn assert_refused(body: &str) {
+        assert_eq!(CaptureCases::outcome(body), [("P0001".to_string(), CAPTURING_POINTER.to_string())], "{body}");
+    }
+}
+
+#[test]
+fn a_closure_that_captures_chosen_at_run_time_is_refused_where_a_function_pointer_is_wanted() {
+    // §1.2.10, §1.2.11, GAPS L85: a closure that captures, chosen by an `if` or a `match` and passed to a parameter of type
+    // `fn(f64) -> f64` or bound by a `let` of that type, is refused by name; `main` ran these with the value of the closure
+    CaptureCases::assert_refused("let k = 0.49; let f = if k > 0.5 { |y: f64| y * k } else { |y: f64| y }; let r = apply(f, 2.0);");
+    CaptureCases::assert_refused("let k = 0.49; let p: fn(f64) -> f64 = if k > 0.5 { |y: f64| y * k } else { sq }; let r = p(2.0);");
+    CaptureCases::assert_refused("let k = 0.49; let r = apply(match k > 0.5 { true => |y: f64| y * k, false => sq }, 2.0);");
+}
+
+#[test]
+fn a_value_of_the_type_of_a_closure_that_captures_is_refused_at_every_conversion_to_a_function_pointer() {
+    // §1.2.10, §1.2.11, GAPS L85: whether a closure captures is part of its type, carried by an element, a field, a generic
+    // argument, a binding and every value assigned to a local; each coercion of that type to `fn(..) -> R` is refused
+    let refused = [
+        // an element of an array, the field of a tuple, a field of a generic struct
+        "let k = 0.49; let cs = [|y: f64| y * k, |y: f64| y]; let r = apply(cs[0], 2.0);",
+        "let k = 0.49; let t = (|y: f64| y * k, 1.0); let r = apply(t.0, 2.0);",
+        "let k = 0.49; let h = G { f: |y: f64| y * k }; let r = apply(h.f, 2.0);",
+        // an annotated `let` of a generic struct, of an array and of a tuple
+        "let k = 0.49; let h: G<fn(f64) -> f64> = G { f: |y: f64| y * k };",
+        "let k = 0.49; let a: [fn(f64) -> f64; 2] = [sq, |y: f64| y * k];",
+        "let k = 0.49; let t: (fn(f64) -> f64, f64) = (|y: f64| y * k, 1.0);",
+        // a local assigned a closure that captures, before or after the read, also in a loop
+        "let k = 0.49; let c = |y: f64| y * 2.0; c = |y: f64| y * k; let h = Holder { f: c };",
+        "let k = 0.49; let c = |y: f64| y * 2.0; let n = 0; while n < 2 { let r = apply(c, 2.0); c = |y: f64| y * k; n += 1; }",
+        // a name bound by a pattern, the arms of an `if` whatever their order, a generic argument inferred from two values
+        "let k = 0.49; let o = Some(|y: f64| y * k); let r = match o { Some(f) => apply(f, 2.0), None => 0.0 };",
+        "let k = 0.49; let f = if k > 0.5 { sq } else { |y: f64| y * k }; let r = apply(f, 2.0);",
+        "let k = 0.49; let r = apply(pick(sq, |y: f64| y * k), 2.0);",
+        // a field assigned through a local
+        "let k = 0.49; let h = Holder { f: sq }; let c = |y: f64| y * k; h.f = c;",
+    ];
+    for body in refused {
+        CaptureCases::assert_refused(body);
+    }
+}
+
+#[test]
+fn a_closure_that_captures_returned_through_a_function_pointer_result_is_refused() {
+    // §1.2.10, §1.2.11, GAPS L85: a result of type `fn(f64) -> f64` is a function pointer, so a closure that captures returned
+    // through it is refused by name, the value of the body or a `return`; one that captures nothing is returned
+    let returned = CheckedSource::outcome(&CheckedSource::source("fn scaled(k: f64) -> fn(f64) -> f64 { |y: f64| y * k }", "let r = scaled(0.49)(2.0);"));
+    assert_eq!(returned, [("P0001".to_string(), CAPTURING_POINTER.to_string())]);
+    let early = CheckedSource::outcome(&CheckedSource::source("fn scaled(k: f64) -> fn(f64) -> f64 { if k > 1.0 { return |y: f64| y * k; } |y: f64| y }", "let r = scaled(0.49)(2.0);"));
+    assert_eq!(early, [("P0001".to_string(), CAPTURING_POINTER.to_string())]);
+    CheckedSource::assert_clean(&CheckedSource::source("fn quadrupler() -> fn(f64) -> f64 { |y: f64| y * 4.0 }", "let r = quadrupler()(2.0);"));
+}
+
+#[test]
+fn a_function_value_that_captures_nothing_is_never_refused_and_a_capturing_one_runs_where_no_pointer_is_wanted() {
+    // §1.2.10: a named `fn` and a closure that captures nothing coerce to `fn(..) -> R` wherever they come from; a closure that
+    // captures is a value of its own type everywhere a function pointer is not wanted (a call, a local, a generic field)
+    let clean = [
+        "let cs = [sq, |y: f64| y + 1.0]; let r = apply(cs[1], 2.0);",
+        "let k = 0.49; let t = (|y: f64| y * k, sq); let r = apply(t.1, 2.0);",
+        "let f = if true { sq } else { |y: f64| y }; let r = apply(f, 2.0); let h = Holder { f: f };",
+        "let k = 0.49; let f = |y: f64| y; f = |y: f64| y * k; let r = f(2.0);",
+        "let k = 0.49; let h = G { f: |y: f64| y * k }; let r = (h.f)(2.0);",
+        "let k = 0.49; let c = |y: f64| y * k; let d = sq; let r = apply(d, c(1.0));",
+        "let h = Holder { f: sq }; let g = h.f; let r = apply(g, 2.0) + (h.f)(1.0);",
+    ];
+    for body in clean {
+        assert_eq!(CaptureCases::outcome(body), Vec::<(String, String)>::new(), "{body}");
+    }
 }
 
 #[test]

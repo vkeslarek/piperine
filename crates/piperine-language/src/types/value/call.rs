@@ -13,7 +13,7 @@ use crate::types::generics::GenericsSolver;
 use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, IntrinsicBinding, CheckedType};
+use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -115,7 +115,7 @@ impl ExpressionTyping<'_, '_> {
     /// type is `E0180`. A callee that did not type has its own diagnostic.
     fn value_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         match self.infer(callee) {
-            Some(CheckedType::Fn(params, result)) => {
+            Some(CheckedType::Fn(params, result, _)) => {
                 self.apply(expr, &params, args)?;
                 Some(*result)
             }
@@ -168,7 +168,7 @@ impl ExpressionTyping<'_, '_> {
             return self.associated_call(expr, callee, function, owner, args);
         }
         let (params, ret) = self.signature(function)?;
-        self.finish_call(expr, callee, function, params, ret, args, true)
+        self.finish_call(expr, callee, function, params, ret, args)
     }
 
     /// Whether the generic arguments a call writes after the function's name (`f::<..>(x)`) fit its list: more than it takes,
@@ -183,22 +183,14 @@ impl ExpressionTyping<'_, '_> {
 
     /// The typing of a call of `function` once its parameter types and result are known (a generic
     /// function's are the substituted ones): the callee recorded, the arguments bound to the
-    /// parameters, the result the call's type. `pointers` holds a closure that captures out of a
-    /// parameter of function type, which is a function pointer; a parameter bounded by `Fn` is not one.
-    pub(in crate::types) fn finish_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, params: Vec<CheckedType>, ret: CheckedType, args: &[BodyArgument], pointers: bool) -> Option<CheckedType> {
+    /// parameters, the result the call's type.
+    pub(in crate::types) fn finish_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, params: Vec<CheckedType>, ret: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
         self.state.result.callees.insert(expr, Callee::Function(function));
-        self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone())));
+        self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone()), Capture::nothing()));
         let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let required = Self::required_arguments(&params);
         let named = self.named_parameters(args);
         self.bind_arguments(expr, &name, &params, required, args, &named)?;
-        // a parameter of function type is a function pointer: a closure that captures is refused
-        let slots = self.state.result.bindings.get(&expr).cloned().unwrap_or_default();
-        for (slot, param) in slots.iter().zip(&params) {
-            if let (true, Some(arg), CheckedType::Fn(..)) = (pointers, slot, param) {
-                self.refuse_capturing_pointer(*arg);
-            }
-        }
         Some(ret)
     }
 
@@ -502,9 +494,10 @@ impl ExpressionTyping<'_, '_> {
     /// A closure passed where `expected` is the declared type of the parameter. Anywhere else
     /// it is `P0001`: the subset has no type variable to infer its parameters with.
     pub(super) fn closure(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> Option<CheckedType> {
-        let CheckedType::Fn(declared, result) = expected else { return self.closure_value(expr) };
+        let CheckedType::Fn(declared, result, _) = expected else { return self.closure_value(expr) };
         self.closure_typed(expr, declared, Some(result))?;
-        Some(expected.clone())
+        // the closure's own type, whose capture meets the one expected (§1.2.11)
+        self.state.result.expressions[expr.index()].clone()
     }
 
     /// A closure whose parameters take `declared`: its body is checked against `result`, or
@@ -557,8 +550,9 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.context = outer;
         self.state.values.places.leave_closure();
         let found = self.settle_result(file, node.span, found?, returned);
-        self.state.result.expressions[expr.index()] = Some(CheckedType::Fn(declared.to_vec(), Box::new(found.clone())));
         self.record_closure(expr);
+        let captures = self.state.values.closures.get(&expr).is_some_and(|info| !info.captures.is_empty());
+        self.state.result.expressions[expr.index()] = Some(CheckedType::Fn(declared.to_vec(), Box::new(found.clone()), Capture::of_closure(captures)));
         Some(found)
     }
 

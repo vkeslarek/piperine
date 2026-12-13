@@ -13,7 +13,7 @@ use crate::types::check::Checker;
 use super::GenericsSolver;
 use crate::types::traits::derives::DerivedTrait;
 use super::generics::{GenericBound, GenericSignature};
-use crate::types::{ConstTerm, GenericValue, Length, Substitution, CheckedType};
+use crate::types::{Capture, ConstTerm, GenericValue, Length, Substitution, CheckedType};
 
 /// Whether a type satisfies a bound (§3.8.7).
 pub(in crate::types) struct BoundCheck<'c, 'd> {
@@ -201,7 +201,7 @@ impl GenericsSolver<'_, '_> {
             Some(output) => self.expressions().lower_type(output)?,
             None => CheckedType::Unit,
         };
-        Some(CheckedType::Fn(inputs?, Box::new(output)))
+        Some(CheckedType::Fn(inputs?, Box::new(output), Capture::nothing()))
     }
 
     /// The function parameter or binding `callee` names when its type is a type parameter bound by `Fn`.
@@ -244,7 +244,7 @@ impl GenericsSolver<'_, '_> {
             return None;
         }
         if matches!(self.state.design.declaration_data(parameter).kind, DeclarationKind::Param(_)) {
-            let Some(CheckedType::Fn(params, result)) = self.module_param_callable(parameter) else { return None };
+            let Some(CheckedType::Fn(params, result, _)) = self.module_param_callable(parameter) else { return None };
             let views = self.callable_views(parameter);
             self.connect_through_bound(expr, &params, &views, args)?;
             return Some(*result);

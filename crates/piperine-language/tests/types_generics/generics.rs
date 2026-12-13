@@ -5,7 +5,7 @@
 
 
 use piperine_language::pom::{DeclarationId, DeclarationKind, Design, LanguageItem, BodyTypeId};
-use piperine_language::types::{GenericBound, ConstTerm, ConstType, GenericSignature, GenericValue, Length, Instantiation, Nominal, Obligation, ParameterDefault, ParameterKind, Substitution, CheckedType, Types};
+use piperine_language::types::{Capture, GenericBound, ConstTerm, ConstType, GenericSignature, GenericValue, Length, Instantiation, Nominal, Obligation, ParameterDefault, ParameterKind, Substitution, CheckedType, Types};
 use piperine_language_fixtures::generic_sources::GenericSources;
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::checked::CheckedSource;
@@ -164,7 +164,7 @@ fn a_substitution_replaces_parameters_through_every_part_of_a_type() {
     outer.bind(u, GenericValue::Type(CheckedType::Bool));
     let both = inner.compose(&outer);
     assert_eq!(both.apply(&array).name(&design), "[struct `Pair<u8, Option<bool>>`; 4]");
-    assert_eq!(outer.apply(&CheckedType::Fn(vec![CheckedType::Param(u), CheckedType::Tuple(vec![CheckedType::Param(t)])], Box::new(CheckedType::Param(u)))), CheckedType::Fn(vec![CheckedType::Bool, CheckedType::Tuple(vec![CheckedType::Param(t)])], Box::new(CheckedType::Bool)));
+    assert_eq!(outer.apply(&CheckedType::Fn(vec![CheckedType::Param(u), CheckedType::Tuple(vec![CheckedType::Param(t)])], Box::new(CheckedType::Param(u)), Capture::Pointer)), CheckedType::Fn(vec![CheckedType::Bool, CheckedType::Tuple(vec![CheckedType::Param(t)])], Box::new(CheckedType::Bool), Capture::Pointer));
     assert!(Substitution::new().is_empty() && !both.is_empty());
     let signature = GenericSignature::of(&design, pair);
     let given = Substitution::of(&signature, &[GenericValue::Type(CheckedType::F64)]);

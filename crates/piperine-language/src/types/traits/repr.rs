@@ -6,7 +6,7 @@
 use crate::pom::{DeclarationId, DeclarationKind, LanguageItem, BodyTypeId};
 
 use super::TraitTyping;
-use crate::types::CheckedType;
+use crate::types::{Capture, CheckedType};
 
 impl TraitTyping<'_, '_> {
     /// The three items of `Repr` a hand-written `impl` defines (§2).
@@ -92,12 +92,12 @@ impl TraitTyping<'_, '_> {
         }
         let Some(width) = self.hand_written_levels(&own) else { return };
         let levels = CheckedType::array(CheckedType::Bool, u64::from(width));
-        let expected = [(LanguageItem::ReprEncode, CheckedType::Fn(vec![own.clone()], Box::new(levels.clone()))), (LanguageItem::ReprDecode, CheckedType::Fn(vec![levels], Box::new(CheckedType::Option(Box::new(own.clone())))))];
+        let expected = [(LanguageItem::ReprEncode, CheckedType::Fn(vec![own.clone()], Box::new(levels.clone()), Capture::nothing())), (LanguageItem::ReprDecode, CheckedType::Fn(vec![levels], Box::new(CheckedType::Option(Box::new(own.clone()))), Capture::nothing()))];
         for (wanted_item, wanted) in expected {
             let Some(item) = self.state.traits.library_item(decl, wanted_item) else { continue };
             let name = self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |name| name.text.clone());
             let Some((params, ret)) = self.expressions().declared_signature(item) else { continue };
-            let found = CheckedType::Fn(params, Box::new(ret));
+            let found = CheckedType::Fn(params, Box::new(ret), Capture::nothing());
             if !found.fits(&wanted) {
                 let (item_file, item_span) = (self.state.design.declaration_data(item).file, self.state.design.declaration_data(item).span);
                 self.checker.coded(item_file, "E0187", item_span, format!("{head}: `{name}` has the type `{}`, §2 gives it `{}`", found.name(self.checker.state.design), wanted.name(self.checker.state.design)), "a signature §2 does not give");

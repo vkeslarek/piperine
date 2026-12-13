@@ -120,7 +120,7 @@ impl GenericsSolver<'_, '_> {
             }
             CheckedType::Option(inner) => CheckedType::Option(Box::new(self.fold_lengths(inner, values))),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.fold_lengths(item, values)).collect()),
-            CheckedType::Fn(params, ret) => CheckedType::Fn(params.iter().map(|param| self.fold_lengths(param, values)).collect(), Box::new(self.fold_lengths(ret, values))),
+            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.fold_lengths(param, values)).collect(), Box::new(self.fold_lengths(ret, values)), capture.clone()),
             other => other.clone(),
         }
     }

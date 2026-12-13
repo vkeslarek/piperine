@@ -10,6 +10,7 @@ use super::assign::{Places, WrittenValue};
 use super::flow::{Assigned, ExitFrame, ValueFlow};
 use super::class::FunctionClass;
 use super::closures::ClosureInfo;
+use super::captures::CaptureVariables;
 
 /// What value expressions (§1.5, §3) are typed under, and what typing them has learnt that the result does not keep.
 pub(in crate::types) struct ValueTables {
@@ -56,6 +57,8 @@ pub(in crate::types) struct ValueTables {
     pub(super) declaring: BTreeSet<DeclarationId>,
     /// The structs and enums that could not be typed: a use is silent, the cause is reported.
     pub(super) broken: BTreeSet<DeclarationId>,
+    /// The capture variables of the check and the coercions to a function pointer that wait for them (§1.2.11).
+    pub(super) captures: CaptureVariables,
 }
 
 impl Default for ValueTables {
@@ -80,6 +83,7 @@ impl Default for ValueTables {
             declared: BTreeSet::new(),
             declaring: BTreeSet::new(),
             broken: BTreeSet::new(),
+            captures: CaptureVariables::default(),
         }
     }
 }

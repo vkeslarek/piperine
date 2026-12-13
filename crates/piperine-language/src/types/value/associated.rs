@@ -69,6 +69,6 @@ impl ExpressionTyping<'_, '_> {
         self.state.result.instantiations.insert(expr, Instantiation { item: owner, arguments });
         let params: Vec<CheckedType> = params.iter().map(|param| substitution.apply(param)).collect();
         let ret = substitution.apply(&ret);
-        self.finish_call(expr, callee, function, params, ret, args, false)
+        self.finish_call(expr, callee, function, params, ret, args)
     }
 }
