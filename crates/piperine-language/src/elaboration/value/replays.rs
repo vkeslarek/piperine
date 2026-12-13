@@ -34,9 +34,10 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether the `let` `binding` holds a value a replay can bind to a local: no sequence, text, node, function or `Option`.
+    /// Whether the `let` `binding` holds a value a replay can bind to a local: no sequence, text, node or `Option`. A function
+    /// value is bound like an `f64`: the tangent of what it captured is carried through the loop as the tangent of any local.
     fn can_replay(&self, binding: DeclarationId) -> bool {
-        !self.is_sequence_binding(binding) && !matches!(self.typed_local(binding), Some(CheckedType::Str | CheckedType::Fn(..) | CheckedType::Option(_) | CheckedType::Node(_) | CheckedType::AnyNode))
+        !self.is_sequence_binding(binding) && !matches!(self.typed_local(binding), Some(CheckedType::Str | CheckedType::Option(_) | CheckedType::Node(_) | CheckedType::AnyNode))
     }
 
     /// The replay of the loop `looped` over the `let`s `assigned`; `None` after a diagnostic or a form it cannot hold.
@@ -45,11 +46,15 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         }
         let mut initial = Self::alone(scope);
+        // the params of a closure a start holds take the ids after the table's own, which the start declares
+        let own = scope.values.locals.len();
+        initial.values.locals = scope.values.locals.clone();
         let mut starts = Vec::new();
         for binding in assigned {
             starts.push((*binding, self.value_before(&mut initial, *binding)?));
         }
-        if !initial.values.locals.is_empty() {
+        let added = own..initial.values.locals.len();
+        if !added.clone().all(|local| starts.iter().any(|(_, start)| self.binds_only_closure_params(*start, local..local + 1))) {
             return None;
         }
         let mut replay = Self::alone(scope);
@@ -57,7 +62,7 @@ impl ValueLowering<'_, '_, '_> {
         replay.values.in_replay = true;
         replay.values.inline_lets = false;
         replay.values.may_bind_locals = true;
-        replay.values.locals = scope.values.locals.clone();
+        replay.values.locals = initial.values.locals.clone();
         let mut statements = Vec::new();
         let mut bound = Vec::new();
         for (binding, initial_value) in starts {

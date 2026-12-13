@@ -201,6 +201,31 @@ fn a_closure_chosen_at_run_time_carries_the_tangent_of_what_it_captured() {
 }
 
 #[test]
+fn a_chosen_closure_that_forwards_a_constant_argument_to_another_chosen_value_carries_its_tangent() {
+    // EVAL-08 AC 2, §14.2.3 (`E0459` only for an argument that moves): at x = 0.7, `k = x^2`, `f` chosen `y k`, `named` chosen
+    // `squared`. `g(2) = f(2) + k = 3 x^2`, 6 x = 4.2; `named(2) x = 4 x`, 4; `gs[1](2) = f(2) = 2 x^2`, 2.8; `g(2) + g(3) = 7 x^2`,
+    // 14 x = 9.8; `{ let z = 2; named(z) k } = 4 x^2`, 8 x = 5.6
+    for (node, value) in [("o1", 4.2), ("o2", 4.0), ("o3", 2.8), ("o4", 9.8), ("o5", 5.6)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("forwarded closure", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("ForwardedClosureBench", node));
+    }
+}
+
+#[test]
+fn a_ddx_after_a_loop_that_assigns_a_closure_reads_the_closure_the_loop_left() {
+    // EVAL-08 AC 2, §14.2.3 with §11 rule 12 (a loop that stays a loop is replayed where it ends): at x = 0.7, `k = x^2`. The
+    // `while`, the `while` under `x > 0.5` and the `loop` each leave `y k`: `2 x^2`, 4 x = 2.8; the `while` that carries
+    // `m = x^2` leaves `y m`, 2.8; `f1(2) + ddx(f1(3))` = 2 x^2 + 3 (2 x) = 0.98 + 4.2 = 5.18; `y k` at 2 and `y + k` at 1,
+    // 2.8 + 1.4 = 4.2
+    for (node, value) in [("o1", 2.8), ("o2", 2.8), ("o3", 2.8), ("o4", 2.8), ("o5", 5.18), ("o6", 4.2)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("loop-assigned closure", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("LoopAssignedClosureBench", node));
+    }
+    // a moving argument through the closure the loop left has no `f'` to be given to: `E0459`
+    let Err(refused) = DerivativeModels::project().compile("MovingLoopAssignedClosureBench") else { panic!("a tangent through a moving loop-assigned closure runs") };
+    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0459"], "{found:?}");
+}
+
+#[test]
 fn a_fn_with_no_finite_symbolic_reading_runs_and_its_ddx_is_the_closed_form() {
     // EVAL-08 AC 7, SM-05: each `fn` is left to the differentiator and its derivative is a call of its tangent function. At x = 0.7: a
     // `while` squaring, 2 x = 1.4; a `break` after one pass of `s += x`, 2; a `for` whose bound `(3 x) as u8` = 2 does not fold, 3;

@@ -461,6 +461,90 @@ module MovingChosenClosureBench() {
 }
 analog for MovingChosenClosureBench { v(a, gnd) +> 0.7; }
 
+/// Closures chosen at run time that forward their constant argument to another chosen function value: a closure chosen by an
+/// `if` that calls a chosen closure, one that calls a chosen named `fn`, an element read at a run-time index that calls the
+/// chosen closure, the forwarding choice called twice, and a forwarding closure that binds its param to a `let` first.
+module ForwardedClosure(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical) {}
+analog for ForwardedClosure {
+    let k = v(a, gnd) * v(a, gnd);
+    let x = v(a, gnd);
+    let f = if v(a, gnd) > 0.5 { |y: f64| y * k } else { |y: f64| y };
+    let g = if v(a, gnd) > 0.6 { |y: f64| f(y) + k } else { |y: f64| y };
+    v(o1, gnd) +> ddx(g(2.0), v(a, gnd));
+    let named = if v(a, gnd) > 0.5 { squared } else { cubed };
+    let gn = if v(a, gnd) > 0.6 { |y: f64| named(y) * x } else { |y: f64| y };
+    v(o2, gnd) +> ddx(gn(2.0), v(a, gnd));
+    let i = (v(a, gnd) * 2.0) as usize;
+    let gs = [|y: f64| y, |y: f64| f(y)];
+    v(o3, gnd) +> ddx(gs[i](2.0), v(a, gnd));
+    v(o4, gnd) +> ddx(g(2.0) + g(3.0), v(a, gnd));
+    let gl = if v(a, gnd) > 0.6 { |y: f64| { let z = y; named(z) * k } } else { |y: f64| y };
+    v(o5, gnd) +> ddx(gl(2.0), v(a, gnd));
+}
+
+module ForwardedClosureBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical;
+    let c = ForwardedClosure(a, o1, o2, o3, o4, o5);
+}
+analog for ForwardedClosureBench { v(a, gnd) +> 0.7; }
+
+/// A `ddx` after a loop that stays a loop and assigns a closure: a `while` that assigns a capturing closure, one that assigns
+/// it under an `if`, a `loop` left by a `break`, a `while` whose closure captured a local the loop carries, the value of the
+/// call beside its `ddx`, and two closures assigned in one `while`. Each loop is bounded by a count, so it ends at any potential.
+module LoopAssignedClosure(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical) {}
+analog for LoopAssignedClosure {
+    let k = v(a, gnd) * v(a, gnd);
+    let f1 = |y: f64| y;
+    let n1 = 0;
+    while n1 < 2 { f1 = |y: f64| y * k; n1 += 1; }
+    v(o1, gnd) +> ddx(f1(2.0), v(a, gnd));
+    let f2 = |y: f64| y;
+    let n2 = 0;
+    while n2 < 2 { if v(a, gnd) > 0.5 { f2 = |y: f64| y * k; } n2 += 1; }
+    v(o2, gnd) +> ddx(f2(2.0), v(a, gnd));
+    let f3 = |y: f64| y;
+    let n3 = 0;
+    loop { f3 = |y: f64| y * k; n3 += 1; if n3 >= 2 { break; } }
+    v(o3, gnd) +> ddx(f3(2.0), v(a, gnd));
+    let f4 = |y: f64| y;
+    let m = 1.0;
+    let n4 = 0;
+    while n4 < 2 { m = m * v(a, gnd); f4 = |y: f64| y * m; n4 += 1; }
+    v(o4, gnd) +> ddx(f4(2.0), v(a, gnd));
+    v(o5, gnd) +> f1(2.0) + ddx(f1(3.0), v(a, gnd));
+    let f6 = |y: f64| y;
+    let h6 = |y: f64| y;
+    let n6 = 0;
+    while n6 < 2 { f6 = |y: f64| y * k; h6 = |y: f64| y + k; n6 += 1; }
+    v(o6, gnd) +> ddx(f6(2.0) + h6(1.0), v(a, gnd));
+}
+
+module LoopAssignedClosureBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical; signal o6: Electrical;
+    let c = LoopAssignedClosure(a, o1, o2, o3, o4, o5, o6);
+}
+analog for LoopAssignedClosureBench { v(a, gnd) +> 0.7; }
+
+/// `ddx(f(v(a)), v(a))` after a `while` that assigns a capturing closure: the argument moves with the probe and the value the
+/// loop left has no leaf the differentiator can name, so it is refused (`E0459`) as a call through a `fn` pointer is.
+module MovingLoopAssignedClosure(a: Electrical, o: Electrical) {}
+analog for MovingLoopAssignedClosure {
+    let k = v(a, gnd) * v(a, gnd);
+    let f = |y: f64| y;
+    let n = 0;
+    while n < 2 { f = |y: f64| y * k; n += 1; }
+    v(o, gnd) +> ddx(f(v(a, gnd)), v(a, gnd));
+}
+
+module MovingLoopAssignedClosureBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let c = MovingLoopAssignedClosure(a, o);
+}
+analog for MovingLoopAssignedClosureBench { v(a, gnd) +> 0.7; }
+
 // -- EVAL-08 AC 7: a `fn` form with no finite symbolic reading, differentiated by its tangent function
 
 /// `x^2` by a `while`.

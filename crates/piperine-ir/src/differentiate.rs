@@ -536,7 +536,6 @@ impl<'b> Differentiation<'b> {
         match kind {
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => "a loop",
             Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
-            Expression::Closure { .. } | Expression::FunctionRef(_) => "a closure or a function used as a value",
             Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
             _ => "this form",
         }
