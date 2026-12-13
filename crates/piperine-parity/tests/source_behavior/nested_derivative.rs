@@ -1,6 +1,6 @@
 //! A `ddt` of a `ddt` run from MSL source (Part IV §14.5.1: the argument of `ddt` is any `f64` expression; §17.2
 //! Resolution "a derivative of a derivative"): a transient refuses every chain, a differentiating `ddt` that reads the
-//! derivative another forms, before its operating point and whatever its step, with `E0512` naming the `ddt`s by
+//! derivative another forms, before its operating point and whatever its step, with `E0512` naming both `ddt`s by
 //! instance and source position: inline, through a node, through a current, three in a row, summed over an unrolled
 //! `for`, under `ddx` and through an RC node. A second-order equation written with `ddt(ddt(..))` of its own node
 //! integrates and runs, as ngspice-47's series RLC does; a differentiator into a capacitor is no chain and runs; the
@@ -82,14 +82,9 @@ impl Bench {
 struct Refusal;
 
 impl Refusal {
-    /// The report for two `ddt`s at different places.
+    /// The report: `reader` differentiates the derivative `source` forms.
     fn between(reader: &str, source: &str) -> String {
         format!("{reader} differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does")
-    }
-
-    /// The report for a `ddt` whose derivative a further `ddt` of the same expression differentiates.
-    fn within(source: &str) -> String {
-        format!("a further `ddt` differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does")
     }
 }
 
@@ -97,17 +92,20 @@ impl Refusal {
 fn a_chain_of_derivatives_is_refused_before_the_transient_starts() {
     // §17.2 Resolution "a derivative of a derivative": a differentiating `ddt` that reads the derivative another forms
     // stops the transient with `E0512` before its operating point, at every cap, naming both.
-    Bench { top: "InlineBench" }.refused_with(&Refusal::within("the `ddt` at nested_derivative.msl:17:36 in `InlineBench.m`"));
+    Bench { top: "InlineBench" }.refused_with(&Refusal::between(
+        "the `ddt` at nested_derivative.msl:17:32 in `InlineBench.m`",
+        "the `ddt` at nested_derivative.msl:17:36 in `InlineBench.m`",
+    ));
     Bench { top: "NodeBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:39:46 in `NodeBench.d2`",
-        "the `ddt` at nested_derivative.msl:39:46 in `NodeBench.d1`",
+        "the `ddt` at nested_derivative.msl:39:42 in `NodeBench.d2`",
+        "the `ddt` at nested_derivative.msl:39:42 in `NodeBench.d1`",
     ));
     Bench { top: "CurrentBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:39:46 in `CurrentBench.d2`",
-        "the `ddt` at nested_derivative.msl:43:53 in `CurrentBench.d1`",
+        "the `ddt` at nested_derivative.msl:39:42 in `CurrentBench.d2`",
+        "the `ddt` at nested_derivative.msl:43:49 in `CurrentBench.d1`",
     ));
     Bench { top: "ThriceBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:21:36 in `ThriceBench.m`",
+        "the `ddt` at nested_derivative.msl:21:32 in `ThriceBench.m`",
         "the `ddt` at nested_derivative.msl:21:40 in `ThriceBench.m`",
     ));
 }
@@ -117,8 +115,8 @@ fn a_chain_through_an_rc_node_is_refused() {
     // the second differentiator reads the node of an RC that the first differentiator drives, so it differentiates a
     // derivative through the solve, although the capacitor between them integrates: refused as a chain written inline.
     Bench { top: "RcChainBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:39:46 in `RcChainBench.d2`",
-        "the `ddt` at nested_derivative.msl:39:46 in `RcChainBench.d1`",
+        "the `ddt` at nested_derivative.msl:39:42 in `RcChainBench.d2`",
+        "the `ddt` at nested_derivative.msl:39:42 in `RcChainBench.d1`",
     ));
 }
 

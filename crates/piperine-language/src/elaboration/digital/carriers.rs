@@ -54,6 +54,8 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) derivatives: Vec<Derivative>,
     /// The `ddx` calls of the body, in source order (`partial.rs`).
     pub(in crate::elaboration) partial_derivatives: Vec<piperine_ir::PartialDerivative>,
+    /// The `ddt`s of the body that are whole addends of a contribution, in source order (`contribute.rs`).
+    pub(in crate::elaboration) whole_derivatives: Vec<piperine_ir::WholeDerivative>,
     /// The delay sites of the body, in the order their `Expr::Delay` reads number them.
     pub(in crate::elaboration) delays: Vec<piperine_ir::DelaySite>,
     /// The convolution sites of the body, in the order their `Expr::Convolution` reads number them.
@@ -496,7 +498,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// The sites of the body `body`: derivatives, delays, convolutions, traces, session parameters, noise sources and partial derivatives.
+    /// The sites of the body `body`: derivatives, delays, convolutions, traces, session parameters, noise sources, partial derivatives and whole `ddt`s.
     fn finish_sites(&mut self, body: BodyId, structure: &mut Structure) {
         for derivative in std::mem::take(&mut structure.derivatives) {
             let built = self.state.builder.derivative(body, derivative);
@@ -528,6 +530,10 @@ impl DigitalLowering<'_, '_, '_> {
         }
         for partial in std::mem::take(&mut structure.partial_derivatives) {
             let built = self.state.builder.partial_derivative(body, partial);
+            self.built(built);
+        }
+        for whole in std::mem::take(&mut structure.whole_derivatives) {
+            let built = self.state.builder.whole_derivative(body, whole);
             self.built(built);
         }
     }

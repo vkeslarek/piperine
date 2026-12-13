@@ -5,12 +5,13 @@
 //! signed leaves, parentheses transparent. Only a chain that holds a `ddt` leaf is flattened: a
 //! sub-sum with no `ddt` in it is one leaf, kept as written, so no floating-point sum is
 //! re-associated. Each `ddt(x)` leaf is its own addend (value `x`); each maximal run of other leaves
-//! is one direct addend, re-joined in source order. A `ddt` that is not a whole addend (off the
+//! is one direct addend, re-joined in source order; each `ddt` leaf is also recorded where it is written
+//! (`WholeDerivative`), so a report names the `ddt` itself. A `ddt` that is not a whole addend (off the
 //! top of the chain, under a condition, with an `abstol`) reaches value lowering, which makes it a
 //! derivative site (`derivatives.rs`).
 
 use super::AnalogLowering;
-use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, Expression, ExpressionId as LoweredExpr, Operator, QuantityRole, Statement, StatementId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, Expression, ExpressionId as LoweredExpr, Operator, QuantityRole, Statement, StatementId as LoweredStmt, Terminal, ValueType, WholeDerivative};
 
 use super::derivatives::LeafRules;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -155,7 +156,11 @@ impl AnalogLowering<'_, '_, '_> {
             let leaf = leaves[start];
             if leaf.ddt {
                 match self.ddt_value(scope, leaf.expression) {
-                    Some(value) => addends.push(Addend { operator: Operator::Ddt, negated: leaf.negated ^ reversed, value }),
+                    Some(value) => {
+                        let origin = self.expression_origin(leaf.expression);
+                        self.state.digital.structure.whole_derivatives.push(WholeDerivative { value, origin });
+                        addends.push(Addend { operator: Operator::Ddt, negated: leaf.negated ^ reversed, value });
+                    }
                     None => ok = false,
                 }
                 start += 1;

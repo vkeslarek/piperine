@@ -426,12 +426,7 @@ impl Assembly {
             format!("the `ddt` at {origin} in `{}`", instance.path)
         };
         let (reader, source) = (place(chain.reader), place(chain.source));
-        let what = if reader == source {
-            format!("a further `ddt` differentiates the derivative that {source} forms")
-        } else {
-            format!("{reader} differentiates the derivative that {source} forms")
-        };
-        Some(format!("{what}: a transient does not form a derivative of a derivative; a small-signal analysis does"))
+        Some(format!("{reader} differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does"))
     }
 
     /// The limits that veto convergence of the iteration just assembled:
