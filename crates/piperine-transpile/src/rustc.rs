@@ -79,10 +79,7 @@ impl Rustc {
 
     /// `program -vV`, accepted when it runs and is at least [`Rustc::MINIMUM`].
     fn probe(program: &Path, looked_for: &str) -> Result<Rustc, TranspileError> {
-        let output = Command::new(program)
-            .arg("-vV")
-            .output()
-            .map_err(|e| TranspileError::NoCompiler { looked_for: format!("{looked_for}: {e}") })?;
+        let output = Rustc::version_output(program).map_err(|e| TranspileError::NoCompiler { looked_for: format!("{looked_for}: {e}") })?;
         if !output.status.success() {
             return Err(TranspileError::NoCompiler { looked_for: format!("{looked_for}: `-vV` exited with {}", output.status) });
         }
@@ -97,6 +94,32 @@ impl Rustc {
             return Err(TranspileError::CompilerTooOld { found: release, required: Rustc::MINIMUM });
         }
         Ok(Rustc { program: program.to_path_buf(), version_text, builds: AtomicU32::new(0) })
+    }
+
+    /// How many times [`Rustc::version_output`] starts a program the kernel finds busy before it reports the error.
+    const BUSY_ATTEMPTS: u32 = 200;
+
+    /// How long [`Rustc::version_output`] waits before it starts a busy program again.
+    const BUSY_WAIT: std::time::Duration = std::time::Duration::from_millis(10);
+
+    /// The output of `program -vV`, the first run of a compiler this process may have just written (a provisioned
+    /// toolchain, a test's stand-in). A thread that forks while the file is open for writing gives its child a copy of the
+    /// write descriptor, which the child keeps until its own `exec` closes it (every descriptor Rust opens is close-on-exec);
+    /// while any copy is open the kernel refuses to run the file (`ETXTBSY`, [`std::io::ErrorKind::ExecutableFileBusy`]),
+    /// whatever its name, so moving the file into place does not help. The copies close within the fork-to-exec time of the
+    /// children and none can appear after the writer closed its own, so the run is started again, up to
+    /// [`Rustc::BUSY_ATTEMPTS`] times [`Rustc::BUSY_WAIT`] apart; once it starts, no later run can find the file busy.
+    fn version_output(program: &Path) -> std::io::Result<std::process::Output> {
+        let mut attempt = 1;
+        loop {
+            match Command::new(program).arg("-vV").output() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < Rustc::BUSY_ATTEMPTS => {
+                    attempt += 1;
+                    std::thread::sleep(Rustc::BUSY_WAIT);
+                }
+                other => return other,
+            }
+        }
     }
 
     /// The compiler this runs.

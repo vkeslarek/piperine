@@ -75,6 +75,28 @@ fn a_compiler_below_1_85_is_refused_with_both_versions() {
     assert!(Rustc::locate(&CompilerScript::settings(&old)).is_ok());
 }
 
+// RS-03 AC 1: a compiler still open for writing when it is first run (`ETXTBSY`, the descriptor a forked child of another thread
+// holds until its `exec`) is run once the descriptor closes, not refused; one that stays busy is still named as unusable.
+#[test]
+fn a_compiler_still_open_for_writing_runs_once_the_writer_closes_it() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let busy = dir.path().join("rustc");
+    CompilerScript::script(&busy, "printf 'rustc 1.98.0\\nrelease: 1.98.0\\n'");
+    let writer = std::fs::OpenOptions::new().append(true).open(&busy).expect("open for writing");
+    let closer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(writer);
+    });
+    let rustc = Rustc::locate(&CompilerScript::settings(&busy));
+    closer.join().unwrap();
+    assert!(rustc.is_ok(), "{rustc:?}");
+
+    let _held = std::fs::OpenOptions::new().append(true).open(&busy).expect("open for writing");
+    let err = Rustc::locate(&CompilerScript::settings(&busy)).expect_err("busy for good");
+    assert!(matches!(&err, TranspileError::NoCompiler { looked_for } if looked_for.contains("busy")), "{err:?}");
+}
+
 // RS-03 AC 1: the compiler named is run, `cargo` is not run, not even one beside it.
 #[test]
 fn the_compiler_is_run_directly_and_cargo_never() {
