@@ -109,7 +109,7 @@ impl ExpressionTyping<'_, '_> {
             BodyTypeKind::Tuple(items) => self.tuple_type(items),
             BodyTypeKind::Array { element: elem, len } => self.array_type(file, node.span, *elem, *len),
             BodyTypeKind::Flip(_) | BodyTypeKind::Infer => {
-                self.refuse(file, node.span, RefusedForm::type_form(&node.kind));
+                self.refuse_type(file, ty);
                 None
             }
             BodyTypeKind::FnPointer { params, return_type: ret } => {
@@ -120,6 +120,57 @@ impl ExpressionTyping<'_, '_> {
                 };
                 Some(CheckedType::Fn(params?, Box::new(ret?), Capture::Pointer))
             }
+        }
+    }
+
+    /// Type node `ty`, a `flip` or a `_`, has no type here: `_` in the signature of an item is `E0181` (§1.2.12), and either
+    /// anywhere else is refused by name.
+    fn refuse_type(&mut self, file: FileId, ty: BodyTypeId) {
+        let node = self.state.design.type_node(ty).clone();
+        if matches!(node.kind, BodyTypeKind::Infer) && self.stands_in_item_signature(ty) {
+            self.coded(file, "E0181", node.span, "`_` in the signature of an item: an item's types are written (§1.2.12)".to_string(), "type of the item unknown");
+        } else {
+            self.refuse(file, node.span, RefusedForm::type_form(&node.kind));
+        }
+    }
+
+    /// Whether type node `ty` is written in the signature of the item that owns it (§1.2.12): the result of a `fn`, the type of
+    /// a parameter, of a field or of a `const`, or a type inside one of these.
+    fn stands_in_item_signature(&self, ty: BodyTypeId) -> bool {
+        let design = self.state.design;
+        let root = match &design.declaration_data(design.type_node(ty).owner).kind {
+            DeclarationKind::Fn(data) => data.return_type,
+            DeclarationKind::FnParam(crate::pom::FnParamData::Named { value_type } | crate::pom::FnParamData::Variadic { value_type }) => Some(*value_type),
+            DeclarationKind::Field(data) => Some(data.value_type),
+            DeclarationKind::Const(data) => Some(data.value_type),
+            _ => None,
+        };
+        let mut pending: Vec<BodyTypeId> = root.into_iter().collect();
+        while let Some(at) = pending.pop() {
+            if at == ty {
+                return true;
+            }
+            pending.extend(self.types_inside(at));
+        }
+        false
+    }
+
+    /// The type nodes written directly inside type node `ty`: the elements of a tuple, the element of an array, the type
+    /// under `flip`, the parameters and result of a function pointer, and the type arguments of a path.
+    fn types_inside(&self, ty: BodyTypeId) -> Vec<BodyTypeId> {
+        let design = self.state.design;
+        match &design.type_node(ty).kind {
+            BodyTypeKind::Tuple(items) => items.clone(),
+            BodyTypeKind::Array { element, .. } | BodyTypeKind::Flip(element) => vec![*element],
+            BodyTypeKind::FnPointer { params, return_type } => params.iter().chain(return_type).copied().collect(),
+            BodyTypeKind::Path(path) => design.path_node(*path).segments.iter().filter_map(|segment| segment.arguments.as_ref()).flat_map(|arguments| match arguments {
+                GenericArgumentsNode::Angle { arguments, .. } => arguments.iter().filter_map(|argument| match argument {
+                    GenericArgumentNode::Type(inner) => Some(*inner),
+                    GenericArgumentNode::Const(_) => None,
+                }).collect::<Vec<_>>(),
+                GenericArgumentsNode::Parenthesized { inputs, output, .. } => inputs.iter().chain(output).copied().collect(),
+            }).collect(),
+            BodyTypeKind::Infer => Vec::new(),
         }
     }
 

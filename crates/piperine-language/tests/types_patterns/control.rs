@@ -386,6 +386,24 @@ fn a_value_of_the_type_of_a_closure_that_captures_is_refused_at_every_conversion
 }
 
 #[test]
+fn an_underscore_in_the_signature_of_an_item_is_e0181() {
+    // §1.2.12 and the `E0181` row of §1.4: `_` is nowhere in the signature of an item, the result or a parameter of a `fn`, a type
+    // inside one, or a `const`; it was `P0001` "inferred type `_` is not supported yet"
+    const UNDERSCORE: &str = "`_` in the signature of an item: an item's types are written (§1.2.12)";
+    let cases = [
+        ("fn mku(k: f64) -> _ { |y: f64| y * k }", "let r = mku(0.5)(2.0);"),
+        ("fn f(x: _) -> f64 { 1.0 }", "let r = f(2.0);"),
+        ("fn f(x: f64) -> [_; 2] { [x, x] }", "let r = f(2.0);"),
+        ("fn f(x: f64) -> Option<_> { Some(x) }", "let r = f(2.0);"),
+        ("const C: _ = 1.0;", "let r = C;"),
+    ];
+    for (items, body) in cases {
+        let outcome = CheckedSource::outcome(&CheckedSource::source(items, body));
+        assert_eq!(outcome, [("E0181".to_string(), UNDERSCORE.to_string())], "{items}");
+    }
+}
+
+#[test]
 fn a_closure_that_captures_returned_through_a_function_pointer_result_is_refused() {
     // §1.2.10, §1.2.11, GAPS L85: a result of type `fn(f64) -> f64` is a function pointer, so a closure that captures returned
     // through it is refused by name, the value of the body or a `return`; one that captures nothing is returned
