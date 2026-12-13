@@ -147,6 +147,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` | trait | §22.7 | H.10 |
 | `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` | trait | §22.7 | H.10 |
 | `LogicalOr`, `LogicalAnd` | trait | §22.7 | §13 rule 1, H.10 |
+| `Try`, `ControlFlow` | trait, enum | §22.7 | `?` |
+| `Omittable`, `Lift` | trait | §22.7 | §3.2.2, §3.2.3 |
 | `Zero`, `IntoIterator` | trait | §22.7 | H.7 |
 | `Resolve` | trait | §22.7 | §4 rule 8 |
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
@@ -2457,7 +2459,7 @@ pub trait Reversible<T> {
 
 7. `Try` is how `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, `R` being the result type of the enclosing function or closure (P5.2).
 
-```msl
+```rust
 /// How `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`,
 /// `R` being the result type of the enclosing function or closure (P5.2).
 pub trait Try<T, R> {
@@ -2478,7 +2480,7 @@ pub enum ControlFlow<C, B> {
 
 8. `Omittable` marks a type whose parameter may be left out (§3.2.2).
 
-```msl
+```rust
 /// A type whose parameter may be left out (§3.2.2): the maximal trailing run of parameters whose type implements `Omittable`
 /// are the optional ones, and a left-out one is `Omittable::omitted()`.
 pub trait Omittable {
@@ -2489,7 +2491,7 @@ pub trait Omittable {
 
 9. `Lift` is the one implicit conversion (§3.2.3).
 
-```msl
+```rust
 /// The one implicit conversion (§3.2.3): an argument that does not unify with its parameter type `Self` is passed through the
 /// one impl of `Lift<U>` that accepts it, one step, at an argument position alone.
 pub trait Lift<U> {

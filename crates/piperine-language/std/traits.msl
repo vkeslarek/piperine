@@ -182,3 +182,32 @@ impl LogicalOr for Event {
 impl LogicalAnd<bool> for Event {
     extern "intrinsic" fn logical_and<F: Fn() -> bool>(self, rhs: F) -> Event;
 }
+
+/// How `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`,
+/// `R` being the result type of the enclosing function or closure (P5.2).
+pub trait Try<T, R> {
+    /// Continue with the payload, or break with the result to return.
+    fn branch(self) -> ControlFlow<T, R>;
+}
+
+/// The two outcomes of `Try::branch`.
+pub enum ControlFlow<C, B> {
+    /// The value goes on.
+    Continue(C),
+    /// The function returns this.
+    Break(B),
+}
+
+/// A type whose parameter may be left out (§3.2.2): the maximal trailing run of parameters whose type implements `Omittable`
+/// are the optional ones, and a left-out one is `Omittable::omitted()`.
+pub trait Omittable {
+    /// The value of a left-out parameter.
+    fn omitted() -> Self;
+}
+
+/// The one implicit conversion (§3.2.3): an argument that does not unify with its parameter type `Self` is passed through the
+/// one impl of `Lift<U>` that accepts it, one step, at an argument position alone.
+pub trait Lift<U> {
+    /// The parameter value an argument `x` becomes.
+    fn lift(x: U) -> Self;
+}

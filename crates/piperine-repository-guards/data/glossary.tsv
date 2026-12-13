@@ -289,3 +289,4 @@ v	the value type parameter of a trait over a nature or a carrier
 logicalor	the operator trait LogicalOr, `||`
 logicaland	the operator trait LogicalAnd, `&&`
 rhs	the right operand of an operator trait, its generic parameter Rhs
+omittable	the trait Omittable, a type whose parameter may be left out

@@ -4690,7 +4690,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `library::try_and_control_flow_are_declared` passes (`lang-std`)
+- [x] `library::try_and_control_flow_are_declared` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std
@@ -4709,7 +4709,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `library::omittable_and_lift_are_declared` passes (`lang-std`)
+- [x] `library::omittable_and_lift_are_declared` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std

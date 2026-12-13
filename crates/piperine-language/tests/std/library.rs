@@ -1208,7 +1208,7 @@ struct TraitShape {
 
 impl TraitShape {
     /// The operator traits of H.10, the ordering functions of H.8 and the iterator traits of H.7.
-    const OPERATORS: [TraitShape; 9] = [
+    const OPERATORS: [TraitShape; 12] = [
         TraitShape { path: "traits::Add", generics: &["Rhs", "Out"], items: &["add"] },
         TraitShape { path: "traits::Sub", generics: &["Rhs", "Out"], items: &["sub"] },
         TraitShape { path: "traits::Mul", generics: &["Rhs", "Out"], items: &["mul"] },
@@ -1218,6 +1218,9 @@ impl TraitShape {
         TraitShape { path: "traits::PartialOrd", generics: &["Rhs"], items: &["lt", "le", "gt", "ge"] },
         TraitShape { path: "traits::Zero", generics: &[], items: &["ZERO"] },
         TraitShape { path: "traits::IntoIterator", generics: &["T"], items: &["into_iter"] },
+        TraitShape { path: "traits::Try", generics: &["T", "R"], items: &["branch"] },
+        TraitShape { path: "traits::Omittable", generics: &[], items: &["omitted"] },
+        TraitShape { path: "traits::Lift", generics: &["U"], items: &["lift"] },
     ];
 
     /// The shape `std` declares for this trait.
@@ -1251,5 +1254,26 @@ fn name11_ac1_declare_logicalor_rhs_self_out_self_logicaland() {
         let items: Vec<String> = found.items().iter().filter_map(|item| item.name().map(String::from)).collect();
         assert_eq!(items, [method], "the function of `{path}`");
         assert_eq!(found.impls().len(), 2, "`{path}` is implemented for `bool` and for `Event`");
+    }
+}
+
+#[test]
+fn try_and_control_flow_are_declared() {
+    let design = StdDesign::embedded();
+    let (generics, items) = TraitShape { path: "traits::Try", generics: &[], items: &[] }.declared(&design);
+    assert_eq!((generics, items), (vec!["T".to_string(), "R".to_string()], vec!["branch".to_string()]));
+    let control_flow = design.std_crate().find("traits::ControlFlow").expect("std declares `ControlFlow`");
+    let found = control_flow.as_enum().expect("`ControlFlow` is an enum");
+    let variants: Vec<String> = found.variants().iter().filter_map(|variant| variant.name().map(String::from)).collect();
+    assert_eq!(variants, ["Continue", "Break"]);
+}
+
+#[test]
+fn omittable_and_lift_are_declared() {
+    let design = StdDesign::embedded();
+    for (path, generics, item) in [("traits::Omittable", Vec::<String>::new(), "omitted"), ("traits::Lift", vec!["U".to_string()], "lift")] {
+        let (found_generics, items) = TraitShape { path, generics: &[], items: &[] }.declared(&design);
+        assert_eq!(found_generics, generics, "the generic parameters of `{path}`");
+        assert_eq!(items, [item], "the function of `{path}`");
     }
 }
