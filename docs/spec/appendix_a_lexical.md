@@ -40,6 +40,7 @@ punctuation token (A.5, A.10).
 | contextual keywords | `analog`, `digital` | only before `for` or `<` at item position |
 | contextual keywords | `potential`, `flow`, `value` | only as a field name inside a `nature` declaration |
 | contextual keywords | `alias` | only before an identifier, at the start of an item, a module body item or a statement ([§8.6](part_iii_structure.md#86-aliases)) |
+| contextual keywords | `gnd` | wherever a value name is read: it is the literal of the reference node of every continuous nature ([§6](part_ii_carriers.md#6-continuous-carriers) rule 1). It is the one contextual keyword that no item and no binding of a value may take (rule 6 below) |
 | value keywords | `as` `break` `const` `continue` `crate` `else` `enum` `extern` `false` `fn` `for` `if` `impl` `in` `let` `loop` `match` `mod` `pub` `return` `self` `Self` `struct` `super` `trait` `true` `use` `where` `while` | everywhere |
 | reserved words | `abstract` `async` `await` `become` `box` `do` `dyn` `final` `gen` `macro` `move` `mut` `override` `priv` `ref` `static` `try` `type` `typeof` `unsafe` `unsized` `virtual` `yield` | everywhere; no production accepts one |
 
@@ -57,11 +58,15 @@ constructs. The value keywords are the keywords of the value language ([Part I](
    `alias` is an identifier wherever no identifier follows it: `alias: f64;`, `let alias = 1;`,
    `use a::b as alias;` and `fn alias()` keep the name. Where an identifier follows it, it
    opens an alias item; in a module body, a block or a function that item is `E0383`
-   ([§8.6.1](part_iii_structure.md#86-aliases)).
-8. `gnd`, `Nature` and `str` are core names, as are `inf`, and `settle`, the
-   environment functions and the core primitives of [§14](part_iv_behavior.md#14-core-primitives),
-   which `std::core` declares.
-   No core name is a keyword.
+   ([§8.6.1](part_iii_structure.md#86-aliases)). `gnd` has no context in which it is an ordinary identifier as a value
+   name: an item of any kind (a `mod` included), a port, a signal, a `let`, a param, a function or closure parameter, a loop
+   variable and a pattern binding named `gnd` are `E0457`. A field and an enum variant named `gnd` stay legal: they are read
+   after `.` or `::`, never as a value name.
+8. Every name a model can write is a keyword (this section) or a declaration of some crate; there is no third kind.
+   `Nature`, `str`, `bool`, `Event`, `uN`, `iN`, `fN`, `inf`, `settle`, the environment functions and the core primitives of
+   [§14](part_iv_behavior.md#14-core-primitives) are declarations of `std::core` (§3 rule 10), so they are shadowed like any
+   prelude name ([§3.4.8](part_i_values.md#34-files-and-imports)). `gnd` is not a core name: it is the contextual keyword of the
+   table above. No other word of this rule is a keyword.
 
 > **Resolution.** The reserved words name constructs the language does not have (`unsafe`,
 > `async`, `await`, `dyn`, `static`, `type`) or are kept free for later use. Using one where no
@@ -416,14 +421,14 @@ let r = r#"a "quoted" word"#;
 | --- | --- |
 | `+` `-` `*` `/` `%` | arithmetic ([§1.5](part_i_values.md#15-expressions)); `-` also negates, `+` also joins bounds |
 | `&` `\|` `^` `!` `<<` `>>` | bitwise and logical operators; `\|` also separates pattern alternatives and delimits closure parameters, `!` also negates a `bool` and an integer, and ends a macro name no program may write |
-| `&&` `\|\|` | lazy boolean operators; `\|\|` also opens a closure without parameters |
+| `&&` `\|\|` | the operators of the traits `LogicalAnd` and `LogicalOr` ([§1.5](part_i_values.md#15-expressions), [H.10](appendix_h_library.md)); `\|\|` also opens a closure without parameters |
 | `==` `!=` `<` `>` `<=` `>=` | comparison; `<` and `>` also delimit generic lists |
 | `=` `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` | assignment; `=` also binds in `let`, `const`, defaults and definitions |
 | `+>` `<-` | contribution and commit (A.5) |
 | `.` `..` `..=` | field access and method call; ranges and rest patterns |
 | `,` `;` `:` `::` | separators; `::` joins path segments |
 | `->` `=>` | return type; `match` arm |
-| `#` `@` `_` `?` | attribute; pattern binding; wildcard and inferred type; the `?` operator |
+| `#` `@` `_` `?` | attribute; pattern binding; wildcard and inferred type; the `?` operator, the function of `Try` ([§1.8.14](part_i_values.md#18-control-flow)), and the postfix of the type form `T?`, which is `Option<T>` ([B.3.7](appendix_b_grammar.md#b37-the-value-grammar)) |
 | `(` `)` `[` `]` `{` `}` | delimiters; each opening delimiter has its closing one |
 | `...` `$` `~` | recognized, accepted by no production |
 
