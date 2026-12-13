@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**506 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**507 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -135,7 +135,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 3 | Lengths over const generics (SM-06), methods at elaboration (SM-17), the merge point | T108–T117 | 10 |
 | 4a | Phase 4 opens: census and text | T118–T126 | 9 |
 | 4b | Grammar | T127–T130 | 4 |
-| 4c | `std` declares the language; A4: constants, natures by capability | T131–T143, T465–T474 | 23 |
+| 4c | `std` declares the language; A4: constants, natures by capability | T131–T143, T465–T474, T508 | 24 |
 | 4d | Names by declaration identity | T144–T151 | 8 |
 | 4e | Method lookup and coherence | T152–T161, T163–T168, T475, T502 | 18 |
 | 4f | The one binder and expected types | T169–T176, T503 | 9 |
@@ -710,6 +710,7 @@ T134 -> T139
 T139 -> T140
 T139 -> T141
 T139 -> T142
+T134 -> T508
 T132 -> T143
 T140 -> T465
 T465 -> T466
@@ -727,13 +728,13 @@ T473 -> T474
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| std | T131, T133, T134, T135, T136, T137, T138, T139, T140, T141, T142, T143, T465, T466, T467, T469, T472 | T132, T471 |
+| std | T131, T133, T134, T135, T136, T137, T138, T139, T140, T141, T142, T143, T508, T465, T466, T467, T469, T472 | T132, T471 |
 | front end: checker | T132, T470 | T131, T468, T469 |
 | front end: syntax and POM | T468, T474 | T473 |
 | front end: elaboration | T471 | T470 |
 | front-end tests and ledgers | T473 | T472 |
 
-**Merge point 4c**: after T143 and T474, every lane of 4c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 4c**: after T143, T508 and T474, every lane of 4c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 4d: Names by declaration identity
 
@@ -754,6 +755,7 @@ T140 -> T144
 T141 -> T144
 T142 -> T144
 T143 -> T144
+T508 -> T144
 T144 -> T145
 T144 -> T146
 T144 -> T147
@@ -4523,7 +4525,7 @@ T461 -> T462
 
 #### T128: `#[stage]` on a parameter
 
-**What**: The parser takes `#[stage(S)]` on a parameter of an intrinsic; the POM keeps it.
+**What**: The parser takes `#[stage(S)]` on a parameter of an intrinsic; the POM keeps it. Lands, with the code, the grammar text phase 4a held back: `fn_param` with `attrs` in B.3.2, row 3 of B.3.5 (`attrs` on a parameter, for `#[stage]`), the narrowed row of B.3.6 (an attribute other than `#[stage]` on a parameter is `E0904`; `E0900` stays for the rest of the row) and the `#[stage(S)]` row of A.1 naming a parameter of an intrinsic item (draft `amendment/appendix_b_grammar.md`, `amendment/appendix_a_lexical.md`), all four together, with the fixtures of `msl/errors.rs` that pin the row and the removed-forms count of `structure.rs`.
 **Where**: `crates/piperine-language/src/msl/parser/parameters.rs`
 **Depends on**: T119, T120, T121, T122, T123, T124, T125, T126
 **Requirement**: STAGE-04
@@ -4561,7 +4563,7 @@ T461 -> T462
 
 #### T130: The type form `T?`
 
-**What**: `T?` parses in every type position (a `let`, a field, a result, a parameter, a param, a generic argument, an `analog` `let`); `x as T?` parses as `(x as T)?`; the POM keeps `T?` as written and the printer writes it back.
+**What**: `T?` parses in every type position (a `let`, a field, a result, a parameter, a param, a generic argument, an `analog` `let`); `x as T?` parses as `(x as T)?`; the POM keeps `T?` as written and the printer writes it back. Lands the row of Appendix H.9 for the optional type, which reads "`T?`, the optional type: `Option<T>`, the enum of §22.11" (draft `amendment/appendix_h_library.md`), held back from phase 4a because the catalogue guard feeds the row to the parser.
 **Where**: `crates/piperine-language/src/msl/parser/types.rs`
 **Depends on**: T119, T120, T121, T122, T123, T124, T125, T126
 **Requirement**: NAME-13
@@ -4602,7 +4604,7 @@ T461 -> T462
 
 #### T132: The engine traits
 
-**What**: `std/core.msl` declares `Nature`, `Discrete<V>`, `Conservative`, `Fn`, `Probe`, `RecordFields`, `As<T>` as intrinsic traits; the checker gives an engine impl for `Fn`, `RecordFields`, `Probe`, and `Nature` from a `nature` declaration; `Discrete<V>` and `Conservative` are still given from a nature's fields here and become impls written in `std` by amendment A4 (T469 to T474), so the end state of NAME-03 AC 2, four engine traits and no other, is proved by T474; the compiler-supplied bound satisfaction of `types/generics/bounds.rs:59-113` goes.
+**What**: `std/core.msl` declares `Nature`, `Discrete<V>`, `Conservative`, `Fn`, `Probe`, `RecordFields`, `As<T>` as intrinsic traits; the checker gives an engine impl for `Fn`, `RecordFields`, `Probe`, and `Nature` from a `nature` declaration; `Discrete<V>` and `Conservative` are still given from a nature's fields here and become impls written in `std` by amendment A4 (T469 to T474), so the end state of NAME-03 AC 2, four engine traits and no other, is proved by T474; the compiler-supplied bound satisfaction of `types/generics/bounds.rs:59-113` goes. Lands the row of Appendix H.8 for `As<T>` (draft `amendment/appendix_h_library.md`), held back from phase 4a for the same reason.
 **Where**: `crates/piperine-language/src/types/generics/bounds.rs`
 **Depends on**: T131
 **Requirement**: NAME-03
@@ -4640,7 +4642,7 @@ T461 -> T462
 
 #### T134: The operator traits
 
-**What**: `std/traits.msl` declares `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` (`<Rhs = Self, Out = Self>`), `PartialOrd::{lt, le, gt, ge}`, `Zero`, `IntoIterator<T>`.
+**What**: `std/traits.msl` declares `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg` (`<Rhs = Self, Out = Self>`), `PartialOrd::{lt, le, gt, ge}`, `Zero`, `IntoIterator<T>`. Lands the rows of Appendix H.8 for `Zero` and `IntoIterator<T>` (draft `amendment/appendix_h_library.md`), held back from phase 4a: the catalogue guard reads a row of H.8 as a trait declared in `std`.
 **Where**: `crates/piperine-language/std/traits.msl`
 **Depends on**: T131
 **Requirement**: NAME-07
@@ -4755,7 +4757,7 @@ T461 -> T462
 
 #### T140: Associated constants
 
-**What**: `MIN`, `MAX`, `BITS` on the integer types; `EPSILON`, `MIN_POSITIVE`, `MAX`, `MIN`, `INFINITY`, `NEG_INFINITY`, `NAN` on the float types.
+**What**: `MIN`, `MAX`, `BITS` on the integer types; `EPSILON`, `MIN_POSITIVE`, `MAX`, `MIN`, `INFINITY`, `NEG_INFINITY`, `NAN` on the float types. Lands the text of the two tables of associated constants of Appendix H.1 and H.2, with the sentences that follow them, held back from phase 4a because the std catalogue guard counts the rows (draft `amendment/appendix_h_library.md`), and re-pins the row counts of `std_declarations.rs`, exactly, with them.
 **Where**: `crates/piperine-language/std/number_constants.msl`
 **Depends on**: T139
 **Requirement**: NAME-09
@@ -4793,7 +4795,7 @@ T461 -> T462
 
 #### T142: The surveyed Rust methods
 
-**What**: Declare `abs_diff`, `wrapping_{add,sub,mul}`, `leading_zeros`, `trailing_zeros`, `count_ones`, `rotate_left`, `rotate_right`, `div_euclid` on the integers and `copysign`, `mul_add`, `to_degrees`, `to_radians`, `div_euclid`, `cbrt`, `exp_m1`, `ln_1p` on the floats (CD-15, open question 11), each with its derivative row in Appendix H.
+**What**: Declare `abs_diff`, `wrapping_{add,sub,mul}`, `leading_zeros`, `trailing_zeros`, `count_ones`, `rotate_left`, `rotate_right`, `div_euclid` on the integers and `copysign`, `mul_add`, `to_degrees`, `to_radians`, `div_euclid`, `cbrt`, `exp_m1`, `ln_1p` on the floats (CD-15, open question 11), each with its derivative row in Appendix H. Lands the text of Appendix H.1 and H.2 for these methods, held back from phase 4a because the std catalogue guard counts the rows: the ten rows and rules 9 to 13 of H.1 and rules 12 to 14 of H.2 (draft `amendment/appendix_h_library.md`), and re-pins the row counts of `std_declarations.rs`, exactly, with the rows.
 **Where**: `crates/piperine-language/std/number_methods.msl`
 **Depends on**: T139
 **Requirement**: NAME-07
@@ -4813,7 +4815,7 @@ T461 -> T462
 
 #### T143: `Integer`, `RecordValue`, `TableRow` leaf impls
 
-**What**: `std/io.msl` gives the leaf impls; a tuple, an array, a struct or an enum whose parts all implement `RecordValue` is a record field with no `#[derive]`.
+**What**: `std/io.msl` gives the leaf impls; a tuple, an array, a struct or an enum whose parts all implement `RecordValue` is a record field with no `#[derive]`. Lands the row of Appendix H.8 for `TableRow`, declared in `std/io.msl` with its leaf impls (draft `amendment/appendix_h_library.md`), held back from phase 4a for the same reason.
 **Where**: `crates/piperine-language/std/io.msl`
 **Depends on**: T132
 **Requirement**: NAME-03
@@ -4827,6 +4829,25 @@ T461 -> T462
 **Tests**: unit: `crates/piperine-language/tests/types_values/records.rs`
 **Gate**: Build; Run lang-types-values
 **Commit**: `feat(std): record leaves as impls`
+
+---
+
+#### T508: `Reversible` and the reversible iterators
+
+**What**: `std/sequences.msl` declares `trait Reversible<T> { fn rev(self) -> Iterator<T>; }` and the impls of H.7 rule 3 (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those); `rev` on any other iterator has no impl. Lands the row of Appendix H.8 for `Reversible<T>` (draft `amendment/appendix_h_library.md`), held back from phase 4a: no earlier task declares the trait, and H.5, H.7 and H.10 cite §22.7 for it until then (found by the verification of phase 4a, 2026-12-13).
+**Where**: `crates/piperine-language/std/sequences.msl`
+**Depends on**: T134
+**Requirement**: NAME-09
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `library::reversible_is_declared_with_its_impls` passes (`lang-std`)
+
+**Tests**: integration: `crates/piperine-language/tests/std/library.rs`
+**Gate**: Build; Run lang-std
+**Commit**: `feat(std): the reversible iterators`
 
 ---
 
@@ -5042,7 +5063,7 @@ T461 -> T462
 
 **What**: `LanguageItem::PATHS` links each intrinsic declaration to its engine body by identity; `BUILTINS` and `BuiltinRole` (`pom/builtin.rs:26`) are deleted; a `std` item named by its short name, its full path or a re-export is one item.
 **Where**: `crates/piperine-language/src/pom/builtin.rs`
-**Depends on**: T131, T132, T133, T134, T135, T136, T137, T138, T139, T140, T141, T142, T143
+**Depends on**: T131, T132, T133, T134, T135, T136, T137, T138, T139, T140, T141, T142, T143, T508
 **Requirement**: NAME-01
 **Touches**: front end
 **Executor**: Opus
@@ -5238,7 +5259,7 @@ T461 -> T462
 
 #### T154: `E0164`: two candidates of one rank
 
-**What**: Two candidates of one rank are `E0164` naming both; `Tr::f(x)` selects one; G.67 is closed. Lands the ranks of Part I §3.7.8 (method lookup by rank; draft `amendment/part_i_values.md`) and the `E0164` row of the error table of Part I (two candidates of one rank in the lookup of a method on a value, §3.7.8), with no row of `code_owners.tsv` and no entry of GAPS §10, because the code is raised in the same commit, and lands the text of `index.md` §0.10 row 28 (method lookup in ranks, `E0164`; draft `amendment/index.md`) and Appendix G.67 closed (draft `amendment/appendix_g_scope.md`), held back from phase 0.
+**What**: Two candidates of one rank are `E0164` naming both; `Tr::f(x)` selects one; G.67 is closed. Lands the ranks of Part I §3.7.8 (method lookup by rank; draft `amendment/part_i_values.md`) and the `E0164` row of the error table of Part I (two candidates of one rank in the lookup of a method on a value, §3.7.8), with no row of `code_owners.tsv` and no entry of GAPS §10, because the code is raised in the same commit, and lands the text of `index.md` §0.10 row 28 (method lookup in ranks, `E0164`; draft `amendment/index.md`) and Appendix G.67 closed (draft `amendment/appendix_g_scope.md`), held back from phase 0. Lands also what phase 4a held back because it names the second rank: the clause of §3.2.3 "so it cannot make an `E0164`" (a `Lift` never makes two candidates of one rank), and in Part IV §13 rules 2 and 9 the reading of an `Event` as a `bool` by the second rank of the lookup of §3.7.8 (the candidates of `Event` first, then those of `bool`) (drafts `amendment/part_i_values.md`, `amendment/part_iv_behavior.md`).
 **Where**: `crates/piperine-language/src/types/traits/ambiguity.rs`
 **Depends on**: T152
 **Requirement**: NAME-06, CODE-01
@@ -7897,7 +7918,7 @@ T461 -> T462
 
 #### T281: A closure value for `map`, `and_then`, `then`
 
-**What**: The closure of `map`, `and_then` or `then` may be any closure value, not only a literal. Lands the text (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) of Part VII §22.11's closure of `map`, `and_then` and `then` (draft `amendment/part_vii_stdlib.md`), held back from phase 0.
+**What**: The closure of `map`, `and_then` or `then` may be any closure value, not only a literal. Lands the text (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) of Part VII §22.11's closure of `map`, `and_then` and `then` (draft `amendment/part_vii_stdlib.md`), held back from phase 0. Lands also the text held back from phase 4a: Part I §3 rule 10 and Part VII §22.10 say that `and_then` takes any `Fn` value, as `map` and `then` do, and the doc comment of `std/sequences.msl` loses "except for `and_then`, which wants a closure literal" (draft `amendment/part_vii_stdlib.md`, Entry 13).
 **Where**: `crates/piperine-language/src/evaluation/method_closures.rs`
 **Depends on**: T279
 **Requirement**: ELAB-06
@@ -13433,7 +13454,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157 | 4e |
 | NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T196, T197, T198, T199 | 4c, 4g, 4h |
 | NAME-08 | 4 | C78–C81 | T194, T195 | 4g |
-| NAME-09 | 3 | C82–C84 | T140, T191, T192, T193 | 4c, 4g |
+| NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508 | 4c, 4g |
 | NAME-10 | 3 | C85–C87 | T141, T190, T261, T368 | 4c, 4g, 6c, 9a |
 | NAME-11 | 8 | C88–C95 | T135, T181, T182, T183, T184, T185 | 4c, 4g |
 | NAME-12 | 4 | C96–C99 | T136, T138, T186, T187 | 4c, 4g |

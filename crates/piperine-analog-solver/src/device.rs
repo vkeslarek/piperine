@@ -8,6 +8,7 @@ mod cell;
 mod convolution;
 mod ddt;
 mod delay;
+mod differentiation;
 pub(crate) mod flow;
 mod limit;
 mod slot_view;

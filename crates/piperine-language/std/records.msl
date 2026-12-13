@@ -1,7 +1,7 @@
 //! Records (§3.2.11 to §3.2.15, §19): the traits of the named variadic that writes them.
 
-/// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: the core implements it for every type
-/// with `Repr`, for `str`, and for a struct, tuple, array or `Option` made of them; `()` alone is no field type.
+/// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
+/// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
 pub trait RecordValue {}
 
 /// The record the fields of one call form (§3.2.13). The compiler implements it for each anonymous record type; no

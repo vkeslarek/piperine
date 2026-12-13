@@ -717,12 +717,25 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > for convergence (§17.1), and a circuit with no `ddt` state has no truncation error to
 > limit the step.
 
+> **Resolution ("a derivative of a derivative").** A `ddt` **integrates** when its argument
+> depends, through the equations, on the value of that `ddt` (a capacitor, an inductor, an
+> equation written with `ddt` of its own unknowns); otherwise it **differentiates**: its
+> argument is known before its value, as a `ddt` of a drive is. A differentiating `ddt` whose
+> argument depends, through the equations, on the value of another differentiating `ddt` is a
+> **chain**: it differentiates a derivative (`ddt(ddt(x))` of a drive, a `ddt` of a
+> differentiator's output, directly or through any node it moves). A transient of a circuit
+> with a chain stops with `E0512` before its operating point, whatever its step, naming both
+> `ddt`s by instance and source position. A small-signal analysis runs a chain, each `ddt`
+> being `jω` times its argument. A `ddt(ddt(x))` that integrates, a second-order equation
+> written on its own unknown, is no chain and runs.
+
 **Errors**
 
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0508` | A transient step cannot be completed at the smallest step the simulator takes: Newton does not converge there, an attempt already at that step having failed (a step first cut to it is retaken there once; a step that fails the truncation error (§17.2 rule 1) at it is accepted and counted, as ngspice does, never failed). The report names the time and the failing unknowns or `limit` instances. | run |
 | `E0509` | `bound_step(dt)` evaluated with `dt` not finite or `dt ≤ 0`. | run |
+| `E0512` | A transient of a circuit with a chain of derivatives: a differentiating `ddt` whose argument depends on the value of another differentiating `ddt` (Resolution "a derivative of a derivative"), naming both `ddt`s by instance and source position. | run |
 
 ### 17.3 Locating crossings
 

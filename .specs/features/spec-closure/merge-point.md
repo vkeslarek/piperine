@@ -177,3 +177,27 @@ them) passes against ngspice-47 under `ToleranceContract`, with no number moved.
 | `cargo test -p piperine-repository-guards` | 220 passed, 0 failed |
 | `cargo test -p piperine --test integrated --test scenarios` | 69 passed, 0 failed |
 | `cargo test -p piperine --test book -- --test-threads=4` | 401 passed, 0 failed |
+
+**The second merge: `feature/spec-closure` into the merge point.** `sc-t117` was cut at `cbac4bdf9`. Since then
+`feature/spec-closure` has received the loop-break compat row fix (`79b239ffc`), the nested-`ddt` lane (`d1c97a422`), its
+census re-pin (`57ae2e073`) and phase 4a (`5466bda1c`, the tip at the merge). The orchestrator ruled that the branch be
+merged in after the merge of `main`, with the header `chore: merge spec-closure into the phase 3 merge point`. That merge
+had three conflicts:
+
+- `model/reading.rs`: the imports are `main`'s list plus the lane's `WholeDerivative`. `ReachedItem` stays out, as it does
+  after the merge of `main`.
+- `uncited_tests.tsv`: the union. `main`'s rows and the lane's rows of the nested-`ddt` tests are kept, with no row twice.
+- `suite-report.md`: the after table and the difference are re-pinned again to the census of the merged sources (analog-solver
+  53 unit tests, totals 83 / 4 732 / 649).
+
+`spec.md` and `compat_ledger.tsv` merged clean. The gate below covers the targets the orchestrator named, plus
+`piperine-ir` (the file that conflicted) and `piperine-language` (phase 4a changes `std`):
+
+| Stage | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | exit 0, 0 warnings |
+| `cargo test -p piperine-analog-solver` | 132 passed, 0 failed |
+| `cargo test -p piperine-parity --test source_behavior` (ngspice-47) | 163 passed, 0 failed |
+| `cargo test -p piperine-ir` | 192 passed, 0 failed |
+| `cargo test -p piperine-repository-guards` | 220 passed, 0 failed |
+| `cargo test -p piperine-language` | 1 659 passed, 0 failed |

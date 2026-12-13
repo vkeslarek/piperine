@@ -1,0 +1,12 @@
+* nested_ode: the ngspice twin of OdeBench of nested_derivative.msl. LC x'' + RC x' + x = u is the capacitor voltage of
+* a series RLC driven by u = 1 + 1000 t: L = 1 mH, C = 1 uF, R = 20 Ohm, x = 1 V at the operating point. The cap is
+* 10 us; the run goes 100 us past the 1 ms the twin is compared over, so that ngspice's landing on its stop stays outside.
+Bu u 0 V=1+1e3*time
+R1 u n1 20
+L1 n1 x 1m
+C1 x 0 1u
+.control
+tran 10u 1.1m 0 10u
+wrdata nested_ode_x v(x)
+.endc
+.end
