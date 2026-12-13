@@ -64,11 +64,12 @@ use piperine_language::pom::{Design, DesignBuilder, PathId, Reflect, PomResoluti
 struct NameResolutions;
 
 impl NameResolutions {
-    /// The per-segment resolutions of every path whose segments, joined by `::`,
+    /// The per-segment resolutions of every path of the model (not of `std`) whose segments, joined by `::`,
     /// read `joined`, in arena order.
     fn resolutions(design: &Design, joined: &str) -> Vec<Vec<PomResolution>> {
         (0..design.path_count())
             .map(|i| design.path(PathId(i as u32)))
+            .filter(|p| !design.is_declared_in_std(p.enclosing().id()))
             .filter(|p| p.segments().iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::") == joined)
             .map(|p| p.segments().iter().map(|s| s.resolution).collect())
             .collect()
@@ -98,6 +99,9 @@ impl NameResolutions {
         (0..design.pattern_count())
             .filter_map(|i| {
                 let id = PatternId(i as u32);
+                if design.is_declared_in_std(design.pattern(id).enclosing().id()) {
+                    return None;
+                }
                 match design.pattern(id).kind() {
                     BodyPatternKind::Identifier { name: n, resolution: res, binding, .. } if n.text == name => Some((id, *res, *binding)),
                     _ => None,

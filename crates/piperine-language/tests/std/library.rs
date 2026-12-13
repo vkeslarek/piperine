@@ -1277,3 +1277,28 @@ fn omittable_and_lift_are_declared() {
         assert_eq!(items, [item], "the function of `{path}`");
     }
 }
+
+#[test]
+fn name12_ac1_declare_std_trait_try_t_r_fn() {
+    let design = StdDesign::embedded();
+    let declared = design.std_crate().find("traits::Try").expect("std declares `Try`");
+    let found = declared.as_trait().expect("`Try` is a trait");
+    let generics: Vec<String> = found.generics().iter().map(|parameter| parameter.name().unwrap_or_default().to_string()).collect();
+    assert_eq!(generics, ["T", "R"]);
+    let branch = found.items().into_iter().next().expect("`Try` declares `branch`");
+    assert_eq!(branch.name(), Some("branch"));
+    assert!(branch.as_function().is_some_and(|function| function.body().is_none()), "`branch` is declared without a body: every impl writes it");
+}
+
+#[test]
+fn name13_ac1_declare_option_t_std_enum_derive_appendix() {
+    let design = StdDesign::embedded();
+    let declared = design.std_crate().find("option::Option").expect("std declares `Option`");
+    let found = declared.as_enum().expect("`Option` is an ordinary enum");
+    let derived: Vec<&str> = declared.attribute("derive").expect("`Option` has a derive").paths().into_iter().map(|path| path.text()).collect();
+    assert_eq!(derived, ["Repr", "PartialEq", "Eq", "PartialOrd", "Ord", "Hash", "Debug"]);
+    let variants: Vec<String> = found.variants().iter().filter_map(|variant| variant.name().map(String::from)).collect();
+    assert_eq!(variants, ["None", "Some"]);
+    let appendix = std::fs::read_to_string(piperine_repository_guards::SourceTree::workspace_root().join("docs/spec/appendix_h_library.md")).expect("appendix H");
+    assert!(appendix.contains("#[derive(..)] pub enum Option<T> { None, Some(T) }"), "Appendix H.4 states the declaration");
+}

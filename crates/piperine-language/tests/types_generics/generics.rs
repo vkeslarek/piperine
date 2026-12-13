@@ -179,7 +179,7 @@ fn a_written_use_is_recorded_as_an_instantiation() {
     let src = "struct Pair<T, U = T> { a: T, b: U }\nmodule Top() { }\nanalog for Top { let p: Pair<u8>; let q: f64; }";
     let design = PomSource::with_traits(src);
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
-    let declared: Vec<_> = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter(|d| matches!(design.declaration_data(*d).kind, DeclarationKind::Binding(_))).collect();
+    let declared: Vec<_> = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter(|d| matches!(design.declaration_data(*d).kind, DeclarationKind::Binding(_)) && !design.is_declared_in_std(*d)).collect();
     assert_eq!(declared.len(), 2, "two bindings");
     let pair = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).find(|d| matches!(design.declaration_data(*d).kind, DeclarationKind::Struct(_))).expect("Pair");
     let ty = types.local(declared[0]).expect("p has a type");

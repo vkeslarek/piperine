@@ -1,7 +1,7 @@
 //! The optional value (§1, §3.2, Appendix H.4): the enum `Option`, whose variants the prelude re-exports.
 
-/// A value of type `T` or none (§3.3). `?` (§1.8.14), a trailing parameter left out (§3.2.2) and an argument that is its
-/// implicit `Some` (§3.2.3) are this enum's; the core gives it its layout (§2) and the methods of Appendix H.4.
+/// A value of type `T` or none (§3.3), written `T?`. The enum is ordinary: its tag and its layout are those of §2's rule for an enum.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Option<T> {
     /// No value.
     None,
@@ -9,13 +9,57 @@ pub enum Option<T> {
     Some(T),
 }
 
-/// The methods of `Option` (Appendix H.4), whose bodies the core gives: it holds the representation an option has.
+impl<T> Default for Option<T> {
+    /// `None`: the value a carrier of type `T?` starts at.
+    fn default() -> T? {
+        None
+    }
+}
+
+/// `?` on an option (§1.8.14): continue with the payload, or return `None`.
+impl<T, U> Try<T, U?> for T? {
+    fn branch(self) -> ControlFlow<T, U?> {
+        match self {
+            Some(v) => ControlFlow::Continue(v),
+            None => {
+                let nothing: U? = None;
+                ControlFlow::Break(nothing)
+            },
+        }
+    }
+}
+
+/// A parameter of type `T?` may be left out (§3.2.2).
+impl<T> Omittable for T? {
+    fn omitted() -> T? {
+        None
+    }
+}
+
+/// The implicit `Some` of an argument (§3.2.3).
+impl<T> Lift<T> for T? {
+    fn lift(x: T) -> T? {
+        Some(x)
+    }
+}
+
+/// The methods of `Option` (Appendix H.4).
 impl<T> Option<T> {
     /// Whether the value is a `Some`.
-    pub extern "intrinsic" fn is_some(self) -> bool;
+    pub fn is_some(self) -> bool {
+        match self {
+            Some(_) => true,
+            None => false,
+        }
+    }
 
     /// Whether the value is `None`.
-    pub extern "intrinsic" fn is_none(self) -> bool;
+    pub fn is_none(self) -> bool {
+        match self {
+            Some(_) => false,
+            None => true,
+        }
+    }
 
     /// The payload of a `Some`; panics on `None` (§1 rule 11).
     pub extern "intrinsic" fn unwrap(self) -> T;
@@ -24,17 +68,42 @@ impl<T> Option<T> {
     pub extern "intrinsic" fn expect(self, msg: str) -> T;
 
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
-    pub extern "intrinsic" fn unwrap_or(self, d: T) -> T;
+    pub fn unwrap_or(self, d: T) -> T {
+        match self {
+            Some(v) => v,
+            None => d,
+        }
+    }
 
     /// The payload of a `Some`, `f()` on `None`; `f` is called only then.
-    pub extern "intrinsic" fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T;
+    pub fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T {
+        match self {
+            Some(v) => v,
+            None => f(),
+        }
+    }
 
     /// `Some(f(v))` for `Some(v)`, `None` for `None`.
-    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Option<U>;
+    pub fn map<U, F: Fn(T) -> U>(self, f: F) -> U? {
+        match self {
+            Some(v) => Some(f(v)),
+            None => None,
+        }
+    }
 
     /// `f(v)` for `Some(v)`, `None` for `None`.
-    pub extern "intrinsic" fn and_then<U, F: Fn(T) -> Option<U>>(self, f: F) -> Option<U>;
+    pub fn and_then<U, F: Fn(T) -> U?>(self, f: F) -> U? {
+        match self {
+            Some(v) => f(v),
+            None => None,
+        }
+    }
 
     /// The value when it is a `Some`, `o` otherwise.
-    pub extern "intrinsic" fn or(self, o: Option<T>) -> Option<T>;
+    pub fn or(self, o: T?) -> T? {
+        match self {
+            Some(v) => Some(v),
+            None => o,
+        }
+    }
 }

@@ -2392,13 +2392,21 @@ pub trait LogicalAnd<Rhs = Self, Out = Self> {
 
 impl LogicalOr for bool {
     fn logical_or<F: Fn() -> bool>(self, rhs: F) -> bool {
-        if self { true } else { rhs() }
+        if self {
+            true
+        } else {
+            rhs()
+        }
     }
 }
 
 impl LogicalAnd for bool {
     fn logical_and<F: Fn() -> bool>(self, rhs: F) -> bool {
-        if self { rhs() } else { false }
+        if self {
+            rhs()
+        } else {
+            false
+        }
     }
 }
 
@@ -2846,9 +2854,9 @@ impl<T> Iterator<T> {
 
 ### 22.11 `Option`
 
-The optional value is an ordinary enum of `std::option`, file `option.msl`, with `#[derive(..)]` like any enum; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. No rule of the compiler, the checker, the elaborator or the transpiler names `Option`. `T?` is its type in every type position (§1.2.8, Appendix B); `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) are the traits `Try`, `Omittable` and `Lift` of §22.7, implemented here; a model's own `Option` is another enum with none of them. Its layout is the layout of every enum with a payload (§2): one tag level, true for `Some`, then `T`. The methods of H.4 are written in MSL in the same file, found by the ordinary method lookup. The block below is marked `msl` and not `rust` until `std/option.msl` holds it (phase 4c).
+The optional value is an ordinary enum of `std::option`, file `option.msl`, with `#[derive(..)]` like any enum; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. No rule of the compiler, the checker, the elaborator or the transpiler names `Option`. `T?` is its type in every type position (§1.2.8, Appendix B); `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) are the traits `Try`, `Omittable` and `Lift` of §22.7, implemented here; a model's own `Option` is another enum with none of them. Its layout is the layout of every enum with a payload (§2): one tag level, true for `Some`, then `T`. The methods of H.4 are written in MSL in the same file, found by the ordinary method lookup.
 
-```msl
+```rust
 /// A value of type `T` or none (§3.3), written `T?`. The enum is ordinary: its tag and its layout are those of §2's rule for an enum.
 #[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Option<T> {
@@ -2860,7 +2868,9 @@ pub enum Option<T> {
 
 impl<T> Default for Option<T> {
     /// `None`: the value a carrier of type `T?` starts at.
-    fn default() -> T? { None }
+    fn default() -> T? {
+        None
+    }
 }
 
 /// `?` on an option (§1.8.14): continue with the payload, or return `None`.
@@ -2868,64 +2878,90 @@ impl<T, U> Try<T, U?> for T? {
     fn branch(self) -> ControlFlow<T, U?> {
         match self {
             Some(v) => ControlFlow::Continue(v),
-            None => ControlFlow::Break(None),
+            None => {
+                let nothing: U? = None;
+                ControlFlow::Break(nothing)
+            },
         }
     }
 }
 
 /// A parameter of type `T?` may be left out (§3.2.2).
 impl<T> Omittable for T? {
-    fn omitted() -> T? { None }
+    fn omitted() -> T? {
+        None
+    }
 }
 
 /// The implicit `Some` of an argument (§3.2.3).
 impl<T> Lift<T> for T? {
-    fn lift(x: T) -> T? { Some(x) }
+    fn lift(x: T) -> T? {
+        Some(x)
+    }
 }
 
 /// The methods of `Option` (Appendix H.4).
 impl<T> Option<T> {
     /// Whether the value is a `Some`.
     pub fn is_some(self) -> bool {
-        match self { Some(_) => true, None => false }
+        match self {
+            Some(_) => true,
+            None => false,
+        }
     }
 
     /// Whether the value is `None`.
     pub fn is_none(self) -> bool {
-        match self { Some(_) => false, None => true }
+        match self {
+            Some(_) => false,
+            None => true,
+        }
     }
 
     /// The payload of a `Some`; panics on `None` (§1 rule 11).
-    pub fn unwrap(self) -> T {
-        match self { Some(v) => v, None => panic("unwrap on None") }
-    }
+    pub extern "intrinsic" fn unwrap(self) -> T;
 
     /// The payload of a `Some`; panics on `None` with `msg`.
     pub extern "intrinsic" fn expect(self, msg: str) -> T;
 
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
     pub fn unwrap_or(self, d: T) -> T {
-        match self { Some(v) => v, None => d }
+        match self {
+            Some(v) => v,
+            None => d,
+        }
     }
 
     /// The payload of a `Some`, `f()` on `None`; `f` is called only then.
     pub fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T {
-        match self { Some(v) => v, None => f() }
+        match self {
+            Some(v) => v,
+            None => f(),
+        }
     }
 
     /// `Some(f(v))` for `Some(v)`, `None` for `None`.
     pub fn map<U, F: Fn(T) -> U>(self, f: F) -> U? {
-        match self { Some(v) => Some(f(v)), None => None }
+        match self {
+            Some(v) => Some(f(v)),
+            None => None,
+        }
     }
 
     /// `f(v)` for `Some(v)`, `None` for `None`.
     pub fn and_then<U, F: Fn(T) -> U?>(self, f: F) -> U? {
-        match self { Some(v) => f(v), None => None }
+        match self {
+            Some(v) => f(v),
+            None => None,
+        }
     }
 
     /// The value when it is a `Some`, `o` otherwise.
     pub fn or(self, o: T?) -> T? {
-        match self { Some(v) => Some(v), None => o }
+        match self {
+            Some(v) => Some(v),
+            None => o,
+        }
     }
 }
 ```

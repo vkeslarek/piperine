@@ -4728,8 +4728,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C96 (NAME-12 AC 1): `library::name12_ac1_declare_std_trait_try_t_r_fn` passes (`lang-std`)
-- [ ] C100 (NAME-13 AC 1): `library::name13_ac1_declare_option_t_std_enum_derive_appendix` passes (`lang-std`)
+- [x] C96 (NAME-12 AC 1): `library::name12_ac1_declare_std_trait_try_t_r_fn` passes (`lang-std`)
+- [x] C100 (NAME-13 AC 1): `library::name13_ac1_declare_option_t_std_enum_derive_appendix` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std

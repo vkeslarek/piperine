@@ -163,13 +163,21 @@ pub trait LogicalAnd<Rhs = Self, Out = Self> {
 
 impl LogicalOr for bool {
     fn logical_or<F: Fn() -> bool>(self, rhs: F) -> bool {
-        if self { true } else { rhs() }
+        if self {
+            true
+        } else {
+            rhs()
+        }
     }
 }
 
 impl LogicalAnd for bool {
     fn logical_and<F: Fn() -> bool>(self, rhs: F) -> bool {
-        if self { rhs() } else { false }
+        if self {
+            rhs()
+        } else {
+            false
+        }
     }
 }
 
