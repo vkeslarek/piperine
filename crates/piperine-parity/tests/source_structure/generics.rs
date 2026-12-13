@@ -193,17 +193,19 @@ impl RustOracle {
 #[test]
 fn a_function_value_called_directly_through_a_struct_field_runs_in_a_reaction() {
     // §1.2.10, §1.2.11: `(h.f)(4)` of `triple` in a `fn` field, in the reaction and in a `fn`; a holder assigned in a `while`,
-    // called through its field; a closure that captures `gain` in a generic struct, called through its field
+    // called through its field; a closure that captures `gain` in a generic struct, called through its field; a closure that calls
+    // its parameter `next` at 4 and reads the field of a holder of `triple` at 1, cast to `u8`, its own type
     let gain = 4.0;
     let generic = Holder { function: |v: f64| v * gain };
     RUN.assert_commits(
         "held_calls.msl",
-        &["m0", "m1", "m2", "m3"],
+        &["m0", "m1", "m2", "m3", "m4"],
         &[
             CarrierBytes::byte((Holder { function: RustOracle::three_times }.function)(4)),
             CarrierBytes::byte(RustOracle::through_loop()),
             CarrierBytes::real((generic.function)(2.0)),
             CarrierBytes::byte((Holder { function: RustOracle::three_times }.function)(4)),
+            CarrierBytes::byte(RustOracle::next(4) + (Holder { function: RustOracle::three_times }.function)(1)),
         ],
     );
 }

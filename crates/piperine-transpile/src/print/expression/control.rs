@@ -145,11 +145,11 @@ impl<'a> ExpressionPrinter<'a> {
         if TypeItems::holds_function(self.ir, ty) { format!("{name}.clone()") } else { name.to_string() }
     }
 
-    /// The closure `e` as a function value: `std::rc::Rc::new(move |..| ..)`. A `move` closure
+    /// The closure `e` as a function value: `std::rc::Rc::new(move |a: A, ..| ..)`. A `move` closure
     /// takes each local it reads, so each function value it captures from outside is cloned
     /// first (`{ let f = f.clone(); std::rc::Rc::new(move |..| f(..)) }`) and stays usable after.
     pub(super) fn closure_value(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
-        let value = format!("std::rc::Rc::new({})", self.closure(e)?);
+        let value = format!("std::rc::Rc::new({})", self.typed_closure(e)?);
         let mut lines = Vec::new();
         for local in self.captured_function_values(e) {
             let Some(name) = self.local(local) else {

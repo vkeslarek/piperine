@@ -92,11 +92,11 @@ impl Typing {
         fits.then(|| base.clone())
     }
 
-    /// `t as to`: among integer and float types, or from `bool` or an enum to an integer type (an
-    /// enum without fields gives its discriminant, §1.3.7).
+    /// `t as to`: among integer and float types, from `bool` or an enum to an integer type (an
+    /// enum without fields gives its discriminant, §1.3.7), or from any type to itself (the value, §1.4.5).
     pub(crate) fn cast(t: &ValueType, to: &ValueType) -> Option<ValueType> {
         let from = t;
-        let fits = Typing::numeric(to) && (Typing::numeric(from) || (matches!(from, ValueType::Bool | ValueType::Enum(_)) && to.is_integer()));
+        let fits = from == to || Typing::numeric(to) && (Typing::numeric(from) || (matches!(from, ValueType::Bool | ValueType::Enum(_)) && to.is_integer()));
         fits.then(|| to.clone())
     }
 

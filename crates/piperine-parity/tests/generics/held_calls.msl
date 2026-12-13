@@ -1,6 +1,7 @@
 //! Function values held by struct fields and called straight through the field (§1.2.10, §1.2.11): `(h.f)(x)` of a
-//! named `fn` in a `fn` field, of a holder assigned in a `while`, and of a closure that captures in a generic struct; the
-//! expected values are computed by Rust in `source_structure/generics.rs`.
+//! named `fn` in a `fn` field, of a holder assigned in a `while`, and of a closure that captures in a generic struct; a
+//! closure that calls its parameter and reads a field of another, cast to its own type (§1.4.5); the expected values are
+//! computed by Rust in `source_structure/generics.rs`.
 
 pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
 digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
@@ -26,7 +27,7 @@ fn through_loop() -> u8 { let h = Holder { f: next }; let n = 0; while n < 2 { h
 /// A closure that captures `gain`, held by a generic struct and called through its field.
 fn through_generic() -> f64 { let gain = 4.0; let g = Generic { f: |v: f64| v * gain }; (g.f)(2.0) }
 
-module Rows(in clk: Bit, out m0: Bit<u8> = 0, out m1: Bit<u8> = 0, out m2: Bit<f64> = 0.0, out m3: Bit<u8> = 0) {}
+module Rows(in clk: Bit, out m0: Bit<u8> = 0, out m1: Bit<u8> = 0, out m2: Bit<f64> = 0.0, out m3: Bit<u8> = 0, out m4: Bit<u8> = 0) {}
 digital for Rows {
     on clk.rise() {
         let h = Holder { f: triple };
@@ -34,12 +35,14 @@ digital for Rows {
         m1 <- through_loop();
         m2 <- through_generic();
         m3 <- through_field();
+        let call = |f: fn(u8) -> u8, held: Holder| f(4) + (held.f)(1);
+        m4 <- call(next, Holder { f: triple }) as u8;
     }
 }
 
 module Bench() {
     signal clk: Bit;
-    signal m0: Bit<u8>; signal m1: Bit<u8>; signal m2: Bit<f64>; signal m3: Bit<u8>;
+    signal m0: Bit<u8>; signal m1: Bit<u8>; signal m2: Bit<f64>; signal m3: Bit<u8>; signal m4: Bit<u8>;
     let osc = Osc(clk) { f: 200M };
-    let rows = Rows(clk, m0, m1, m2, m3);
+    let rows = Rows(clk, m0, m1, m2, m3, m4);
 }

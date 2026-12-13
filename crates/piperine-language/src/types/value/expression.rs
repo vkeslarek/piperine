@@ -507,8 +507,8 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `expr as T`: between any two of the integer types and `f64`, and from `bool` to an integer
-    /// type (§1 rule 1); any other pair is `E0182` naming both types (§1.4.5).
+    /// `expr as T`: between any two of the integer types and `f64`, from `bool` to an integer
+    /// type (§1 rule 1), and from any type to itself, which gives the value; any other pair is `E0182` naming both types (§1.4.5).
     fn cast(&mut self, operand: BodyExpressionId, ty: crate::pom::BodyTypeId) -> Option<CheckedType> {
         let target = self.lower_type(ty);
         // `c0.n as f64`: `as` gives its result a type, never its operand (§1.4.5), so an item read through a template there has
@@ -527,6 +527,7 @@ impl ExpressionTyping<'_, '_> {
             return Some(target);
         }
         if let Some(source) = source
+            && source != target
             && !(numeric(&target) && (numeric(&source) || (source == CheckedType::Bool && target.is_integer())))
         {
             let file = self.file_of_expression(operand);

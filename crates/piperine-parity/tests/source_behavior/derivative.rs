@@ -302,6 +302,19 @@ fn a_function_value_called_through_a_struct_field_or_a_holder_assigned_in_a_loop
 }
 
 #[test]
+fn a_closure_that_calls_its_parameter_or_reads_a_part_of_it_runs() {
+    // §1.2.11, §1.4.5: at x = 0.7. A closure of `f: fn(f64) -> f64` calling `f(2)`, given `squared`, 4, and `y 3`, 6; one of `f` and
+    // `y` with a written result, `squared` at 3, 9; `p.0 + p.1` of `(x, 2)`, 2.7; `g.low g.high` of `Gains { x, 2 }`, 1.4;
+    // `pair[0] + pair[1]` of `[x, 1]`, 1.7; `(h.f)(2)` of a `Holder` of `cubed`, 8; casts of a `bool`, an `f64` and a `u8` to their
+    // own types, `x 3`, 2.1; `ddx` of the field product, 2
+    let nodes = ["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9"];
+    let values = [4.0, 6.0, 9.0, 2.7, 1.4, 1.7, 8.0, 2.1, 2.0];
+    for ((node, value), found) in nodes.iter().zip(values).zip(DerivativeOperatingPoint::outputs_of("ClosureParametersBench", &nodes)) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("closure parameters", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
+    }
+}
+
+#[test]
 fn a_fn_with_no_finite_symbolic_reading_runs_and_its_ddx_is_the_closed_form() {
     // EVAL-08 AC 7, SM-05: each `fn` is left to the differentiator and its derivative is a call of its tangent function. At x = 0.7: a
     // `while` squaring, 2 x = 1.4; a `break` after one pass of `s += x`, 2; a `for` whose bound `(3 x) as u8` = 2 does not fold, 3;

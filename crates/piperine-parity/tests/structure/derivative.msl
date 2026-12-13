@@ -759,6 +759,35 @@ module FieldCallsBench() {
 }
 analog for FieldCallsBench { v(a, gnd) +> 0.7; }
 
+/// A closure whose body calls its parameter or reads a field, a tuple field or an element of it, and casts to the type a value
+/// already has (§1.2.11, §1.4.5).
+module ClosureParameters(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical, o7: Electrical, o8: Electrical, o9: Electrical) {}
+analog for ClosureParameters {
+    let call = |f: fn(f64) -> f64| f(2.0);
+    v(o1, gnd) +> call(squared);
+    v(o2, gnd) +> call(|y: f64| y * 3.0);
+    let through = |f: fn(f64) -> f64, y: f64| -> f64 { f(y) };
+    v(o3, gnd) +> through(squared, 3.0);
+    let summed = |p: (f64, f64)| p.0 + p.1;
+    v(o4, gnd) +> summed((v(a, gnd), 2.0));
+    let product = |g: Gains| g.low * g.high;
+    v(o5, gnd) +> product(Gains { low: v(a, gnd), high: 2.0 });
+    let elements = |pair: [f64; 2]| pair[0] + pair[1];
+    v(o6, gnd) +> elements([v(a, gnd), 1.0]);
+    let held = |h: Holder| (h.f)(2.0);
+    v(o7, gnd) +> held(Holder { f: cubed });
+    v(o8, gnd) +> if (v(a, gnd) > 0.5) as bool { (v(a, gnd) as f64) * ((3u8 as u8) as f64) } else { 0.0 };
+    v(o9, gnd) +> ddx(product(Gains { low: v(a, gnd), high: 2.0 }), v(a, gnd));
+}
+
+module ClosureParametersBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical;
+    signal o6: Electrical; signal o7: Electrical; signal o8: Electrical; signal o9: Electrical;
+    let c = ClosureParameters(a, o1, o2, o3, o4, o5, o6, o7, o8, o9);
+}
+analog for ClosureParametersBench { v(a, gnd) +> 0.7; }
+
 // -- EVAL-08 AC 7: a `fn` form with no finite symbolic reading, differentiated by its tangent function
 
 /// `x^2` by a `while`.

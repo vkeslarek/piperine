@@ -887,17 +887,32 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// The closure `e` as the closure itself: `move |a, b| body`, which captures by value
-    /// (§1.5.14). A `limit` function is this text; as a value it is in an `Rc` (`closure_value`).
+    /// (§1.5.14). A `limit` or a `convolve` function is this text, lent where Rust's expected `Fn` types its
+    /// parameters; as a value it is in an `Rc` with its parameters typed (`typed_closure`).
     pub fn closure(&self, e: ExpressionId) -> Result<String, TranspileError> {
+        self.closure_text(e, false)
+    }
+
+    /// The closure `e` with each parameter written with its Rust type, the checked type of its local:
+    /// `move |a: A, b: B| body`. A closure value is cast to its function type (`typed_function_value`), and a
+    /// cast gives Rust no expected signature to infer an untyped parameter from, so a body that calls a
+    /// parameter or reads a field or an element of it would not compile.
+    pub(super) fn typed_closure(&self, e: ExpressionId) -> Result<String, TranspileError> {
+        self.closure_text(e, true)
+    }
+
+    /// The closure `e` as `move |params| body`, each parameter with its Rust type when `typed`.
+    fn closure_text(&self, e: ExpressionId, typed: bool) -> Result<String, TranspileError> {
         let Expression::Closure { params, body } = self.ir.expression(e) else {
             return Err(self.unsupported(e, "a form that is not a closure"));
         };
         let mut names = Vec::with_capacity(params.len());
         for p in params {
-            match self.locals.get(*p as usize) {
-                Some(name) => names.push(Self::unused_prefix(self.ir, *body, *p, name)),
-                None => return Err(self.unsupported(e, "a closure parameter out of range")),
-            }
+            let (Some(name), Some(ty)) = (self.locals.get(*p as usize), self.statements.local_type(*p)) else {
+                return Err(self.unsupported(e, "a closure parameter out of range"));
+            };
+            let name = Self::unused_prefix(self.ir, *body, *p, name);
+            names.push(if typed { format!("{name}: {}", self.rust_type(ty, &self.path)?) } else { name });
         }
         Ok(format!("move |{}| {}", names.join(", "), self.expression(*body)?))
     }
@@ -921,7 +936,8 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new(text, Precedence::Atom))
     }
 
-    /// `expr as to`.
+    /// `expr as to`. A cast to the type the value already has is the value (§1.4.5), for every type: the number
+    /// conversions keep their own lowering, which gives the value, and any other type is its operand.
     fn cast(&self, e: ExpressionId, expr: ExpressionId, to: &ValueType) -> Result<ExpressionPiece, TranspileError> {
         if let Some(piece) = self.number_cast(e, expr, to)? {
             return Ok(piece);
@@ -953,6 +969,7 @@ impl<'a> ExpressionPrinter<'a> {
                 self.integer_path(source, e)?;
                 if self.plain { format!("{operand}.to_f64()") } else { format!("R::constant({operand}.to_f64())") }
             }
+            _ if source == target => return self.piece(expr),
             _ => return Err(self.unsupported(e, &format!("a cast from {from} to {to}"))),
         };
         Ok(ExpressionPiece::new(converted, Precedence::Atom))

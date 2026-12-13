@@ -266,6 +266,22 @@ fn as_goes_between_integers_and_f64() {
 }
 
 #[test]
+fn a_cast_to_the_type_a_value_has_is_the_value() {
+    // §1.4.5, the row "a type | the same type | the value": every type casts to itself, a `bool`, an `f64`, an integer, a
+    // tuple, a struct and a function pointer among them; another pair outside the table stays `E0182`
+    let items = "struct Gains { low: f64, high: f64 }\nfn sq(y: f64) -> f64 { y * y }";
+    let body = "let b = (1.0 > 0.5) as bool; let x = 0.7 as f64; let n = 3u8 as u8; let t = (x, n) as (f64, u8); \
+                let g = Gains { low: x, high: 2.0 } as Gains; let f = sq as fn(f64) -> f64;";
+    let src = CheckedSource::source(items, body);
+    let design = CheckedSource::design_of(&src);
+    let types = CheckedSource::checked(&design, &src);
+    let got: Vec<CheckedType> = ["b", "x", "n"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::Bool, CheckedType::F64, CheckedType::UnsignedInteger(8)]);
+    let (_, d) = CheckedSource::body_diagnostics("", "let b = true as f64;");
+    assert_eq!(CheckedSource::codes(&d), ["E0182"]);
+}
+
+#[test]
 fn min_max_clamp_and_floor_are_typed() {
     // DIG-01 AC 8: `min`, `max`, `clamp` on the integer types and `f64`, `floor` on `f64`, each
     // giving the receiver's type (Appendix H); a literal argument takes the receiver's type

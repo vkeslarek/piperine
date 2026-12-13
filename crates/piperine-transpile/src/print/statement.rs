@@ -42,6 +42,11 @@ impl StatementPrinter {
         StatementPrinter { sums: Some(sums), ..self }
     }
 
+    /// The type of local `local` of the owner; `None` for an index out of range.
+    pub(crate) fn local_type(&self, local: u32) -> Option<&ValueType> {
+        self.local_types.get(local as usize)
+    }
+
     /// Whether `local` is a temporary of the elaborator rather than a name the author wrote.
     fn is_synthesized(local: &Local) -> bool {
         local.name.contains('$')
