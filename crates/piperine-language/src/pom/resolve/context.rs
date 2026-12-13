@@ -279,7 +279,7 @@ impl ResolveContext<'_> {
     /// then the `pub` items of `std::prelude`, then the built-in table.
     pub(super) fn scope_lookup(&self, ns: DeclarationId, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
         if let Some((found, _)) = self.namespace_item(ns, name, prefer, Some(ns), visiting) {
-            return Some(PomResolution::Declaration(found));
+            return Some(self.primitive_of(found));
         }
         if self.ambiguous.get() {
             return None;
@@ -289,10 +289,21 @@ impl ResolveContext<'_> {
         }
         if let Some(prelude) = self.prelude {
             if let Some((found, true)) = self.namespace_item(prelude, name, prefer, None, visiting) {
-                return Some(PomResolution::Declaration(found));
+                return Some(self.primitive_of(found));
             }
         }
         super::super::builtin::BuiltinId::named(name).map(PomResolution::Builtin)
+    }
+
+    /// What the declaration `found` resolves to: the primitive type of its row of the built-in table when it is one of the
+    /// `extern "intrinsic"` structs `std::core` declares for the primitive types (`bool`, `str`, `Event`, `UInt`, `Int`,
+    /// `Float`), else the declaration itself. The checker types a primitive by its row until the names resolve by
+    /// declaration identity (phase 4d).
+    fn primitive_of(&self, found: DeclarationId) -> PomResolution {
+        let data = self.design.declaration_data(found);
+        let is_primitive_struct = matches!(&data.kind, DeclarationKind::Struct(structure) if structure.is_intrinsic()) && self.design.is_declared_in_std(found);
+        let row = data.name.as_ref().filter(|_| is_primitive_struct).and_then(|name| super::super::builtin::BuiltinId::named(&name.text));
+        row.map_or(PomResolution::Declaration(found), PomResolution::Builtin)
     }
 
     /// Resolve `segments` one by one. The first segment is `crate`, `self`,

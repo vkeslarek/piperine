@@ -284,7 +284,6 @@ spec-closure	C42	run lang-pom names no test resolve::name01_ac2_item_provided_en
 spec-closure	C43	run lang-pom names no test resolve::name01_ac3_extern_intrinsic_stage_written_outside_std_report
 spec-closure	C44	run lang-pom names no test resolve::name01_ac4_std_item_named_short_name_full_path
 spec-closure	C45	run lang-pom names no test resolve::name01_ac5_local_item_binding_has_name_prelude_item
-spec-closure	C46	run lang-std names no test library::name02_ac1_declare_bool_str_event_uint_const_n
 spec-closure	C47	run lang-pom names no test resolve::name02_ac2_model_writes_un_fn_usize_isize_resolve
 spec-closure	C48	run lang-types-generics names no test traits::name03_ac1_crate_other_than_std_writes_impl_intrinsic
 spec-closure	C49	run lang-types-generics names no test traits::name03_ac2_give_engine_impl_exactly_four_traits_fn

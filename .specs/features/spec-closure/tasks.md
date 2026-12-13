@@ -4595,7 +4595,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C46 (NAME-02 AC 1): `library::name02_ac1_declare_bool_str_event_uint_const_n` passes (`lang-std`)
+- [x] C46 (NAME-02 AC 1): `library::name02_ac1_declare_bool_str_event_uint_const_n` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std

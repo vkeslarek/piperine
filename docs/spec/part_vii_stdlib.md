@@ -70,6 +70,12 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `emit` | §22.9.2 | writes a record to a stream of the run |
 | `finish` | §22.6.2 | writes the reserved stream `sim` |
 | `check` | §22.6.3 | writes the reserved stream `checks` |
+| `bool` | §22.8.1 | a value only the engine holds (§1.2) |
+| `str` | §22.8.1 | a value only the engine holds (§1.2) |
+| `Event` | §22.8.1 | a value only the engine holds (§1.2) |
+| `UInt` | §22.8.1 | a value only the engine holds (§1.2) |
+| `Int` | §22.8.1 | a value only the engine holds (§1.2) |
+| `Float` | §22.8.1 | a value only the engine holds (§1.2) |
 | `Range` | §22.10 | a value only the engine holds (H.9) |
 | `Iterator` | §22.10 | a value only the engine holds (H.9) |
 | `impl Float<N>` | §22.12 | the arithmetic of the format (H.2) |
@@ -138,6 +144,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
 | `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` | trait | §22.7 | H.10 |
 | `Resolve` | trait | §22.7 | §4 rule 8 |
+| `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
 | `Analysis` | value type | §22.8.1 | §11.1.1 |
 | `Probe` | trait | §22.8.1 | §14.2.2 |
 | `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
@@ -2501,6 +2508,25 @@ The core primitives of §14 are declared in `std::core`, file `core.msl`, and re
 #### 22.8.1 `std::core`
 
 ```rust
+/// The truth value (§1.2): the type of a condition, held by one level.
+pub extern "intrinsic" struct bool;
+
+/// A string (§1.2): a literal's type, readable only where a run's text is read.
+pub extern "intrinsic" struct str;
+
+/// The event type (§13): a value that fires at an instant, written by `cross`, `at`, `settle`, `above` and the other
+/// event modules.
+pub extern "intrinsic" struct Event;
+
+/// The unsigned integer of `N` bits (§1.2), `u8` to `u128` and `usize` its spellings.
+pub extern "intrinsic" struct UInt<const N: usize>;
+
+/// The signed integer of `N` bits (§1.2), two's complement; `i8` to `i128` and `isize` its spellings.
+pub extern "intrinsic" struct Int<const N: usize>;
+
+/// The IEEE 754 float of `N` bits (§1.2); `f16`, `f32`, `f64` and `f128` its spellings.
+pub extern "intrinsic" struct Float<const N: usize>;
+
 /// The kinds of analysis (§11.1.1); a model writes one with its enum, `Analysis::Dc`.
 pub enum Analysis {
     Dc,

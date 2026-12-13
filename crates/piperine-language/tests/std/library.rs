@@ -255,6 +255,7 @@ fn no_export_has_a_core_name() {
     let core: BTreeSet<&str> = BUILTINS
         .iter()
         .map(|row| row.name)
+        .filter(|name| !StdItem::PRIMITIVE_TYPES.contains(name))
         .collect();
     let mut clashes = Vec::new();
     for namespace in design.std_crate().root().submodules() {
@@ -819,7 +820,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 41);
+    assert_eq!(intrinsics.len(), 47);
 }
 
 #[test]
@@ -860,7 +861,7 @@ fn every_index_item_is_pub() {
 #[test]
 fn std_declares_no_core_name() {
     let design = StdDesign::embedded();
-    let core: BTreeSet<&str> = BUILTINS.iter().map(|row| row.name).collect();
+    let core: BTreeSet<&str> = BUILTINS.iter().map(|row| row.name).filter(|name| !StdItem::PRIMITIVE_TYPES.contains(name)).collect();
     let mut clashes = Vec::new();
     for namespace in design.std_crate().root().submodules() {
         for item in namespace.items() {
@@ -1150,4 +1151,31 @@ fn last_accepted_is_declared_in_std_core_with_its_stage() {
     assert!(module.is_intrinsic(), "an `extern \"intrinsic\"` module");
     assert_eq!(module.ports().len(), 1, "one input, `x`");
     assert_eq!(design.declared_stage(found[0].id()), Some(DeclaredStage::Solve));
+}
+
+/// What `std` declares of a named item, read through the POM of the embedded library.
+struct StdItem;
+
+impl StdItem {
+    /// The primitive types `std::core` declares as intrinsic structs: their names are declarations, no longer core names.
+    const PRIMITIVE_TYPES: [&'static str; 6] = ["bool", "str", "Event", "UInt", "Int", "Float"];
+
+    /// The generic parameter names of the struct `std::<path>`, and whether it is an intrinsic struct.
+    fn intrinsic_struct(design: &Design, path: &str) -> (Vec<String>, bool) {
+        let declared = design.std_crate().find(path).unwrap_or_else(|| panic!("std declares `{path}`"));
+        let structure = declared.as_struct().unwrap_or_else(|| panic!("`{path}` is a struct"));
+        let generics = structure.generics().iter().map(|g| g.name().unwrap_or_default().to_string()).collect();
+        (generics, structure.is_intrinsic())
+    }
+}
+
+#[test]
+fn name02_ac1_declare_bool_str_event_uint_const_n() {
+    let design = StdDesign::embedded();
+    for name in ["bool", "str", "Event"] {
+        assert_eq!(StdItem::intrinsic_struct(&design, &format!("core::{name}")), (Vec::new(), true), "`{name}` is a plain intrinsic struct");
+    }
+    for name in ["UInt", "Int", "Float"] {
+        assert_eq!(StdItem::intrinsic_struct(&design, &format!("core::{name}")), (vec!["N".to_string()], true), "`{name}` is an intrinsic struct over `const N: usize`");
+    }
 }

@@ -4,6 +4,25 @@
 //! here are constant during an analysis and allowed everywhere a run evaluates a value; those of `solve` read the
 //! solve; those of `analog` are allowed in `analog` alone; those of `structure` go where instances go.
 
+/// The truth value (§1.2): the type of a condition, held by one level.
+pub extern "intrinsic" struct bool;
+
+/// A string (§1.2): a literal's type, readable only where a run's text is read.
+pub extern "intrinsic" struct str;
+
+/// The event type (§13): a value that fires at an instant, written by `cross`, `at`, `settle`, `above` and the other
+/// event modules.
+pub extern "intrinsic" struct Event;
+
+/// The unsigned integer of `N` bits (§1.2), `u8` to `u128` and `usize` its spellings.
+pub extern "intrinsic" struct UInt<const N: usize>;
+
+/// The signed integer of `N` bits (§1.2), two's complement; `i8` to `i128` and `isize` its spellings.
+pub extern "intrinsic" struct Int<const N: usize>;
+
+/// The IEEE 754 float of `N` bits (§1.2); `f16`, `f32`, `f64` and `f128` its spellings.
+pub extern "intrinsic" struct Float<const N: usize>;
+
 /// The kinds of analysis (§11.1.1); a model writes one with its enum, `Analysis::Dc`.
 pub enum Analysis {
     Dc,

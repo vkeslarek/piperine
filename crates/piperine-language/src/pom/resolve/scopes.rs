@@ -64,7 +64,7 @@ pub(super) struct Scopes {
     pub generics: BTreeMap<DeclarationId, Named>,
 }
 
-/// The names the language provides with no declaration, which no model redefines (§14 rule 1, `E0457`): the node `gnd`, the
+/// The names the language provides with no declaration, which no model redefines (the crate `std` declares `str` itself) (§14 rule 1, `E0457`): the node `gnd`, the
 /// bound `Nature` and the type `str`. The core functions and modules of `std::core` are library items and shadow like any.
 const CORE_NAMES: [&str; 3] = ["gnd", "Nature", "str"];
 
@@ -102,7 +102,7 @@ impl Scopes {
         for (ns, table) in &self.namespaces {
             let mut seen: BTreeSet<DeclarationId> = BTreeSet::new();
             for (name, decl) in table.types.iter().chain(&table.values) {
-                if CORE_NAMES.contains(&name.as_str()) && seen.insert(*decl) {
+                if CORE_NAMES.contains(&name.as_str()) && !design.is_declared_in_std(*decl) && seen.insert(*decl) {
                     let data = design.declaration_data(*decl);
                     let span = data.name.as_ref().map_or(data.span, |n| n.span);
                     let message = format!("`{name}` is a core primitive and cannot be redefined (§14 rule 1)");
