@@ -340,6 +340,13 @@ pub struct TraitData {
     pub supertraits: Vec<PathId>,
 }
 
+impl TraitData {
+    /// Whether the trait is `extern "intrinsic"`: a trait of `std` the engine implements (§3 rule 10).
+    pub fn is_intrinsic(&self) -> bool {
+        self.abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
+    }
+}
+
 /// `impl<..> Trait for Type { items }`; generics and items are children.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImplData {

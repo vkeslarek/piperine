@@ -304,7 +304,7 @@ The number types get their operators from impls in `std` with intrinsic bodies (
 | (the result of `branch`) | `ControlFlow<C, B>` | `enum ControlFlow<C, B> { Continue(C), Break(B) }` |
 | a left-out optional parameter | `Omittable` | `trait Omittable { fn omitted() -> Self; }` |
 | an argument that does not unify with its parameter | `Lift<U>` | `trait Lift<U> { fn lift(x: U) -> Self; }` |
-| `x as T` | `As<T>` | `trait As<T> { fn cast(self) -> T; }` (§22.7) |
+| `x as T` | `As<T>` | `trait As<T> { fn cast(self) -> T; }` (§22.8.1) |
 
 1. `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, `R` being the result type of the enclosing function or closure. `Option` implements `Try` in MSL: `impl<T, U> Try<T, U?> for T?`. A result type with no impl is `E0180`; `?` outside a function and a closure is `E0185`. A model may implement `Try` for its own types.
 2. `Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for T?` is the one `std` impl of `Lift`, so `idt(x, 0.5)` passes `Some(0.5)` and `idt(x, Some(0.5))` is legal. `Lift` is consulted only at an argument, a connection or a param-block value, after unification fails, in one step, never for a receiver, an operand, a `let`, a result or a field, never at a bare type parameter; two impls that accept one argument are `E0181`, none with the types differing `E0180`.

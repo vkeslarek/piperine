@@ -146,7 +146,10 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Resolve` | trait | §22.7 | §4 rule 8 |
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
 | `Analysis` | value type | §22.8.1 | §11.1.1 |
-| `Probe` | trait | §22.8.1 | §14.2.2 |
+| `Nature`, `Discrete`, `Conservative`, `Fn` | intrinsic trait | §22.8.1 | §3, §4 |
+| `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
+| `RecordFields` | intrinsic trait | §22.8.1 | §3.2.13 |
+| `As` | intrinsic trait | §22.8.1 | §1.4.5 |
 | `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
 | `cross`, `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
 | `settle` | `fn`, result `Event` | §22.8.1 | §13, §14.9 |
@@ -155,7 +158,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
 | `ddt`, `delay`, `limit`, `noise`, `convolve` | core module, result `f64` | §22.8.4 | §14.5 to §14.8, §14.14 |
 | `last_accepted` | core module, result `Option<f64>` | §22.8.4 | §14.15 |
-| `RecordValue`, `RecordFields` | traits | §22.9.1 | — |
+| `RecordValue` | trait | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
 | `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
 | the methods of arrays, ranges and iterators (`Range::contains`, `Iterator::map`, `Iterator::fold`, …) | `extern "intrinsic"` methods | §22.10 | H.5 to H.7 |
@@ -2419,16 +2422,9 @@ pub trait Resolve<X: Repr, V: Repr = X> {
 
 A nature may have several `impl Resolve<X, V>`, one per driven type (§5.2.15); a drive picks its impl by the type it drives, two driven types on one carrier are `E0225`, a literal that several impls accept is `E0181`.
 
-6. `As`, `Zero`, `Reversible` and `IntoIterator` are the traits of the conversions and of the iterators.
+6. `Zero`, `Reversible` and `IntoIterator` are the traits of the iterators; `As`, the trait of `x as T`, is declared in `std::core` (§22.8.1).
 
 ```msl
-/// `x as T` (§1.4.5): one `impl` per row of the table, each with the row's text as its intrinsic body. An enum without fields
-/// implements `As<uN>` and `As<iN>` by its declaration. A model writes no impl of `As`.
-pub trait As<T> {
-    /// `self as T`.
-    fn cast(self) -> T;
-}
-
 /// The additive identity of a number type, for `sum` (H.7).
 pub trait Zero {
     /// The zero of the type.
@@ -2535,9 +2531,36 @@ pub enum Analysis {
     Noise,
 }
 
-/// What the second argument of `ddx` is: a probe call of a potential or a flow of a branch (§14.2.2); the core gives
-/// the trait to probe calls.
-pub trait Probe {}
+/// What a carrier's type is declared as (§4): the bound of a generic parameter that stands for a nature. The engine
+/// implements it for each `nature` declaration.
+pub extern "intrinsic" trait Nature {}
+
+/// The capability of a discrete nature (§4): `V` is the value type of its carrier. The engine implements it for each
+/// discrete nature.
+pub extern "intrinsic" trait Discrete<V> {}
+
+/// The capability of a conservative nature (§4): its carriers have a potential and a flow. The engine implements it for
+/// each conservative nature.
+pub extern "intrinsic" trait Conservative {}
+
+/// The callable bound (§3): `F: Fn(A) -> R` is a function or a module of that signature. The engine implements it for
+/// each function and module; `Fn(P1, .., Pn)` takes a list of any length.
+pub extern "intrinsic" trait Fn {}
+
+/// What the second argument of `ddx` is: a probe call of a potential or a flow of a branch (§14.2.2). The engine
+/// implements it for each probe call.
+pub extern "intrinsic" trait Probe {}
+
+/// The record the fields of one call form (§3.2.13). The engine implements it for each anonymous record type; no
+/// `impl` of it is written.
+pub extern "intrinsic" trait RecordFields {}
+
+/// `x as T` (§1.4.5): one `impl` per row of the table, each with the row's text as its body. An enum without fields
+/// implements `As<uN>` and `As<iN>` by its declaration. A model writes no impl of `As`.
+pub extern "intrinsic" trait As<T> {
+    /// `self as T`.
+    fn cast(self) -> T;
+}
 
 /// `Some` of the run's temperature in kelvin when the run set it, else `None` (§14.4).
 pub extern "intrinsic" fn temperature() -> Option<f64>;
@@ -2658,14 +2681,12 @@ The traits of the named variadic (§3.2.11 to §3.2.15), with which a function t
 
 #### 22.9.1 `RecordValue`, `RecordFields`
 
+`RecordFields` is declared in `std::core` (§22.8.1); `RecordValue` is declared here.
+
 ```rust
 /// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
 pub trait RecordValue {}
-
-/// The record the fields of one call form (§3.2.13). The compiler implements it for each anonymous record type; no
-/// `impl` of it is written.
-pub trait RecordFields {}
 ```
 
 1. `RecordValue` holds for every type with `Repr` (§2), for `str`, and **structurally**, by P1.12, for a tuple, an array, a struct and an enum whose every part has it: a struct with a text field, `(u8, str)`, `[str; 2]` and `Option<str>` are record values, and so are `()`, a unit struct, a single-variant enum and `[T; 0]`. A field of type `()` is printed `()`. No blanket impl is written, so nothing overlaps. A type parameter bounded by it has it.

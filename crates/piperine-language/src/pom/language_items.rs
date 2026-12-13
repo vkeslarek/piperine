@@ -31,7 +31,7 @@ pub enum LanguageItem {
     Logic,
     /// `std::records::RecordValue`, the trait of a type a record field can carry (§3.2.13).
     RecordValue,
-    /// `std::records::RecordFields`, the trait of the anonymous record type of a call's fields (§3.2.13).
+    /// `std::core::RecordFields`, the trait of the anonymous record type of a call's fields (§3.2.13).
     RecordFields,
     /// `std::records::emit`, the function that writes a record (§19).
     Emit,
@@ -364,7 +364,7 @@ impl LanguageItem {
         (LanguageItem::MatchesBits, "values::matches_bits", ItemShape::Function),
         (LanguageItem::Logic, "logic::Logic", ItemShape::Struct),
         (LanguageItem::RecordValue, "records::RecordValue", ItemShape::Trait),
-        (LanguageItem::RecordFields, "records::RecordFields", ItemShape::Trait),
+        (LanguageItem::RecordFields, "core::RecordFields", ItemShape::Trait),
         (LanguageItem::Emit, "records::emit", ItemShape::Function),
         (LanguageItem::Finish, "io::finish", ItemShape::Function),
         (LanguageItem::Check, "io::check", ItemShape::Function),

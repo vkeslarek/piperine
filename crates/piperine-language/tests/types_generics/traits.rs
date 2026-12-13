@@ -383,3 +383,23 @@ fn a_trait_method_with_its_own_generic_parameters_is_checked_under_the_impl_s() 
     let typed = "trait Pick { fn pick<T>(self, a: T) -> T; }\n";
     assert!(GenericSources::e0187_messages(&format!("{head}{typed}impl Pick for G {{ fn pick<U>(self, a: U) -> U {{ a }} }}\n")).is_empty());
 }
+
+/// The engine traits `std::core` declares: each an `extern "intrinsic"` trait the engine implements.
+struct EngineTraits;
+
+impl EngineTraits {
+    /// The engine traits with the names of their generic parameters.
+    const DECLARED: [(&'static str, &'static [&'static str]); 7] = [("Nature", &[]), ("Discrete", &["V"]), ("Conservative", &[]), ("Fn", &[]), ("Probe", &[]), ("RecordFields", &[]), ("As", &["T"])];
+}
+
+#[test]
+fn the_engine_traits_are_declared_in_std() {
+    let design = Design::builder().source("top.msl", "fn main_item() {}\n").build();
+    for (name, generics) in EngineTraits::DECLARED {
+        let declared = design.std_crate().find(&format!("core::{name}")).unwrap_or_else(|| panic!("`std::core` declares `{name}`"));
+        let found = declared.as_trait().unwrap_or_else(|| panic!("`{name}` is a trait"));
+        assert!(found.is_intrinsic(), "`{name}` is an `extern \"intrinsic\"` trait");
+        let written: Vec<String> = found.generics().iter().map(|parameter| parameter.name().unwrap_or_default().to_string()).collect();
+        assert_eq!(written, generics, "the generic parameters of `{name}`");
+    }
+}

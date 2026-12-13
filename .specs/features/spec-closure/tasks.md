@@ -4614,7 +4614,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `traits::the_engine_traits_are_declared_in_std` passes (`lang-types-generics`)
+- [x] `traits::the_engine_traits_are_declared_in_std` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/traits.rs`
 **Gate**: Build; Run lang-types-generics

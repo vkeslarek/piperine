@@ -295,14 +295,18 @@ impl ResolveContext<'_> {
         super::super::builtin::BuiltinId::named(name).map(PomResolution::Builtin)
     }
 
-    /// What the declaration `found` resolves to: the primitive type of its row of the built-in table when it is one of the
-    /// `extern "intrinsic"` structs `std::core` declares for the primitive types (`bool`, `str`, `Event`, `UInt`, `Int`,
-    /// `Float`), else the declaration itself. The checker types a primitive by its row until the names resolve by
-    /// declaration identity (phase 4d).
+    /// What the declaration `found` resolves to: the row of the built-in table when it is one of the `extern "intrinsic"`
+    /// structs or traits `std::core` declares for a primitive type or a bound (`bool`, `str`, `Event`, `UInt`, `Int`,
+    /// `Float`, `Nature`, `Fn`), else the declaration itself. The checker types a primitive by its row until the names
+    /// resolve by declaration identity.
     fn primitive_of(&self, found: DeclarationId) -> PomResolution {
         let data = self.design.declaration_data(found);
-        let is_primitive_struct = matches!(&data.kind, DeclarationKind::Struct(structure) if structure.is_intrinsic()) && self.design.is_declared_in_std(found);
-        let row = data.name.as_ref().filter(|_| is_primitive_struct).and_then(|name| super::super::builtin::BuiltinId::named(&name.text));
+        let is_intrinsic = match &data.kind {
+            DeclarationKind::Struct(structure) => structure.is_intrinsic(),
+            DeclarationKind::Trait(declared) => declared.is_intrinsic(),
+            _ => false,
+        };
+        let row = data.name.as_ref().filter(|_| is_intrinsic && self.design.is_declared_in_std(found)).and_then(|name| super::super::builtin::BuiltinId::named(&name.text));
         row.map_or(PomResolution::Declaration(found), PomResolution::Builtin)
     }
 

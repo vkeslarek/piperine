@@ -31,9 +31,36 @@ pub enum Analysis {
     Noise,
 }
 
-/// What the second argument of `ddx` is: a probe call of a potential or a flow of a branch (§14.2.2); the core gives
-/// the trait to probe calls.
-pub trait Probe {}
+/// What a carrier's type is declared as (§4): the bound of a generic parameter that stands for a nature. The engine
+/// implements it for each `nature` declaration.
+pub extern "intrinsic" trait Nature {}
+
+/// The capability of a discrete nature (§4): `V` is the value type of its carrier. The engine implements it for each
+/// discrete nature.
+pub extern "intrinsic" trait Discrete<V> {}
+
+/// The capability of a conservative nature (§4): its carriers have a potential and a flow. The engine implements it for
+/// each conservative nature.
+pub extern "intrinsic" trait Conservative {}
+
+/// The callable bound (§3): `F: Fn(A) -> R` is a function or a module of that signature. The engine implements it for
+/// each function and module; `Fn(P1, .., Pn)` takes a list of any length.
+pub extern "intrinsic" trait Fn {}
+
+/// What the second argument of `ddx` is: a probe call of a potential or a flow of a branch (§14.2.2). The engine
+/// implements it for each probe call.
+pub extern "intrinsic" trait Probe {}
+
+/// The record the fields of one call form (§3.2.13). The engine implements it for each anonymous record type; no
+/// `impl` of it is written.
+pub extern "intrinsic" trait RecordFields {}
+
+/// `x as T` (§1.4.5): one `impl` per row of the table, each with the row's text as its body. An enum without fields
+/// implements `As<uN>` and `As<iN>` by its declaration. A model writes no impl of `As`.
+pub extern "intrinsic" trait As<T> {
+    /// `self as T`.
+    fn cast(self) -> T;
+}
 
 /// `Some` of the run's temperature in kelvin when the run set it, else `None` (§14.4).
 pub extern "intrinsic" fn temperature() -> Option<f64>;

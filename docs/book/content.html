@@ -7110,6 +7110,8 @@ digital for Watchdog {
 <tr><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>In <code>std::core::analog</code>: the partial derivative, the small-signal stimulus and the cap on the next time step.</td></tr>
 <tr><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>convolve</code>, <code>last_accepted</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome; <code>convolve</code> takes two closures, the kernel's second integral and its frequency response, described in the next part. <code>last_accepted(x)</code> is <code>x</code> at the last accepted time point of a transient, and <code>None</code> where no time point precedes.</td></tr>
 <tr><td><code>Probe</code></td><td>What the second argument of <code>ddx</code> is: a probe call of a branch of the module.</td></tr>
+<tr><td><code>Discrete</code>, <code>Conservative</code></td><td>The capabilities of a nature: a discrete one carries a value of the type <code>V</code> in <code>Discrete&lt;V&gt;</code>, a conservative one a potential and a flow. The engine gives them to each <code>nature</code> you declare.</td></tr>
+<tr><td><code>As</code></td><td>The trait of <code>x as T</code>: one impl in <code>std</code> for each conversion the language has. You write no impl of it.</td></tr>
 </tbody></table></div>
 
 <h3>A memory kernel: <code>convolve</code></h3>

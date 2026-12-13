@@ -803,7 +803,7 @@ fn embedded_std_declares_no_core_name() {
     for namespace in design.std_crate().root().submodules() {
         for item in namespace.items() {
             if let Some(name) = item.name() {
-                assert!(!["Nature", "gnd", "m", "dtemp"].contains(&name), "std declares `{name}`");
+                assert!(!["gnd", "m", "dtemp"].contains(&name), "std declares `{name}`");
             }
         }
     }

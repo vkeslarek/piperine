@@ -255,7 +255,7 @@ fn no_export_has_a_core_name() {
     let core: BTreeSet<&str> = BUILTINS
         .iter()
         .map(|row| row.name)
-        .filter(|name| !StdItem::PRIMITIVE_TYPES.contains(name))
+        .filter(|name| !StdItem::DECLARED_CORE_NAMES.contains(name))
         .collect();
     let mut clashes = Vec::new();
     for namespace in design.std_crate().root().submodules() {
@@ -861,7 +861,7 @@ fn every_index_item_is_pub() {
 #[test]
 fn std_declares_no_core_name() {
     let design = StdDesign::embedded();
-    let core: BTreeSet<&str> = BUILTINS.iter().map(|row| row.name).filter(|name| !StdItem::PRIMITIVE_TYPES.contains(name)).collect();
+    let core: BTreeSet<&str> = BUILTINS.iter().map(|row| row.name).filter(|name| !StdItem::DECLARED_CORE_NAMES.contains(name)).collect();
     let mut clashes = Vec::new();
     for namespace in design.std_crate().root().submodules() {
         for item in namespace.items() {
@@ -1157,8 +1157,8 @@ fn last_accepted_is_declared_in_std_core_with_its_stage() {
 struct StdItem;
 
 impl StdItem {
-    /// The primitive types `std::core` declares as intrinsic structs: their names are declarations, no longer core names.
-    const PRIMITIVE_TYPES: [&'static str; 6] = ["bool", "str", "Event", "UInt", "Int", "Float"];
+    /// The primitive types and the two bounds `std::core` declares as intrinsic items: their names are declarations, no longer core names.
+    const DECLARED_CORE_NAMES: [&'static str; 8] = ["bool", "str", "Event", "UInt", "Int", "Float", "Nature", "Fn"];
 
     /// The generic parameter names of the struct `std::<path>`, and whether it is an intrinsic struct.
     fn intrinsic_struct(design: &Design, path: &str) -> (Vec<String>, bool) {

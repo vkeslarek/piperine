@@ -4,10 +4,6 @@
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
 pub trait RecordValue {}
 
-/// The record the fields of one call form (§3.2.13). The compiler implements it for each anonymous record type; no
-/// `impl` of it is written.
-pub trait RecordFields {}
-
 /// Write one record to `stream` (§19): its fields are the call's, in the order written, and its stream a text known at
 /// elaboration.
 pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);
