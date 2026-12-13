@@ -4304,7 +4304,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] merge-point.md records the user's words and, on yes, the three stages of the gate green and the merge commit
+- [x] merge-point.md records the user's words and, on yes, the three stages of the gate green and the merge commit
 
 **Tests**: the full gate on yes (Gate Check Commands, "Feature")
 **Gate**: Build; Run lang-spec

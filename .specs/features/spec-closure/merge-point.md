@@ -89,7 +89,10 @@ added (`piperine-api` +1, `piperine-parity` +1). The three tests are rows of `un
 
 ## The merge point (T117)
 
-**The answer.** No word of the user's own on merging phases 0 to 3 into `main` is on record. The orchestrator ruled on
+**The answer.** The user's own words on `main`'s models, 2026-12-11: "Destravando a spice-models, recomendo deixar os
+models que já temos a par do código e ponto. O restante dos models deixa para depois dessa feature toda" (unblocking
+spice-models: bring the models we already have level with the code, and that is all; the other models wait until after
+this whole feature). No word of the user's own on merging phases 0 to 3 into `main` is on record. The orchestrator ruled on
 2026-12-13, under the user's delegation of 2026-12-11 (the queue: spec-closure to the end, the orchestrator decides while the
 user is away), after the user's "Desde ontem você não saiu da mesma task!" of 2026-12-13 moved T117 ahead of the phase 2
 verification: phases 0 to 3 do **not** go to `main` now; `main` (`origin/main` `f826f3852`, spice-models phases 1 to 8 and
@@ -127,7 +130,7 @@ twice by the next, listed 6 291 497 expressions (2^N) and a chain of 2 000 would
 block bound once is listed as the block's local that holds it (`bound_observable`, `observables.rs`; the block keeps the
 bound map in `ElaboratorScope::analog.bound_body_lets`): at the accepted solution that local holds the `let`'s value, as an
 `analog` `let`'s observable reads its local. The chain is linear again; `a_body_let_read_once_lowers_as_before` compares the
-print without its `observable` lines (the twin has no `let`) and pins the three lines it lists. `a_cased_name_is_spelled_once`
+print without its `observable` lines (the twin has no `let`) and pins the names it lists (k, p, q) and their `Body` scope. `a_cased_name_is_spelled_once`
 holds the speller to the chained form spec-closure's marks give (its oracle gains ` -> ` and the code-point fallback, and a
 name with ` -> ` joins its list).
 
@@ -151,7 +154,7 @@ them) passes against ngspice-47 under `ToleranceContract`, with no number moved.
 
 | Ledger | Base `c4cb78069` | spec-closure | `main` | Merged |
 | --- | --- | --- | --- | --- |
-| `uncited_tests.tsv` | 511 lines | +188 −2 | +79 −1 (the row it removed is one of spec-closure's two) | 776: the union |
+| `uncited_tests.tsv` | 511 lines | +188 −2 | +79 −1 (the row it removed, `piperine tests/book each_row_of_the_table_of_what_a_module_becomes_is_run_from_a_listing`, is `main`'s own) | 775 after the first merge, 789 at the head: the union |
 | `data/dictionary.txt` | 3 451 | +22 | +36 | 3 507: the union (`compatibility` and `undecided` were already twice on spec-closure's side, `refuses`, `spy` and `summarize` on `main`'s; left as each side had them) |
 | `data/glossary.tsv` | 246 | +9 | +31 | 286: the union, no key twice |
 | `worklists/duplicate_tests.tsv` | 50 | +1 | +1 | 52: the union |
