@@ -724,11 +724,8 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > argument depends, through the equations, on the value of another differentiating `ddt` is a
 > **chain**: it differentiates a derivative (`ddt(ddt(x))` of a drive, a `ddt` of a
 > differentiator's output, directly or through any node it moves). A transient of a circuit
-> with a chain stops with `E0512` before its operating point, whatever its step. The report
-> names the `ddt` that forms the derivative by instance and source position, and the `ddt` that
-> differentiates it by instance and the source position of the expression that holds it; where
-> the two positions are one (an inline `ddt(ddt(x))`), it names the inner `ddt` alone and the
-> outer one as "a further `ddt`". A small-signal analysis runs a chain, each `ddt`
+> with a chain stops with `E0512` before its operating point, whatever its step, naming both
+> `ddt`s by instance and source position. A small-signal analysis runs a chain, each `ddt`
 > being `jω` times its argument. A `ddt(ddt(x))` that integrates, a second-order equation
 > written on its own unknown, is no chain and runs.
 
@@ -738,7 +735,7 @@ A digital clock that nothing analog depends on costs the solver nothing.
 | --- | --- | --- |
 | `E0508` | A transient step cannot be completed at the smallest step the simulator takes: Newton does not converge there, an attempt already at that step having failed (a step first cut to it is retaken there once; a step that fails the truncation error (§17.2 rule 1) at it is accepted and counted, as ngspice does, never failed). The report names the time and the failing unknowns or `limit` instances. | run |
 | `E0509` | `bound_step(dt)` evaluated with `dt` not finite or `dt ≤ 0`. | run |
-| `E0512` | A transient of a circuit with a chain of derivatives: a differentiating `ddt` whose argument depends on the value of another differentiating `ddt` (Resolution "a derivative of a derivative"). The report names the `ddt` that forms the derivative by instance and source position, and the one that differentiates it by instance and the source position of the expression that holds it, or as "a further `ddt`" where the two positions are one (an inline `ddt(ddt(x))`). | run |
+| `E0512` | A transient of a circuit with a chain of derivatives: a differentiating `ddt` whose argument depends on the value of another differentiating `ddt` (Resolution "a derivative of a derivative"), naming both `ddt`s by instance and source position. | run |
 
 ### 17.3 Locating crossings
 
