@@ -404,7 +404,7 @@ Counts (a4-devices-and-instances.md 42, in its own table at the end): part_i_val
 | Entry 12: §22.8 Preamble and rules 1 to 6 | T209 |
 | Entry 12: §22.8.1 std::core, declarations (intrinsic structs, carrier traits, functions/modules with #[stage], panic, last_accepted) | T209; T97 (`last_accepted`) |
 | Entry 12: §22.8.5 (new) last_accepted | T97 |
-| Entry 13: §22.10, the iterator paragraph (part_vii_stdlib.md:2518) | T123 |
+| Entry 13: §22.10, the iterator paragraph (part_vii_stdlib.md:2518) | T123 (the paragraph); T281 (`and_then` takes any `Fn` value, held back from T123) |
 | Entry 14: §22.11 Option | T123; T332 (`expect` leaves); T281 (the closure of `map`) |
 
 ## `part_viii_host.md`
@@ -462,13 +462,13 @@ Counts (a4-devices-and-instances.md 42, in its own table at the end): part_i_val
 | ### B.3.1 Conventions, one Resolution amended (empty list has no comma) | T362 |
 | ### B.3.2 Productions: SC-21 lines (`file`, `impl_block`, `args`, `callee`, `template`, `module_item`) | landed (T33) |
 | ### B.3.2 Productions: `fn_decl` (`const fn` leaves) | T237 |
-| ### B.3.2 Productions: `fn_param` (`attrs`, `#[stage(S)]`) | T125 |
+| ### B.3.2 Productions: `fn_param` (`attrs`, `#[stage(S)]`) | T128 (held back from T125) |
 | ### B.3.2 Productions: `behavior_block` `attrs`, `names` no trailing comma, and the paragraph after | T362 |
 | ### B.3.2 Productions: attribute productions (`attr_derive` .. `attr_stage`, `STAGE`) | T362 |
 | ### B.3.3 item 4 (one message "expected a place") | T362 |
 | ### B.3.3 item 6 (`const fn` is not among them) | T237 |
 | ### B.3.3 Constraint 10 (second half: `extern "intrinsic"` and `#[stage]` in `std` alone, E0125) | T206 |
-| ### B.3.5 row 3 (`const` removed; `attrs` on a parameter) | T125 |
+| ### B.3.5 row 3 (`const` removed; `attrs` on a parameter) | T128 (`attrs`; held back from T125), T237 (`const`) |
 | ### B.3.5 row 11 (`trait_decl`, `extern "intrinsic" trait`) | T125 |
 | ### B.3.5 row 12 (`type`, `cast_expr`: `T?`) | T125 |
 | ### B.3.5 row 13 (`impl_block` takes `type`) | landed (T33) |
@@ -478,7 +478,7 @@ Counts (a4-devices-and-instances.md 42, in its own table at the end): part_i_val
 | ### B.3.5 row 17 (`postfix` `TUPLE_INDEX`) | T362 |
 | ### B.3.5 Resolution (rows 11 to 17 add no construct) | T362 |
 | ### B.3.6 row `const fn` (and intro sentence on the E0101 row) | T237 |
-| ### B.3.6 row attributes and doc comments (narrowed: `#[stage]` on a parameter, E0904) | T125 |
+| ### B.3.6 row attributes and doc comments (narrowed: `#[stage]` on a parameter, E0904) | T128 (held back from T125) |
 | ### B.3.6 row references and borrows, `unsafe`, `async`, `await`, `dyn` (E0101) | landed (T33) |
 | ### B.3.6 struct-update sentence (`S { a, .., }` is E0900) | T362 |
 | ### B.3.7 `trait_decl` production | T125 |
@@ -549,12 +549,12 @@ Counts (a4-devices-and-instances.md 42, in its own table at the end): part_i_val
 | --- | --- |
 | ## Opening rule 2 (methods of intrinsic traits `Changes<V>`, `Shared<V>`, `Conserved`) | T126 |
 | ## Opening rule 4 (closure methods generic with `Fn` bound; no "typed by contract") | T126 |
-| ### H.1 New rows (CD-15 survey) and dynamic rules 9 to 13 | T126 |
-| ### H.1 Associated constants (`MIN`, `MAX`, `BITS`) | T126 |
+| ### H.1 New rows (CD-15 survey) and dynamic rules 9 to 13 | T142 (held back from T126: the std catalogue guard counts the rows) |
+| ### H.1 Associated constants (`MIN`, `MAX`, `BITS`) | T140 (held back from T126) |
 | ### H.2 The derivative column | T84 (the column); T142 (the rows of the surveyed floats) |
 | ### H.2 Dynamic semantics rule 11 (float `%`) | T94 |
-| ### H.2 Dynamic semantics rules 12 to 14 (surveyed floats) | T126 |
-| ### H.2 Associated constants (`EPSILON` ... `NAN`) | T126 |
+| ### H.2 Dynamic semantics rules 12 to 14 (surveyed floats) | T142 (held back from T126) |
+| ### H.2 Associated constants (`EPSILON` ... `NAN`) | T140 (held back from T126) |
 | ## H.3 `bool` (signatures) | T126 |
 | ## H.4 `Option`: introduction and table | T126 |
 | ## H.4 **`expect` leaves.** | T334 |
@@ -563,10 +563,10 @@ Counts (a4-devices-and-instances.md 42, in its own table at the end): part_i_val
 | ## H.6 Ranges (sentence rewritten: inherent impl, rank 1) | T126 |
 | ### H.7 The introduction, `:191` | T239 |
 | ### H.7 Signatures and rule 3 | T126 |
-| ### H.8 The table, rows added (`Zero`, `IntoIterator`, `Reversible`, `As`, `TableRow`) | T126 |
+| ### H.8 The table, rows added (`Zero`, `IntoIterator`, `Reversible`, `As`, `TableRow`) | T132 (`As`), T134 (`Zero`, `IntoIterator`), T143 (`TableRow`), T508 (`Reversible`); held back from T126 |
 | ### H.8 Rules changed: rule 4 (`Default`) and rule 7 | T126 |
 | ### H.8 **Rule 8 (CD-95, option 2)** | landed (T36) |
-| ## H.9 row for `Option<T>` reads "`T?`, the optional type" | T126 |
+| ## H.9 row for `Option<T>` reads "`T?`, the optional type" | T130 (held back from T126) |
 | ## H.9 **The paragraph at `:256`** | T239 |
 | ### H.10 Rule 5 reversed, and the table extended | T126 |
 | ### H.10 Static semantics, rules 1 to 5 (and the `\|\|`/`&&` paragraph) | T126 |

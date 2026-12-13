@@ -562,8 +562,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   `above(e)`, `absdelta(e, d)`.
 - **§13 rule 8** `Event` has no `Repr`. It is never carried, committed or stored. An `Event` value
   appears only in event positions and, as a `bool`, under §13 rule 2.
-- **§13 rule 9** Inside a guard, and in the body of a reaction, a subexpression of type `Event` reads as a `bool` (rule 2), by the
-  second rank of the lookup: `on d.changed() && en && !en.changed()`. Elsewhere `!` on an `Event` and `bool && Event` are
+- **§13 rule 9** Inside a guard, and in the body of a reaction, a subexpression of type `Event` reads as a `bool` (rule 2): `on d.changed() && en && !en.changed()`. Elsewhere `!` on an `Event` and `bool && Event` are
   `E0180` (rule 1).
 - **§13 rule 10** `cross` and `at` are core modules with an `Event` result (§14.9). They are placed in
   event positions only, under §8.3.4. `settle()` is a core function with an `Event` result (§22.8.1); the bare name `settle` is that function,
@@ -607,7 +606,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   guard is false the reaction does not run, and no guard is neither true nor false (§3.3.5, §3.3.8). The spec states no rule of
   its own for `||` and `&&`: each is a call of a `std` trait (EXC-01 AC 2).
 - **§13 rule 2** Inside a reaction body or a guard an `Event` is a reference-like elaboration value that **reads** as a `bool`: it says
-  whether it fired in this microstep. The read takes the second rank of the method lookup of §3.7.8 (the candidates of `Event` first, then those of `bool`), so `!en.changed()` and `a.rise() || busy` have their `bool`
+  whether it fired in this microstep. `!en.changed()` and `a.rise() || busy` have their `bool`
   meaning there (§13 rule 9). Where an `Event` is read as a `bool` outside a guard and a reaction body the code is `E0441`.
 - **§13 rule 4** **`at` fires once for each value of its argument.**
   1. It is armed at `(0, 0)`, after the initial values settle, with its argument's value, rounded
