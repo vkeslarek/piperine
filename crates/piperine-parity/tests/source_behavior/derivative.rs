@@ -160,6 +160,23 @@ fn ddx_through_a_captured_value_is_six() {
 }
 
 #[test]
+fn a_function_value_chosen_at_run_time_runs_and_its_ddx_is_the_derivative_through_it() {
+    // EVAL-08 AC 5, §1.5.10: at x = 0.7, `f = if x > 0 { squared } else { cubed }` is `squared`, so `ddx(f(2) x, x)` = f(2) = 4 (the
+    // argument does not move with the probe, so the call has the tangent 0) and `f(x)` = 0.49; the `match` arm `cubed` gives 0.343;
+    // `g = squared` then `g = cubed` under `x > 0.5`, 0.343; `[squared, cubed]` read at 1 and 0, 0.343 + 0.49; the closure `2 x`, 1.4;
+    // `squared` beside a closure, 0.49; `chosen(true)` returns `cubed`, 0.343; `ddx(f(2) x^2, x)` = 8 x = 5.6; `ddx(cubed(2) x, x)` = 8
+    let wanted = [("o1", 4.0), ("o2", 0.49), ("o3", 0.343), ("o4", 0.343), ("o5", 0.343 + 0.49), ("o6", 1.4), ("o7", 0.49), ("o8", 0.343), ("o9", 5.6), ("o10", 8.0)];
+    for (node, value) in wanted {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("chosen", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("ChosenFunctionBench", node));
+    }
+    // one whose argument moves with the probe has no `f'` to be given to: `E0459` naming the `fn` pointer
+    let Err(refused) = DerivativeModels::project().compile("MovingChosenFunctionBench") else { panic!("a tangent through a moving fn pointer runs") };
+    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0459"], "{found:?}");
+    assert!(found[0].1.contains("`fn` pointer"), "{found:?}");
+}
+
+#[test]
 fn eval08_ac9_value_input_differentiated_differentiate_placer_s_expression() {
     // `OperandDerivative(a, o, v(a) * 5.0)` reads `ddx(x, v(p))` of its operand `x`: the placer's expression is
     // differentiated, so the output is 5

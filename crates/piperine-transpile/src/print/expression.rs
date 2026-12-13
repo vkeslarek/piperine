@@ -819,8 +819,8 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Value),
             Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Slope),
             Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(*x, table, control, TablePart::Derivative(*order)),
-            // a closure is a function value, the `Rc<dyn Fn>` every function value is
-            Expression::Closure { .. } => self.closure_value(e),
+            // a closure is a function value, the `Rc<dyn Fn>` every function value is, printed as that type
+            Expression::Closure { .. } => self.typed_function_value(e, self.closure_value(e)?),
             Expression::Probe { plus, minus } => self.probe_piece(*plus, *minus).ok_or_else(|| self.unsupported(e, "probe")),
             Expression::Derivative(k) => match self.analog.as_ref().and_then(|r| r.derivatives.get(*k as usize)) {
                 Some(name) => atom(self.read(name)),
@@ -880,7 +880,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Break(value) => self.leave_loop(e, *value),
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
-            Expression::FunctionRef(function) => self.function_value(*function),
+            Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => self.aggregate(e),
         }

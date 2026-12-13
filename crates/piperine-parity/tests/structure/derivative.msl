@@ -281,3 +281,62 @@ module BlockLetBench() {
     let l = BlockLet(a, o);
 }
 analog for BlockLetBench { v(a, gnd) +> 0.7; }
+
+// -- EVAL-08 AC 5, §1.5.10: function values that meet, each one Rust type of its signature
+
+/// `x^2`, chosen at run time as a function value.
+fn squared(x: f64) -> f64 { x * x }
+
+/// `x^3`, chosen at run time as a function value.
+fn cubed(x: f64) -> f64 { x * x * x }
+
+/// The function value `cubed` when `c` holds, else `squared`.
+fn chosen(c: bool) -> fn(f64) -> f64 { if c { cubed } else { squared } }
+
+/// Function values that meet: the arms of an `if` and of a `match`, an assignment, the elements of an array, two closures, a
+/// function and a closure, a function's result; and `ddx` through each one chosen at run time, whose argument does not move.
+module ChosenFunction(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical, o7: Electrical, o8: Electrical, o9: Electrical, o10: Electrical) {}
+analog for ChosenFunction {
+    let f = if v(a, gnd) > 0.0 { squared } else { cubed };
+    v(o1, gnd) +> ddx(f(2.0) * v(a, gnd), v(a, gnd));
+    v(o2, gnd) +> f(v(a, gnd));
+    let k = 1;
+    let m = match k { 0 => squared, _ => cubed };
+    v(o3, gnd) +> m(v(a, gnd));
+    let g = squared;
+    if v(a, gnd) > 0.5 { g = cubed; }
+    v(o4, gnd) +> g(v(a, gnd));
+    let fs = [squared, cubed];
+    v(o5, gnd) +> fs[1](v(a, gnd)) + fs[0](v(a, gnd));
+    let h = if v(a, gnd) > 0.0 { |x: f64| x * 2.0 } else { |x: f64| x * 3.0 };
+    v(o6, gnd) +> h(v(a, gnd));
+    let c = 3.0;
+    let mixed = if v(a, gnd) > 0.0 { squared } else { |x: f64| x * c };
+    v(o7, gnd) +> mixed(v(a, gnd));
+    v(o8, gnd) +> chosen(v(a, gnd) > 0.5)(v(a, gnd));
+    v(o9, gnd) +> ddx(f(2.0) * v(a, gnd) * v(a, gnd), v(a, gnd));
+    v(o10, gnd) +> ddx(fs[1](2.0) * v(a, gnd), v(a, gnd));
+}
+
+module ChosenFunctionBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical;
+    signal o6: Electrical; signal o7: Electrical; signal o8: Electrical; signal o9: Electrical; signal o10: Electrical;
+    let c = ChosenFunction(a, o1, o2, o3, o4, o5, o6, o7, o8, o9, o10);
+}
+analog for ChosenFunctionBench { v(a, gnd) +> 0.7; }
+
+/// `ddx(f(v(a)), v(a))` through the run-time choice `f`: the argument moves with the probe and no elaboration value says which
+/// `f'` to give it to, so it is refused (`E0459`).
+module MovingChosenFunction(a: Electrical, o: Electrical) {}
+analog for MovingChosenFunction {
+    let f = if v(a, gnd) > 0.0 { squared } else { cubed };
+    v(o, gnd) +> ddx(f(v(a, gnd)), v(a, gnd));
+}
+
+module MovingChosenFunctionBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let c = MovingChosenFunction(a, o);
+}
+analog for MovingChosenFunctionBench { v(a, gnd) +> 0.7; }

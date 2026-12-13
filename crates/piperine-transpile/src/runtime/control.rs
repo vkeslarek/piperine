@@ -84,9 +84,9 @@ impl ControlIndex {
         index as usize
     }
 
-    /// `elements[index]`.
-    pub fn at<T: Copy>(elements: &[T], index: i128, origin: &str) -> T {
-        elements[ControlIndex::of(index, elements.len(), origin)]
+    /// `elements[index]`, a copy of the element: a function value (an `Rc`) is cloned, as a read of a function value is.
+    pub fn at<T: Clone>(elements: &[T], index: i128, origin: &str) -> T {
+        elements[ControlIndex::of(index, elements.len(), origin)].clone()
     }
 }
 

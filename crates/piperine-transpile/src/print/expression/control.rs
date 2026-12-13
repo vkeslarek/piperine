@@ -125,6 +125,19 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(format!("std::rc::Rc<dyn Fn({}) -> {}>", printed.join(", "), self.rust_type(ret, path)?))
     }
 
+    /// The function value `piece` of expression `e` as the one Rust type of its function type, `piece as std::rc::Rc<dyn Fn(..) ->
+    /// ..>`. Each named function and each closure is a Rust type of its own, so two of them that meet (the arms of an `if` or a
+    /// `match`, an assignment, the elements of an array) would not unify; written as the function type, every function value of one
+    /// signature is one Rust type wherever it stands (§1.5.10, §1.5.14).
+    pub(super) fn typed_function_value(&self, e: ExpressionId, piece: ExpressionPiece) -> Result<ExpressionPiece, TranspileError> {
+        let ValueType::Fn(params, ret) = self.ir.expression_type(e) else {
+            return Err(self.unsupported(e, "a function value whose type is not a function type"));
+        };
+        let ty = self.function_type(params, ret, &self.path)?;
+        // a cast binds tighter than every binary operator and looser than a call or a field: a callee or a receiver parenthesizes it
+        Ok(ExpressionPiece::new(format!("{} as {ty}", piece.at(Precedence::Atom)), Precedence::Unary))
+    }
+
     /// The read of local `name` of type `ty` as a value: a function value is cloned (the `Rc` is
     /// shared, the read leaves the local usable); any other local is its name.
     pub(super) fn local_value(name: &str, ty: &ValueType) -> String {

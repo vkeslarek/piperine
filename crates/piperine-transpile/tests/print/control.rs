@@ -571,9 +571,9 @@ fn function_values_and_recursion_compile_and_run() {
     assert!(text.contains("fn fact(n: runtime::UnsignedInteger<16>, depth_: runtime::ControlDepth) -> runtime::UnsignedInteger<16> {"), "{text}");
     assert!(text.contains("fact(n - runtime::UnsignedInteger::<16>::new(1), depth_.deeper(\"fact\"))"), "{text}");
     assert!(text.contains("fn twice(f: std::rc::Rc<dyn Fn(runtime::UnsignedInteger<16>) -> runtime::UnsignedInteger<16>>, x: runtime::UnsignedInteger<16>) -> runtime::UnsignedInteger<16> {"), "{text}");
-    assert!(text.contains("let add: std::rc::Rc<dyn Fn(runtime::UnsignedInteger<16>) -> runtime::UnsignedInteger<16>> = std::rc::Rc::new(move |y| y + x);"), "{text}");
+    assert!(text.contains("let add: std::rc::Rc<dyn Fn(runtime::UnsignedInteger<16>) -> runtime::UnsignedInteger<16>> = std::rc::Rc::new(move |y| y + x) as std::rc::Rc<dyn Fn(runtime::UnsignedInteger<16>) -> runtime::UnsignedInteger<16>>;"), "{text}");
     assert!(text.contains("twice(add.clone(), runtime::UnsignedInteger::<16>::new(1))"), "{text}");
-    assert!(text.contains("std::rc::Rc::new(move |arg0_| fact(arg0_, runtime::ControlDepth::root()))"), "{text}");
+    assert!(text.contains("std::rc::Rc::new(move |arg0_| fact(arg0_, runtime::ControlDepth::root())) as std::rc::Rc<dyn Fn(runtime::UnsignedInteger<16>) -> runtime::UnsignedInteger<16>>"), "{text}");
 
     let mut main = String::from("fn main() {\n");
     let mut expected = Vec::new();
@@ -598,8 +598,8 @@ fn a_function_value_returned_by_a_function_compiles_and_runs() {
     let ir = Functions::returned_function_library();
     let functions = Functions::printed(&ir);
     let text = functions.join("\n");
-    assert!(text.contains("fn doubler<R: RuntimeReal>() -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(twice::<R>)\n}"), "{text}");
-    assert!(text.contains("fn scaler<R: RuntimeReal>(k: R) -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(move |y| y * k)\n}"), "{text}");
+    assert!(text.contains("fn doubler<R: RuntimeReal>() -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(twice::<R>) as std::rc::Rc<dyn Fn(R) -> R>\n}"), "{text}");
+    assert!(text.contains("fn scaler<R: RuntimeReal>(k: R) -> std::rc::Rc<dyn Fn(R) -> R> {\n    std::rc::Rc::new(move |y| y * k) as std::rc::Rc<dyn Fn(R) -> R>\n}"), "{text}");
     assert!(text.contains("let f = f.clone();\n        let g = g.clone();\n        std::rc::Rc::new(move |y| f(g(y)))"), "{text}");
     assert!(text.contains("compose(s.clone(), doubler::<R>())(x) + s(x)"), "{text}");
 

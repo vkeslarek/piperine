@@ -9,8 +9,9 @@ digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 fn double(x: u8) -> u8 { x * 2 }
 fn apply(f: fn(u8) -> u8, x: u8) -> u8 { f(x) }
 fn twice(f: fn(u8) -> u8, x: u8) -> u8 { f(f(x)) }
+fn triple(x: u8) -> u8 { x * 3 }
 
-module Rows(in clk: Bit, out a: Bit<u8> = 0, out b: Bit<u8> = 0, out c: Bit<u8> = 0, out d: Bit<u8> = 0, out e: Bit<u8> = 0, out g: Bit<u8> = 0) {}
+module Rows(in clk: Bit, out a: Bit<u8> = 0, out b: Bit<u8> = 0, out c: Bit<u8> = 0, out d: Bit<u8> = 0, out e: Bit<u8> = 0, out g: Bit<u8> = 0, out h: Bit<u8> = 0, out m: Bit<u8> = 0) {}
 digital for Rows {
     on clk.rise() {
         let add = |x: u8, y: u8| x + y;
@@ -27,14 +28,19 @@ digital for Rows {
         e <- apply(double, 5);
         // A closure that captures nothing is a function pointer.
         g <- twice(|x: u8| x + 100, 1);
+        // Two function values that meet, chosen in the run and held in an array, are one type of their signature.
+        let pick = if a > 100 { double } else { triple };
+        h <- pick(5);
+        let fs = [double, triple];
+        m <- fs[0](4) + fs[1](1);
     }
 }
 
 module Bench() {
     signal clk: Bit;
-    signal a: Bit<u8>; signal b: Bit<u8>; signal c: Bit<u8>; signal d: Bit<u8>; signal e: Bit<u8>; signal g: Bit<u8>;
+    signal a: Bit<u8>; signal b: Bit<u8>; signal c: Bit<u8>; signal d: Bit<u8>; signal e: Bit<u8>; signal g: Bit<u8>; signal h: Bit<u8>; signal m: Bit<u8>;
     let osc = Osc(clk) { f: 200M };
-    let rows = Rows(clk, a, b, c, d, e, g);
+    let rows = Rows(clk, a, b, c, d, e, g, h, m);
 }
 
 /// Ideal resistor.

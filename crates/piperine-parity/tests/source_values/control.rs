@@ -453,6 +453,15 @@ fn a_function_value_calls_the_named_function() {
 }
 
 #[test]
+fn a_function_value_chosen_in_a_reaction_and_held_in_an_array_runs() {
+    // §1.5.10: `if a > 100 { double } else { triple }` with `a` = 0 at the first edge is `triple`, so `pick(5)` = 15; `[double, triple]`
+    // read at 0 and 1 gives `double(4) + triple(1)` = 11: two named functions that meet are one function value of their signature
+    let (double, triple) = (|x: u8| x * 2, |x: u8| x * 3);
+    let committed = RUN.first_commits("closures.msl", &["h", "m"]);
+    assert_eq!(committed, vec![CarrierBytes::byte(triple(5)), CarrierBytes::byte(double(4) + triple(1))]);
+}
+
+#[test]
 fn a_closure_in_analog_is_differentiated_through() {
     // CV-05 AC 3 (§3 rule 1): a closure called in `analog` is differentiated as a direct call, and
     // so is a function value: v^3 at 1.5 V is 3.375 and its partial 3 v^2 = 6.75, as the
