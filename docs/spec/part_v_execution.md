@@ -717,6 +717,17 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > for convergence (§17.1), and a circuit with no `ddt` state has no truncation error to
 > limit the step.
 
+> **Resolution ("a derivative of a derivative").** A `ddt` **differentiates** when its argument
+> does not depend, through the equations, on the value of that `ddt`; one whose argument does (a
+> capacitor, an inductor, an equation written with `ddt`) **integrates**. A differentiating `ddt`
+> may read the derivative of another, directly (`ddt(ddt(x))`) or through unknowns, to any depth.
+> Rule 1 and §17.1 hold for such a chain as written, with two additions. A `ddt` that reads a
+> derivative reads 0 until every derivative it reads has been formed from time points of the
+> present motion, those since the operating point or the latest restart (§15.2.6), as the `ddt` of
+> an operating point is 0; the start-up lasts a few time points. In a circuit with such a chain, no
+> transient solve converges at its first Newton iteration (§17.1). How each derivative is formed is
+> the simulator's (Appendix C.2).
+
 **Errors**
 
 | Code | Condition | Phase |

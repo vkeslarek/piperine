@@ -508,6 +508,7 @@ where
             // Device limiting gate: the strategy checks update+residual;
             // limiting_report is a system-level check done per iteration.
             if !system.any_limiting_report()
+                && system.converged(&self.state, &current_guess.view())
                 && strategy.is_converged(
                     &self.state,
                     &current_guess.view(),

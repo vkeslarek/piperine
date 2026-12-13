@@ -171,6 +171,29 @@ impl TrBdf2 {
     }
 }
 
+/// The derivative of the polynomial through a value and the values before it, at the newest: the
+/// formula a `ddt` whose derivative another `ddt` reads takes (§17.2 Resolution "a derivative of a
+/// derivative"). Through `k + 1` values its error is of order `k` on any spacing.
+pub struct BackwardDifference;
+
+impl BackwardDifference {
+    /// The weights `w_j` of `p'(t_0) = Σ w_j·q(t_j)` for the polynomial `p` through the points at
+    /// `offsets`, the newest first and every offset distinct: `w_0 = Σ_{m>0} 1/(t_0 − t_m)` and, for
+    /// `j > 0`, `w_j = Π_{m≠0,j}(t_0 − t_m) / Π_{m≠j}(t_j − t_m)`. Two points give the secant; one gives
+    /// no derivative, the weight 0.
+    pub fn weights(offsets: &[f64]) -> Vec<f64> {
+        let Some((&newest, older)) = offsets.split_first() else { return Vec::new() };
+        let mut weights = Vec::with_capacity(offsets.len());
+        weights.push(older.iter().map(|t| 1.0 / (newest - t)).sum());
+        for (j, &tj) in offsets.iter().enumerate().skip(1) {
+            let numerator: f64 = older.iter().enumerate().filter(|(m, _)| m + 1 != j).map(|(_, t)| newest - t).product();
+            let denominator: f64 = offsets.iter().enumerate().filter(|(m, _)| *m != j).map(|(_, t)| tj - t).product();
+            weights.push(numerator / denominator);
+        }
+        weights
+    }
+}
+
 /// Numerical quadrature over sampled data (noise PSD integration, …).
 pub struct Integrator;
 
@@ -371,6 +394,30 @@ mod tests {
         let state = DdtState { charge: [0.0, 0.0, 1e-9], current: [0.0, 1e-3], abstol: None };
         let error = TrBdf2::state_lte(&[state], &tol, 1e-6);
         assert!(error > tol.trtol, "error {error} against trtol {}", tol.trtol);
+    }
+
+    #[test]
+    fn a_backward_difference_is_exact_for_a_polynomial_of_its_degree() {
+        // through four points at uneven spacing the weights differentiate a cubic exactly: q = 2 − t + 3t² − 5t³
+        // has q'(0) = −1; the secant of two points is the plain difference quotient.
+        let offsets = [0.0, -0.3, -1.0, -1.7];
+        let q = |t: f64| 2.0 - t + 3.0 * t * t - 5.0 * t * t * t;
+        let weights = BackwardDifference::weights(&offsets);
+        let derivative: f64 = weights.iter().zip(&offsets).map(|(w, t)| w * q(*t)).sum();
+        assert!((derivative + 1.0).abs() < 1e-12, "q'(0) = {derivative}");
+        assert_eq!(BackwardDifference::weights(&[0.0, -2.0]), vec![0.5, -0.5]);
+        assert_eq!(BackwardDifference::weights(&[0.0]), vec![0.0]);
+    }
+
+    #[test]
+    fn three_backward_points_are_the_bdf2_formula() {
+        // the polynomial through t_{n+1}, t_{n+γ}, t_n is the BDF2 stage's own: the same weights.
+        let h = 1e-6;
+        let weights = BackwardDifference::weights(&[0.0, -(1.0 - TrBdf2::GAMMA) * h, -h]);
+        let (c0, c1, c2) = TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, h);
+        for (got, wanted) in weights.iter().zip([c0, c1, c2]) {
+            assert!((got - wanted).abs() < 1e-9 * wanted.abs(), "{got} against {wanted}");
+        }
     }
 
     #[test]

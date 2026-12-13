@@ -155,6 +155,7 @@ impl<'a> TransientSolver<'a> {
             tfinal: options.stop_time,
             uic_clamps: Vec::new(),
             uic_hold: false,
+            iteration: 0,
             callback_error: None,
         };
         let bound = &system.circuit.abi;

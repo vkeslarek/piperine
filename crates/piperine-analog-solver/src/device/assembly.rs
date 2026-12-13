@@ -344,7 +344,7 @@ impl Assembly {
                     })
                     .collect(),
                 held: vec![AssemblyHeld::default(); inst.limits.len()],
-                ddt: vec![History::default(); inst.terms.len()],
+                ddt: inst.terms.iter().map(|t| History::of(t.derivative)).collect(),
                 delay: vec![Delayed::default(); inst.terms.len()],
                 convolution: vec![Convolved::default(); inst.terms.len()],
                 last_accepted: vec![LastAccepted::default(); inst.terms.len()],
@@ -412,6 +412,13 @@ impl Assembly {
             st.check_finite(inst, need)?;
         }
         Ok(())
+    }
+
+    /// Whether a term of the circuit takes a derivative rule other than the companion's: a
+    /// `ddt` of a `ddt` (§17.2 Resolution "a derivative of a derivative"). Such a circuit never
+    /// accepts the first Newton iteration of a transient solve.
+    pub fn differentiates_derivatives(&self) -> bool {
+        self.plan.differentiates
     }
 
     /// The limits that veto convergence of the iteration just assembled:
@@ -734,8 +741,8 @@ impl Assembly {
             for (ti, t) in inst.terms.iter().enumerate() {
                 if t.operator == TermOperator::TimeDerivative {
                     let q = Limits::new(inst).linear(t, st).value;
-                    let i = stage.map_or(0.0, |stage| st.ddt[ti].companion_current(stage, q));
-                    st.ddt[ti].push(q, i);
+                    let i = stage.map_or(0.0, |stage| st.ddt[ti].derivative_at(stage, q));
+                    st.ddt[ti].push(q, i, stage);
                 }
             }
         }
@@ -746,12 +753,16 @@ impl Assembly {
     /// `t_{n+γ}` and `t_{n+1}` (the three newest history rows), its companion current at `t_n`
     /// and `t_{n+1}`, and its own `abstol` when the instance gave a finite positive one. What the
     /// truncation test measures (§15.2 rule 1, §17.2 Resolution); a row no stage produced reads
-    /// 0 for its current.
+    /// 0 for its current. A state that reads a derivative is left out while one of its three rows is
+    /// no sample of its motion (§17.2 Resolution "a derivative of a derivative").
     pub fn ddt_states(&self) -> Vec<DdtState> {
         let mut out = Vec::new();
         for (inst, st) in self.plan.instances.iter().zip(&self.state) {
             for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| t.operator == TermOperator::TimeDerivative) {
                 let h = &st.ddt[ti];
+                if !h.measured() {
+                    continue;
+                }
                 let abstol = t.abstol.map(|s| RealCell::read(&self.slots[s]));
                 out.push(DdtState {
                     charge: [h.back(3), h.back(2), h.back(1)],

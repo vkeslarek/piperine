@@ -1,0 +1,127 @@
+//! A `ddt` of a `ddt`, and of that (Part IV §14.5: the argument of `ddt` is any `f64` expression): inline, summed over
+//! a `for` that unrolls, read by `ddx` and on a node held still. The decks
+//! `nested_derivative.cir` and `nested_sine.cir` are the ngspice twins of the benches named there.
+
+/// A potential `1 + 1000·t` volts: a ramp from the operating point's 1 V.
+module Ramp(p: Electrical) {}
+analog for Ramp { v(p, gnd) +> 1.0 + 1.0e3 * now(); }
+
+/// A potential `1 + 1e6·t²` volts: a parabola, still at the operating point.
+module Parabola(p: Electrical) {}
+analog for Parabola { v(p, gnd) +> 1.0 + 1.0e6 * now() * now(); }
+
+/// A potential `1e9·t³` volts: a cubic, still to its second derivative at the operating point.
+module Cubic(p: Electrical) {}
+analog for Cubic { v(p, gnd) +> 1.0e9 * now() * now() * now(); }
+
+/// A potential `sin(ωt)` volts, ω = 2π·1 kHz.
+module Sine(p: Electrical) {}
+analog for Sine { v(p, gnd) +> (6283.185307179586 * now()).sin(); }
+
+/// A potential held at 1 V.
+module Still(p: Electrical) {}
+analog for Still { v(p, gnd) +> 1.0; }
+
+/// `v(o) = d²(1 µ·v(a)²)/dt²`.
+module Square(a: Electrical, o: Electrical) {}
+analog for Square { v(o, gnd) +> ddt(ddt(v(a, gnd) * v(a, gnd) * 1u)); }
+
+/// `v(o) = d²(1 µ·v(a))/dt²`.
+module Line(a: Electrical, o: Electrical) {}
+analog for Line { v(o, gnd) +> ddt(ddt(v(a, gnd) * 1u)); }
+
+/// `v(o) = d²(v(a)/ω²)/dt²`.
+module Curvature(a: Electrical, o: Electrical) {}
+analog for Curvature { v(o, gnd) +> ddt(ddt(v(a, gnd) * 2.533029591058444e-8)); }
+
+/// `v(o) = d³(1 n·v(a))/dt³`.
+module Jerk(a: Electrical, o: Electrical) {}
+analog for Jerk { v(o, gnd) +> ddt(ddt(ddt(v(a, gnd) * 1n))); }
+
+/// `v(o) = d³(1 n·v(a)³)/dt³`.
+module CubeJerk(a: Electrical, o: Electrical) {}
+analog for CubeJerk { v(o, gnd) +> ddt(ddt(ddt(v(a, gnd) * v(a, gnd) * v(a, gnd) * 1n))); }
+
+/// `v(o) = d³(1 n·v(a)²)/dt³`.
+module SquareJerk(a: Electrical, o: Electrical) {}
+analog for SquareJerk { v(o, gnd) +> ddt(ddt(ddt(v(a, gnd) * v(a, gnd) * 1n))); }
+
+/// `v(o) = d³(v(a)/ω³)/dt³`.
+module SineJerk(a: Electrical, o: Electrical) {}
+analog for SineJerk { v(o, gnd) +> ddt(ddt(ddt(v(a, gnd) * 4.031441804149937e-12))); }
+
+/// The sum of `d²(1 µ·v(a)²·(j + 1))/dt²` over `j` in `0..2`, a loop of constant trip count.
+module Summed(a: Electrical, o: Electrical) {}
+analog for Summed {
+    let s = 0.0;
+    for j in 0..2 {
+        s = s + ddt(ddt(v(a, gnd) * v(a, gnd) * 1u * (j as f64 + 1.0)));
+    }
+    v(o, gnd) +> s;
+}
+
+/// The same two terms written out.
+module Written(a: Electrical, o: Electrical) {}
+analog for Written { v(o, gnd) +> ddt(ddt(v(a, gnd) * v(a, gnd) * 1u)) + ddt(ddt(v(a, gnd) * v(a, gnd) * 1u * 2.0)); }
+
+/// `ddx` of `d²(1 µ·v(a)²)/dt² · v(a)` against `v(a)`: the result of the `ddt` is a constant leaf (§14.2.3), so it is
+/// the second derivative itself.
+module Partial(a: Electrical, o: Electrical) {}
+analog for Partial { v(o, gnd) +> ddx(ddt(ddt(v(a, gnd) * v(a, gnd) * 1u)) * v(a, gnd), v(a, gnd)); }
+
+/// `d²/dt²` of `ddx(1 µ·v(a)², v(a)) = 2 µ·v(a)`.
+module OfPartial(a: Electrical, o: Electrical) {}
+analog for OfPartial { v(o, gnd) +> ddt(ddt(ddx(v(a, gnd) * v(a, gnd) * 1u, v(a, gnd)))); }
+
+/// `ddx` of `d²(1 µ·v(a)²·(j + 1))/dt² · v(a)` against `v(a)`, summed over a `for` of constant trip count: the sum of
+/// the second derivatives.
+module PartialLoop(a: Electrical, o: Electrical) {}
+analog for PartialLoop {
+    let s = 0.0;
+    for j in 0..2 {
+        s = s + ddx(ddt(ddt(v(a, gnd) * v(a, gnd) * 1u * (j as f64 + 1.0))) * v(a, gnd), v(a, gnd));
+    }
+    v(o, gnd) +> s;
+}
+
+/// `Square` on the ramp: `2 µ·(1000)² = 2` V after the operating point.
+module RampBench() { signal a: Electrical; signal o: Electrical; let s = Ramp(a); let m = Square(a, o); }
+
+/// `Line` on the parabola: `1 µ·2e6 = 2` V.
+module ParabolaBench() { signal a: Electrical; signal o: Electrical; let s = Parabola(a); let m = Line(a, o); }
+
+/// `Line` on the cubic: `1 µ·6e9·t = 6000·t` V.
+module CubicBench() { signal a: Electrical; signal o: Electrical; let s = Cubic(a); let m = Line(a, o); }
+
+/// `Curvature` on the sine: `−sin(ωt)` V.
+module SineBench() { signal a: Electrical; signal o: Electrical; let s = Sine(a); let m = Curvature(a, o); }
+
+/// `Square` on a still node: 0 V.
+module StillBench() { signal a: Electrical; signal o: Electrical; let s = Still(a); let m = Square(a, o); }
+
+/// `CubeJerk` on the ramp: `1 n·6·(1000)³ = 6` V.
+module RampJerkBench() { signal a: Electrical; signal o: Electrical; let s = Ramp(a); let m = CubeJerk(a, o); }
+
+/// `SquareJerk` on the parabola: `1 n·24e12·t = 24000·t` V.
+module ParabolaJerkBench() { signal a: Electrical; signal o: Electrical; let s = Parabola(a); let m = SquareJerk(a, o); }
+
+/// `Jerk` on the cubic: `1 n·6e9 = 6` V.
+module CubicJerkBench() { signal a: Electrical; signal o: Electrical; let s = Cubic(a); let m = Jerk(a, o); }
+
+/// `SineJerk` on the sine: `−cos(ωt)` V.
+module SineJerkBench() { signal a: Electrical; signal o: Electrical; let s = Sine(a); let m = SineJerk(a, o); }
+
+/// `Summed` on the ramp: 2 + 4 = 6 V.
+module SummedBench() { signal a: Electrical; signal o: Electrical; let s = Ramp(a); let m = Summed(a, o); }
+
+/// `Written` on the ramp: 6 V, as `SummedBench`.
+module WrittenBench() { signal a: Electrical; signal o: Electrical; let s = Ramp(a); let m = Written(a, o); }
+
+/// `Partial` on the ramp: 2 V.
+module PartialBench() { signal a: Electrical; signal o: Electrical; let s = Ramp(a); let m = Partial(a, o); }
+
+/// `OfPartial` on the parabola: `2 µ·2e6 = 4` V.
+module OfPartialBench() { signal a: Electrical; signal o: Electrical; let s = Parabola(a); let m = OfPartial(a, o); }
+
+/// `PartialLoop` on the ramp: 2 + 4 = 6 V.
+module PartialLoopBench() { signal a: Electrical; signal o: Electrical; let s = Ramp(a); let m = PartialLoop(a, o); }
