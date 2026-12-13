@@ -717,6 +717,19 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > for convergence (§17.1), and a circuit with no `ddt` state has no truncation error to
 > limit the step.
 
+> **Resolution.** A state that reads the result of another `ddt` (`ddt(ddt(x))`, §14.5.1) reads a
+> rate the integrator takes of the inner state, and that rate is known only to the inner state's
+> tolerance over the step: its own error is the inner state's divided by the step. The state is
+> therefore tested against the larger of its bound above and, summed over the rates it reads,
+> `|∂state/∂rate|` times the inner state's bound divided by the step. This is the tolerance §14.5.2
+> derives from what the argument reads. A rate is an unknown whose row is that of a differentiator
+> and nothing else (the rate times a constant plus the time derivative of one state), as a `ddt`
+> read anywhere but as a whole addend makes it. A state that reaches itself through the rates it
+> reads closes an ordinary differential equation and keeps its own bound. Without this, the
+> operating point, where every derivative is 0, would have the inner rate step at the first step
+> of a moving drive, a step no step size makes smaller, and the rounding of the inner rate,
+> which grows as the step falls, would collapse the step.
+
 **Errors**
 
 | Code | Condition | Phase |
