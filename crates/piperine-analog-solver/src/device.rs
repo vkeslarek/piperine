@@ -10,7 +10,6 @@ mod ddt;
 mod delay;
 pub(crate) mod flow;
 mod limit;
-mod rates;
 mod slot_view;
 mod small_signal;
 mod watch;

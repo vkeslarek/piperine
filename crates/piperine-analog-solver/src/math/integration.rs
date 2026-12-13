@@ -28,20 +28,9 @@ pub enum TrBdf2Phase {
     Bdf2,
 }
 
-/// A state's read of a rate unknown (§17.2 Resolution): the state whose rate it is, by its position
-/// among the step's states, and the magnitude of the reading state's partial against the rate.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct StateRate {
-    /// The position, among the step's states, of the state the rate differentiates.
-    pub state: usize,
-    /// `|∂q/∂r|` of the reading state `q` against the rate `r`, over the magnitude of the rate's own
-    /// coefficient in its row.
-    pub weight: f64,
-}
-
 /// One `ddt` state's history across a TR-BDF2 step: the argument of one `ddt` instance
 /// (§15.2 rule 1), the quantity the integrator advances and the truncation error is measured on.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DdtState {
     /// The state at `t_n`, `t_{n+γ}` and `t_{n+1}`.
     pub charge: [f64; 3],
@@ -50,9 +39,6 @@ pub struct DdtState {
     /// The instance's own `abstol` (§14, §17.2 Resolution), when it gave one: it replaces the
     /// run's flow `abstol` for this state.
     pub abstol: Option<f64>,
-    /// The rate unknowns the state reads (a `ddt` of a `ddt`): each is known to the tolerance of the
-    /// state it differentiates over the step, which bounds this state's error from below.
-    pub rates: Vec<StateRate>,
 }
 
 /// TR-BDF2 — the sole transient integration scheme. Owns the per-phase
@@ -172,85 +158,16 @@ impl TrBdf2 {
         by_current.max(by_charge)
     }
 
-    /// The largest `error(state) / bound` over the states, `0.0` for none, with each state's bound
-    /// from [`StateBounds`].
+    /// The largest `error(state) / state_bound(state)` over the states, `0.0` for none.
     fn worst_ratio(states: &[DdtState], tol: &Tolerances, h: f64, error: impl Fn(&DdtState) -> f64) -> f64 {
-        let bounds = if states.iter().all(|state| state.rates.is_empty()) {
-            states.iter().map(|state| Self::state_bound(state, tol, h)).collect()
-        } else {
-            StateBounds::new(states, tol, h).all()
-        };
         let mut worst = 0.0_f64;
-        for (state, bound) in states.iter().zip(bounds) {
+        for state in states {
+            let bound = Self::state_bound(state, tol, h);
             if bound > 0.0 {
                 worst = worst.max(error(state) / bound);
             }
         }
         worst
-    }
-}
-
-/// The bound each state's truncation error is tested against (§17.2 Resolution). A state's own
-/// bound is ngspice's ([`TrBdf2::state_bound`]). A state that reads a rate unknown cannot be
-/// tested tighter than that rate is known: the rate is the derivative the integrator takes of
-/// another state, so it is known to that state's bound over the step `h`, and the reading state to
-/// `Σ |∂q/∂r|·bound(r's state)/h` over the rates it reads. Its bound is the larger of the two. A
-/// state that reaches itself through the rates it reads is on a loop the integrator closes (an
-/// ordinary differential equation, not a derivative taken of a known state): it keeps its own bound.
-struct StateBounds<'s> {
-    /// The step's states.
-    states: &'s [DdtState],
-    /// The run's tolerances.
-    tolerances: &'s Tolerances,
-    /// The step.
-    step: f64,
-    /// Each state's bound once computed.
-    known: Vec<Option<f64>>,
-}
-
-impl<'s> StateBounds<'s> {
-    /// The bounds of `states` over a step `h` under `tolerances`, none computed yet.
-    fn new(states: &'s [DdtState], tolerances: &'s Tolerances, h: f64) -> StateBounds<'s> {
-        StateBounds { states, tolerances, step: h, known: vec![None; states.len()] }
-    }
-
-    /// Every state's bound, in state order.
-    fn all(mut self) -> Vec<f64> {
-        (0..self.states.len()).map(|k| self.bound(k)).collect()
-    }
-
-    /// The bound of state `k`. Recursion follows only states on no loop, so it ends.
-    fn bound(&mut self, k: usize) -> f64 {
-        if let Some(known) = self.known[k] {
-            return known;
-        }
-        let state = &self.states[k];
-        let own = TrBdf2::state_bound(state, self.tolerances, self.step);
-        let bound = if state.rates.is_empty() || self.on_loop(k) {
-            own
-        } else {
-            let reads: Vec<StateRate> = state.rates.iter().copied().filter(|rate| rate.state < self.states.len()).collect();
-            let through_rates: f64 = reads.iter().map(|rate| rate.weight * self.bound(rate.state) / self.step).sum();
-            own.max(through_rates)
-        };
-        self.known[k] = Some(bound);
-        bound
-    }
-
-    /// Whether state `k` reaches itself through the rates it reads.
-    fn on_loop(&self, k: usize) -> bool {
-        let mut seen = vec![false; self.states.len()];
-        let mut pending: Vec<usize> = self.states[k].rates.iter().map(|rate| rate.state).collect();
-        while let Some(next) = pending.pop() {
-            if next == k {
-                return true;
-            }
-            if next < seen.len() && !seen[next] {
-                seen[next] = true;
-                pending.extend(self.states[next].rates.iter().map(|rate| rate.state));
-            }
-        }
-        false
     }
 }
 
@@ -386,10 +303,10 @@ mod tests {
         // q = [0, 1e-16, 3e-16] C, no current, abstol 0: Milne's difference is
         // 3e-16 − (1e-16 + 0.7071…·1e-16) = 1.2929e-16 C. With chgtol 1e-14 the bound is
         // reltol·chgtol = 1e-17 C → 12.929; with chgtol 1e-16 it is reltol·3e-16 = 3e-19 C → 430.97.
-        let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: Some(0.0), rates: Vec::new() };
+        let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: Some(0.0) };
         let slope_scale = (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA;
         let error = 3e-16 - (1e-16 + slope_scale * 1e-16);
-        let under = TrBdf2::state_lte(&[state.clone()], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
+        let under = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
         let above = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-16), 1e-9);
         assert!((under - error / 1e-17).abs() < 1e-6 * under, "chgtol above the charge: {under}");
         assert!((above - error / 3e-19).abs() < 1e-6 * above, "chgtol below the charge: {above}");
@@ -401,7 +318,7 @@ mod tests {
         // q(t) = 2e-9·t is exact for the linear predictor at t = 0, γh, h.
         let h = 1e-6;
         let q = |fraction: f64| 2e-9 * fraction * h;
-        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None, rates: Vec::new() };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None };
         assert!(TrBdf2::state_lte(&[state], &Tolerances::default(), h) < 1e-9);
         assert_eq!(TrBdf2::state_lte(&[], &Tolerances::default(), h), 0.0, "no state, nothing limits the step");
     }
@@ -410,7 +327,7 @@ mod tests {
     fn the_jump_estimate_is_zero_for_a_state_linear_in_time() {
         let h = 1e-6;
         let q = |fraction: f64| 2e-9 * fraction * h;
-        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None, rates: Vec::new() };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None };
         assert!(TrBdf2::jump_lte(&[state], &Tolerances::default(), h) < 1e-9);
     }
 
@@ -422,7 +339,7 @@ mod tests {
         let h = 1e-3;
         let tol = Tolerances::default();
         let q = |fraction: f64| (fraction * h).powi(2);
-        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: Some(0.0), rates: Vec::new() };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: Some(0.0) };
         let ratio = TrBdf2::jump_lte(&[state], &tol, h);
         let expected = 1.0 / tol.reltol;
         assert!((ratio - expected).abs() < 0.01 * expected, "ratio {ratio}, expected {expected}");
@@ -439,41 +356,11 @@ mod tests {
         // ratio of the results is the ratio of the errors.
         let h = 1e-6;
         let tol = Tolerances::default();
-        let state = DdtState { charge: [0.0, 1e-10, 4e-10], current: [0.0, 1e-4], abstol: None, rates: Vec::new() };
+        let state = DdtState { charge: [0.0, 1e-10, 4e-10], current: [0.0, 1e-4], abstol: None };
         let milne = (4e-10 - (1e-10 + (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA * 1e-10_f64)).abs();
         let secants = h * (4e-10 / h - 1e-10 / (TrBdf2::GAMMA * h)).abs() / (1.0 - TrBdf2::GAMMA);
-        let ratio = TrBdf2::jump_lte(&[state.clone()], &tol, h) / TrBdf2::state_lte(&[state], &tol, h);
+        let ratio = TrBdf2::jump_lte(&[state], &tol, h) / TrBdf2::state_lte(&[state], &tol, h);
         assert!((ratio - secants / milne).abs() < 1e-9 * ratio, "ratio {ratio}");
-    }
-
-    #[test]
-    fn a_state_that_reads_a_rate_is_tested_to_what_the_rate_is_known() {
-        // The inner state holds 1 µ (its bound reltol·1e-6 = 1e-9); the outer state is its rate, read with the partial 1,
-        // steps by 1e-3 within the trapezoidal stage and holds over the BDF2 stage (a Milne difference of 1e-3·(1−γ)/γ). Its own bound, reltol·1e-3 =
-        // 1e-6, rejects it at any step; the rate is known to 1e-9/h, so at h = 1e-6 the bound is 1e-3 and the step passes.
-        let tol = Tolerances::default();
-        let h = 1e-6;
-        let inner = DdtState { charge: [1e-6, 1e-6, 1e-6], current: [0.0, 0.0], abstol: None, rates: Vec::new() };
-        let alone = DdtState { charge: [0.0, 1e-3, 1e-3], current: [0.0, 0.0], abstol: None, rates: Vec::new() };
-        let reading = DdtState { rates: vec![StateRate { state: 0, weight: 1.0 }], ..alone.clone() };
-        let milne = 1e-3 * (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA;
-        let own = TrBdf2::state_lte(&[inner.clone(), alone], &tol, h);
-        let derived = TrBdf2::state_lte(&[inner, reading], &tol, h);
-        assert!((own - milne / 1e-6).abs() < 1e-9 * own, "its own bound: {own}");
-        assert!((derived - milne / (1e-9 / h)).abs() < 1e-9 * derived, "the rate's bound: {derived}");
-        assert!(derived < tol.trtol && own > tol.trtol);
-    }
-
-    #[test]
-    fn a_state_on_a_loop_of_rates_keeps_its_own_bound() {
-        // Two states that read each other's rate close an ordinary differential equation: neither lends the other its bound.
-        let tol = Tolerances::default();
-        let h = 1e-6;
-        let looped = |other: usize| DdtState { charge: [0.0, 1e-3, 1e-3], current: [0.0, 0.0], abstol: None, rates: vec![StateRate { state: other, weight: 1.0 }] };
-        let alone = DdtState { rates: Vec::new(), ..looped(0) };
-        let with_loop = TrBdf2::state_lte(&[looped(1), looped(0)], &tol, h);
-        let without = TrBdf2::state_lte(&[alone.clone(), alone], &tol, h);
-        assert_eq!(with_loop, without);
     }
 
     #[test]
@@ -481,7 +368,7 @@ mod tests {
         // Flat over γh, a rise of 1e-9 C over the rest: the old node estimate skipped it (the
         // asymmetric differences), the state estimate measures 1e-9 / (reltol·1e-9) = 1000.
         let tol = Tolerances::default();
-        let state = DdtState { charge: [0.0, 0.0, 1e-9], current: [0.0, 1e-3], abstol: None, rates: Vec::new() };
+        let state = DdtState { charge: [0.0, 0.0, 1e-9], current: [0.0, 1e-3], abstol: None };
         let error = TrBdf2::state_lte(&[state], &tol, 1e-6);
         assert!(error > tol.trtol, "error {error} against trtol {}", tol.trtol);
     }
