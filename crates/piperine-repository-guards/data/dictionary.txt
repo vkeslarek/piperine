@@ -825,6 +825,7 @@ differentiated
 differentiates
 differentiation
 differentiator
+differentiators
 differently
 differing
 differs
@@ -2324,6 +2325,7 @@ rank
 ranks
 raphson
 rate
+rates
 rather
 ratio
 rational
