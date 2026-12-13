@@ -219,6 +219,7 @@ backs
 backticked
 backward
 bad
+balanced
 band
 bang
 bank
@@ -944,6 +945,7 @@ edges
 edit
 edited
 effect
+effective
 effects
 eigenvalues
 eight
@@ -2452,6 +2454,7 @@ releases
 reloaded
 remainder
 remains
+remember
 remote
 removal
 remove
@@ -2580,6 +2583,7 @@ roots
 round
 rounded
 rounding
+roundings
 rounds
 roundtrip
 rout
@@ -2959,6 +2963,7 @@ suspended
 suspends
 suspension
 swallows
+swamp
 swap
 swappable
 swapped
@@ -3195,6 +3200,7 @@ unfenced
 unfit
 unfoldable
 unfolded
+unformable
 unformatted
 unfused
 ungenerated
@@ -3268,6 +3274,7 @@ unwritten
 up
 update
 upper
+upstream
 upward
 urls
 us
