@@ -8,10 +8,11 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 
 1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std` but `std::spice` (§22.13). No `use` is needed for those.
 2. A standard-library item has no semantics beyond its definition. Its behavior in each analysis follows from §16.2 applied to that definition.
-3. A project **MAY** replace any item of this section by declaring an item of the same name in scope. The replacement is an ordinary item, with no privilege of the item it replaces. `gnd`, `Nature` and `str`, the core names of §14, are not replaceable (§14 rule 1); the functions and modules of `std::core` are.
+3. A project **MAY** replace any item of this section by declaring an item of the same name in scope: a prelude name is shadowed like any imported item (§3.4.8), `Nature`, `str`, `bool` and `u8` included. The replacement is an ordinary item, with no privilege of the item it replaces, and the compiler never finds a `std` item by its spelling: it finds it by the identity of its declaration (rule 7), so a replacement is never taken for the item it hides. `gnd` is not an item: it is a contextual keyword (Appendix A) and no item or binding of a value takes the name (`E0457`).
 4. Where this part gives a definition, the definition is normative. Where it gives only a signature and a contract, the item is declared `extern "intrinsic"` (§3 rule 10) and the contract is normative.
 5. The per-analysis tables in this part are derived from the definitions. If a table and a definition disagree, the definition governs.
 6. A file of `std` is read when a design reaches its namespace (§3.6.2): the prelude names every namespace it re-exports, so those files are read in every design, and a namespace the prelude does not reach (`std::spice`) is read only by a design that names it. The errors of a file no design reads are found by the library's own tests, which read every file.
+7. The compiler recognises an item of `std` by the identity of its declaration, never by its spelling or the length of the path written: `potential(n)`, `std::core::solve::potential(n)` and a re-export are one call. The one link from a declaration to the body the engine gives it is the table of language items (`LanguageItem::PATHS`). The namespaces `std::core::solve`, `std::core::analog` and `std::core::structure` (§22.8) carry no meaning: they are names, and where a call may stand is the stage and the position of T1, not the namespace.
 
 **Sources.**
 
@@ -74,11 +75,11 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `impl Float<N>` | §22.12 | the arithmetic of the format (H.2) |
 | `impl UInt<N>` | §22.12 | the arithmetic of the format (H.1) |
 | `impl Int<N>` | §22.12 | the arithmetic of the format (H.1) |
-| `impl bool` | §22.12 | an `Option` made from a condition (H.3) |
 | `impl [T; N]` | §22.10 | the elements only the engine lays out (H.5) |
 | `impl Range<T>` | §22.10 | a value only the engine holds (H.6) |
 | `impl Iterator<T>` | §22.10 | a value only the engine holds (H.7) |
 | `impl Option<T>` | §22.11 | the representation the core gives an option (H.4) |
+| `impl bool` | §22.12 | an `Option` made from a condition (H.3) |
 
 > **Resolution.** An implementation **MAY** implement an item natively when the result is observably equal to the definition: same values, same events, same time points, same records.
 
@@ -1142,6 +1143,8 @@ digital for transition {
 }
 ```
 
+In the `T?` spelling of §1.2.15 the signature reads `transition(in x: Bit<f64>, td: f64?, tr: f64?, tf: f64?) -> f64`.
+
 | Argument | Meaning | Left out |
 | --- | --- | --- |
 | `x` | the input, an `in` port: a discrete expression (§8.1) | required |
@@ -2182,7 +2185,7 @@ pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str)
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.
 5. Text that does not fit the `const`'s type, in its rows or in their number, is the elaboration error of §20.
 6. Text that is not in the format at all is `E0706`.
-7. `TableRow` and `Integer` are the bounds of the two functions. The core implements `TableRow` for `f64` and for a tuple of `f64`, and `Integer` for the integer types; a `const` whose element type does not implement the bound is `E0180`.
+7. `TableRow` and `Integer` are the bounds of the two functions. They are intrinsic traits (P1.4), declared here and implemented in `std` text: `Integer` for `UInt<N>` and `Int<N>`; `TableRow` for the number types, `bool` and `Option<T>`, and structurally (P1.12) for a tuple, an array and a struct whose every part has it. A `const` whose element type does not implement the bound is `E0180`.
 
 > **Resolution.** The signatures are schematic: the design gives only "from text to an array whose length is the `const`'s type". The element type is taken from the `const` as well.
 
@@ -2197,7 +2200,7 @@ const ROM: [u32; 1024]      = parse_hex(include_str("boot.hex"));         // $re
 
 ### 22.7 Traits
 
-The library traits are declared in `std::traits`, file `traits.msl`, and re-exported by the prelude. Each is an ordinary trait (§3.7): a model names it in a bound, a derive or an `impl`, and an item of the model with the same name hides it (§22 rule 3). What the core adds is who implements them: the built-in types implement them by §2 and H.8 rule 7, a derive implements them for a struct or an enum (H.8 rule 6), and the operator of H.10 on a struct or an enum calls the function of the one `impl` of its trait.
+The library traits are declared in `std::traits`, file `traits.msl`, and re-exported by the prelude. Each is an ordinary trait (§3.7): a model names it in a bound, a derive or an `impl`, and an item of the model with the same name hides it (§22 rule 3). What `std` adds is who implements them: the number types, `bool` and `str` implement the traits by `impl`s written in `std`, a tuple, an array and a struct structurally (P1.12), and the engine gives an impl only where no MSL text can (P1.4).
 
 1. `Repr` lays a value type out on levels (§2). The table of §2 gives the built-in layouts; `#[derive(Repr)]` gives a struct's and an enum's; a hand-written `impl Repr` gives any other (§2 rule 2).
 
@@ -2227,9 +2230,25 @@ pub trait PartialEq<Rhs = Self, Out = bool> {
 /// Every value equals itself (H.8 rule 2); it adds nothing a model calls.
 pub trait Eq: PartialEq {}
 
-/// `<`, `<=`, `>` and `>=` (H.8 rule 3).
-pub trait PartialOrd: PartialEq {}
+```
 
+`PartialOrd` has the four functions below; the block is marked `msl` and not `rust` until `std/traits.msl` holds them (phase 4c):
+
+```msl
+/// `<`, `<=`, `>` and `>=` (H.8 rule 3, H.10).
+pub trait PartialOrd<Rhs = Self>: PartialEq<Rhs> {
+    /// `self < other`.
+    fn lt(self, other: Rhs) -> bool;
+    /// `self <= other`.
+    fn le(self, other: Rhs) -> bool;
+    /// `self > other`.
+    fn gt(self, other: Rhs) -> bool;
+    /// `self >= other`.
+    fn ge(self, other: Rhs) -> bool;
+}
+```
+
+```rust
 /// Any two values are ordered (H.8 rule 3); it adds nothing a model calls.
 pub trait Ord: Eq + PartialOrd {}
 ```
@@ -2256,7 +2275,7 @@ pub trait From<T> {
 }
 ```
 
-4. The operator traits are those of H.10. Each names the type of its result, and its parameters have defaults: an `impl` that writes none (`impl BitAnd for Logic<N>`) is `BitAnd<Logic<N>, Logic<N>>`: a left-out argument takes its default (§3.8.7), and `Self` in a default is the type the trait is implemented for (§3.7.2).
+4. The operator traits are those of H.10. Each names the type of its result, and its parameters have defaults: an `impl` that writes none (`impl BitAnd for Logic<N>`) is `BitAnd<Logic<N>, Logic<N>>`: a left-out argument takes its default (§3.8.7), and `Self` in a default is the type the trait is implemented for (§3.7.2). The block gains the six arithmetic traits `Add`, `Sub`, `Mul`, `Div`, `Rem` and `Neg`, each naming the type of its result; an operator is typed as the path form `Add::add(a, b)` (P1.10).
 
 ```rust
 /// `a & b` (H.10).
@@ -2296,6 +2315,90 @@ pub trait Shr<Rhs = usize, Out = Self> {
 }
 ```
 
+`std` declares the six arithmetic traits too (phase 4c); they have the same form and are marked `msl` until the file holds them:
+
+```msl
+/// `a + b` (H.10).
+pub trait Add<Rhs = Self, Out = Self> {
+    /// `self + rhs`.
+    fn add(self, rhs: Rhs) -> Out;
+}
+
+/// `a - b` (H.10).
+pub trait Sub<Rhs = Self, Out = Self> {
+    /// `self - rhs`.
+    fn sub(self, rhs: Rhs) -> Out;
+}
+
+/// `a * b` (H.10).
+pub trait Mul<Rhs = Self, Out = Self> {
+    /// `self * rhs`.
+    fn mul(self, rhs: Rhs) -> Out;
+}
+
+/// `a / b` (H.10).
+pub trait Div<Rhs = Self, Out = Self> {
+    /// `self / rhs`.
+    fn div(self, rhs: Rhs) -> Out;
+}
+
+/// `a % b` (H.10).
+pub trait Rem<Rhs = Self, Out = Self> {
+    /// `self % rhs`.
+    fn rem(self, rhs: Rhs) -> Out;
+}
+
+/// `-a` (H.10).
+pub trait Neg<Out = Self> {
+    /// `-self`.
+    fn neg(self) -> Out;
+}
+```
+
+The number types get their operators from `impl`s in `std/numbers.msl` whose bodies are `extern "intrinsic"` (P1.11): `Add`, `Sub`, `Mul`, `Div` for `UInt<N>`, `Int<N>` and `Float<N>`, `Rem` for the four float widths as well as the integers (SM-16), `Neg` for `Int<N>` and `Float<N>`, `PartialEq` and `PartialOrd` for the numbers and for `str` (lexicographic by code point), `PartialEq` for `bool`. What a type lacks it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`; `bool` has no `PartialOrd`; `bool`, the integers, the floats and `str` have no `Default`.
+
+`||` and `&&` are the functions of two traits whose right operand is a closure, so a body written in MSL evaluates it only when the left operand does not decide (§13 rule 1):
+
+```msl
+/// `a || b`: `b` is passed as a closure, so a body written in MSL evaluates it only when `a` does not decide (§13 rule 1).
+pub trait LogicalOr<Rhs = Self, Out = Self> {
+    /// `self || rhs()`.
+    fn logical_or<F: Fn() -> Rhs>(self, rhs: F) -> Out;
+}
+
+/// `a && b`: `b` is passed as a closure.
+pub trait LogicalAnd<Rhs = Self, Out = Self> {
+    /// `self && rhs()`.
+    fn logical_and<F: Fn() -> Rhs>(self, rhs: F) -> Out;
+}
+
+impl LogicalOr for bool {
+    fn logical_or<F: Fn() -> bool>(self, rhs: F) -> bool {
+        if self { true } else { rhs() }
+    }
+}
+
+impl LogicalAnd for bool {
+    fn logical_and<F: Fn() -> bool>(self, rhs: F) -> bool {
+        if self { rhs() } else { false }
+    }
+}
+
+/// Two events: fires in a microstep when either fires; a reaction on it runs once there (§13 rule 1).
+impl LogicalOr for Event {
+    extern "intrinsic" fn logical_or<F: Fn() -> Event>(self, rhs: F) -> Event;
+}
+
+/// An event and a guard: fires when the event fires and the guard, called in that microstep, is true (§13 rule 1).
+impl LogicalAnd<bool> for Event {
+    extern "intrinsic" fn logical_and<F: Fn() -> bool>(self, rhs: F) -> Event;
+}
+```
+
+- `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`. The short circuit of `bool` is the body of its impl, an `if`, and no rule of evaluation: `i < n && xs[i] > 0` does not panic at `i == n`.
+- What `!` and `bool && Event` are outside a guard and a reaction body, and how an `Event` reads as a `bool` inside one, is §13 rules 1, 2 and 9.
+- A model may implement `LogicalOr` and `LogicalAnd` for a type of its crate; `||` and `&&` then call that impl with the right operand as a closure.
+
 5. `Resolve` is the capability of a discrete nature to take several drives (§4 rule 8).
 
 ```rust
@@ -2306,6 +2409,83 @@ pub trait Resolve<X: Repr, V: Repr = X> {
     fn resolve<const N: usize>(drives: [X; N]) -> V;
 }
 ```
+
+A nature may have several `impl Resolve<X, V>`, one per driven type (§5.2.15); a drive picks its impl by the type it drives, two driven types on one carrier are `E0225`, a literal that several impls accept is `E0181`.
+
+6. `As`, `Zero`, `Reversible` and `IntoIterator` are the traits of the conversions and of the iterators.
+
+```msl
+/// `x as T` (§1.4.5): one `impl` per row of the table, each with the row's text as its intrinsic body. An enum without fields
+/// implements `As<uN>` and `As<iN>` by its declaration. A model writes no impl of `As`.
+pub trait As<T> {
+    /// `self as T`.
+    fn cast(self) -> T;
+}
+
+/// The additive identity of a number type, for `sum` (H.7).
+pub trait Zero {
+    /// The zero of the type.
+    const ZERO: Self;
+}
+
+/// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
+/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
+pub trait Reversible<T> {
+    /// The elements in reverse order.
+    fn rev(self) -> Iterator<T>;
+}
+
+/// What `zip` takes (H.7): an iterator, an integer range or an array.
+pub trait IntoIterator<T> {
+    /// The iterator over the elements.
+    fn into_iter(self) -> Iterator<T>;
+}
+```
+
+7. `Try` is how `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, `R` being the result type of the enclosing function or closure (P5.2).
+
+```msl
+/// How `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`,
+/// `R` being the result type of the enclosing function or closure (P5.2).
+pub trait Try<T, R> {
+    /// Continue with the payload, or break with the result to return.
+    fn branch(self) -> ControlFlow<T, R>;
+}
+
+/// The two outcomes of `Try::branch`.
+pub enum ControlFlow<C, B> {
+    /// The value goes on.
+    Continue(C),
+    /// The function returns this.
+    Break(B),
+}
+```
+
+`impl<T, U> Try<T, Option<U>> for Option<T>` is written in MSL (§22.11). A function or a closure whose result type has no `Try` impl for the operand: `?` is `E0180`, naming the missing impl; `?` outside a function and a closure is `E0185`. A model may implement `Try` for its own types.
+
+8. `Omittable` marks a type whose parameter may be left out (§3.2.2).
+
+```msl
+/// A type whose parameter may be left out (§3.2.2): the maximal trailing run of parameters whose type implements `Omittable`
+/// are the optional ones, and a left-out one is `Omittable::omitted()`.
+pub trait Omittable {
+    /// The value of a left-out parameter.
+    fn omitted() -> Self;
+}
+```
+
+9. `Lift` is the one implicit conversion (§3.2.3).
+
+```msl
+/// The one implicit conversion (§3.2.3): an argument that does not unify with its parameter type `Self` is passed through the
+/// one impl of `Lift<U>` that accepts it, one step, at an argument position alone.
+pub trait Lift<U> {
+    /// The parameter value an argument `x` becomes.
+    fn lift(x: U) -> Self;
+}
+```
+
+`Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for Option<T>` is the one `std` impl of `Lift`. `Lift` is consulted only at the argument of a call, a connection and a param-block value, after unification fails, one step, never at a bare type parameter; two impls that accept one argument are `E0181`; it does not enter method lookup. A model may implement either trait.
 
 ### 22.8 Core primitives
 
@@ -2453,8 +2633,8 @@ The traits of the named variadic (§3.2.11 to §3.2.15), with which a function t
 #### 22.9.1 `RecordValue`, `RecordFields`
 
 ```rust
-/// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: the core implements it for every type
-/// with `Repr`, for `str`, and for a struct, tuple, array or `Option` made of them; `()` alone is no field type.
+/// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
+/// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
 pub trait RecordValue {}
 
 /// The record the fields of one call form (§3.2.13). The compiler implements it for each anonymous record type; no
@@ -2462,9 +2642,9 @@ pub trait RecordValue {}
 pub trait RecordFields {}
 ```
 
-1. `RecordValue` holds for a type with `Repr` (§2), for `str`, for a struct, tuple, array or `Option` whose leaves are those types, and for a type parameter bounded by it. `()` alone has no `Repr`: a field of type `()` is `E0606`.
+1. `RecordValue` holds for every type with `Repr` (§2), for `str`, and **structurally**, by P1.12, for a tuple, an array, a struct and an enum whose every part has it: a struct with a text field, `(u8, str)`, `[str; 2]` and `Option<str>` are record values, and so are `()`, a unit struct, a single-variant enum and `[T; 0]`. A field of type `()` is printed `()`. No blanket impl is written, so nothing overlaps. A type parameter bounded by it has it.
 2. `RecordFields` holds for the anonymous record type of the fields of one call (§3.2.13), and for a type parameter bounded by it. Its forwarded fields (§3.2.15) are a type parameter's until the call is instantiated.
-3. Neither trait is implemented by a written `impl`; both are found by the compiler as declarations of `std`, never by their spelling.
+3. `RecordValue` is an **intrinsic trait** (P1.4): its impls for the number types, `bool` and `str` are written in `std`, the structural ones are given by P1.12, and a written `impl` elsewhere is `E0187`. A struct or an enum is a `RecordValue` without a `#[derive]`; `RecordValue` is never written in a `#[derive]` (`E0904`). `RecordFields` is no written `impl` either; both are found by the compiler as declarations of `std`, never by their spelling.
 
 #### 22.9.2 `emit`
 
@@ -2482,7 +2662,9 @@ pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);
 
 The types of a range and of an iterator are declared in `std::sequences`, file `sequences.msl`, and re-exported by the prelude. Only the engine holds their values, so each is an `extern "intrinsic"` struct (§3 rule 10): no field, and no struct expression makes one (`E0186`). They name what a signature of the library takes and yields (H.5 to H.7); a range or an iterator lives where it is used or bound by a `let`, so a model writes neither type (H.9).
 
-The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds also finds those of the iterator it is (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value; `and_then` alone wants a closure literal, because a function whose result is an `Option` is no value. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
+The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds finds those of the iterator it is in rank 1 like any inherent function (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value; `and_then` takes any `Fn` value, as `map` and `then` do: a function whose result is an `Option` is a value like any, with the type `fn(..) -> T?`. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
+
+`sum` is bounded by `Add` and `Zero` (`fn sum(self) -> T where T: Add + Zero`); `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on the trait the reversible sources implement (`Reversible`, §22.7). `impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of `Iterator<T>` that H.6 gives a range, each written in MSL as `self.into_iter().f(..)`.
 
 ```rust
 /// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
@@ -2533,7 +2715,7 @@ impl<T> Range<T> {
 }
 
 /// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3
-/// allows it, which the core keeps track of, and a closure literal argument is inlined, any other argument (a function's name, a closure variable) is called as a function value, except for `and_then`, which wants a closure literal.
+/// allows it, which the core keeps track of, and a closure literal argument is inlined, any other argument (a function's name, a closure variable) is called as a function value.
 impl<T> Iterator<T> {
     /// `f(x)` for each element `x`.
     pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
@@ -2544,7 +2726,7 @@ impl<T> Iterator<T> {
     /// `init` replaced by `f(acc, x)` for each element, the last `acc`.
     pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
 
-    /// The elements added with `+` from zero; `T` is an integer or a float type.
+    /// The elements added with `+` from `T::ZERO`; `T: Add + Zero`.
     pub extern "intrinsic" fn sum(self) -> T;
 
     /// The number of elements.
@@ -2569,11 +2751,11 @@ impl<T> Iterator<T> {
 
 ### 22.11 `Option`
 
-The optional value is an ordinary enum of `std::option`, file `option.msl`; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) name this declaration, and a model's own `Option` is another enum with none of them. The core gives it its layout (§2), and the methods of H.4 are `extern "intrinsic"` methods of `impl<T> Option<T>` in the same file, found by the ordinary method lookup; one that takes a closure is generic with an `Fn` bound; a closure literal is inlined and a function's name or a closure variable is called as a value, except in `and_then`, which wants a literal.
+The optional value is an ordinary enum of `std::option`, file `option.msl`, with `#[derive(..)]` like any enum; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. No rule of the compiler, the checker, the elaborator or the transpiler names `Option`. `T?` is its type in every type position (§1.2.8, Appendix B); `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) are the traits `Try`, `Omittable` and `Lift` of §22.7, implemented here; a model's own `Option` is another enum with none of them. Its layout is the layout of every enum with a payload (§2): one tag level, true for `Some`, then `T`. The methods of H.4 are written in MSL in the same file, found by the ordinary method lookup. The block below is marked `msl` and not `rust` until `std/option.msl` holds it (phase 4c).
 
-```rust
-/// A value of type `T` or none (§3.3). `?` (§1.8.14), a trailing parameter left out (§3.2.2) and an argument that is its
-/// implicit `Some` (§3.2.3) are this enum's; the core gives it its layout (§2) and the methods of Appendix H.4.
+```msl
+/// A value of type `T` or none (§3.3), written `T?`. The enum is ordinary: its tag and its layout are those of §2's rule for an enum.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Option<T> {
     /// No value.
     None,
@@ -2581,36 +2763,81 @@ pub enum Option<T> {
     Some(T),
 }
 
-/// The methods of `Option` (Appendix H.4), whose bodies the core gives: it holds the representation an option has.
+impl<T> Default for Option<T> {
+    /// `None`: the value a carrier of type `T?` starts at.
+    fn default() -> T? { None }
+}
+
+/// `?` on an option (§1.8.14): continue with the payload, or return `None`.
+impl<T, U> Try<T, U?> for T? {
+    fn branch(self) -> ControlFlow<T, U?> {
+        match self {
+            Some(v) => ControlFlow::Continue(v),
+            None => ControlFlow::Break(None),
+        }
+    }
+}
+
+/// A parameter of type `T?` may be left out (§3.2.2).
+impl<T> Omittable for T? {
+    fn omitted() -> T? { None }
+}
+
+/// The implicit `Some` of an argument (§3.2.3).
+impl<T> Lift<T> for T? {
+    fn lift(x: T) -> T? { Some(x) }
+}
+
+/// The methods of `Option` (Appendix H.4).
 impl<T> Option<T> {
     /// Whether the value is a `Some`.
-    pub extern "intrinsic" fn is_some(self) -> bool;
+    pub fn is_some(self) -> bool {
+        match self { Some(_) => true, None => false }
+    }
 
     /// Whether the value is `None`.
-    pub extern "intrinsic" fn is_none(self) -> bool;
+    pub fn is_none(self) -> bool {
+        match self { Some(_) => false, None => true }
+    }
 
     /// The payload of a `Some`; panics on `None` (§1 rule 11).
-    pub extern "intrinsic" fn unwrap(self) -> T;
+    pub fn unwrap(self) -> T {
+        match self { Some(v) => v, None => panic("unwrap on None") }
+    }
 
     /// The payload of a `Some`; panics on `None` with `msg`.
     pub extern "intrinsic" fn expect(self, msg: str) -> T;
 
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
-    pub extern "intrinsic" fn unwrap_or(self, d: T) -> T;
+    pub fn unwrap_or(self, d: T) -> T {
+        match self { Some(v) => v, None => d }
+    }
 
     /// The payload of a `Some`, `f()` on `None`; `f` is called only then.
-    pub extern "intrinsic" fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T;
+    pub fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T {
+        match self { Some(v) => v, None => f() }
+    }
 
     /// `Some(f(v))` for `Some(v)`, `None` for `None`.
-    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Option<U>;
+    pub fn map<U, F: Fn(T) -> U>(self, f: F) -> U? {
+        match self { Some(v) => Some(f(v)), None => None }
+    }
 
     /// `f(v)` for `Some(v)`, `None` for `None`.
-    pub extern "intrinsic" fn and_then<U, F: Fn(T) -> Option<U>>(self, f: F) -> Option<U>;
+    pub fn and_then<U, F: Fn(T) -> U?>(self, f: F) -> U? {
+        match self { Some(v) => f(v), None => None }
+    }
 
     /// The value when it is a `Some`, `o` otherwise.
-    pub extern "intrinsic" fn or(self, o: Option<T>) -> Option<T>;
+    pub fn or(self, o: T?) -> T? {
+        match self { Some(v) => Some(v), None => o }
+    }
 }
 ```
+
+1. `Option<u8>` is ordered by the derive (`None` below every `Some`); `Option<bool>` is not, because `bool` has no `PartialOrd`. `() == ()` holds.
+2. `Option` carries `RecordValue` and `TableRow` by the structural impls of P1.4 (a record field or a table cell of type `T?` whose `T` has them), not by a rule that names it.
+3. `x as T?` is `(x as T)?`. The POM keeps `T?` as written.
 
 ### 22.12 The methods of the numbers and `bool`
 
