@@ -200,10 +200,10 @@ longer has: what a type may hold is what its declaration says
 
 **Static semantics**
 
-1. A doc comment, like an attribute, attaches to the node that follows it: a module,
-   a port, a param, a signal, a `let`, a nature, a type, a function, a struct field, an enum variant. Beyond these, an attribute may precede
-   every statement, a reaction, a definition, a generation `for` or `if`, a nature field, a
-   contribution and a commit; a doc comment is an attribute and goes in the same places, and `#[doc = ".."]` stands exactly
+1. A doc comment, like an attribute, attaches to the node that follows it: every node the grammar writes with `attrs`
+   ([B.3](appendix_b_grammar.md#b3-the-grammar)) takes one (every item, a port, a param, a signal, a `let`, a nature field, a struct,
+   tuple or variant field, an enum variant, a statement, a reaction, a definition, a generation `for` or `if`, a
+   contribution, a commit, a match arm), and `#[doc = ".."]` stands exactly
    there and nowhere else (A.1). A function parameter, a generic parameter, a struct-literal field and `self` take no doc comment
    and no `#[doc]` ([B.3.6](appendix_b_grammar.md#b36-forms-that-are-not-part-of-the-language)); the one attribute a parameter takes is
    `#[stage(S)]` on a parameter of an `extern "intrinsic"` item, and a port of an `extern "intrinsic"` module takes it likewise (A.1). A doc comment

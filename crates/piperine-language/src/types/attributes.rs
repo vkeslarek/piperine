@@ -58,7 +58,7 @@ impl AttributeSite {
             AttributeSite::ExternFunction => "an `extern \"C\" fn`",
             AttributeSite::ExternModule => "an `extern` module",
             AttributeSite::IntrinsicItem => "an `extern \"intrinsic\"` function or module, or a parameter of one",
-            AttributeSite::DocComment => "where a doc comment attaches (A.4 rule 1)",
+            AttributeSite::DocComment => "a node that takes a doc comment (A.4 rule 1)",
         }
     }
 }
