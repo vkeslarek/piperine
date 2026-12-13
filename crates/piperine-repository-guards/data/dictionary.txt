@@ -50,6 +50,7 @@ address
 addresses
 addressing
 adds
+adjacency
 admit
 admits
 admittance
@@ -200,6 +201,7 @@ attempts
 attenuator
 attribute
 attributes
+augment
 authored
 authoring
 authors
@@ -449,6 +451,7 @@ clashes
 clashing
 class
 classes
+classification
 classified
 classifier
 classifies
@@ -1632,6 +1635,7 @@ latest
 law
 laws
 lay
+layer
 layout
 layouts
 lays
@@ -1947,6 +1951,7 @@ nominal
 non
 none
 nonlinear
+nonsingular
 nonuniform
 nonzero
 noop
@@ -3258,6 +3263,7 @@ unwritten
 up
 update
 upper
+upstream
 upward
 urls
 us

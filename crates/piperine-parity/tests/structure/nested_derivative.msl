@@ -1,0 +1,92 @@
+//! A `ddt` of a `ddt` (Part IV §14.5: the argument of `ddt` is any `f64` expression), which a transient refuses
+//! (§17.2 Resolution "a derivative of a derivative"): inline, through a node, through a current, three in a row,
+//! summed over a `for` that unrolls and under `ddx`; beside it the forms that run: a second-order equation written with
+//! `ddt(ddt(..))` of its own node, a differentiator into a capacitor, and the small-signal analysis of a chain. The
+//! deck `nested_ode.cir` is the ngspice twin of `OdeBench`.
+
+/// A potential `1 + 1e6·t²` volts: a parabola, still at the operating point.
+module Parabola(p: Electrical) {}
+analog for Parabola { v(p, gnd) +> 1.0 + 1.0e6 * now() * now(); }
+
+/// A potential `1e9·t³` volts.
+module Cubic(p: Electrical) {}
+analog for Cubic { v(p, gnd) +> 1.0e9 * now() * now() * now(); }
+
+/// `v(o) = d²(1 µ·v(a))/dt²`.
+module Line(a: Electrical, o: Electrical) {}
+analog for Line { v(o, gnd) +> ddt(ddt(v(a, gnd) * 1u)); }
+
+/// `v(o) = d³(1 n·v(a))/dt³`.
+module Jerk(a: Electrical, o: Electrical) {}
+analog for Jerk { v(o, gnd) +> ddt(ddt(ddt(v(a, gnd) * 1n))); }
+
+/// The sum of `d²(1 µ·v(a)·(j + 1))/dt²` over `j` in `0..2`, a loop of constant trip count.
+module Summed(a: Electrical, o: Electrical) {}
+analog for Summed {
+    let s = 0.0;
+    for j in 0..2 {
+        s = s + ddt(ddt(v(a, gnd) * 1u * (j as f64 + 1.0)));
+    }
+    v(o, gnd) +> s;
+}
+
+/// `ddx` of `d²(1 µ·v(a))/dt² · v(a)` against `v(a)`: the result of the `ddt` is a constant leaf (§14.2.3).
+module Partial(a: Electrical, o: Electrical) {}
+analog for Partial { v(o, gnd) +> ddx(ddt(ddt(v(a, gnd) * 1u)) * v(a, gnd), v(a, gnd)); }
+
+/// A potential `ddt(1m·v(a))` on `o`: one differentiator.
+module Differentiator(a: Electrical, o: Electrical) {}
+analog for Differentiator { v(o, gnd) +> ddt(v(a, gnd) * 1m); }
+
+/// A current `ddt(1m·v(a))` into `o`: one differentiator, as a flow.
+module CurrentDifferentiator(a: Electrical, o: Electrical) {}
+analog for CurrentDifferentiator { i(gnd, o) +> ddt(v(a, gnd) * 1m); }
+
+/// A resistor of `r` ohms.
+module Resistor(p: Electrical, n: Electrical) { r: f64 = 1000.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A capacitor of `c` farads.
+module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1e-7; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+
+/// A potential `ac` volts in a small-signal analysis, 0 otherwise.
+module SmallSignalSource(p: Electrical) { ac: f64 = 0.0; }
+analog for SmallSignalSource { v(p, gnd) +> ac_stim(ac); }
+
+/// `Line` on the parabola, inline.
+module InlineBench() { signal a: Electrical; signal o: Electrical; let s = Parabola(a); let m = Line(a, o); }
+
+/// Two differentiators through the node `m`.
+module NodeBench() { signal a: Electrical; signal m: Electrical; signal o: Electrical; let s = Parabola(a); let d1 = Differentiator(a, m); let d2 = Differentiator(m, o); }
+
+/// A differentiator as a current into 1 kΩ, then a differentiator of that node.
+module CurrentBench() { signal a: Electrical; signal m: Electrical; signal o: Electrical; let s = Parabola(a); let d1 = CurrentDifferentiator(a, m); let r = Resistor(m, gnd); let d2 = Differentiator(m, o); }
+
+/// `Jerk` on the cubic: three in a row.
+module ThriceBench() { signal a: Electrical; signal o: Electrical; let s = Cubic(a); let m = Jerk(a, o); }
+
+/// `Summed` on the parabola.
+module SummedBench() { signal a: Electrical; signal o: Electrical; let s = Parabola(a); let m = Summed(a, o); }
+
+/// `Partial` on the parabola.
+module PartialBench() { signal a: Electrical; signal o: Electrical; let s = Parabola(a); let m = Partial(a, o); }
+
+/// `LC·x'' + RC·x' + x = u` with `L` = 1 mH, `C` = 1 µF, `R` = 20 Ω and `u = 1 + 1000·t`, written with `ddt(ddt(..))` of
+/// its own node: every `ddt` integrates, as a series RLC's capacitor voltage does.
+module Ode(x: Electrical) {}
+analog for Ode { i(x, gnd) +> 1.0e-9 * ddt(ddt(v(x, gnd))) + 2.0e-5 * ddt(v(x, gnd)) + v(x, gnd) - (1.0 + 1.0e3 * now()); }
+
+/// `Ode` on its node.
+module OdeBench() { signal x: Electrical; let e = Ode(x); }
+
+/// A differentiator of the parabola (`v(m) = 2000·t` V), a capacitor from `m` to `n` and a resistor from `n` to ground:
+/// no `ddt` differentiates a derivative, so `v(n) = 0.2·(1 − e^(−t/τ))`, τ = 100 µs.
+module DifferentiatorRcBench() { signal a: Electrical; signal m: Electrical; signal n: Electrical; let s = Parabola(a); let d1 = Differentiator(a, m); let c = Capacitor(m, n); let r = Resistor(n, gnd); }
+
+/// `Line` on a small-signal source of magnitude 1: `v(o) = −ω²·1 µ·v(a)` at every frequency.
+module SmallSignalBench() { signal a: Electrical; signal o: Electrical; let s = SmallSignalSource { ac: 1.0 }(a); let m = Line(a, o); }
+
+/// A differentiator of the parabola (`v(m) = 2000·t` V) through 1 kΩ into 100 nF, and a differentiator of the RC node:
+/// the node moves with the first derivative, so the second differentiator reads a derivative through the solve.
+module RcChainBench() { signal a: Electrical; signal m: Electrical; signal n: Electrical; signal o: Electrical; let s = Parabola(a); let d1 = Differentiator(a, m); let r = Resistor(m, n); let c = Capacitor(n, gnd); let d2 = Differentiator(n, o); }

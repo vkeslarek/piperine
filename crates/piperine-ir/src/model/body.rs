@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -82,6 +82,10 @@ pub struct BodyData {
     /// sees where one was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) partial_derivatives: Vec<PartialDerivative>,
+    /// The `ddt`s that are whole addends of a contribution, each by its addend's value, kept so a
+    /// report names where the `ddt` was written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) whole_derivatives: Vec<WholeDerivative>,
     /// The modules placed in an expression whose nodes or `analog` statements joined this body.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) hoisted: Vec<Hoisted>,

@@ -150,6 +150,17 @@ pub struct PartialDerivative {
     pub origin: IrOrigin,
 }
 
+/// A `ddt` that is a whole addend of a contribution (an `Operator::Ddt` addend): the addend's
+/// value and where its `ddt` was written, so a report names the `ddt` itself rather than its
+/// argument (§17.2, `E0512`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WholeDerivative {
+    /// The value of the addend: the `ddt`'s argument, as lowered.
+    pub value: ExpressionId,
+    /// Source location of the `ddt`.
+    pub origin: IrOrigin,
+}
+
 /// A module placed in an expression whose node or `analog` statements joined this body (Appendix
 /// C.1.1): `name` is the placement's name in the body (`lag`, `Lag$1`), `module` the placed
 /// module. The IR keeps the walkable record so a reader sees what was placed where.

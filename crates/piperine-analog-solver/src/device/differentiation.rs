@@ -1,0 +1,418 @@
+//! The chains of derivatives a transient refuses (§17.2 Resolution "a derivative of a derivative", Appendix C.2),
+//! found from the matrix pattern alone.
+//!
+//! The pattern's rows are matched to its unknowns (Hopcroft and Karp) and split into strongly connected
+//! blocks (Tarjan): a block's unknowns are solved together, after the blocks they read. A `TIME_DERIVATIVE`
+//! term **integrates** when some unknown its state reads is solved in one of its rows' blocks: its derivative
+//! takes part in solving its own state, as a capacitor's on a node does. Otherwise it **differentiates**: its state
+//! is known before its derivative, as a `ddt` of a drive is. A differentiating term whose state reads, through any
+//! block it reads, a row another differentiating term adds its derivative to is a **chain**: it would differentiate a
+//! derivative, which a transient refuses before its first step. Every term keeps TR-BDF2's companion.
+
+use piperine_abi::shape::specification::TermOperator;
+
+use super::plan::{DeviceInstancePlan, HeldRead, TermPlan};
+
+/// The rows a matching gives each column and the column it gives each row; `None` where none.
+#[derive(Debug)]
+struct Matching {
+    /// Per row, its column.
+    column_of_row: Vec<Option<usize>>,
+    /// Per column, its row.
+    row_of_column: Vec<Option<usize>>,
+}
+
+impl Matching {
+    /// A maximum matching of the rows of `adjacency` (the columns of each row) to `columns` columns, by
+    /// Hopcroft and Karp's shortest augmenting paths after a greedy start.
+    fn maximum(adjacency: &[Vec<usize>], columns: usize) -> Matching {
+        let mut matching = Matching { column_of_row: vec![None; adjacency.len()], row_of_column: vec![None; columns] };
+        for (row, adjacent) in adjacency.iter().enumerate() {
+            if let Some(&column) = adjacent.iter().find(|column| matching.row_of_column[**column].is_none()) {
+                matching.join(row, column);
+            }
+        }
+        let mut layers = vec![usize::MAX; adjacency.len()];
+        while matching.layer(adjacency, &mut layers) {
+            let mut next = vec![0usize; adjacency.len()];
+            for row in 0..adjacency.len() {
+                if matching.column_of_row[row].is_none() {
+                    matching.augment(adjacency, row, &mut layers, &mut next);
+                }
+            }
+        }
+        matching
+    }
+
+    /// Matches `row` to `column`.
+    fn join(&mut self, row: usize, column: usize) {
+        self.column_of_row[row] = Some(column);
+        self.row_of_column[column] = Some(row);
+    }
+
+    /// The breadth-first layers from the free rows; `true` when a free column is reachable.
+    fn layer(&self, adjacency: &[Vec<usize>], layers: &mut [usize]) -> bool {
+        let mut queue = std::collections::VecDeque::new();
+        for (row, layer) in layers.iter_mut().enumerate() {
+            *layer = if self.column_of_row[row].is_none() { 0 } else { usize::MAX };
+            if *layer == 0 {
+                queue.push_back(row);
+            }
+        }
+        let mut free = false;
+        while let Some(row) = queue.pop_front() {
+            for &column in &adjacency[row] {
+                match self.row_of_column[column] {
+                    None => free = true,
+                    Some(other) if layers[other] == usize::MAX => {
+                        layers[other] = layers[row] + 1;
+                        queue.push_back(other);
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        free
+    }
+
+    /// One augmenting path from the free row `start` along the layers, depth first without recursion;
+    /// `next` is where each row's search stands.
+    fn augment(&mut self, adjacency: &[Vec<usize>], start: usize, layers: &mut [usize], next: &mut [usize]) {
+        let mut path = vec![start];
+        while let Some(&row) = path.last() {
+            let Some(&column) = adjacency[row].get(next[row]) else {
+                layers[row] = usize::MAX;
+                path.pop();
+                continue;
+            };
+            next[row] += 1;
+            match self.row_of_column[column] {
+                None => {
+                    for &taken in path.iter().rev() {
+                        self.join(taken, adjacency[taken][next[taken] - 1]);
+                    }
+                    return;
+                }
+                Some(other) if layers[other] == layers[row].wrapping_add(1) => path.push(other),
+                Some(_) => {}
+            }
+        }
+    }
+}
+
+/// The strongly connected blocks of the rows under a matching: row `k` follows row `i` when `k` reads the
+/// column matched to `i`.
+#[derive(Debug)]
+struct Blocks {
+    /// Per row, its block; blocks are numbered sinks first, so a block reads only blocks of larger numbers.
+    of_row: Vec<usize>,
+    /// The number of blocks.
+    count: usize,
+}
+
+impl Blocks {
+    /// The blocks of `adjacency` under `matching`, by Tarjan's algorithm without recursion; `readers` gives
+    /// the rows that read each column.
+    fn of(readers: &[Vec<usize>], matching: &Matching) -> Blocks {
+        let rows = matching.column_of_row.len();
+        let successors = |row: usize| -> &[usize] { matching.column_of_row[row].map_or(&[], |column| readers[column].as_slice()) };
+        let mut index = vec![usize::MAX; rows];
+        let mut low = vec![0usize; rows];
+        let mut on_stack = vec![false; rows];
+        let mut stack = Vec::new();
+        let mut of_row = vec![usize::MAX; rows];
+        let mut count = 0;
+        let mut counter = 0;
+        for root in 0..rows {
+            if index[root] != usize::MAX {
+                continue;
+            }
+            let mut frames: Vec<(usize, usize)> = vec![(root, 0)];
+            index[root] = counter;
+            low[root] = counter;
+            counter += 1;
+            stack.push(root);
+            on_stack[root] = true;
+            while let Some(&(row, position)) = frames.last() {
+                if let Some(&next) = successors(row).get(position) {
+                    if let Some(frame) = frames.last_mut() {
+                        frame.1 += 1;
+                    }
+                    if index[next] == usize::MAX {
+                        index[next] = counter;
+                        low[next] = counter;
+                        counter += 1;
+                        stack.push(next);
+                        on_stack[next] = true;
+                        frames.push((next, 0));
+                    } else if on_stack[next] {
+                        low[row] = low[row].min(index[next]);
+                    }
+                    continue;
+                }
+                frames.pop();
+                if let Some(&(parent, _)) = frames.last() {
+                    low[parent] = low[parent].min(low[row]);
+                }
+                if low[row] == index[row] {
+                    while let Some(member) = stack.pop() {
+                        on_stack[member] = false;
+                        of_row[member] = count;
+                        if member == row {
+                            break;
+                        }
+                    }
+                    count += 1;
+                }
+            }
+        }
+        Blocks { of_row, count }
+    }
+}
+
+/// One `TIME_DERIVATIVE` term as the classification reads it.
+#[derive(Debug)]
+struct DerivativeTerm {
+    /// Its instance and term.
+    at: (usize, usize),
+    /// The rows it adds its derivative to.
+    rows: Vec<usize>,
+    /// The unknowns its state reads.
+    columns: Vec<usize>,
+}
+
+/// A chain of derivatives a transient refuses before its first step (§17.2 Resolution "a derivative of a
+/// derivative"): the differentiating term `reader` reads the derivative of the differentiating term `source`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ChainRefusal {
+    /// The instance and term that differentiates a derivative.
+    pub reader: (usize, usize),
+    /// The instance and term whose derivative it differentiates.
+    pub source: (usize, usize),
+}
+
+/// The classification of a circuit's `TIME_DERIVATIVE` terms.
+pub(crate) struct DerivativeClassification;
+
+impl DerivativeClassification {
+    /// The first chain of `instances`, if any: a differentiating term whose state reads the derivative of another
+    /// differentiating term.
+    pub fn chain(instances: &[DeviceInstancePlan]) -> Option<ChainRefusal> {
+        let derivatives = Self::derivatives(instances);
+        if derivatives.len() < 2 {
+            return None;
+        }
+        let (adjacency, unknowns) = Self::adjacency(instances);
+        Self::first_chain(&derivatives, &adjacency, unknowns).map(|(reader, source)| ChainRefusal { reader: derivatives[reader].at, source: derivatives[source].at })
+    }
+
+    /// The first `(reader, source)` among `derivatives` in the pattern `adjacency` (the columns of each row) over
+    /// `unknowns` unknowns: `reader` differentiates and one of the blocks its state reads, or a block they read
+    /// transitively, holds a row of the differentiating term `source`.
+    fn first_chain(derivatives: &[DerivativeTerm], adjacency: &[Vec<usize>], unknowns: usize) -> Option<(usize, usize)> {
+        let mut readers = vec![Vec::new(); unknowns];
+        for (row, columns) in adjacency.iter().enumerate() {
+            for &column in columns {
+                readers[column].push(row);
+            }
+        }
+        let matching = Matching::maximum(adjacency, unknowns);
+        let blocks = Blocks::of(&readers, &matching);
+        let block_of_column = |column: usize| matching.row_of_column[column].map(|row| blocks.of_row[row]);
+        let integrates: Vec<bool> = derivatives
+            .iter()
+            .map(|d| d.rows.iter().any(|row| d.columns.iter().any(|column| block_of_column(*column) == Some(blocks.of_row[*row]))))
+            .collect();
+        let read = Self::block_reads(adjacency, &blocks, &block_of_column);
+        let differentiating: Vec<usize> = (0..derivatives.len()).filter(|k| !integrates[*k]).collect();
+        differentiating.iter().find_map(|&reader| {
+            let start: Vec<usize> = derivatives[reader].columns.iter().filter_map(|c| block_of_column(*c)).collect();
+            let upstream = Self::upstream_blocks(&start, &read, blocks.count);
+            differentiating
+                .iter()
+                .find(|&&source| source != reader && derivatives[source].rows.iter().any(|row| upstream[blocks.of_row[*row]]))
+                .map(|&source| (reader, source))
+        })
+    }
+
+    /// Per block, the other blocks its rows read.
+    fn block_reads(adjacency: &[Vec<usize>], blocks: &Blocks, block_of_column: &dyn Fn(usize) -> Option<usize>) -> Vec<Vec<Option<usize>>> {
+        let mut read: Vec<Vec<Option<usize>>> = vec![Vec::new(); blocks.count];
+        for (row, columns) in adjacency.iter().enumerate() {
+            let block = blocks.of_row[row];
+            for column in columns {
+                let other = block_of_column(*column);
+                if other != Some(block) {
+                    read[block].push(other);
+                }
+            }
+        }
+        for list in &mut read {
+            list.sort_unstable();
+            list.dedup();
+        }
+        read
+    }
+
+    /// Per block of `count`, whether it is one of `start` or a block they read, transitively.
+    fn upstream_blocks(start: &[usize], read: &[Vec<Option<usize>>], count: usize) -> Vec<bool> {
+        let mut seen = vec![false; count];
+        let mut stack: Vec<usize> = start.to_vec();
+        while let Some(block) = stack.pop() {
+            if std::mem::replace(&mut seen[block], true) {
+                continue;
+            }
+            stack.extend(read[block].iter().flatten().copied());
+        }
+        seen
+    }
+
+    /// Every `TIME_DERIVATIVE` term with a row: its rows and the unknowns its state reads, directly or
+    /// through a limit's proposed value.
+    fn derivatives(instances: &[DeviceInstancePlan]) -> Vec<DerivativeTerm> {
+        let mut out = Vec::new();
+        for (i, inst) in instances.iter().enumerate() {
+            for (t, term) in inst.terms.iter().enumerate().filter(|(_, term)| term.operator == TermOperator::TimeDerivative) {
+                let rows: Vec<usize> = [&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index()).collect();
+                if !rows.is_empty() {
+                    out.push(DerivativeTerm { at: (i, t), rows, columns: Self::columns(inst, term) });
+                }
+            }
+        }
+        out
+    }
+
+    /// The unknowns the value of `term` reads: its own partials' columns and those of the limits it reads.
+    fn columns(inst: &DeviceInstancePlan, term: &TermPlan) -> Vec<usize> {
+        let limits = term.via.iter().filter_map(|(_, held)| match held {
+            HeldRead::Limit(limit) => Some(&inst.limits[*limit]),
+            HeldRead::Source(_) => None,
+        });
+        let mut columns: Vec<usize> =
+            term.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|limit| limit.partial.iter().map(|(_, c)| c))).filter_map(|c| c.index()).collect();
+        columns.sort_unstable();
+        columns.dedup();
+        columns
+    }
+
+    /// The matrix pattern as the columns of each row, and the number of unknowns.
+    fn adjacency(instances: &[DeviceInstancePlan]) -> (Vec<Vec<usize>>, usize) {
+        let mut entries = Vec::new();
+        for inst in instances {
+            for term in &inst.terms {
+                let columns = Self::columns(inst, term);
+                for row in [&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index()) {
+                    entries.extend(columns.iter().map(|column| (row, *column)));
+                }
+            }
+        }
+        let unknowns = entries.iter().map(|(row, column)| row.max(column) + 1).max().unwrap_or(0);
+        let mut adjacency = vec![Vec::new(); unknowns];
+        for (row, column) in entries {
+            adjacency[row].push(column);
+        }
+        for columns in &mut adjacency {
+            columns.sort_unstable();
+            columns.dedup();
+        }
+        (adjacency, unknowns)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_matching_reaches_every_row_of_a_nonsingular_pattern() {
+        // rows 0..3 over columns: 0 -> {1}, 1 -> {0, 1}, 2 -> {0, 2}: the greedy start leaves row 1 without a
+        // column, the augmenting path moves row 2 off column 0.
+        let adjacency = vec![vec![1], vec![0, 1], vec![0, 2]];
+        let matching = Matching::maximum(&adjacency, 3);
+        assert!(matching.column_of_row.iter().all(Option::is_some), "{matching:?}");
+        let mut columns: Vec<usize> = matching.column_of_row.iter().flatten().copied().collect();
+        columns.sort_unstable();
+        assert_eq!(columns, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn blocks_follow_what_each_row_solves() {
+        // a source row 0 solves column 0; rows 1 and 2 read each other's columns (a loop); row 3 reads column 1.
+        let adjacency = vec![vec![0], vec![0, 1, 2], vec![1, 2], vec![1, 3]];
+        let mut readers = vec![Vec::new(); 4];
+        for (row, columns) in adjacency.iter().enumerate() {
+            for column in columns {
+                readers[*column].push(row);
+            }
+        }
+        let matching = Matching::maximum(&adjacency, 4);
+        let blocks = Blocks::of(&readers, &matching);
+        assert_eq!(blocks.of_row[1], blocks.of_row[2], "the loop is one block");
+        assert_ne!(blocks.of_row[0], blocks.of_row[1]);
+        assert!(blocks.of_row[0] > blocks.of_row[1] && blocks.of_row[1] > blocks.of_row[3], "sinks first: {:?}", blocks.of_row);
+    }
+
+    /// The first chain of the derivatives `(rows, columns)` in the pattern `rows` (the columns of each row).
+    struct Pattern;
+
+    impl Pattern {
+        /// The first `(reader, source)` of `derivatives` over the pattern `rows`.
+        fn chain(rows: &[&[usize]], derivatives: &[(&[usize], &[usize])]) -> Option<(usize, usize)> {
+            let adjacency: Vec<Vec<usize>> = rows.iter().map(|columns| columns.to_vec()).collect();
+            let derivatives: Vec<DerivativeTerm> =
+                derivatives.iter().enumerate().map(|(k, (rows, columns))| DerivativeTerm { at: (0, k), rows: rows.to_vec(), columns: columns.to_vec() }).collect();
+            DerivativeClassification::first_chain(&derivatives, &adjacency, rows.len())
+        }
+    }
+
+    #[test]
+    fn a_ddt_of_a_ddt_of_a_drive_is_a_chain() {
+        // unknowns: 0 = v(a), 1 = the source's branch, 2 = the inner rate, 3 = v(o), 4 = the output's branch. Rows:
+        // 0 (KCL a) reads 1; 1 (branch a) reads 0; 2 (rate) reads 2 and the inner state's 0; 3 (KCL o) reads 4; 4
+        // (branch o) reads 3 and the outer state's 2. The outer term differentiates the inner one's derivative.
+        let rows: [&[usize]; 5] = [&[1], &[0], &[0, 2], &[4], &[2, 3]];
+        assert_eq!(Pattern::chain(&rows, &[(&[2], &[0]), (&[4], &[2])]), Some((1, 0)));
+    }
+
+    #[test]
+    fn a_ddt_of_a_ddt_of_its_own_node_integrates() {
+        // x''/w^2 + 2z x'/w + x = u: 0 = v(x), 1 = the rate. Row 0 reads 0, 1 (the outer state, the inner rate) and
+        // the inner state 0 again; row 1 (rate) reads 1 and 0. One block: every term integrates, no chain.
+        let rows: [&[usize]; 2] = [&[0, 1], &[0, 1]];
+        assert_eq!(Pattern::chain(&rows, &[(&[1], &[0]), (&[0], &[1]), (&[0], &[0])]), None);
+    }
+
+    #[test]
+    fn a_ddt_that_reads_a_node_of_an_rc_is_no_chain() {
+        // 0 = the RC node (its row reads itself: the capacitor and the resistor), 1 = the reader's node (its row reads
+        // itself and the reader's state, which reads 0). The RC's term integrates, so the reader reads no derivative
+        // of a differentiating term.
+        let rows: [&[usize]; 2] = [&[0], &[0, 1]];
+        assert_eq!(Pattern::chain(&rows, &[(&[0], &[0]), (&[1], &[0])]), None);
+    }
+
+    #[test]
+    fn a_ddt_of_a_ddt_of_an_rc_node_is_a_chain() {
+        // 0 = the RC node, 1 = the inner rate (its row reads 1 and the inner state's 0), 2 = v(o), 3 = the output's
+        // branch (reads 2 and the outer state's 1). The inner term differentiates the node, the outer its derivative.
+        let rows: [&[usize]; 4] = [&[0], &[0, 1], &[3], &[1, 2]];
+        assert_eq!(Pattern::chain(&rows, &[(&[0], &[0]), (&[1], &[0]), (&[3], &[1])]), Some((2, 1)));
+    }
+
+    #[test]
+    fn a_differentiator_read_by_a_capacitor_is_no_chain() {
+        // 0 = v(a), 1 = the source's branch, 2 = v(m), 3 = the differentiator's branch (reads 2 and its state's 0),
+        // 4 = the node n of the capacitor from m (rows 2 and 4 read 2 and 4) and the resistor to ground. The
+        // capacitor integrates, so it differentiates nothing.
+        let rows: [&[usize]; 5] = [&[1], &[0], &[2, 3, 4], &[0, 2], &[2, 4]];
+        assert_eq!(Pattern::chain(&rows, &[(&[3], &[0]), (&[2, 4], &[2, 4])]), None);
+    }
+
+    #[test]
+    fn a_ddt_of_a_node_a_capacitor_integrates_from_a_derivative_is_a_chain() {
+        // the pattern of the test above, and a differentiator of n: 5 = v(o), 6 = its branch (reads 5 and its
+        // state's 4). n is solved from the derivative of v(m), which the first differentiator forms.
+        let rows: [&[usize]; 7] = [&[1], &[0], &[2, 3, 4], &[0, 2], &[2, 4], &[6], &[4, 5]];
+        assert_eq!(Pattern::chain(&rows, &[(&[3], &[0]), (&[2, 4], &[2, 4]), (&[6], &[4])]), Some((2, 0)));
+    }
+}

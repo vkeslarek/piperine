@@ -827,7 +827,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 | `E0452` | `delay` without `max` whose `td` is not constant during an analysis (§14.6.2) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
-| §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`) | run |
+| §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`); a transient of a circuit with a chain of derivatives (`E0512`) | run |
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady` or `response` of `convolve` that reads what is not constant during an analysis (§14.14.1) | elaboration |
 | `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |

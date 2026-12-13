@@ -476,12 +476,22 @@ impl TransientSolver<'_> {
     /// step loop. The digital engine leaves the circuit for the run and comes
     /// back after it, whatever the outcome.
     pub fn solve(&mut self) -> Result<TransientAnalysisResult> {
+        self.refuse_chain()?;
         let resume = self.reentry_point()?;
         let commits = self.scheduled_commits()?;
         self.check_reentry_binding(&resume)?;
         let (side, run, settled, start) = self.sides(resume)?;
         let end = self.run_protocol(side, TransientRun { run, settled }, &start, &commits);
         self.finish_solve(end)
+    }
+
+    /// Refuses, before the operating point, a circuit in which a differentiating `ddt` reads the derivative of
+    /// another (§17.2 Resolution "a derivative of a derivative"): `E0512`, naming both.
+    fn refuse_chain(&self) -> Result<()> {
+        match self.system.circuit.abi.analog.chain_refusal() {
+            Some(detail) => Err(AnalogError::run(piperine_analog_solver::error::RunCode::E0512, SolverDomain::Transient, detail)),
+            None => Ok(()),
+        }
     }
 
     /// The captured step a re-entry starts from and the state it carries; `None` for a run from an

@@ -55,6 +55,12 @@ impl<'a> BodyPlanBuilder<'a> {
         BodyPlan::origin_text(self.received[b].origin.as_ref().unwrap_or(self.body.origin()))
     }
 
+    /// The `file:line:col` text of where the first whole `ddt` of branch `b` was written, the
+    /// origin of its `charge` term: the branch's own origin where the IR records none.
+    fn charge_origin(&self, b: usize) -> String {
+        self.received[b].ddt_origin.as_ref().map_or_else(|| self.branch_origin(b), BodyPlan::origin_text)
+    }
+
     // ---- pins ---------------------------------------------------------------------------------
 
     /// Every pin of the shape, in the order it lists them.
@@ -287,12 +293,13 @@ impl<'a> BodyPlanBuilder<'a> {
     fn branch_terms(&mut self, pins: &PlanPins, terms: &mut Vec<PlanTerm>) -> Result<(), PlanError> {
         let body = self.body;
         for (b, branch) in body.branches().iter().enumerate() {
-            let at = self.branch_origin(b);
+            let (at, charge_at) = (self.branch_origin(b), self.charge_origin(b));
             let (plus, minus) = (pins.terminal(body, branch.plus)?, pins.terminal(body, branch.minus)?);
             let shape = &mut self.shape;
             let mut term = |name: String, operator: TermOperator, plus: u32, minus: u32, what: PlanTerm| {
                 let (plus, minus) = (shape.term_end(plus), shape.term_end(minus));
-                shape.term(TermSpecification::new(&name, operator, plus, minus).origin(&at));
+                let at = if operator == TermOperator::TimeDerivative { &charge_at } else { &at };
+                shape.term(TermSpecification::new(&name, operator, plus, minus).origin(at));
                 terms.push(what);
             };
             let received = &self.received[b];

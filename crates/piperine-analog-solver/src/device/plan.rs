@@ -21,6 +21,8 @@ use piperine_abi::validate::Validator;
 use crate::error::AnalogError;
 use crate::netlist::{AnalogReference, AnalogNetlist};
 
+use super::differentiation::{ChainRefusal, DerivativeClassification};
+
 /// What the owner bound one pin of an instance to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AnalogBinding {
@@ -331,6 +333,8 @@ pub struct AnalogPlan {
     /// instance, reaction and read order; `None` for ground.
     pub(crate) samples: Vec<Option<usize>>,
     pattern: Vec<(AnalogReference, AnalogReference)>,
+    /// The chain of derivatives a transient refuses (§17.2 Resolution "a derivative of a derivative"), if any.
+    pub(crate) chain: Option<ChainRefusal>,
 }
 
 
@@ -344,6 +348,7 @@ impl AnalogPlan {
         for inst in instances {
             bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
+        let chain = DerivativeClassification::chain(&bound);
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
         for inst in &bound {
@@ -363,7 +368,7 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain })
     }
 
     /// Refuses a function that writes a `CONVOLUTION` term's kernel value, steady gain or response and

@@ -414,6 +414,21 @@ impl Assembly {
         Ok(())
     }
 
+    /// Why a transient cannot run the circuit, when a differentiating `ddt` reads the derivative another forms
+    /// (§17.2 Resolution "a derivative of a derivative"): the report names both, by instance and source position.
+    /// `None` in every other circuit.
+    pub fn chain_refusal(&self) -> Option<String> {
+        let chain = self.plan.chain?;
+        let place = |(i, t): (usize, usize)| {
+            let instance = &self.plan.instances[i];
+            let term = &instance.terms[t];
+            let origin = if term.origin.is_empty() { term.name.as_str() } else { term.origin.as_str() };
+            format!("the `ddt` at {origin} in `{}`", instance.path)
+        };
+        let (reader, source) = (place(chain.reader), place(chain.source));
+        Some(format!("{reader} differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does"))
+    }
+
     /// The limits that veto convergence of the iteration just assembled:
     /// those with `|x̂ − x| > 1e-6 + 1e-4·|x|`.
     pub fn limiting_active(&self) -> Vec<LimitState> {
