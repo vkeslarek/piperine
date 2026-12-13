@@ -913,6 +913,8 @@ pub enum SyntaxFnParam {
     SelfValue(Location),
     /// A named, typed parameter.
     Named {
+        /// The attributes written in front of the parameter (`#[stage(S)]`, A.1).
+        meta: SyntaxMetadata,
         /// Parameter name.
         name: Identifier,
         /// Parameter type.
@@ -922,6 +924,8 @@ pub enum SyntaxFnParam {
     },
     /// `..name: F`: the named variadic (§3.2.11), written with its two dots.
     Variadic {
+        /// The attributes written in front of the parameter.
+        meta: SyntaxMetadata,
         /// Variadic parameter name.
         name: Identifier,
         /// Variadic parameter type.
@@ -931,6 +935,17 @@ pub enum SyntaxFnParam {
     },
     /// A malformed parameter already reported by a diagnostic (`E0143`).
     Error(Location),
+}
+
+impl SyntaxFnParam {
+    /// This parameter with the attributes written in front of it; `self` and a malformed parameter carry none.
+    pub fn with_meta(self, written: SyntaxMetadata) -> SyntaxFnParam {
+        match self {
+            SyntaxFnParam::Named { name, value_type, span, .. } => SyntaxFnParam::Named { meta: written, name, value_type, span },
+            SyntaxFnParam::Variadic { name, value_type, span, .. } => SyntaxFnParam::Variadic { meta: written, name, value_type, span },
+            other => other,
+        }
+    }
 }
 
 /// The direction written on a port or bundle field.

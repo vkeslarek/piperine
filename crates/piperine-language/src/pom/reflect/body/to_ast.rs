@@ -404,10 +404,10 @@ impl<'d> Rebuild<'d> {
         let params = self.children_of(d, |c, data| match &data.kind {
             DeclarationKind::FnParam(FnParamData::SelfValue) => Some(ast::SyntaxFnParam::SelfValue(Self::location(data.span))),
             DeclarationKind::FnParam(FnParamData::Named { value_type: ty }) => {
-                Some(ast::SyntaxFnParam::Named { name: Self::identifier(self.name(c)), value_type: self.value_type(*ty), span: Self::location(data.span) })
+                Some(ast::SyntaxFnParam::Named { meta: self.meta(&data.meta), name: Self::identifier(self.name(c)), value_type: self.value_type(*ty), span: Self::location(data.span) })
             }
             DeclarationKind::FnParam(FnParamData::Variadic { value_type: ty }) => {
-                Some(ast::SyntaxFnParam::Variadic { name: Self::identifier(self.name(c)), value_type: self.value_type(*ty), span: Self::location(data.span) })
+                Some(ast::SyntaxFnParam::Variadic { meta: self.meta(&data.meta), name: Self::identifier(self.name(c)), value_type: self.value_type(*ty), span: Self::location(data.span) })
             }
             DeclarationKind::FnParam(FnParamData::Error) => Some(ast::SyntaxFnParam::Error(Self::location(data.span))),
             _ => None,

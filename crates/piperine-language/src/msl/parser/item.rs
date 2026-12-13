@@ -85,8 +85,22 @@ impl ItemGrammar {
         ItemGrammar::meta(h)
             .validate(|m, e, emitter| {
                 if !m.docs.is_empty() || !m.attributes.is_empty() {
-                    emitter.emit(ParseDiagnostics::removed("attributes and doc comments on a parameter", e.span()));
+                    emitter.emit(ParseDiagnostics::removed("attributes and doc comments on a generic parameter", e.span()));
                 }
+            })
+            .boxed()
+    }
+
+    /// The attributes in front of a function parameter are kept (`#[stage(S)]`, A.1; any other is `E0904` when the
+    /// attributes are checked); a doc comment there is the removed form (`E0900`, B.3.6), dropped.
+    pub(crate) fn parameter_meta<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxMetadata> {
+        ItemGrammar::meta(h)
+            .validate(|mut written, e, emitter| {
+                if !written.docs.is_empty() {
+                    emitter.emit(ParseDiagnostics::removed("attributes and doc comments on a generic parameter", e.span()));
+                    written.docs.clear();
+                }
+                written
             })
             .boxed()
     }
@@ -143,7 +157,7 @@ impl ItemGrammar {
             .then(h.value_type.clone())
             .validate(|(((word, at), name), ty), e, emitter| {
                 emitter.emit(ReservedMarker::report(word, at));
-                SyntaxFnParam::Named { name, value_type: ty, span: Location(e.span()) }
+                SyntaxFnParam::Named { meta: SyntaxMetadata::default(), name, value_type: ty, span: Location(e.span()) }
             });
         // `(a, b): T`: a parameter is a plain name.
         let pattern_param = any()
@@ -158,7 +172,7 @@ impl ItemGrammar {
                 emitter.emit(ParseDiagnostics::removed("pattern parameters", e.span()));
                 SyntaxFnParam::Error(Location(e.span()))
             });
-        let param = ItemGrammar::rejected_meta(h).ignore_then(TokenInput::first_of(vec![
+        let param = ItemGrammar::parameter_meta(h).then(TokenInput::first_of(vec![
             TokenInput::keyword(Keyword::SelfLower).map_with(|_, e| SyntaxFnParam::SelfValue(Location(e.span()))).boxed(),
             ref_receiver.boxed(),
             TokenInput::identifier()
@@ -169,7 +183,7 @@ impl ItemGrammar {
                     if let Some(span) = default {
                         emitter.emit(signature_error(span, "a default value"));
                     }
-                    SyntaxFnParam::Named { name, value_type: ty, span: Location(e.span()) }
+                    SyntaxFnParam::Named { meta: SyntaxMetadata::default(), name, value_type: ty, span: Location(e.span()) }
                 })
                 .boxed(),
             marked_param.boxed(),
@@ -177,7 +191,7 @@ impl ItemGrammar {
                 .ignore_then(TokenInput::identifier())
                 .then_ignore(TokenInput::punctuation(Punctuation::Colon))
                 .then(h.value_type.clone())
-                .map_with(|(name, ty), e| SyntaxFnParam::Variadic { name, value_type: ty, span: Location(e.span()) })
+                .map_with(|(name, ty), e| SyntaxFnParam::Variadic { meta: SyntaxMetadata::default(), name, value_type: ty, span: Location(e.span()) })
                 .boxed(),
             TokenInput::punctuation(Punctuation::DotDotDot)
                 .validate(move |_, e, emitter| {
@@ -186,7 +200,20 @@ impl ItemGrammar {
                 })
                 .boxed(),
             pattern_param.boxed(),
-        ]));
+        ]))
+        .validate(|(written, parameter), e, emitter| {
+            if matches!(parameter, SyntaxFnParam::SelfValue(_)) && !written.attributes.is_empty() {
+                emitter.emit(Rich::custom(
+                    e.span(),
+                    Custom {
+                        code: "E0904",
+                        message: "an attribute on `self` is not one A.1 allows".into(),
+                        help: Some("only `#[stage(S)]` stands on a parameter, and `self` has none".into()),
+                    },
+                ));
+            }
+            parameter.with_meta(written)
+        });
         TokenInput::keyword(Keyword::Const)
             .or_not()
             .then(TokenInput::keyword(Keyword::Extern).ignore_then(TokenInput::string_literal()).or_not())

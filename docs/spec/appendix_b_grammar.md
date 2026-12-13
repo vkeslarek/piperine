@@ -344,7 +344,7 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 | the never type (`!`) | `E0900` | a unit return type |
 | raw-pointer types (`*const T`, `*mut T`) | `E0900` | a value or an array |
 | named function-pointer parameters (`fn(x: f64) -> f64`) | `E0900` | the types only: `fn(f64) -> f64` |
-| attributes and doc comments on a parameter, a generic parameter or a struct-literal field (`fn f(#[a] x: f64)`) | `E0900` | the attribute or comment on the item |
+| attributes and doc comments on a generic parameter or a struct-literal field (`fn f<#[a] T>()`); a doc comment on a parameter; an attribute other than `#[stage]` on a parameter | `E0900` (the first two), `E0904` (the attribute on a parameter) | the attribute or comment on the item |
 | `union` items | `E0900` | a `struct` or an `enum` |
 | `extern` blocks | `E0900` | an `extern "C" fn` item |
 | `extern crate` items | `E0900` | a dependency named under `[dependencies]` of the manifest |

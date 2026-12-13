@@ -213,3 +213,14 @@ fn a_listed_attribute_on_the_wrong_item_is_e0904() {
         assert!(d[0].diagnostic.message.contains("A.1 allows it only on"), "{}", d[0].diagnostic.message);
     }
 }
+
+#[test]
+fn an_attribute_other_than_stage_on_a_parameter_is_e0904() {
+    // A.1, B.3.6: a parameter takes `#[stage(S)]` alone, and only on an `extern "intrinsic"` item; any other attribute
+    // on a parameter is `E0904` (a doc comment there is `E0900`, at parse).
+    for attribute in ["#[inline]", "#[stage(param)]"] {
+        let src = format!("fn f({attribute} x: f64) -> f64 {{ x }}\nmodule Top() {{ }}");
+        let codes = CheckedSource::standard_expected_diagnostics(&src).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>();
+        assert_eq!(codes, ["E0904"], "{attribute}");
+    }
+}

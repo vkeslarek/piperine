@@ -215,8 +215,12 @@ fn error_code_rows_carry_a_code_and_a_replacement() {
         assert_eq!(row.len(), 3, "Removed | Reported as | Write instead: {row:?}");
         assert!(!row[0].trim_matches('`').starts_with('E'), "first cell is a code: {row:?}");
         let codes = Specification::codes_in(&row[1]);
-        assert_eq!(codes.len(), 1, "one code in the second cell: {row:?}");
-        assert!(["E0101", "E0900", "E0903", "E0905"].contains(&codes[0].as_str()), "{row:?}");
+        // The one row with two codes: a form of a generic parameter or a struct-literal field is `E0900` at parse, and an
+        // attribute other than `#[stage]` on a parameter is `E0904` at the attribute check (A.1, B.3.6).
+        let two_codes = row[0].starts_with("attributes and doc comments on a generic parameter");
+        assert_eq!(codes.len(), if two_codes { 2 } else { 1 }, "one code in the second cell: {row:?}");
+        assert!(codes.iter().all(|code| ["E0101", "E0900", "E0903", "E0904", "E0905"].contains(&code.as_str())), "{row:?}");
+        assert_eq!(codes.contains(&"E0904".to_string()), two_codes, "{row:?}");
         assert!(!row[2].is_empty(), "a replacement: {row:?}");
     }
 }

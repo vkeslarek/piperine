@@ -31,9 +31,22 @@ impl AttributeSite {
             AttributeSite::Enum => matches!(kind, DeclarationKind::Enum(_)),
             AttributeSite::ExternFunction => matches!(kind, DeclarationKind::Fn(f) if f.abi.is_some()),
             AttributeSite::ExternModule => matches!(kind, DeclarationKind::Module(m) if m.abi.is_some()),
-            AttributeSite::IntrinsicItem => matches!(kind, DeclarationKind::Fn(f) if f.is_intrinsic()) || matches!(kind, DeclarationKind::Module(m) if m.is_intrinsic()),
+            AttributeSite::IntrinsicItem => Self::is_intrinsic_item(kind) || Self::is_parameter_of_intrinsic(design, decl),
             AttributeSite::Any => true,
         }
+    }
+
+    /// Whether `kind` is an `extern "intrinsic"` function or module.
+    fn is_intrinsic_item(kind: &DeclarationKind) -> bool {
+        matches!(kind, DeclarationKind::Fn(f) if f.is_intrinsic()) || matches!(kind, DeclarationKind::Module(m) if m.is_intrinsic())
+    }
+
+    /// Whether `decl` is a parameter of an `extern "intrinsic"` function or a port of an `extern "intrinsic"` module
+    /// (`#[stage(S)]` on a parameter, A.1).
+    fn is_parameter_of_intrinsic(design: &Design, decl: DeclarationId) -> bool {
+        let data = design.declaration_data(decl);
+        let is_parameter = matches!(data.kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_));
+        is_parameter && data.parent.is_some_and(|owner| Self::is_intrinsic_item(&design.declaration_data(owner).kind))
     }
 
     /// How the kind reads in a message.
@@ -43,7 +56,7 @@ impl AttributeSite {
             AttributeSite::Enum => "an `enum`",
             AttributeSite::ExternFunction => "an `extern \"C\" fn`",
             AttributeSite::ExternModule => "an `extern` module",
-            AttributeSite::IntrinsicItem => "an `extern \"intrinsic\"` function or module",
+            AttributeSite::IntrinsicItem => "an `extern \"intrinsic\"` function or module, or a parameter of one",
             AttributeSite::Any => "any item",
         }
     }

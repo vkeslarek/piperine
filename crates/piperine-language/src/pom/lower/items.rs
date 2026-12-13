@@ -49,15 +49,19 @@ impl Lowerer<'_> {
                 let name = ast::Identifier { name: "self".to_string(), raw: false, span: *loc };
                 self.new_declaration(DeclarationKind::FnParam(FnParamData::SelfValue), Some(&name), loc.0, false);
             }
-            ast::SyntaxFnParam::Named { name, value_type: ty, span } => {
+            ast::SyntaxFnParam::Named { meta, name, value_type: ty, span } => {
                 let id = self.new_declaration(DeclarationKind::Error, Some(name), span.0, false);
-                let ty = self.within(id, |lw| lw.value_type(ty));
-                self.design.declaration_mut(id).kind = DeclarationKind::FnParam(FnParamData::Named { value_type: ty });
+                let (ty, meta) = self.within(id, |lw| (lw.value_type(ty), lw.meta(meta)));
+                let declaration = self.design.declaration_mut(id);
+                declaration.kind = DeclarationKind::FnParam(FnParamData::Named { value_type: ty });
+                declaration.meta = meta;
             }
-            ast::SyntaxFnParam::Variadic { name, value_type: ty, span } => {
+            ast::SyntaxFnParam::Variadic { meta, name, value_type: ty, span } => {
                 let id = self.new_declaration(DeclarationKind::Error, Some(name), span.0, false);
-                let ty = self.within(id, |lw| lw.value_type(ty));
-                self.design.declaration_mut(id).kind = DeclarationKind::FnParam(FnParamData::Variadic { value_type: ty });
+                let (ty, meta) = self.within(id, |lw| (lw.value_type(ty), lw.meta(meta)));
+                let declaration = self.design.declaration_mut(id);
+                declaration.kind = DeclarationKind::FnParam(FnParamData::Variadic { value_type: ty });
+                declaration.meta = meta;
             }
             ast::SyntaxFnParam::Error(loc) => {
                 self.new_declaration(DeclarationKind::FnParam(FnParamData::Error), None, loc.0, false);

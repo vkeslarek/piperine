@@ -157,11 +157,11 @@ impl SyntaxPrinter<'_> {
             .iter()
             .filter_map(|p| match p {
                 SyntaxFnParam::SelfValue(at) => Some(SyntaxChild::new(at.0, || "self".to_string())),
-                SyntaxFnParam::Named { name, value_type: t, span } => {
-                    Some(SyntaxChild::new(span.0, move || format!("{}: {}", name.spelled(), self.value_type(t))))
+                SyntaxFnParam::Named { meta, name, value_type: t, span } => {
+                    Some(SyntaxChild::new(Self::extent(meta, *span), move || format!("{}{}: {}", self.meta(meta), name.spelled(), self.value_type(t))))
                 }
-                SyntaxFnParam::Variadic { name, value_type: t, span } => {
-                    Some(SyntaxChild::new(span.0, move || format!("..{}: {}", name.spelled(), self.value_type(t))))
+                SyntaxFnParam::Variadic { meta, name, value_type: t, span } => {
+                    Some(SyntaxChild::new(Self::extent(meta, *span), move || format!("{}..{}: {}", self.meta(meta), name.spelled(), self.value_type(t))))
                 }
                 SyntaxFnParam::Error(_) => None,
             })

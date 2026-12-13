@@ -1326,3 +1326,20 @@ extern \"intrinsic\" module M(a: f64) {}
     let ItemKind::Module(m) = &file.items[4].kind else { panic!("{:?}", file.items[4].kind) };
     assert!(is_intrinsic(&m.abi));
 }
+
+#[test]
+fn a_stage_attribute_parses_on_a_parameter() {
+    // §3 rule 10, B.3.2: `#[stage(S)]` stands before a parameter of an intrinsic, named or variadic, and the tree keeps it.
+    let item = ParsedSource::only_item("extern \"intrinsic\" fn f(#[stage(param)] x: f64, #[stage(const)] ..rest: f64) -> f64;");
+    let ItemKind::Fn(function) = &item.kind else { panic!("{:?}", item.kind) };
+    assert_eq!(function.params.len(), 2);
+    let SyntaxFnParam::Named { meta, name, .. } = &function.params[0] else { panic!("{:?}", function.params[0]) };
+    assert_eq!(name.name, "x");
+    assert_eq!(SyntaxReading::attribute_names(meta), ["stage"]);
+    let AttributeInput::List(args) = &meta.attributes[0].input else { panic!("not a list") };
+    assert!(matches!(&args[..], [AttributeArgument::Path(path)] if path.segments[0].identifier.name == "param"));
+    let SyntaxFnParam::Variadic { meta, .. } = &function.params[1] else { panic!("{:?}", function.params[1]) };
+    assert_eq!(SyntaxReading::attribute_names(meta), ["stage"]);
+    let AttributeInput::List(args) = &meta.attributes[0].input else { panic!("not a list") };
+    assert!(matches!(&args[..], [AttributeArgument::Path(path)] if path.segments[0].identifier.name == "const"));
+}
