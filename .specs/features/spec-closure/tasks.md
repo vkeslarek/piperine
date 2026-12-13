@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**500 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**506 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -137,17 +137,17 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4b | Grammar | T127–T130 | 4 |
 | 4c | `std` declares the language; A4: constants, natures by capability | T131–T143, T465–T474 | 23 |
 | 4d | Names by declaration identity | T144–T151 | 8 |
-| 4e | Method lookup and coherence | T152–T161, T163–T168, T475 | 17 |
-| 4f | The one binder and expected types | T169–T176 | 8 |
+| 4e | Method lookup and coherence | T152–T161, T163–T168, T475, T502 | 18 |
+| 4f | The one binder and expected types | T169–T176, T503 | 9 |
 | 4g | Operators, casts and Appendix H as calls | T177–T195 | 19 |
-| 4h | Phase 4's forms on today's lowering | T196–T201 | 6 |
+| 4h | Phase 4's forms on today's lowering | T196–T201, T504 | 7 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223 | 11 |
 | 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246 | 16 |
 | 6b | Elaboration values and their IR form | T247–T252 | 6 |
-| 6c | Const contexts through the evaluator | T253–T265 | 13 |
-| 6d | Structure: unrolling, required and residual | T266–T268 | 3 |
+| 6c | Const contexts through the evaluator | T253–T265, T505 | 14 |
+| 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478 | 14 |
 | 6g | `analog` and the body | T290–T296 | 7 |
@@ -171,7 +171,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**500 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 10, 4: 94, 5: 29, 6: 79, 7: 41, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
+**506 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 10, 4: 97, 5: 29, 6: 82, 7: 41, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -801,13 +801,14 @@ T152 -> T165
 T156 -> T166
 T166 -> T167
 T152 -> T168
+T152 -> T502
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T152, T153, T154, T155, T156, T157, T158, T159, T160, T161, T475, T163, T164, T165, T166, T167, T168 | — |
+| front end: checker | T152, T153, T154, T155, T156, T157, T158, T159, T160, T161, T475, T163, T164, T165, T166, T167, T168, T502 | — |
 
-**Merge point 4e**: after T168, every lane of 4e is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 4e**: after T502, every lane of 4e is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 4f: The one binder and expected types
 
@@ -824,13 +825,14 @@ T169 -> T173
 T173 -> T174
 T173 -> T175
 T174 -> T176
+T173 -> T503
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T169, T170, T171, T172, T173, T174, T175, T176 | — |
+| front end: checker | T169, T170, T171, T172, T173, T174, T175, T176, T503 | — |
 
-**Merge point 4f**: after T176, every lane of 4f is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 4f**: after T503, every lane of 4f is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 4g: Operators, casts and Appendix H as calls
 
@@ -927,16 +929,17 @@ T197 -> T201
 T198 -> T201
 T199 -> T201
 T200 -> T201
+T200 -> T504
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T196, T197, T198 | — |
+| front end: elaboration | T196, T197, T198, T504 | — |
 | piperine-transpile | T199 | — |
 | front end: checker | T200 | — |
 | front-end tests and ledgers | T201 | T197, T198, T199, T200 |
 
-**Merge point 4h**: after T201, every lane of 4h is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 4h**: after T504, every lane of 4h is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 5a: Phase 5 opens; the stage and the table
 
@@ -1131,11 +1134,12 @@ T260 -> T264
 T255 -> T264
 T264 -> T265
 T263 -> T265
+T253 -> T505
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: evaluator | T253, T256, T258, T259, T260, T261, T262 | — |
+| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505 | — |
 | front end: syntax | T254 | T253 |
 | std | T255 | T254 |
 | front end: checker | T257 | T253 |
@@ -1143,7 +1147,7 @@ T263 -> T265
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
 | front end: elaboration | T265 | T263, T264 |
 
-**Merge point 6c**: after T265, every lane of 6c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6c**: after T505, every lane of 6c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6d: Structure: unrolling, required and residual
 
@@ -1155,14 +1159,16 @@ T243 -> T266
 T246 -> T266
 T243 -> T267
 T251 -> T268
+T266 -> T506
+T266 -> T507
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T266 | — |
+| front end: elaboration | T266, T506, T507 | — |
 | front end: evaluator | T267, T268 | — |
 
-**Merge point 6d**: after T268, every lane of 6d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6d**: after T507, every lane of 6d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6e: Reactions and definitions
 
@@ -5523,6 +5529,24 @@ T461 -> T462
 
 ---
 
+#### T502: `_` in the signature of a trait method is `E0181`
+
+**What**: `_` in the signature of a trait method, `trait TU { fn m(self) -> _; }`, is `E0181` with the message of an item signature (§1.2.12), as it is for a `fn`, a method of an `impl`, a `const` and a field; today it is accepted with no diagnostic (found by the phase 2 verification V23R11, 2026-12-13).
+**Where**: `crates/piperine-language/src/types/value/lowering.rs`
+**Depends on**: T152
+**Requirement**: CALL-02
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `control::an_underscore_in_a_trait_method_signature_is_e0181` passes (`lang-types-patterns`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_patterns/control.rs`
+**Gate**: Build; Run lang-types-patterns
+**Commit**: `fix(lang): an underscore in a trait method signature is e0181`
+
+---
 ### Phase 4f: The one binder and expected types
 
 #### T169: One binder for every call
@@ -5682,6 +5706,24 @@ T461 -> T462
 
 ---
 
+#### T503: `_` in a `let` or a closure annotation is inferred
+
+**What**: `_` in the annotation of a `let` (`let y: _ = x`, `let a: [_; 2] = [x, x]`), of a closure parameter (`|y: _| y * 2.0`) and in the result of a closure (`|y: f64| -> _ { y }`) asks for the type to be inferred and is filled like the annotation left out (§1.2.12, §1.4.4); today each is `P0001` "inferred type `_`" (found by the phase 2 verification V23R11, 2026-12-13).
+**Where**: `crates/piperine-language/src/types/value/lowering.rs`
+**Depends on**: T173
+**Requirement**: CALL-02
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `control::an_underscore_in_a_let_or_closure_annotation_is_inferred` passes (`lang-types-patterns`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_patterns/control.rs`
+**Gate**: Build; Run lang-types-patterns
+**Commit**: `feat(lang): an underscore in a let or closure annotation is inferred`
+
+---
 ### Phase 4g: Operators, casts and Appendix H as calls
 
 #### T177: Every operator a trait call
@@ -6185,6 +6227,24 @@ T461 -> T462
 
 ---
 
+#### T504: A closure of an `Option` parameter and an `Option` cast to itself
+
+**What**: A closure whose parameter is an `Option` (`|q: Option<f64>| match q { Some(x) => x, None => 0.0 }`) runs, called and under `ddx`, and a cast of an `Option` to its own type gives the value (§1.4.5); today both are `P0001` (GAPS L86, "this form of an `Option` value") (found by the phase 2 verification V23R11, 2026-12-13).
+**Where**: `crates/piperine-language/src/elaboration/value/compound.rs`
+**Depends on**: T200
+**Requirement**: ELAB-10, NAME-10
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `derivative::a_closure_of_an_option_parameter_and_an_option_cast_run` passes (`parity-behavior`)
+
+**Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
+**Gate**: Build; Run lang-elab-values; Run parity-behavior
+**Commit**: `feat(lang): a closure of an option parameter`
+
+---
 ### Phase 5a: Phase 5 opens; the stage and the table
 
 #### T202: Phase 5 census of programs that change
@@ -7475,6 +7535,24 @@ T461 -> T462
 
 ---
 
+#### T505: A cast to its own type in a `const` context
+
+**What**: A cast of a `bool`, an enum or a composite to its own type in a constant expression or a `const` (`(true as bool) as u8`, `(E::B as E) as u8`, `const KB: bool = true as bool`, `const KF: f64 = ((2.0, 1.0) as (f64, f64)).0`) folds to the value (§1.4.5); today it is `P0001` "this cast in a constant expression". The legal-after row of the cast to its own type then drops "outside a constant context" (found by the phase 2 verification V23R11, 2026-12-13).
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator.rs`
+**Depends on**: T253
+**Requirement**: NAME-10, EVAL-01
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `constants::a_cast_to_its_own_type_folds_in_a_const` passes (`lang-elab-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/`
+**Gate**: Build; Run lang-elab-values; Run lang-spec
+**Commit**: `feat(lang): a cast to its own type folds in a const`
+
+---
 ### Phase 6d: Structure: unrolling, required and residual
 
 #### T266: The unroller reads a structural param
@@ -7539,6 +7617,42 @@ T461 -> T462
 
 ---
 
+#### T506: The replay after a `loop` carries its break value
+
+**What**: The replay of a `loop` that a `ddx` or a site input reads after it carries the value the loop gives by `break`: `m = loop { n += 1; if n > 2 { break v(a) * v(a); } }` then `ddx(m, v(a))` is 1.4 at 0.7, `break 3.0` gives 0, and the same in an arm and in a `let`. The `P0001` "the break value of a `loop` read by a `ddx`" (GAPS L109) and its refused-after row are removed (found by the phase 2 verification V23R11, 2026-12-13).
+**Where**: `crates/piperine-language/src/elaboration/value/replays.rs`
+**Depends on**: T266
+**Requirement**: EVAL-08
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `derivative::a_ddx_of_the_break_value_of_a_loop_reads_the_replay` passes (`parity-behavior`)
+
+**Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
+**Gate**: Build; Run lang-elab-analog; Run parity-behavior; Run lang-refusals
+**Commit**: `feat(lang): the replay of a loop carries its break value`
+
+---
+#### T507: A condition or a guard that reads a loop-carried local under `ddx`
+
+**What**: A condition of an `if` or a guard of a `match` that reads a local a loop that stays a loop assigns, under `ddx`, reads the replay of the loop, or §11 rule 12 lists the case by an approved amendment; no `E0416` cites a rule that does not list its case (an11/CondReadsLoopLocal, MatchGuard, an12/CMatchGuard; main gave 0) (found by the phase 2 verification V23R11, 2026-12-13).
+**Where**: `crates/piperine-language/src/elaboration/value/assignments.rs`
+**Depends on**: T266
+**Requirement**: EVAL-08, ELAB-04
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `derivative::a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay` passes (`parity-behavior`)
+
+**Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
+**Gate**: Build; Run lang-elab-analog; Run parity-behavior
+**Commit**: `fix(lang): a condition that reads a loop-carried local under ddx`
+
+---
 ### Phase 6e: Reactions and definitions
 
 #### T269: Definitions through the evaluator
