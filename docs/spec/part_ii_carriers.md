@@ -212,8 +212,11 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 - **§5.1.6** Where a discrete carrier may be read is the placement matrix
   ([Appendix B.2](appendix_b_grammar.md)). Inside `analog` a read is an ordinary expression
   ([§3.3.6](part_i_values.md#33-uncertainty-and-absence)).
-- **§5.1.7** `changed`, `prev` and `others` apply to one carrier. On an array of carriers
-  they are written on an element: `lines[k].changed()`.
+- **§5.1.7** `changed`, `prev` and `others` are the functions of the intrinsic traits `Changes<V>` and `Shared<V>` of
+  `std::core` (P1.5) and apply to **one carrier**, a param name or a field or element of a carrier. On an array of carriers and on a
+  bundle they are written on an element or a field: `lines[k].changed()`; applied to the array or the bundle itself they are `E0211`.
+  Two receivers are not a nature type, so the engine gives their impl of `Changes<V>`: a param name (§5.3.1) and a field or element of a
+  discrete carrier.
 
 > **Resolution.** Rule 5: an initial value is committed at `(0, 0)` before any solve, so it
 > can depend on nothing that exists over time. Rule 7 keeps the carrier methods per carrier;
@@ -296,7 +299,9 @@ A **resolved carrier** is a carrier of a discrete nature that does
   §8.2.21 does for definitions: the instance holds the drive of the elements handed to it only,
   so an initial value is the value of the elements no `out` port holds, and is `E0223` only once
   every element is handed. *(**Approved**: 2026-11-25 - user: "Essas pendencias, pode decidir tu".)*
-- **§5.2.7** `s.others()` is defined on a resolved carrier only. It gives a `V`.
+- **§5.2.7** `s.others()` is the function of `Shared<V>` and applies to a **resolved carrier** (the nature has an
+  `impl Resolve<X, V>`): `impl<X, V, N: Resolve<X, V>> Shared<V> for N`. It gives a `V`. On a one-driver carrier there is no impl and the
+  call is `E0224`.
 - **§5.2.8** A one-driver carrier with no drive is allowed. It holds its initial value in every
   analysis; its value type implements `Default` or it is `E0187`.
 
@@ -352,10 +357,10 @@ Every discrete carrier, and every param, keeps one previous value.
 
 **Static semantics**
 
-- **§5.3.1** `changed()` and `prev()` apply to a discrete carrier and to a param. On a param,
-  a change is a host `set` ([§9](part_iii_structure.md#9-quantities)).
-- **§5.3.2** A node has no `prev()`: a value one step ago would depend on the step size. Its
-  past is reached through located events and modules with state.
+- **§5.3.1** `changed()` and `prev()` are the functions of `Changes<V>` and apply to a discrete carrier and to a param (the
+  engine's impl for a param name, P1.5). On a param, a change is a host `set` ([§9](part_iii_structure.md#9-quantities)).
+- **§5.3.2** A node has no `prev()` and no `changed()`: the nature of a node has no `Discrete<V>`, so there is no impl, and
+  the call is `E0230`. A value one step ago would depend on the step size.
 - **§5.3.3** Any longer memory is a signal written by a reaction. The time of the last change
   is the stdlib `since(s)` ([§22.1](part_vii_stdlib.md#221-values-and-bit)).
 
@@ -370,7 +375,9 @@ Every discrete carrier, and every param, keeps one previous value.
   constant between changes.
 - **§5.3.8** The initial value, written or `Default::default()`, is committed at `(0, 0)` and
   that commit is a change ([§13](part_iv_behavior.md#13-events) rule 6). Before any later
-  change `prev()` equals the initial value, as a param's does.
+  change `prev()` equals the initial value, as a param's does. At `(0, 0)` the first commit is a change, but `rise()` and
+  `fall()` do not fire: a carrier that starts high has not risen at `(0, 0)`. This is one of the definitions kept as definitions
+  (item 9).
 - **§5.3.9** On a resolved carrier, a change and `prev()` refer to the resolved value after
   the microstep's structure has settled
   ([§8.2.3](part_iii_structure.md#82-the-body)). Intermediate relaxation passes are not
@@ -391,7 +398,7 @@ Every discrete carrier, and every param, keeps one previous value.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0230` | `prev()` or `changed()` on a node | elaboration |
+| `E0230` | `prev()` or `changed()` on a node, or on anything whose nature has no `Discrete<V>` (the receiver has no impl of `Changes<V>`) | elaboration |
 
 ## 6. Continuous carriers
 
@@ -411,8 +418,11 @@ the flow of a branch.
 
 **Static semantics**
 
-- **§6 rule 1.** **`gnd`** is the reference node of every continuous nature. It is not a
-  global net: a model reaches any other node only through its ports.
+- **§6 rule 1.** **`gnd`** is a **contextual keyword** (Appendix A): the literal of the reference node of every continuous
+  nature, wherever a value name is read. It is not a global net: a model reaches any other node only through its ports. No item and no
+  binding of a value takes the name: an item of any kind (a `mod` included), a port, a signal, a `let`, a param, a function or closure
+  parameter, a loop variable and a pattern binding named `gnd` are `E0457`. A field and an enum variant named `gnd` stay legal: they
+  are read after `.` or `::`, never as a value name. This is **exception** 13.
 - **§6 rule 2.** A **signal-flow node** is a node no nature of which declares `flow`. It has
   exactly one potential driver, checked at elaboration.
 - **§6 rule 3.** A module has one branch between two given nodes: every probe and contribution
@@ -435,12 +445,15 @@ the flow of a branch.
   ([§6.1.3](#61-crossing-between-kinds)).
 - **§6 rule 9.** A branch is identified by the names of its nodes in the module, not by the
   nets they are connected to. A contribution to `(a, a)` is an error; a probe of it reads 0.
-- **§6 rule 10.** `inflow()` applies to a port of a nature with `flow`. `flow` and its alias
-  apply to a nature with `flow`.
-- **§6 rule 11.** `gnd` is a core name (§14 rule 1). It may be passed as a connection and named in a
-  branch. It has no initial value, no flow probe of its own and no `inflow()`.
+- **§6 rule 10.** `inflow()` is the function of `Conserved` (P1.5) and applies to a port of a nature with `flow`
+  (`impl<N: Conservative> Conserved for N`): on anything that is not a port, the call is `E0243`, the one condition of a carrier method
+  that its trait bound cannot state (**exception** 9). `flow` and its alias apply to a nature with `flow`.
+- **§6 rule 11.** `gnd` is a contextual keyword (§6 rule 1). It may be passed as a connection and named in a branch. It has no
+  initial value, no flow probe of its own and no `inflow()`.
 
-> **Resolution.** `gnd`, `Nature` and `str` are core names: the language provides them and no declaration in the language can define them (`E0457`, §14 rule 1). The prelude (§3.4.2) holds the standard library and is replaceable (§22).
+> **Resolution.** `gnd` is the one name the language reserves in the name space of values; `Nature` and `str` are declarations of `std`
+> (§3.4.2), and a model may shadow them like any prelude name. `E0457` is the code of an item or a binding of a value named `gnd` (§14
+> rule 1). The prelude (§3.4.2) holds the standard library and is replaceable (§22).
 
 > **Resolution.** Rule 2 counts a node as signal-flow only when every nature meeting there
 > lacks `flow`. Its one potential driver is one module that contributes potential to

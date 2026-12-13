@@ -61,7 +61,7 @@ impl<T> Iterator<T> {
     /// `init` replaced by `f(acc, x)` for each element, the last `acc`.
     pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
 
-    /// The elements added with `+` from zero; `T` is an integer or a float type.
+    /// The elements added with `+` from `T::ZERO`; `T: Add + Zero`.
     pub extern "intrinsic" fn sum(self) -> T;
 
     /// The number of elements.

@@ -15,9 +15,9 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | Kind | Items | Count |
 | --- | --- | --- |
 | keywords | `module` `nature` `signal` `on` `out` `flip` `after`; the second uses of `in` and `extern` (A.1) | 9 |
-| contextual keywords | `analog`, `digital` before `for` or `<`; `potential`, `flow`, `value` in a nature (`potential` and `flow` are also the generic probes of those fields); `alias` before an identifier | 6 |
+| contextual keywords | `analog`, `digital` before `for` or `<`; `potential`, `flow`, `value` in a nature (`potential` and `flow` are also the generic probes of those fields); `alias` before an identifier; `gnd` as a value name | 7 |
 | operators | `+>`, `<-` | 2 |
-| calls | optional trailing `Option` parameters, named arguments (§3.2) | 2 |
+| calls | optional trailing parameters (`Omittable`), named arguments (§3.2) | 2 |
 | literals | SI suffixes | 1 |
 | types and traits | `Event`, `Analysis`, `uN`/`iN`/`fN`, `Repr`, `Nature` | 5 |
 | carrier and value methods | `changed` `prev` `others` `inflow` | 4 |
@@ -25,7 +25,7 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | analog | `ddt` `delay` `ddx` `limit` `noise` `ac_stim` `bound_step` `convolve` | 8 |
 | environment | `now` `freq` `temperature` `simparam` `analysis` | 5 |
 | attributes | `#[derivative]`, `#[derive(Repr)]`, `#[link]` on an extern module | 3 |
-| names | `gnd`; ABI strings `"osdi"`, `"cosim"`; reserved streams `sim`, `checks` | 5 |
+| names | ABI strings `"osdi"`, `"cosim"`; reserved streams `sim`, `checks` | 4 |
 | forms | carrier fields in a `struct` (bundle); a module's name as a type and `Name { … }` as a value (template); the `Fn(P)` bound on modules; value inputs and a result on a module; `impl` on a nature or bundle, with a handle as `self`; `pub` on body items; `where` over const generics, on a module or a `fn` | 7 |
 | **total** |  | **60** |
 
@@ -49,7 +49,7 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | 14 | `value` | contextual keyword | nature field: the type a discrete carrier holds | §4 |
 | 15 | `+>` | operator | contribution to a branch | §11 |
 | 16 | `<-` | operator | commit to a discrete carrier | §12.1 |
-| 17 | optional trailing `Option` parameters | call rule | a left-out trailing parameter is `None` | §3.2 |
+| 17 | optional trailing parameters | call rule | a trailing parameter whose type implements `Omittable` may be left out; for `T?` it is `None` | §3.2 |
 | 18 | named arguments | call rule | `name: value` after the positional arguments | §3.2 |
 | 19 | SI suffixes | literal | `1k`, `2.2u`: an `f64` times a power of ten | A.2 |
 | 20 | `Event` | type | something that fires at instants | §13 |
@@ -73,13 +73,13 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | 38 | `bound_step` | core `fn` | caps the next time step | §14.10, §17.2.5 |
 | 39 | `now` | environment `fn` | the time of the solve | §14.4, §16.2 |
 | 40 | `freq` | environment `fn` | the frequency of a small-signal point | §14.4, §16.2 |
-| 41 | `temperature` | environment `fn` | the run's temperature, an `Option<f64>` | §8.5.2, §14.4 |
+| 41 | `temperature` | environment `fn` | the run's temperature, an `f64?` | §8.5.2, §14.4 |
 | 42 | `simparam` | environment `fn` | a simulator parameter by name | §14.4 |
 | 43 | `analysis` | environment `fn` | whether the current solve belongs to an `Analysis` | §11.1.1, §14.4 |
 | 44 | `#[derivative(f, …)]` | attribute | the derivatives of an `extern "C" fn` | §3 rules 2 and 11 |
 | 45 | `#[derive(Repr)]` | attribute | derives the level layout | §2 |
 | 46 | `#[link(…)]` on an extern module | attribute | names the foreign implementation | §8.5 |
-| 47 | `gnd` | name | the reference node of every continuous nature | §6 rule 1 |
+| 47 | `gnd` | contextual keyword | the reference node of every continuous nature, a name no item and no binding may take (`E0457`) | §6 rule 1 |
 | 48 | `"osdi"` | ABI string | an OSDI analog model | §8.5 |
 | 49 | `"cosim"` | ABI string | a cosimulated discrete model | §8.5 |
 | 50 | `sim` | reserved stream | a `finish` record ends the analysis | §19 rule 2 |
@@ -93,6 +93,8 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | 58 | `where` over const generics | form | a boolean constraint on a module or a `fn` | §8.1, §3 |
 | 59 | `alias` | contextual keyword | names a module with some of its params bound | §8.6 |
 | 60 | `convolve` | core module | its argument convolved with a kernel over its accepted history | §14.14 |
+
+A construct of kind type, trait, event, analog or environment is a declaration of `std::core` that the engine implements; it is found by the name rules of §3.4 and shadowed like any prelude name.
 
 > **Resolution.** Names that occur only inside a counted construct are counted with it. The quantity keys `access`, `units` and `abstol` belong to `nature` (2). The variants of `Analysis` belong to `Analysis` (21). `UInt`, `Int` and `Float` belong to row 22. `#[repr(uN)]` (§2) and `extern "C" fn` (§3) are counted with the value language, not here.
 
@@ -302,6 +304,8 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | 8 | `attr_*` | new productions for the three attributes of B.1; `attr_derivative` takes a list | §2, §3 rule 11, §8.5 |
 | 9 | `item` | new: the additions at file scope | §3.4 |
 | 10 | `item`, `alias_decl` | new: the alias item, a language amendment (G.73) | §8.6 |
+| 11 | `trait_decl` | new: `( 'extern' STRING )?` in front, `extern "intrinsic" trait` in `std` | §3 rule 10, §22.7 |
+| 12 | `type`, `cast_expr` | new: the type form `T?` and its reading after `as` (B.3.7) | §1.2.8 |
 | 13 | `impl_block` | `type`, not `path generic_args?`, after `impl` and `for` | `impl<T, const N: usize> [T; N]` |
 | 14 | `args`, `callee`, `template`, `struct_expr`, `module_item`, `file` | six corrections to what the parser does: the forwarded `..name` in `args`; no `generic_args?` after a `path` that carries its own; `pat1` in the `let` of a module body; the inner docs of the file | the parser's behavior (A.9 rule 5, §3.2.15) |
 
@@ -366,7 +370,7 @@ struct_decl    ::= ( 'extern' STRING )? 'struct' IDENT generics? ( '{' ( struct_
 tuple_field    ::= attrs 'pub'? type
 enum_decl      ::= 'enum' IDENT generics? '{' ( variant ',' )* '}'
 variant        ::= attrs IDENT ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' )? ( '=' expr )?
-trait_decl     ::= 'trait' IDENT generics? ( ':' path ( '+' path )* )? '{' impl_item* '}'
+trait_decl     ::= ( 'extern' STRING )? 'trait' IDENT generics? ( ':' path ( '+' path )* )? '{' impl_item* '}'
 const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 mod_decl       ::= 'mod' IDENT ( ';' | '{' item* '}' )
 use_decl       ::= 'use' use_tree ';'
@@ -392,7 +396,8 @@ generic_arg    ::= type | literal | '-' literal | block
 
 // ---- types ----------------------------------------------------------------------------------
 
-type           ::= path
+type           ::= type_base '?'*                                            // `T?` is `Option<T>` in every type position; `T??` is `Option<Option<T>>`
+type_base      ::= path
                  | '(' ')' | '(' type ',' ( type ',' )* ')' | '(' type ')'
                  | '[' type ';' expr ']'
                  | 'fn' '(' ( type ',' )* ')' ( '->' type )?
@@ -437,7 +442,7 @@ bitand_expr    ::= shift_expr ( '&' shift_expr )*
 shift_expr     ::= add_expr ( ( '<<' | '>>' ) add_expr )*
 add_expr       ::= mul_expr ( ( '+' | '-' ) mul_expr )*
 mul_expr       ::= cast_expr ( ( '*' | '/' | '%' ) cast_expr )*
-cast_expr      ::= unary_expr ( 'as' type )*
+cast_expr      ::= unary_expr ( 'as' type_base '?'* )*                        // after `as`, a `?` is the operator: `x as T?` is `(x as T)?` (reading rule 3)
 unary_expr     ::= ( '-' | '!' ) unary_expr | postfix_expr
 postfix_expr   ::= primary postfix*
 postfix        ::= '.' IDENT                                                   // a field
@@ -474,7 +479,7 @@ Reading the value grammar:
 
 1. The operator productions give the precedence and associativity of §1.5: a production lower in the list binds tighter, `cmp_expr` and `range_expr` do not chain, and `expr` assigns right to left.
 2. In an expression path, generic arguments follow `::` (`idt::<Heat>(x)`); in a type they follow the name directly (`Bit<u8>`). A generic argument that is a single name is read as a `type`; name resolution finds the const parameter or constant it names (§3.8.5).
-3. After `as type`, a `<` or `<<` belongs to the type: `a as u8 < b` is a parse error; write `(a as u8) < b`.
+3. After `as type_base`, a `?` is the operator, not a part of the type: `x as T?` is `(x as T)?`, and a `T??` after `as` is the operator twice. To cast to `Option<T>` write `Option<T>` as the type. After `as type_base`, a `<` or `<<` belongs to the type: `a as u8 < b` is a parse error; write `(a as u8) < b`.
 4. A struct expression, and the param block of an instance, are not allowed at the top level of the expression in the head of `if`, `while`, `match`, `for` and `on`, where the `{` opens the body (B.3.3 item 3).
 5. A `block_expr` at the start of a statement is the whole statement: `{ a } - b;` is a block and then the statement `-b;`. Parenthesize a block that is an operand.
 6. The operand of `return` and `break`, and the body of a closure without `-> type`, extend as far to the right as an `expr` can.

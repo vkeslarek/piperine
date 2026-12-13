@@ -188,9 +188,10 @@ argument, a generation range or condition, an array length, a param default and 
   reading the param itself or a later one is `E0321`.
 - **§8.1.17** A param with no default and a type other than `Option<T>` is required. Every instance
   and every template **MUST** bind it. For the top module the host binds it.
-- **§8.1.18** At an instance whose head is a module or an alias (§8.6.6), params are bound in a block, `Name(ports) { name: value }`, under the
-  call rule of §3.2: a left-out `Option` param is `None`, and a `T` given for `Option<T>` is `Some`.
-  A name **MUST** be a param of the module and **MUST NOT** repeat.
+- **§8.1.18** At an instance whose head is a module or an alias (§8.6.6), params are bound in a block, `Name(ports) { name: value }`,
+  under the one argument rule of [§3.2](part_i_values.md#32-parameters-and-calls): a left-out optional param is
+  `Omittable::omitted()`, and a value that does not unify with its param's type and has a `Lift` is lifted (`Some` for a `T` given
+  for a `T?`). A name **MUST** be a param of the module and **MUST NOT** repeat (`E0320`).
 - **§8.1.19** A bound value is an expression over the parent's params, constants and const
   generics (stage `param`). A value later than `param` is `E0321`, and `E0323` when what it reads is
   an environment function (§14.4: `temperature()`, `now()`, `simparam(..)`). It **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result.
@@ -561,8 +562,9 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   modules with a result implemented by the simulator (§14). They follow §8.3.1–§8.3.5 and no others.
   The result of each has a direct dependence on its value inputs, except `last_accepted`, whose
   result has the stage `solve` and none (§14.15).
-- **§8.3.7** Arguments follow §3.2. Connections and value inputs are positional, in port-list
-  order. Trailing `Option` value inputs **MAY** be left out or passed by name.
+- **§8.3.7** Arguments follow the one rule of §3.2: connections and value inputs are positional, in port-list
+  order, and trailing optional value inputs (those whose type implements `Omittable`) **MAY** be left out or passed by name; a
+  value that does not unify and has a `Lift` is lifted.
 - **§8.3.8** A name in an argument expression resolves in the caller's scope. The environment it
   reads (§14.4) is the caller's: `temperature()` in an argument is the caller's temperature.
 - **§8.3.9** A value input **MAY** be read in the callee's body `let`s, result, `analog` blocks,

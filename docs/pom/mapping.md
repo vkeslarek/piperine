@@ -71,7 +71,7 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 14 | `value` | `NatureFieldNode::Value`; `ReflectedNature::value_type` |
 | 15 | `+>` | `BodyStatementKind::Contribution`; `Contribution`, `Behavior::contributions` |
 | 16 | `<-` | `BodyStatementKind::Commit`; `Commit`, `ReflectedReaction::commits` |
-| 17 | optional trailing `Option` parameters | `PortData::default`; `ReflectedPort::default`, `ReflectedInstance::connection` (none for a left-out argument) |
+| 17 | optional trailing parameters | `PortData::default`; `ReflectedPort::default`, `ReflectedInstance::connection` (none for a left-out argument) |
 | 18 | named arguments | `BodyArgument::name`; `ReflectedArgument::name`, `ReflectedExpression::arguments` |
 | 19 | SI suffixes | `LiteralKind::Float`; `Literal::suffix` |
 | 20 | `Event` | `BuiltinKind::Type`; `builtin`, `BuiltinId::info` |
