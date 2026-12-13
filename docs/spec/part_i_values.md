@@ -243,7 +243,12 @@ type           ::= path
 - **§1.2.11** A closure expression has a type of its own, which no source text can name. A
   closure is passed to a parameter whose type is a generic bound by `Fn(T1, T2) -> U`
   ([§3.8](#38-generics-and-bounds)), or, when it captures nothing, to a function-pointer
-  parameter.
+  parameter. Where closures meet (the blocks of an `if`, the arms of a `match`, the elements
+  of an array, a local and a value assigned to it), every closure of the same parameter and
+  result types has one type, so `if c { |y: f64| y * k } else { |y: f64| y }` has one type
+  ([§1.8.1](#18-control-flow), [§1.8.4](#18-control-flow)). Whether a closure captures
+  is part of that type: the type where they meet captures when any closure that reaches it
+  does, and a value of it is passed to a function-pointer parameter only when none does.
 - **§1.2.12** `_` in a type asks for the type to be inferred
   ([§1.4.4](#14-typing-inference-and-conversion)). It is allowed in the annotation of a `let`
   or of a closure parameter and in the generic arguments of an expression, and nowhere in the
