@@ -6,7 +6,7 @@ core of §14.
 
 **Terms defined here:** behavior block, `analog` block, `digital` block, contribution, branch kind,
 selector, switch branch, operating-point variable, small-signal rule, noise source, reaction, commit,
-transport delay, event, event position, guard, core primitive.
+transport delay, event, guard, core primitive.
 
 Error codes of this part: `E04xx`. Rule citations and error tables follow §0.2.
 
@@ -550,9 +550,7 @@ An **event** is a value of type `Event`: something that fires at instants. `on` 
 | `cross(e: f64, ttol: Option<f64>, etol: Option<f64>)` | `e` goes from `≤ 0` to `> 0` between two successive solutions; located by the solver when the two are time points |
 | `settle()` | once per time point, after the instant has gone quiet (§15) |
 
-An **event position** is the head of an `on`, a body `let`, the result of a module, the return
-value of a function, or an operand of `||` or `&&` in one of these. A **guard** is the right operand
-of `&&` whose left operand is an `Event`.
+A **guard** is the right operand of `&&` whose left operand is an `Event`.
 
 **Static semantics**
 
@@ -564,8 +562,9 @@ of `&&` whose left operand is an `Event`.
   `above(e)`, `absdelta(e, d)`.
 - **§13 rule 8** `Event` has no `Repr`. It is never carried, committed or stored. An `Event` value
   appears only in event positions and, as a `bool`, under §13 rule 2.
-- **§13 rule 9** Inside a guard, a subexpression of type `Event` reads as a `bool`, as in a reaction
-  body (§13 rule 2): `on d.changed() && en && !en.changed()`.
+- **§13 rule 9** Inside a guard, and in the body of a reaction, a subexpression of type `Event` reads as a `bool` (rule 2), by the
+  second rank of the lookup: `on d.changed() && en && !en.changed()`. Elsewhere `!` on an `Event` and `bool && Event` are
+  `E0180` (rule 1).
 - **§13 rule 10** `cross` and `at` are core modules with an `Event` result (§14.9). They are placed in
   event positions only, under §8.3.4. `settle()` is a core function with an `Event` result (§22.8.1); the bare name `settle` is that function,
   `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a core
@@ -576,8 +575,9 @@ of `&&` whose left operand is an `Event`.
 - **§13 rule 12** The argument `e` of `cross` is any `f64` expression, continuous or not.
 - **§13 rule 13** `changed()` applies to a discrete carrier, an element or field of one, a bundle
   field, and a param. A node has none (§5.3).
-- **§13 rule 14** `settle()` **MAY** be combined with `&&` and `||` like any event. The phase in which a
-  reaction ran decides when its commits are due (§12.1.17).
+- **§13 rule 14** `settle()` is combined with `&&` and `||` like any event: the impls of rule 1 serve it, so `settle() || ev` is
+  `Event || Event` and fires in the settle phase of a time point, or when `ev` fires in a microstep. The phase in which a reaction
+  ran decides when its commits are due (§12.1.17).
 
 > **Resolution.** §13 rule 9 extends "an event used as a `bool`" from reaction bodies to guards. The
 > stdlib monitor `Stable` (§22.5) is written this way.
@@ -596,13 +596,19 @@ of `&&` whose left operand is an `Event`.
 
 **Dynamic semantics**
 
-- **§13 rule 1** *Static:* `a || b` has type `Event` when both operands do. `ev && c` has type
-  `Event` when `ev` does; `c` is a `bool`. `!` applies to `bool` only. A `bool` alone is not an
-  event. *Dynamic:* `a || b` fires in a microstep when either fires. `ev && c` fires when
-  `ev` fires and `c` is true. `c` is evaluated in that microstep, reading what the reaction would
-  read (§12.1.1, §12.1.5). When the guard is false the reaction does not run, and no guard is
-  neither true nor false (§3.3.5, §3.3.8).
-- **§13 rule 2** Inside a reaction, an event used as a `bool` says whether it fired in this microstep.
+- **§13 rule 1** *Static:* `||` and `&&` are the functions of the traits `LogicalOr` and `LogicalAnd` of `std::traits` (§3.7, H.10):
+  `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`. `std` implements them for
+  `bool` (in MSL, so short-circuit is the body of the impl), `impl LogicalOr for Event` (type `Event`) and
+  `impl LogicalAnd<bool> for Event` (type `Event`); a model may implement them for its own types. So `a || b` has type
+  `Event` when both operands do, and `ev && c` has type `Event` when `ev` does and `c` is a `bool`. `!` has no impl on
+  `Event` and `bool && Event` has none: outside a guard and a reaction body (rule 9) each is `E0180` naming the missing
+  impl. A `bool` alone is not an event. *Dynamic:* `a || b` fires in a microstep when either fires. `ev && c` fires when `ev`
+  fires and `c` is true; `c` is called in that microstep and reads what the reaction would read (§12.1.1, §12.1.5). When the
+  guard is false the reaction does not run, and no guard is neither true nor false (§3.3.5, §3.3.8). The spec states no rule of
+  its own for `||` and `&&`: each is a call of a `std` trait (EXC-01 AC 2).
+- **§13 rule 2** Inside a reaction body or a guard an `Event` is a reference-like elaboration value that **reads** as a `bool`: it says
+  whether it fired in this microstep. The read takes the second rank of the method lookup of §3.7.8 (the candidates of `Event` first, then those of `bool`), so `!en.changed()` and `a.rise() || busy` have their `bool`
+  meaning there (§13 rule 9). Where an `Event` is read as a `bool` outside a guard and a reaction body the code is `E0441`.
 - **§13 rule 4** **`at` fires once for each value of its argument.**
   1. It is armed at `(0, 0)`, after the initial values settle, with its argument's value, rounded
      to the tick (§15).
@@ -628,7 +634,7 @@ of `&&` whose left operand is an `Event`.
   It fires when `e` was `≤ 0` in the earlier solution and is `> 0` in the later. It has no
   direction argument: a falling crossing is `cross(-e)`, either is `cross(e) || cross(-e)`. It
   cannot fire on the first solution of an analysis. A guard made only of discrete carriers also tells the solver not to locate the crossing
-  while the guard is false.
+  while the guard is false: for a `cross` under `ev && c` this is what the `LogicalAnd<bool> for Event` impl calls (rule 1).
 - **§13 rule 6** **The first commit is a change.** At `(0, 0)` every initial value, written or
   `Default::default()`, is committed (§16 step 2, §5.3.8) and that commit is a change of every
   carrier. So `changed()` fires there for every carrier. `rise()` and `fall()` do not: a carrier
@@ -670,12 +676,13 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0440` | `!` applied to an `Event` outside a guard or reaction body; `&&` whose left operand is a `bool` and right an `Event` in an event position (§13 rule 1) | elaboration |
+| `E0440` | retired (amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180`, naming the missing impl (`Not for Event`, `LogicalAnd<Event> for bool`) (§13 rule 1); the check stays until it is removed (phase 4g) | elaboration |
 | `E0441` | an `Event` value outside an event position, a guard or a reaction body; an `Event` committed where a type other than `bool` is expected, or carried (§13 rule 8) | elaboration |
 | `E0442` | the argument of `at` is a continuous expression (§13 rule 11) | elaboration |
 | `E0443` | `cross` or `at` placed outside an event position (§13 rule 10) | elaboration |
 | §12.1 | a `bool` as the head of `on` (`E0430`) | elaboration |
 | §5.3 | `changed()` or `prev()` on a node (`E0230`) | elaboration |
+| §13 rule 1 | `!` on an `Event`, `bool && Event`, outside a guard or a reaction body (`E0180`) | elaboration |
 
 **Examples**
 
@@ -782,10 +789,12 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 
 **Static semantics**
 
-- **§14 rule 1** `gnd`, `Nature` and `str` are the core names: the language provides them with no
-  declaration, and a model **MUST NOT** redefine them at item level (`E0457`). The functions and modules of the table
-  are declared in `std::core` (§22.8) and are library items: a model's own item of the same name
-  shadows one as it shadows any imported item (§3.4.8), with no privilege lent to it by the name. An `access` alias is declared by its nature (§4).
+- **§14 rule 1** `gnd` is the one core name: a contextual keyword (Appendix A) that no item and no binding of a value can take
+  (`E0457`; P1.6). `Nature` and `str` are no longer core names: they are intrinsic declarations of `std::core` (P1.3) and a model
+  shadows them as it shadows any prelude name (§3.4.8; P1.8). The functions and modules of the table are declared in `std::core`
+  (§22.8) and are library items: a model's own item of the same name shadows one as it shadows any imported item (§3.4.8), with no
+  privilege lent to it by the name; the compiler knows a `std` item by the identity of its declaration, never by its spelling (P1.7). An `access` alias is declared by
+  its nature (§4).
 - **§14 rule 2** A core `fn` follows §3: a function that calls one is callable only where that
   primitive is allowed.
 - **§14 rule 3** A core module follows §8.3.1–§8.3.5 and no other rule (§8.3.6). It takes no param block of its own. It has no `pub` items.
@@ -820,7 +829,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`) | run |
-| `E0457` | `gnd`, `Nature` or `str` redefined by a model (§14 rule 1) | elaboration |
+| `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady` or `response` of `convolve` that reads what is not constant during an analysis (§14.14.1) | elaboration |
 | `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`) | elaboration |
@@ -854,14 +863,15 @@ entering the module at its port `p`.
 
 ### 14.2 `ddx`
 
-`fn ddx(e: f64, probe) -> f64` is the partial derivative of `e` with respect to one branch quantity.
+`fn ddx<P: Probe>(e: f64, probe: P) -> f64` is the partial derivative of `e` with respect to one branch quantity.
 
 **Static semantics**
 
 - **§14.2.1** `ddx` is allowed in `analog`, and in a body `let` or value input that only `analog`
   reads (Appendix B.2.2, note ²).
-- **§14.2.2** The second argument **MUST** be a probe call: a potential or a flow of a branch of
-  this module. `p.inflow()` is not accepted.
+- **§14.2.2** The second argument **MUST** be a probe call: a potential or a flow of a branch of this module. A probe call
+  checked against a `P: Probe` bound is the reference to the branch (P1.4). `p.inflow()` is not accepted. `let x = v(a);` binds an
+  `f64`, so `ddx(e, x)` is `E0451`.
 - **§14.2.3** **`ddx` is the forward tangent of the residual.** One rule replaces the list of forms.
   - *The leaves.* A probe of the same branch contributes 1, the reversed branch −1; any other probe, a value of the environment
     (`now()`, a param, a carrier read) and the result of any other instance are constant; `limit` is transparent (§18 rule 3);
@@ -987,7 +997,7 @@ same.
 
 ### 14.6 `delay`
 
-`module delay(x: f64, td: f64, max: Option<f64>) -> f64` is `x` as it was `td` ago.
+`module delay(x: f64, td: f64, max: f64?) -> f64` is `x` as it was `td` ago.
 
 **Static semantics**
 
@@ -1011,7 +1021,7 @@ operating point.
 
 ### 14.7 `limit`
 
-`module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64`, with `f(new, old)`, bounds
+`module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: f64?) -> f64`, with `f(new, old)`, bounds
 how far Newton moves `x` per iteration. §18 defines it; it changes the path, never the answer.
 
 **Static semantics**
@@ -1036,7 +1046,7 @@ how far Newton moves `x` per iteration. §18 defines it; it changes the path, ne
 
 ### 14.8 `noise`
 
-`module noise(psd: f64, name: Option<str>) -> f64` is a noise source of power spectral density
+`module noise(psd: f64, name: str?) -> f64` is a noise source of power spectral density
 `psd`.
 
 **Static semantics**
@@ -1057,7 +1067,7 @@ the operating point and the point's `freq()` (§11.1.9).
 
 ### 14.9 `cross`, `at`, `changed`, `settle`
 
-`module cross(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event` and
+`module cross(e: f64, ttol: f64?, etol: f64?) -> Event` and
 `module at(t: f64) -> Event` are the located and the scheduled event. `s.changed()` is an `Event`
 value and `settle()` a call of `extern "intrinsic" fn settle() -> Event`. §13 defines all four; this
 section adds their state.

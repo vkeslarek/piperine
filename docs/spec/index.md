@@ -353,7 +353,7 @@ Each term has one defining occurrence. The table points at it.
 | due, pending | [§15](part_v_execution.md#15-time-and-the-instant) |
 | effective multiplicity | [§8.5.3](part_iii_structure.md#85-run-settings-and-extern-modules) |
 | equilibrium solve, transient step, jump solve, small-signal sweep | [§15](part_v_execution.md#15-time-and-the-instant), "Solves" |
-| event position, guard | [§13](part_iv_behavior.md#13-events) |
+| guard | [§13](part_iv_behavior.md#13-events) |
 | event time | [§15](part_v_execution.md#15-time-and-the-instant) |
 | event, `Event` | [§13](part_iv_behavior.md#13-events) |
 | extern module, implicit param | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
