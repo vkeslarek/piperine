@@ -1,0 +1,7 @@
+* a polynomial of two voltages, the form a POLY source translates to
+V1 a 0 DC 2
+V2 b 0 DC 3
+B1 out 0 V=0.5+1*v(a)+2*v(b)+0.25*v(a)*v(b)+0.1*v(a)*v(a)
+R1 out 0 1000
+.op
+.end

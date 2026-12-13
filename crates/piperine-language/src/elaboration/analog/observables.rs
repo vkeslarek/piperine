@@ -8,7 +8,7 @@ use super::AnalogLowering;
 use piperine_ir::{BodyId, Expression, Observable, ObservableScope, UnlistedPlacement, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::types::{Callee, CheckedType, ImplTarget};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, LanguageItem};
@@ -77,6 +77,8 @@ impl AnalogLowering<'_, '_, '_> {
         let bindings: Vec<DeclarationId> = lets.iter().flat_map(|declared| self.state.design.declaration_data(*declared).children.clone()).collect();
         let mut listed = Vec::new();
         let mut unlisted = Vec::new();
+        // the body `let`s one variable reads are lowered once for all of them (`shared_lets`)
+        let mut shared = BTreeMap::new();
         for child in bindings {
             // §21 rule 5 lists a top-level, named `let` of a type with `Repr`, and no other: a generated `let`, a type with no `Repr`
             // (a placement of a module with no result among them: its path names the instance) and a binding with no name are no
@@ -91,18 +93,37 @@ impl AnalogLowering<'_, '_, '_> {
                 unlisted.push((name, placement, origin));
                 continue;
             }
-            if let Some(expression) = self.observable_value(scope, &name, value, &checked) {
+            if let Some(expression) = self.bound_observable(scope, child, &checked) {
+                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
+                continue;
+            }
+            if let Some(expression) = self.observable_value(scope, &name, value, &checked, &mut shared) {
                 listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
             }
         }
         (listed, unlisted)
     }
 
+    /// The local of the `analog` block that holds the body `let` `binding`, when the block bound it once (`bound_lets.rs`) with
+    /// the stored type of `checked`: at the accepted solution the block's local holds the value the `let` has there, so the
+    /// operating-point variable reads it, and a chain of `let`s each read twice by the next costs one expression a link, not
+    /// its whole expansion.
+    fn bound_observable(&mut self, scope: &ElaboratorScope, binding: DeclarationId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
+        let local = *scope.analog.bound_body_lets.get(&binding)?;
+        let value_type = scope.values.locals.get(local as usize)?.value_type.clone();
+        if self.stored_value_type(checked).as_ref() != Some(&value_type) {
+            return None;
+        }
+        let origin = self.state.locator.declaration(binding);
+        Some(self.emit(Expression::Local(local), value_type, origin))
+    }
+
     /// The value of the body `let` `name`, written `value` and checked as `checked` (a type with `Repr`), lowered where it stands at
     /// the accepted solution; `None` after a diagnostic, never silently. A type with `Repr` has a stored value type and lowers to an
     /// IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either is a broken invariant, `P0004`; a lowering
-    /// that gives no value has reported why, and one that has not is `P0004` too.
-    fn observable_value(&mut self, scope: &ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
+    /// that gives no value has reported why, and one that has not is `P0004` too. `shared` holds the body `let`s the variables
+    /// lowered so far, which this one reads as they are (`shared_lets`).
+    fn observable_value(&mut self, scope: &ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType, shared: &mut BTreeMap<DeclarationId, piperine_ir::ExpressionId>) -> Option<piperine_ir::ExpressionId> {
         let Some(wanted) = self.stored_value_type(checked) else {
             self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
             return None;
@@ -110,8 +131,11 @@ impl AnalogLowering<'_, '_, '_> {
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
+        standalone.values.shared_lets = Some(std::mem::take(shared));
         let reported = self.state.diagnostics.len();
-        let Some(expression) = self.values().lower_stored(&mut standalone, value, &wanted) else {
+        let lowered = self.values().lower_stored(&mut standalone, value, &wanted);
+        *shared = standalone.values.shared_lets.take().unwrap_or_default();
+        let Some(expression) = lowered else {
             if self.state.diagnostics.len() == reported {
                 self.internal_error(&format!("the body `let` `{name}` lowered to no value and reported nothing"));
             }

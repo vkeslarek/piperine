@@ -1,0 +1,10 @@
+//! Twin of `pulse_count.cir`: a pulse train of two pulses: after them the value is v1.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, pulse};
+
+module PulseCount() {
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(r#out, gnd, Some(pulse { v1: 1.0, v2: 3.0, td: 0.5u, tr: 0.5u, tf: 0.5u, pw: Some(1.5u), per: Some(4u), np: Some(2) }()));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

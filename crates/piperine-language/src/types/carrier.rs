@@ -1,6 +1,7 @@
 //! Typing of discrete carriers (§12, §13): [`CarrierTyping`] and the state it keeps.
 
 mod carrier;
+pub(super) mod book;
 pub(super) mod coverage;
 pub(super) mod definition;
 pub(super) mod element_target;

@@ -1,7 +1,8 @@
 //! `ShapePrinter`: the builder calls a plan made, printed as the `ShapeBuilder` calls that make them again. One call
-//! per pin, term, limit, small-signal source, crossing, operating-point variable, trace, function and reaction, in
-//! the order the plan made them so each row keeps its index, each under a comment with the row's index, name and
-//! origin. A shipped layout prints by its static (`F64`), every read and write as the constructor that names it,
+//! per continuous and event pin, term, limit, small-signal source, crossing, operating-point variable, trace, function
+//! and reaction, in the order the plan made them so each row keeps its index, each under a comment with the row's
+//! index, name and origin; the discrete pins, which grow with a design, are rows of the table file, declared by one
+//! statement (design.md §6.1). A shipped layout prints by its static (`F64`), every read and write as the constructor that names it,
 //! with its byte length and what it addresses. The printer records every ABI item it names, so the file that holds
 //! the calls imports exactly those.
 
@@ -11,11 +12,12 @@ use piperine_abi::layout::{BIT, BYTE, F64, NONE};
 use piperine_abi::raw::{ShapeField, ShapeLayout, leaf};
 use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
 use piperine_abi::shape::specification::{
-    Aspect, CommitSiteSpecification, ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage,
+    Aspect, CommitSiteSpecification, ContinuousPinSpecification, FunctionSpecification, Linkage,
     LinkageKind, Read, ReactionSpecification, TermEnd, TermOperator, ToleranceSource, TypedRead, Write,
 };
 
-use crate::print::Text;
+use crate::print::{LibraryPrinter, Text};
+use crate::runtime::tables::TableSection;
 
 /// A named `u32` constant of the ABI.
 type Named = (&'static str, u32);
@@ -32,15 +34,6 @@ const LEAVES: &[Named] = &[
     ("I64", leaf::I64),
     ("F32", leaf::F32),
     ("F64", leaf::F64),
-];
-
-/// The flags of a discrete pin, each with the name it prints by.
-const DISCRETE_FLAGS: [(DiscretePinFlag, &str); 5] = [
-    (DiscretePinFlag::Untracked, "Untracked"),
-    (DiscretePinFlag::RecordStream, "RecordStream"),
-    (DiscretePinFlag::RelaxedLoopAllowed, "RelaxedLoopAllowed"),
-    (DiscretePinFlag::Structural, "Structural"),
-    (DiscretePinFlag::WhereCondition, "WhereCondition"),
 ];
 
 /// The name of each row of a builder's tables, for the comment on a read or write.
@@ -135,13 +128,15 @@ impl ShapePrinter {
     }
 
     /// The calls of `builder` as the statements that make them again: `let mut s = ShapeBuilder::new();`, one call
-    /// per row under its comment, and the frozen shape `s.freeze()` as the value.
-    pub fn prototype(&mut self, builder: &ShapeBuilder) -> String {
+    /// per row under its comment, but the discrete pins, which one statement declares from the rows of the table file
+    /// that `owner` (a body or a unit, `TableSection`) owns, and the frozen shape `s.freeze()` as the value.
+    pub fn prototype(&mut self, builder: &ShapeBuilder, owner: u32) -> String {
         self.uses.insert("piperine_abi::shape::builder::ShapeBuilder");
         let names = RowNames::of(builder);
         let mut t = Text::new();
         t.line("let mut s = ShapeBuilder::new();");
         self.pins(&mut t, builder);
+        Self::discrete_pins(&mut t, builder, owner);
         self.analog(&mut t, builder);
         self.watches(&mut t, builder);
         for (i, function) in builder.functions().iter().enumerate() {
@@ -158,7 +153,9 @@ impl ShapePrinter {
         text
     }
 
-    /// One call per pin, in the order the plan made them: the comment numbers the pin in the present order.
+    /// One call per continuous and event pin, in the order the plan made them: the comment numbers the pin in the
+    /// present order. The discrete pins are declared from the table (`ShapePrinter::discrete_pins`); a pin's index is its
+    /// row in its own table, so declaring them apart from the others gives every pin the index it had.
     fn pins(&mut self, t: &mut Text, builder: &ShapeBuilder) {
         for (present, pin) in builder.pins().iter().enumerate() {
             match pin {
@@ -167,11 +164,7 @@ impl ShapePrinter {
                     let call = self.continuous_pin(pin);
                     t.line(&format!("s.continuous_pin({call});"));
                 }
-                AuthoredPin::Discrete(_, pin) => {
-                    t.line(&format!("// pin {present} `{}` @ {}", pin.name, pin.origin));
-                    let call = self.discrete_pin(pin);
-                    t.line(&format!("s.discrete_pin({call});"));
-                }
+                AuthoredPin::Discrete(..) => {}
                 AuthoredPin::Event(_, pin) => {
                     t.line(&format!("// pin {present} `{}` @ {}", pin.name, pin.origin));
                     self.uses.insert("piperine_abi::shape::specification::EventPinSpecification");
@@ -197,27 +190,17 @@ impl ShapePrinter {
         call
     }
 
-    /// The specification of a discrete pin, with every setting the plan gave.
-    fn discrete_pin(&mut self, pin: &DiscretePinSpecification<'_>) -> String {
-        self.uses.insert("piperine_abi::shape::specification::DiscretePinSpecification");
-        let layout = self.layout(pin.layout);
-        let mut call = format!("DiscretePinSpecification::new({:?}, {layout}, {}).origin({:?})", pin.name, self.linkage(pin.linkage), pin.origin);
-        if !pin.unit.is_empty() {
-            call.push_str(&format!(".unit({:?})", pin.unit));
-        }
-        for (flag, name) in DISCRETE_FLAGS {
-            if pin.has_flag(flag) {
-                self.uses.insert("piperine_abi::shape::specification::DiscretePinFlag");
-                call.push_str(&format!(".flag(DiscretePinFlag::{name})"));
-            }
-        }
-        if let Some(bytes) = pin.initial_value {
-            call.push_str(&format!(".initial_value({})", Self::bytes(pin.layout, bytes)));
-        }
-        if let Some(count) = pin.element_count {
-            call.push_str(&format!(".element_count({count})"));
-        }
-        call
+    /// The one statement that declares every discrete pin of `builder`, in its order, from the rows `owner` owns in the
+    /// table file (`TableWriter::pins` writes them); nothing when the shape has none. The comment names the first and the
+    /// last pin, so a reader finds them in the decoded table.
+    fn discrete_pins(t: &mut Text, builder: &ShapeBuilder, owner: u32) {
+        let pins = builder.tables().discrete_pins;
+        let (Some(first), Some(last)) = (pins.first(), pins.last()) else { return };
+        t.line(&format!("// discrete pins 0 `{}` to {} `{}` @ the table file, {}", first.name, pins.len() - 1, last.name, TableSection::new(owner, TableSection::PINS)));
+        t.line(&format!(
+            "{}().pins({owner}).unwrap_or_else(|fault| panic!(\"the discrete pins of the table file are refused: {{}}\", fault.message)).declare(&mut s);",
+            Text::generated(LibraryPrinter::TABLES)
+        ));
     }
 
     /// A linkage as the constructor that makes it.
@@ -538,14 +521,6 @@ impl ShapePrinter {
         };
         format!("ShapeField {{ name: Str::from_static({:?}), leaf: {leaf}, offset: {}, count: {} }}", f.name.as_str(), f.offset, f.count)
     }
-
-    /// Bytes of a value in `layout`: an `F64` as the real it holds, any other as a byte array.
-    fn bytes(layout: &ShapeLayout<'_>, bytes: &[u8]) -> String {
-        match <[u8; 8]>::try_from(bytes) {
-            Ok(b) if Self::shipped(layout) == Some("F64") => format!("&f64::to_le_bytes({})", Text::real(f64::from_le_bytes(b))),
-            _ => format!("&{bytes:?}"),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -572,12 +547,18 @@ mod tests {
             let mut out: Vec<(&'static str, String, String)> = builder
                 .pins()
                 .iter()
-                .map(|pin| match pin {
-                    AuthoredPin::Continuous(_, p) => ("s.continuous_pin(", p.name.to_string(), p.origin.to_string()),
-                    AuthoredPin::Discrete(_, p) => ("s.discrete_pin(", p.name.to_string(), p.origin.to_string()),
-                    AuthoredPin::Event(_, p) => ("s.event_pin(", p.name.to_string(), p.origin.to_string()),
+                .filter_map(|pin| match pin {
+                    AuthoredPin::Continuous(_, p) => Some(("s.continuous_pin(", p.name.to_string(), p.origin.to_string())),
+                    AuthoredPin::Discrete(..) => None,
+                    AuthoredPin::Event(_, p) => Some(("s.event_pin(", p.name.to_string(), p.origin.to_string())),
                 })
                 .collect();
+            // the discrete pins are one statement, from the table file, under a comment naming the first and the last
+            let discrete = builder.tables().discrete_pins;
+            if let (Some(first), Some(last)) = (discrete.first(), discrete.last()) {
+                out.push(("library_tables_().pins(", last.name.to_string(), "the table file, section (owner 0, kind 1)".to_string()));
+                assert!(ShapePrinter::new().prototype(builder, 0).contains(&format!("// discrete pins 0 `{}` to {} `{}`", first.name, discrete.len() - 1, last.name)));
+            }
             out.extend(builder.terms().iter().map(|x| ("s.term(", x.name.to_string(), x.origin.to_string())));
             out.extend(builder.limits().iter().map(|x| ("s.limit(", x.name.to_string(), x.origin.to_string())));
             out.extend(builder.small_signal_sources().iter().map(|x| ("s.small_signal_source(", x.name.to_string(), x.origin.to_string())));
@@ -591,9 +572,9 @@ mod tests {
         /// The text holds one call per row, in the builder's order, each on the line after a comment with the row's
         /// name and origin.
         fn one_call_per_entry(what: &str, builder: &ShapeBuilder) -> String {
-            let text = ShapePrinter::new().prototype(builder);
+            let text = ShapePrinter::new().prototype(builder, 0);
             let lines: Vec<&str> = text.lines().collect();
-            let calls: Vec<usize> = (0..lines.len()).filter(|i| lines[*i].starts_with("s.")).collect();
+            let calls: Vec<usize> = (0..lines.len()).filter(|i| lines[*i].starts_with("s.") || lines[*i].starts_with("library_tables_()")).collect();
             let expected = ShapeCalls::entries(builder);
             assert!(lines.last().is_some_and(|l| l.starts_with("s.freeze()")), "{what}");
             assert_eq!(calls.len(), expected.len() + 1, "{what}: calls\n{text}");
@@ -649,7 +630,17 @@ mod tests {
         let text = ShapeCalls::one_call_per_entry("the D flip-flop", &s);
         assert!(text.contains("s.event_pin(EventPinSpecification::new(\"event:0\", Linkage::private())"), "{text}");
         assert!(text.contains("CommitSiteSpecification::discrete_pin(DiscretePinIndex::at(0), 0, 1).minimum_delay(1e-9)"), "{text}");
-        assert!(text.contains("leaf: leaf::U16, offset: 0, count: 1 }"), "{text}");
+        // the custom layout of the discrete pin `count` is a row of the table file, not a literal of the text
+        assert!(!text.contains("leaf::U16"), "{text}");
+        let mut writer = crate::print::TableWriter::new();
+        writer.shape_pins(0, &s);
+        let bytes = writer.finish();
+        let tables = crate::runtime::tables::LibraryTables::open(&bytes).unwrap_or_else(|fault| panic!("{}", fault.message));
+        let mut layouts = Vec::new();
+        tables.pins(0).unwrap_or_else(|fault| panic!("{}", fault.message)).visit(&mut |pin| {
+            layouts.push((pin.name.to_string(), pin.layout.fields.iter().map(|f| (f.leaf, f.offset, f.count)).collect::<Vec<_>>()));
+        });
+        assert_eq!(layouts[1], ("count".to_string(), vec![(leaf::U16, 0, 1)]));
         assert!(text.contains("reaction.read_bytes(Read::continuous_pin_value(ContinuousPinIndex::at(0)), 8); // x"), "{text}");
     }
 }

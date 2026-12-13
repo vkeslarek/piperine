@@ -1,0 +1,12 @@
+//! Twin of `sine_op_time_zero.cir`: a sine alone: the operating point is vo + va sin(phase).
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, pulse, sine, piecewise_linear};
+
+module SineOpTimeZero() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(vin, gnd, Some(sine { vo: 0.5, va: 1.0, freq: 1k, phase: 30.0 }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

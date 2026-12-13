@@ -1,0 +1,18 @@
+// Derived from ngspice-47: src/spicelib/devices/vccs/vccsload.c, src/spicelib/devices/vccs/vccspar.c, src/spicelib/devices/vccs/vccsset.c, src/spicelib/devices/vccs/vccssacl.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The voltage-controlled current source of ngspice (`G`).
+
+/// A voltage-controlled current source: the current `m * gain * v(cp, cn)` flows from `p` through the source to `n`.
+/// From ngspice-47 `src/spicelib/devices/vccs/vccsload.c, src/spicelib/devices/vccs/vccspar.c, src/spicelib/devices/vccs/vccsset.c, src/spicelib/devices/vccs/vccssacl.c`; see `std/spice/NOTICE`.
+pub module VoltageControlledCurrentSource(p: Electrical, n: Electrical, cp: Electrical, cn: Electrical) {
+    /// Transconductance [S].
+    gain: f64;
+    /// Parallel multiplier; left out, `multiplicity()`, else 1.
+    m: Option<f64>;
+}
+
+analog for VoltageControlledCurrentSource {
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    i(p, n) +> multiplier * gain * v(cp, cn);
+}

@@ -1,0 +1,10 @@
+//! Twin of `stat_poisson.cir`: the waveform is compared by its statistics, as two independent seeds cannot agree sample by sample.
+mod devices;
+use devices::*;
+use std::spice::source::{RandomKind, VoltageSource, transient_noise, transient_random};
+
+module StatPoisson() {
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(r#out, gnd, Some(transient_random { kind: RandomKind::Poisson, ts: 1u, param1: 4.0, param2: 0.5, seed: 7 }()));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

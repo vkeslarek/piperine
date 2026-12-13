@@ -54,14 +54,14 @@ impl CarrierTyping<'_, '_> {
         if reached {
             return;
         }
-        let element_defined = self.state.carriers.book.elements.iter().any(|(c, e, k, _)| *c == carrier && *k == DriveKind::Definition && e.overlaps(element));
-        if element != Element::Whole || self.state.carriers.book.elements.iter().any(|(c, _, k, _)| *c == carrier && *k == DriveKind::Definition) {
+        let element_defined = self.state.carriers.book.element_drives.reaches(carrier, Some(element), Some(DriveKind::Definition));
+        if element != Element::Whole || self.state.carriers.book.element_drives.reaches(carrier, None, Some(DriveKind::Definition)) {
             if element_defined || (self.state.carriers.book.defined.contains_key(&carrier) && element == Element::Whole) {
                 let name = self.state.design.declaration_data(carrier).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                 self.coded(file, "E0221", place_span, format!("`{name}` has a definition and a commit of one element in one module: an element is driven by one or the other (§5.2, §8.2.20)"), "definition and commit");
             }
             if element != Element::Whole {
-                self.state.carriers.book.elements.push((carrier, element, DriveKind::Commit, place_span));
+                self.state.carriers.book.drive_element(carrier, element, DriveKind::Commit, place_span);
                 return;
             }
         }

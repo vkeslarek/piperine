@@ -1,0 +1,6 @@
+* the thermal noise of a resistor shaped by an RC pole at 100 kHz
+V1 in 0 DC 0 AC 1
+R1 in out 1000
+C1 out 0 1.5915494309189535e-9
+.noise v(out) V1 dec 100 1k 1Meg
+.end

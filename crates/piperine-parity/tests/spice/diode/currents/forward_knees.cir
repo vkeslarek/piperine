@@ -1,0 +1,7 @@
+* forward with series resistance, the high-injection knee and recombination
+V1 vin 0 DC 5.0
+R1 vin out 1000
+D1 out 0 dm
+.model dm D is=2.5e-14 n=1.7 rs=10 ikf=0.01 isr=1e-12
+.op
+.end

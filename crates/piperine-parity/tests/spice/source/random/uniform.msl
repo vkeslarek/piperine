@@ -1,0 +1,10 @@
+//! A random waveform as the value of a voltage source across a resistor, read by the statistics test: uniform.
+mod devices;
+use devices::*;
+use std::spice::source::{RandomKind, VoltageSource, transient_noise, transient_random};
+
+module Uniform() {
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(r#out, gnd, Some(transient_random { kind: RandomKind::Uniform, ts: 1u, param1: 3.0, param2: 0.5, seed: 5 }()));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

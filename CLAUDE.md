@@ -95,6 +95,11 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
   `DIGITAL_BENCH` group per process, pinned with `taskset -c 2`); the benches print `GATE` lines and are never part of a gate run. `--all-targets` does not build them, so the Build line also
   runs that README's `--no-run` lines (compile only); a guard requires every `test = false`
   target to be named on one.
+- **The large tiers are opt-in measurements, outside every feature's gate** (user, 2026-12-11: "retira os testes
+  grandes do gate"). The 100 000-element cases of `digital_bench` and `compile_bench` (`DIGITAL_BENCH_HEAVY=1`,
+  `COMPILE_BENCH_HEAVY=1`), the 1 000 000-element ones (`COMPILE_BENCH_MILLION=1`), their Verilator twin builds and
+  the sized runs of the scale spike (`PIPERINE_SCALE_SPIKE_CHAINS`) are off by default, live only in `test = false`
+  targets, are still built by the `--no-run` lines, and are never a stage of the gate or of a proof run.
 - Never retune a tolerance. ngspice parity first; `ToleranceContract` is the only place a
   numeric tolerance is written.
 - Build hygiene: set `CARGO_TARGET_DIR` per worktree (never share one between concurrent builds),

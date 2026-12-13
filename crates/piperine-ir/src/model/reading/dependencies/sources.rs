@@ -1,13 +1,56 @@
 //! The abstract values of the walk: the sources a value reads and its class on the lattice.
 
 use std::collections::BTreeSet;
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 
 use super::Dependencies;
 use crate::model::ValueEnvironment;
 
+/// What a value reads, shared: a clone is a reference, and a join or a write copies the sets only when another value
+/// holds them and the join adds something. The walk clones a value into its memo, its value stack and its locals at
+/// every expression, so a value that adds nothing to its operand costs no copy of what the operand reads.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Sources {
+    /// The sets, shared with every value that reads the same.
+    sets: Arc<SourceSets>,
+}
+
+impl Deref for Sources {
+    type Target = SourceSets;
+
+    /// The sets, to read.
+    fn deref(&self) -> &SourceSets {
+        &self.sets
+    }
+}
+
+impl DerefMut for Sources {
+    /// The sets, to write: copied first when another value shares them.
+    fn deref_mut(&mut self) -> &mut SourceSets {
+        Arc::make_mut(&mut self.sets)
+    }
+}
+
+impl PartialEq for Sources {
+    /// Two values read the same when they share their sets or their sets are equal.
+    fn eq(&self, other: &Sources) -> bool {
+        Arc::ptr_eq(&self.sets, &other.sets) || self.sets == other.sets
+    }
+}
+
+impl Eq for Sources {}
+
+impl std::hash::Hash for Sources {
+    /// The hash of the sets.
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.sets.hash(state);
+    }
+}
+
 /// What a value reads: the node potentials, params, environment, sites and carriers it depends on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
-pub(super) struct Sources {
+pub(super) struct SourceSets {
     /// Body node indices whose potentials are read.
     pub(super) nodes: BTreeSet<u32>,
     /// Body parameter indices whose values are read.
@@ -59,8 +102,111 @@ pub(super) struct Sources {
 }
 
 impl Sources {
-    /// Adds everything `other` reads to this set.
+    /// Adds everything `other` reads to this value. Nothing is copied when the two share their sets, when `other`
+    /// reads nothing this one does not, or when this one reads nothing (it then shares `other`'s sets).
     pub(super) fn join(&mut self, other: &Sources) {
+        if Arc::ptr_eq(&self.sets, &other.sets) || other.sets.is_within(&self.sets) {
+            return;
+        }
+        if self.sets.is_within(&SourceSets::EMPTY) {
+            self.sets = Arc::clone(&other.sets);
+            return;
+        }
+        Arc::make_mut(&mut self.sets).extend(&other.sets);
+    }
+
+    /// Adds what `reads` reads, all of it, to what only runs with this value (`SourceSets::ran`).
+    pub(super) fn run_with(&mut self, reads: &Sources) {
+        let reads = reads.clone().flattened();
+        Arc::make_mut(&mut self.sets).ran.get_or_insert_with(Box::default).join(&reads);
+    }
+
+    /// This value with what only runs with it joined into what it reads: what the function that computes the value reads.
+    pub(super) fn flattened(mut self) -> Sources {
+        if self.sets.ran.is_none() {
+            return self;
+        }
+        if let Some(ran) = Arc::make_mut(&mut self.sets).ran.take() {
+            self.join(&ran);
+        }
+        self
+    }
+
+    /// This value without what only runs with it: what flows into the value, the reads its partials are taken against.
+    pub(super) fn flowing(&self) -> Sources {
+        if self.sets.ran.is_none() {
+            return self.clone();
+        }
+        Sources { sets: Arc::new(SourceSets { ran: None, ..(*self.sets).clone() }) }
+    }
+
+    /// The sorted public form of this value.
+    pub(super) fn to_dependencies(&self) -> Dependencies {
+        self.sets.to_dependencies()
+    }
+}
+
+impl SourceSets {
+    /// The sets of a value that reads nothing.
+    const EMPTY: SourceSets = SourceSets {
+        nodes: BTreeSet::new(),
+        params: BTreeSet::new(),
+        environment: BTreeSet::new(),
+        limits: BTreeSet::new(),
+        stimuli: BTreeSet::new(),
+        carriers: BTreeSet::new(),
+        flows: BTreeSet::new(),
+        previous: BTreeSet::new(),
+        others: BTreeSet::new(),
+        resolve_drives: BTreeSet::new(),
+        fired: BTreeSet::new(),
+        derivatives: BTreeSet::new(),
+        delays: BTreeSet::new(),
+        convolutions: BTreeSet::new(),
+        last_accepted: BTreeSet::new(),
+        noises: BTreeSet::new(),
+        session_parameters: BTreeSet::new(),
+        param_previous: BTreeSet::new(),
+        elements: BTreeSet::new(),
+        element_previous: BTreeSet::new(),
+        element_changed: BTreeSet::new(),
+        whole_changed: BTreeSet::new(),
+        ran: None,
+    };
+
+    /// Whether everything these sets read, `other` reads too.
+    fn is_within(&self, other: &SourceSets) -> bool {
+        self.nodes.is_subset(&other.nodes)
+            && self.params.is_subset(&other.params)
+            && self.environment.is_subset(&other.environment)
+            && self.limits.is_subset(&other.limits)
+            && self.stimuli.is_subset(&other.stimuli)
+            && self.carriers.is_subset(&other.carriers)
+            && self.flows.is_subset(&other.flows)
+            && self.previous.is_subset(&other.previous)
+            && self.others.is_subset(&other.others)
+            && self.resolve_drives.is_subset(&other.resolve_drives)
+            && self.fired.is_subset(&other.fired)
+            && self.derivatives.is_subset(&other.derivatives)
+            && self.delays.is_subset(&other.delays)
+            && self.convolutions.is_subset(&other.convolutions)
+            && self.last_accepted.is_subset(&other.last_accepted)
+            && self.noises.is_subset(&other.noises)
+            && self.session_parameters.is_subset(&other.session_parameters)
+            && self.param_previous.is_subset(&other.param_previous)
+            && self.elements.is_subset(&other.elements)
+            && self.element_previous.is_subset(&other.element_previous)
+            && self.element_changed.is_subset(&other.element_changed)
+            && self.whole_changed.is_subset(&other.whole_changed)
+            && match (&self.ran, &other.ran) {
+                (None, _) => true,
+                (Some(ran), Some(other_ran)) => ran.sets.is_within(&other_ran.sets),
+                (Some(_), None) => false,
+            }
+    }
+
+    /// Adds everything `other` reads to these sets.
+    fn extend(&mut self, other: &SourceSets) {
         self.nodes.extend(&other.nodes);
         self.params.extend(&other.params);
         self.environment.extend(&other.environment);
@@ -86,25 +232,6 @@ impl Sources {
         if let Some(ran) = &other.ran {
             self.ran.get_or_insert_with(Box::default).join(ran);
         }
-    }
-
-    /// Adds what `reads` reads, all of it, to what only runs with this value (`Sources::ran`).
-    pub(super) fn run_with(&mut self, reads: &Sources) {
-        let reads = reads.clone().flattened();
-        self.ran.get_or_insert_with(Box::default).join(&reads);
-    }
-
-    /// This set with what only runs with it joined into what it reads: what the function that computes the value reads.
-    pub(super) fn flattened(mut self) -> Sources {
-        if let Some(ran) = self.ran.take() {
-            self.join(&ran);
-        }
-        self
-    }
-
-    /// This set without what only runs with it: what flows into the value, the reads its partials are taken against.
-    pub(super) fn flowing(&self) -> Sources {
-        Sources { ran: None, ..self.clone() }
     }
 
     /// The sorted public form of this set.

@@ -1,0 +1,12 @@
+//! Twin of `current_ac.cir`.
+mod devices;
+use devices::*;
+use std::spice::passive::Capacitor;
+use std::spice::source::{CurrentSource, VoltageSource};
+
+module CurrentAc() {
+    signal r#out: Electrical;
+    let i1 = CurrentSource { dc: Some(0.0), acmag: Some(1.0), acphase: Some(30.0), m: Some(2.0) }(gnd, r#out);
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+    let c1 = Capacitor { c: 1n }(r#out, gnd);
+}

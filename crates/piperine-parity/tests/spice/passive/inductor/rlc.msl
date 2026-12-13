@@ -1,0 +1,14 @@
+//! Twin of `rlc.cir`.
+mod devices;
+use devices::*;
+use std::spice::passive::{Capacitor, Inductor};
+
+module Rlc() {
+    signal vin: Electrical;
+    signal a: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 50.0 }(vin, a);
+    let l1 = Inductor { l: 1u }(a, r#out);
+    let c1 = Capacitor { c: 1n }(r#out, gnd);
+}

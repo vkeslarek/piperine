@@ -1,0 +1,13 @@
+//! Twin of `voltage_dc_and_ac.cir`.
+mod devices;
+use devices::*;
+use std::spice::passive::Capacitor;
+use std::spice::source::{CurrentSource, VoltageSource};
+
+module VoltageDcAndAc() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { dc: Some(3.0), acmag: Some(1.0), acphase: Some(10.0) }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let c1 = Capacitor { c: 1n }(r#out, gnd);
+}

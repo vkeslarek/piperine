@@ -1,0 +1,6 @@
+* statistics of exponential: a random source of ngspice and its twin have the same mean, variance and spectrum
+V1 out 0 TRRANDOM(3 1u 0 3 1)
+R1 out 0 1000
+.options interp
+.tran 1u 32.768m
+.end

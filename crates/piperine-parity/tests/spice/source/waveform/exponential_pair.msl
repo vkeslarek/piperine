@@ -1,0 +1,12 @@
+//! Twin of `exponential_pair.cir`: a rise and a fall by exponentials.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, exponential, pulse, sine};
+
+module ExponentialPair() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(vin, gnd, Some(exponential { v1: 0.0, v2: 3.0, td1: 1.013u, tau1: 2u, td2: 8.017u, tau2: 3u }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

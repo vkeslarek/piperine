@@ -1,0 +1,11 @@
+* the saturation currents by their own areas, given separately, with a multiplier and off
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 1.2
+V3 vs 0 DC 0.0
+R1 vcc c 1000.0
+R2 vb b 20000.0
+R3 vs s 10.0
+Q1 c b 0 s qm area=2.0 areab=3.0 areac=4.0 m=2.0 off icvbe=0.6 icvce=2.0
+.model qm NPN (is=1e-16 bf=100.0 ibe=2e-16 ibc=3e-16 iss=1e-15 vaf=40.0 ikf=0.01 var=15.0 ikr=0.004)
+.op
+.end

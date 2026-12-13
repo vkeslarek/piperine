@@ -1,0 +1,72 @@
+# The scaffold's cells that run each analysis the walker runs (design §6.1), over modules of the scaffold's own.
+
+[[cell]]
+condition = "divider"
+analysis = "op"
+case = "op"
+quantities = ["v(mid)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "divider swept"
+analysis = "dc"
+case = "dc"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "low-pass"
+analysis = "ac"
+case = "ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "charging"
+analysis = "tran"
+case = "tran"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "thermal noise"
+analysis = "noise"
+case = "noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "thermal noise at 75 C"
+analysis = "noise"
+case = "noise_hot"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "divider"
+analysis = "tf"
+case = "tf"
+quantities = ["gain", "output_resistance", "input_resistance"]
+contract = "TF_RATIO"
+
+[[cell]]
+condition = "pole and zero"
+analysis = "pz"
+case = "pz"
+quantities = ["poles", "zeros"]
+contract = "PZ_ROOT"
+input = "v1"
+
+[[cell]]
+condition = "divider"
+analysis = "sens"
+case = "sens"
+quantities = ["r1=r1.r", "r2=r2.r", "v1=v1.dc"]
+contract = "SENSITIVITY"
+
+[[cell]]
+condition = "clipped sine"
+analysis = "distortion"
+case = "distortion"
+quantities = ["harmonic(1)", "harmonic(2)", "harmonic(3)", "harmonic(4)", "harmonic(5)"]
+contract = "AC_MAGNITUDE"

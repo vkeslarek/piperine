@@ -1,0 +1,9 @@
+* a leakage current above 1e-4 is a ratio of is
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 0.5
+R1 vcc c 1000.0
+R2 vb b 100000.0
+Q1 c b 0 0 qm
+.model qm NPN (is=1e-15 bf=100.0 ise=40.0 ne=1.4 isc=25.0 nc=1.8)
+.op
+.end

@@ -1,0 +1,11 @@
+//! Twin of `tran.cir`: MSL has no `uic` (§16 H6), so `out` is a held node (§16 H1) that starts at 0 V.
+mod devices;
+use devices::*;
+
+module Tran() {
+    signal vin: Electrical;
+    signal r#out: Electrical = 0.0;
+    let v1 = Source { dc: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let c1 = Capacitor { c: 1.5915494309189535e-9 }(r#out, gnd);
+}

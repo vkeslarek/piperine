@@ -51,7 +51,7 @@ pub use body::*;
 pub use builtin::{BUILTINS, BuiltinId, BuiltinInfo, BuiltinKind, BuiltinRole, CarrierMethod, NumberFamily};
 pub use declaration::*; pub use declared_stage::DeclaredStage; pub(crate) use connections::PortArguments; pub(crate) use bundles::{BundleLeaf, BundlePlace, ElementNaming}; pub use bundles::BundleView;
 pub use design::{DesignBuilder, DesignDiagnostic, SourceFileData, SourceFileRepr};
-pub use index::{PomIndex, ReferenceId, WriterId}; pub use language_items::{CoreFunctionClass, ItemShape, LanguageItem, LanguageItems}; pub use standard_library::StandardLibrary;
+pub use index::{ImplementationIndex, PomIndex, ReferenceId, WriterId}; pub use language_items::{CoreFunctionClass, ItemShape, LanguageItem, LanguageItems}; pub use standard_library::StandardLibrary;
 pub use crates::{CrateData, CrateGraph, CrateNode, DependencyData, GraphError};
 pub use ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PathId, PatternId, BodyStatementId, BodyTypeId};
 pub use meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, PomDoc, PomMetadata};
@@ -61,7 +61,7 @@ pub use resolution::*;
 pub use source::{DiskSources, MemorySources, SourceProvider};
 
 use serde::{Deserialize, Serialize};
-use design::{LanguageItemCell, NameTables};
+use design::{ImplementationCell, LanguageItemCell, NameTables};
 
 /// The immutable object model of one set of sources. Build it with
 /// [`Design::builder`]; nothing mutates it afterwards.
@@ -96,5 +96,8 @@ pub struct Design {
     /// design read from JSON, on first use), never serialized.
     #[serde(skip)]
     language_items: LanguageItemCell,
+    /// The impls of each type (`index::ImplementationIndex`), built on first use after resolution and never serialized.
+    #[serde(skip)]
+    implementations: ImplementationCell,
 }
 

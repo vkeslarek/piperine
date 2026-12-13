@@ -10,6 +10,7 @@
 //!   `PreludeDesign`, a design over the embedded standard library and the reads of its diagnostics; `refusals`:
 //!   `ElaborationRefusals`, the codes and messages a source's elaboration refuses with.
 //! - `observable_lines`: `ObservableLines`, the `observable` lines of a structural print set apart.
+//! - `implementations`: `ImplementationScan`, the scan of every declaration the impl index of a design replaces.
 //! - `std_crate`: `StdCrate`, a standard library written in a test and a root crate over it.
 //! - `twin`: `TwinSource`, a twin of `tests/e2e/twins/` loaded from disk.
 //! - `spec_corpus` and `spec_tables`: the fenced blocks and the tables of the specification's markdown.
@@ -24,6 +25,7 @@ pub mod elaboration;
 pub mod elaboration_forms;
 pub mod fragments;
 pub mod generic_sources;
+pub mod implementations;
 pub mod lowering;
 pub mod nested_reach;
 pub mod observable_lines;

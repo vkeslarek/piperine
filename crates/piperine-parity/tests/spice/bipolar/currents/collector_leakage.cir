@@ -1,0 +1,9 @@
+* the base-collector leakage conducting: a saturated npn, the base above the collector
+V1 vcc 0 DC 0.0
+V2 vb 0 DC 0.9
+R1 vcc c 100.0
+R2 vb b 1000.0
+Q1 c b 0 0 qm
+.model qm NPN (is=1e-15 bf=100.0 isc=2000.0 nc=1.4)
+.op
+.end

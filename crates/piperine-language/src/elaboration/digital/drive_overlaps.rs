@@ -5,6 +5,8 @@
 //! the iterations and arms elaboration takes only, §8.2.23, §8.2.24), is judged here, where every index is folded and
 //! every generation unrolled (`Types::defers_drive_overlaps`).
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::DigitalLowering;
 use piperine_ir::{CarrierWindow, Projection};
 
@@ -92,9 +94,53 @@ impl DriveSite {
     }
 
     /// Whether this drive and `other` reach a common level of their carrier.
-    fn shares(&self, other: &DriveSite) -> bool {
+    pub(in crate::elaboration) fn shares(&self, other: &DriveSite) -> bool {
         let prefix = self.fields.iter().zip(&other.fields).all(|(mine, theirs)| mine == theirs);
         self.carrier == other.carrier && prefix && self.reach.shares(other.reach)
+    }
+}
+
+/// The drive sites of one carrier judged so far, by what they reach: a site sharing an element with a later one is found
+/// among the runs that can overlap it, not by a scan of every site before it.
+#[derive(Default)]
+pub(in crate::elaboration) struct EarlierSites {
+    /// The positions of the sites that reach the whole carrier.
+    whole: Vec<usize>,
+    /// The positions of the sites that reach a run of elements, by the run's first element.
+    runs: BTreeMap<u64, Vec<usize>>,
+    /// The length of the longest run so far: a run that overlaps `[first, end)` starts after `first - longest`.
+    longest: u64,
+}
+
+impl EarlierSites {
+    /// Add the site at `position`, which reaches `reach`; a reach decided at run time shares nothing here.
+    pub(in crate::elaboration) fn add(&mut self, reach: ElementReach, position: usize) {
+        match reach {
+            ElementReach::Whole => self.whole.push(position),
+            ElementReach::Run(first, end) => {
+                self.runs.entry(first).or_default().push(position);
+                self.longest = self.longest.max(end - first);
+            }
+            ElementReach::Decided => {}
+        }
+    }
+
+    /// The positions of the sites before `position` that share a level with the site there, in the order lowered: what
+    /// a scan of `sites[..position]` with [`DriveSite::shares`] finds.
+    pub(in crate::elaboration) fn sharing(&self, sites: &[&DriveSite], position: usize) -> Vec<usize> {
+        let site = sites[position];
+        let mut candidates: Vec<usize> = match site.reach {
+            ElementReach::Decided => Vec::new(),
+            ElementReach::Whole => (0..position).collect(),
+            ElementReach::Run(first, end) => {
+                let from = (first + 1).saturating_sub(self.longest);
+                let overlapping = self.runs.range(from..end).flat_map(|(_, at)| at.iter().copied());
+                self.whole.iter().copied().chain(overlapping).collect()
+            }
+        };
+        candidates.sort_unstable();
+        candidates.retain(|at| sites[*at].shares(site));
+        candidates
     }
 }
 
@@ -103,21 +149,28 @@ impl DigitalLowering<'_, '_, '_> {
     /// instance `instance` elaborates them: each drive is judged against the drives before it, in the order lowered.
     pub(in crate::elaboration) fn judge_drive_overlaps(&mut self, instance: &str) {
         let mut deferred: Vec<(u32, DeclarationId)> = Vec::new();
+        let mut seen: BTreeSet<u32> = BTreeSet::new();
         for frame in &self.state.structure.frames {
             for (decl, carrier) in &frame.carriers {
-                if self.state.types.defers_drive_overlaps(*decl) && !deferred.iter().any(|(held, _)| held == carrier) {
+                if self.state.types.defers_drive_overlaps(*decl) && seen.insert(*carrier) {
                     deferred.push((*carrier, *decl));
                 }
             }
         }
         let sites = self.state.digital.structure.drive_sites.clone();
+        let mut by_carrier: BTreeMap<u32, Vec<&DriveSite>> = BTreeMap::new();
+        for site in &sites {
+            by_carrier.entry(site.carrier).or_default().push(site);
+        }
         for (carrier, decl) in deferred {
-            let of_carrier: Vec<&DriveSite> = sites.iter().filter(|site| site.carrier == carrier).collect();
+            let of_carrier = by_carrier.remove(&carrier).unwrap_or_default();
+            let mut earlier = EarlierSites::default();
             for (position, site) in of_carrier.iter().enumerate() {
-                let code = of_carrier[..position].iter().filter(|earlier| earlier.shares(site)).find_map(|earlier| Self::conflict(earlier.way, site.way));
+                let code = earlier.sharing(&of_carrier, position).into_iter().find_map(|at| Self::conflict(of_carrier[at].way, site.way));
                 if let Some(code) = code {
                     self.report_overlap(decl, site, code, instance);
                 }
+                earlier.add(site.reach, position);
             }
         }
     }
@@ -153,6 +206,54 @@ impl DigitalLowering<'_, '_, '_> {
         match shape {
             Some(shape) if end == first + 1 => naming.name(&shape.subscripts(first)),
             _ => naming.name(""),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DriveSite, DriveWay, EarlierSites, ElementReach};
+    use crate::msl::Span;
+    use crate::pom::FileId;
+
+    /// Drive sites of one carrier: runs of every length, overlapping and apart, whole drives, drives decided at run time,
+    /// and fields.
+    struct Sites;
+
+    impl Sites {
+        /// The site of `reach` and `fields`, written at `at`.
+        fn site(reach: ElementReach, fields: Vec<u32>, at: usize) -> DriveSite {
+            DriveSite { carrier: 0, reach, fields, way: DriveWay::Handed, file: FileId(0), span: Span { start: at, end: at + 1 } }
+        }
+
+        /// A mix of 300 sites.
+        fn mixed() -> Vec<DriveSite> {
+            (0..300u64)
+                .map(|k| {
+                    let reach = match k % 11 {
+                        0 => ElementReach::Whole,
+                        1 => ElementReach::Decided,
+                        2 => ElementReach::Run(k % 50, k % 50 + 5),
+                        _ => ElementReach::Run(k % 97, k % 97 + 1),
+                    };
+                    let fields = if k % 13 == 0 { vec![(k % 2) as u32] } else { Vec::new() };
+                    Sites::site(reach, fields, k as usize)
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn the_earlier_sites_sharing_an_element_are_what_the_scan_finds() {
+        let elementwise: Vec<DriveSite> = (0..2_000u64).map(|k| Sites::site(ElementReach::Run(k, k + 1), Vec::new(), k as usize)).chain([Sites::site(ElementReach::Run(10, 20), Vec::new(), 0)]).collect();
+        for sites in [Sites::mixed(), elementwise] {
+            let sites: Vec<&DriveSite> = sites.iter().collect();
+            let mut earlier = EarlierSites::default();
+            for position in 0..sites.len() {
+                let scan: Vec<usize> = (0..position).filter(|at| sites[*at].shares(sites[position])).collect();
+                assert_eq!(earlier.sharing(&sites, position), scan, "the site at {position}");
+                earlier.add(sites[position].reach, position);
+            }
         }
     }
 }

@@ -9,6 +9,8 @@ pub mod constants;
 
 pub mod temperature;
 
+pub mod junction;
+
 pub mod passive;
 
 pub mod source;

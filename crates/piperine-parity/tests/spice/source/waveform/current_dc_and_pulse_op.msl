@@ -1,0 +1,10 @@
+//! Twin of `current_dc_and_pulse_op.cir`.
+mod devices;
+use devices::*;
+use std::spice::source::{CurrentSource, pulse};
+
+module CurrentDcAndPulseOp() {
+    signal r#out: Electrical;
+    let i1 = CurrentSource { dc: Some(2m) }(gnd, r#out, Some(pulse { v1: 0.5m, v2: 3m, td: 1u, tr: 1u, tf: 1u, pw: Some(3u), per: Some(8u) }()));
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

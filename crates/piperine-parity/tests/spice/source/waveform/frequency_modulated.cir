@@ -1,0 +1,7 @@
+* a frequency-modulated carrier; ngspice has no breakpoint at the delay, so it sits between print points
+V1 vin 0 SFFM(0.2 1 100k 3 10k 1.013u 20 40)
+R1 vin out 1000
+R2 out 0 1000
+.options interp
+.tran 0.05u 40u 0 0.5n
+.end

@@ -1,0 +1,6 @@
+* a PWL alone: the operating point is its first value
+V1 vin 0 PWL(0 0.7 1u 1 3u 2)
+R1 vin out 1000
+R2 out 0 1000
+.op
+.end

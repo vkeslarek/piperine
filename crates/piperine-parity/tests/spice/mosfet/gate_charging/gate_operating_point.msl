@@ -1,0 +1,11 @@
+//! Twin of `gate_operating_point.cir`: the gate of the shared Meyer parts at 1 V through 100 Ohm, at the operating point.
+mod devices;
+use devices::*;
+
+module GateOperatingPoint() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 100.0 }(vin, g);
+    let m1 = MeyerGate { cox: 3.9 * 8.854214871e-12 / 1e-7, cgso: 3e-9, cgdo: 2e-9, cgbo: 1e-9, w: 1e-3, l: 1e-4 }(g, gnd, gnd, gnd);
+}

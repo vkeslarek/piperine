@@ -1,0 +1,8 @@
+* a line whose initial conditions equal its operating point, driven by a cosine
+V1 s 0 SIN(1 0.5 2Meg 0 0 90)
+Rs s a 50
+T1 a 0 b 0 Z0=50 TD=100.07n IC=0.75,0.015,0.75,-0.015
+Rl b 0 50
+.options interp
+.tran 1n 1u 0 1n
+.end

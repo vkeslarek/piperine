@@ -1,0 +1,10 @@
+//! Twin of `stat_uniform.cir`: the waveform is compared by its statistics, as two independent seeds cannot agree sample by sample.
+mod devices;
+use devices::*;
+use std::spice::source::{RandomKind, VoltageSource, transient_noise, transient_random};
+
+module StatUniform() {
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(r#out, gnd, Some(transient_random { kind: RandomKind::Uniform, ts: 1u, param1: 3.0, param2: 0.5, seed: 5, dc: 0.25 }()));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

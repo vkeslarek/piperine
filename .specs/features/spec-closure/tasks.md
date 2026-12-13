@@ -11812,7 +11812,7 @@ T461 -> T462
 
 #### T453: Appendix G and the `MD` entries
 
-**What**: Check that Appendix G records G1 and G2 with the answers (T333) and closes G.67 and G.68 (T154, T303), which it lands none of; `.specs/STATE.md` holds the decisions of this feature as `MD-93` and following.
+**What**: Check that Appendix G records G1 and G2 with the answers (T333) and closes G.67 and G.68 (T154, T303), which it lands none of; `.specs/STATE.md` holds the decisions of this feature as `MD-95` and following.
 **Where**: `.specs/STATE.md`
 **Depends on**: T452
 **Requirement**: PROOF-04

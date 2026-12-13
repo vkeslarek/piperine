@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 
 use piperine_abi::raw::{RawRead, aspect};
 use piperine_ir::{InstanceHandle, InstanceId, Ir};
-use piperine_plan::{BodyPlan, BoundarySource, ReactionMode, FusedDomainPlan, FusedNet, FusedSites, FusedUnitPlan, PlanMode, PlanSource, PlanTarget, SlotWriter};
+use piperine_plan::{BodyPlan, ReactionMode, FusedDomainPlan, FusedNet, FusedSites, FusedUnitPlan, MemberReaction, PlanMode, PlanSource, PlanTarget};
+
+use crate::print::fused::place_index::{NetPlace, PlaceIndex};
 
 /// A state pin in the flat state: its `VALUE` (and the scratch after it), its `PREVIOUS`, and two flag bytes: its
 /// `CHANGED` byte and whether this is its initial write.
@@ -39,19 +41,6 @@ pub struct EdgeRegion {
     pub changed: u32,
     /// Its length.
     pub length: u32,
-}
-
-/// Where a net of a member is in a unit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NetPlace {
-    /// Register slot `k` of `registers`.
-    Register(usize),
-    /// Definition slot `k` of `derived`.
-    Derived(usize),
-    /// Boundary input `k`.
-    Input(usize),
-    /// Boundary output `k`.
-    Output(usize),
 }
 
 /// The flat state of a unit.
@@ -181,23 +170,14 @@ pub struct MemberPlaces<'a> {
     pub instance: InstanceHandle<'a>,
     /// The plan of the member's body.
     pub plan: &'a BodyPlan,
+    /// The unit's places by key, built once for every member.
+    pub index: &'a PlaceIndex,
 }
 
 impl MemberPlaces<'_> {
     /// Where `net` is in the unit.
     fn net_place(&self, net: &FusedNet) -> Option<NetPlace> {
-        let state = &self.domain.state;
-        let boundary = &self.domain.boundary;
-        if let Some(k) = state.registers.iter().position(|slot| slot.net == *net) {
-            return Some(NetPlace::Register(k));
-        }
-        if let Some(k) = state.derived.iter().position(|slot| slot.net == *net) {
-            return Some(NetPlace::Derived(k));
-        }
-        if let Some(k) = boundary.inputs.iter().position(|input| input.source == BoundarySource::Net(*net)) {
-            return Some(NetPlace::Input(k));
-        }
-        boundary.outputs.iter().position(|output| output.net == *net).map(NetPlace::Output)
+        self.index.net_place(net)
     }
 
     /// The net carrier `c` of the member is bound to.
@@ -223,7 +203,7 @@ impl MemberPlaces<'_> {
         let net = self.net(c);
         let layout = self.layout;
         match self.net_place(&net)? {
-            NetPlace::Register(_) => self.domain.state.register_previous.iter().find(|slot| slot.net == net).map(|slot| layout.registers.value + slot.offset),
+            NetPlace::Register(_) => self.index.previous(&net).map(|offset| layout.registers.value + offset),
             NetPlace::Derived(_) => None,
             NetPlace::Input(k) => Some(layout.inputs[k].previous),
             NetPlace::Output(k) => Some(layout.outputs[k].previous),
@@ -235,7 +215,7 @@ impl MemberPlaces<'_> {
         let net = self.net(c);
         let layout = self.layout;
         match self.net_place(&net)? {
-            NetPlace::Register(_) | NetPlace::Derived(_) => self.domain.state.changed.iter().find(|byte| byte.about == net).map(|byte| layout.derived.value + byte.offset),
+            NetPlace::Register(_) | NetPlace::Derived(_) => self.index.changed(&net).map(|offset| layout.derived.value + offset),
             NetPlace::Input(k) => Some(layout.inputs[k].changed),
             NetPlace::Output(k) => Some(layout.outputs[k].changed),
         }
@@ -243,8 +223,7 @@ impl MemberPlaces<'_> {
 
     /// The edge of param `p` of the member.
     fn param(&self, p: u32) -> Option<&EdgeRegion> {
-        let source = BoundarySource::Param { instance: self.instance.id(), param: p };
-        let k = self.domain.boundary.inputs.iter().position(|input| input.source == source)?;
+        let k = self.index.param(self.instance.id(), p)?;
         self.layout.inputs.get(k)
     }
 
@@ -313,16 +292,11 @@ impl MemberPlaces<'_> {
         match statement.target {
             PlanTarget::Carrier(c) => match self.net_place(&self.net(c))? {
                 NetPlace::Register(k) => Some(k as u32),
-                NetPlace::Output(k) => {
-                    let outputs = &self.domain.boundary.outputs;
-                    let committed = outputs[..k].iter().filter(|output| output.writer == SlotWriter::Register).count() as u32;
-                    Some(unit(FusedSites::FAULT + 1 + committed))
-                }
+                NetPlace::Output(k) => Some(unit(FusedSites::FAULT + 1 + self.index.committed_before(k)?)),
                 NetPlace::Derived(_) | NetPlace::Input(_) => None,
             },
             PlanTarget::Record(_) => {
-                let site = self.domain.sites.sites.iter().find(|site| site.member == self.instance.id() && site.reaction == r && site.member_statement == s)?;
-                Some(unit(site.statement))
+                Some(unit(self.index.site(self.instance.id(), r, s)?))
             }
             _ => None,
         }
@@ -330,8 +304,8 @@ impl MemberPlaces<'_> {
 
     /// The byte of the trigger of the member's reaction `r`.
     pub fn trigger(&self, r: u32) -> Option<u32> {
-        let byte = self.domain.state.triggers.iter().find(|byte| byte.about.instance == self.instance.id() && byte.about.reaction == r)?;
-        Some(self.layout.derived.value + byte.offset)
+        let offset = self.index.trigger(MemberReaction { instance: self.instance.id(), reaction: r })?;
+        Some(self.layout.derived.value + offset)
     }
 
     /// The fired bytes of the event heads reaction `r` of the member listens to (its `on`): the head of each event.
@@ -343,6 +317,6 @@ impl MemberPlaces<'_> {
 
     /// The member's ordinal: its position among the domain's members, what the `fault` statement commits.
     pub fn ordinal(&self) -> u32 {
-        self.domain.domain.members.iter().position(|m| *m == self.instance.id()).map_or(u32::MAX, |k| k as u32)
+        self.index.ordinal(self.instance.id()).unwrap_or(u32::MAX)
     }
 }

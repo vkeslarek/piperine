@@ -1,0 +1,123 @@
+//! An `analog` block over the bound of one function, printed in runs (`BlockChunks`): every statement once, in order,
+//! no function longer than the bound, and the bodies under the bound printed as before.
+
+use piperine_ir::Ir;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_plan::{BodyPlan, PlanMode};
+use piperine_transpile::print::{AnalogPrinter, BlockChunks};
+
+/// A module whose `analog` block is a chain of `let`s over a potential, each reading the one before it, two
+/// contributions in the middle and one at the end; and its printed `terms` function.
+struct LongBlock;
+
+impl LongBlock {
+    /// The design of a block of `links` `let`s.
+    fn design(links: usize) -> Ir {
+        let mut lines = vec!["let x0 = v(a) * 0.5;".to_string()];
+        for link in 1..links {
+            lines.push(format!("let x{link} = x{previous} * 0.999 + v(a) * 1.0e-3;", previous = link - 1));
+            if link == links / 2 {
+                lines.push(format!("i(a, gnd) +> x{link} * 1.0e-6;"));
+                lines.push(format!("i(a, gnd) +> x{link} * x0 * 1.0e-9;"));
+            }
+        }
+        lines.push(format!("i(a, gnd) +> x{} * 1.0e-3;", links - 1));
+        let text = format!(
+            "module Long(a: Electrical) {{}}\nanalog for Long {{ {} }}\nmodule Top() {{ signal a: Electrical; let long = Long(a); }}",
+            lines.join(" ")
+        );
+        SourceElaboration::ir(&text, "Top")
+    }
+
+    /// The design of a block that is one `if`, each arm a chain of `links` `let`s and a contribution.
+    fn conditional(links: usize) -> Ir {
+        let arm = |prefix: &str, scale: &str| {
+            let mut lines = vec![format!("let {prefix}0 = v(a) * {scale};")];
+            lines.extend((1..links).map(|link| format!("let {prefix}{link} = {prefix}{previous} * 0.999 + v(a) * 1.0e-3;", previous = link - 1)));
+            lines.push(format!("i(a, gnd) +> {prefix}{} * 1.0e-3;", links - 1));
+            lines.join(" ")
+        };
+        let text = format!(
+            "module Long(a: Electrical) {{}}\nanalog for Long {{ if v(a) > 0.5 {{ {} }} else {{ {} }} }}\nmodule Top() {{ signal a: Electrical; let long = Long(a); }}",
+            arm("x", "0.5"),
+            arm("y", "0.25")
+        );
+        SourceElaboration::ir(&text, "Top")
+    }
+
+    /// The printed `terms` function of the body `Long` of `ir`, with the block printed at `bound`.
+    fn terms(ir: &Ir, bound: usize) -> String {
+        let body = ir.bodies().find(|body| body.name() == "Long").expect("a body named Long");
+        let plan = BodyPlan::build(body).unwrap_or_else(|error| panic!("Long plans: {error:?}"));
+        let k = plan.functions().iter().position(|function| function.mode == PlanMode::Terms).expect("a terms function");
+        AnalogPrinter::new(body, &plan).with_block_bound(bound).terms(k).unwrap_or_else(|error| panic!("Long: {error}"))
+    }
+
+    /// The statement lines of the block's functions in `text`, in the order the block runs them: the body of
+    /// `terms_block` up to its first run call, then each run's body, then the rest of `terms_block`; without the calls
+    /// of the runs and what a run gives back.
+    fn statements(text: &str) -> Vec<String> {
+        let functions = Self::functions(text);
+        let block = functions.iter().find(|(name, _)| name == "terms_block").map(|(_, lines)| lines.clone()).expect("a terms_block");
+        let runs: Vec<&Vec<String>> = functions.iter().filter(|(name, _)| name.starts_with("terms_block_")).map(|(_, lines)| lines).collect();
+        let mut statements = Vec::new();
+        for line in block {
+            if line.contains("Self::terms_block_") {
+                let k: usize = line.split("Self::terms_block_").nth(1).and_then(|rest| rest.split("::").next()).and_then(|k| k.parse().ok()).expect("a run index");
+                statements.extend(runs[k].iter().filter(|line| !line.starts_with('(')).cloned());
+            } else {
+                statements.push(line);
+            }
+        }
+        statements
+    }
+
+    /// Each `fn` of `text` whose name starts with `terms_block`, by name, with the trimmed lines of its body.
+    fn functions(text: &str) -> Vec<(String, Vec<String>)> {
+        let mut functions: Vec<(String, Vec<String>)> = Vec::new();
+        let mut open: Option<(String, usize)> = None;
+        for line in text.lines() {
+            let indent = line.len() - line.trim_start().len();
+            let trimmed = line.trim();
+            match &open {
+                None => {
+                    if let Some(rest) = trimmed.strip_prefix("fn terms_block") {
+                        let name = format!("terms_block{}", rest.split('<').next().unwrap_or_default());
+                        open = Some((name.clone(), indent));
+                        functions.push((name, Vec::new()));
+                    }
+                }
+                Some((_, at)) if indent == *at && trimmed == "}" => open = None,
+                Some(_) => functions.last_mut().expect("an open function").1.push(trimmed.to_string()),
+            }
+        }
+        functions
+    }
+}
+
+#[test]
+fn the_runs_of_a_block_hold_every_statement_once_in_order() {
+    // FS-24: a block of 60 `let`s and three contributions printed in runs of 8 holds the statements of the unsplit block,
+    // each once and in the same order
+    let ir = LongBlock::design(60);
+    let (split, unsplit) = (LongBlock::terms(&ir, 8), LongBlock::terms(&ir, usize::MAX));
+    assert!(split.contains("fn terms_block_7<R: RuntimeReal>"), "the block is printed in runs of 8:\n{split}");
+    assert!(!unsplit.contains("fn terms_block_0"), "unsplit, the block is one function:\n{unsplit}");
+    assert_eq!(LongBlock::statements(&split), LongBlock::statements(&unsplit), "the runs hold the block's statements in order");
+}
+
+#[test]
+fn no_function_of_a_split_block_is_longer_than_the_bound() {
+    // FS-24: a block of 400 `let`s is printed in runs; no function of the block holds more lines than the bound and the
+    // return line of a run, a comment not counted
+    // and a block that is one `if` with arms of 400 `let`s each: the arms are split inside the `if`
+    for (ir, form) in [(LongBlock::design(400), "a block of 400"), (LongBlock::conditional(400), "an `if` with arms of 400")] {
+        let text = LongBlock::terms(&ir, BlockChunks::BOUND);
+        let functions = LongBlock::functions(&text);
+        assert!(functions.len() >= 3, "{form} is printed in runs:\n{text}");
+        for (name, lines) in &functions {
+            let code = lines.iter().filter(|line| !line.starts_with("//")).count();
+            assert!(code <= BlockChunks::BOUND + 1, "{form}: {name} holds {code} lines, over the bound {}", BlockChunks::BOUND);
+        }
+    }
+}

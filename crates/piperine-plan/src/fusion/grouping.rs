@@ -158,8 +158,9 @@ impl<'a> DomainGrouping<'a> {
         let mut partition = Partition::new(self.usage.len());
         self.key_reactions(&members, &index, &mut partition);
         let offenders = self.join_combinational(&members, &index, &mut partition);
+        let offending: BTreeSet<usize> = offenders.iter().map(|(offender, _)| offender.index()).collect();
         let mut classes: BTreeMap<usize, Vec<InstanceId>> = BTreeMap::new();
-        for m in members.iter().filter(|m| !offenders.iter().any(|(o, _)| o.index() == **m)) {
+        for m in members.iter().filter(|m| !offending.contains(*m)) {
             classes.entry(partition.find(*m)).or_default().push(InstanceId(*m as u32));
         }
         let domains = classes.into_values().map(|members| self.domain(members)).collect();

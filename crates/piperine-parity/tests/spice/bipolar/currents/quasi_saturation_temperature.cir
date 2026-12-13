@@ -1,0 +1,9 @@
+* the quasi-saturation laws of temperature, cn, d and vg
+V1 vcc 0 DC 3.0
+V2 vb 0 DC 1.0
+R1 vcc c 100.0
+R2 vb b 1000.0
+Q1 c b 0 0 qm temp=80.0
+.model qm NPN (is=1e-16 bf=100.0 rco=20.0 vo=8.0 gamma=2e-12 quasimod=1 cn=2.1 d=0.7 vg=1.15 tnom=30.0)
+.op
+.end

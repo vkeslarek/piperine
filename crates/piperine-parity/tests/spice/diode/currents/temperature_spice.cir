@@ -1,0 +1,7 @@
+* the SPICE law at a cold instance with the linear potential law
+V1 vin 0 DC 0.9
+R1 vin out 10000
+D1 out 0 dm temp=-20
+.model dm D is=1e-13 n=1.1 tnom=27 xti=3.5 eg=1.05 tlevc=1 tpb=1e-3 isr=1e-12
+.op
+.end

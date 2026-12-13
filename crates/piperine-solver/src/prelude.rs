@@ -26,6 +26,7 @@ pub use crate::analyses::noise::{FlowOutput, NoiseAnalysisOptions, NoiseKind};
 pub use crate::analyses::tf::TransferFunctionAnalysisOptions;
 pub use crate::analyses::transfer_input::TransferInput;
 pub use crate::analyses::pss::{PssAnalysisOptions, PssResult, PssStats};
+pub use crate::analyses::dc::DcSolver;
 pub use crate::analyses::pz::{PoleZeroOptions, PoleZeroSolver};
 pub use crate::analyses::finite_difference_sensitivity::{SensitivityAnalysisOptions, SensitivityResult};
 pub use crate::analyses::adjoint::{AdjointOptions, AdjointResult, AdjointSolver};
@@ -44,7 +45,7 @@ pub use piperine_digital_solver::landing::TimePointRule;
 // ── Convergence policy (opt-in customization) ──────────────────────────────
 pub use piperine_analog_solver::configuration::{GminSchedule, Schedules, SourceSchedule, StepperGains, TraceFlags};
 pub use piperine_analog_solver::convergence::{
-    ConvergencePlan, DampContext, HomotopyStrategy, NewtonStrategy, NoDamping, NodeDamping, PiController, StepLimits,
+    ConvergencePlan, DampContext, HomotopyDriver, HomotopyStrategy, NewtonStrategy, NoDamping, NodeDamping, PiController, StepLimits,
     StepperStrategy,
 };
 

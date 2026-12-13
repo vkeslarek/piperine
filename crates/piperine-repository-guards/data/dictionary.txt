@@ -74,6 +74,7 @@ ahead
 alarm
 algebra
 alias
+aliased
 aliases
 align
 aligned
@@ -129,6 +130,7 @@ anon
 anonymous
 another
 answer
+answered
 answers
 any
 anything
@@ -167,6 +169,7 @@ arrow
 arrows
 article
 as
+ask
 asked
 asker
 asks
@@ -262,6 +265,7 @@ binding
 bindings
 binds
 binning
+bipolar
 bistable
 bit
 bits
@@ -357,6 +361,7 @@ capabilities
 capability
 capable
 capacitance
+capacitances
 capacitor
 capacitors
 capacity
@@ -396,6 +401,7 @@ cells
 celsius
 census
 chain
+chained
 chains
 change
 changed
@@ -406,6 +412,7 @@ chapter
 chapters
 char
 character
+characters
 charge
 charged
 charges
@@ -486,6 +493,7 @@ coefficients
 coexist
 coherence
 coincident
+cold
 collapse
 collapses
 collapsible
@@ -1032,6 +1040,7 @@ excerpt
 excerpts
 exchange
 excluded
+excludes
 exclusion
 exclusive
 exclusivity
@@ -1583,6 +1592,7 @@ keyed
 keys
 keyword
 keywords
+kibibytes
 kick
 kids
 kilohertz
@@ -1769,6 +1779,7 @@ mapped
 mapping
 maps
 margin
+marginal
 margins
 mark
 marked
@@ -1797,10 +1808,10 @@ means
 measure
 measured
 measurement
-median
-medians
 measurements
 mebibytes
+median
+medians
 meet
 meeting
 meets
@@ -2268,8 +2279,8 @@ protocol
 protocols
 prototype
 proves
-provided
 provide
+provided
 provider
 provision
 provisioned
@@ -2300,6 +2311,7 @@ quarter
 quarters
 queries
 question
+questions
 queue
 queued
 quiet
@@ -2328,6 +2340,7 @@ rather
 ratio
 rational
 rationale
+ratios
 raw
 reach
 reachability
@@ -2466,6 +2479,7 @@ replace
 replaced
 replacement
 replaces
+replanned
 replay
 replays
 repoint
@@ -2492,6 +2506,7 @@ reseeds
 reserved
 reset
 reshape
+resident
 residual
 residue
 resistance
@@ -2504,6 +2519,7 @@ resolved
 resolver
 resolvers
 resolves
+resolving
 resonant
 respect
 response
@@ -2632,6 +2648,7 @@ scripted
 scrutinee
 seam
 search
+searched
 searches
 second
 secondary
@@ -2755,8 +2772,8 @@ sixteen
 sixty
 size
 sized
-skeleton
 sizes
+skeleton
 skewed
 skip
 skipped
@@ -2801,8 +2818,8 @@ spaces
 span
 spanning
 spans
-spared
 spare
+spared
 sparse
 spawns
 special
@@ -3096,6 +3113,8 @@ transcendental
 transconductance
 transfer
 transient
+transistor
+transients
 transition
 transitions
 transmission
@@ -3380,6 +3399,7 @@ windows
 winning
 wins
 wire
+wired
 with
 withheld
 within
@@ -3449,6 +3469,7 @@ kilohm
 manual
 outline
 vocabulary
+spy
 spies
 spied
 convention
@@ -3457,6 +3478,8 @@ conventions
 measures
 breaking
 summarizes
+summarize
+refuses
 nine
 unwatched
 subsequence
@@ -3471,3 +3494,14 @@ flattened
 flowing
 grows
 unbounded
+bins
+squares
+steep
+spike
+compilers
+figures
+killed
+pairwise
+anywhere
+unsplit
+chunks

@@ -1,0 +1,12 @@
+//! Twin of `breakdown_nbv.cir`: breakdown with its own emission coefficient and a small ibv.
+mod devices;
+use devices::*;
+use std::spice::diode::Diode;
+
+module BreakdownNbv() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: -12.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let d1 = Diode { is: 3e-14, n: 1.3, bv: Some(9.0), ibv: 1e-6, nbv: Some(2.2) }(r#out, gnd);
+}

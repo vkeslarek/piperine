@@ -1,0 +1,11 @@
+* the substrate junction of a vertical npn, forward biased
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 0.8
+V3 vs 0 DC 0.9
+R1 vcc c 1000.0
+R2 vb b 1000.0
+R3 vs s 100.0
+Q1 c b 0 s qm
+.model qm NPN (is=1e-16 bf=100.0 iss=1e-14 ns=1.1)
+.op
+.end

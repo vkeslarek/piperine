@@ -1,0 +1,21 @@
+//! Twin of `three_windings.cir`.
+mod devices;
+use devices::*;
+use std::spice::passive::{Inductor, MutualInductor};
+
+module ThreeWindings() {
+    signal vin: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 100.0 }(vin, a);
+    let l1 = Inductor { l: 1m }(a, gnd);
+    let l2 = Inductor { l: 2m }(b, gnd);
+    let l3 = Inductor { l: 3m }(c, gnd);
+    let k12 = MutualInductor { k: 0.5 }(l1.link, l2.link);
+    let k13 = MutualInductor { k: 0.4 }(l1.link, l3.link);
+    let k23 = MutualInductor { k: 0.3 }(l2.link, l3.link);
+    let r2 = Resistor { r: 500.0 }(b, gnd);
+    let r3 = Resistor { r: 700.0 }(c, gnd);
+}

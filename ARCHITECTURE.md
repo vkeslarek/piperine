@@ -24,6 +24,23 @@ MSL source (.msl) → POM → types → elaboration → IR → plan → transpil
 
 The owner of `.msl` is the syntax tree of one file; of the POM, the `Design`. `Elaborator::run` calls the stages of the language in this order: it checks the `Design` into `Types`, then elaborates to an `Ir`. `plan` reads the `Ir` once per body, and the transpiler prints what the plan holds. The compiled library meets the solver through `DeviceImplementation`, the only door into it. Inside the solver, the analog and digital sides never call each other: everything that crosses is an event the owner of time carries.
 
+## The compile path at scale
+
+Every step of the path is linear in the size of the design, from 1 000 to 1 000 000 elements (`front-end-scaling`, MD-93). Where a step used to scan, it reads a side table built once, which answers what the scan answered in the same order and is never written into the POM or the `Ir`:
+
+| Step | Side table | What it answers |
+| --- | --- | --- |
+| POM | `ImplementationIndex` (`pom/index.rs`) | the `impl`s of a type, in declaration order, built after the last load of the standard library |
+| elaboration | `LineTable` | the line and column of a byte offset of a file |
+| types | `HandedCarriers` | the carriers a module hands to its children, visited once per module |
+| elaboration | the components of `DriveLoops` | the loops of undelayed drives, searched in linear net visits |
+| elaboration | `NamedValues` | a body `let`, lowered once and bound once per function that reads it (MD-94) |
+| plan | `DerivePlan` | the derive plan the print, the load and the bind share |
+| digital solver | `NameRanks` | the order of the names of a fused bind |
+| transpile | `PlaceIndex`, `FusedUnits` | a place of a fused unit, found by one lookup |
+
+What grows with the design leaves the Rust text: the per-instance tables (the pins of a body, the rows of a fused unit's schedule) are written as bytes, `tables.bin`, by `TableWriter`, and the cache entry holds it beside `design.rs`, the library and the manifest; the hash of the table bytes joins the cache key. `rustc` brings the file into the library by `include_bytes!`, so the loaded library is still one self-contained file, and the runtime's readers decode it once; a short or foreign table is a fault naming its section. A large `analog` block is printed as functions over a frame of bounded length (`BlockChunks`), and a block under the bound is printed as before. `Session::compile_timing` gives the seconds of each stage of an open, and `compile_bench` holds the figures (`examples/buck/README.md`).
+
 ## A fused unit
 
 A digital-only domain of a design may run as one device instead of one device per instance. `FusionPlan::of` (in `piperine-plan`) reads the `Ir` and the body plans and writes a side table: which instances are fused, in which domain, and, for each instance left out, a `FusionExclusion` with its reason. The POM and the `Ir` are never written. `piperine-transpile` prints each domain as one generated unit (one kernel per module body plus a schedule table per instance), and the netlist places the unit as one device, `FusedDevice`, under the same device ABI: the raw layout does not move, and a foreign device never sees a unit. A domain's mode, `Full` or `Tracked`, is chosen by a static rule (`ModeRule`) or forced by the host.

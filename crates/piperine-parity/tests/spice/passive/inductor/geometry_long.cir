@@ -1,0 +1,7 @@
+* a long solenoid, where the diameter is below the length: an RL divider read at five frequencies per decade
+V1 vin 0 DC 0 AC 1
+R1 vin out 1000
+L1 out 0 lm
+.model lm L(nt=200 mu=1 dia=1m length=50m)
+.ac dec 5 1k 10Meg
+.end

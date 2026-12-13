@@ -1,0 +1,12 @@
+//! Twin of `soa_limit.cir`: a safe-operating-area limit that the run stays below.
+mod devices;
+use devices::*;
+use std::spice::passive::{Capacitor, SemiconductorCapacitor};
+
+module SoaLimit() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let c1 = Capacitor { c: 2.2n, bv_max: Some(50.0) }(r#out, gnd);
+}

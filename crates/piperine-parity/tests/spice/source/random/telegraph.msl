@@ -1,0 +1,10 @@
+//! A random telegraph signal across a resistor, read by the statistics test: high a third of the time on average.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, transient_noise};
+
+module Telegraph() {
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(r#out, gnd, Some(transient_noise { na: 0.0, nt: 1u, rtsam: Some(2.0), rtscapt: 10u, rtsemt: 5u, seed: 4 }()));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

@@ -12,6 +12,7 @@ pub mod integer;
 pub mod real;
 pub mod numbers;
 pub mod table;
+pub mod tables;
 pub mod widths;
 #[cfg(test)]
 mod panic_text;
@@ -32,6 +33,9 @@ pub const CONTROL: &str = include_str!("runtime/control.rs");
 pub const PIN: &str = include_str!("runtime/pin.rs");
 /// The text of `runtime/table.rs`, as generated code compiles it.
 pub const TABLE: &str = include_str!("runtime/table.rs");
+/// The text of `runtime/tables.rs`, the readers of the library's table file, as every design compiles it: inline, as
+/// the module `tables` of its root `runtime.rs`, so the files of an entry are what they were.
+pub const TABLES: &str = include_str!("runtime/tables.rs");
 
 /// The files of `piperine-numbers`, as `runtime/numbers/<file>.rs`: embedded verbatim, so a design's runtime holds the
 /// one implementation of every operation that elaboration, the host and the generated code share.
@@ -60,8 +64,8 @@ pub const WIDTHS: &str = include_str!("runtime/widths.rs");
 const ROOT: &str = "\
 //! The runtime of every design: reals and their derivatives (real.rs), integers
 //! that wrap at their width (integer.rs), the types a pin carries (pin.rs), raising a panic and the
-//! bounds of a model's own values (control.rs), the commits of a reaction (commits.rs) and the
-//! interpolant of a `table_model` (table.rs).
+//! bounds of a model's own values (control.rs), the commits of a reaction (commits.rs), the
+//! interpolant of a `table_model` (table.rs) and, inline below, the readers of the library's table file.
 
 pub mod array;
 pub mod commits;
@@ -95,7 +99,7 @@ pub use widths::{Convert, FloatRepr, IntegerRepr};
 const FUSED_FORMS: &str = "\
 pub mod fused;
 
-pub use fused::{BlockPlace, ChangeMemo, ChangePlace, DefinitionReplay, FlatState, FusedGuard, FusedScratch, LaterPass, LaterPlaces, MemberCommits, OutputPlace, PassGroups, RegisterSlot, TrackedRange, TriggerPlace};
+pub use fused::{BlockPlace, ChangeMemo, ChangePlace, DefinitionReplay, FlatState, FusedGuard, FusedScratch, LaterPass, LaterPlaces, MemberCommits, OutputPlace, PassGroups, RegisterSlot, TrackedRange, TriggerPlace, UnitPlaces};
 ";
 
 /// The generated `runtime/numbers.rs`: the library's files as its modules.
@@ -136,9 +140,16 @@ impl Runtime {
         files
     }
 
-    /// The root `runtime.rs`: `ROOT`, then the lines of `NUMBERS_FORMS` and of `FUSED_FORMS`.
+    /// The root `runtime.rs`: `ROOT`, then the lines of `NUMBERS_FORMS` and of `FUSED_FORMS`, then the module of the table
+    /// file's readers.
     fn root() -> &'static str {
         static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        TEXT.get_or_init(|| format!("{ROOT}\n{NUMBERS_FORMS}\n{FUSED_FORMS}"))
+        TEXT.get_or_init(|| format!("{ROOT}\n{NUMBERS_FORMS}\n{FUSED_FORMS}{}", Self::tables_module()))
+    }
+
+    /// The module `tables` (`runtime/tables.rs`) inline, and the name the library opens its table file with.
+    fn tables_module() -> &'static str {
+        static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        TEXT.get_or_init(|| format!("\n/// The readers of the library's table file (`tables.bin`).\npub mod tables {{\n{TABLES}}}\n\npub use tables::{{LibraryTables, UnitRows}};\n"))
     }
 }

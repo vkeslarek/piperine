@@ -1,0 +1,14 @@
+# The parity matrix of the gate of the MOS transistors (design §6.2): the Meyer capacitances of the shared parts of
+# `std::spice::mosfet` against ngspice-47's level 1, a gate charged through a resistor with its drain, source and bulk at ground.
+
+[[cell]]
+condition = "the gate at 1 V through a resistor, the capacitances carrying no current; it holds that the Meyer parts elaborate, compile and solve an operating point, and reads no Meyer value (every ddt is zero there)"
+analysis = "op"
+case = "gate_operating_point"
+quantities = ["v(g)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a gate charged from 0 V through the threshold, the Meyer capacitances and the overlaps"
+analysis = "tran"
+reason = "blocked on need SC21 of tasks.md (T68, spike.md R4): ngspice-47's level 1 integrates the average of the Meyer capacitance at two accepted points (mos1load.c 778-822) and `c * ddt(v)` does not; compared from the end of the RC start (about 4 ns), the cell fails at 19 to 20 ns, v(g) 0.41 to 0.44 V, at 1.2 to 1.8 times TRAN_VOLTAGE. The twin is kept in tests/spice/pending/mosfet_gate_charging, which no test runs"

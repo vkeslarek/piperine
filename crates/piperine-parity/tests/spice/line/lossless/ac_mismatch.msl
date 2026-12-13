@@ -1,0 +1,14 @@
+//! Twin of `ac_mismatch.cir`: AC of a 150 ohm load, the delay from f and nl.
+mod devices;
+use devices::*;
+use std::spice::line::LosslessTransmissionLine;
+
+module AcMismatch() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a);
+    let t1 = LosslessTransmissionLine { z0: 50.0, f: 25M, nl: 0.25 }(a, gnd, b, gnd);
+    let rl = Resistor { r: 150.0 }(b, gnd);
+}

@@ -153,13 +153,19 @@ all of its 61 tests passed on the last run). To check that they still compile wi
 
 ```sh
 cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run
-cargo test -p piperine-api --test buck_long --test buck_accuracy --test digital_bench --test digital_bench_heap --no-run
+cargo test -p piperine-api --test buck_long --test buck_accuracy --test digital_bench --test digital_bench_heap --test compile_bench --test compile_bench_heap --no-run
 cargo test -p piperine-cli --test buck --test book_buck --no-run
 cargo test -p piperine --test buck_scenarios --test book_buck --no-run
 cargo test -p piperine-numbers --test floats_exhaustive --no-run
 ```
 
-Three on-demand targets are not about the buck but follow the same rule, and none is a stage of the full gate.
+Four on-demand targets are not about the buck but follow the same rule, and none is a stage of the full gate.
+
+The large tiers are opt-in measurements, outside the gate of every feature (user, 2026-12-11): the 100 000-element
+cases (`DIGITAL_BENCH_HEAVY=1`, `COMPILE_BENCH_HEAVY=1`), the 1 000 000-element cases (`COMPILE_BENCH_MILLION=1`), the
+Verilator twin builds of those cases and the sized runs of the scale spike (`PIPERINE_SCALE_SPIKE_CHAINS`) are off by
+default, run only when their variable is set, and are built by the `--no-run` lines below so the guard holds. The
+lines that set them below are for a measurement, never for a gate.
 
 `floats_exhaustive` checks every `f16` transcendental of `piperine-numbers` over all inputs (27 minutes of
 processor time; the default run checks one input in 61 with the same oracle). It runs in every task that edits
@@ -184,6 +190,28 @@ and with `DIGITAL_BENCH_GATE=1`: one process for every case inflates the later c
 adds the capped 20 000 000-cycle run, `DIGITAL_BENCH_HEAVY=1` the 100 000-element cases (heavy, alone), and
 `DIGITAL_BENCH_MODES=1` the forced `Full` and `Tracked` modes beside each case. The figures of record are in
 `.specs/features/digital-performance/diagnosis.md`.
+
+`compile_bench` (the cold and the warm open of the six series of designs, the seconds of each stage of the open, a
+process per case with a wall budget) is compiled by the same second `--no-run` line and runs alone on the machine, by
+name, as `cargo test --release -p piperine-api --test compile_bench -- --nocapture`; `COMPILE_BENCH` selects cases or
+series, `COMPILE_BENCH_HEAVY=1` the 100 000 cases, `COMPILE_BENCH_MILLION=1` the 1 000 000 ones,
+`COMPILE_BENCH_UNTIL=<stage>` stops each open after a stage and `COMPILE_BENCH_BUDGET_S` bounds a case
+(`.specs/features/front-end-scaling/`). `COMPILE_BENCH_GATE=1` makes a failed gate fail the target. Its three runs of
+record, each alone on the machine, the first two pinned with `taskset -c 2`, the third in a memory scope of its own
+(at most 16 GiB is what its gate asks; 13 GiB on the 24 GB laptop, inside it):
+
+```sh
+COMPILE_BENCH_GATE=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture
+COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 cargo test --release -p piperine-api --test compile_bench -- --nocapture
+systemd-run --user --scope --quiet -p MemoryMax=13G -p MemorySwapMax=0 -p OOMPolicy=continue env COMPILE_BENCH_GATE=1 COMPILE_BENCH_HEAVY=1 COMPILE_BENCH_MILLION=1 COMPILE_BENCH=flops,grid taskset -c 2 cargo test --release -p piperine-api --test compile_bench -- --nocapture
+```
+
+The first opens the six series at 1 000 and 10 000, the second adds 100 000, the third opens `flops` and `grid` up to
+1 000 000. The measured-only series `modules` (a module definition per element) and `ladder` (an analog resistor
+ladder) run only when `COMPILE_BENCH` names them, print their `COMPILE` lines and are judged by no gate. `compile_bench_heap` (the bytes the host holds after each stage of an open,
+under the counting allocator, which would slow the timed bench) is compiled by the same line and runs alone, by name,
+the cases named by `COMPILE_BENCH_MEMORY`, as
+`COMPILE_BENCH_MEMORY=flops100000 cargo test --release -p piperine-api --test compile_bench_heap -- --nocapture`.
 
 The timed checks `DP-P6.4` of digital-performance (the chosen mode within 1.1 times the faster forced one, for
 `fsm`, `pipeline100` and `flops1000`) are re-proven by this line, on a machine that runs nothing else; each case

@@ -1,0 +1,7 @@
+* an amplitude-modulated carrier; ngspice has no breakpoint at the delay, so it sits between print points
+V1 vin 0 AM(0.1 1 0.5 10k 100k 1.013u 30 10)
+R1 vin out 1000
+R2 out 0 1000
+.options interp
+.tran 0.05u 40u 0 0.5n
+.end

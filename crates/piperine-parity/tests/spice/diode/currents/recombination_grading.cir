@@ -1,0 +1,7 @@
+* recombination with its junction potential and a grading that moves with temperature, off at the first iterate, with an initial condition that an operating point ignores
+V1 vin 0 DC 0.9
+R1 vin out 5000
+D1 out 0 dm temp=70 off ic=0.2
+.model dm D is=1e-14 isr=5e-12 nr=1.8 vj=0.7 m=0.4 tm1=1e-3 tm2=2e-6 tnom=25
+.op
+.end

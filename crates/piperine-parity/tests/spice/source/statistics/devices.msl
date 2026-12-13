@@ -1,0 +1,6 @@
+//! The twins' own resistor: the library's `Resistor` is not placed here until its phase closes.
+/// An ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }

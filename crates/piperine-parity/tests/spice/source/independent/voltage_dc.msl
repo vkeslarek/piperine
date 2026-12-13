@@ -1,0 +1,12 @@
+//! Twin of `voltage_dc.cir`.
+mod devices;
+use devices::*;
+use std::spice::source::VoltageSource;
+
+module VoltageDc() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { dc: Some(2.0) }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

@@ -1,0 +1,7 @@
+* a separate sidewall with its own emission, resistance, tunnelling and area
+V1 vin 0 DC 3.0
+R1 vin out 100
+D1 out 0 dm area=2 pj=4
+.model dm D is=1e-14 jsw=5e-15 ns=1.3 rsw=3 rs=2 jtun=1e-10
+.op
+.end

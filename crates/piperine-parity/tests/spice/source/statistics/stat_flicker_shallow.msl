@@ -1,0 +1,10 @@
+//! Twin of `stat_flicker_shallow.cir`: the 1/f noise of exponent 0.6, compared by its spectrum, as two independent seeds cannot agree sample by sample.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, transient_noise};
+
+module StatFlickerShallow() {
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(r#out, gnd, Some(transient_noise { na: 0.0, nt: 1u, nalpha: Some(0.6), namp: Some(1m), nfmin: Some(30.0), seed: 17 }()));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

@@ -19,7 +19,7 @@ Structure is resolved at elaboration, and every function is inlined. AIR v2 ther
 | templates, binning functions | evaluation: a template is a value | §8.4 |
 | generics, const generics | monomorphization | §8.1 |
 | generation `for` / `if` | unrolling over params and constants | §8.2 |
-| value inputs, results, named expressions | inlining at each read; their instances are hoisted to the module | §8.2, §8.3 |
+| value inputs, results, named expressions | inlining at each read; a body `let` read twice or more by an `analog` block whose value cannot fault, holds no site and reads no continuous value is computed once at the top of the block and read from there; their instances are hoisted to the module | §8.2, §8.3 |
 | functions and closures | inlining | §3 |
 | the standard library | it is ordinary source: lowered like user code | §22 |
 
@@ -35,7 +35,7 @@ Structure is resolved at elaboration, and every function is inlined. AIR v2 ther
 | node, `= v` | internal node; Newton's starting value, and a hold during a transient's operating point | |
 | `=` defining a discrete carrier | a combinational cell, evaluated in topological order; a loop among resolved drives is one strongly connected component, relaxed from empty | |
 | `=` with `after`, `<-` with `after` | a delayed commit in a transport queue per statement and level | |
-| `let` and value inputs | a placement of a module with a result or a value input: an instance with its own path, params and branches when the module has no result, the placement is in a module body and its placer has neither a result nor a value input, and each value input is a param value (§8.3); every other such placement is inlined into the placer, its nodes named under its name. A placement of a module with neither, in a module body: an instance wherever its placer keeps one | no instance for the inlined placement: a host read of it by name is `E0801` (L104); a module with neither placed in an inlined placer is `P0001` (L95) |
+| `let` and value inputs | a placement of a module with a result or a value input: an instance with its own path, params and branches when the module has no result, the placement is in a module body and its placer has neither a result nor a value input, and each value input is a param value (§8.3); every other such placement is inlined into the placer, its nodes named under its name. A placement of a module with neither, in a module body: an instance wherever its placer keeps one. A body `let` an `analog` block reads twice or more whose value cannot fault, holds no site and reads no continuous value is one `let` local at the top of the block; every other body `let` is inlined at each read | no instance for the inlined placement: a host read of it by name is `E0801` (L104); a module with neither placed in an inlined placer is `P0001` (L95) |
 | `analog for M` | `iter` region | |
 | `+>` | `+=` contribution, split into resistive and reactive parts | |
 | switch branch | a branch whose kind is chosen per solve | |

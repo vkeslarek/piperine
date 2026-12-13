@@ -1,0 +1,12 @@
+//! Twin of `sine_damped.cir`: a delayed damped sine with a phase.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, exponential, pulse, sine};
+
+module SineDamped() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource { }(vin, gnd, Some(sine { vo: 0.5, va: 1.0, freq: 100k, td: 2u, theta: 50k, phase: 30.0 }()));
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

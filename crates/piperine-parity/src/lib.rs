@@ -8,7 +8,8 @@
 //!   `spice` (the matrices of the SPICE model library and the walker that runs them), `source` (the model-file runners), `digital_cases` and `digital_session` (the digital bench's designs and one run of them), `project`, `buck_fixture`, `probe`, `mixed_design`, `fused_run` (the same design run fused and unfused), `compiled` (one body compiled and
 //!   called through the ABI).
 //! - Shared by other crates' tests: `compile_cache` (the one compile cache of a test run), `panic_message`, `tree_copy`,
-//!   `table_columns`, `sinks` (the record sinks).
+//!   `table_columns`, `table_listing` (a design's table file as text), `sinks` (the record sinks), `marginal_cost` (the
+//!   marginal rule the compile bench and the scale spike judge a series by).
 //!
 //! Data path: `Twin` → `NgspiceReference` (the golden) → `Deviation` from the `ToleranceContract`.
 
@@ -25,6 +26,7 @@ pub mod deviation;
 pub mod digital_cases;
 pub mod digital_session;
 pub mod fused_run;
+pub mod marginal_cost;
 pub mod golden;
 pub mod host;
 pub mod mixed_design;
@@ -39,4 +41,5 @@ pub mod source;
 pub mod sinks;
 pub mod spice;
 pub mod table_columns;
+pub mod table_listing;
 pub mod waveform;

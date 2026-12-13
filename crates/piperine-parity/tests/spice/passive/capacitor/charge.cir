@@ -1,0 +1,7 @@
+* a capacitor charged from 0.4 V: an RC at 1 kOhm and 1.59 nF from the initial voltage 0.4
+V1 vin 0 DC 1
+R1 vin out 1000
+C1 out 0 1.5915494309189535e-9 ic=0.4
+.options interp
+.tran 0.1u 10u uic
+.end

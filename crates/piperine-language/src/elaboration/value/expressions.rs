@@ -498,10 +498,11 @@ impl ValueLowering<'_, '_, '_> {
             }
             // a `let` written in generation: the iteration's value inside its loops, the array of them outside (§8.2.23)
             None if self.body_let_value(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
-            // A module-body `let`: inlined at each read (Appendix C.1.1, `hoist.rs`).
+            // A module-body `let`: bound once by the function that reads it twice, else lowered at its read (Appendix
+            // C.1.1, `bound_lets.rs`, `hoist.rs`).
             None if self.body_let_value(decl).is_some() => {
                 let value = self.body_let_value(decl)?;
-                self.structure().lower_body_let(scope, value)
+                self.lower_named_value(scope, decl, value, origin)
             }
             // A block-local `let` in a standalone scope is its source expression (`derivatives.rs`), or the value it holds
             // after the assignments written before the read (`assignments.rs`); one assigned where that value cannot be named
@@ -704,6 +705,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut ok = true;
         let outer = std::mem::take(&mut scope.values.pending);
         let mut after_exits: Vec<(usize, Vec<super::state::RuntimeExit>)> = Vec::new();
+        let root = scope.values.named.enter();
         for (i, stmt) in stmts.iter().enumerate() {
             let start = out.len();
             let exits_before = Self::recorded_exits(scope);
@@ -721,7 +723,11 @@ impl ValueLowering<'_, '_, '_> {
                 let origin = self.state.locator.origin(file, node.span);
                 out.push(self.leave_if_inlined_return_ran(scope, origin));
             }
-            let declared = std::mem::take(&mut scope.values.pending);
+            let mut declared = std::mem::take(&mut scope.values.pending);
+            // the body `let`s the statement bound go first, at the top of the function (`bound_lets.rs`)
+            if root {
+                declared.splice(0..0, scope.values.named.take_pending());
+            }
             out.splice(start..start, declared);
             // a `break` or `continue` of an unrolled loop was decided in this statement: the statements after it are not lowered
             if scope.values.unrolled_exit.is_some() {
@@ -734,6 +740,7 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         self.guard_statements_after_exits(scope, &mut out, after_exits);
+        scope.values.named.leave();
         scope.values.pending = outer;
         ok.then_some((out, value))
     }

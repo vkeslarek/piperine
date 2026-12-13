@@ -86,3 +86,94 @@ them), `piperine-transpile`, `piperine-parity` `source_structure`, `source_behav
 `piperine-api` `session`, `piperine-cli` `twins`, and every target of `piperine-repository-guards` in one run. Each runs alone
 in the 6G scope and passes. The census of `.specs/features/code-clarity/suite-report.md` is re-pinned for the two tests
 added (`piperine-api` +1, `piperine-parity` +1). The three tests are rows of `uncited_tests.tsv`.
+
+## The merge point (T117)
+
+**The answer.** No word of the user's own on merging phases 0 to 3 into `main` is on record. The orchestrator ruled on
+2026-12-13, under the user's delegation of 2026-12-11 (the queue: spec-closure to the end, the orchestrator decides while the
+user is away), after the user's "Desde ontem você não saiu da mesma task!" of 2026-12-13 moved T117 ahead of the phase 2
+verification: phases 0 to 3 do **not** go to `main` now; `main` (`origin/main` `f826f3852`, spice-models phases 1 to 8 and
+front-end-scaling) is merged **into** the phase 3 head instead, so that phase 4 and later start from `main`'s library. The
+ruling's words: "merge main into sc-t117 with a merge commit [...] spec-closure's language/spec rules win on the language;
+spice-models' MSL models are only SYNCED to the code as it is now [...] Shared ledgers [...] are reconciled row by row". The
+merge of spec-closure into `main` stays at phase 14. This is the task's "no" branch; the Spec artifact is not republished.
+
+**The merge.** Branch `sc-t117`, from `cbac4bdf9` (the phase 2 fix head, which holds T108 to T116), merged with
+`origin/main` `f826f3852` (202 commits past their base `c4cb78069`; 614 files). Twenty-two files conflicted:
+
+| File | Resolution |
+| --- | --- |
+| `piperine-ir` `model/reading.rs` | `main`'s import list (`ReachedItem` now unused: `is_reached` reads `main`'s table of carrier uses), with spec-closure's `LastAcceptedSite` and `Observable` |
+| `piperine-ir` `reading/dependencies/sources.rs` (merged clean, did not build) | `main` made `Sources` a shared `Arc<SourceSets>`; spec-closure added `last_accepted` and `ran`. Both fields move into `SourceSets` (`EMPTY`, `is_within`, `extend` hold them; `ran` is within another's when it is absent or within that one's `ran`); `run_with`, `flattened` and `flowing` stay methods of `Sources` and copy the sets only when they change |
+| `piperine-ir` `tests/model/dependencies.rs` | both tests and their row types (spec-closure's `ExitRow`, `main`'s `LetChain`); `LetChain`'s params gain `check_label: None` |
+| `piperine-language` `elaboration/analog/blocks.rs` | both: spec-closure's flow sums around the blocks and `main`'s `NamedValues` (body `let`s read twice bound once); a `limit` site's name is `main`'s rule (a later site of one name is numbered `vd1`), which also covers spec-closure's unrolled copies |
+| `piperine-language` `elaboration/value/expressions.rs` | both: spec-closure's statements after a decided exit and `main`'s pending `let`s of the bound body values |
+| `piperine-language-fixtures` `lib.rs` | both module lines |
+| `piperine-parity` `src/contract.rs` | both: `main`'s classes (`STATISTICAL`, `FLICKER_BANK`, `FUNCTION_GRID`) and spec-closure's `NOISE_CLOSED_FORM`, which takes `class: ContractClass::Point`; no number moves |
+| `piperine-parity` `src/spice/run.rs` (merged clean, did not build) | `main`'s matrix walker names the input of `tf` and `pz` as `input_source`; spec-closure's solver takes `input: TransferInput` (a current source may be the input): `TransferInput::Voltage(..)`, the same source |
+| `piperine-plan` `tests/{circuit,shape}/main.rs` | both scope headers and module lines |
+| `piperine-transpile` `runtime.rs` | spec-closure's rule (every design gets the whole runtime, one cache key) with `main`'s readers of the table file inline in the root |
+| `piperine-transpile` `transpiler.rs` | `main`'s `DerivePlan` field, `PrintedDesign` and the table bytes in the cache key; spec-closure's `Runtime::files()` with no forms (the predicates that chose the runtime are gone) |
+| `piperine-transpile` `print/analog.rs`, `print/library.rs` | both: spec-closure's `site_inputs` (delays, convolutions, `last_accepted`) feeds `main`'s chunked block and its `let`s over params alone; a last-accepted output's read moved into `main`'s `written_reads` |
+| `piperine-transpile` `print/text.rs` | `main`'s one-walk speller with spec-closure's marks: ` -> ` is `_r`, and any other character a name holds is spelled by its code point (`_u<hex>`) |
+| `piperine-transpile` `tests/compile/cache.rs` | `main`'s table bytes in the key, `Runtime::files()` |
+| `docs/spec/appendix_c_implementation.md` | spec-closure's row of `let` and value inputs, with `main`'s sentence on the body `let` bound once (FS, MD-94) |
+| `.specs/STATE.md` | both took MD-93: `main`'s MD-93 and MD-94 keep their numbers (`ARCHITECTURE.md` cites them); spec-closure's becomes **MD-95**, and design.md and tasks.md now say "MD-95 and following" |
+| `GAPS.md`, the census and the worklists | below |
+
+**Where the two met beyond the conflicts.** `main`'s chain of body `let`s (FS-25, `named_values`) met spec-closure's operating-point
+variables (SM-03): every body `let` is listed with its value lowered where it stands, so a chain of twenty `let`s, each read
+twice by the next, listed 6 291 497 expressions (2^N) and a chain of 2 000 would not finish. Now a body `let` the `analog`
+block bound once is listed as the block's local that holds it (`bound_observable`, `observables.rs`; the block keeps the
+bound map in `ElaboratorScope::analog.bound_body_lets`): at the accepted solution that local holds the `let`'s value, as an
+`analog` `let`'s observable reads its local. The chain is linear again; `a_body_let_read_once_lowers_as_before` compares the
+print without its `observable` lines (the twin has no `let`) and pins the three lines it lists. `a_cased_name_is_spelled_once`
+holds the speller to the chained form spec-closure's marks give (its oracle gains ` -> ` and the code-point fallback, and a
+name with ` -> ` joins its list).
+
+The same two features met in the plan of `main`'s large compact model (`scale::the_large_model_runs_every_analysis_and_each_stage_stays_within_its_bound`,
+`piperine-parity` `source_execution`): its 343 operating-point variables each lowered every body `let` they read as a tree of
+its own, and the dependency walk of the body took about 0.4 s, five times the stage's bound. While a body's variables are
+lowered, a body `let` one of them lowered is kept by its declaration and read again as the same expression by the next
+(`shared_body_let`, `bound_lets.rs`; `ValueScope::shared_lets`, set only by `observable_value`); a value that needed a
+statement or a local of its own is lowered again at each read, as before. The variables read what they read before, the
+printed IR is the same text, and the walk, which memoizes a shared expression, takes about 13 ms. That left the plan
+stage at 1.85 times its bound: `Ir::check` walked each of the 343 variables with a walk of its own, so an expression they share
+was checked once per variable. One walk now serves every variable of a kind (`analog` or of the body, `check/code.rs`
+`observables`), the same rule the walk of one block already keeps; the stage measures 0.49 of its bound, `elaborate` 3.7 of its 9.
+
+**The `spice-models` models.** None needed a change. Every model of `std::spice` that `main` brings (the passive, controlled,
+source, diode, bipolar, MOSFET level 1 with Meyer, lossless line and switch families, and the scaffolding of the others)
+elaborates on spec-closure's language as it is, and every twin of `piperine-parity` `parity` (the `spice` modules among
+them) passes against ngspice-47 under `ToleranceContract`, with no number moved. No model was written.
+
+**Ledgers, row by row.**
+
+| Ledger | Base `c4cb78069` | spec-closure | `main` | Merged |
+| --- | --- | --- | --- | --- |
+| `uncited_tests.tsv` | 511 lines | +188 −2 | +79 −1 (the row it removed is one of spec-closure's two) | 776: the union |
+| `data/dictionary.txt` | 3 451 | +22 | +36 | 3 507: the union (`compatibility` and `undecided` were already twice on spec-closure's side, `refuses`, `spy` and `summarize` on `main`'s; left as each side had them) |
+| `data/glossary.tsv` | 246 | +9 | +31 | 286: the union, no key twice |
+| `worklists/duplicate_tests.tsv` | 50 | +1 | +1 | 52: the union |
+| `GAPS.md` | | L97, L101, L102, L103 closed; L104, L105, L107, L108, L109, H19, H20 opened | L100 closed (by its T154); V19, V27 to V30 closed; V17, V18, V20 to V25, V31 to V33 opened | spec-closure's §4 and §7, `main`'s §6 and its "13 solver and performance points"; the row of L100 is gone and its index says it was closed by `spice-models` T154; `main`'s rows of L102 and L103 stay closed (spec-closure closed both) |
+| `.specs/STATE.md` | MD-92 last | MD-93 (now MD-95) | MD-93, MD-94 | MD-93, MD-94 (`main`'s), MD-95 (spec-closure's) |
+| `compat_ledger.tsv`, `refusal_ledger.tsv`, `unswept_count.txt`, `code_owners.tsv` | | spec-closure's | not on `main` | spec-closure's, unchanged: the merge changes no outcome a row names (the site names of a `limit` are the transpiler's, no host reads them; the operating-point variables read what they read before) |
+| `suite-report.md` (the census) | | | | the after table and the difference re-pinned to `SuiteCensus::take()` of the merged sources (api, digital-solver, ir, language, parity, plan, repository-guards, transpile rows; totals 83 targets, 4 726 tests, 641 unit tests) |
+
+
+**The gate of the merge.** With ngspice-47 on `PATH`; `--no-fail-fast`; the targets that failed before the last two fixes
+(`piperine-parity`, `piperine-cli`, `piperine-repository-guards`) were run again, whole, on the final tree.
+
+| Stage | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | exit 0, 0 warnings |
+| the `--no-run` lines of `examples/buck/README.md` | exit 0, 0 warnings |
+| `cargo test -p piperine-language` | 1 659 passed, 0 failed |
+| `cargo test -p piperine-ir` | 192 passed, 0 failed |
+| `cargo test -p piperine-transpile` | 278 passed, 0 failed |
+| `cargo test -p piperine-parity` (every target, the `spice` twins against ngspice-47) | 887 passed, 0 failed |
+| `cargo test -p piperine-api` | 371 passed, 0 failed |
+| `cargo test -p piperine-cli` | 155 passed, 0 failed |
+| `cargo test -p piperine-repository-guards` | 220 passed, 0 failed |
+| `cargo test -p piperine --test integrated --test scenarios` | 69 passed, 0 failed |
+| `cargo test -p piperine --test book -- --test-threads=4` | 401 passed, 0 failed |

@@ -1,0 +1,14 @@
+//! Twin of `temperature_instance.cir`: coefficients under an instance temperature of 80 C.
+mod devices;
+use devices::*;
+use std::spice::source::{BehavioralVoltageSource, VoltageSource};
+
+module TemperatureInstance() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 2.0 }(a, gnd);
+    let v2 = Source { dc: 3.0 }(b, gnd);
+    let b1 = BehavioralVoltageSource { tc1: 0.002, tc2: 0.00003, temp: Some(80.0) }(r#out, gnd, v(a, gnd) * v(b, gnd));
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

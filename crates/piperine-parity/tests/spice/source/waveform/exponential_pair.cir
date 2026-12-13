@@ -1,0 +1,7 @@
+* a rise and a fall by exponentials; ngspice has no breakpoint at the delays of an EXP, so they sit between the 50 ns print points where its interpolation of the kink cannot reach
+V1 vin 0 EXP(0 3 1.013u 2u 8.017u 3u)
+R1 vin out 1000
+R2 out 0 1000
+.options interp
+.tran 0.05u 12u 0 5n
+.end
