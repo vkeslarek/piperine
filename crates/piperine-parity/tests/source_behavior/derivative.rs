@@ -177,6 +177,29 @@ fn a_function_value_chosen_at_run_time_runs_and_its_ddx_is_the_derivative_throug
 }
 
 #[test]
+fn a_fn_with_no_finite_symbolic_reading_runs_and_its_ddx_is_the_closed_form() {
+    // EVAL-08 AC 7, SM-05: each `fn` is left to the differentiator and its derivative is a call of its tangent function. At x = 0.7: a
+    // `while` squaring, 2 x = 1.4; a `break` after one pass of `s += x`, 2; a `for` whose bound `(3 x) as u8` = 2 does not fold, 3;
+    // an `if let` squaring, 1.4; `let (p, q) = (x, x^2)`, 1 + 2 x = 2.4; a `loop` with a `continue`, 2; an early `return` of x^3, 3 x^2 = 1.47
+    let wanted = [("o1", 1.4), ("o2", 2.0), ("o3", 3.0), ("o4", 1.4), ("o5", 2.4), ("o6", 2.0), ("o7", 1.47)];
+    for (node, value) in wanted {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("tangent functions", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("TangentFunctionsBench", node));
+    }
+}
+
+#[test]
+fn a_ddx_through_a_remainder_runs_with_the_quotient_at_its_integer_part() {
+    // H.2: `x.rem_euclid(d)` has the derivative `dx - dd · signum(d) · floor(x / abs(d))` and `a % b` (§1.5.22) `da - db · trunc(a / b)`.
+    // At x = 0.7 and d = x + 1 = 1.7: `x.rem_euclid(0.3)` is 1; `4.rem_euclid(d)` is -floor(4 / 1.7) = -2; `4.rem_euclid(-d)`, whose
+    // divisor has the tangent -1 and the sign -1, is -floor(4 / 1.7) = -2; `x % 0.3` is 1; `5 % d` is -trunc(5 / 1.7) = -2; `-5 % d` is
+    // -trunc(-5 / 1.7) = 2
+    let wanted = [("o1", 1.0), ("o2", -2.0), ("o3", -2.0), ("o4", 1.0), ("o5", -2.0), ("o6", 2.0)];
+    for (node, value) in wanted {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("remainders", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("RemaindersBench", node));
+    }
+}
+
+#[test]
 fn eval08_ac9_value_input_differentiated_differentiate_placer_s_expression() {
     // `OperandDerivative(a, o, v(a) * 5.0)` reads `ddx(x, v(p))` of its operand `x`: the placer's expression is
     // differentiated, so the output is 5

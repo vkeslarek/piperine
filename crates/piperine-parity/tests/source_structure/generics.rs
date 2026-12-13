@@ -9,6 +9,7 @@ use piperine_parity::source::bytes;
 use piperine_parity::source::run;
 
 use bytes::CarrierBytes;
+use piperine_parity::contract::{Coordinate, Point as ContractPoint, ToleranceContract};
 use run::SourceRun;
 
 /// Rust's own value of each model function: the expected bytes of a run are computed here, never copied from the run.
@@ -67,6 +68,15 @@ fn methods_associated_functions_and_constants_run_with_rusts_meaning() {
             CarrierBytes::real(Area::area(SquareModel { a: 3.0 })),
         ],
     );
+}
+
+#[test]
+fn a_trait_method_with_its_own_const_generic_runs_through_its_impl() {
+    // SM-06 (§3.4): `trait Sc { fn sc<const K: usize>(self, a: [f64; K]) -> f64; }` and its `impl` for `G`, whose `K` stands for the trait
+    // method's: `G { g: 2.0 }.sc([v(a), 1.0])` is 2 * 0.7 = 1.4
+    let (g, a) = (2.0, [0.7, 1.0]);
+    let got = RUN.operating_point("methods.msl", "OwnGenericsBench", &["o"]);
+    ToleranceContract::DC_VOLTAGE.assert(&ContractPoint::new("OwnGenericsBench", "v(o)", Coordinate::OperatingPoint), g * a[0], got[0]);
 }
 
 /// `trait Shape` of the model `dispatch.msl`, with its default body and the `impl`s that give or override it.

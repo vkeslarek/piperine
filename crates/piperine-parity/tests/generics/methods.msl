@@ -41,3 +41,18 @@ module Bench() {
     let osc = Osc(clk) { f: 200M };
     let rows = Rows(clk, m0, m1, m2, m3, m4);
 }
+
+/// A trait method with a const generic of its own (SM-06): the `impl` method's `K` stands for the trait method's.
+trait Sc { fn sc<const K: usize>(self, a: [f64; K]) -> f64; }
+struct G { g: f64 }
+impl Sc for G { fn sc<const K: usize>(self, a: [f64; K]) -> f64 { self.g * a[0] } }
+
+/// `G { g: 2.0 }.sc([v(a), 1.0])`: 1.4 at `v(a)` = 0.7.
+module OwnGenerics(a: Electrical, o: Electrical) {}
+analog for OwnGenerics { v(o, gnd) +> G { g: 2.0 }.sc([v(a, gnd), 1.0]); }
+module OwnGenericsBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let s = OwnGenerics(a, o);
+}
+analog for OwnGenericsBench { v(a, gnd) +> 0.7; }

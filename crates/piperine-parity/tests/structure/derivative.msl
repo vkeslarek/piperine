@@ -340,3 +340,69 @@ module MovingChosenFunctionBench() {
     let c = MovingChosenFunction(a, o);
 }
 analog for MovingChosenFunctionBench { v(a, gnd) +> 0.7; }
+
+// -- EVAL-08 AC 7: a `fn` form with no finite symbolic reading, differentiated by its tangent function
+
+/// `x^2` by a `while`.
+fn squared_by_while(x: f64) -> f64 { let s = 1.0; let n = 0; while n < 2 { s = s * x; n += 1; } s }
+
+/// `2 x`: the `for` leaves at a `break` after one pass.
+fn doubled_by_break(x: f64) -> f64 { let s = x; for k in 0..3 { if k == 1 { break; } s += x; } s }
+
+/// `3 x` at 0.7: a `for` whose bound `(3 x) as u8` = 2 does not fold.
+fn tripled_by_run_time_bound(x: f64) -> f64 { let s = x; for k in 0..((x * 3.0) as u8) { s += x; } s }
+
+/// `x^2` by an `if let`.
+fn squared_by_if_let(x: f64) -> f64 { let o = Some(x); if let Some(g) = o { g * x } else { x } }
+
+/// `x + x^2` by a `let` of a pattern.
+fn summed_by_pattern(x: f64) -> f64 { let (p, q) = (x, x * x); p + q }
+
+/// `2 x`: a `loop` skips its second pass by `continue` and leaves at the third by `break`.
+fn doubled_by_continue(x: f64) -> f64 { let s = 0.0; let k = 0; loop { k += 1; if k == 2 { continue; } s += x; if k >= 3 { break; } } s }
+
+/// `x^3` by an early `return` in a loop.
+fn cubed_by_return(x: f64) -> f64 { for k in 0..4 { if k == 2 { return x * x * x; } } 0.0 }
+
+/// `ddx(f(v(a)), v(a))` for each `fn` above: the derivative is a call of the tangent function of `f`.
+module TangentFunctions(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical, o7: Electrical) {}
+analog for TangentFunctions {
+    v(o1, gnd) +> ddx(squared_by_while(v(a, gnd)), v(a, gnd));
+    v(o2, gnd) +> ddx(doubled_by_break(v(a, gnd)), v(a, gnd));
+    v(o3, gnd) +> ddx(tripled_by_run_time_bound(v(a, gnd)), v(a, gnd));
+    v(o4, gnd) +> ddx(squared_by_if_let(v(a, gnd)), v(a, gnd));
+    v(o5, gnd) +> ddx(summed_by_pattern(v(a, gnd)), v(a, gnd));
+    v(o6, gnd) +> ddx(doubled_by_continue(v(a, gnd)), v(a, gnd));
+    v(o7, gnd) +> ddx(cubed_by_return(v(a, gnd)), v(a, gnd));
+}
+
+module TangentFunctionsBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical; signal o6: Electrical; signal o7: Electrical;
+    let t = TangentFunctions(a, o1, o2, o3, o4, o5, o6, o7);
+}
+analog for TangentFunctionsBench { v(a, gnd) +> 0.7; }
+
+// -- EVAL-08 AC 8, H.2: `ddx` through a euclidean and a truncated remainder
+
+/// `rem_euclid` and `%` against the dividend and against the divisor `d` = `v(a) + 1` (never zero at an iterate of the operating
+/// point), a divisor of each sign and a dividend of each sign.
+module Remainders(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical) {}
+analog for Remainders {
+    let four = 4.0;
+    let five = 5.0;
+    let d = v(a, gnd) + 1.0;
+    v(o1, gnd) +> ddx(v(a, gnd).rem_euclid(0.3), v(a, gnd));
+    v(o2, gnd) +> ddx(four.rem_euclid(d), v(a, gnd));
+    v(o3, gnd) +> ddx(four.rem_euclid(-d), v(a, gnd));
+    v(o4, gnd) +> ddx(v(a, gnd) % 0.3, v(a, gnd));
+    v(o5, gnd) +> ddx(five % d, v(a, gnd));
+    v(o6, gnd) +> ddx(-five % d, v(a, gnd));
+}
+
+module RemaindersBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical; signal o6: Electrical;
+    let r = Remainders(a, o1, o2, o3, o4, o5, o6);
+}
+analog for RemaindersBench { v(a, gnd) +> 0.7; }
