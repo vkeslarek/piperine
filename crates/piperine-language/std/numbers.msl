@@ -337,6 +337,106 @@ impl PartialOrd for str {
     extern "intrinsic" fn ge(self, other: Self) -> bool;
 }
 
+/// `a & b` on `bool` (H.10, §1.5.3): the logic of two truth values, both operands evaluated.
+impl BitAnd for bool {
+    extern "intrinsic" fn bitand(self, rhs: Self) -> Self;
+}
+
+/// `a | b` on `bool` (H.10, §1.5.3): the logic of two truth values, both operands evaluated.
+impl BitOr for bool {
+    extern "intrinsic" fn bitor(self, rhs: Self) -> Self;
+}
+
+/// `a ^ b` on `bool` (H.10, §1.5.3): the logic of two truth values, both operands evaluated.
+impl BitXor for bool {
+    extern "intrinsic" fn bitxor(self, rhs: Self) -> Self;
+}
+
+/// `!a` on `bool` (H.10, §1.5.2): the negation.
+impl Not for bool {
+    extern "intrinsic" fn not(self) -> Self;
+}
+
+/// `a & b` on `UInt<N>` (H.10, §1.5.3): bit by bit.
+impl<const N: usize> BitAnd for UInt<N> {
+    extern "intrinsic" fn bitand(self, rhs: Self) -> Self;
+}
+
+/// `a | b` on `UInt<N>` (H.10, §1.5.3): bit by bit.
+impl<const N: usize> BitOr for UInt<N> {
+    extern "intrinsic" fn bitor(self, rhs: Self) -> Self;
+}
+
+/// `a ^ b` on `UInt<N>` (H.10, §1.5.3): bit by bit.
+impl<const N: usize> BitXor for UInt<N> {
+    extern "intrinsic" fn bitxor(self, rhs: Self) -> Self;
+}
+
+/// `!a` on `UInt<N>` (H.10, §1.5.2): the complement of every bit.
+impl<const N: usize> Not for UInt<N> {
+    extern "intrinsic" fn not(self) -> Self;
+}
+
+/// `a << k` on `UInt<N>` by a `UInt<M>` (H.10, §1.5.4): a shift to the left by an integer of any integer type.
+impl<const N: usize, const M: usize> Shl<UInt<M>> for UInt<N> {
+    extern "intrinsic" fn shl(self, rhs: UInt<M>) -> Self;
+}
+
+/// `a << k` on `UInt<N>` by a `Int<M>` (H.10, §1.5.4): a shift to the left by an integer of any integer type.
+impl<const N: usize, const M: usize> Shl<Int<M>> for UInt<N> {
+    extern "intrinsic" fn shl(self, rhs: Int<M>) -> Self;
+}
+
+/// `a >> k` on `UInt<N>` by a `UInt<M>` (H.10, §1.5.4): a shift to the right by an integer of any integer type.
+impl<const N: usize, const M: usize> Shr<UInt<M>> for UInt<N> {
+    extern "intrinsic" fn shr(self, rhs: UInt<M>) -> Self;
+}
+
+/// `a >> k` on `UInt<N>` by a `Int<M>` (H.10, §1.5.4): a shift to the right by an integer of any integer type.
+impl<const N: usize, const M: usize> Shr<Int<M>> for UInt<N> {
+    extern "intrinsic" fn shr(self, rhs: Int<M>) -> Self;
+}
+
+/// `a & b` on `Int<N>` (H.10, §1.5.3): bit by bit.
+impl<const N: usize> BitAnd for Int<N> {
+    extern "intrinsic" fn bitand(self, rhs: Self) -> Self;
+}
+
+/// `a | b` on `Int<N>` (H.10, §1.5.3): bit by bit.
+impl<const N: usize> BitOr for Int<N> {
+    extern "intrinsic" fn bitor(self, rhs: Self) -> Self;
+}
+
+/// `a ^ b` on `Int<N>` (H.10, §1.5.3): bit by bit.
+impl<const N: usize> BitXor for Int<N> {
+    extern "intrinsic" fn bitxor(self, rhs: Self) -> Self;
+}
+
+/// `!a` on `Int<N>` (H.10, §1.5.2): the complement of every bit.
+impl<const N: usize> Not for Int<N> {
+    extern "intrinsic" fn not(self) -> Self;
+}
+
+/// `a << k` on `Int<N>` by a `UInt<M>` (H.10, §1.5.4): a shift to the left by an integer of any integer type.
+impl<const N: usize, const M: usize> Shl<UInt<M>> for Int<N> {
+    extern "intrinsic" fn shl(self, rhs: UInt<M>) -> Self;
+}
+
+/// `a << k` on `Int<N>` by a `Int<M>` (H.10, §1.5.4): a shift to the left by an integer of any integer type.
+impl<const N: usize, const M: usize> Shl<Int<M>> for Int<N> {
+    extern "intrinsic" fn shl(self, rhs: Int<M>) -> Self;
+}
+
+/// `a >> k` on `Int<N>` by a `UInt<M>` (H.10, §1.5.4): a shift to the right by an integer of any integer type.
+impl<const N: usize, const M: usize> Shr<UInt<M>> for Int<N> {
+    extern "intrinsic" fn shr(self, rhs: UInt<M>) -> Self;
+}
+
+/// `a >> k` on `Int<N>` by a `Int<M>` (H.10, §1.5.4): a shift to the right by an integer of any integer type.
+impl<const N: usize, const M: usize> Shr<Int<M>> for Int<N> {
+    extern "intrinsic" fn shr(self, rhs: Int<M>) -> Self;
+}
+
 /// The additive identity of `UInt<N>` (H.7).
 impl<const N: usize> Zero for UInt<N> {
     const ZERO: Self = 0;

@@ -79,9 +79,6 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         }
         let wanted: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.bound_argument(*argument)).collect();
         let Some(wanted) = wanted else { return false };
-        if self.checker.state.design.language_items().item(decl).is_some_and(|item| Self::core_operator(item, ty, &wanted)) {
-            return true;
-        }
         // a parameter of a blanket impl's own list takes any argument (`impl<Q, N: Potential<Q>> Continuous for N`)
         let wanted: Vec<Option<CheckedType>> = wanted.into_iter().map(|argument| (!self.is_impl_parameter(&argument)).then_some(argument)).collect();
         let table = std::rc::Rc::clone(&self.checker.state.traits);
@@ -91,7 +88,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         entries.iter().any(|entry| {
             wanted.is_empty() || {
                 let given: Option<Vec<CheckedType>> = entry.trait_arguments.iter().map(|argument| BoundCheck::new(&mut *checker).bound_argument(*argument)).collect();
-                given.is_some_and(|given| given.len() == wanted.len() && given.iter().zip(&wanted).all(|(given, wanted)| wanted.as_ref().is_none_or(|wanted| wanted == given)))
+                given.is_some_and(|given| given.len() == wanted.len() && given.iter().zip(&wanted).all(|(given, wanted)| wanted.as_ref().is_none_or(|wanted| given.fits(wanted))))
             }
         })
     }
@@ -115,23 +112,6 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
             }
         }
         self.checker.expressions().lower_type(argument)
-    }
-}
-
-impl BoundCheck<'_, '_> {
-    /// Whether the core gives the built-in type `ty` the operator trait `item` written with the arguments `wanted` (H.10
-    /// rule 3): `&`, `|`, `^` and `!` on `bool` and the integers, `<<` and `>>` on the integers by an integer, each
-    /// giving a value of `ty` (§1.5). `false` for any other trait or type.
-    fn core_operator(item: LanguageItem, ty: &CheckedType, wanted: &[CheckedType]) -> bool {
-        let integer = |candidate: &CheckedType| matches!(candidate, CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. });
-        let operand = |candidate: &CheckedType| integer(candidate) || *candidate == CheckedType::Bool;
-        let gives_own = |position: usize| wanted.get(position).is_none_or(|written| written == ty);
-        match item {
-            LanguageItem::BitAnd | LanguageItem::BitOr | LanguageItem::BitXor => operand(ty) && gives_own(0) && gives_own(1),
-            LanguageItem::Not => operand(ty) && gives_own(0),
-            LanguageItem::Shl | LanguageItem::Shr => integer(ty) && wanted.first().is_none_or(integer) && gives_own(1),
-            _ => false,
-        }
     }
 }
 

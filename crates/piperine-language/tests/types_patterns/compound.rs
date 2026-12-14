@@ -365,7 +365,8 @@ fn a_method_missing_from_bool_and_option_is_e0161() {
     for (body, name, ty) in [
         ("let o: Option<u8> = Some(3); let r = o.flatten();", "flatten", "Option<u8>"),
         ("let o: Option<u8> = Some(3); let r = o.take();", "take", "Option<u8>"),
-        ("let c = 1.0 > 0.0; let r = c.not();", "not", "`bool`"),
+        // `not` is the function of `impl Not for bool` (§1.5.2, H.10): a method `bool` lacks is `toggle`
+        ("let c = 1.0 > 0.0; let r = c.toggle();", "toggle", "`bool`"),
         ("let c = 1.0 > 0.0; let r = c.then_none();", "then_none", "`bool`"),
     ] {
         let (src, d) = CheckedSource::body_diagnostics("", body);

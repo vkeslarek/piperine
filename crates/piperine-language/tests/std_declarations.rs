@@ -163,8 +163,9 @@ fn self_in_a_generic_impl_is_the_type_the_impl_is_written_for() {
 #[test]
 fn a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187() {
     // `T: Repr` is satisfied by a type with `Repr` and refused for `str` (`E0187`), the compiler deciding both. T103
-    // declares the operator traits in `std`, and the core gives them to the built-in types (H.10 rule 3): `T: BitAnd`
-    // holds for `u8` and `bool`, `T: Shl` for an integer only; the trait is named only where `std` declares it.
+    // declares the operator traits in `std`, and `std/numbers.msl` writes their impls for the built-in types (§1.5,
+    // H.10): `T: BitAnd` holds for `u8` and `bool`, `T: Shl` for an integer only; the trait is named only where `std`
+    // declares it.
     let declared = "pub fn carried<T: Repr>(x: T) -> bool { true }";
     let satisfied = StdCrate::declaring(declared, &format!("{TOP}analog for Top {{ let x = carried(1u8); }}")).with_traits();
     assert_eq!(satisfied.findings(), Vec::<(String, String)>::new());

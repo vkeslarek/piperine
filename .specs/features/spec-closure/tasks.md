@@ -4606,6 +4606,7 @@ T461 -> T462
 #### T132: The engine traits
 
 **What**: `std/core.msl` declares `Nature`, `Discrete<V>`, `Conservative`, `Fn`, `Probe`, `RecordFields`, `As<T>` as intrinsic traits; the checker gives an engine impl for `Fn`, `RecordFields`, `Probe`, and `Nature` from a `nature` declaration; `Discrete<V>` and `Conservative` are still given from a nature's fields here and become impls written in `std` by amendment A4 (T469 to T474), so the end state of NAME-03 AC 2, four engine traits and no other, is proved by T474; the compiler-supplied bound satisfaction of `types/generics/bounds.rs:59-113` goes. Lands the row of Appendix H.8 for `As<T>` (draft `amendment/appendix_h_library.md`), held back from phase 4a for the same reason.
+**Note** (2026-12-14, found by the 4c implementer): the compiler-supplied operator satisfaction of `bounds.rs` (`core_operator`: `&`, `|`, `^`, `!` on `bool` and the integers, `<<` and `>>` on the integers) goes: `std/numbers.msl` writes `BitAnd`, `BitOr`, `BitXor` and `Not` for `bool`, `UInt<N>` and `Int<N>`, and `Shl` and `Shr` of `UInt<N>` and `Int<N>` by a `UInt<M>` and an `Int<M>` (§1.5.2 to §1.5.4, H.10; Part VII's fence holds them), and a trait argument an `impl` builds from its own const parameter fits the argument a bound writes. What stays compiler-given in `bounds.rs` is what the specification gives the engine: the structural record traits `RecordValue` and `TableRow` (P1.12) and `RecordFields` (an engine trait, NAME-03 AC 2). The built-in arm of the derive table (`types/traits/derives.rs`, `DerivedTrait::implements`: `Clone`, `Copy`, `Eq`, `Ord`, `Hash`, `Debug` and the rest for `bool`, the integers, the floats, `str` and `()`) is not in this task's text and is in no other task's; H.8 rule 7 says these impls are written in `std`, so it is a divergence the orchestrator assigns.
 **Where**: `crates/piperine-language/src/types/generics/bounds.rs`
 **Depends on**: T131
 **Requirement**: NAME-03
@@ -5065,6 +5066,7 @@ T461 -> T462
 #### T144: Language items by declaration identity
 
 **What**: `LanguageItem::PATHS` links each intrinsic declaration to its engine body by identity; `BUILTINS` and `BuiltinRole` (`pom/builtin.rs:26`) are deleted; a `std` item named by its short name, its full path or a re-export is one item.
+**Note** (2026-12-14, found by the 4c implementer): nothing of T132 is left to this task beyond its own text; `Nature`, `Potential`, `Flow`, `Discrete` and the carrier traits still resolve through `BuiltinRole::NatureBound` and the probe roles of `potential` and `flow` through `LanguageItem::probe_role`, which this task links by declaration identity.
 **Where**: `crates/piperine-language/src/pom/builtin.rs`
 **Depends on**: T131, T132, T133, T134, T135, T136, T137, T138, T139, T140, T141, T142, T143, T508
 **Requirement**: NAME-01
