@@ -126,6 +126,20 @@ A capacitor by its geometry: `c`, when given, is the capacitance; else it is `cj
 
 The inductors of ngspice (`L`) and their coupling (`K`): an inductor by its value, an inductor by its coil geometry and the mutual inductor.
 
+### struct `LinkedCurrent`
+
+The potential of a `FluxLink`: `sqrt(l)` times the branch current of an inductor.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+
+### struct `CoupledFlux`
+
+The flow into a `FluxLink`: what the mutual inductors push, `sqrt(l)` times which is the coupled flux.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+
 ### `Inductor`
 
 An inductor by its value: the voltage of the branch is the derivative of the flux, `l / m` times the current plus the flux coupled in through `link`. Given `ic`, the branch current is held at it in the operating point of a transient and released at the first step (§16 H7). From ngspice-47 `src/spicelib/devices/ind/indload.c, src/spicelib/devices/ind/indparam.c, src/spicelib/devices/ind/indsetup.c, src/spicelib/devices/ind/indtemp.c, src/spicelib/devices/ind/mutparam.c, src/spicelib/devices/ind/muttemp.c`; see `std/spice/NOTICE`.
@@ -194,7 +208,7 @@ The SPICE source: independent and behavioural sources and their waveforms (V, I,
 
 The independent voltage source of ngspice (`V`).
 
-### `VoltageSource`
+### `VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>`
 
 An independent voltage source. In the operating point and a DC sweep it forces `dc` scaled by source stepping when `dc` is given; in every other case it forces the `waveform` value (its value at time 0 in the operating point of a transient), else `dc`, else 0. The small-signal stimulus is `acmag` at the angle `acphase` (degrees); `acmag`, left out while `acphase` is given, is 1. From ngspice-47 `src/spicelib/devices/vsrc/vsrcacld.c, src/spicelib/devices/vsrc/vsrcload.c, src/spicelib/devices/vsrc/vsrcpar.c, src/spicelib/devices/vsrc/vsrctemp.c`; see `std/spice/NOTICE`.
 
@@ -202,10 +216,10 @@ An independent voltage source. In the operating point and a DC sweep it forces `
 | --- | --- |
 | `p` | `Electrical` |
 | `n` | `Electrical` |
-| `waveform` | `Option<f64>` |
 
 | Param | Type | Default | Where | Meaning |
 | --- | --- | --- | --- | --- |
+| `waveform` | `W` | `no_waveform {}` | — | The transient waveform: a template of `pulse`, `sine`, …, placed in `analog`; left out, `no_waveform`, none. |
 | `dc` | `Option<f64>` | required | — | DC value [V] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0. In a transient the waveform replaces it: the `DC` an ngspice card writes beside `TRNOISE` or `TRRANDOM` is added to those waveforms, so a translation gives it as the `dc` of `transient_noise` or `transient_random`, not as this param, which a transient drops. |
 | `acmag` | `Option<f64>` | required | — | Small-signal magnitude [V] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0. |
 | `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
@@ -214,7 +228,7 @@ An independent voltage source. In the operating point and a DC sweep it forces `
 
 The independent current source of ngspice (`I`).
 
-### `CurrentSource`
+### `CurrentSource<W: Waveform + Fn() -> f64 = no_waveform>`
 
 An independent current source; the current flows from `p` through the source to `n`. The value is as the voltage source's (`dc` scaled by source stepping in the operating point and the DC sweep, else the `waveform` value, else `dc` scaled), and `m` scales the DC, transient and small-signal values. From ngspice-47 `src/spicelib/devices/isrc/isrcacld.c, src/spicelib/devices/isrc/isrcload.c, src/spicelib/devices/isrc/isrcpar.c, src/spicelib/devices/isrc/isrctemp.c`; see `std/spice/NOTICE`.
 
@@ -222,10 +236,10 @@ An independent current source; the current flows from `p` through the source to 
 | --- | --- |
 | `p` | `Electrical` |
 | `n` | `Electrical` |
-| `waveform` | `Option<f64>` |
 
 | Param | Type | Default | Where | Meaning |
 | --- | --- | --- | --- | --- |
+| `waveform` | `W` | `no_waveform {}` | — | The transient waveform: a template of `pulse`, `sine`, …, placed in `analog`; left out, `no_waveform`, none. |
 | `dc` | `Option<f64>` | required | — | DC value [A] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0. In a transient the waveform replaces it: the `DC` an ngspice card writes beside `TRNOISE` or `TRRANDOM` is added to those waveforms, so a translation gives it as the `dc` of `transient_noise` or `transient_random`, not as this param, which a transient drops. |
 | `acmag` | `Option<f64>` | required | — | Small-signal magnitude [A] (ngspice: `acmag`, `ac`); left out while `acphase` is given, 1; left out with neither, 0. |
 | `acphase` | `Option<f64>` | required | — | Small-signal phase [degrees] (ngspice: `acphase`, `ac`); left out, 0. |
@@ -233,7 +247,7 @@ An independent current source; the current flows from `p` through the source to 
 
 ## I.11 `std::spice::source::waveform`
 
-The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL`, `SFFM`, `AM`, `TRNOISE`, `TRRANDOM`): each a result module whose value is the third connection of a `VoltageSource` or a `CurrentSource`.
+The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL`, `SFFM`, `AM`, `TRNOISE`, `TRRANDOM`): each a result module that implements `Waveform` and is the `waveform` template of a `VoltageSource` or a `CurrentSource`.
 
 | Constant | Type | Value | Meaning |
 | --- | --- | --- | --- |
@@ -250,6 +264,33 @@ The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL
 | `fn flicker_end_factor(section: f64, exponent: f64, log_step: f64) -> f64` | The factor of the weight of section `section` that carries the widths past the ends of the bank: the lowest section takes the sections `lowest e^(-k log_step)` for every `k >= 1` as well, a geometric sum `1 / (1 - e^(-(2 - exponent) log_step))`; the highest takes those above it, whose Lorentzians are white where `x <= 2`, `1 / (1 - e^(-exponent log_step))`; the others 1. So the bank is the whole infinite sum of `flicker_deviation`, the ends lumped: the mass below moved up to the lowest width is off by at most `(lowest / x)^2` of itself, at most `FLICKER_MARGIN^-(4 - exponent)` of the density from the angle of `nfmin` up; the mass above, by at most `(x / FLICKER_TOP)^2` of itself, at most `(2 / FLICKER_TOP)^(2 + exponent)`. |
 | `fn flicker_deviation(section: f64, lowest: f64, log_step: f64, exponent: f64, amplitude: f64) -> f64` | The deviation of the white sequence that drives section `section`, of width `flicker_width(section, lowest, log_step)`. The target is Kasdin's discrete density `amplitude^2 / \|2 sin(w/2)\|^exponent = amplitude^2 x^-exponent`; sections of the weights `c = K b^(2 - exponent) log_step` in the Lorentzians `c / (x^2 + b^2)`, over every width `b` of the grid, sum to it, `K = amplitude^2 / I` with `I = pi / (2 sin(pi exponent / 2))` the integral of `u^(1 - exponent) / (1 + u^2)` over `u`: the sum is the trapezoid rule of that integral in the logarithm of the width. Its error, by the Poisson summation formula, is the transform of `e^((2 - exponent) v) / (1 + e^(2 v))` at `2 pi / log_step`, at most `2 sin(pi exponent / 2) / sinh(pi^2 / log_step) / (1 - e^(-pi^2 / log_step))` of the density at every `x`. The ends are lumped by `flicker_end_factor`, and `s^2 = c p` of the section. No fitting. |
 | `fn flicker_density(angle: f64, floor: f64, exponent: f64, amplitude: f64) -> f64` | The density of the sum of the sections at the angle `angle` per sample, when the density is held from the angle `floor` (that of `nfmin`) up, from the sections' own poles and deviations: what a long run of `transient_noise` has as its periodogram, per sample. |
+
+### trait `Waveform`
+
+A waveform a `VoltageSource` or a `CurrentSource` places in its `analog` block as its `waveform` template (§22.13 rule 15).
+
+| Constant | Type | Meaning |
+| --- | --- | --- |
+| `GIVEN` | `bool` | Whether the waveform gives the source's value: `false` only for `no_waveform`, whose source falls back to `dc`. |
+
+| Implemented for | Constants |
+| --- | --- |
+| `no_waveform` | `GIVEN = false` |
+| `pulse` | `GIVEN = true` |
+| `sine` | `GIVEN = true` |
+| `exponential` | `GIVEN = true` |
+| `piecewise_linear<N>` | `GIVEN = true` |
+| `frequency_modulated` | `GIVEN = true` |
+| `amplitude_modulated` | `GIVEN = true` |
+| `transient_random` | `GIVEN = true` |
+| `transient_noise` | `GIVEN = true` |
+
+### `no_waveform`
+
+No waveform: the default `waveform` of a source, which then forces `dc`, else 0. Its value is 0. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+
+| Port | Type |
+| --- | --- |
 
 ### `pulse`
 
@@ -301,7 +342,7 @@ A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t 
 | `td2` | `f64` | required | `td2 >= td1` | Fall delay [s] (ngspice: `td2`; `td1` plus the print step when 0). |
 | `tau2` | `f64` | required | `tau2 > 0.0` | Fall time constant [s] (ngspice: `tau2`; the print step when 0). |
 
-### `piecewise_linear`
+### `piecewise_linear<const N: usize>`
 
 A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
@@ -389,20 +430,31 @@ A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by
 
 ## I.12 `std::spice::source::behavioral`
 
-The behavioural sources of ngspice (`B`): a voltage or a current that is an expression over the node voltages and branch currents of the design, which is the value input of the module.
+The behavioural sources of ngspice (`B`): a voltage or a current that is an expression over the node voltages of the design, the law the source takes as its param `value` and calls over its controls.
 
-### `BehavioralVoltageSource`
+### struct `BehavioralEnvironment`
 
-A voltage that is an expression: `v(p, n)` is `value` times the factor of `asrcload.c`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+What the law of a behavioural source may read besides its controls: the time of the solve, the device's temperature and the frequency of the sweep point (ngspice's `time`, `temper` and `hertz`).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `time` | `f64` | The time of the solve [s]. |
+| `temper` | `f64` | The device's temperature [°C]. |
+| `hertz` | `f64` | The frequency of the sweep point [Hz]. |
+
+### `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>`
+
+A voltage that is a law over the controls: `v(p, n)` is `value(controls, environment)` times the factor of `asrcload.c`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
 | `p` | `Electrical` |
 | `n` | `Electrical` |
-| `value` | `f64` |
+| `controls` | `[Electrical; V]` |
 
 | Param | Type | Default | Where | Meaning |
 | --- | --- | --- | --- | --- |
+| `value` | `F` | required | — | The law: a function, closure or module with a result over the controls and the environment, called in `analog`. |
 | `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
 | `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
 | `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
@@ -411,18 +463,19 @@ A voltage that is an expression: `v(p, n)` is `value` times the factor of `asrcl
 | `m` | `Option<f64>` | required | — | Multiplier; left out, `multiplicity()`, else 1. |
 | `reciprocm` | `bool` | `false` | — | The multiplier divides instead of multiplies. |
 
-### `BehavioralCurrentSource`
+### `BehavioralCurrentSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>`
 
-A current that is an expression: `i(p, n)` is `value` times the factor of `asrcload.c`, from `p` through the source to `n`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+A current that is a law over the controls: `i(p, n)` is `value(controls, environment)` times the factor of `asrcload.c`, from `p` through the source to `n`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
 | `p` | `Electrical` |
 | `n` | `Electrical` |
-| `value` | `f64` |
+| `controls` | `[Electrical; V]` |
 
 | Param | Type | Default | Where | Meaning |
 | --- | --- | --- | --- | --- |
+| `value` | `F` | required | — | The law: a function, closure or module with a result over the controls and the environment, called in `analog`. |
 | `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
 | `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
 | `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |

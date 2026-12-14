@@ -1,0 +1,87 @@
+//! Law modules with a result over an array port of nodes: a law reads `c[k]` as the node its placer connects at `k`,
+//! through `v`, `i` and `ddt`, placed in an `analog` block or by a device's call through `F: Fn([Electrical; V]) -> f64`.
+//! Each bench's closed form is written in `source_behavior/device_templates.rs`.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A potential held at `volts`.
+module Level(p: Electrical) { volts: f64 = 0.0; }
+analog for Level { v(p, gnd) +> volts; }
+
+/// A potential held at `volts` with a unit AC stimulus on top.
+module AcLevel(p: Electrical) { volts: f64 = 0.0; }
+analog for AcLevel { v(p, gnd) +> volts + ac_stim(1.0); }
+
+/// A potential ramping at 1 kV per second.
+module Ramp(p: Electrical) {}
+analog for Ramp { v(p, gnd) +> now() * 1.0e3; }
+
+/// A transconductance over two controls: 1 mA per square volt of `v(c[0]) * v(c[1])`.
+module product(c: [Electrical; 2]) -> f64 { 1.0e-3 * v(c[0]) * v(c[1]) }
+
+/// The current of 1 uF charged by the potential of its one control.
+module charging(c: [Electrical; 1]) -> f64 { 1.0e-6 * ddt(v(c[0])) }
+
+/// Twice the law `product` over the same two controls: a law that passes its array port whole to another.
+module doubled(c: [Electrical; 2]) -> f64 { 2.0 * product(c) }
+
+/// An ammeter between its two controls: it holds them at one potential and reads the current from `c[0]` to `c[1]`, 2 V per mA.
+module sensed(c: [Electrical; 2]) -> f64 { 2000.0 * i(c[0], c[1]) }
+analog for sensed { v(c[0], c[1]) +> 0.0; }
+
+/// A device whose current from `p` to `n` is its law over its controls: the shape of the behavioural current source.
+module LawSource<const V: usize, F: Fn([Electrical; V]) -> f64>(p: Electrical, n: Electrical, controls: [Electrical; V]) { value: F; }
+analog<V, F> for LawSource<V, F> { i(p, n) +> value(controls); }
+
+/// `a` over 1 kOhm into `o`, which sinks `product` over `[o, o]`: `(v(a) - v(o)) / 1k = 1m * v(o)^2`, so `v(o)^2 + v(o) = v(a)`.
+module SquareBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let held = Level { volts: 2.0 }(a);
+    let feed = Resistor { r: 1k }(a, o);
+    let sink = LawSource { value: product }(o, gnd, [o, o]);
+}
+
+/// 4 V over 1 kOhm into `o`, which sinks `product` over `[c, o]` with `c` at 3 V and a unit AC stimulus.
+module ProductAcBench() {
+    signal a: Electrical;
+    signal c: Electrical;
+    signal o: Electrical;
+    let held = Level { volts: 4.0 }(a);
+    let control = AcLevel { volts: 3.0 }(c);
+    let feed = Resistor { r: 1k }(a, o);
+    let sink = LawSource { value: product }(o, gnd, [c, o]);
+}
+
+/// A 1 kV/s ramp at `a`; `charging` over `[a]` drives 1 uF * 1 kV/s into `o`, loaded by 1 kOhm.
+module ChargingBench() {
+    signal a: Electrical;
+    signal o: Electrical;
+    let ramp = Ramp(a);
+    let source = LawSource { value: charging }(gnd, o, [a]);
+    let load = Resistor { r: 1k }(o, gnd);
+}
+
+/// The laws placed in an `analog` block: `sensed` over the nodes `[vin, mid]` written in place, `product` and `doubled` over the
+/// array signal `w`.
+module AnalogBlockBench() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    signal w: [Electrical; 2];
+    signal y: Electrical;
+    signal z: Electrical;
+    signal twice: Electrical;
+    let held = Level { volts: 1.0 }(vin);
+    let load = Resistor { r: 1k }(mid, gnd);
+    let first = Level { volts: 1.5 }(w[0]);
+    let second = Level { volts: 2.0 }(w[1]);
+}
+analog for AnalogBlockBench {
+    v(y, gnd) +> sensed([vin, mid]);
+    v(z, gnd) +> 1000.0 * product(w);
+    v(twice, gnd) +> 1000.0 * doubled(w);
+}

@@ -4,7 +4,7 @@
 //! by the value a `Bit<T>` carrier holds or a value input has, a const parameter by the length of an array connected.
 //! Two natures for one nature parameter are `E0180` naming both (DC4); a parameter nothing gives is `E0181`.
 
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, FileId, PomResolution, BodyTypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, BodyTypeId};
 
 use super::GenericsSolver;
 use super::inference::Inference;
@@ -91,6 +91,13 @@ impl GenericsSolver<'_, '_> {
     fn learn_from_connections(&mut self, inference: &mut Inference<'_>, declared: &[CheckedType], args: &[BodyArgument], file: FileId) -> Option<()> {
         let mut natures: Vec<(DeclarationId, DeclarationId)> = Vec::new();
         for (arg, port) in args.iter().zip(declared) {
+            // an empty array written in place, `[]`, at an array port gives the length 0 and no element type (§1.4.4)
+            if let (BodyExpressionKind::Array(items), CheckedType::Array(element, _)) = (&self.state.design.expression_node(arg.value).kind, port)
+                && items.is_empty()
+            {
+                inference.unify(port, &CheckedType::Array(element.clone(), crate::types::Length::Fixed(0)));
+                continue;
+            }
             let given = self.carriers().declared_port(arg.value).map(|(_, ty)| ty).or_else(|| self.modules().bundle_named_type(arg.value)).or_else(|| self.expressions().infer(arg.value));
             // `gnd` is a node of any nature: it names none, so it teaches nothing
             let Some(given) = given.filter(|ty| *ty != CheckedType::AnyNode) else { continue };

@@ -286,9 +286,11 @@ fn a_cycle_of_node_connections_two_levels_deep_runs_as_hardware() {
 
 #[test]
 fn a_cycle_through_values_is_refused() {
-    // §8.2.16, §8.3.5: two cells that each take the other's `k` at a value input read themselves, `E0332`, from source
+    // §8.2.16, §8.3.5: two cells that each take the other's `k` as a param read themselves, `E0332`, from source
     let refused = RUN.refusal("value_cycle.msl", "RigValueCycle");
-    assert!(refused.contains("E0332") && refused.contains("reads its own name through other `let`s"), "{refused}");
+    // re-pinned (T521): the cells take the other's `k` in their param blocks, which are typed outside an open placement, so the
+    // cycle is named at the first `let` as "reads its own name" (the value input form reached the "through other `let`s" message)
+    assert!(refused.contains("E0332") && refused.contains("the `let` `p` reads its own name (§8.2.16)"), "{refused}");
 }
 
 #[test]

@@ -2,6 +2,7 @@
 
 
 mod assigned_derivative;
+mod behavioral_sources;
 mod bound_locals;
 mod bound_params;
 mod convolve;
@@ -9,6 +10,7 @@ mod delay;
 mod element_assignment;
 mod enum_payload;
 mod derivative;
+mod device_templates;
 mod environment;
 mod flow_inputs;
 mod last_accepted;
@@ -21,4 +23,5 @@ mod partial;
 mod slew;
 mod spice_temperature;
 mod switch;
+mod waveform_templates;
 mod wraps;

@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**508 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**521 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -70,7 +70,7 @@ Rules every task follows (repeated so a worker needs no other file):
 - **Refusal rows** are deleted in the commit that empties them (REF-10 AC 3); `refusal_ledger.tsv` says which task owns each row.
 - **Book listings** that use a form a phase removes are edited in that phase (R-14); the prose decisions, the artifacts and the user's Book review are phase 11.
 - **Rework.** A task marked **Rework** writes code a later phase replaces (design, "Rework"); its tests are final and the replacing task keeps them green.
-- **Amendment A4 wording.** Where a task written before 2026-12-11 says "value input", read "operand": the value-typed parameter of a module with a result. A module with no result lists carriers only once T484 lands (`E0324`); until then the devices of `main` that list a value type keep working, and the tasks marked **Rework** for amendment A4 say which fixture is re-pinned and by which task.
+- **Amendment A4 wording.** Where a task written before 2026-12-11 says "value input", read "operand": the value-typed parameter of a module with a result. A module with no result lists carriers only once T522 lands (`E0324`, phase 3b, moved from T484 by the orchestrator's ruling of 2026-12-12); until then the devices of `main` that list a value type keep working, and the tasks marked **Rework** for amendment A4 say which fixture is re-pinned and by which task.
 - **Amendment A4, a value has no memory (A4.7).** Until sub-phase 7d, `ddt`, `delay`, `convolve`, `last_accepted`, `cross`, `above`, `absdelta`, `last_crossing` and `limit` take a value, as on `main`, and a task of phases 1 to 7c that says "the input of a `ddt`" or writes one of them over an expression is done in that form. T490 to T495 rewrite every such site over a signal, and T497 and T498 change the declarations and drop the probes; they keep every earlier test green with its assertions unchanged. Phases 8 to 11 start after T501 and write the final form only.
 - **Touches.** `TRANSPILER`, `SOLVER` and `ABI` in a task's **Touches** line mark work outside the front end; `last_accepted` is a new term kind of the analog solver (D-19, T99).
 - **No new test target.** `crates/piperine-repository-guards/data/target_plan.tsv` caps the targets of each crate; every test is a module of an existing target, in the crate it exercises. New file paths in **Where** are proposals; a task places the file by its crate's module map and keeps the name the checks print.
@@ -133,6 +133,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 2b | `ddx`: the language side, float `%` | T85–T94 | 10 |
 | 2c | `last_accepted` (SM-18) | T95–T107 | 13 |
 | 3 | Lengths over const generics (SM-06), methods at elaboration (SM-17), the merge point | T108–T117 | 10 |
+| 3b | `E0324` ahead of phase 7: a device lists carriers; the sources of `std::spice` take templates | T510–T523 | 14 |
 | 4a | Phase 4 opens: census and text | T118–T126 | 9 |
 | 4b | Grammar | T127–T130 | 4 |
 | 4c | `std` declares the language; A4: constants, natures by capability | T131–T143, T465–T474, T508 | 24 |
@@ -154,7 +155,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306 | 10 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
-| 7c | Templates, aliases, generated arrays, reach; A4: the sources, `E0324` | T321–T327, T481–T484 | 11 |
+| 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484 | 10 |
 | 7d | A4: a past belongs to a carrier | T488–T501 | 14 |
 | 8a | Phase 8 opens; who drives (T2) | T328–T343 | 16 |
 | 8b | `where` is the one check form (F2) | T344–T352 | 9 |
@@ -171,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**506 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 10, 4: 97, 5: 29, 6: 82, 7: 41, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
+**521 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 99, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -614,6 +615,57 @@ T116 -> T117
 | front-end tests and ledgers | T116 | T115 |
 
 **Merge point 3**: after T117, every lane of 3 is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+
+### Phase 3b: `E0324` ahead of phase 7: a device lists carriers
+
+The orchestrator's ruling of 2026-12-12, taken while the user was away, is for the user's review. The user saw `BehavioralCurrentSource(p, n, value: f64)` in `std::spice` and said "Isso não deveria nem compilar". An Opus study showed that the form of amendment A4 §9.4 already compiles and runs: a module template with a result, bound where a param `F: Fn(..) -> f64` is asked and placed by the device's call (probes, `ddt`, the direction of `i`, nonlinear partials, exact values). So the sources of `std::spice` move to carriers only now, `E0324` lands here and not in 7c, and phase 7 keeps only what needs closures (T476 to T478) or instances (T310, T313). The sub-phase starts after T117, runs beside phase 4, and must merge before 6f starts, because T279, T310, T481 and T484 depend on its tasks. The sensing sources stay with the closure, in T481. Probe of 2026-12-13: a law module cannot read the device's sensing branch, because a flow is read only on a branch the module owns (§6 rules 3 and 13), and this gives `E0353` on f2f2b0c63.
+
+```
+starts: T510
+T117 -> T510
+T510 -> T511
+T510 -> T512
+T510 -> T513
+T510 -> T514
+T510 -> T515
+T510 -> T516
+T510 -> T517
+T510 -> T520
+T513 -> T518
+T514 -> T518
+T512 -> T519
+T515 -> T519
+T516 -> T519
+T517 -> T519
+T518 -> T519
+T519 -> T521
+T511 -> T522
+T517 -> T522
+T520 -> T522
+T521 -> T522
+T522 -> T523
+```
+
+| Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
+| --- | --- | --- |
+| records: compat/phase-3b.md | T510 | — |
+| spec text: part_iii_structure.md | T511 | T510 |
+| front end: checker, generics | T512, T513, T514 | T510 |
+| front end: arrays of nodes | T515, T516 | T510 |
+| front end: port lists | T517, T522 | T510; T522 waits for T511, T520, T521 |
+| front-end tests: the fixtures of piperine-language | T520 | T510 |
+| std::spice and the fixtures that place its sources | T518, T519, T521 | T513, T514 (T518); T512, T515, T516, T517 (T519) |
+| front-end tests and ledgers | T523 | T522 |
+
+**Beside phase 4c.** Three lanes share no file with 4c and can start now: the spec text (Part III; 4c writes Parts VII and H and the Book), the arrays of nodes (`types/value/aggregate.rs`, `elaboration/structure/hoist.rs`, `elaboration/analog/blocks.rs`), and the checker generics (`types/generics/module_bounds.rs`, `types/module/templates.rs`). One exception in the generics lane: T514 edits `types/value/functions.rs`, which `sc-4c` changed for T132, a merge of a few lines. Three lanes touch files that 4c also edits. Each can start now if the merger takes row-level merges. Otherwise each starts after the 4c task it meets:
+- **port lists** (T517, T522): `types/carrier/carrier.rs` (`port_type`), where T470 reads a nature's kind from its impls. The merger keeps `E0324` on T470's carrier predicate.
+- **the fixtures of piperine-language** (T520): the test sources that T466 (renames the constants) and T473 (every nature outside `std` by capability) rewrite, in `tests/pom/`, `tests/types_*/` and `tests/elab_*/`. The two sides may change the same fixture text.
+- **std::spice** (T518, T519, T521): `std/spice/source/voltage_source.msl` and `current_source.msl`, whose `use std::spice::constants::PI` T467 replaces. `docs/spec/appendix_i_spice.md`, which T467, T518 and T519 each regenerate: the second merge runs the generator again. `docs/spec/part_vii_stdlib.md` (§22.13 rule 15, from T518), which `sc-4c` rewrites in §22. `crates/piperine-language/tests/std/library.rs`, where 4c adds tests. The twins of `crates/piperine-parity/tests/spice` wherever T466 or T467 renames a constant in them.
+- Both sides also edit the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`), the checkboxes of this file, and the guards' `proof_ledger.tsv`, `glossary.tsv` and `suite-report.md`. These are reconciled row by row.
+
+**Merge point 3b**: after T523, every lane of 3b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge. If 4c (or a later sub-phase) merged first, 3b merges `feature/spec-closure` in, Appendix I is regenerated once, and the `Run` lines of both run on the result. 3b merges before sub-phase 6f starts.
+
+**Merge point 3b, notes at T523**: the lane's ledgers are closed. `Value ConstWithoutValue` is deleted with its form (no source raised it) and `unswept_count.txt` is 486; the other four rows the phase touched say "corrected in 3b". The outcome changes of the phase, with their pinning tests, are the last section of `compat/phase-3b.md`. The merger reconciles `forms.rs`, `refusal_ledger.tsv`, `unswept_count.txt` and `compat_ledger.tsv` by union and sums.
 
 ### Phase 4a: Phase 4 opens: census and text
 
@@ -1351,7 +1403,7 @@ T319 -> T320
 
 ### Phase 7c: Templates, aliases, generated arrays, reach
 
-Templates applied again, `impl` on an alias, the alias checks; generated items as arrays; one reach rule; the `Structure` family to 0. Amendment A4: the sources of `std::spice` as closures and templates, the adoption of `InstanceMultiplicity`, then `E0324` (T481 to T484).
+Templates applied again, `impl` on an alias, the alias checks; generated items as arrays; one reach rule; the `Structure` family to 0. Amendment A4: the behavioural sources also take a closure and the sensing sources arrive (T481), the adoption of `InstanceMultiplicity` (T483), and the word "operand" across the spec (T484). The independent sources, the law templates of the behavioural sources and `E0324` moved to phase 3b (the orchestrator's ruling of 2026-12-12).
 
 ```
 starts: T321, T324
@@ -1369,12 +1421,9 @@ T320 -> T327
 T318 -> T327
 T317 -> T327
 T321 -> T481
-T321 -> T482
 T480 -> T483
 T481 -> T483
 T313 -> T484
-T481 -> T484
-T482 -> T484
 T483 -> T327
 T484 -> T327
 ```
@@ -1385,8 +1434,8 @@ T484 -> T327
 | front end: names | T322 | T321 |
 | front end: checker | T323 | T322 |
 | front end: refusal table | T326 | T323, T325 |
-| std::spice | T481, T482, T483 | T321 |
-| front end: checker (port lists) | T484 | T481, T482 |
+| std::spice | T481, T483 | T321 |
+| spec text: the word "operand" | T484 | — |
 | front-end tests and ledgers | T327 | T326, T483, T484 |
 
 **Merge point 7c**: after T327, every lane of 7c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
@@ -3087,7 +3136,7 @@ T461 -> T462
 **Depends on**: T47, T52
 **Requirement**: SM-11
 **Touches**: plan
-**Rework**: amendment A4: the fixture places today's `VoltageSource`, a device with a value input; T482 re-pins its source to the waveform template. The rule itself is final for an operator bound by a `let` (SM-11 AC 2); the test stays
+**Rework**: amendment A4: the fixture places today's `VoltageSource`, a device with a value input; T518 (phase 3b) re-pins its source to the waveform template. The rule itself is final for an operator bound by a `let` (SM-11 AC 2); the test stays
 **Executor**: Opus
 
 **Done when**:
@@ -3107,7 +3156,7 @@ T461 -> T462
 **Depends on**: T56
 **Requirement**: SM-11
 **Touches**: host (api)
-**Rework**: amendment A4: `VoltageSource { dc: Some(1.0) }(a, gnd, None)` is the signature of `main`; T482 re-pins the fixture to `VoltageSource(a, gnd) { dc: Some(1.0) }` (SM-20 AC 2) and keeps this test green
+**Rework**: amendment A4: `VoltageSource { dc: Some(1.0) }(a, gnd, None)` is the signature of `main`; T518 (phase 3b) re-pins the fixture to `VoltageSource(a, gnd) { dc: Some(1.0) }` (SM-20 AC 2) and keeps this test green
 **Executor**: Sonnet
 
 **Done when**:
@@ -3285,7 +3334,7 @@ T461 -> T462
 
 #### T66: SM-10: a flow probe read as a value in a value input
 
-**What**: The checker accepts a flow probe read as a value in the argument of a value input (`2000.0 * i(vin, mid)`); the refusal row `FlowProbeReadAsValue` is deleted. (Amendment A4: the argument is an *operand* where the module has a result, and the check is final for it; it also serves a device that still lists a value type until T484.)
+**What**: The checker accepts a flow probe read as a value in the argument of a value input (`2000.0 * i(vin, mid)`); the refusal row `FlowProbeReadAsValue` is deleted. (Amendment A4: the argument is an *operand* where the module has a result, and the check is final for it; it also serves a device that still lists a value type until T522, phase 3b.)
 **Where**: `crates/piperine-language/src/types/analog/value_inputs.rs`
 **Depends on**: T47
 **Requirement**: SM-10, REF-04
@@ -3310,7 +3359,7 @@ T461 -> T462
 **Depends on**: T66
 **Requirement**: SM-10
 **Touches**: front end
-**Rework**: replaced in phase 6 (design, "Rework"): the lowering goes, the tests stay; amendment A4: the `BehavioralVoltageSource` fixture is re-pinned to the closure form by T481, the operator fixture is final
+**Rework**: replaced in phase 6 (design, "Rework"): the lowering goes, the tests stay; amendment A4: the device form of the `BehavioralVoltageSource` fixture is pinned as `E0324` by T521 and T522 (phase 3b) and returns as the sensing closure of T481 (C392), the operator fixture is final
 **Executor**: Sonnet
 
 **Done when**:
@@ -3330,7 +3379,7 @@ T461 -> T462
 **Depends on**: T67
 **Requirement**: SM-10
 **Touches**: front end
-**Rework**: replaced in phase 6 (design, "Rework"): the lowering goes, the tests stay; amendment A4: the `BehavioralVoltageSource` fixture is re-pinned to the closure form by T481, the operator fixture is final, and T313 rewords §8.3.1 to "operand"
+**Rework**: replaced in phase 6 (design, "Rework"): the lowering goes, the tests stay; amendment A4: the device form of the `BehavioralVoltageSource` fixture is pinned as `E0324` by T521 and T522 (phase 3b) and returns as the sensing closure of T481 (C392), the operator fixture is final, and T313 rewords §8.3.1 to "operand"
 **Executor**: Sonnet
 
 **Done when**:
@@ -4313,6 +4362,347 @@ T461 -> T462
 
 ---
 
+### Phase 3b: `E0324` ahead of phase 7: a device lists carriers
+
+#### T510: Phase 3b census of programs that change
+
+**What**: Run the suite at the start of the phase. From the rows of "Changes to programs accepted today" that this phase delivers, list every test of `main` whose outcome will change, with the row that changes it. Those rows are the value type in a port list (CALL-06) and the placements of the sources of `std::spice` (SM-19, SM-20); the rows of `compat_ledger.tsv` that give them phases 7a and 7c are re-phased to 3b. Also list:
+- every module declared with no result that puts a value type in its port list: about 67 on f2f2b0c63, 4 of them in `std::spice` and the rest in the fixtures of piperine-language, piperine-parity, piperine-api, piperine-plan and piperine-ir, `docs/pom`, `docs/spec` and the Book's tests. Give each the form it takes (a param, a result, or left as written and pinned as `E0324`) and the task that rewrites it (T518 to T521).
+- every placement of the four sources: about 114 on f2f2b0c63, 74 of them in the twins of `crates/piperine-parity/tests/spice`.
+
+A test that would change with no row stops the phase (COMPAT-01 AC 3) and is reported to the user before any code is written.
+**Where**: `.specs/features/spec-closure/compat/phase-3b.md`
+**Depends on**: T117
+**Requirement**: COMPAT-01
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] compat/phase-3b.md lists each changing test with its row, each declaration with its form and task, and each placement of a source with its task, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+
+**Tests**: the compatibility ledger's guard: `crates/piperine-language/tests/spec_structure/compatibility.rs`
+**Gate**: Build; Run lang-spec
+**Commit**: `docs(specs): spec-closure phase 3b census`
+
+---
+
+#### T511: The text of phase 3b: a module with no result lists carriers
+
+**What**: Lands the text that `E0324` makes true, from the draft `amendment/a4-devices-and-instances.md`. This text was held back from phase 0 and moves here from T484:
+- row 1: the comment of §8's `port` production.
+- row 2: §8.1's intro and table, with the row "operand".
+- row 3: §8.1.4. A module with no result is placed and lists carriers; a module with a result is called and takes operands.
+- row 7: the row `E0324` of §8.1's errors.
+- from row 8, only the sentences of §8.3's intro and §8.3.1 that give a module with no result a value input. These are the paragraph "An instance with a value input is named like any other" (SM-11) and the example `BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`, which becomes the operator `scaled(2000.0 * i(vin, mid))` of SM-10 AC 1. The rest of row 8 stays with T313.
+
+The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input is named like any other" is reworded to the sentence this task lands; T313 rewords it to its final sentence. `E0324` is added to `code_owners.tsv`, owned by T522 until T522 raises it. The word "operand" in the other Parts stays with T484.
+
+**Notes (what landed, what is held back)**: This task lands only the text that is level with the code at its end (the rule of phase 3b: spec text never ahead of code). Landed in `docs/spec/part_iii_structure.md`: the row `E0324` of §8.1's errors (row 7; a code a section introduces before its code gets a row of `code_owners.tsv`, T22), the SM-11 paragraph of §8.3's intro reworded to "An instance of a module with no result is named like any other" (the sentence of `text_decisions.tsv`; T313 rewords it to its final sentence), and the example of §8.3.1, which is now the operator `scaled(2000.0 * i(vin, mid))` (SM-10 AC 1, true on `main`). Held back to T522, which raises `E0324` (rows 1 to 3 of the draft, `compat/draft-receivers.md`): the comment of §8's `port` production, §8.1's intro and the row "operand, in a module with `-> T` only", and §8.1.4 (a module with no result is placed and lists carriers; a module with a result is called and takes operands). Each says that a device's list holds carriers only, which no code enforces before T522. `text_decisions.tsv` holds the two sentences of the table row and of §8.1.4 as rows held until T522.
+**Where**: `docs/spec/part_iii_structure.md`
+**Depends on**: T510
+**Requirement**: CALL-06
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+
+**Tests**: the spec guards: `crates/piperine-language/tests/spec_structure/`
+**Gate**: Build; Run lang-spec
+**Commit**: `docs(spec): a module with no result lists carriers`
+
+---
+
+#### T512: `E0360` reads the const generics of the device
+
+**What**: `first_differing_port` (`types/generics/module_bounds.rs:22`) compares a template's ports with the inputs of an `Fn` bound before it substitutes the device's own generics. So `Bv<const V: usize, F: Fn([Electrical; V]) -> f64>` at `V = 2` (written `Bv::<2, twice>`, or inferred from the connection), given `twice(nets: [Electrical; 2]) -> f64`, is `E0360` on f2f2b0c63 ("`[node of nature Electrical; 2]`, and `Fn` wants `[node of nature Electrical; V]`"). After this task the bound's inputs are read under the device's instantiation, by the same substitution SM-06 gives a length (T109). A template of another length (`[Electrical; 3]` at `V = 2`) stays `E0360` and names both lengths.
+**Where**: `crates/piperine-language/src/types/generics/module_bounds.rs`
+**Depends on**: T510
+**Requirement**: SM-19
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `generic_modules::an_fn_bound_over_a_const_generic_reads_the_instantiation` passes (`lang-types-generics`)
+- [x] `generic_modules::a_template_of_another_length_is_e0360_naming_both` passes (`lang-types-generics`)
+
+**Tests**: unit: `crates/piperine-language/tests/types_generics/generic_modules.rs`
+**Gate**: Build; Run lang-types-generics
+**Commit**: `fix(lang): read the device's const generics in an fn bound`
+
+---
+
+#### T513: A type parameter's default types a template param
+
+**What**: `VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p, n) { waveform: W = no_waveform {}; }`. A placement that neither writes nor infers `W` takes its default, and a param of type `W` takes the template default of that type. On f2f2b0c63 the param default is `E0180` ("expected `W`, found module `no_waveform`"). After this task, a placement that binds `waveform: ramp { slope: 2.0 }` infers `W = ramp`, and one that leaves it out places `no_waveform`. A default that does not satisfy the bound is `E0187`.
+**Where**: `crates/piperine-language/src/types/module/templates.rs`
+**Depends on**: T510
+**Requirement**: SM-20
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `generic_modules::a_type_parameter_default_types_a_template_param_default` passes (`lang-types-generics`)
+- [x] `generic_modules::a_default_that_breaks_its_bound_is_e0187` passes (`lang-types-generics`)
+- [x] `generic_modules::a_placement_that_leaves_the_template_out_places_the_default` passes (`lang-elab-structure`)
+
+**Tests**: unit: `crates/piperine-language/tests/types_generics/generic_modules.rs`; integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
+**Gate**: Build; Run lang-types-generics; Run lang-elab-structure
+**Commit**: `feat(lang): a type parameter's default types a param`
+
+---
+
+#### T514: A trait constant that each impl gives
+
+**What**: `pub trait Waveform { const GIVEN: bool; }`, with `impl Waveform for pulse { const GIVEN: bool = true; }`, is read as `W::GIVEN` in the `analog` block of a module generic over `W: Waveform`, and it folds to the impl's value at the instantiation (§3.7.1: "A constant may have a value, its default, or none"). An impl that leaves it out is `E0187` (§3.7's errors). On f2f2b0c63 the trait item is `P0001` "`const` without a value": `types/value/functions.rs:33` in the checker and `elaboration/constants/evaluator/names.rs:29` at elaboration. The ledger marks the rows `Value ConstWithoutValue` "unreachable" and `Constant ConstWithoutValue` "implemented", but a trait constant reaches both, so this task corrects the two rows.
+**Where**: `crates/piperine-language/src/types/value/functions.rs`
+**Depends on**: T510
+**Requirement**: SM-20
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `traits::a_trait_constant_without_a_value_is_given_by_each_impl` passes (`lang-types-generics`)
+- [x] `traits::an_impl_that_leaves_out_a_trait_constant_is_e0187` passes (`lang-types-generics`)
+- [x] `generic_modules::a_trait_constant_folds_at_the_instantiation` passes (`lang-elab-structure`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+
+**Tests**: unit: `crates/piperine-language/tests/types_generics/traits.rs`; integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
+**Gate**: Build; Run lang-types-generics; Run lang-elab-structure; Run lang-refusals
+**Commit**: `feat(lang): a trait constant that each impl gives`
+
+---
+
+#### T515: `[a, b]` of nodes at an array port
+
+**What**: An array expression whose elements are nodes, `[a, b]`, is an array of nodes. `Bv(y, gnd, [a, b])` connects `controls[0]` to `a` and `controls[1]` to `b`, element by element as an array signal connects, and infers `V = 2`. On f2f2b0c63 the checker refuses it, `P0001` "a `node of nature Electrical` inside an array" (`types/value/aggregate.rs:401`); the ledger marks that row `Value InsideArray` as unreachable, and this task corrects it. An element that is not a node of the port's nature is `E0180`. This task brings forward the part of T279 (ELAB-06) that passes an array of carriers written in place to a port; T279 keeps the other forms.
+**Where**: `crates/piperine-language/src/types/value/aggregate.rs`
+**Depends on**: T510
+**Requirement**: SM-19, ELAB-06
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `carrier_arrays::an_array_expression_of_nodes_connects_an_array_port_element_by_element` passes (`lang-types-carriers`)
+- [x] `carrier_arrays::an_element_of_another_nature_is_e0180` passes (`lang-types-carriers`)
+- [x] `structure::an_array_of_nodes_written_in_place_fills_an_array_port` passes (`lang-elab-structure`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+
+**Tests**: unit: `crates/piperine-language/tests/types_carriers/carrier_arrays.rs`; integration: `crates/piperine-language/tests/elab_structure/structure.rs`
+**Gate**: Build; Run lang-types-carriers; Run lang-elab-structure; Run lang-refusals
+**Commit**: `feat(lang): an array of nodes written in place`
+
+---
+
+#### T516: An array port of nodes on a module with a result
+
+**What**: Take a module with a result whose port is an array of nodes, `twice(nets: [Electrical; 2]) -> f64 { 2.0 * v(nets[0], nets[1]) }`, placed in an `analog` block or by a device's call through `F: Fn([Electrical; V]) -> f64`. It reads `nets[k]` as the node connected at `k`. On f2f2b0c63 elaboration refuses `nets[0]`, "an index of a value that is no array of nodes" (`elaboration/analog/blocks.rs:458`), because the hoisting of a module with a result (`elaboration/structure/hoist.rs`) maps scalar ports only. After this task the hoisted body maps each element, and the index folds as in the placer (CV-26). `v`, `i`, `ddt` and the partials of the body read through the elements, and `op`, `dc`, `ac` and a transient give the closed form. The ledger row `Analog IndexOfValueThatIsNoArray` keeps its phase 6 outcome for the indexes that remain misuse. Risk: T310 replaces the hoisting with instances, and the two tasks edit the same file, so this task's tests are final and T310 keeps them green.
+**Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`
+**Depends on**: T510
+**Requirement**: SM-19
+**Touches**: front end
+**Rework**: T310 replaces the hoisting with instances; the tests stay
+**Executor**: Opus
+
+**Done when**:
+
+- [x] `instances::a_module_with_a_result_reads_an_array_port_of_nodes` passes (`lang-elab-structure`)
+- [x] `device_templates::an_array_port_law_called_by_a_device_gives_the_closed_form` passes (`parity-behavior`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/instances.rs`; parity: `crates/piperine-parity/tests/source_behavior/device_templates.rs`
+**Gate**: Build; Run lang-elab-structure; Run parity-behavior
+**Commit**: `feat(lang): an array port of nodes on an operator`
+
+---
+
+#### T517: An operand of a composite value type
+
+**What**: Give a module with a result an operand of a struct, tuple or array value type: `module law(nets: [Electrical; 1], environment: BehavioralEnvironment) -> f64`, bound by the device's call `value(controls, BehavioralEnvironment { time: now(), temper: .., hertz: freq() })`, whose body reads the fields. SM-19 AC 1's `F: Fn([Electrical; V], BehavioralEnvironment) -> f64` needs this. On f2f2b0c63 `port_type` (`types/carrier/carrier.rs:148`) admits scalars, enums and `Option` and refuses the rest, `P0001` "value input port of type `struct ..`" (`Digital ValueInputPortOfType`, phase 8). CALL-06 AC 2 names value types, not scalars, so one rule admits every value type as an operand. Under `E0324` the row now concerns operands only, and its outcome is updated for this phase.
+**Where**: `crates/piperine-language/src/types/carrier/carrier.rs`
+**Depends on**: T510
+**Requirement**: SM-19, CALL-06
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `results::a_module_with_a_result_takes_a_struct_operand` passes (`lang-types-modules`)
+- [x] `instances::a_struct_operand_reads_its_fields_in_the_placed_body` passes (`lang-elab-structure`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+
+**Tests**: unit: `crates/piperine-language/tests/types_modules/results.rs`; integration: `crates/piperine-language/tests/elab_structure/instances.rs`
+**Gate**: Build; Run lang-types-modules; Run lang-elab-structure; Run lang-refusals
+**Commit**: `feat(lang): an operand of a composite value type`
+
+---
+
+#### T518: The independent sources take a waveform template
+
+**What**: This is the work of T482, which is removed, moved ahead of phase 7. In `std/spice/source/voltage_source.msl` and `current_source.msl`, `VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical, n: Electrical) { waveform: W = no_waveform {}; .. }` keeps `dc`, `acmag`, `acphase` and `m` as before, and `CurrentSource` is written the same way.
+
+`std/spice/source/waveform.msl` declares `Waveform { const GIVEN: bool; }`. `no_waveform` implements it with `false`; `pulse`, `sine`, `exponential`, `piecewise_linear`, `frequency_modulated`, `amplitude_modulated`, `transient_random` and `transient_noise` implement it with `true`. The source places its waveform in `analog` and falls back to `dc` when `W::GIVEN` is false; every value of `main` stays the same.
+
+Every placement of the two sources is rewritten once, in the files T510 lists: the twins of `crates/piperine-parity/tests/spice`, `crates/piperine-api/tests/session`, `crates/piperine-plan/tests/circuit`, `crates/piperine-language/tests/std`, and the fixtures copied under `.specs/features/spec-closure/merge-point/`. Two examples:
+- `VoltageSource { dc: Some(1.0) }(a, gnd, None)` becomes `VoltageSource(a, gnd) { dc: Some(1.0) }`.
+- `CurrentSource {}(a, gnd, pulse { .. }())` becomes `CurrentSource(a, gnd) { waveform: pulse { .. } }`.
+
+SM-11's fixtures (T56, T57) are re-pinned once. A transient with a `pulse` template equals, sample for sample, the result pinned from `main`. The row of `compat_ledger.tsv` for the sources' placements gets its test for these two sources, and Appendix I is regenerated. Lands the text of §22.13 rule 15 (a waveform is a template param, draft row 24) and of Appendix I.5's independent sources (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**Where**: `crates/piperine-language/std/spice/source/voltage_source.msl`
+**Depends on**: T513, T514
+**Requirement**: SM-20
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [x] C395 (SM-20 AC 1): `library::sm20_ac1_declare_voltagesource_currentsource_two_ports_template_param` passes (`lang-std`)
+- [x] C396 (SM-20 AC 2): `value_input_instances::sm20_ac2_let_v1_voltagesource_a_gnd_dc_some` passes (`api-session`)
+- [x] C397 (SM-20 AC 3): `waveform_templates::sm20_ac3_waveform_pulse_template_equals_main_sample_sample` passes (`parity-behavior`)
+- [x] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+
+**Tests**: integration: `crates/piperine-language/tests/std/library.rs`, `crates/piperine-api/tests/session/value_input_instances.rs`; parity: `crates/piperine-parity/tests/source_behavior/waveform_templates.rs`, the twins that place a source
+**Gate**: Build; Run lang-std; Run api-session; Run parity-behavior; Run parity-twins; Run plan-circuit; Run lang-spec
+**Commit**: `feat(std): the independent sources take a waveform template`
+
+---
+
+#### T519: The behavioural sources take a law over their controls
+
+**What**: In `std/spice/source/behavioral.msl`, `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p: Electrical, n: Electrical, controls: [Electrical; V]) { value: F; .. }` and `BehavioralCurrentSource` keep `tc1`, `tc2`, `reciproctc`, `m`, `reciprocm`, `temp` and `dtemp` as today. `BehavioralEnvironment { time, temper, hertz }` completes SM-19 AC 1's signature. The device calls `value(controls, BehavioralEnvironment { .. })` in `analog`. A module with a result bound to `value` is placed by that call (ELAB-13 AC 3, A4 §9.4), so a law with memory, such as an `idt`, is a template.
+
+Every twin of the `B` family is rewritten with one law module per expression: the twins of `crates/piperine-parity/tests/spice/source/behavioral` and `source/stepping/scaled.msl`. For example, `pub module product(c: [Electrical; 2], _environment: BehavioralEnvironment) -> f64 { v(c[0]) * v(c[1]) }` is placed as `BehavioralVoltageSource(r#out, gnd, [a, b]) { value: product }`, and no number moves.
+
+The sensing sources are not declared here. A law module cannot read the device's sensing branch (§6 rules 3 and 13; `E0353` on f2f2b0c63), so they come with the closure in T481, which runs in the callee. The row of `compat_ledger.tsv` for the sources' placements gets its test for these two sources, and Appendix I is regenerated. Lands the text of Part III §8.4's example of a device that takes a thing with memory (draft row 10) and of Appendix I.5's two behavioural sources (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**Where**: `crates/piperine-language/std/spice/source/behavioral.msl`
+**Depends on**: T512, T515, T516, T517, T518
+**Requirement**: SM-19, ELAB-13
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [x] C394 (SM-19 AC 4): `spice::sm19_ac4_twin_b_family_runs_match_ngspice_tolerancecontract` passes (`parity-twins`)
+- [x] C423 (ELAB-13 AC 3): `behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_idt` passes (`parity-behavior`)
+- [x] `library::the_behavioral_sources_take_a_law_over_their_controls` passes (`lang-std`)
+- [x] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+
+**Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: `crates/piperine-parity/tests/source_behavior/behavioral_sources.rs`, the `B` twins
+**Gate**: Build; Run lang-std; Run parity-behavior; Run parity-twins; Run lang-spec
+**Commit**: `feat(std): the behavioural sources take a law template`
+
+---
+
+#### T520: The fixtures of piperine-language list carriers
+
+**What**: Rewrite every module declared with no result that lists a value type in its port list in `crates/piperine-language/tests`, as T510's census lists them: about 45 on f2f2b0c63, some of them POM-only fixtures that never reach the checker.
+- A test about something else gets a param: `module Gate(p: Electrical, s: f64)` moves `s: f64` into the block.
+- A test about an operator gets a result.
+- A fixture whose test is about the value input itself is left as written, and T522 pins it as `E0324`.
+
+Each rewritten test keeps what it asserts.
+**Where**: `crates/piperine-language/tests/types_modules/structure.rs`
+**Depends on**: T510
+**Requirement**: CALL-06, COMPAT-01
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] every test of piperine-language that compat/phase-3b.md lists for this task passes in its new form, with the same assertions (`lang-pom`, `lang-msl`, `lang-types-modules`, `lang-types-generics`, `lang-types-carriers`, `lang-types-analog`, `lang-elab-structure`, `lang-elab-digital`, `lang-elab-values`, `lang-std`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+
+**Tests**: the fixtures of `crates/piperine-language/tests` that T510 lists
+**Gate**: Build; Run lang-pom; Run lang-msl; Run lang-types-modules; Run lang-types-generics; Run lang-types-carriers; Run lang-types-analog; Run lang-elab-structure; Run lang-elab-digital; Run lang-elab-values; Run lang-std; Run lang-spec
+**Commit**: `test(lang): fixtures list carriers in a port list`
+
+---
+
+#### T521: The fixtures and documents outside piperine-language list carriers
+
+**What**: The same rewrite as T520, outside piperine-language:
+- the fixtures of `crates/piperine-parity/tests`: `structure/modules.msl`, `structure/derivative.msl`, `capabilities/value_input_result.msl`, `generics/hoisted_out.msl`, `generation/generated_items.msl`, `templates/value_cycle.msl` and `source_execution/named_values.rs`.
+- `Placer` in `crates/piperine-api/tests/session/value_input_instances.rs`.
+- `Scale` and `Step` in `crates/piperine-plan/tests`.
+- `crates/piperine-ir/tests/model/amendments.rs`.
+- the examples of `docs/pom/`.
+- the Book's test `tests/book/modules.rs`.
+
+SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: `crates/piperine-parity/tests/structure/flow_inputs.msl` and `.specs/features/spec-closure/merge-point/sm10_flow_probe_in_operand.msl`. They keep the operator form of SM-10 AC 1, `scaled(2000.0 * i(vin, mid))`. Their device form is left as written for T522 to pin as `E0324`; its numbers come back with the sensing closure in T481 (C392). Each rewritten test keeps what it asserts.
+**Where**: `crates/piperine-parity/tests/structure/modules.msl`
+**Depends on**: T519
+**Requirement**: CALL-06, COMPAT-01
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] every test outside piperine-language that compat/phase-3b.md lists for this task passes in its new form, with the same assertions (`parity-behavior`, `parity-values`, `api-session`, `plan-circuit`, `plan-shape`, `ir-model`, `book`)
+- [x] the documentation guards pass on the rewritten `docs/pom` examples (`guards-documentation`)
+
+**Tests**: the fixtures outside `crates/piperine-language` that T510 lists
+**Gate**: Build; Run parity-behavior; Run parity-values; Run api-session; Run plan-circuit; Run plan-shape; Run ir-model; Run book; Run guards-documentation
+**Commit**: `test: fixtures outside the front end list carriers`
+
+---
+
+#### T522: A device's port list holds carriers (`E0324`)
+
+**What**: This check moves here from T484. A parameter of a value type in the port list of a module with no result is `E0324`, and the message names the parameter and the two forms that replace it (a param; a result). A module with a result takes operands after its carrier ports (CALL-06 AC 2, with T517's composite operands). `in a: Bit<T>` given a discrete expression makes its anonymous definition as before. The check reads the carrier predicate of `port_type` (`types/carrier/carrier.rs`); if T470 has merged, it reads T470's predicate. The fixtures that T520 and T521 left as written are pinned as `E0324`. The row of `compat_ledger.tsv` for a value type in a port list, re-phased to 3b by T510, gets its test, and the row of `code_owners.tsv` that T511 added is removed. Lands the text of Part III §8.1.4, §8.1's intro and table and the comment of the `port` production, held back from phase 0 and from T511 (draft `amendment/part_iii_structure.md` and `amendment/a4-devices-and-instances.md`, rows 1 to 3 of the A4 table): a module with no result is placed and lists carriers, a module with a result is called and takes operands, and a value type in the port list of a module with no result is `E0324`. The two held rows of `text_decisions.tsv` for CALL-06 are released in this commit.
+**Notes (what landed)**: `types/module/port_list.rs` (`listed_port_type`) lowers a port's type once and raises `E0324`, at the type, for a value type in the list of a module whose declaration has no `-> T`; `port_type` is split so that `port_type_of` classifies an already lowered type (the carrier predicate, unchanged; T470 keeps `E0324` on its own predicate when it merges). `E0811` keeps one path: a top with a result (`module Top(x: f64) -> f64`), pinned in `a_top_value_input_is_e0811`; a top with no result is `E0324`, and §8.1.14 and Part VIII, which say "a value input of the top", are T484's ("operand"). Text landed: the `port` comment (§8 and Appendix B.1), §8.1's intro, the row "operand, in a module with `-> T` only", the paragraph after the table and §8.1.4; the two held rows of `text_decisions.tsv` are released. Held back to T470: the clause "a port whose type implements `Nature` is a carrier port" of §8.1.4 (§9.6 of the draft), because no `Nature` trait is declared yet. Re-pins, each exact: the device tests of the census became `E0324` (`a_value_input_of_a_module_without_a_result_is_e0324`, `a_selector_read_through_a_value_input_of_a_device_is_e0324`, `both_kinds_enabled_through_a_value_input_of_a_device_are_e0324`, `a_zero_potential_enabled_through_a_value_input_of_a_device_is_e0324`, `a_discrete_argument_for_a_devices_value_input_is_e0324`, `a_top_with_discrete_ports_gets_one_net_per_port`, `ports_and_signals_are_nodes_and_gnd_fits_any` from `P0001`, `a_flow_probe_in_a_value_input_checks`, the device form of SM-10); `a_continuous_argument_read_by_a_callee_definition_is_e0336` is now `["E0324", "E0336"]`, since the call is still judged. Census misses, found by the run (a value type in the list of a module with no result that no row of `compat/phase-3b.md` named): `types_carriers/handles.rs` (two tests: the value read is bound as a param, and the second message is the one of a param read, "the `let` `p` reads its own name (§8.2.16)"), `types_generics/generic_modules.rs` (`Host`, `x: Electrical`), `types_modules/structure.rs::doc_stands_where_a_doc_comment_attaches` (`x: Electrical`), `an_analog_read_of_a_carrier_is_the_value` (`Amp` is an operator, operand after the carrier, assertion unchanged) and the doctest of `docs/pom/reflection.md` (T521's `Resistor { tc: .. }(a, b)` has no `param_bindings`; the block is written after the connections). SM-10: `flow_inputs.msl` keeps the operator form, its device form is `flow_inputs_device.msl` pinned `E0324` (`sm10_ac1_device_form_that_lists_a_value_type_is_e0324`), the merge-point fixture carries the pin in its header and in `merge-point.md`, and `SENSED` is `a_device_that_lists_a_value_type_is_e0324` in the api; their numbers return with T481 (C392), which says so. GAPS L104 and T310 name the new test.
+**Where**: `crates/piperine-language/src/types/module/port_list.rs`
+**Depends on**: T511, T517, T520, T521
+**Requirement**: CALL-06
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] C425 (CALL-06 AC 1): `ports::call06_ac1_module_without_result_value_type_port_e0324` passes (`lang-types-modules`)
+- [x] C426 (CALL-06 AC 2): `ports::call06_ac2_module_result_lists_value_types_operands` passes (`lang-types-modules`)
+- [x] C427 (CALL-06 AC 3): `ports::call06_ac3_in_port_connected_discrete_expression_anonymous_definition` passes (`lang-elab-digital`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `codes::no_owned_code_is_raised` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+
+**Tests**: unit: `crates/piperine-language/tests/types_modules/ports.rs`; integration: `crates/piperine-language/tests/elab_digital/ports.rs`
+**Gate**: Build; Run lang-types-modules; Run lang-elab-digital; Run lang-spec
+**Commit**: `feat(lang): a device lists carriers only`
+
+---
+
+#### T523: Close phase 3b: what changed is what was listed
+
+**What**: Run every target the phase touched. Each test whose outcome changed against the census is a row of `compat/phase-3b.md` and of `compat_ledger.tsv`, with its pinning test. The refusal rows this phase emptied or corrected (`Value InsideArray`, `Value ConstWithoutValue`, `Constant ConstWithoutValue`, `Digital ValueInputPortOfType`, `Analog IndexOfValueThatIsNoArray`) say so in the ledger, and `unswept_count.txt` is re-pinned to the new count.
+**Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
+**Depends on**: T522
+**Requirement**: COMPAT-01, REF-10
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+
+**Tests**: the compatibility and refusal guards
+**Gate**: Build; Run lang-spec; Run lang-refusals
+**Commit**: `test(lang): phase 3b of spec-closure pinned`
+
+---
+
 ### Phase 4a: Phase 4 opens: census and text
 
 #### T118: Phase 4 census of programs that change
@@ -4960,7 +5350,7 @@ T461 -> T462
 
 #### T470: A nature's kind is read from its impls
 
-**What**: The checker reads whether a nature is discrete, continuous or conservative from its impls of `Discrete<V>`, `Potential<Q>` and `Flow<Q>`; both, neither, two of one or `Flow` without `Potential` are `E0201`; `Resolve` on a nature that is not discrete stays `E0203`. A nature still written with fields is read as the impls its fields stand for, so both forms mean the same until T474.
+**What**: The checker reads whether a nature is discrete, continuous or conservative from its impls of `Discrete<V>`, `Potential<Q>` and `Flow<Q>`; both, neither, two of one or `Flow` without `Potential` are `E0201`; `Resolve` on a nature that is not discrete stays `E0203`. A nature still written with fields is read as the impls its fields stand for, so both forms mean the same until T474. It also Lands the text of Part III §8.1 (its rule §8.1.4) that T522 held back (drafts `amendment/part_iii_structure.md` and `amendment/a4-devices-and-instances.md`, §9.6): "a port whose type implements `Nature` is a carrier port", with its row of `text_decisions.tsv` (held for T470 by T522, released here) in the same commit. This text was held back from phase 0.
 **Where**: `crates/piperine-language/src/types/carrier/nature_kind.rs`
 **Depends on**: T468, T469
 **Requirement**: NAME-16
@@ -4971,6 +5361,7 @@ T461 -> T462
 **Done when**:
 
 - [x] C413 (NAME-16 AC 2): `carriers::name16_ac2_nature_implements_both_neither_two_e0201` passes (`lang-types-carriers`)
+- [ ] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`), with the row of §8.1.4 released
 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carriers.rs`
 **Gate**: Build; Run lang-types-carriers
@@ -7914,9 +8305,9 @@ T461 -> T462
 
 #### T279: Elaboration values bound, passed, returned
 
-**What**: A bundle, an array of carriers, a template, a `str`, a range, an iterator, a closure or an `Event` is bound by a `let`, assigned, passed, returned, stored, matched or chosen by an `if`; `Range<T>` and `Iterator<T>` are types a model writes; `iterators.rs:47` and the chain-in-place tests go.
+**What**: A bundle, an array of carriers, a template, a `str`, a range, an iterator, a closure or an `Event` is bound by a `let`, assigned, passed, returned, stored, matched or chosen by an `if`; `Range<T>` and `Iterator<T>` are types a model writes; `iterators.rs:47` and the chain-in-place tests go. An array of nodes written in place at an array port (`[a, b]`) landed with T515 (phase 3b); this task keeps the other forms and T515's tests green.
 **Where**: `crates/piperine-language/src/evaluation/bindings.rs`
-**Depends on**: T252
+**Depends on**: T252, T515
 **Requirement**: ELAB-06
 **Touches**: front end
 **Executor**: Sonnet
@@ -8599,9 +8990,9 @@ T461 -> T462
 
 #### T310: Every placement is an instance
 
-**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`). Also lands the sentence that Part III §8.3 and Appendix C.1.2 hold back today (draft `amendment/part_iii_structure.md`): `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated, as a statement, bound by a `let`, inside an expression or inside a behavior block, whether `M` has a result or the placer has a result or a value input (the inlined cases `GAPS.md` L104 lists). A named body `let` whose value places a primitive (`let late = 2.0 * delay(v(d), 1n);`) is read by path too, through the instance its placement makes (`GAPS.md` L105). Closes `GAPS.md` L104: `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801` becomes the read of `i(b1)`. Closes `GAPS.md` L95 with the refusal `HoistedModuleThatHolds`: a module with neither a result nor a value input placed in a placer with a result (`module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`) is an instance under the placer's own instance, and `a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name` becomes the read of `i(x.r1)`. Closes the other refusal of L95, `PlacementInsideBlockOfModuleThatIsNotHoisted`: a module with neither a result nor a value input placed inside a behavior block (`analog for Placer { Resistor { r: 1k }(p, gnd); }`) is an anonymous instance (§10 rule 9), and `a_plain_module_placed_inside_an_analog_block_is_p0001_by_name` becomes the read of its branch current.
+**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`). Also lands the sentence that Part III §8.3 and Appendix C.1.2 hold back today (draft `amendment/part_iii_structure.md`): `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated, as a statement, bound by a `let`, inside an expression or inside a behavior block, whether `M` has a result or the placer has a result or a value input (the inlined cases `GAPS.md` L104 lists). A named body `let` whose value places a primitive (`let late = 2.0 * delay(v(d), 1n);`) is read by path too, through the instance its placement makes (`GAPS.md` L105). Closes `GAPS.md` L104: `a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801` becomes the read of `l.r` (the placement of a device that lists a value type, whose test was `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801`, is `E0324` since T522; its read of `i(b1)` returns with T481's sensing source). Closes `GAPS.md` L95 with the refusal `HoistedModuleThatHolds`: a module with neither a result nor a value input placed in a placer with a result (`module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`) is an instance under the placer's own instance, and `a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name` becomes the read of `i(x.r1)`. Closes the other refusal of L95, `PlacementInsideBlockOfModuleThatIsNotHoisted`: a module with neither a result nor a value input placed inside a behavior block (`analog for Placer { Resistor { r: 1k }(p, gnd); }`) is an anonymous instance (§10 rule 9), and `a_plain_module_placed_inside_an_analog_block_is_p0001_by_name` becomes the read of its branch current. T516 (phase 3b) taught the hoisting an array port of nodes on a module with a result; the instance that replaces the hoisting keeps T516's tests green.
 **Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`
-**Depends on**: T308, T309
+**Depends on**: T308, T309, T516
 **Requirement**: CALL-03
 **Touches**: front end
 **Executor**: Opus
@@ -8656,7 +9047,8 @@ T461 -> T462
 
 #### T313: An operand is an argument of a call
 
-**What**: An instance with an operand (amendment A4: what was a "value input", in a module with a result) reads the argument expression in the placer at the stage T1 gives it: the operand is elaborated in the placer, a placement inside it an instance of the placer; a param it reads stays settable; the history an operator's body keeps of an operand belongs to the operator's instance, one per instance (CALL-07 AC 3; amendment A4, A4.7: CALL-07 AC 4 and its check C431 moved to T497, where `ddt` reads a carrier). Lands the text of Part III §8.3's intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13 and §8.3.18 ("operand"; the expression is elaborated in the placer) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0, and rewords the row SM-11 of `text_decisions.tsv` to the sentence "An instance of an operator is named like any other" in the same commit. Every read of a result is one value; feedback whose result depends on its input within one solve or microstep is `E0353`; `core_module_call`, `core_function_call` (`types/analog/analog.rs:262-327`) go.
+**What**: An instance with an operand (amendment A4: what was a "value input", in a module with a result) reads the argument expression in the placer at the stage T1 gives it: the operand is elaborated in the placer, a placement inside it an instance of the placer; a param it reads stays settable; the history an operator's body keeps of an operand belongs to the operator's instance, one per instance (CALL-07 AC 3; amendment A4, A4.7: CALL-07 AC 4 and its check C431 moved to T497, where `ddt` reads a carrier). Lands the text of Part III §8.3's intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13 and §8.3.18 ("operand"; the expression is elaborated in the placer) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0, less the sentences on a module with no result, which T511 landed in phase 3b, and rewords the row SM-11 of `text_decisions.tsv` (which T511 reworded first) to the sentence "An instance of an operator is named like any other" in the same commit. Every read of a result is one value; feedback whose result depends on its input within one solve or microstep is `E0353`; `core_module_call`, `core_function_call` (`types/analog/analog.rs:262-327`) go.
+This task also restores the per-placement selector coverage of AS-02 AC 2 that T522 withdrew with the device form (`Gate(a, s: f64)`): a selector that reads an operand of a module with a result is judged per placement, `E0414` for a probe and the variant of the param's value otherwise.
 **Where**: `crates/piperine-language/src/elaboration/structure/value_inputs.rs`
 **Depends on**: T310
 **Requirement**: CALL-04, CALL-07
@@ -8671,6 +9063,7 @@ T461 -> T462
 - [ ] C428 (CALL-07 AC 1): `instances::call07_ac1_operator_placed_operand_elaborated_placer` passes (`lang-elab-structure`)
 - [ ] C429 (CALL-07 AC 2): `operands::call07_ac2_operand_reads_param_placer_host_sets_it` passes (`api-params`)
 - [ ] C430 (CALL-07 AC 3): `instances::call07_ac3_operator_body_places_ddt_idt_operand_history` passes (`lang-elab-structure`)
+- [ ] `instances::an_operand_read_by_a_selector_is_judged_per_placement` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/instances.rs`, `crates/piperine-api/tests/params/operands.rs`
 **Gate**: Build; Run lang-elab-structure; Run api-params
@@ -8987,12 +9380,17 @@ T461 -> T462
 
 ---
 
-#### T481: The behavioural sources take a closure
+#### T481: The behavioural sources also take a closure; the sensing sources
 
-**What**: `std/spice/source/behavioral.msl`: `BehavioralVoltageSource` and `BehavioralCurrentSource` with `controls: [Electrical; V]` and `value: F`, `F: Fn([Electrical; V], BehavioralEnvironment) -> f64`; `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `sense_p`, `sense_n`, each sensing branch a short the device owns; `BehavioralEnvironment { time, temper, hertz }`; `tc1`, `tc2`, `reciproctc`, `m`, `reciprocm`, `temp`, `dtemp` as today. A module with a result bound to `value` is placed by the device's call (ELAB-13 AC 3); a closure that calls `ddt` of a control net needs no module, and T500 proves it against ngspice once `ddt` reads a carrier (SM-19 AC 5). Every twin and fixture that places a `B` source is rewritten and re-pinned once, SM-10's fixture (T67, T68) included; the Book's listing with a `B` source is edited (R-14). Appendix I is regenerated. Lands the text of §22.13's new rule (a device takes an expression as a closure param over its control ports, with a sensing module where it reads currents), of Part III §8.4's example of a device that takes a thing with memory, and of Appendix I.5's behavioural sources (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**What**: T519 (phase 3b) declared the behavioural sources with `controls: [Electrical; V]` and `value: F`, `F: Fn([Electrical; V], BehavioralEnvironment) -> f64`, and bound a module with a result to `value`. That work moved there by the orchestrator's ruling of 2026-12-12, with the twins, C394, C423 and §8.4's example of a device that takes a thing with memory. Once closures are param values (T476 to T478), this task adds what still needs them:
+- `value:` also takes a closure. `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) }` infers `V = 2` and types the closure's parameters from the bound.
+- `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` take `sense_p` and `sense_n`, each sensing branch a short the device owns. Their closure reads `i(sp, sn)` in the callee, which a law module cannot do (§6 rules 3 and 13).
+
+SM-10's device fixture, which T522 pinned as `E0324`, returns in the sensing form with its closed-form values. A closure that calls `ddt` of a control net needs no module, and T500 proves it against ngspice once `ddt` reads a carrier (SM-19 AC 5). The Book's listing with a `B` source, if any, is edited (R-14), and Appendix I is regenerated. Lands the text of §22.13 rule 14 (a device takes an expression as a closure param over its control ports, with a sensing module where it reads currents) and of Appendix I.5's sensing sources (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+This task also pins `BehavioralEnvironment.temper`, `.time` and `.hertz`, which no twin reads today, against ngspice: a law that reads each, and whether `temper` is the circuit or the instance temperature (read from ngspice's `asrcload.c`, not assumed).
 **Where**: `crates/piperine-language/std/spice/source/behavioral.msl`
-**Depends on**: T321, T478
-**Requirement**: SM-19, ELAB-13
+**Depends on**: T321, T478, T519
+**Requirement**: SM-19
 **Touches**: front end
 **Executor**: Opus
 
@@ -9001,36 +9399,12 @@ T461 -> T462
 - [ ] C391 (SM-19 AC 1): `library::sm19_ac1_declare_behavioral_sources_controls_param_value_f` passes (`lang-std`)
 - [ ] C392 (SM-19 AC 2): `behavioral_sources::sm19_ac2_sensing_source_closure_reads_i_sp_sn` passes (`parity-behavior`)
 - [ ] C393 (SM-19 AC 3): `behavioral_sources::sm19_ac3_closure_over_two_controls_infer_v_2` passes (`parity-behavior`)
-- [ ] C394 (SM-19 AC 4): `spice::sm19_ac4_twin_b_family_runs_match_ngspice_tolerancecontract` passes (`parity-twins`)
-- [ ] C423 (ELAB-13 AC 3): `behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_idt` passes (`parity-behavior`)
 - [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
+- [ ] `behavioral_sources::sm19_ac4_environment_time_temper_hertz_match_ngspice` passes (`parity-behavior`)
 
-**Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: `crates/piperine-parity/tests/source_behavior/behavioral_sources.rs`, the `B` twins
-**Gate**: Build; Run lang-std; Run parity-behavior; Run parity-twins; Run book
+**Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: `crates/piperine-parity/tests/source_behavior/behavioral_sources.rs`
+**Gate**: Build; Run lang-std; Run parity-behavior; Run book
 **Commit**: `feat(std): the behavioural sources take a closure`
-
----
-
-#### T482: The independent sources take a waveform template
-
-**What**: `VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p, n) { waveform: W = no_waveform {}; }` and `CurrentSource` the same; the device places its waveform. Every twin, fixture and Book listing that places one is rewritten (`VoltageSource(a, gnd) { dc: Some(1.0) }`), SM-11's fixture (T57) re-pinned once; a transient with a `pulse` template equals, sample for sample, the result pinned from `main`. The row of `compat_ledger.tsv` for the sources' placements gets its test. Appendix I is regenerated. Lands the text of §22.13's new rule on a waveform as a template param and of Appendix I.5's independent sources (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
-**Where**: `crates/piperine-language/std/spice/source/voltage_source.msl`
-**Depends on**: T321
-**Requirement**: SM-20
-**Touches**: front end
-**Executor**: Sonnet
-
-**Done when**:
-
-- [ ] C395 (SM-20 AC 1): `library::sm20_ac1_declare_voltagesource_currentsource_two_ports_template_param` passes (`lang-std`)
-- [ ] C396 (SM-20 AC 2): `value_input_instances::sm20_ac2_let_v1_voltagesource_a_gnd_dc_some` passes (`api-session`)
-- [ ] C397 (SM-20 AC 3): `waveform_templates::sm20_ac3_waveform_pulse_template_equals_main_sample_sample` passes (`parity-behavior`)
-- [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
-
-**Tests**: integration: `crates/piperine-language/tests/std/library.rs`, `crates/piperine-api/tests/session/value_input_instances.rs`; parity: `crates/piperine-parity/tests/source_behavior/waveform_templates.rs`
-**Gate**: Build; Run lang-std; Run api-session; Run parity-behavior; Run lang-spec; Run book
-**Commit**: `feat(std): the independent sources take a waveform template`
 
 ---
 
@@ -9056,27 +9430,34 @@ T461 -> T462
 
 ---
 
-#### T484: A device's port list holds carriers (`E0324`)
+#### T484: The word "operand" across the spec
 
-**What**: A parameter of a value type in the port list of a module with no result is `E0324`, the message naming the parameter and the two forms that replace it (a param; a result); a module with a result takes operands after its carrier ports, bound by the one binder (CALL-01); `in a: Bit<T>` given a discrete expression makes its anonymous definition as before. The census of the 57 device declarations with a value type (`main` 620d86fa5: 4 in `std::spice`, 5 in `docs/pom`, 1 Book test, the rest fixtures) is rewritten here but for the sources of `std::spice`, which T481 and T482 rewrite and which this task therefore lands after: each fixture becomes a param or is pinned as refused; the row of `compat_ledger.tsv` gets its test. Lands the text of Part III §8's port comment, §8.1's intro and table (the row "operand"), §8.1.4 (placed or called; a port whose type implements `Nature` is a carrier port), §8.1.5 (direction on a `Discrete<V>` nature) and the word "operand" in §8.1.7 to §8.1.25, §8.1.14 (`E0811`), the row `E0324`; Part I §3 rule 13 and §3.3; Part IV §11 rules 3, 5, 13, §14's table and rule 5, §14.4.6, §14.8; Appendix B.2.1 row 20; "operand" in every other sentence of `docs/spec/` and `docs/abi/` that says "value input", with §8.5.7, the row `E0370`, §23.1 rule 1 and the row `E0811` (11.41), so that neither holds "value input" after it; and the Appendix G entry on why no type for a continuous value was added (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
-**Where**: `crates/piperine-language/src/types/module/port_list.rs`
-**Depends on**: T313, T481, T482
+**What**: By the orchestrator's ruling of 2026-12-12, the check `E0324`, its fixtures and checks C425 to C427 moved to phase 3b (T520 to T522). So did the text of §8's `port` production, §8.1's intro and table, §8.1.4, the row `E0324`, and the sentences of §8.3 on a module with no result (T511). This task lands the rest of the text of the draft `amendment/a4-devices-and-instances.md`, held back from phase 0:
+- §8.1.5: direction on a `Discrete<V>` nature, written by capability after sub-phase 4c.
+- the word "operand" in §8.1.7 to §8.1.25.
+- §8.1.14 (`E0811`).
+- Part I §3 rule 13 and §3.3.
+- Part IV §11 rules 3, 5 and 13; §14's table and rule 5; §14.4.6; §14.8.
+- Appendix B.2.1 row 20.
+- "operand" in every other sentence of `docs/spec/` and `docs/abi/` that says "value input", with §8.5.7, the row `E0370`, §23.1 rule 1 and the row `E0811` (11.41), so that neither holds "value input" after it.
+- the Appendix G entry on why no type for a continuous value was added.
+
+A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
+**Where**: `docs/spec/part_iii_structure.md`
+**Depends on**: T313, T522
 **Requirement**: CALL-06
 **Touches**: front end
 **Executor**: Sonnet
 
 **Done when**:
 
-- [ ] C425 (CALL-06 AC 1): `ports::call06_ac1_module_without_result_value_type_port_e0324` passes (`lang-types-modules`)
-- [ ] C426 (CALL-06 AC 2): `ports::call06_ac2_module_result_lists_value_types_operands` passes (`lang-types-modules`)
-- [ ] C427 (CALL-06 AC 3): `ports::call06_ac3_in_port_connected_discrete_expression_anonymous_definition` passes (`lang-elab-digital`)
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [ ] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`)
 - [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
 - [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
-**Tests**: unit: `crates/piperine-language/tests/types_modules/ports.rs`; integration: `crates/piperine-language/tests/elab_digital/ports.rs`
-**Gate**: Build; Run lang-types-modules; Run lang-elab-digital; Run lang-spec
-**Commit**: `feat(lang): a device lists carriers only`
+**Tests**: the spec guards: `crates/piperine-language/tests/spec_structure/`
+**Gate**: Build; Run lang-spec; Run guards-documentation
+**Commit**: `docs(spec): operand replaces value input`
 
 ---
 
@@ -13478,8 +13859,8 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | SM-16 | 1 | C31–C31 | T92, T93, T94 | 2b |
 | SM-17 | 1 | C32–C32 | T113, T114, T295 | 3, 6g |
 | SM-18 | 7 (AC 6 moved to `gradients`) | C33–C37, C39–C40 | T42, T95, T97, T98, T99, T100, T101, T102, T103, T105, T106, T115, T497, T500 | 0c, 2c, 3, 7d |
-| SM-19 | 5 | C391–C394, C450 | T481, T500 | 7c, 7d |
-| SM-20 | 3 | C395–C397 | T482 | 7c |
+| SM-19 | 5 | C391–C394, C450 | T512, T515, T516, T517, T519, T481, T500 | 3b, 7c, 7d |
+| SM-20 | 3 | C395–C397 | T513, T514, T518 | 3b |
 | SM-21 | 3 | C398–C400 | T467 | 4c |
 | SM-22 | 3 | C401–C403 | T483 | 7c |
 | NAME-01 | 5 | C41–C45 | T127, T144, T145, T147, T148, T151 | 4b, 4d |
@@ -13505,14 +13886,14 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | ELAB-03 | 3 | C114–C116 | T277 | 6e |
 | ELAB-04 | 3 | C117–C119 | T266 | 6d |
 | ELAB-05 | 3 | C120–C122 | T226, T227 | 5c |
-| ELAB-06 | 5 | C123–C127 | T279, T280, T281 | 6f |
+| ELAB-06 | 5 | C123–C127 | T515, T279, T280, T281 | 3b, 6f |
 | ELAB-07 | 4 | C128–C131 | T282 | 6f |
 | ELAB-08 | 3 | C132–C134 | T283, T284, T285, T286 | 6f |
 | ELAB-09 | 3 | C135–C137 | T287 | 6f |
 | ELAB-10 | 3 | C138–C140 | T288 | 6f |
 | ELAB-11 | 2 | C141–C142 | T289 | 6f |
 | ELAB-12 | 5 | C416–C420 | T476, T477, T478 | 6f |
-| ELAB-13 | 4 | C421–C424 | T478, T481 | 6f, 7c |
+| ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
 | EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
 | EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268 | 6a, 6b, 6d |
@@ -13537,7 +13918,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | CALL-03 | 2 | C234–C235 | T310, T311, T312 | 7a |
 | CALL-04 | 3 | C236–C238 | T313 | 7a |
 | CALL-05 | 6 | C239–C244 | T321, T322, T323 | 7c |
-| CALL-06 | 3 | C425–C427 | T484 | 7c |
+| CALL-06 | 3 | C425–C427 | T511, T517, T520, T521, T522, T484 | 3b, 7c |
 | CALL-07 | 4 | C428–C431 | T313, T497 | 7a, 7d |
 | INST-01 | 6 | C432–C437 | T479, T480 | 7a |
 | OWN-01 | 5 | C245–C249 | T336, T337, T338 | 8a |
@@ -13566,7 +13947,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | REF-07 | 1 | C321–C321 | T326 | 7c |
 | REF-08 | 1 | C322–C322 | T200 | 4h |
 | REF-09 | 1 | C323–C323 | T387 | 9d |
-| REF-10 | 4 | C324–C327 | T2, T75, T107, T116, T201, T230, T306, T327, T358, T388, T393, T416, T456, T501 | 0a, 1b, 2c, 3, 4h, 5c, 6h, 7c, 7d, 8c, 9d, 10b, 11b |
+| REF-10 | 4 | C324–C327 | T2, T75, T107, T116, T523, T201, T230, T306, T327, T358, T388, T393, T416, T456, T501 | 0a, 1b, 2c, 3, 3b, 4h, 5c, 6h, 7c, 7d, 8c, 9d, 10b, 11b |
 | CORE-01 | 7 | C328–C334 | T398, T399, T400, T401, T402, T403 | 10a |
 | CORE-02 | 3 | C335–C337 | T404, T405 | 10b |
 | CORE-03 | 4 | C338–C341 | T406, T407, T408 | 10b |
@@ -13580,10 +13961,10 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | PROOF-02 | 4 | C361–C364 | T422, T423, T424, T425, T426, T427, T428, T429, T430, T431, T432, T433, T434, T435, T436, T437 | 11a |
 | PROOF-03 | 4 | C365–C368 | T438, T439, T440, T444 | 11a, 11b |
 | PROOF-04 | 3 | C369–C371 | T452, T453, T459, T460, T461, T462 | 11b, 13, 14 |
-| COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473, T492, T493, T494, T501 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 7d, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
+| COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T510, T520, T521, T523, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473, T492, T493, T494, T501 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 3b, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 7d, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
 | COMPAT-02 | 2 | C375–C376 | T46, T252, T454 | 0d, 6b, 11b |
 
-**Coverage:** 122 requirements, 436 criteria and 14 edge cases, 450 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497.
+**Coverage:** 122 requirements, 436 criteria and 14 edge cases, 450 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522.
 
 ---
 

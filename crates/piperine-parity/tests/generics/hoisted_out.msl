@@ -1,13 +1,13 @@
-//! Generic modules with a carrier at an `out` port (generics phase C, part III §8.3.12, part II §5.2.6): `Hold` has a value
-//! input, so it is hoisted into the module that places it and its `out` ports are that module's own carriers; `Bank` is placed
+//! Generic modules with a carrier at an `out` port (generics phase C, part III §8.3.12, part II §5.2.6): `Hold` has a param,
+//! and its `out` ports are the carriers of the module that places it; `Bank` is placed
 //! over a whole array of carriers and over a row of a nested one (a window) at a port of length `ROWS`. A 10 GHz oscillator gives the edges.
 //! The expected values are computed by Rust in `source_generic_modules.rs`.
 
 pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
 digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 
-// A register with a value input `gain`: hoisted. `ready` has a first value of its own, `out q` has none.
-module Hold<T: Repr + Default>(in clk: Bit, in d: Bit<T>, out q: Bit<T>, out ready: Bit = false, gain: f64) {}
+// A register with a param `gain`. `ready` has a first value of its own, `out q` has none.
+module Hold<T: Repr + Default>(in clk: Bit, in d: Bit<T>, out q: Bit<T>, out ready: Bit = false) { gain: f64 = 1.0; }
 digital<T> for Hold<T> { on clk.rise() { q <- d; ready <- gain > 1.0; } }
 
 module HoldBench() {
@@ -16,7 +16,7 @@ module HoldBench() {
     signal q: Bit<Option<u8>>;
     signal ready: Bit;
     let osc = Osc(clk) { f: 10G };
-    let hold = Hold(clk, d, q, ready, 2.0);
+    let hold = Hold { gain: 2.0 }(clk, d, q, ready);
 }
 digital for HoldBench { on clk.rise() { emit("seen", value: q.unwrap_or(0u8), some: q.is_some(), ready: ready); } }
 

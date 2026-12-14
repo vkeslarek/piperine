@@ -530,7 +530,9 @@ fn frequency_reads_the_ambient_and_analysis_reads_its_global_pin() {
 #[test]
 fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
     // ```text
-    // module Step(p, n, out q: Bit, tt: f64 = 1p, et: f64 = 1u) {
+    // module Step(p, n, out q: Bit) {
+    //     tt: f64 = 1p;
+    //     et: f64 = 1u;
     //     analog { bound_step(1n * (1.0 + v(p, n))); }
     // }
     // digital for Step { on cross(v(p, n), tt, et) { q <- true; } }

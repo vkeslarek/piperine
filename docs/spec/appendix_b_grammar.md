@@ -213,7 +213,7 @@ template       ::= path '{' ( IDENT ( ':' expr )? ',' )* '}'                    
 
 module_decl    ::= attrs 'pub'? ( 'extern' STRING )? 'module' IDENT generics?
                    '(' ( port ',' )* ')' ( '->' type )? ( 'where' expr )? '{' module_item* expr? '}'
-port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input; attrs: doc comments and `#[doc]`; `#[stage(S)]` on a port of an `extern "intrinsic"` module; any other attribute is `E0904`
+port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: an operand, in a module with a result (§8.1.4); attrs: doc comments and `#[doc]`; `#[stage(S)]` on a port of an `extern "intrinsic"` module; any other attribute is `E0904`
 dir            ::= 'in' | 'out'
 sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat1 '=' expr ';' )   // `pat1`, as the `let` of `stmt`

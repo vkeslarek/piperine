@@ -185,6 +185,8 @@ sentences that started it:
 | A4.8 | Not adopted: a type `Analog<T>`, the trait form `impl Analog<Output = T>`, `analog for M` as `impl Analog for M`, a struct as a carrier type | none |
 | A4.9 | Not adopted, each for the reason of the draft's section 12.8: quantities with a dimension (`v(a) * i(b)` of type `Power`), a feature of its own; `+>` as a trait on branch kinds, the statement stays; a noise source as a contributed value of its own type, recorded as the first candidate of a later amendment | none |
 
+**Phase 3b (the orchestrator's ruling of 2026-12-12, for the user's review).** The user saw `BehavioralCurrentSource(p, n, value: f64)` in `std::spice` and said "Isso não deveria nem compilar". A module with a result bound where `F: Fn(..) -> f64` is asked already compiles and runs (draft section 9.4). So `E0324` (CALL-06), the independent sources (SM-20), and the behavioural sources with a module bound to `value` (SM-19 AC 4, ELAB-13 AC 3) land in a phase 3b after the merge point, ahead of phase 7. What needs a closure stays in phases 6f and 7c: SM-19 AC 1 to 3, the sensing sources, and ELAB-13 AC 1, 2 and 4. No criterion changes.
+
 **A4.7 and the criteria written before it.** Sub-phase 7d makes the change of A4.7, late in the plan. A criterion of phases 1 to 7c that says "the input of a `ddt`" (or of `delay`, `convolve`, `cross`, `limit`), or writes one of them over an expression, states its rule for the form the language has when its task lands. After 7d the same sentence is read of the signal that carries the expression, and the tests are re-pinned by the tasks of 7d with no assertion changed. Three outcomes change at 7d and are stated in their final form by HIST-01: `ddt` and `cross` over a carrier in a `fn` or a closure are legal (ELAB-06 AC 4 and POS-04 refuse them as placements until then), `ddt` takes no tolerance, and no call of the nine is an instance with a path.
 
 ---
@@ -1625,8 +1627,8 @@ to a task: `tasks.md` is not written before approval.
 | SM-16 | P1: The device library is unblocked | 2 | Pending |
 | SM-17 | P1: The device library is unblocked | 3, then 6 | Pending |
 | SM-18 | P1: The device library is unblocked | 2, then 7 | Pending |
-| SM-19 | P1: The device library is unblocked | 7 | Pending |
-| SM-20 | P1: The device library is unblocked | 7 | Pending |
+| SM-19 | P1: The device library is unblocked | 3b, then 7 | Pending |
+| SM-20 | P1: The device library is unblocked | 3b | Pending |
 | SM-21 | P1: The device library is unblocked | 4 | Pending |
 | SM-22 | P1: The device library is unblocked | 7 | Pending |
 | NAME-01 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
@@ -1652,14 +1654,14 @@ to a task: `tasks.md` is not written before approval.
 | ELAB-03 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-04 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-05 | P1: A value with no run-time form is a choice among known leaves (P2) | 5 | Pending |
-| ELAB-06 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
+| ELAB-06 | P1: A value with no run-time form is a choice among known leaves (P2) | 3b, then 6 | Pending |
 | ELAB-07 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-08 | P1: A value with no run-time form is a choice among known leaves (P2) | 0 (ABI text), 6 | Pending |
 | ELAB-09 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-10 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-11 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
 | ELAB-12 | P1: A value with no run-time form is a choice among known leaves (P2) | 6 | Pending |
-| ELAB-13 | P1: A value with no run-time form is a choice among known leaves (P2) | 6, then 7 | Pending |
+| ELAB-13 | P1: A value with no run-time form is a choice among known leaves (P2) | 3b, then 6 | Pending |
 | EVAL-01 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
 | EVAL-02 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
 | EVAL-03 | P1: One evaluator gives the value language its meaning (P3) | 6 | Pending |
@@ -1684,7 +1686,7 @@ to a task: `tasks.md` is not written before approval.
 | CALL-03 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
 | CALL-04 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
 | CALL-05 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
-| CALL-06 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
+| CALL-06 | P1: One rule binds every call, and a placement is an instance (P5) | 3b, then 7 | Pending |
 | CALL-07 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
 | INST-01 | P1: One rule binds every call, and a placement is an instance (P5) | 7 | Pending |
 | OWN-01 | P1: The decided fixes of the language (F1, F2, F4 to F7) | 8 | Pending |
@@ -1737,7 +1739,7 @@ to a task: `tasks.md` is not written before approval.
 
 - **Depends on:** nothing in flight. `main` at c4cb78069 already holds `spice-models` phases 0 and 9 (`alias`,
   `convolve`). ngspice on `PATH` for the parity targets of the final gate.
-- **Unblocks:** `spice-models` phases 10 to 16 after phase 3 of the design's plan (SM-01 to SM-18; SM-19 to SM-22 of amendment A4 land in phases 4 and 7); `conformance`,
+- **Unblocks:** `spice-models` phases 10 to 16 after phase 3 of the design's plan (SM-01 to SM-18; SM-19 to SM-22 of amendment A4 land in phases 3b, 4 and 7); `conformance`,
   whose rows U1 to U9 this feature closes or re-owns.
 - **Touches:** `docs/spec/` (every Part and Appendices A, B, C, G, H), `docs/abi/` (Parts I and II for the text leaf,
   §2.5, §5.3, §7.1, §9.2, §10, §13), `crates/piperine-language` (`msl`, `pom`, `types`, `elaboration`, `refusal`,

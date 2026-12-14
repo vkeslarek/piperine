@@ -27,23 +27,22 @@ analog for Ramp { v(p, gnd) +> now() * 1.0e3; }
 
 // -- AS-08: a value input of a module without a result
 
-/// Drives `o` to `x`: a value input of a module with no result.
-module Drive(o: Electrical, x: f64) {}
-analog for Drive { v(o) +> x; }
+/// The value input `x`, read where the callee reads it: a module with a result takes it as an operand.
+module Pass(x: f64) -> f64 { x }
 
 module GainBench() {
     signal a: Electrical;
     signal o: Electrical;
     let source = Level { volts: 1.0 }(a);
-    let drive = Drive(o, 2.0 * v(a));
 }
+analog for GainBench { v(o) +> Pass(2.0 * v(a)); }
 
 module GainAcBench() {
     signal a: Electrical;
     signal o: Electrical;
     let source = AcLevel { volts: 1.0 }(a);
-    let drive = Drive(o, 2.0 * v(a));
 }
+analog for GainAcBench { v(o) +> Pass(2.0 * v(a)); }
 
 /// A `Bit<f64>` that is 1.0 until 1 us and 3.0 from then on.
 module Stepper(out lv: Bit<f64> = 1.0) {}
@@ -53,11 +52,11 @@ module CarrierBench() {
     signal o: Electrical;
     signal lv: Bit<f64>;
     let stepper = Stepper(lv);
-    let drive = Drive(o, lv);
 }
+analog for CarrierBench { v(o) +> Pass(lv); }
 
 /// Records `x` at 1 ms: a value input read in a reaction of the callee.
-module Sample(x: f64) {}
+module Sample(x: f64) -> f64 { x }
 digital for Sample { on at(1m) { emit("d", x: x); } }
 
 module SampleBench() {

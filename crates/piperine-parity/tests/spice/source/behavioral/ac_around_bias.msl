@@ -1,8 +1,13 @@
 //! Twin of `ac_around_bias.cir`: the small-signal gain of a product around a bias.
 mod devices;
 use devices::*;
-use std::spice::source::{BehavioralVoltageSource, VoltageSource};
+use std::spice::source::{BehavioralEnvironment, BehavioralVoltageSource};
 use std::spice::passive::Capacitor;
+
+/// The law `v(a) v(b)` over the controls `[a, b]`.
+pub module product(c: [Electrical; 2], _environment: BehavioralEnvironment) -> f64 {
+    v(c[0]) * v(c[1])
+}
 
 module AcAroundBias() {
     signal a: Electrical;
@@ -10,7 +15,7 @@ module AcAroundBias() {
     signal r#out: Electrical;
     let v1 = Source { dc: 2.0 }(a, gnd);
     let v2 = Source { dc: 3.0, ac: 1.0 }(b, gnd);
-    let b1 = BehavioralVoltageSource { }(r#out, gnd, v(a, gnd) * v(b, gnd));
+    let b1 = BehavioralVoltageSource(r#out, gnd, [a, b]) { value: product };
     let r1 = Resistor { r: 1000.0 }(r#out, gnd);
     let c1 = Capacitor { c: 1n }(r#out, gnd);
 }

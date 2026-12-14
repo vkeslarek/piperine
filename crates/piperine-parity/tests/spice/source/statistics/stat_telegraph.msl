@@ -5,6 +5,6 @@ use std::spice::source::{RandomKind, VoltageSource, transient_noise, transient_r
 
 module StatTelegraph() {
     signal r#out: Electrical;
-    let v1 = VoltageSource { }(r#out, gnd, Some(transient_noise { na: 0.0, nt: 1u, rtsam: Some(2.0), rtscapt: 3u, rtsemt: 6u, seed: 5 }()));
+    let v1 = VoltageSource(r#out, gnd) { waveform: transient_noise { na: 0.0, nt: 1u, rtsam: Some(2.0), rtscapt: 3u, rtsemt: 6u, seed: 5 } };
     let r1 = Resistor { r: 1000.0 }(r#out, gnd);
 }

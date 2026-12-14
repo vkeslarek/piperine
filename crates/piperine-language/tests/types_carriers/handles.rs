@@ -120,7 +120,7 @@ fn solve_reading_functions_are_accepted_where_the_table_allows() {
     assert_eq!(CheckedSource::standard_findings(&in_let), []);
     let in_reaction = format!("{level}module Top() {{ signal c: Bit = false; signal d: Bit<f64> = 0.0; }}\ndigital for Top {{ on c.rise() {{ d <- clock(); }} }}\n");
     assert_eq!(CheckedSource::standard_findings(&in_reaction), []);
-    let in_input = format!("{level}module Leaf(x: f64) {{ }}\nmodule Top() {{ let l = Leaf(clock()); }}\n");
+    let in_input = format!("{level}module Leaf(x: f64) -> f64 {{ x }}\nmodule Top() {{ let l = Leaf(clock()); }}\n");
     assert_eq!(CheckedSource::standard_findings(&in_input), []);
 }
 
@@ -259,12 +259,12 @@ fn a_node_chosen_by_the_run_is_e0133() {
 fn a_cycle_of_node_connections_through_any_depth_of_reach_is_hardware() {
     // §8.2.14, §8.3.5 (finding 27): a node reached two or more levels deep (`p.c0.sn` through a template, `p.cells[1].sn` of a
     // generation, `p.mid.c0.sn` three levels deep) is a connection too: the cross pair and the self-connection type; a value
-    // read the same way (`p.c0.cs` at a value input) reads the open `let` itself, `E0332`
+    // read the same way (`p.c0.cs` bound to a param) reads the open `let` itself, `E0332`
     let modules = "module Dram(a: Electrical) { pub cs: f64 = 1.0; pub signal sn: Electrical; }\nanalog for Dram { i(a, gnd) +> v(a, gnd); i(sn, gnd) +> v(sn, gnd); }\n\
                    module Bank<C: Fn(Electrical)>(a: Electrical) { cell: C; pub let c0 = cell(a); }\n\
                    module Row<C: Fn(Electrical)>(a: Electrical) { cell: C; for j in 0..2 { pub let cells = cell(a); } }\n\
                    module Plain(a: Electrical) { pub let c0 = Dram(a); }\nmodule Deep(a: Electrical) { pub let mid = Plain(a); }\n\
-                   module VBank<C: Fn(Electrical)>(a: Electrical, g: f64) { cell: C; pub let c0 = cell(a); }\nanalog<C> for VBank<C> { i(a, gnd) +> v(a, gnd) * g; }\n";
+                   module VBank<C: Fn(Electrical)>(a: Electrical) { cell: C; g: f64; pub let c0 = cell(a); }\nanalog<C> for VBank<C> { i(a, gnd) +> v(a, gnd) * g; }\n";
     for top in [
         "module Top() { let p = Bank::<_>(q.c0.sn) { cell: Dram { } }; let q = Bank::<_>(p.c0.sn) { cell: Dram { } }; }",
         "module Top() { let p = Bank::<_>(p.c0.sn) { cell: Dram { } }; }",
@@ -275,7 +275,7 @@ fn a_cycle_of_node_connections_through_any_depth_of_reach_is_hardware() {
     ] {
         assert_eq!(CheckedSource::standard_findings(&format!("{modules}{top}")), Vec::<(String, String)>::new(), "{top}");
     }
-    let value = CheckedSource::standard_findings(&format!("{modules}module Top() {{ signal x: Electrical; let p = VBank::<_>(x, p.c0.cs) {{ cell: Dram {{ }} }}; }}"));
+    let value = CheckedSource::standard_findings(&format!("{modules}module Top() {{ signal x: Electrical; let p = VBank::<_>(x) {{ cell: Dram {{ }}, g: p.c0.cs }}; }}"));
     assert_eq!(value.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0332"], "{value:?}");
     assert!(value[0].1.contains("the `let` `p` reads its own name"), "{value:?}");
 }
@@ -377,16 +377,18 @@ fn a_module_body_is_typed_in_any_order() {
     // §8.2 ("its items appear in any order; every name is visible in the whole body"): a `let` read before it is written is
     // typed where it is read, a placement, a node of a child and a value alike; two `let`s that read each other's values at the
     // value inputs of placements without a result read themselves, `E0332` (§8.2.16), and so do two value `let`s
-    let modules = "module Dram(a: Electrical) { pub signal sn: Electrical; }\nanalog for Dram { i(a, gnd) +> v(a, gnd); }\nmodule Th(a: Electrical) { }\nanalog for Th { i(a, gnd) +> v(a, gnd); }\nmodule Gain(a: Electrical, g: f64) { pub k: f64 = 1.0; }\nanalog for Gain { i(a, gnd) +> v(a, gnd) * g * k; }\n";
+    let modules = "module Dram(a: Electrical) { pub signal sn: Electrical; }\nanalog for Dram { i(a, gnd) +> v(a, gnd); }\nmodule Th(a: Electrical) { }\nanalog for Th { i(a, gnd) +> v(a, gnd); }\nmodule Gain(a: Electrical) { g: f64; pub k: f64 = 1.0; }\nanalog for Gain { i(a, gnd) +> v(a, gnd) * g * k; }\n";
     for top in [
         "module Top() { signal x: Electrical; let th = Th(c0.sn); let c0 = Dram(x); }",
         "module Top() { let a = b * 2.0; let b = k + 1.0; k: f64 = 1.0; signal p: Electrical; }\nanalog for Top { i(p, gnd) +> v(p) * a; }",
     ] {
         assert_eq!(CheckedSource::standard_findings(&format!("{modules}{top}")), Vec::<(String, String)>::new(), "{top}");
     }
-    let through_placements = CheckedSource::standard_findings(&format!("{modules}module Top() {{ signal x: Electrical; let p = Gain(x, q.k); let q = Gain(x, p.k); }}"));
+    let through_placements = CheckedSource::standard_findings(&format!("{modules}module Top() {{ signal x: Electrical; let p = Gain(x) {{ g: q.k }}; let q = Gain(x) {{ g: p.k }}; }}"));
     assert_eq!(through_placements.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0332"], "{through_placements:?}");
-    assert!(through_placements[0].1.contains("reads its own name through other `let`s"), "{through_placements:?}");
+    // re-pinned by CALL-06 AC 1: `g` is a param read in the block of `p`, so the cycle is named at the read, not through the
+    // value input of `Gain` (`through other `let`s, p -> Gain -> Gain -> p`)
+    assert!(through_placements[0].1.contains("the `let` `p` reads its own name (§8.2.16)"), "{through_placements:?}");
     let values = CheckedSource::standard_findings(&format!("{modules}module Top() {{ let a = b + 1.0; let b = a * 2.0; signal p: Electrical; }}\nanalog for Top {{ i(p, gnd) +> v(p) * a; }}"));
     assert_eq!(values.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0332"], "{values:?}");
 }

@@ -643,7 +643,7 @@ fn converters_resolve_into_std_convert() {
 #[test]
 fn monitors_resolve_into_std_monitor() {
     let design = Design::builder()
-        .source("top.msl", "module M(in clk: Bit, in d: Bit, in x: Bit, tpd: f64) { let s = Setup(clk, d) { ts: 1n }; let y = inertial(x, tpd); }\n")
+        .source("top.msl", "module M(in clk: Bit, in d: Bit, in x: Bit) { tpd: f64; let s = Setup(clk, d) { ts: 1n }; let y = inertial(x, tpd); }\n")
         .build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     for name in ["Setup", "inertial"] {
@@ -1024,7 +1024,11 @@ const GENERICS_GROUP: [(&str, &str); 20] = [
 
 /// A module of the root crate that places or calls every item of [`GENERICS_GROUP`].
 const GROUP_SOURCE: &str = "\
-module Top(a: Electrical, b: Electrical, in clk: Bit, in en: Bit, in d: Bit, in v: Bit<u8>, x: f64, n: u8, tpd: f64, period: f64) {
+module Top(a: Electrical, b: Electrical, in clk: Bit, in en: Bit, in d: Bit, in v: Bit<u8>) {
+    x: f64;
+    n: u8;
+    tpd: f64;
+    period: f64;
     let s = Short(a, b);
     let age = since(d);
     let c = cast::<u8, i8>(n);
@@ -1549,4 +1553,88 @@ fn the_surveyed_methods_are_declared() {
         }
     }
     assert!(StdDesign::codes(&design).is_empty(), "the library has no diagnostic: {:?}", StdDesign::codes(&design));
+}
+#[test]
+fn sm20_ac1_declare_voltagesource_currentsource_two_ports_template_param() {
+    // SM-20 AC 1: `VoltageSource` and `CurrentSource` have the two ports `p` and `n` and the template param `waveform: W`,
+    // `W: Waveform + Fn() -> f64 = no_waveform`, whose default `no_waveform {}` is none (the `GIVEN` of `Waveform` false)
+    let design = StdDesign::embedded();
+    for name in ["VoltageSource", "CurrentSource"] {
+        let module = design.std_crate().find(&format!("spice::source::{}::{name}", if name == "VoltageSource" { "voltage_source" } else { "current_source" })).and_then(|d| d.as_module()).unwrap_or_else(|| panic!("std declares {name}"));
+        let ports: Vec<(String, String)> = module.ports().iter().map(|port| (port.name().unwrap_or("").to_string(), port.value_type().text().to_string())).collect();
+        assert_eq!(ports, [("p".to_string(), "Electrical".to_string()), ("n".to_string(), "Electrical".to_string())], "{name} lists two carriers");
+        let generics = module.generics();
+        assert_eq!(generics.len(), 1, "{name} has one generic parameter");
+        assert_eq!(generics[0].name(), Some("W"));
+        let bounds: Vec<&str> = generics[0].bounds().iter().map(|bound| bound.text()).collect();
+        assert_eq!(bounds, ["Waveform", "Fn() -> f64"], "{name}'s template is a waveform with a value");
+        assert!(generics[0].text().ends_with("= no_waveform"), "{name}'s template defaults to none: {}", generics[0].text());
+        let waveform = module.param("waveform").unwrap_or_else(|| panic!("{name} has the param `waveform`"));
+        assert_eq!(waveform.value_type().text(), "W");
+        assert_eq!(waveform.default().map(|default| default.text()), Some("no_waveform {}"), "{name}'s waveform left out is none");
+        let params: Vec<&str> = module.params().iter().filter_map(|param| param.name()).collect();
+        assert!(["dc", "acmag", "acphase"].iter().all(|kept| params.contains(kept)), "{name} keeps its params: {params:?}");
+    }
+    // a placement that leaves the waveform out places `no_waveform`; one that binds `pulse` places `pulse`
+    let source = "use std::spice::source::{CurrentSource, VoltageSource, pulse};\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };\n    let i1 = CurrentSource(b, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } };\n}\n";
+    let ir = SourceElaboration::ir(source, "Top");
+    let placed: Vec<String> = ir.instances().map(|instance| format!("{} {}", instance.path(), instance.body().name())).collect();
+    let body = |path: &str| ir.instance_at(path).map(|instance| instance.body().name().to_string()).unwrap_or_else(|| panic!("no instance {path}: {placed:?}"));
+    assert!(body("Top.v1").contains("module `no_waveform`"), "a source with no waveform places none: {placed:?}");
+    assert!(body("Top.i1").contains("module `pulse`"), "a bound waveform is placed in its source: {placed:?}");
+}
+
+#[test]
+fn the_sources_placed_as_written_on_main_are_refused() {
+    // COMPAT-01, the row of the sources' placements as written on `main`: `VoltageSource {}(a, gnd, None)` and
+    // `CurrentSource {}(a, gnd, Some(pulse { .. }()))` give a third connection to a source that lists two carriers (SM-20,
+    // `E0312`); `BehavioralVoltageSource {}(y, gnd, 2.0 * v(a))` connects a number where the controls are an array of nodes,
+    // which gives no length for `V` (SM-19, `E0181`)
+    let source = "use std::spice::source::{BehavioralVoltageSource, CurrentSource, VoltageSource, pulse};\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal y: Electrical;\n    let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);\n    let i1 = CurrentSource {}(b, gnd, Some(pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n }()));\n    let b1 = BehavioralVoltageSource {}(y, gnd, 2.0 * v(a));\n}\n";
+    let design = SourceElaboration::design(source);
+    let mut found: Vec<(String, String)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
+    if let Err(refused) = piperine_language::elaboration::Elaborator::new(&design).run("Top") {
+        found.extend(refused.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())));
+    }
+    let arity: Vec<&str> = found.iter().filter(|(code, _)| code == "E0312").map(|(_, message)| message.as_str()).collect();
+    assert_eq!(arity, ["`VoltageSource` has 2 port(s), found 3 connection(s)", "`CurrentSource` has 2 port(s), found 3 connection(s)"], "{found:?}");
+    let length: Vec<&str> = found.iter().filter(|(code, _)| code == "E0181").map(|(_, message)| message.as_str()).collect();
+    let wanted = "cannot infer the const parameter `V` of `BehavioralVoltageSource`: no argument or expected type gives it; write it as `BehavioralVoltageSource::<..>` (§3.8.7)";
+    assert_eq!(length, [wanted], "{found:?}");
+}
+
+#[test]
+fn the_behavioral_sources_take_a_law_over_their_controls() {
+    // SM-19 AC 1 (the two sources of T519): `p`, `n` and `controls: [Electrical; V]`, the param `value: F` with
+    // `F: Fn([Electrical; V], BehavioralEnvironment) -> f64`, the params of `asrcload.c` kept; `BehavioralEnvironment` holds
+    // ngspice's `time`, `temper` and `hertz`
+    let design = StdDesign::embedded();
+    for name in ["BehavioralVoltageSource", "BehavioralCurrentSource"] {
+        let module = design.std_crate().find(&format!("spice::source::behavioral::{name}")).and_then(|d| d.as_module()).unwrap_or_else(|| panic!("std declares {name}"));
+        let ports: Vec<(String, String)> = module.ports().iter().map(|port| (port.name().unwrap_or("").to_string(), port.value_type().text().to_string())).collect();
+        let wanted = [("p", "Electrical"), ("n", "Electrical"), ("controls", "[Electrical; V]")].map(|(port, ty)| (port.to_string(), ty.to_string()));
+        assert_eq!(ports, wanted, "{name} lists two carriers and its controls");
+        let generics: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
+        assert_eq!(generics, ["const V: usize", "F: Fn([Electrical; V], BehavioralEnvironment) -> f64"], "{name}'s law is a function of its controls");
+        let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
+        assert_eq!((value.value_type().text(), value.is_required()), ("F", true), "{name}'s law is required");
+        let params: Vec<&str> = module.params().iter().filter_map(|param| param.name()).collect();
+        assert_eq!(params, ["value", "temp", "dtemp", "tc1", "tc2", "reciproctc", "m", "reciprocm"], "{name} keeps its params");
+    }
+    let environment = design.std_crate().find("spice::source::behavioral::BehavioralEnvironment").expect("std declares BehavioralEnvironment");
+    let fields: Vec<String> = environment.as_struct().expect("a struct").fields().iter().filter_map(|field| field.name().map(str::to_string)).collect();
+    assert_eq!(fields, ["time", "temper", "hertz"]);
+    // a module with a result bound to `value` is the law the source places, its params bound in the template
+    // (`integral { gain: 2k }`, a law with memory); `V` is inferred from the controls
+    let source = "use std::spice::source::{BehavioralCurrentSource, BehavioralEnvironment, BehavioralVoltageSource};\n\
+                  pub module product(c: [Electrical; 2], _environment: BehavioralEnvironment) -> f64 { v(c[0]) * v(c[1]) }\n\
+                  pub module integral(nets: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {\n    gain: f64 = 1k;\n    gain * idt(v(nets[0]))\n}\n\
+                  module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal y: Electrical;\n\
+                  \x20   let b1 = BehavioralVoltageSource(y, gnd, [a, b]) { value: product };\n    let b2 = BehavioralCurrentSource(gnd, y, [a, b]) { value: product, m: Some(2.0) };\n\
+                  \x20   let b3 = BehavioralVoltageSource(y, gnd, [a]) { value: integral { gain: 2k } };\n}\n";
+    let ir = SourceElaboration::ir(source, "Top");
+    for (path, law) in [("Top.b1", "module `product`"), ("Top.b2", "module `product`"), ("Top.b3", "module `integral`")] {
+        let body = ir.instance_at(path).map(|instance| instance.body().name().to_string()).unwrap_or_else(|| panic!("no instance {path}"));
+        assert!(body.contains(law), "{path} is the source over its law: {body}");
+    }
 }

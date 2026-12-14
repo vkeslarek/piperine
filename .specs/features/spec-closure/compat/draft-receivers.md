@@ -642,16 +642,18 @@ Amendment A4, decided on 2026-12-11 after phase 0 closed. "§4" and "§9.6" are 
 
 | Section | Receiver |
 | --- | --- |
-| §4 Part III §8 syntax: the comment of the `port` production ("a value type: an operand, in a module with a result") | T484 |
-| §4 §8.1 intro and table: the row "operand" | T484 |
-| §4 §8.1.4 (placed or called, the sentence of M3); §9.6 §8.1.4 (a port whose type implements `Nature` is a carrier port) | T484 |
+| §4 Part III §8 syntax: the comment of the `port` production ("a value type: an operand, in a module with a result") | landed (T522) |
+| §4 §8.1 intro and table: the row "operand" | landed (T522) |
+| §4 §8.1.4 (placed or called, the sentence of M3) | landed (T522) |
+| §9.6 §8.1.4 (a port whose type implements `Nature` is a carrier port) | T470 (T522 landed the rest of §8.1.4 without it: no `Nature` trait is declared yet) |
 | §4 §8.1.5, §8.1.7, §8.1.8, §8.1.9, §8.1.13, §8.1.25 ("operand"); §9.6 §8.1.5 (direction on a `Discrete<V>` nature) | T484 |
 | §4 §8.1.14 (`E0811` said of an operator placed as the top) | T484 |
 | §4 §8.1.19 (the environment of a bound closure at a host `set`) | T477 |
-| §4 §8.1 errors: the row `E0324` | T484 |
-| §4 §8.3 intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13, §8.3.18 ("operand"; the expression is elaborated in the placer) | T313 |
+| §4 §8.1 errors: the row `E0324` | T511 |
+| §4 §8.3 intro and §8.3.1: the sentences that give a module with no result a value input (the SM-11 paragraph; the `BehavioralVoltageSource` example of §8.3.1) | T511 |
+| §4 §8.3 intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13, §8.3.18 ("operand"; the expression is elaborated in the placer), less the sentences T511 lands | T313 |
 | §4 §8.4: the example of a device that takes an expression (a closure param over control ports) | T476 |
-| §4 §8.4: the example of a device that takes a thing with memory (a module bound to the `Fn` param) | T481 |
+| §4 §8.4: the example of a device that takes a thing with memory (a module bound to the `Fn` param) | T519 |
 | §4 §8.5.3 (a module that implements `InstanceMultiplicity` is scaled), §8.5.5, §8.5.6 (new: applied by the simulator) | T479 |
 | §4 Part I §1 constants table | T466 |
 | §4 Part I §3 rule 13, §3.3 ("operand") | T484 |
@@ -665,7 +667,7 @@ Amendment A4, decided on 2026-12-11 after phase 0 closed. "§4" and "§9.6" are 
 | §4 §22.13 rule 5 (what `std::spice::constants` keeps) | T467 |
 | §4 §22.13 rules 10 and 11 (the adoption table) | T483 |
 | §4 §22.13 new rule: an expression as a closure param over the control ports, with a sensing module | T481 |
-| §4 §22.13 new rule: a waveform as a template param | T482 |
+| §4 §22.13 new rule: a waveform as a template param | T518 |
 | §4 Appendix B.2.1 (T1): row 20 renamed "operand of a module with a result" | T484 |
 | §4 Appendix G: the line of 2026-12-11 in G.54 | T479 |
 | §4 Appendix G: the new entry on why no type for a continuous value and no trait form were added | T484 |
@@ -673,8 +675,9 @@ Amendment A4, decided on 2026-12-11 after phase 0 closed. "§4" and "§9.6" are 
 | §4 Appendix H.8: the trait `InstanceMultiplicity` | T479 |
 | §4 Appendix I.2 (regenerated: the constants) | T467 |
 | §4 Appendix I: `std::spice::multiplicity` (regenerated) | T483 |
-| §4 Appendix I.5: the behavioural sources (regenerated) | T481 |
-| §4 Appendix I.5: the independent sources (regenerated) | T482 |
+| §4 Appendix I.5: the behavioural sources `BehavioralVoltageSource` and `BehavioralCurrentSource` (regenerated) | T519 |
+| §4 Appendix I.5: the sensing behavioural sources (regenerated) | T481 |
+| §4 Appendix I.5: the independent sources (regenerated) | T518 |
 | §9.6 Part II §4 rewritten (the declaration, the capability traits, one kind per nature, quantities as types, connection by `Q`; rules 3, 6, 7, 9, 10 deleted; rule 13 reworded); rows `E0201`, `E0204` (reworded), `E0205` (retired) | T474 |
 | §9.6 Part II §4 rule 11 (the bounds); §6 probe table, rules 4 and 10; row `E0206` (retired) | T475 |
 | §9.6 Part I §3 rule 7 (a closure parameter likewise); the sentence of P2.6 on a read through a parameter | T478 |

@@ -1149,8 +1149,8 @@ fn the_new_method_rows_type_their_operands_and_results() {
 fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     // ambient.msl, a comparator that bounds its step and reads the analysis:
     //
-    //   module Cmp(p: Electrical, n: Electrical, in flag: Bit, out q: Bit = false,
-    //              tt: f64 = 1p, et: f64 = 1u) {}                                      // 1
+    //   module Cmp(p: Electrical, n: Electrical, in flag: Bit, out q: Bit = false)
+    //       { tt: f64 = 1p; et: f64 = 1u; }                                            // 1
     //   analog { bound_step(2.0);                                                       // 2
     //            i(p, n) +> v(p, n) * if analysis(Analysis::Ac) { freq() } else { 0.0 }; }       // 3
     //   digital for Cmp {

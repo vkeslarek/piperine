@@ -349,11 +349,11 @@ impl DigitalLowering<'_, '_, '_> {
         Some((flat * below, below))
     }
 
-    /// The nodes the argument `arg` names in an array of nodes: the run of consecutive nodes `(first, length)` of the whole
-    /// array, of a sub-array `g[r]` of a nested one, or of one element (`length` 1, `whole` false). `Some(None)` when `arg`
-    /// names no array of nodes; `None` after a diagnostic: an index that does not fold after unrolling (QC4, `E0188`
-    /// naming it), or a constant past the end (`E0104`).
-    fn node_run(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Option<(u32, u64, bool)>> {
+    /// The nodes the argument `arg` names in an array of nodes: the terminals of the whole array, of a sub-array `g[r]` of a
+    /// nested one, or of one element (one terminal, and `true`: an element, no array). `Some(None)` when `arg` names no array
+    /// of nodes; `None` after a diagnostic: an index that does not fold after unrolling (QC4, `E0188` naming it), or a
+    /// constant past the end (`E0104`).
+    fn node_run(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Option<(Vec<piperine_ir::Terminal>, bool)>> {
         let mut at = self.peel_parentheses(arg);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
@@ -391,7 +391,15 @@ impl DigitalLowering<'_, '_, '_> {
             return Some(None);
         };
         let span = self.state.design.expression_node(arg).span;
-        let Some(piperine_ir::Terminal::Node(first)) = self.structure().frame_node(frame, decl) else { return Some(None) };
+        // an array port of a placement whose elements the placer connects one by one (`[a, gnd]`) is not a run of the body's nodes
+        let connected = self.state.structure.frames.get(frame).and_then(|f| f.node_elements.get(&decl)).cloned();
+        let first = match &connected {
+            Some(_) => 0,
+            None => {
+                let Some(piperine_ir::Terminal::Node(first)) = self.structure().frame_node(frame, decl) else { return Some(None) };
+                first
+            }
+        };
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         // inside the generation `for`s that declare the array, the name is the iteration's element (§8.2.23)
         let implicit = self.implicit_ordinals(decl, &scope.digital.ordinals);
@@ -427,14 +435,19 @@ impl DigitalLowering<'_, '_, '_> {
             levels += 1;
         }
         let below: u64 = shape.dims[levels..].iter().product();
-        Some(Some((first + (flat * below) as u32, below, levels == shape.dims.len())))
+        let start = (flat * below) as usize;
+        let terminals = match connected {
+            Some(elements) => elements[start..start + below as usize].to_vec(),
+            None => (0..below as u32).map(|k| piperine_ir::Terminal::Node(first + start as u32 + k)).collect(),
+        };
+        Some(Some((terminals, levels == shape.dims.len())))
     }
 
     /// The node `bl[k]` of an array of nodes names (`g[r][c]` of a nested one): its terminal. `Some(None)` when `arg` is no
     /// element of an array of nodes; `None` after a diagnostic (`node_run`).
     pub(in crate::elaboration) fn node_element(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Option<piperine_ir::Terminal>> {
         match self.node_run(scope, arg)? {
-            Some((first, _, true)) => Some(Some(piperine_ir::Terminal::Node(first))),
+            Some((terminals, true)) => Some(terminals.first().copied()),
             Some(_) => {
                 self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, DigitalForm::ArrayOfNodesOrPartOfNested);
                 None
@@ -447,7 +460,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// sub-array, one terminal each. `None` after a diagnostic.
     pub(in crate::elaboration) fn node_array_terminals(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Vec<piperine_ir::Terminal>> {
         match self.node_run(scope, arg)? {
-            Some((first, length, false)) => Some((0..length as u32).map(|k| piperine_ir::Terminal::Node(first + k)).collect()),
+            Some((terminals, false)) => Some(terminals),
             _ => {
                 self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, DigitalForm::ArgumentAtArrayPortOfNodesThat);
                 None

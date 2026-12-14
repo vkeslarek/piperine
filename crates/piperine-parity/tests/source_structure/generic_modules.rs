@@ -152,7 +152,7 @@ impl HoistedRecords {
 
 #[test]
 fn a_hoisted_generic_module_commits_to_the_carriers_its_out_ports_are_given() {
-    // part III §8.3.12, part II §5.2.6: `Hold` has a value input, so it is hoisted; its `out q` is the caller's carrier `q` and
+    // part III §8.3.12, part II §5.2.6: `Hold` has a param `gain`; its `out q` is the caller's carrier `q` and
     // its `out ready` is `ready`, which takes the first value of the port (`false`) and then the commit `gain > 1.0`. After
     // the first edge `q` holds the `d` of the placement, `Some(7)`
     let (d, gain) = (Some(7u8), 2.0_f64);

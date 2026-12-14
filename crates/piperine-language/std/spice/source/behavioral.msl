@@ -1,10 +1,21 @@
 // Derived from ngspice-47: src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
-//! The behavioural sources of ngspice (`B`): a voltage or a current that is an expression over the node voltages and
-//! branch currents of the design, which is the value input of the module.
+//! The behavioural sources of ngspice (`B`): a voltage or a current that is an expression over the node voltages of the
+//! design, the law the source takes as its param `value` and calls over its controls.
 
 use std::spice::temperature::device_kelvin;
+
+/// What the law of a behavioural source may read besides its controls: the time of the solve, the device's temperature and
+/// the frequency of the sweep point (ngspice's `time`, `temper` and `hertz`).
+pub struct BehavioralEnvironment {
+    /// The time of the solve [s].
+    pub time: f64,
+    /// The device's temperature [°C].
+    pub temper: f64,
+    /// The frequency of the sweep point [Hz].
+    pub hertz: f64,
+}
 
 /// The temperature the coefficients of a behavioural source are taken against: ngspice-47 writes 300.15 in the source
 /// (`asrcload.c`, its own FIXME asks for `tnom`), so the constant is the library's too.
@@ -35,10 +46,12 @@ fn behavioral_factor(
     }
 }
 
-/// A voltage that is an expression: `v(p, n)` is `value` times the factor of `asrcload.c`, and times the source-stepping
-/// factor in the operating point of a transient.
+/// A voltage that is a law over the controls: `v(p, n)` is `value(controls, environment)` times the factor of
+/// `asrcload.c`, and times the source-stepping factor in the operating point of a transient.
 /// From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
-pub module BehavioralVoltageSource(p: Electrical, n: Electrical, value: f64) {
+pub module BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p: Electrical, n: Electrical, controls: [Electrical; V]) {
+    /// The law: a function, closure or module with a result over the controls and the environment, called in `analog`.
+    value: F;
     /// Temperature of this instance [°C].
     temp: Option<f64>;
     /// Added to the run's temperature when `temp` is not given [K].
@@ -55,20 +68,28 @@ pub module BehavioralVoltageSource(p: Electrical, n: Electrical, value: f64) {
     reciprocm: bool = false;
 }
 
-analog for BehavioralVoltageSource {
+analog<V, F> for BehavioralVoltageSource<V, F> {
     let stepped = if analysis(Analysis::Transient) && is_static() {
         source_scale()
     } else {
         1.0
     };
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
-    v(p, n) +> behavioral_factor(temp, dtemp, tc1, tc2, reciproctc, multiplier, reciprocm) * stepped * value;
+    let environment = BehavioralEnvironment {
+        time: now(),
+        temper: device_kelvin(temp, dtemp) - CELSIUS_TO_KELVIN,
+        hertz: freq(),
+    };
+    v(p, n) +> behavioral_factor(temp, dtemp, tc1, tc2, reciproctc, multiplier, reciprocm) * stepped * value(controls, environment);
 }
 
-/// A current that is an expression: `i(p, n)` is `value` times the factor of `asrcload.c`, from `p` through the source to
-/// `n`, and times the source-stepping factor in the operating point of a transient.
+/// A current that is a law over the controls: `i(p, n)` is `value(controls, environment)` times the factor of
+/// `asrcload.c`, from `p` through the source to `n`, and times the source-stepping factor in the operating point of a
+/// transient.
 /// From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
-pub module BehavioralCurrentSource(p: Electrical, n: Electrical, value: f64) {
+pub module BehavioralCurrentSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p: Electrical, n: Electrical, controls: [Electrical; V]) {
+    /// The law: a function, closure or module with a result over the controls and the environment, called in `analog`.
+    value: F;
     /// Temperature of this instance [°C].
     temp: Option<f64>;
     /// Added to the run's temperature when `temp` is not given [K].
@@ -85,12 +106,17 @@ pub module BehavioralCurrentSource(p: Electrical, n: Electrical, value: f64) {
     reciprocm: bool = false;
 }
 
-analog for BehavioralCurrentSource {
+analog<V, F> for BehavioralCurrentSource<V, F> {
     let stepped = if analysis(Analysis::Transient) && is_static() {
         source_scale()
     } else {
         1.0
     };
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
-    i(p, n) +> behavioral_factor(temp, dtemp, tc1, tc2, reciproctc, multiplier, reciprocm) * stepped * value;
+    let environment = BehavioralEnvironment {
+        time: now(),
+        temper: device_kelvin(temp, dtemp) - CELSIUS_TO_KELVIN,
+        hertz: freq(),
+    };
+    i(p, n) +> behavioral_factor(temp, dtemp, tc1, tc2, reciproctc, multiplier, reciprocm) * stepped * value(controls, environment);
 }

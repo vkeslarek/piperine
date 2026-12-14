@@ -296,3 +296,7 @@ pwr	the power of a thermal node, the probe function of `std::carriers` (NAME-15)
 copysign	the method that gives a float the sign of another, as in IEEE 754 and Rust
 cbrt	the real cube root of a float, as in Rust's method
 m	the "minus" of `exp_m1`, the exponential less one that stays accurate near zero
+voltagesource	the module `VoltageSource` of `std::spice::source`, its name written as one word in the name of a check
+currentsource	the module `CurrentSource` of `std::spice::source`, its name written as one word in the name of a check
+elab	a requirement of elaboration that spec-closure meets (ELAB-13), the way the names of its checks cite it, as `sm` cites a need of spice-models
+tolerancecontract	the type `ToleranceContract` of `piperine-parity`, its name written as one word in the name of a check

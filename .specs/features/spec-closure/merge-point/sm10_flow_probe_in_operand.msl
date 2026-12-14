@@ -1,3 +1,5 @@
+//! **Pinned `E0324` by T522 (CALL-06 AC 1):** `BehavioralVoltageSource` lists `value: f64` in the port list of a module with no
+//! result, so this file is refused and the values below are not produced; they return with the sensing closure of T481 (C392).
 //! spice-models SC10 (spec-closure SM-10): a flow probe read as a value in the value input of a placement,
 //! `BehavioralVoltageSource { }(y, gnd, 2000.0 * i(vin, mid))`, the criterion "an expression over a sensed current
 //! linearizes in AC" of spice-models T37. `BehavioralVoltageSource` is spice-models' (`std/spice/source/behavioral.msl`

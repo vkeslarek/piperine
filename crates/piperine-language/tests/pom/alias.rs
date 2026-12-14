@@ -11,7 +11,9 @@ struct AliasDesigns;
 impl AliasDesigns {
     /// Three items: the module `Mos`, `Nch` that binds its model, `NchLong` that binds its length.
     const CHAIN: &'static str = "\
-pub module Mos(d: f64, g: f64) {
+pub module Mos() {
+    d: f64 = 1.0;
+    g: f64 = 2.0;
     model: f64;
     l: f64 = 1u;
     w: f64 = 1u;
@@ -23,14 +25,15 @@ alias NchLong = Nch { l: 10u };
 alias Bare = Mos;
 
 module Top() {
-    let a = NchLong(1.0, 2.0) { w: 4u };
-    let b = Mos(1.0, 2.0) { model: 2.0 };
+    let a = NchLong() { w: 4u };
+    let b = Mos() { model: 2.0 };
 }
 ";
 
     /// A generic alias as written: its generic parameter and the target's arguments.
     const GENERIC: &'static str = "\
-module Fifo<T, const N: u32>(x: f64) {
+module Fifo<T, const N: u32>() {
+    x: f64 = 0.0;
     almost_full: u32 = 1;
 }
 

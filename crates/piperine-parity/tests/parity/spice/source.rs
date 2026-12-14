@@ -112,12 +112,6 @@ fn a_random_waveform_has_the_moments_of_its_distribution_and_the_same_seed_gives
 }
 
 #[test]
-fn the_behavioral_sources_match_ngspice_in_every_cell_of_their_matrix() {
-    let (cells, comparisons) = SourceMatrix::walk("behavioral");
-    assert!(cells >= 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
-}
-
-#[test]
 fn the_gaussian_samples_have_the_statistics_of_ngspice() {
     assert!(SourceMatrix::statistics("stat_gaussian") > 0);
 }

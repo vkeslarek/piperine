@@ -156,16 +156,17 @@ fn a_bare_analog_read_of_a_carrier_has_no_diagnostic() {
 #[test]
 fn an_analog_read_of_a_carrier_is_the_value() {
     // DIG-06 AC 6 as §3.3.6 amends it: an `analog` block reads a discrete carrier like any
-    // expression, a bare read, one through a `let`, one through a value input and one through a
-    // result; the sources that were `E0150` are accepted
-    let items = format!("{TWICE}module Amp(x: f64, p: Electrical) {{ }}\nanalog for Amp {{ v(p) +> x; }}\n");
+    // expression, a bare read, one through a `let`, one through an operand and one through a
+    // result; the sources that were `E0150` are accepted. The operand is of a module with a result (`Amp` was a device that
+    // listed `x: f64`, `E0324` since CALL-06 AC 1): the carrier read `c.prev()` is passed as the operand of `Amp`.
+    let items = format!("{TWICE}module Amp(p: Electrical, x: f64) -> f64 {{ x }}\n");
     for (inside, analog) in [
         ("", "v(p) +> c;"),
         ("", "v(p) +> c + 1.0;"),
         ("", "v(p) +> c.prev();"),
         ("", "v(p) +> (c + 1.0);"),
         ("let k = c * 2.0;", "v(p) +> k;"),
-        ("let a = Amp(c, p);", ""),
+        ("let a = Amp(p, c);", ""),
         ("let g = twice(c);", "v(p) +> g;"),
         ("", "let q = c; v(p) +> q;"),
         ("", "let q = c + 1.0; v(p) +> q + q;"),
@@ -174,7 +175,7 @@ fn an_analog_read_of_a_carrier_is_the_value() {
         CheckedSource::checked(&CheckedSource::standard_design_of(&src), &src);
     }
     // A bare read beside the others.
-    let src = format!("{items}module Top(in c: Bit<f64>, in en: Bit, p: Electrical) {{\n    let k = c * 2.0;\n    let g = twice(c);\n    let a = Amp(c, p);\n}}\nanalog for Top {{ v(p) +> k + g + c + if en {{ 1.0 }} else {{ 0.0 }}; }}");
+    let src = format!("{items}module Top(in c: Bit<f64>, in en: Bit, p: Electrical) {{\n    let k = c * 2.0;\n    let g = twice(c);\n    let a = Amp(p, c);\n}}\nanalog for Top {{ v(p) +> k + g + c + if en {{ 1.0 }} else {{ 0.0 }}; }}");
     CheckedSource::checked(&CheckedSource::standard_design_of(&src), &src);
     // An expression at an `in` port is a definition of the parent and outside the rule.
     let src = "module Child(in a: Bit<f64>) { }\nmodule Top(in c: Bit<f64>) { let k = Child(c * 2.0); }";
@@ -235,6 +236,18 @@ fn a_composite_param_of_a_module_with_a_result_checks_at_its_placement() {
     // part III §8.3.12: a placement's param block gives an array or a tuple param its value like any other param; the check
     // reads `c[1]` as an `f64` and the placement as the module's result type
     let src = "module Poly(x: f64) -> f64 { c: [f64; 2] = [1.0, 2.0]; x * c[1] }\nmodule Top() { let a = Poly(2.0) { c: [5.0, 7.0] }; }";
+    let design = CheckedSource::standard_design_of(src);
+    CheckedSource::checked(&design, src);
+}
+
+#[test]
+fn a_module_with_a_result_takes_a_struct_operand() {
+    // SM-19, CALL-06 AC 2: a module with a result takes an operand of any value type, a struct, a tuple or an array, and
+    // reads its fields; the call binds it with a struct expression
+    let src = "struct Environment { time: f64, hertz: f64 }\n\
+        module law(x: f64, environment: Environment) -> f64 { x * environment.time + environment.hertz }\n\
+        module pair(p: (f64, f64), q: [f64; 2]) -> f64 { p.0 + q[1] }\n\
+        module Top() { let a = law(1.0, Environment { time: 2.0, hertz: 3.0 }); let b = pair((1.0, 2.0), [3.0, 4.0]); }";
     let design = CheckedSource::standard_design_of(src);
     CheckedSource::checked(&design, src);
 }

@@ -9,15 +9,14 @@ use piperine_parity::project::{ParityProject, ProjectRejection, Running};
 use piperine_transpile::print::BlockChunks;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, ParamValue, TransientAnalysisOptions};
 
-/// The devices the benches of the tests place: a resistor, a level with a unit AC stimulus, a potential that follows a
-/// value input.
+/// The devices the benches of the tests place: a resistor, a level with a unit AC stimulus, an operator that
+/// passes its operand on.
 const DEVICES: &str = "
 module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 module AcLevel(p: Electrical) { volts: f64 = 0.0; }
 analog for AcLevel { v(p, gnd) +> volts + ac_stim(1.0); }
-module Drive(o: Electrical, x: f64) {}
-analog for Drive { v(o) +> x; }
+module Pass(x: f64) -> f64 { x }
 ";
 
 /// A design written to a file of its own, with the `let`s bound or inlined.
@@ -80,8 +79,8 @@ impl ReadTwice {
                 let source = AcLevel {{ volts: 1.0 }}(s);
                 let series = Resistor {{ r: 1000.0 }}(s, o);
                 let device = Device(o, level);
-                let drive = Drive(q, level);
-            }}"
+            }}
+            analog for Bench {{ v(q) +> Pass(level); }}"
         )
     }
 }

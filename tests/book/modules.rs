@@ -347,7 +347,7 @@ fn e0340_a_generation_range_read_from_a_signal() {
 #[test]
 fn e0330_one_name_is_declared_once_in_a_module() {
     // modules~4bcf211d: "E0330 a param c and let c = Capacitor(...)": rename the instance
-    let source = format!("{}module Top(c: f64 = 1.0) {{ signal a: Electrical; let c = Capacitor(a, gnd) {{ c: 1p }}; }}\n", Parts::TEXT);
+    let source = format!("{}module Top() {{ c: f64 = 1.0; signal a: Electrical; let c = Capacitor(a, gnd) {{ c: 1p }}; }}\n", Parts::TEXT);
     let faulty = Faulty::elaborating("modules~4bcf211d", &source, "Top");
     assert_eq!(faulty.first("E0330").message, "`c` is defined more than once in module `Top`");
 }

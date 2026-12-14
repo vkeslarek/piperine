@@ -23,7 +23,7 @@ time-dependent behavior is written in `analog for` and `digital for` blocks (§1
 ```
 module_decl    ::= attrs 'pub'? ( 'extern' STRING )? 'module' IDENT generics?
                    '(' ( port ',' )* ')' ( '->' type )? ( 'where' expr )? '{' module_item* expr? '}'
-port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input; attrs: doc comments and `#[doc]`; `#[stage(S)]` on a port of an `extern "intrinsic"` module; any other attribute is `E0904`
+port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: an operand, in a module with a result (§8.1.4); attrs: doc comments and `#[doc]`; `#[stage(S)]` on a port of an `extern "intrinsic"` module; any other attribute is `E0904`
 dir            ::= 'in' | 'out'
 sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat '=' expr ';' )
@@ -101,18 +101,19 @@ analog for Resistor {
 
 ### 8.1 Ports and params
 
-A **port** is a name in a module's port list. It is a carrier, a bundle of carriers, or a value
-input. A **param** is a value fixed during a solve: the model reads it, the host sets it.
+A **port** is a name in a module's port list. It is a carrier, a bundle of carriers, or, in a
+module with a result, an operand. A **param** is a value fixed during a solve: the model reads it, the host sets it.
 
 | Port | Written | Connected to |
 | --- | --- | --- |
 | carrier of a one-driver discrete nature | `in a: Bit<T>`, `out q: Bit<T> [= initial]` | a carrier; an `in` port also takes a discrete expression, which is an anonymous definition (§8.2.9) |
 | carrier of any other nature | `p: Electrical`, `sda: Sda [= initial drive]` (`Sda` a nature that implements `Resolve`) | a carrier (a net) |
 | bundle | `tx: Stream<T>`, `rx: flip Stream<T>`, `in s: Stream<T>` | a bundle carrier or a bundle literal (§7) |
-| value input | `x: f64` | an expression (§8.3) |
+| operand, in a module with `-> T` only | `x: f64` | an expression (§8.3) |
 
-A **value input** is a port whose type is a value type. At each instance it names the expression
-the parent wrote in that position (§8.3.1).
+An **operand** is a port of a value type in the list of a module with a result. At each instance it
+names the expression the caller wrote in that position (§8.3.1). A module with no result has none:
+a value type in its list is `E0324` (§8.1.4).
 
 A param is written `name: Type [= default] [where condition];` in the body.
 
@@ -128,7 +129,12 @@ argument, a generation range or condition, an array length, a param default and 
 **Static semantics: ports**
 
 - **§8.1.4** The type of a port decides its kind. A nature or an array of natures makes a carrier
-  port. A bundle type makes a bundle port. Any value type makes a value input.
+  port. A bundle type makes a bundle port. A value type makes an operand, and only in a module with
+  a result; a value type in the port list of a module with no result is `E0324`, and the message
+  names what to write instead: a param, or a result. **A module with no result is placed: its list
+  is a port list, and names the carriers it is wired to. A module with a result is called: its list
+  is an argument list, and after its carrier ports it takes operands, bound and typed as the
+  arguments of a function are ([§3.2](part_i_values.md#32-parameters-and-calls)).**
 - **§8.1.5** A carrier port of a one-driver discrete nature (§4) **MUST** have a direction, `in` or
   `out`. A carrier port of any other nature **MUST NOT** have one. A bundle port takes no direction,
   `flip` in its type, or `in` (§7). A value input **MUST NOT** have a direction.
@@ -237,6 +243,7 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0321` | a bound param value or a default is not an expression over params and constants | elaboration |
 | `E0322` | a param declared inside generation | elaboration |
 | `E0323` | an environment function in a const context (§8.1.21) | elaboration |
+| `E0324` | a parameter of a value type in the port list of a module with no result | elaboration |
 | §5.2 | a second drive of a one-driver carrier (`E0220`); a write to an `in` port (`E0222`) | elaboration |
 | §23.1 | a host `set` that violates `where` (`E0802`), or that targets a structural param during a run (`E0803`) | host |
 
@@ -503,9 +510,9 @@ value (§8.4), called with connections.
 
 **A placement written as a statement or bound by a `let` is an instance of `M`**, with its own path, signals, state and params, when
 `M` declares no result, the placement is written in the body of a module and not in a behavior block, and the placer has neither a
-result nor a value input of its own. **An instance with a value input is named like any other** when, besides, each value input it is given is a
+result nor a value input of its own. **An instance of a module with no result is named like any other** when, besides, each value input it is given, if it lists any, is a
 param value (a literal, a const, a param of the placer, `None`, or `Some` of one): bound by a `let` it has the `let`'s name, it keeps
-its path, its params (each value input one of them) and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for a
+its path, its params and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for a
 module with no value input. `i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the instance's source branch: its
 potential branch, else its switch branch (a potential contribution under a condition, whose private flow is shaped like a potential
 branch's, [§11](part_iv_behavior.md) rule 2), else its one flow contribution, the first in the body's order when it has several of
@@ -525,7 +532,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 - **§8.3.1** **A value input is a `let` written by the caller.** `x: f64` in a port list names, at
   each instance, the expression the caller wrote there. A value input is a connection: the instance
   reads the argument expression where it reads it. A flow probe is a legal value input
-  (`BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`), and `ac` linearizes the source in the
+  (`scaled(2000.0 * i(vin, mid))`, for a module `scaled(x: f64) -> f64`), and `ac` linearizes the instance in the
   sensed flow.
 - **§8.3.2** **The result is a `let` read by the caller**, a named value: the placer may read
   it any number of times and every read is the same value. It is the last expression of the body.
@@ -754,6 +761,23 @@ pub fn nch(l: f64, w: f64) -> Bsim4 {
 ```rust,fragment
 let m1 = nch(0.13u, 2u)(d, g, s, b);                                       // likewise
 ```
+
+```rust
+/// A module with a result is a template that satisfies `Fn` by its port list (§8.4.5): the device's call places it.
+pub module integral(nets: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
+    gain: f64 = 1k;
+    gain * idt(v(nets[0]))
+}
+```
+
+```rust,fragment
+let b3 = BehavioralVoltageSource(y, gnd, [a]) { value: integral { gain: 2k } };   // in a parent's body
+```
+
+A closure places nothing (`E0350`). What keeps a state of its own (an `idt`, a signal, an event) is a module, and a module
+with a result implements `Fn` by its port list (§8.4.5). A param of type `F: Fn(..) -> R` accepts either, and the device's
+call of it is a placement, so an `idt` in the placed module integrates as it does placed by hand. A thing with state and
+events, such as a waveform, is a template param likewise (§22.13 rule 15).
 
 ### 8.5 Run settings and extern modules
 

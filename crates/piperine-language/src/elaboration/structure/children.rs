@@ -313,6 +313,16 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
+    /// The terminals the argument `arg` at an array port of nodes connects, element by element: `[a, b]` written in place binds
+    /// each element as one node at a node port (§8.1.10), an array of nodes or a sub-array of one its nodes in order. Read in the
+    /// frame of `scope`, the placer's. `None` after a diagnostic, every element reported.
+    pub(in crate::elaboration) fn array_port_terminals(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Vec<Terminal>> {
+        let peeled = self.peel_parentheses(arg);
+        let BodyExpressionKind::Array(items) = self.state.design.expression_node(peeled).kind.clone() else { return self.digital().node_array_terminals(scope, arg) };
+        let lowered: Vec<Option<Terminal>> = items.iter().map(|item| self.analog().lower_terminal(scope, *item)).collect();
+        lowered.into_iter().collect()
+    }
+
     /// The bindings of the child `name`'s `ports` to the placement's arguments, and whether every port bound (`false` after a diagnostic).
     fn bind_child_ports(&mut self, scope: &ElaboratorScope, name: &str, ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
         let mut ok = true;
@@ -329,7 +339,7 @@ impl StructureLowering<'_, '_, '_> {
             }
             let (terminals, carriers, windows) = (&mut bound.terminals, &mut bound.carriers, &mut bound.windows);
             if self.state.types.node_array(*port).is_some() {
-                match self.digital().node_array_terminals(scope, arg.value) {
+                match self.array_port_terminals(scope, arg.value) {
                     Some(nodes) => terminals.extend(nodes),
                     None => ok = false,
                 }

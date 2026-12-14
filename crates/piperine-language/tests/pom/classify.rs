@@ -516,7 +516,8 @@ module Tx(tx: Stream, rx: flip Stream, o: Outer, arr: [Stream; 2]) {
 fn unknown_receiver_is_deferred_without_diagnostic() {
     let src = "\
 fn f() -> f64 { 1.0 }
-module M<T>(a: f64, g: T) {
+module M<T>(g: T) {
+    a: f64;
     let q = a;
     let r = q.thing;
     let s = f().bar;
@@ -544,7 +545,8 @@ struct Level { v: bool }
 impl Level { pub fn lowest(self) -> Level { self } }
 nature Wire; impl Discrete<Level> for Wire {}
 impl Resolve<Level> for Wire { fn resolve<const N: usize>(d: [Level; N]) -> Level { Level { v: true } } }
-module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair, a: f64) {
+module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair) {
+    a: f64;
     signal s: Bit;
     let r = clk.rise();
     let ch = s.changed();

@@ -1,7 +1,12 @@
 //! Twin of `nonlinear.cir`: a nonlinear function of two voltages.
 mod devices;
 use devices::*;
-use std::spice::source::{BehavioralVoltageSource, VoltageSource};
+use std::spice::source::{BehavioralEnvironment, BehavioralVoltageSource};
+
+/// The law `3 tanh(v(a)) + sin(v(b)) exp(-v(a) / 4)` over the controls `[a, b]`.
+pub module nonlinear(c: [Electrical; 2], _environment: BehavioralEnvironment) -> f64 {
+    3.0 * v(c[0]).tanh() + v(c[1]).sin() * (-v(c[0]) / 4.0).exp()
+}
 
 module Nonlinear() {
     signal a: Electrical;
@@ -9,6 +14,6 @@ module Nonlinear() {
     signal r#out: Electrical;
     let v1 = Source { dc: 2.0 }(a, gnd);
     let v2 = Source { dc: 3.0 }(b, gnd);
-    let b1 = BehavioralVoltageSource { }(r#out, gnd, 3.0 * v(a, gnd).tanh() + v(b, gnd).sin() * (-v(a, gnd) / 4.0).exp());
+    let b1 = BehavioralVoltageSource(r#out, gnd, [a, b]) { value: nonlinear };
     let r1 = Resistor { r: 1000.0 }(r#out, gnd);
 }

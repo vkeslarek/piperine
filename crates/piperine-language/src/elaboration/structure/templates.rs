@@ -209,13 +209,27 @@ impl StructureLowering<'_, '_, '_> {
         };
         // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
         let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), &written);
+        let arguments = self.state.constants.template_arguments(expr, bindings)?;
+        // the values of the block are typed under the template's arguments (`points: [(f64, f64); N]` of
+        // `piecewise_linear::<3> { .. }` is an array of 3, §8.4.3), and under the substitution they are written in
+        let mut substitution = self.state.constants.substitution().clone();
+        for (parameter, value) in self.instance_substitution(module, &arguments).entries() {
+            substitution.bind(parameter, value.clone());
+        }
+        let outer = self.elaboration.state.constants.set_substitution(substitution);
+        let folded = self.fold_template_fields(&fields, bindings);
+        self.elaboration.state.constants.set_substitution(outer);
+        Ok(self.state.constants.intern_template(TemplateValue { module, arguments, fields: folded? }))
+    }
+
+    /// The value each of `fields`, a template's block, binds its param to, folded over `bindings`.
+    fn fold_template_fields(&mut self, fields: &[crate::pom::BodyFieldInitializer], bindings: &Bindings) -> Result<Vec<(DeclarationId, ConstTree, BodyExpressionId)>, ConstFault> {
         let mut folded = Vec::new();
-        for field in &fields {
+        for field in fields {
             let PomResolution::Declaration(param) = field.resolution else { continue };
             let value = self.fold_param_value(field.value, bindings)?;
             folded.push((param, self.imported_tree(value), field.value));
         }
-        let arguments = self.state.constants.template_arguments(expr, bindings)?;
-        Ok(self.state.constants.intern_template(TemplateValue { module, arguments, fields: folded }))
+        Ok(folded)
     }
 }

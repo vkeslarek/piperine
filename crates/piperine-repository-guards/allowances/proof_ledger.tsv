@@ -333,10 +333,6 @@ spec-closure	C99	run lang-elab-values names no test control::name12_ac4_model_im
 spec-closure	C391	run lang-std names no test library::sm19_ac1_declare_behavioral_sources_controls_param_value_f
 spec-closure	C392	run parity-behavior names no test behavioral_sources::sm19_ac2_sensing_source_closure_reads_i_sp_sn
 spec-closure	C393	run parity-behavior names no test behavioral_sources::sm19_ac3_closure_over_two_controls_infer_v_2
-spec-closure	C394	run parity-twins names no test spice::sm19_ac4_twin_b_family_runs_match_ngspice_tolerancecontract
-spec-closure	C395	run lang-std names no test library::sm20_ac1_declare_voltagesource_currentsource_two_ports_template_param
-spec-closure	C396	run api-session names no test value_input_instances::sm20_ac2_let_v1_voltagesource_a_gnd_dc_some
-spec-closure	C397	run parity-behavior names no test waveform_templates::sm20_ac3_waveform_pulse_template_equals_main_sample_sample
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice
 spec-closure	C402	run lang-std names no test library::sm22_ac2_device_without_instancemultiplicity_has_row_reason
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
@@ -350,11 +346,7 @@ spec-closure	C419	run lang-types-analog names no test closure_params::elab12_ac4
 spec-closure	C420	run lang-elab-analog names no test closure_params::elab12_ac5_module_placed_body_closure_e0350
 spec-closure	C421	run lang-types-analog names no test closure_params::elab13_ac1_closure_probes_own_parameters_bound_param_accept
 spec-closure	C422	run lang-types-analog names no test closure_params::elab13_ac2_closure_probes_captured_node_e0321_now_e0323
-spec-closure	C423	run parity-behavior names no test behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_idt
 spec-closure	C424	run lang-elab-digital names no test closure_params::elab13_ac4_closure_discrete_carrier_parameter_digital_block
-spec-closure	C425	run lang-types-modules names no test ports::call06_ac1_module_without_result_value_type_port_e0324
-spec-closure	C426	run lang-types-modules names no test ports::call06_ac2_module_result_lists_value_types_operands
-spec-closure	C427	run lang-elab-digital names no test ports::call06_ac3_in_port_connected_discrete_expression_anonymous_definition
 spec-closure	C428	run lang-elab-structure names no test instances::call07_ac1_operator_placed_operand_elaborated_placer
 spec-closure	C429	run api-params names no test operands::call07_ac2_operand_reads_param_placer_host_sets_it
 spec-closure	C430	run lang-elab-structure names no test instances::call07_ac3_operator_body_places_ddt_idt_operand_history
@@ -380,3 +372,7 @@ spec-closure	C449	run lang-std names no test library::hist02_ac6_declare_charge_
 spec-closure	C450	run parity-behavior names no test behavioral_sources::sm19_ac5_closure_calls_ddt_control_net_matches_ngspice
 # host-ii C20 (done): the rule it proved, a resistor as tf input is P0010, was superseded by 48409594c (a non-source input is driven by a unit current); spec-closure phase 2 fix round 5 (V23R3-3) renamed the test to what it now proves, tf_input_is_a_voltage_source_or_an_instance_driven_by_a_unit_current.
 host-ii	C20	run apianalyses names no test tf_input_must_be_a_voltage_source
+# spec-closure T522: a device that lists a value type is E0324, so the test of analog-structure AC 2 is renamed to what it now proves, a_selector_read_through_a_value_input_of_a_device_is_e0324.
+analog-structure	C8	run elabstruct names no test a_selector_through_a_value_input_is_judged_per_placement
+# spec-closure 3b fix: the Book test of the module card is renamed, since the card has no value input any more.
+generics	C82	run bookcheatsheet_cheat_sheet names no test cheat_sheet::the_module_card_runs_with_its_value_input_and_its_out_carrier

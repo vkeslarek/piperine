@@ -5,6 +5,6 @@ use std::spice::source::{VoltageSource, transient_noise};
 
 module StatFlickerSteep() {
     signal r#out: Electrical;
-    let v1 = VoltageSource { }(r#out, gnd, Some(transient_noise { na: 0.0, nt: 1u, nalpha: Some(1.5), namp: Some(1m), nfmin: Some(30.0), seed: 17 }()));
+    let v1 = VoltageSource(r#out, gnd) { waveform: transient_noise { na: 0.0, nt: 1u, nalpha: Some(1.5), namp: Some(1m), nfmin: Some(30.0), seed: 17 } };
     let r1 = Resistor { r: 1000.0 }(r#out, gnd);
 }

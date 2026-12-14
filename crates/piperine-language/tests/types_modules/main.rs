@@ -9,6 +9,7 @@ mod implicit;
 mod model;
 mod modules;
 mod nested_reach;
+mod ports;
 mod results;
 mod structure;
 mod subset;

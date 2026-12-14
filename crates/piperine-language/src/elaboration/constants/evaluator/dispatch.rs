@@ -2,8 +2,8 @@
 //! the `impl` of the concrete type the instance being evaluated names, or the trait's own default body.
 
 use super::ConstEval;
-use crate::pom::{DeclarationId, BodyExpressionId};
-use crate::types::{GenericBound, ImplTable, CheckedType};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::types::{GenericBound, GenericValue, ImplTable, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The item that runs for the call `expr` of the trait function `item` through a bound, on a receiver of type `receiver`:
@@ -23,6 +23,25 @@ impl ConstEval<'_, '_> {
             }
         })?;
         match self.impls.item(chosen.0, &name) {
+            Some(own) => Some(own),
+            None if self.impls.has_default(item) => Some(item),
+            None => None,
+        }
+    }
+
+    /// The `const` that `W::GIVEN` reads in an instance, `W` a type parameter bound by the trait that declares `GIVEN` (§3.7.1): the
+    /// one the `impl` of the trait for the type the substitution gives `W` writes, or the trait's own value when that `impl` leaves
+    /// it out. `None` when `expr` is no such path, or `W` has no type here.
+    pub(in crate::elaboration) fn parameter_constant(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
+        let [owner, member] = self.design.path_node(*path).segments.as_slice() else { return None };
+        let (PomResolution::Declaration(parameter), PomResolution::Declaration(item)) = (owner.resolution, member.resolution) else { return None };
+        let trait_decl = self.design.declaration_data(item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_)))?;
+        let GenericValue::Type(receiver) = self.substitution.get(parameter)? else { return None };
+        let table = &self.impls;
+        let entry = table.implementing(receiver, trait_decl, &mut |ty, bound| Self::bound_holds(table, ty, bound)).into_iter().next()?;
+        let name = self.design.declaration_data(item).name.as_ref()?.text.as_str();
+        match self.impls.item(entry.declaration, name) {
             Some(own) => Some(own),
             None if self.impls.has_default(item) => Some(item),
             None => None,

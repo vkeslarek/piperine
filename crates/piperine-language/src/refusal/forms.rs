@@ -95,8 +95,6 @@ pub enum ValueForm {
     Commit,
     /// comparison of values that are neither `f64`, `bool` nor an integer
     ComparisonOfValuesThatAreNeitherFloatBoolNorInteger,
-    /// `const` without a value
-    ConstWithoutValue,
     /// a `const` without a value in {}
     ConstWithoutValueIn,
     /// `continue`
@@ -478,7 +476,6 @@ impl ValueForm {
         ValueForm::ClosureWithAnotherNumberOfParametersThan,
         ValueForm::Commit,
         ValueForm::ComparisonOfValuesThatAreNeitherFloatBoolNorInteger,
-        ValueForm::ConstWithoutValue,
         ValueForm::ConstWithoutValueIn,
         ValueForm::Continue,
         ValueForm::Contribution,
@@ -693,7 +690,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureWithAnotherNumberOfParametersThan), text: "a closure with another number of parameters than the row gives it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Commit), text: "commit `<-`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ComparisonOfValuesThatAreNeitherFloatBoolNorInteger), text: "comparison of values that are neither `f64`, `bool` nor an integer", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ConstWithoutValue), text: "`const` without a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ConstWithoutValueIn), text: "a `const` without a value in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Continue), text: "`continue`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Contribution), text: "contribution", owner: RefusalOwner::Unswept },

@@ -21,7 +21,7 @@ impl ModuleTyping<'_, '_> {
     /// A default is the first commit of an `out` carrier (`E0210`); on any other port it is
     /// outside the subset.
     pub(in crate::types) fn port(&mut self, decl: DeclarationId, port: &PortData, file: FileId) {
-        let ty = self.carriers().port_type(port.value_type);
+        let ty = self.listed_port_type(decl, port, file);
         if let Some(carrier) = ty.as_ref().filter(|t| matches!(t, CheckedType::Carrier { .. }) || (matches!(t, CheckedType::Array(..)) && t.is_carrier_element())) {
             self.state.result.carriers.insert(decl, carrier.clone());
         }
@@ -94,7 +94,12 @@ impl ModuleTyping<'_, '_> {
             }
         });
         if let (Some(ty), Some(default)) = (&ty, param.default) {
-            self.within(TypeCheckContext::Const, |this| this.expressions().check(default, ty));
+            // a param of a type parameter that has a default type takes a default value of that type (§8.4.3)
+            let expected = match ty {
+                CheckedType::Param(parameter) => self.generics().type_default_of(*parameter).unwrap_or_else(|| ty.clone()),
+                _ => ty.clone(),
+            };
+            self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
         }
         if let Some(cond) = param.where_ {
             self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0318"));
@@ -537,6 +542,11 @@ impl ModuleTyping<'_, '_> {
     fn connect_array(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &CheckedType) {
         let file = self.file_of_expression(arg);
         let span = self.state.design.expression_node(arg).span;
+        // an empty array written in place, `[]`, takes its element type from the port, whose length is known (§1.4.4)
+        if matches!(&self.state.design.expression_node(arg).kind, BodyExpressionKind::Array(items) if items.is_empty()) {
+            self.expressions().check(arg, port);
+            return;
+        }
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
         match carrier {
@@ -557,7 +567,13 @@ impl ModuleTyping<'_, '_> {
             }
             None => {
                 if let Some(found) = found.filter(|f| f.is_carrier_element()) {
-                    self.shape_mismatch(file, span, &found, port);
+                    // an array of nodes written in place, `[a, b]`, connects element by element (§8.1.10)
+                    if !self.same_shape(&found, port) {
+                        self.shape_mismatch(file, span, &found, port);
+                    } else if !self.same_elements(&found, port) {
+                        let message = format!("an array of `{}` is connected to a port of `{}`", found.name(self.state.design), port.name(self.state.design));
+                        self.coded(file, "E0251", span, message, "array of another type");
+                    }
                 } else {
                     self.expressions().check_as(arg, &port.read_value(), "E0337");
                 }

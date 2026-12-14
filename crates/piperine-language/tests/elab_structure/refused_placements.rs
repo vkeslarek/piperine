@@ -136,19 +136,19 @@ fn a_contribution_in_the_analog_blocks_own_list_still_lowers() {
 }
 
 #[test]
-fn a_value_input_of_a_module_without_a_result_keeps_its_instance() {
-    // analog-structure T27 (AS-08 AC 1), amended by SM-11 (D-20): a value input, once refused by name, is lifted. A placement
-    // of a module with a value input and no result whose input is a param value keeps an instance of its own: `Amp` has its
-    // body, the value input `x` is a param of it after the module's own, and the instance `Top.a` holds the value given.
+fn a_value_input_of_a_module_without_a_result_is_e0324() {
+    // analog-structure T27 (AS-08 AC 1), amended by SM-11 (D-20) and re-pinned by CALL-06 AC 1: a module with no result lists
+    // carriers only, so `Amp(x: f64, p)`, whose value input `x` once kept an instance of its own with `x` a param of its body,
+    // is `E0324` at the type of `x` and no instance is made. The value returns as a param (`Amp(s) { x: 1.0 }`) or as the operand
+    // of a module with a result.
     let src = "module Amp(x: f64, p: Electrical) { }\nanalog for Amp { v(p) +> x; }\nmodule Top() { signal s: Electrical; let a = Amp(1.0, s); }";
-    let ir = SourceElaboration::ir(src, "Top");
-    let amp = ir.bodies().find(|b| b.name() == "Amp").expect("the body Amp");
-    assert_eq!(amp.params().iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["x"]);
-    assert_eq!(amp.contributions().len(), 1, "the contribution is the instance's own");
-    let top = ir.bodies().find(|b| b.name() == "Top").expect("the body Top");
-    assert!(top.contributions().is_empty() && top.hoisted().is_empty(), "nothing joins the caller's body");
+    let err = SourceElaboration::run(src, "Top").expect_err("a value type in the list of a module with no result");
+    assert_eq!(SourceElaboration::codes(&err), ["E0324"]);
+    let span = err[0].diagnostic.span();
+    assert_eq!(&src[span.start..span.end], "f64");
+    let param = "module Amp(p: Electrical) { x: f64; }\nanalog for Amp { v(p) +> x; }\nmodule Top() { signal s: Electrical; let a = Amp { x: 1.0 }(s); }";
+    let ir = SourceElaboration::ir(param, "Top");
     let instance = ir.instance_at("Top.a").expect("the instance Top.a");
-    assert_eq!(instance.body().name(), "Amp");
     assert_eq!(instance.params(), [piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0))]);
 }
 
