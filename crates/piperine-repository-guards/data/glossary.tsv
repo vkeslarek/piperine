@@ -290,3 +290,5 @@ logicalor	the operator trait LogicalOr, `||`
 logicaland	the operator trait LogicalAnd, `&&`
 rhs	the right operand of an operator trait, its generic parameter Rhs
 omittable	the trait Omittable, a type whose parameter may be left out
+eps0	the old short name of the vacuum permittivity, as NAME-14 AC 3 names the removed constants
+eps	the old short name of the vacuum permittivity, EPS0

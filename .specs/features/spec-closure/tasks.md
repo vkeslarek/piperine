@@ -4882,10 +4882,10 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C405 (NAME-14 AC 2): `library::name14_ac2_declare_std_constants_names_values` passes (`lang-std`)
-- [ ] C406 (NAME-14 AC 3): `resolve::name14_ac3_model_names_q_k_b_eps0_e` passes (`lang-pom`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] C405 (NAME-14 AC 2): `library::name14_ac2_declare_std_constants_names_values` passes (`lang-std`)
+- [x] C406 (NAME-14 AC 3): `resolve::name14_ac3_model_names_q_k_b_eps0_e` passes (`lang-pom`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-std; Run lang-pom; Run lang-spec; Run book
@@ -4904,11 +4904,11 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C398 (SM-21 AC 1): `library::sm21_ac1_keep_std_spice_constants_exactly_ten_names` passes (`lang-std`)
-- [ ] C399 (SM-21 AC 2): `constants::sm21_ac2_constant_left_std_spice_equals_ngspice_literal` passes (`parity-values`)
-- [ ] C400 (SM-21 AC 3): `spice::sm21_ac3_parity_suite_runs_move_no_number_moves` passes (`parity-twins`)
-- [ ] C407 (NAME-14 AC 4): `library::name14_ac4_hold_no_constant_name_prelude_std_spice` passes (`lang-std`)
-- [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
+- [x] C398 (SM-21 AC 1): `library::sm21_ac1_keep_std_spice_constants_exactly_ten_names` passes (`lang-std`)
+- [x] C399 (SM-21 AC 2): `constants::sm21_ac2_constant_left_std_spice_equals_ngspice_literal` passes (`parity-values`)
+- [x] C400 (SM-21 AC 3): `spice::sm21_ac3_parity_suite_runs_move_no_number_moves` passes (`parity-twins`)
+- [x] C407 (NAME-14 AC 4): `library::name14_ac4_hold_no_constant_name_prelude_std_spice` passes (`lang-std`)
+- [x] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: `crates/piperine-parity/tests/source_values/constants.rs`, the twins
 **Gate**: Build; Run lang-std; Run parity-values; Run parity-twins

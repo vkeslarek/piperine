@@ -4,7 +4,7 @@
 //! The instance temperature of a device of `std::spice`, by ngspice's rule (§22.13 rule 10). Every model calls
 //! `device_kelvin`; none reads `temperature()` itself.
 
-use std::spice::constants::{CELSIUS_TO_KELVIN, REFERENCE_TEMPERATURE};
+use std::spice::constants::REFERENCE_TEMPERATURE;
 
 /// The temperature of a device instance, kelvin. `temp` (degrees Celsius), when given, is the temperature and `dtemp` is
 /// not used; else it is the run's temperature (27 degrees Celsius when the run sets none) plus `dtemp`, kelvin.

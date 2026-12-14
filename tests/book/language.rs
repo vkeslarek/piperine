@@ -139,14 +139,14 @@ fn constants_and_functions_compute_before_and_during_the_run() {
 
 #[test]
 fn the_prelude_gives_its_constants() {
-    // language~9273ae3d: "The prelude gives you the constants Q, K_B, EPS0, PI, E and inf"
-    let c = ValueFile::written("", "emit(\"r\", q: Q, kb: K_B, eps0: EPS0, pi: PI, e: E, i: inf);");
+    // language~9273ae3d: "The prelude gives you the constants PI, EULER_NUMBER, ELEMENTARY_CHARGE, BOLTZMANN_CONSTANT, PLANCK_CONSTANT, SPEED_OF_LIGHT, ELECTRIC_CONSTANT, MAGNETIC_CONSTANT, CELSIUS_TO_KELVIN and inf"
+    let c = ValueFile::written("", "emit(\"r\", q: ELEMENTARY_CHARGE, kb: BOLTZMANN_CONSTANT, eps0: ELECTRIC_CONSTANT, pi: PI, e: EULER_NUMBER, i: inf);");
     let real = |name: &str| Fields::real(&c, name);
-    Printed::holds("1.602177e-19", real("q"), "Q");
-    Printed::holds("1.380649e-23", real("kb"), "K_B");
-    Printed::holds("8.854188e-12", real("eps0"), "EPS0");
+    Printed::holds("1.602177e-19", real("q"), "ELEMENTARY_CHARGE");
+    Printed::holds("1.380649e-23", real("kb"), "BOLTZMANN_CONSTANT");
+    Printed::holds("8.854188e-12", real("eps0"), "ELECTRIC_CONSTANT");
     Printed::holds("3.141593e0", real("pi"), "PI");
-    Printed::holds("2.718282e0", real("e"), "E");
+    Printed::holds("2.718282e0", real("e"), "EULER_NUMBER");
     assert!(real("i").is_infinite() && real("i") > 0.0, "inf");
 }
 

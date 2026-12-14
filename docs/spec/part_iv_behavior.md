@@ -326,7 +326,7 @@ equilibrium solves, so `is_static()` is true there (G.33).
 **Examples**
 
 ```rust,fragment
-let n = noise(4.0 * K_B * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
+let n = noise(4.0 * BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
 i(a, mid) +> n;
 i(mid, b) +> -n;          // fully correlated
 ```

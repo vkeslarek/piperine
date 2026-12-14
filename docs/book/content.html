@@ -727,7 +727,7 @@ const LOW: f64 = 0.3 * VDD;
 fn parallel(a: f64, b: f64) -> f64 { a * b / (a + b) }
 
 /// The thermal voltage at `t` kelvin.
-fn thermal_voltage(t: f64) -> f64 { K_B * t / Q }
+fn thermal_voltage(t: f64) -> f64 { BOLTZMANN_CONSTANT * t / ELEMENTARY_CHARGE }
 
 /// The distance from `v` to the nearest threshold.
 fn margin(v: f64) -> f64 {
@@ -759,7 +759,7 @@ time
   <p>The high threshold is 0.7 × 3.3 = 2.31, so 2.8 is a valid level with a margin of 0.49, and 1.5 lies between the thresholds. <code>is_valid</code> calls <code>margin</code>, which is declared above it; the other order would do as well.</p>
 </div>
 
-<p><code>K_B</code> and <code>Q</code> come with the language. The prelude gives you the constants <code>Q</code>, <code>K_B</code>, <code>EPS0</code>, <code>PI</code>, <code>E</code> and <code>inf</code>. Chapter 13 lists them with their values, next to the methods a number has.</p>
+<p><code>BOLTZMANN_CONSTANT</code> and <code>ELEMENTARY_CHARGE</code> come with the language. The prelude gives you the constants <code>PI</code>, <code>EULER_NUMBER</code>, <code>ELEMENTARY_CHARGE</code>, <code>BOLTZMANN_CONSTANT</code>, <code>PLANCK_CONSTANT</code>, <code>SPEED_OF_LIGHT</code>, <code>ELECTRIC_CONSTANT</code>, <code>MAGNETIC_CONSTANT</code>, <code>CELSIUS_TO_KELVIN</code> and <code>inf</code>. Chapter 13 lists them with their values, next to the methods a number has.</p>
 
 <h3>When a computation cannot continue</h3>
 
@@ -3120,7 +3120,7 @@ analog for Coupled {
 
 <p>A noise source is an instance of <code>noise</code>. Read one instance in two places and the two are fully correlated; two instances are independent:</p>
 
-<pre data-lang="msl">let n = noise(4.0 * K_B * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
+<pre data-lang="msl">let n = noise(4.0 * BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
 i(a, mid) +> n;
 i(mid, b) +> -n;          // fully correlated</pre>
 
@@ -6866,21 +6866,25 @@ digital for Tour { on clk.rise() { emit("seen", t: now()); } }</pre>
 
 <h3><code>std::constants</code>: physical constants</h3>
 
-<p>Eight <code>f64</code> constants: six in SI units, and the two fallbacks of the run settings.</p>
+<p>Twelve <code>f64</code> constants: nine in SI units, positive infinity, and the two fallbacks of the run settings.</p>
 
 <div class="table-wrap"><table>
 <tbody>
-<tr><td><code>Q</code></td><td>The elementary charge.</td></tr>
-<tr><td><code>K_B</code></td><td>Boltzmann's constant.</td></tr>
-<tr><td><code>EPS0</code></td><td>The vacuum permittivity.</td></tr>
 <tr><td><code>PI</code></td><td>The circle constant.</td></tr>
-<tr><td><code>E</code></td><td>Euler's number.</td></tr>
+<tr><td><code>EULER_NUMBER</code></td><td>Euler's number.</td></tr>
+<tr><td><code>ELEMENTARY_CHARGE</code></td><td>The elementary charge.</td></tr>
+<tr><td><code>BOLTZMANN_CONSTANT</code></td><td>Boltzmann's constant.</td></tr>
+<tr><td><code>PLANCK_CONSTANT</code></td><td>Planck's constant.</td></tr>
+<tr><td><code>SPEED_OF_LIGHT</code></td><td>The speed of light in vacuum, in metres per second.</td></tr>
+<tr><td><code>ELECTRIC_CONSTANT</code></td><td>The vacuum permittivity.</td></tr>
+<tr><td><code>MAGNETIC_CONSTANT</code></td><td>The vacuum permeability.</td></tr>
+<tr><td><code>CELSIUS_TO_KELVIN</code></td><td>The offset from degrees Celsius to kelvin (273.15).</td></tr>
 <tr><td><code>inf</code></td><td>Positive infinity.</td></tr>
 <tr><td><code>AMBIENT_TEMPERATURE</code></td><td>27 &deg;C in kelvin (300.15), ngspice's default: the fallback of <code>temperature()</code>.</td></tr>
 <tr><td><code>DEFAULT_MULTIPLICITY</code></td><td>1.0, ngspice's default <code>m</code>: the fallback of <code>multiplicity()</code>.</td></tr>
 </tbody></table></div>
 
-<pre data-lang="msl">const VT_300K: f64 = K_B * 300.0 / Q;     // the thermal voltage at 300 K</pre>
+<pre data-lang="msl">const VT_300K: f64 = BOLTZMANN_CONSTANT * 300.0 / ELEMENTARY_CHARGE;     // the thermal voltage at 300 K</pre>
 
 <h3><code>std::carriers</code>: natures and the short</h3>
 
@@ -11932,7 +11936,7 @@ analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
 /// A resistor with its thermal noise: a white current source of density 4 k T / r.
 module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor {
-    i(p, n) +> v(p, n) / r + white_noise(4.0 * K_B * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
+    i(p, n) +> v(p, n) / r + white_noise(4.0 * BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
 }
 
 /// A source that carries the small-signal stimulus, the input a noise run refers to.

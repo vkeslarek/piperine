@@ -225,22 +225,22 @@ fn every_std_file_is_embedded() {
 fn constants_have_the_values_of_the_standard() {
     let design = StdDesign::embedded();
     let value = |name: &str| -> f64 { StdDesign::const_text(&design, &format!("constants::{name}")).parse().unwrap_or_else(|e| panic!("{name}: {e}")) };
-    assert_eq!(value("Q"), 1.602176634e-19);
-    assert_eq!(value("K_B"), 1.380649e-23);
-    assert_eq!(value("EPS0"), 8.8541878128e-12);
+    assert_eq!(value("ELEMENTARY_CHARGE"), 1.602176634e-19);
+    assert_eq!(value("BOLTZMANN_CONSTANT"), 1.380649e-23);
+    assert_eq!(value("ELECTRIC_CONSTANT"), 8.8541878128e-12);
     assert_eq!(value("PI"), std::f64::consts::PI);
-    assert_eq!(value("E"), std::f64::consts::E);
+    assert_eq!(value("EULER_NUMBER"), std::f64::consts::E);
     assert_eq!(StdDesign::const_text(&design, "constants::inf"), "1.0 / 0.0");
-    for name in ["Q", "K_B", "EPS0", "PI", "E", "inf"] {
+    for name in ["PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf"] {
         assert!(design.std_crate().find(&format!("constants::{name}")).unwrap().is_pub(), "{name} is pub");
     }
 }
 
 #[test]
 fn a_std_item_resolves_by_its_single_name() {
-    let design = Design::builder().source("top.msl", "module M(a: Electrical, b: Bit) { }\nconst X: f64 = K_B;\n").build();
+    let design = Design::builder().source("top.msl", "module M(a: Electrical, b: Bit) { }\nconst X: f64 = BOLTZMANN_CONSTANT;\n").build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
-    for path in ["carriers::Electrical", "carriers::Bit", "constants::K_B"] {
+    for path in ["carriers::Electrical", "carriers::Bit", "constants::BOLTZMANN_CONSTANT"] {
         let item = design.std_crate().find(path).unwrap_or_else(|| panic!("std declares `{path}`"));
         assert!(item.owning_crate().is_std());
         let single = path.rsplit("::").next().unwrap();
@@ -729,7 +729,7 @@ fn each_namespace_holds_its_section() {
     let design = StdDesign::embedded();
     let names = |ns: &str| StdDesign::pub_names(&design, ns);
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
-    assert_eq!(names("constants"), set(&["Q", "K_B", "EPS0", "PI", "E", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
+    assert_eq!(names("constants"), set(&["PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
     assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Short"]), "carriers: §4 and §11");
     for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option", "numbers"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
@@ -886,7 +886,7 @@ fn prelude_exports_equal_the_index() {
         }
     }
     let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member).map(|n| n.name).collect();
-    wanted.extend(["Bit", "Electrical", "Thermal", "VSignal", "Short", "Q", "K_B", "EPS0", "PI", "E", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"].map(String::from));
+    wanted.extend(["Bit", "Electrical", "Thermal", "VSignal", "Short", "PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"].map(String::from));
     // the variants of `Option`, which the prelude re-exports beside the enum (§22.10)
     wanted.extend(["Some", "None"].map(String::from));
     // spec-ahead and std-behind entries (explicit-unknowns, the lists above): by name across namespaces
@@ -1410,4 +1410,52 @@ fn every_cast_row_has_its_impl() {
         rows.insert(format!("bool -> As<{to}>"));
     }
     assert_eq!(pairs, rows, "one impl per row of 1.4.5 that a type can write; the enum row is a derive, the identity row a definition");
+}
+
+#[test]
+fn name14_ac2_declare_std_constants_names_values() {
+    let design = StdDesign::embedded();
+    let value = |name: &str| -> f64 { StdDesign::const_text(&design, &format!("constants::{name}")).parse().unwrap_or_else(|e| panic!("{name}: {e}")) };
+    let wanted = [
+        ("PI", std::f64::consts::PI),
+        ("EULER_NUMBER", std::f64::consts::E),
+        ("ELEMENTARY_CHARGE", 1.602176634e-19),
+        ("BOLTZMANN_CONSTANT", 1.380649e-23),
+        ("PLANCK_CONSTANT", 6.62607015e-34),
+        ("SPEED_OF_LIGHT", 299792458.0),
+        ("ELECTRIC_CONSTANT", 8.8541878128e-12),
+        ("MAGNETIC_CONSTANT", 1.25663706212e-6),
+        ("CELSIUS_TO_KELVIN", 273.15),
+        ("AMBIENT_TEMPERATURE", 300.15),
+        ("DEFAULT_MULTIPLICITY", 1.0),
+    ];
+    for (name, expected) in wanted {
+        assert_eq!(value(name), expected, "{name}");
+    }
+    assert_eq!(StdDesign::const_text(&design, "constants::inf"), "1.0 / 0.0");
+    for removed in ["Q", "K_B", "EPS0", "E"] {
+        assert!(design.std_crate().find(&format!("constants::{removed}")).is_none(), "`{removed}` is removed with no second name");
+    }
+}
+
+#[test]
+fn sm21_ac1_keep_std_spice_constants_exactly_ten_names() {
+    let design = crate::spice::SpiceLibrary::design();
+    let namespace = design.std_crate().find("spice::constants").and_then(|found| found.as_namespace()).expect("the namespace");
+    let mut names: Vec<String> = namespace.items().into_iter().filter(|item| item.is_pub()).filter_map(|item| item.name().map(str::to_string)).collect();
+    names.sort();
+    let mut wanted: Vec<String> = ["CHARGE", "BOLTZMANN", "PLANCK", "VACUUM_PERMEABILITY", "VACUUM_PERMITTIVITY", "SILICON_DIOXIDE_RELATIVE_PERMITTIVITY", "SILICON_DIOXIDE_PERMITTIVITY", "REFERENCE_TEMPERATURE", "BOLTZMANN_OVER_CHARGE", "VT0"].map(String::from).to_vec();
+    wanted.sort();
+    assert_eq!(names, wanted, "std::spice::constants keeps the ten names that have ngspice-47's digits");
+}
+
+#[test]
+fn name14_ac4_hold_no_constant_name_prelude_std_spice() {
+    let design = crate::spice::SpiceLibrary::design();
+    let names_of = |path: &str| -> BTreeSet<String> {
+        let namespace = design.std_crate().find(path).and_then(|found| found.as_namespace()).unwrap_or_else(|| panic!("{path} is a namespace"));
+        namespace.items().into_iter().filter(|item| item.is_pub()).filter_map(|item| item.name().map(str::to_string)).collect()
+    };
+    let shared: Vec<String> = names_of("constants").intersection(&names_of("spice::constants")).cloned().collect();
+    assert!(shared.is_empty(), "a name in both the prelude constants and std::spice::constants: {shared:?}");
 }

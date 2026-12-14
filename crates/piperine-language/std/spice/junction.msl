@@ -6,7 +6,7 @@
 //! matching and `limitlog`. Each is a pure function that restates lines of ngspice's `diotemp.c`, `bjttemp.c` or `devsup.c`
 //! in their order; a device passes its own parameters. The one `limit` form of a junction, `pnjlim`, is `std`'s.
 
-use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE, REFERENCE_TEMPERATURE, ROOT_TWO};
+use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE, REFERENCE_TEMPERATURE};
 
 /// ngspice's default relative tolerance of the simulator (`RELTOL`, 1e-3): the tolerance of the breakdown matching of
 /// `diotemp.c` is `ckt->CKTreltol` times the breakdown current.
@@ -108,7 +108,7 @@ pub fn saturation_factor_band_gap(
 /// `vte * ln(vte / (sqrt(2) * is))`, the first iterate of the limiting and the seed of `limit`.
 /// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
 pub fn critical_voltage(emission_voltage: f64, saturation_current: f64) -> f64 {
-    emission_voltage * (emission_voltage / (ROOT_TWO * saturation_current)).ln()
+    emission_voltage * (emission_voltage / (2.0_f64.sqrt() * saturation_current)).ln()
 }
 
 /// The depletion charge of a junction at `voltage`: `czero * pot * (1 - arg^(1 - m)) / (1 - m)` below `coefficient * pot`,

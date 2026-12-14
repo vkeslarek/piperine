@@ -5,8 +5,6 @@
 //! its quantities. The functions of this file restate `dioload.c` region by region; the temperature laws are those of
 //! `std::spice::junction`.
 
-use std::spice::constants::{CELSIUS_TO_KELVIN, EULER_NUMBER};
-
 use std::spice::junction::{band_gap_energy, critical_voltage, linear_potential, matched_breakdown_voltage, potential_at_temperature, saturation_factor_band_gap, saturation_factor_linear, thermal_voltage};
 
 use std::spice::temperature::device_kelvin;

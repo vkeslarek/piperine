@@ -3,8 +3,6 @@
 
 //! The independent voltage source of ngspice (`V`).
 
-use std::spice::constants::PI;
-
 /// An independent voltage source. In the operating point and a DC sweep it forces `dc` scaled by source stepping when
 /// `dc` is given; in every other case it forces the `waveform` value (its value at time 0 in the operating point of a
 /// transient), else `dc`, else 0. The small-signal stimulus is `acmag` at the angle `acphase` (degrees); `acmag`, left

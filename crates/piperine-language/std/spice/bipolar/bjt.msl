@@ -7,8 +7,6 @@
 //! resistance, the limiting of the junction voltages and the temperature update. The charges, the noise and the reported
 //! quantities are not in this file yet.
 
-use std::spice::constants::{CELSIUS_TO_KELVIN, EULER_NUMBER};
-
 use std::spice::junction::{critical_voltage, thermal_voltage};
 
 use std::spice::temperature::device_kelvin;

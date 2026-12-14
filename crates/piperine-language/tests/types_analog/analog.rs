@@ -153,12 +153,12 @@ fn a_core_primitive_in_a_fn_is_e0450() {
 
 #[test]
 fn the_std_vt_checks_clean() {
-    // `vt` reads `temperature()` (the core table) and the constants `K_B` and `Q`.
+    // `vt` reads `temperature()` (the core table) and the constants `BOLTZMANN_CONSTANT` and `ELEMENTARY_CHARGE`.
     let design = Design::builder().source("top.msl", "use std::analog::vt;\nmodule Top() { }\nanalog for Top { let x = vt(300.15); }").build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
     let reached: Vec<&str> = types.reached().iter().filter_map(|d| design.declaration_data(*d).name.as_ref().map(|n| n.text.as_str())).collect();
-    for name in ["vt", "K_B", "Q"] {
+    for name in ["vt", "BOLTZMANN_CONSTANT", "ELEMENTARY_CHARGE"] {
         assert!(reached.contains(&name), "`{name}` is reached: {reached:?}");
     }
 }

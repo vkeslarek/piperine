@@ -4,8 +4,6 @@
 //! The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL`, `SFFM`, `AM`, `TRNOISE`, `TRRANDOM`):
 //! each a result module whose value is the third connection of a `VoltageSource` or a `CurrentSource`.
 
-use std::spice::constants::PI;
-
 /// A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `tr`, `v2` for `pw`, a linear fall over
 /// `tf`, repeating every `per`, `np` times. `pw` left out, the pulse does not fall; `per` left out, it does not repeat.
 /// Every corner is a time point: `corner` counts the corners passed and the next is scheduled with `at`.

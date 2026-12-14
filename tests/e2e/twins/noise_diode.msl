@@ -19,7 +19,7 @@ analog for NoisyDiode {
     // the noise densities read the junction current `id` itself: a `limit` read by a `noise` density is its
     // argument, the density being evaluated at a solution
     i(a, k) +> id + gmin() * vd
-        + white_noise(2.0 * Q * id.abs(), "shot")
+        + white_noise(2.0 * ELEMENTARY_CHARGE * id.abs(), "shot")
         + flicker_noise(kf * id.abs().powf(af), 1.0, "flicker");
 }
 

@@ -77,7 +77,7 @@ fn the_tour_module_runs_its_analog_and_digital_blocks() {
 
 #[test]
 fn a_constant_of_std_constants_is_the_thermal_voltage_at_300_kelvin() {
-    // core-std#2 (run): `const VT_300K: f64 = K_B * 300.0 / Q;` from `std::constants`, read in `analog`
+    // core-std#2 (run): `const VT_300K: f64 = BOLTZMANN_CONSTANT * 300.0 / ELEMENTARY_CHARGE;` from `std::constants`, read in `analog`
     let chapter = Chapter::read();
     let after = "module Top() { signal a: Electrical; }\nanalog for Top { v(a) +> VT_300K; }\n";
     let ran = chapter.wrapped("constant.msl", "", "core-std#2", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));

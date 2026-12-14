@@ -836,7 +836,7 @@ analog for Diode {
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
     let vd    = limit(v(ai, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
     let id    = is * ((vd / nvt).exp() - 1.0);
-    i(ai, k) +> id + ddt(cj0 * vd) + white_noise(2.0 * Q * id, "shot");
+    i(ai, k) +> id + ddt(cj0 * vd) + white_noise(2.0 * ELEMENTARY_CHARGE * id, "shot");
 }
 
 /// Square-law NMOS. Assumes vds >= 0.

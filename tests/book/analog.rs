@@ -228,7 +228,7 @@ fn the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple(
 
 #[test]
 fn the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep() {
-    // analog#15 (runs since analog-operators T34): `let n = noise(4.0 * K_B * temperature() / r, "thermal");`
+    // analog#15 (runs since analog-operators T34): `let n = noise(4.0 * BOLTZMANN_CONSTANT * temperature() / r, "thermal");`
     // and its two uses in a behavior block: the source is 0 in every solve but a noise sweep, so the two
     // contributions between `a`, `mid` and `b` carry no current at the operating point. `mid` has the one
     // resistor to ground the wrapper gives it, so the point is solvable: every node is at 0 V.

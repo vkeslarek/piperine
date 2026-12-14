@@ -44,7 +44,7 @@ fn the_logarithmic_limit_leaves_a_value_that_has_not_moved_where_it_is() {
 }
 
 /// The diode's matrices: `tests/spice/diode/<matrix>`.
-struct DiodeMatrix;
+pub(super) struct DiodeMatrix;
 
 impl DiodeMatrix {
     /// The directory of the matrix `name`.
@@ -53,7 +53,7 @@ impl DiodeMatrix {
     }
 
     /// Walks the matrix `name` against ngspice-47 and returns the number of cells and of comparisons.
-    fn walk(name: &str) -> (usize, usize) {
+    pub(super) fn walk(name: &str) -> (usize, usize) {
         let walker = MatrixWalker::new(&Self::directory(name), Ngspice::from_environment()).expect("the matrix is complete");
         let walked = walker.walk().unwrap_or_else(|failure| panic!("{failure}"));
         (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())

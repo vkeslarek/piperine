@@ -460,7 +460,7 @@ The keyword is `alias`, not `template`: a template is already a value, complete 
 | S2 | Which items of `std` are written in MSL | every item the language can express has a body; the five that read the characters of a `str` (`matches_bits`, `logic`, `table_model`, `parse_table`, `parse_hex`) stay `extern "intrinsic"`. | §22 |
 | S3 | The analysis kind and the pass switch share a name | the analysis kind is `Transient`; the module `Tran` of §22.3.7 keeps its name. | §11.1.1, §22.3.7 |
 | S4 | The namespaces of `std` | `std::constants`, `std::carriers`, `std::values`, `std::analog`, `std::nets`, `std::convert`, `std::monitor`, `std::io`, `std::records`, all re-exported by `std::prelude`. | §22 |
-| S5 | Where the prelude constants live | `Q`, `K_B`, `EPS0`, `PI`, `E` and `inf` are `pub const` items of `std::constants`; `inf` is `1.0 / 0.0`. | §1 rule 3 |
+| S5 | Where the prelude constants live | `PI`, `EULER_NUMBER`, `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `PLANCK_CONSTANT`, `SPEED_OF_LIGHT`, `ELECTRIC_CONSTANT`, `MAGNETIC_CONSTANT`, `CELSIUS_TO_KELVIN` and `inf` are `pub const` items of `std::constants`; `inf` is `1.0 / 0.0`. | §1 rule 3 |
 | V1 | Whether data are passed by value or by reference | by value, always: there is no reference, borrow or pointer, and no lifetime. `&` is the bitwise operator only. | §1 rule 2, §1.2.6, §1.4.6 |
 | V2 | Which locals may be assigned | every one: `mut` is gone, with `ref` and `move`; the three are reserved words (`E0903`). A parameter, `self` included, is not a place. | §1.5.12, §1.7.7, A.1 |
 | V3 | What happens to a value used twice | it is copied: no move, no `Copy`, no `Clone`, no `clone()`. The two names are not accepted as empty derives: they do not resolve (`E0161`). | §1.4.6, H.8 rule 1 |

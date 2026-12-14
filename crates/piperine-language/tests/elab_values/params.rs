@@ -10,7 +10,7 @@ use piperine_language::types::Types;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 const SOURCE: &str = "
-const A: f64 = K_B / Q;
+const A: f64 = BOLTZMANN_CONSTANT / ELEMENTARY_CHARGE;
 const B: f64 = A * A + A;
 fn square(x: f64) -> f64 { let y = x * x; y }
 const C: f64 = square(3.0) + 2.0_f64.sqrt();
@@ -59,13 +59,13 @@ fn a_const_read_is_folded_once() {
     let mut eval = ConstEval::new(&case.design, &types);
     assert_eq!(eval.evaluations(), 0);
 
-    // `B` reads `A` twice and `A` reads `K_B` and `Q`: four items, each folded once.
+    // `B` reads `A` twice and `A` reads `BOLTZMANN_CONSTANT` and `ELEMENTARY_CHARGE`: four items, each folded once.
     let (p, q) = (case.default_of("p"), case.default_of("q"));
     let k_b_over_q = 1.380649e-23_f64 / 1.602176634e-19;
     let b = k_b_over_q * k_b_over_q + k_b_over_q;
     assert_eq!(eval.value(p, &Bindings::new()), Ok(ExpectedConstants::real(b)), "bit-exact against Rust's own f64 arithmetic");
     assert_eq!(eval.value(q, &Bindings::new()), Ok(ExpectedConstants::real(b * 2.0)));
-    assert_eq!(eval.evaluations(), 4, "K_B, Q, A and B, once each however many reads");
+    assert_eq!(eval.evaluations(), 4, "BOLTZMANN_CONSTANT, ELEMENTARY_CHARGE, A and B, once each however many reads");
     assert_eq!(eval.value(p, &Bindings::new()), Ok(ExpectedConstants::real(b)));
     assert_eq!(eval.evaluations(), 4, "a third read folds nothing");
 }

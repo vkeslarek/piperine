@@ -1,12 +1,27 @@
 //! The prelude constants (§1 rule 3).
 
-pub const Q: f64 = 1.602176634e-19;
-pub const K_B: f64 = 1.380649e-23;
-pub const EPS0: f64 = 8.8541878128e-12;
 pub const PI: f64 = 3.141592653589793;
-pub const E: f64 = 2.718281828459045;
-pub const inf: f64 = 1.0 / 0.0;
+
+pub const EULER_NUMBER: f64 = 2.718281828459045;
+
+pub const ELEMENTARY_CHARGE: f64 = 1.602176634e-19;
+
+pub const BOLTZMANN_CONSTANT: f64 = 1.380649e-23;
+
+pub const PLANCK_CONSTANT: f64 = 6.62607015e-34;
+
+pub const SPEED_OF_LIGHT: f64 = 299792458.0;
+
+pub const ELECTRIC_CONSTANT: f64 = 8.8541878128e-12;
+
+pub const MAGNETIC_CONSTANT: f64 = 1.25663706212e-6;
+
+pub const CELSIUS_TO_KELVIN: f64 = 273.15;
+
 /// 27 °C in kelvin, ngspice's default temperature: the recommended fallback of `temperature()`.
 pub const AMBIENT_TEMPERATURE: f64 = 300.15;
+
 /// ngspice's default multiplicity: the recommended fallback of `multiplicity()`.
 pub const DEFAULT_MULTIPLICITY: f64 = 1.0;
+
+pub const inf: f64 = 1.0 / 0.0;

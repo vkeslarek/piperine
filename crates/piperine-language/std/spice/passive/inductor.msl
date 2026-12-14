@@ -4,7 +4,7 @@
 //! The inductors of ngspice (`L`) and their coupling (`K`): an inductor by its value, an inductor by its coil geometry and
 //! the mutual inductor.
 
-use std::spice::constants::{CELSIUS_TO_KELVIN, VACUUM_PERMEABILITY};
+use std::spice::constants::VACUUM_PERMEABILITY;
 
 use std::spice::temperature::device_kelvin;
 

@@ -196,13 +196,6 @@ mod skeleton {
             let permittivity = 1.0 / (permeability * light * light);
             let reference = 27.0 + celsius_to_kelvin;
             vec![
-                ("ROOT_TWO", "CONSTsqrt2", 1.4142135623730950488016887242097),
-                ("PI", "CONSTpi", pi),
-                ("EULER_NUMBER", "CONSTnap", 2.7182818284590452353602874713527),
-                ("LOG10_E", "CONSTlog10e", 0.43429448190325182765112891891661),
-                ("LOG2_E", "CONSTlog2e", 1.4426950408889634073599246810019),
-                ("SPEED_OF_LIGHT", "CONSTc", light),
-                ("CELSIUS_TO_KELVIN", "CONSTCtoK", celsius_to_kelvin),
                 ("CHARGE", "CHARGE", charge),
                 ("BOLTZMANN", "CONSTboltz", boltzmann),
                 ("PLANCK", "CONSTplanck", 6.626070040e-34),

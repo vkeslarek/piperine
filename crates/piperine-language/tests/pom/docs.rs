@@ -470,7 +470,7 @@ fn the_builtin_table_doc_has_no_const_row() {
     assert!(!table.is_empty(), "the built-in table is found");
     assert!(table.iter().all(|r| r.first().is_none_or(|c| c.as_str() != "`Const`")), "no `Const` row");
     let sentence = page.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(sentence.contains("`std::constants`") && sentence.contains("six constants"), "the page says the six constants are items of `std::constants`");
+    assert!(sentence.contains("`std::constants`") && sentence.contains("The constants of §1"), "the page says the constants of §1 are items of `std::constants`");
     let model = PomDocs::page_of("model.md");
     let kinds = PomDocs::section_rows(&model, "### `BuiltinKind`");
     assert!(kinds.iter().all(|r| r.first().is_none_or(|c| c.as_str() != "`Const`")), "BuiltinKind has no `Const` variant row");

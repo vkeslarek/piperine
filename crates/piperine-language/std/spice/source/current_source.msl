@@ -3,8 +3,6 @@
 
 //! The independent current source of ngspice (`I`).
 
-use std::spice::constants::PI;
-
 /// An independent current source; the current flows from `p` through the source to `n`. The value is as the voltage
 /// source's (`dc` scaled by source stepping in the operating point and the DC sweep, else the `waveform` value, else
 /// `dc` scaled), and `m` scales the DC, transient and small-signal values.

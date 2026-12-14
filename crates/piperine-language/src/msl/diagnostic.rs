@@ -30,6 +30,14 @@ impl RemovedNames {
     /// The methods the explicit model of unknowns took out (§3.3).
     const UNKNOWN_METHODS: [&'static str; 6] = ["known", "known_or", "is_known", "high", "level", "merge"];
 
+    /// The constants of the prelude that took a full-word name (§1 rule 3, §22.2): the old name, and the help that names the new one.
+    const RENAMED_CONSTANTS: [(&'static str, &'static str); 4] = [
+        ("Q", "the elementary charge is `ELEMENTARY_CHARGE`"),
+        ("K_B", "the Boltzmann constant is `BOLTZMANN_CONSTANT`"),
+        ("EPS0", "the vacuum permittivity is `ELECTRIC_CONSTANT`"),
+        ("E", "Euler's number is `EULER_NUMBER`"),
+    ];
+
     /// Whether `name` is the method §1.4.6 took out.
     pub fn is_copy_method(name: &str) -> bool {
         name == Self::COPY_METHOD
@@ -42,7 +50,7 @@ impl RemovedNames {
         } else if Self::UNKNOWN_PATHS.contains(&name) {
             Some(UNKNOWN_HELP)
         } else {
-            None
+            Self::RENAMED_CONSTANTS.iter().find(|(old, _)| *old == name).map(|(_, help)| *help)
         }
     }
 

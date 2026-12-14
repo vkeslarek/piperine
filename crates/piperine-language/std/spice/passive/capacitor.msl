@@ -3,7 +3,7 @@
 
 //! The capacitors of ngspice (`C`): a capacitor by its value and a capacitor by its geometry.
 
-use std::spice::constants::{CELSIUS_TO_KELVIN, SILICON_DIOXIDE_RELATIVE_PERMITTIVITY, VACUUM_PERMITTIVITY};
+use std::spice::constants::{SILICON_DIOXIDE_RELATIVE_PERMITTIVITY, VACUUM_PERMITTIVITY};
 
 use std::spice::temperature::device_kelvin;
 

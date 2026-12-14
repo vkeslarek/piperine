@@ -338,15 +338,9 @@ spec-closure	C394	run parity-twins names no test spice::sm19_ac4_twin_b_family_r
 spec-closure	C395	run lang-std names no test library::sm20_ac1_declare_voltagesource_currentsource_two_ports_template_param
 spec-closure	C396	run api-session names no test value_input_instances::sm20_ac2_let_v1_voltagesource_a_gnd_dc_some
 spec-closure	C397	run parity-behavior names no test waveform_templates::sm20_ac3_waveform_pulse_template_equals_main_sample_sample
-spec-closure	C398	run lang-std names no test library::sm21_ac1_keep_std_spice_constants_exactly_ten_names
-spec-closure	C399	run parity-values names no test constants::sm21_ac2_constant_left_std_spice_equals_ngspice_literal
-spec-closure	C400	run parity-twins names no test spice::sm21_ac3_parity_suite_runs_move_no_number_moves
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice
 spec-closure	C402	run lang-std names no test library::sm22_ac2_device_without_instancemultiplicity_has_row_reason
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
-spec-closure	C405	run lang-std names no test library::name14_ac2_declare_std_constants_names_values
-spec-closure	C406	run lang-pom names no test resolve::name14_ac3_model_names_q_k_b_eps0_e
-spec-closure	C407	run lang-std names no test library::name14_ac4_hold_no_constant_name_prelude_std_spice
 spec-closure	C408	run lang-std names no test library::name15_ac1_declare_v_i_temp_pwr_functions_bounded
 spec-closure	C409	run lang-types-carriers names no test carriers::name15_ac2_v_written_nature_without_potential_voltage_e0187
 spec-closure	C410	run lang-types-generics names no test generic_modules::name15_ac3_generic_module_n_continuous_checked_once_definition

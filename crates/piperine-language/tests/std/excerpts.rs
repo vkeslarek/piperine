@@ -404,7 +404,7 @@ fn a_missing_item_is_named() {
 
 #[test]
 fn prelude_items_outside_part_seven_are_shown_pub() {
-    let mut wanted: Vec<(&str, &str, &str)> = ["Q", "K_B", "EPS0", "PI", "E", "inf"].iter().map(|n| ("part_i_values.md", "const", *n)).collect();
+    let mut wanted: Vec<(&str, &str, &str)> = ["PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf"].iter().map(|n| ("part_i_values.md", "const", *n)).collect();
     wanted.extend(["Bit", "Electrical", "Thermal", "VSignal"].iter().map(|n| ("part_ii_carriers.md", "nature", *n)));
     wanted.push(("part_iv_behavior.md", "module", "Short"));
     let mut failures = Vec::new();

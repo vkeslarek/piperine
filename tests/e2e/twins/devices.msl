@@ -1,5 +1,5 @@
 //! The M1 device library: the models the five parity twins place. Everything not declared here
-//! comes from `std`: `Electrical` (§4), `vt`, `pnjlim` (§22.2), `K_B`, `Q` (§1 rule 3).
+//! comes from `std`: `Electrical` (§4), `vt`, `pnjlim` (§22.2), `BOLTZMANN_CONSTANT`, `ELEMENTARY_CHARGE` (§1 rule 3).
 
 /// Ideal resistor (§8, without the temperature coefficient).
 pub module Resistor(p: Electrical, n: Electrical) {

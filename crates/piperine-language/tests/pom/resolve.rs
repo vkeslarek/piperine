@@ -36,7 +36,7 @@ fn builtin_table_has_every_core_primitive() {
 #[test]
 fn the_constants_are_not_builtin() {
     // STD-15 AC 1: no row for the six constants of section 1.
-    for name in ["Q", "K_B", "EPS0", "PI", "E", "inf"] {
+    for name in ["PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "Q", "K_B", "EPS0", "E"] {
         assert!(BuiltinId::named(name).is_none(), "`{name}` is not a built-in");
         assert!(BUILTINS.iter().all(|row| row.name != name), "the table has no row `{name}`");
     }
@@ -1433,15 +1433,15 @@ module M(p: Lvl) { let a = p.known(); let b = p.known_or(1.0); let c = p.is_know
 
 #[test]
 fn boltzmann_constant_resolves_to_std_constants() {
-    // STD-15 AC 2: a model naming `K_B` reaches the constant of `std::constants`.
-    let design = Design::builder().source("top.msl", "const X: f64 = K_B;\n").build();
+    // STD-15 AC 2: a model naming `BOLTZMANN_CONSTANT` reaches the constant of `std::constants`.
+    let design = Design::builder().source("top.msl", "const X: f64 = BOLTZMANN_CONSTANT;\n").build();
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
-    let all = NameResolutions::resolutions(&design, "K_B");
-    assert!(!all.is_empty(), "`K_B` is written");
+    let all = NameResolutions::resolutions(&design, "BOLTZMANN_CONSTANT");
+    assert!(!all.is_empty(), "`BOLTZMANN_CONSTANT` is written");
     for r in all {
-        let PomResolution::Declaration(id) = r[0] else { panic!("K_B resolves to a declaration") };
+        let PomResolution::Declaration(id) = r[0] else { panic!("BOLTZMANN_CONSTANT resolves to a declaration") };
         let item = design.declaration(id);
-        assert_eq!(item.qualified_name(), "constants::K_B");
+        assert_eq!(item.qualified_name(), "constants::BOLTZMANN_CONSTANT");
         assert!(item.owning_crate().is_std());
     }
 }
@@ -1501,5 +1501,17 @@ fn a_body_let_gives_its_module_only_the_names_of_its_own_pattern() {
         let PomResolution::Declaration(binding) = all[0][0] else { panic!("`{name}` in its arm resolves: {:?}", all[0]) };
         assert_eq!(design.declaration(binding).name(), Some(name));
         assert_eq!(all[1], [PomResolution::Unresolved], "`{name}` in a later `let` is no member");
+    }
+}
+
+#[test]
+fn name14_ac3_model_names_q_k_b_eps0_e() {
+    // NAME-14 AC 3: the four short names are no longer constants of the prelude; the unresolved name names its replacement.
+    for (old, new) in [("Q", "ELEMENTARY_CHARGE"), ("K_B", "BOLTZMANN_CONSTANT"), ("EPS0", "ELECTRIC_CONSTANT"), ("E", "EULER_NUMBER")] {
+        let design = Design::builder().source("top.msl", format!("const X: f64 = {old};\n")).build();
+        let found: Vec<_> = design.diagnostics().iter().filter(|d| d.diagnostic.code == "E0161").collect();
+        assert_eq!(found.len(), 1, "`{old}` is unresolved: {:?}", design.diagnostics());
+        let help = found[0].diagnostic.help.clone().unwrap_or_default();
+        assert!(help.contains(new), "the help of `{old}` names `{new}`: {help}");
     }
 }

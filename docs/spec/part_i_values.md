@@ -43,7 +43,7 @@ A **value type** is one of the kinds below. Only a type that implements `Repr`
   `ref` and `move`, heap types, `unsafe`, threads, `async`, `await`, `dyn`. `&` is the bitwise operator
   only ([§1.5.3](#15-expressions)) and `*` the multiplication only: no type, expression or
   pattern makes a reference or reads through one.
-- **§1 rule 3.** Constants are `const` items. The prelude has `Q`, `K_B`, `EPS0`, `PI`, `E`,
+- **§1 rule 3.** Constants are `const` items. The prelude has `PI`, `EULER_NUMBER`, `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `PLANCK_CONSTANT`, `SPEED_OF_LIGHT`, `ELECTRIC_CONSTANT`, `MAGNETIC_CONSTANT`, `CELSIUS_TO_KELVIN`,
   `inf`, `AMBIENT_TEMPERATURE` and `DEFAULT_MULTIPLICITY` (table below): they are `pub const` items of `std::constants`, re-exported by the
   prelude.
 - **§1 rule 4.** Only a type with `Repr` can be carried: it is the `T` of `Bit<T>` and the
@@ -76,34 +76,47 @@ A **value type** is one of the kinds below. Only a type that implements `Repr`
 
 **Prelude constants**
 
-The eight constants are `pub const` items of `std::constants` ([§22](part_vii_stdlib.md#22-standard-library)), re-exported by the prelude.
+The constants are `pub const` items of `std::constants` ([§22](part_vii_stdlib.md#22-standard-library)), re-exported by the prelude. The math constants beyond `PI` are associated constants of the float types (H.2).
 
 | Name | Type | Value | Meaning |
 | --- | --- | --- | --- |
-| `Q` | `f64` | `1.602176634e-19` | elementary charge, C |
-| `K_B` | `f64` | `1.380649e-23` | Boltzmann constant, J/K |
-| `EPS0` | `f64` | `8.8541878128e-12` | vacuum permittivity, F/m |
 | `PI` | `f64` | `3.141592653589793` | π, to the nearest `f64` |
-| `E` | `f64` | `2.718281828459045` | Euler's number, to the nearest `f64` |
-| `inf` | `f64` | `1.0 / 0.0` | positive infinity |
+| `EULER_NUMBER` | `f64` | `2.718281828459045` | Euler's number, to the nearest `f64` |
+| `ELEMENTARY_CHARGE` | `f64` | `1.602176634e-19` | elementary charge, C (exact, SI 2019) |
+| `BOLTZMANN_CONSTANT` | `f64` | `1.380649e-23` | Boltzmann constant, J/K (exact) |
+| `PLANCK_CONSTANT` | `f64` | `6.62607015e-34` | Planck constant, J s (exact) |
+| `SPEED_OF_LIGHT` | `f64` | `299792458.0` | speed of light in vacuum, m/s (exact) |
+| `ELECTRIC_CONSTANT` | `f64` | `8.8541878128e-12` | vacuum permittivity, F/m (CODATA 2018) |
+| `MAGNETIC_CONSTANT` | `f64` | `1.25663706212e-6` | vacuum permeability, H/m (CODATA 2018) |
+| `CELSIUS_TO_KELVIN` | `f64` | `273.15` | the offset from degrees Celsius to kelvin (exact) |
 | `AMBIENT_TEMPERATURE` | `f64` | `300.15` | 27 °C in kelvin, ngspice's default temperature: the recommended fallback, `temperature().unwrap_or(AMBIENT_TEMPERATURE)` ([§8.5](part_iii_structure.md#85-run-settings-and-extern-modules)) |
 | `DEFAULT_MULTIPLICITY` | `f64` | `1.0` | ngspice's default multiplicity `m`: the recommended fallback, `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)` ([§8.5](part_iii_structure.md#85-run-settings-and-extern-modules)) |
+| `inf` | `f64` | `1.0 / 0.0` | positive infinity |
 
 ```rust,complete
-pub const Q: f64 = 1.602176634e-19;
-pub const K_B: f64 = 1.380649e-23;
-pub const EPS0: f64 = 8.8541878128e-12;
 pub const PI: f64 = 3.141592653589793;
-pub const E: f64 = 2.718281828459045;
-pub const inf: f64 = 1.0 / 0.0;
+pub const EULER_NUMBER: f64 = 2.718281828459045;
+pub const ELEMENTARY_CHARGE: f64 = 1.602176634e-19;
+pub const BOLTZMANN_CONSTANT: f64 = 1.380649e-23;
+pub const PLANCK_CONSTANT: f64 = 6.62607015e-34;
+pub const SPEED_OF_LIGHT: f64 = 299792458.0;
+pub const ELECTRIC_CONSTANT: f64 = 8.8541878128e-12;
+pub const MAGNETIC_CONSTANT: f64 = 1.25663706212e-6;
+pub const CELSIUS_TO_KELVIN: f64 = 273.15;
 /// 27 °C in kelvin, ngspice's default temperature: the recommended fallback of `temperature()`.
 pub const AMBIENT_TEMPERATURE: f64 = 300.15;
 /// ngspice's default multiplicity: the recommended fallback of `multiplicity()`.
 pub const DEFAULT_MULTIPLICITY: f64 = 1.0;
+pub const inf: f64 = 1.0 / 0.0;
 ```
 
-> **Resolution.** The design names the constants and not their values. `Q` and `K_B` are the
-> exact SI values of 2019; `EPS0` is the CODATA 2018 value.
+> **Resolution.** The design names the constants and not their values. The charge, the Boltzmann and Planck constants, the speed of
+> light and the Celsius offset are the exact SI values of 2019; the electric and magnetic constants are the CODATA 2018 values.
+
+> `Q`, `K_B`, `EPS0` and `E` are not names of the prelude: one constant has one name. A model that writes one gets the
+> unresolved-name error, and its help names `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT` or
+> `EULER_NUMBER`. No name of this table is a name of `std::spice::constants` (§22.13 rule 5), so a model that forgot its
+> `use` gets an error, never ngspice's digits by accident.
 
 **Dynamic semantics**
 

@@ -12,17 +12,10 @@ The SPICE model library (§22.13): the devices of ngspice-47 as ordinary MSL mod
 
 ## I.2 `std::spice::constants`
 
-ngspice-47's physical constants (`src/include/ngspice/const.h`, `src/main.c`), with ngspice's digits: they differ from `std::constants` in the last places, and a thermal voltage computed from these is ngspice's. A model of the library reads these and never `Q` or `K_B`. The names are not in the prelude: `use std::spice::constants::CHARGE;`.
+ngspice-47's physical constants (`src/include/ngspice/const.h`, `src/main.c`), with ngspice's digits: they differ from `std::constants` in the last places, and a thermal voltage computed from these is ngspice's. A model of the library reads these and never the constants of the prelude, and no name is in both: `use std::spice::constants::CHARGE;`.
 
 | Constant | Type | Value | Meaning |
 | --- | --- | --- | --- |
-| `ROOT_TWO` | `f64` | `1.4142135623730950488016887242097` | The square root of two (`CONSTsqrt2`, `CONSTroot2`). |
-| `PI` | `f64` | `3.1415926535897932384626433832795` | Pi (`CONSTpi`). |
-| `EULER_NUMBER` | `f64` | `2.7182818284590452353602874713527` | The base of the natural logarithm (`CONSTnap`, `CONSTe`). |
-| `LOG10_E` | `f64` | `0.43429448190325182765112891891661` | The base-10 logarithm of `e` (`CONSTlog10e`). |
-| `LOG2_E` | `f64` | `1.4426950408889634073599246810019` | The base-2 logarithm of `e` (`CONSTlog2e`). |
-| `SPEED_OF_LIGHT` | `f64` | `299792458.0` | The speed of light, m/s (`CONSTc`). |
-| `CELSIUS_TO_KELVIN` | `f64` | `273.15` | The offset from degrees Celsius to kelvin (`CONSTCtoK`). |
 | `CHARGE` | `f64` | `1.6021766208e-19` | The electron charge, C (`CHARGE`). |
 | `BOLTZMANN` | `f64` | `1.38064852e-23` | Boltzmann's constant, J/K (`CONSTboltz`). |
 | `PLANCK` | `f64` | `6.626070040e-34` | Planck's constant, J s (`CONSTplanck`). |
