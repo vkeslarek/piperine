@@ -143,6 +143,20 @@ impl Book {
         Book::from_html(html)
     }
 
+    /// The lines of the Book's tables that hold a broken row: a `<tr>` without its `</tr>` (or the reverse), or text
+    /// after a `</tr>` that is no closing tag. A splice that left stray text in a row shows here, one line per offence.
+    pub fn broken_table_rows(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        for (index, line) in self.html.lines().enumerate() {
+            let balanced = line.matches("<tr>").count() == line.matches("</tr>").count();
+            let tail = line.rfind("</tr>").map_or("", |at| &line[at + "</tr>".len()..]);
+            if !balanced || !(tail.is_empty() || tail.starts_with("</")) {
+                found.push(format!("line {}: {}", index + 1, line.chars().take(80).collect::<String>()));
+            }
+        }
+        found
+    }
+
     /// The Book whose HTML is `html` (a guard test plants one).
     pub fn from_html(html: String) -> Book {
         let chapters = Self::chapters_of(&html);
