@@ -81,7 +81,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 let wanted = self.checker.generics().callable_type(inputs, *output);
                 match (ty, wanted) {
                     (CheckedType::Param(param), Some(wanted)) => self.checker.generics().bounds_of(*param).iter().any(|own| matches!(own, GenericBound::Callable { inputs, output } if self.checker.generics().callable_type(inputs, *output).as_ref() == Some(&wanted))),
-                    (CheckedType::Module(module), Some(_)) => self.checker.generics().first_differing_port(module, inputs).is_none(),
+                    (CheckedType::Module(module), Some(_)) => self.checker.generics().first_differing_port(module, inputs, &Substitution::new()).is_none(),
                     (found, Some(wanted)) => *found == wanted,
                     (_, None) => false,
                 }

@@ -4426,8 +4426,8 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `generic_modules::an_fn_bound_over_a_const_generic_reads_the_instantiation` passes (`lang-types-generics`)
-- [ ] `generic_modules::a_template_of_another_length_is_e0360_naming_both` passes (`lang-types-generics`)
+- [x] `generic_modules::an_fn_bound_over_a_const_generic_reads_the_instantiation` passes (`lang-types-generics`)
+- [x] `generic_modules::a_template_of_another_length_is_e0360_naming_both` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generic_modules.rs`
 **Gate**: Build; Run lang-types-generics

@@ -220,3 +220,26 @@ fn a_resolve_bound_takes_one_or_two_arguments_and_a_nature() {
         assert!(GenericModuleCheck::codes(source).iter().any(|code| code == "E0187"), "{what}: {:?}", GenericModuleCheck::pairs(source));
     }
 }
+
+/// The templates and the device the `Fn` bound over a const generic tests place.
+const FN_BOUND_ITEMS: &str = "module Bv<const V: usize, F: Fn([Electrical; V]) -> f64>(y: Electrical, gnd: Electrical, controls: [Electrical; V]) { }\n\
+                              module twice(nets: [Electrical; 2]) -> f64 { 2.0 }\n\
+                              module triple(nets: [Electrical; 3]) -> f64 { 3.0 }\n";
+
+#[test]
+fn an_fn_bound_over_a_const_generic_reads_the_instantiation() {
+    // SM-19 (§8.4.5, SM-06): the inputs of `Fn([Electrical; V])` are read at the device's `V`, written or inferred
+    let written = format!("{FN_BOUND_ITEMS}module Top() {{ signal y: Electrical; signal rails: [Electrical; 2]; let d = Bv::<2, twice>(y, gnd, rails); }}\n");
+    assert_eq!(GenericModuleCheck::pairs(&written), vec![], "V is written");
+    let inferred = format!("{FN_BOUND_ITEMS}module Top() {{ signal y: Electrical; signal rails: [Electrical; 2]; let d = Bv::<_, twice>(y, gnd, rails); }}\n");
+    assert_eq!(GenericModuleCheck::pairs(&inferred), vec![], "V is inferred from the connection");
+}
+
+#[test]
+fn a_template_of_another_length_is_e0360_naming_both() {
+    // SM-19: `[Electrical; 3]` at `V = 2` stays `E0360`, and the message names both lengths
+    let src = format!("{FN_BOUND_ITEMS}module Top() {{ signal y: Electrical; signal rails: [Electrical; 2]; let d = Bv::<2, triple>(y, gnd, rails); }}\n");
+    let found = GenericModuleCheck::pairs(&src);
+    let refused = found.iter().find(|(code, _)| code == "E0360").unwrap_or_else(|| panic!("{found:?}"));
+    assert!(refused.1.contains("; 3]") && refused.1.contains("; 2]"), "{refused:?}");
+}

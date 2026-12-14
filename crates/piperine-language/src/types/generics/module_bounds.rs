@@ -17,10 +17,11 @@ pub(super) struct PortDifference {
 impl GenericsSolver<'_, '_> {
     /// The first port of `module` that differs from the inputs `inputs` of an `Fn(P)` bound (§8.4.5): a port of another type,
     /// a bound input with no port, or a port the bound has no input for. `None` when the module fits. The ports of a generic
-    /// module are read under the arguments its template names (`S<Electrical>`, §8.4.3).
-    pub(super) fn first_differing_port(&mut self, template: &Nominal, inputs: &[BodyTypeId]) -> Option<PortDifference> {
+    /// module are read under the arguments its template names (`S<Electrical>`, §8.4.3), and the inputs of the bound under `device`,
+    /// the arguments of the device that carries the bound (`Fn([Electrical; V])` at `V = 2`).
+    pub(super) fn first_differing_port(&mut self, template: &Nominal, inputs: &[BodyTypeId], device: &Substitution) -> Option<PortDifference> {
         let module = template.declaration;
-        let wanted: Vec<Option<CheckedType>> = inputs.iter().map(|input| self.bound_input_type(*input)).collect();
+        let wanted: Vec<Option<CheckedType>> = inputs.iter().map(|input| self.bound_input_type(*input).map(|ty| device.apply(&ty))).collect();
         let mut arguments = Substitution::new();
         for (parameter, argument) in self.generic_signature(module).parameters().iter().zip(&template.arguments) {
             arguments.bind(parameter.declaration, argument.clone());
@@ -62,8 +63,8 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// `E0360` for the template's module against the bound `Fn(inputs)` of `parameter`, `false` after it. A module that fits is `true`.
-    pub(super) fn module_fits_callable(&mut self, template: &Nominal, parameter: &str, inputs: &[BodyTypeId], file: FileId, span: Span) -> bool {
-        let Some(difference) = self.first_differing_port(template, inputs) else { return true };
+    pub(super) fn module_fits_callable(&mut self, template: &Nominal, parameter: &str, inputs: &[BodyTypeId], device: &Substitution, file: FileId, span: Span) -> bool {
+        let Some(difference) = self.first_differing_port(template, inputs, device) else { return true };
         let name = self.state.design.declaration_data(template.declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let message = format!("module `{name}` does not satisfy the bound `Fn` of `{parameter}`: {} (§8.4.5)", difference.what);
         self.coded(file, "E0360", span, message, "a module whose ports differ from the bound");
