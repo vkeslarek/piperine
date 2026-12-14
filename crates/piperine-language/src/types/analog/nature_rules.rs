@@ -46,21 +46,19 @@ impl NatureRules {
         }
     }
 
-    /// Whether two continuous natures are compatible and so connect (§4 rule 13): the same
-    /// nature, or potential quantities of one name and, when both declare `flow`, flow
-    /// quantities of one name. A signal-flow `VSignal` meets an `Electrical` port this way.
+    /// Whether two continuous natures are compatible and so connect (§4 rule 13): the same nature, or the same quantity
+    /// `Q` of `Potential<Q>` and, where both implement one, the same `Q` of `Flow<Q>`. A quantity is a declared type, so two
+    /// quantities declared apart do not connect whatever their spelling; a nature still written with fields names its
+    /// quantities by label, which meets a type or a label of its spelling. A signal-flow `VSignal` meets an `Electrical`
+    /// port this way.
     pub(in crate::types) fn compatible(design: &Design, left: DeclarationId, right: DeclarationId) -> bool {
         if left == right {
             return true;
         }
-        let quantity = |nature: DeclarationId, role: QuantityRole| {
-            design.declaration_data(nature).children.iter().find_map(|c| match &design.declaration_data(*c).kind {
-                DeclarationKind::Quantity(q) if q.role == role => Some(design.declaration_data(*c).name.as_ref().map_or_else(String::new, |n| n.text.clone())),
-                _ => None,
-            })
+        let same = |role: QuantityRole| match (design.quantity_identity(left, role), design.quantity_identity(right, role)) {
+            (Some(left), Some(right)) => Some(left.same(&right)),
+            _ => None,
         };
-        let potentials = quantity(left, QuantityRole::Potential);
-        let flows = (quantity(left, QuantityRole::Flow), quantity(right, QuantityRole::Flow));
-        potentials.is_some() && potentials == quantity(right, QuantityRole::Potential) && (flows.0.is_none() || flows.1.is_none() || flows.0 == flows.1)
+        same(QuantityRole::Potential) == Some(true) && same(QuantityRole::Flow) != Some(false)
     }
 }

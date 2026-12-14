@@ -6893,9 +6893,11 @@ digital for Tour { on clk.rise() { emit("seen", t: now()); } }</pre>
 <div class="table-wrap"><table>
 <tbody>
 <tr><td><code>Bit</code></td><td>The discrete carrier. <code>Bit</code> is a bit, <code>Bit&lt;u8&gt;</code> a byte, <code>Bit&lt;f64&gt;</code> a real-valued event stream; any of them starts at the value you write, or at its type's default.</td></tr>
-<tr><td><code>Electrical</code></td><td>Voltage across, current through, with the accessors <code>v</code> and <code>i</code>.</td></tr>
-<tr><td><code>Thermal</code></td><td>Temperature and power, with <code>temp</code> and <code>pwr</code>.</td></tr>
-<tr><td><code>VSignal</code></td><td>A voltage-only nature, for signals that carry no current.</td></tr>
+<tr><td><code>Electrical</code></td><td>Voltage across, current through: it implements <code>Potential&lt;Voltage&gt;</code> and <code>Flow&lt;Current&gt;</code>.</td></tr>
+<tr><td><code>Thermal</code></td><td>Temperature and power: <code>Potential&lt;Temperature&gt;</code> and <code>Flow&lt;Power&gt;</code>.</td></tr>
+<tr><td><code>VSignal</code></td><td>A voltage-only nature, for signals that carry no current: <code>Potential&lt;Voltage&gt;</code> alone.</td></tr>
+<tr><td><code>Voltage</code>, <code>Current</code>, <code>Temperature</code>, <code>Power</code></td><td>The quantities, each a unit struct; two natures with the same quantities connect.</td></tr>
+<tr><td><code>v</code>, <code>i</code>, <code>temp</code>, <code>pwr</code></td><td>The probes: ordinary functions bounded by their quantity, so <code>v</code> reads any nature whose potential is a <code>Voltage</code>, one you declare included.</td></tr>
 <tr><td><code>Short</code></td><td>A module that makes its two nodes the same node.</td></tr>
 </tbody></table></div>
 
@@ -6936,7 +6938,7 @@ digital for Latch { on clk.rise() { q <- d; } }</pre>
 
 <div class="table-wrap"><table>
 <tbody>
-<tr><td><code>State</code></td><td>A unitless nature for internal states.</td></tr>
+<tr><td><code>State</code></td><td>A unitless nature for internal states, its quantities <code>Value</code> and <code>Rate</code> read by the probes <code>pos</code> and <code>rate</code>.</td></tr>
 <tr><td><code>vt</code></td><td>The thermal voltage at the temperature you pass: <code>vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))</code> is the run's.</td></tr>
 <tr><td><code>multiplicity</code></td><td>The run's multiplicity, <code>simparam("multiplicity")</code>: <code>Some</code> when the run sets it, else <code>None</code>.</td></tr>
 <tr><td><code>white_noise</code>, <code>flicker_noise</code>, <code>noise_table</code></td><td>Noise sources with a flat, a 1/f and a tabulated spectrum.</td></tr>

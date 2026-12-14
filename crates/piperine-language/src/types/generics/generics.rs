@@ -107,7 +107,7 @@ impl GenericSignature {
                 let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 Some(match parameter {
                     GenericParamData::Type { bounds, default } => {
-                        let bounds: Vec<GenericBound> = bounds.iter().filter_map(|path| Self::bound(design, *path)).collect();
+                        let bounds = Self::written_bounds(design, bounds);
                         let kind = if bounds.contains(&GenericBound::Nature) { ParameterKind::Nature } else { ParameterKind::Type };
                         GenericParameter { declaration: *child, name, kind, bounds, default: default.map(ParameterDefault::Type) }
                     }
@@ -151,6 +151,16 @@ impl GenericSignature {
     pub fn is_callable(design: &Design, param: DeclarationId) -> bool {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.declaration_data(param).kind else { return false };
         bounds.iter().any(|path| matches!(Self::bound(design, *path), Some(GenericBound::Callable { .. })))
+    }
+
+    /// The bounds the paths `paths` name, in order, and `Nature` after them when one names a trait that has it among its
+    /// supertraits (`N: Continuous` stands for a nature, §3.7.3, §4).
+    pub(in crate::types) fn written_bounds(design: &Design, paths: &[PathId]) -> Vec<GenericBound> {
+        let mut bounds: Vec<GenericBound> = paths.iter().filter_map(|path| Self::bound(design, *path)).collect();
+        if !bounds.contains(&GenericBound::Nature) && paths.iter().any(|path| design.bound_gives_nature(*path)) {
+            bounds.push(GenericBound::Nature);
+        }
+        bounds
     }
 
     /// The bound a path names, `None` for a name that is no trait (`GenericsSolver::generic_signature`

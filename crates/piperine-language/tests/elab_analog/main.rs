@@ -10,3 +10,4 @@ mod named_results;
 mod natures;
 mod observables;
 mod operators;
+mod probes;

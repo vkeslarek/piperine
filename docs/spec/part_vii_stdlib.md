@@ -106,7 +106,9 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `init` | module, result `Event` | §22.1.6 | `changed` |
 | `every` | module, result `Event` | §22.1.7 | `at` |
 | `since` | module, result `f64` | §22.1.8 | `changed`, `now` |
-| `State` | nature | §22.2.1 | — |
+| `State` | nature | §22.2.1 | `Potential`, `Flow` |
+| `Value`, `Rate` | quantity struct | §22.2.1 | — |
+| `pos`, `rate` | `fn` | §22.2.1 | `potential`, `flow` |
 | `vt` | `fn` | §22.2.2 | — |
 | `multiplicity` | `fn` | §22.2.2 | `simparam` |
 | `white_noise`, `flicker_noise`, `noise_table` | module, result `f64` | §22.2.3 | `noise`, `freq` |
@@ -676,13 +678,35 @@ In an analysis run at a transient's last instant `now()` is that instant (§16.2
 A unitless nature for states of order one.
 
 ```rust
-pub nature State {
-    potential: Value { access: pos, abstol: 1u },
-    flow: Rate { access: rate, abstol: 1n },
+/// The potential of a `State` node: the value an integrator or a filter keeps.
+pub struct Value;
+
+/// The flow of a `State` branch: the rate its row balances.
+pub struct Rate;
+
+/// The state nature of the integrators and filters below: a node whose potential is a value and whose flow is a rate.
+pub nature State;
+
+impl Potential<Value> for State {
+    const ABSTOL: f64 = 1u;
+}
+
+impl Flow<Rate> for State {
+    const ABSTOL: f64 = 1n;
+}
+
+/// The value of the `State` branch from `a` to `b`, `b` left out the reference (§14.1).
+pub fn pos<N: Potential<Value>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+
+/// The rate of the `State` branch from `a` to `b`, `b` left out the reference (§14.1).
+pub fn rate<N: Flow<Rate>>(a: N, b: Option<N>) -> f64 {
+    flow(a, b)
 }
 ```
 
-1. `pos(y)` is the potential probe and `rate(y)` the flow probe of a `State` node.
+1. `pos(y)` is the potential probe and `rate(y)` the flow probe of a `State` node: two functions bounded by its quantities (§14.1).
 2. A row written as `rate(y) +> residual` carries an equation tested against `abstol` 1 n (§17.1).
 3. A user state **SHOULD** be normalized to order one before it is placed on a `State` node (§4 rule 4).
 4. `State` is the default nature of `idt`, `idtmod`, `slew`, `zi_nd` and `laplace_*`.

@@ -1,0 +1,264 @@
+//! What the capabilities of a nature give, read from the resolved tree (part II §4, §6, §14.1). A probe is a call of
+//! `potential`, of `flow`, or of a function whose body is one such call over its own parameters (`v`, `i`, a model's
+//! `volts`); a trait whose supertraits reach `Nature` makes the parameter it bounds a nature (`N: Continuous`); the value
+//! the carriers of a discrete nature hold is the `V` of its `impl Discrete<V>`, and the quantities of a continuous
+//! nature are the types `Q` of its impls of `Potential<Q>` and `Flow<Q>`. A nature still written with fields answers
+//! the same questions from its fields.
+
+use super::Design;
+use super::body::{BodyExpressionKind, BodyStatementKind, BodyTypeKind, QuantityRole};
+use super::builtin::BuiltinRole;
+use super::declaration::{DeclarationKind, FnParamData, GenericParamData, NatureFieldNode};
+use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId};
+use super::language_items::LanguageItem;
+use super::resolution::PomResolution;
+use super::{GenericArgumentNode, GenericArgumentsNode};
+
+/// The type the carriers of a discrete nature hold: the type written in its `impl Discrete<V>` (or its `value` field), and
+/// the generic parameter of the nature that type stands for, when it stands for one (`Bit<T>` holds its `T`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DiscreteValue {
+    /// The type as written.
+    pub written: BodyTypeId,
+    /// The generic parameter of the nature the written type names, `None` when it names a type of its own.
+    pub parameter: Option<DeclarationId>,
+}
+
+/// What a quantity of a continuous nature is, for the connection of two natures (§4): the type `Q` its impl names, or the
+/// label of a field of a nature still written with fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum QuantityIdentity {
+    /// The declaration of the type `Q` of an `impl Potential<Q>` or `impl Flow<Q>`.
+    Declared(DeclarationId, String),
+    /// The label of a `potential:` or `flow:` field, by its spelling.
+    Spelled(String),
+}
+
+impl QuantityIdentity {
+    /// Whether two quantities are one: the same declared type; a label meets a type or a label of its spelling.
+    pub(crate) fn same(&self, other: &QuantityIdentity) -> bool {
+        match (self, other) {
+            (QuantityIdentity::Declared(left, _), QuantityIdentity::Declared(right, _)) => left == right,
+            _ => self.spelling() == other.spelling(),
+        }
+    }
+
+    /// The name the quantity is written with.
+    fn spelling(&self) -> &str {
+        match self {
+            QuantityIdentity::Declared(_, name) | QuantityIdentity::Spelled(name) => name,
+        }
+    }
+}
+
+impl Design {
+    /// The quantity a call of what `resolution` names reads (§14.1): `potential` and `flow`, and a probe function, whose
+    /// body is one call of a probe over its own parameters in order (`fn v<N: Potential<Voltage>>(a: N, b: Option<N>) -> f64
+    /// { potential(a, b) }`). `None` for any other name.
+    pub fn probe_role(&self, resolution: PomResolution) -> Option<QuantityRole> {
+        let mut seen = Vec::new();
+        let mut at = resolution;
+        loop {
+            if let Some(role) = self.language_items().probe_role(at) {
+                return Some(role);
+            }
+            let PomResolution::Declaration(function) = at else { return None };
+            if seen.contains(&function) {
+                return None;
+            }
+            seen.push(function);
+            at = self.passed_on_probe(function)?;
+        }
+    }
+
+    /// Whether a call of what `resolution` names is a probe: `potential`, `flow` or a probe function.
+    pub fn names_probe(&self, resolution: PomResolution) -> bool {
+        self.probe_role(resolution).is_some()
+    }
+
+    /// Whether `resolution` names a probe function written in MSL, not `potential` or `flow` themselves.
+    pub fn names_written_probe(&self, resolution: PomResolution) -> bool {
+        self.names_probe(resolution) && self.language_items().probe_role(resolution).is_none()
+    }
+
+    /// What the callee of the one call the body of `function` is names, when `function` forwards its parameters to it:
+    /// one or two parameters, the call's arguments those parameters in order, a second argument `None` or left out where
+    /// the function has one parameter.
+    fn passed_on_probe(&self, function: DeclarationId) -> Option<PomResolution> {
+        let DeclarationKind::Fn(data) = &self.declaration_data(function).kind else { return None };
+        let [statement] = data.body.as_ref()?.statements.as_slice() else { return None };
+        let BodyStatementKind::Expression { expression, semi: false } = &self.statement_node(*statement).kind else { return None };
+        let BodyExpressionKind::Call { callee, arguments, params: None, .. } = &self.expression_node(*expression).kind else { return None };
+        let parameters = self.named_parameters(function)?;
+        if arguments.iter().any(|argument| argument.name.is_some() || argument.forward) {
+            return None;
+        }
+        let forwards = match (parameters.as_slice(), arguments.as_slice()) {
+            ([first], [a]) => self.names_declaration(a.value, *first),
+            ([first], [a, b]) => self.names_declaration(a.value, *first) && self.names_none(b.value),
+            ([first, second], [a, b]) => self.names_declaration(a.value, *first) && self.names_declaration(b.value, *second),
+            _ => false,
+        };
+        let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
+        forwards.then(|| self.last_resolution(*path))
+    }
+
+    /// The named parameters of `function` in order; `None` when it has `self` or a variadic one.
+    fn named_parameters(&self, function: DeclarationId) -> Option<Vec<DeclarationId>> {
+        let mut found = Vec::new();
+        for child in &self.declaration_data(function).children {
+            match &self.declaration_data(*child).kind {
+                DeclarationKind::FnParam(FnParamData::Named { .. }) => found.push(*child),
+                DeclarationKind::FnParam(_) => return None,
+                _ => {}
+            }
+        }
+        Some(found)
+    }
+
+    /// Whether `expr` is a path that names the declaration `wanted`.
+    fn names_declaration(&self, expr: BodyExpressionId, wanted: DeclarationId) -> bool {
+        matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.last_resolution(*path) == PomResolution::Declaration(wanted))
+    }
+
+    /// Whether `expr` is a path that names `Option::None`: a probe's second node left out.
+    pub fn names_none(&self, expr: BodyExpressionId) -> bool {
+        matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone))
+    }
+
+    /// What the last segment of `path` resolved to.
+    fn last_resolution(&self, path: PathId) -> PomResolution {
+        self.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)
+    }
+
+    /// Whether the bound `path` names a trait that is `Nature` or reaches it through its supertraits, however far
+    /// (`Continuous: Nature`, `Flow<Q>: Continuous`): the parameter it bounds stands for a nature (§3.7.3, §4).
+    pub fn bound_gives_nature(&self, path: PathId) -> bool {
+        let mut pending = vec![self.last_resolution(path)];
+        let mut seen = Vec::new();
+        while let Some(resolution) = pending.pop() {
+            match resolution {
+                PomResolution::Builtin(builtin) if builtin.role() == BuiltinRole::NatureBound => return true,
+                PomResolution::Declaration(declaration) if !seen.contains(&declaration) => {
+                    seen.push(declaration);
+                    if let DeclarationKind::Trait(data) = &self.declaration_data(declaration).kind {
+                        pending.extend(data.supertraits.iter().map(|supertrait| self.last_resolution(*supertrait)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// The type the carriers of the discrete nature `nature` hold, once resolution has finished.
+    pub(crate) fn discrete_value(&self, nature: DeclarationId) -> Option<DiscreteValue> {
+        self.discrete_value_of_impls(nature, &self.impls_of(nature))
+    }
+
+    /// [`Design::discrete_value`] while resolution still writes the self types: the impls found by a scan.
+    pub(crate) fn discrete_value_while_resolving(&self, nature: DeclarationId) -> Option<DiscreteValue> {
+        self.discrete_value_of_impls(nature, &self.impls_while_resolving(nature))
+    }
+
+    /// The type the carriers of `nature` hold: its `value` field's, or the `V` of its `impl Discrete<V>` among `impls`.
+    fn discrete_value_of_impls(&self, nature: DeclarationId, impls: &[DeclarationId]) -> Option<DiscreteValue> {
+        let DeclarationKind::Nature(data) = &self.declaration_data(nature).kind else { return None };
+        if let Some(written) = data.fields.iter().find_map(|field| if let NatureFieldNode::Value { value_type, .. } = field { Some(*value_type) } else { None }) {
+            let parameter = match self.type_resolution(written) {
+                PomResolution::Declaration(parameter) if self.is_generic_parameter_of(parameter, nature) => Some(parameter),
+                _ => None,
+            };
+            return Some(DiscreteValue { written, parameter });
+        }
+        let (implementation, trait_path) = self.capability_impl(impls, LanguageItem::DiscreteCapability)?;
+        let written = self.first_type_argument(trait_path)?;
+        let parameter = match self.type_resolution(written) {
+            PomResolution::Declaration(parameter) if self.is_generic_parameter_of(parameter, implementation) => self.nature_parameter_written_as(implementation, nature, parameter),
+            _ => None,
+        };
+        Some(DiscreteValue { written, parameter })
+    }
+
+    /// The quantity of `role` of the continuous nature `nature`, for a connection (§4): the type `Q` of its impl of
+    /// `Potential<Q>` or `Flow<Q>`, or the label of its field.
+    pub(crate) fn quantity_identity(&self, nature: DeclarationId, role: QuantityRole) -> Option<QuantityIdentity> {
+        let DeclarationKind::Nature(data) = &self.declaration_data(nature).kind else { return None };
+        if !data.fields.is_empty() {
+            return self.declaration_data(nature).children.iter().find_map(|child| match &self.declaration_data(*child).kind {
+                DeclarationKind::Quantity(quantity) if quantity.role == role => Some(QuantityIdentity::Spelled(self.declaration_data(*child).name.as_ref().map_or_else(String::new, |name| name.text.clone()))),
+                _ => None,
+            });
+        }
+        let capability = if role == QuantityRole::Potential { LanguageItem::PotentialCapability } else { LanguageItem::FlowCapability };
+        let (_, trait_path) = self.capability_impl(&self.impls_of(nature), capability)?;
+        let quantity = self.first_type_argument(trait_path)?;
+        let spelling = match &self.type_node(quantity).kind {
+            BodyTypeKind::Path(path) => self.path_node(*path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone()),
+            _ => String::new(),
+        };
+        Some(match self.type_resolution(quantity) {
+            PomResolution::Declaration(declaration) => QuantityIdentity::Declared(declaration, spelling),
+            _ => QuantityIdentity::Spelled(spelling),
+        })
+    }
+
+    /// The probe function that reads the quantity `quantity` through the capability `capability` (`v` for `Potential<Voltage>`):
+    /// a function whose first parameter is of a type parameter bounded by `capability<quantity>`. Of several, the one declared
+    /// beside the quantity, else the first declared. It names the quantity's access in the IR.
+    pub fn probe_function_of(&self, capability: LanguageItem, quantity: DeclarationId) -> Option<DeclarationId> {
+        let readers: Vec<DeclarationId> = (0..self.declaration_count())
+            .map(|index| DeclarationId(index as u32))
+            .filter(|function| matches!(self.declaration_data(*function).kind, DeclarationKind::Fn(_)) && self.reads_through(*function, capability, quantity))
+            .collect();
+        let beside = self.declaration_data(quantity).parent;
+        readers.iter().copied().find(|function| self.declaration_data(*function).parent == beside).or_else(|| readers.first().copied())
+    }
+
+    /// Whether `function` is a probe function whose first parameter's type parameter is bounded by `capability<quantity>`.
+    fn reads_through(&self, function: DeclarationId, capability: LanguageItem, quantity: DeclarationId) -> bool {
+        if !self.names_written_probe(PomResolution::Declaration(function)) {
+            return false;
+        }
+        let Some(parameters) = self.named_parameters(function) else { return false };
+        let Some(ty) = parameters.first().and_then(|first| self.declared_type(*first)) else { return false };
+        let PomResolution::Declaration(parameter) = self.type_resolution(ty) else { return false };
+        let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.declaration_data(parameter).kind else { return false };
+        bounds.iter().any(|bound| {
+            self.language_items().names(self.last_resolution(*bound), capability)
+                && self.first_type_argument(*bound).is_some_and(|argument| self.type_resolution(argument) == PomResolution::Declaration(quantity))
+        })
+    }
+
+    /// The first of `impls` that implements the capability `item`, with the path of the trait it writes.
+    fn capability_impl(&self, impls: &[DeclarationId], item: LanguageItem) -> Option<(DeclarationId, PathId)> {
+        impls.iter().find_map(|candidate| {
+            let DeclarationKind::Impl(data) = &self.declaration_data(*candidate).kind else { return None };
+            let path = data.trait_?;
+            self.language_items().names(self.last_resolution(path), item).then_some((*candidate, path))
+        })
+    }
+
+    /// The first type argument written on the last segment of `path` (`Q` of `Potential<Q>`).
+    fn first_type_argument(&self, path: PathId) -> Option<BodyTypeId> {
+        match &self.path_node(path).segments.last()?.arguments {
+            Some(GenericArgumentsNode::Angle { arguments, .. }) => arguments.iter().find_map(|argument| if let GenericArgumentNode::Type(ty) = argument { Some(*ty) } else { None }),
+            _ => None,
+        }
+    }
+
+    /// Whether `parameter` is a generic type parameter declared by `owner`.
+    fn is_generic_parameter_of(&self, parameter: DeclarationId, owner: DeclarationId) -> bool {
+        matches!(self.declaration_data(parameter).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. })) && self.declaration_data(parameter).parent == Some(owner)
+    }
+
+    /// The generic parameter of `nature` that the parameter `parameter` of `implementation` is written in place of in the
+    /// impl's self type (`impl<T: Repr> Discrete<T> for Bit<T>`: the `T` of `Bit`).
+    fn nature_parameter_written_as(&self, implementation: DeclarationId, nature: DeclarationId, parameter: DeclarationId) -> Option<DeclarationId> {
+        let DeclarationKind::Impl(data) = &self.declaration_data(implementation).kind else { return None };
+        let BodyTypeKind::Path(path) = &self.type_node(data.self_value_type).kind else { return None };
+        let Some(GenericArgumentsNode::Angle { arguments, .. }) = &self.path_node(*path).segments.last()?.arguments else { return None };
+        let position = arguments.iter().position(|argument| matches!(argument, GenericArgumentNode::Type(ty) if self.type_resolution(*ty) == PomResolution::Declaration(parameter)))?;
+        self.declaration_data(nature).children.iter().copied().filter(|child| matches!(self.declaration_data(*child).kind, DeclarationKind::GenericParam(_))).nth(position)
+    }
+}

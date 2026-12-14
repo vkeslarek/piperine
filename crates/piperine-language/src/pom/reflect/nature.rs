@@ -3,7 +3,7 @@
 use super::{Declaration, ReflectedExpression, Reflect, ReflectedType};
 use crate::pom::body::QuantityRole;
 use crate::pom::declaration::{
-    DeclarationKind, DeclaredNatureData, NatureFieldNode, QuantityData,
+    DeclarationKind, QuantityData,
 };
 use crate::pom::resolution::NatureKind;
 
@@ -17,14 +17,6 @@ pub struct ReflectedNature<'d> {
 
 
 impl<'d> ReflectedNature<'d> {
-    /// The stored payload of this nature declaration.
-    fn data(self) -> &'d DeclaredNatureData {
-        match self.declaration.kind() {
-            DeclarationKind::Nature(n) => n,
-            _ => unreachable!("Nature handle over a non-nature declaration"),
-        }
-    }
-
     /// `Conservative`, `SignalFlow`, `Discrete` or `Invalid`, by the fields declared, or for a nature with no body by the impls of
     /// `Discrete`, `Potential` and `Flow` it has.
     pub fn kind(self) -> NatureKind {
@@ -57,12 +49,10 @@ impl<'d> ReflectedNature<'d> {
         design.impls_of(self.declaration.id()).into_iter().filter_map(|i| Declaration::new(design, i).as_impl()).collect()
     }
 
-    /// The type of the first `value: T` field.
+    /// The type its carriers hold, as written: the `V` of its `impl Discrete<V>` (or its `value: T` field).
     pub fn value_type(self) -> Option<ReflectedType<'d>> {
-        self.data().fields.iter().find_map(|f| match f {
-            NatureFieldNode::Value { value_type: ty, .. } => Some(self.declaration.design().value_type(*ty)),
-            _ => None,
-        })
+        let design = self.declaration.design();
+        design.discrete_value(self.declaration.id()).map(|value| design.value_type(value.written))
     }
 }
 

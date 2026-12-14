@@ -4,7 +4,7 @@
 //! `E0181`, §5.2.15).
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData, LanguageItem, NatureFieldNode, NatureKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData, LanguageItem, NatureKind, PomResolution};
 
 use crate::types::check::Checker;
 use super::AnalogTyping;
@@ -163,15 +163,11 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
     /// nature (the carrier's type then depends on its arguments).
     fn nature_value(&mut self, nature: DeclarationId) -> Option<CheckedType> {
         let design = self.checker.state.design;
-        let DeclarationKind::Nature(data) = &design.declaration_data(nature).kind else { return None };
-        let value = data.fields.iter().find_map(|field| match field {
-            NatureFieldNode::Value { value_type: ty, .. } => Some(*ty),
-            _ => None,
-        })?;
-        if matches!(design.type_resolution(value), PomResolution::Declaration(parameter) if matches!(design.declaration_data(parameter).kind, DeclarationKind::GenericParam(_))) {
+        let value = design.discrete_value(nature)?;
+        if value.parameter.is_some() {
             return None;
         }
-        self.checker.expressions().lower_type(value)
+        self.checker.expressions().lower_type(value.written)
     }
 
     /// The `resolve` of the `impl` `decl`: the only function, `fn resolve<const N: usize>(drives: [X; N]) -> V`.

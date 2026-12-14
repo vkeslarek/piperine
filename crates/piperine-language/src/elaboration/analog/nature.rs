@@ -116,8 +116,8 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The quantity of `role` a nature declared with no body has: the impl of `Potential<Q>` or `Flow<Q>` it writes gives the name
     /// of `Q`, and its `UNITS` and `ABSTOL` (the trait's defaults where the impl leaves one out). A `UNITS` that is not a string
-    /// literal, and an `ABSTOL` that is not a positive const `f64`, are `E0204` (Part II §4 rule 5). The access name is empty: a
-    /// probe is an ordinary function, and no declaration of the nature names one.
+    /// literal, and an `ABSTOL` that is not a positive const `f64`, are `E0204` (Part II §4 rule 5). A
+    /// probe is an ordinary function, and the access the IR carries is the name of the one that reads this quantity.
     fn capability_quantity(&mut self, nature: DeclarationId, role: QuantityRole) -> Option<IrQuantity> {
         let capability = if role == QuantityRole::Potential { LanguageItem::PotentialCapability } else { LanguageItem::FlowCapability };
         let design = self.state.design;
@@ -148,7 +148,20 @@ impl AnalogLowering<'_, '_, '_> {
                 Err(fault) => self.const_fault(&fault, "an `ABSTOL`"),
             }
         }
-        Some(IrQuantity { name, access: String::new(), units, abstol })
+        // the access is the name of the probe function that reads the quantity through this capability (`v` for `Potential<Voltage>`)
+        let access = self.quantity_type(trait_path).and_then(|quantity| design.probe_function_of(capability, quantity)).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())).unwrap_or_default();
+        Some(IrQuantity { name, access, units, abstol })
+    }
+
+    /// The declaration of the quantity type `Q` in the `Potential<Q>` or `Flow<Q>` path `trait_path` of an impl.
+    fn quantity_type(&self, trait_path: crate::pom::PathId) -> Option<DeclarationId> {
+        let design = self.state.design;
+        let Some(GenericArgumentsNode::Angle { arguments, .. }) = design.path_node(trait_path).segments.last().and_then(|segment| segment.arguments.clone()) else { return None };
+        let Some(GenericArgumentNode::Type(ty)) = arguments.first() else { return None };
+        match design.type_resolution(*ty) {
+            PomResolution::Declaration(quantity) => Some(quantity),
+            _ => None,
+        }
     }
 
     /// The name of the quantity type `Q` in the `Potential<Q>` or `Flow<Q>` path `trait_path` of an impl; empty when it names none.

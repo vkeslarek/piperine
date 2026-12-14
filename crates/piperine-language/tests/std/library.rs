@@ -730,7 +730,7 @@ fn each_namespace_holds_its_section() {
     let names = |ns: &str| StdDesign::pub_names(&design, ns);
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
     assert_eq!(names("constants"), set(&["PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
-    assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Short"]), "carriers: §4 and §11");
+    assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Voltage", "Current", "Temperature", "Power", "v", "i", "temp", "pwr", "Short"]), "carriers: §4 and §11");
     for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option", "numbers"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
         for (space, name) in INDEX_AHEAD_OF_STD.iter().filter(|(space, _)| *space == ns) {
@@ -886,7 +886,7 @@ fn prelude_exports_equal_the_index() {
         }
     }
     let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member).map(|n| n.name).collect();
-    wanted.extend(["Bit", "Electrical", "Thermal", "VSignal", "Short", "PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"].map(String::from));
+    wanted.extend(["Bit", "Electrical", "Thermal", "VSignal", "Voltage", "Current", "Temperature", "Power", "v", "i", "temp", "pwr", "Short", "PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"].map(String::from));
     // the variants of `Option`, which the prelude re-exports beside the enum (§22.10)
     wanted.extend(["Some", "None"].map(String::from));
     // spec-ahead and std-behind entries (explicit-unknowns, the lists above): by name across namespaces
@@ -1475,4 +1475,24 @@ fn the_capability_traits_of_a_nature_are_declared() {
     let conservative: BTreeSet<String> = OperatorImpls::self_types(&design, "core::Conservative");
     assert_eq!(continuous, BTreeSet::from(["N".to_string()]), "the blanket impl of Continuous");
     assert_eq!(conservative, BTreeSet::from(["N".to_string()]), "the blanket impl of Conservative");
+}
+
+#[test]
+fn name15_ac1_declare_v_i_temp_pwr_functions_bounded() {
+    let design = StdDesign::embedded();
+    for (name, bound) in [("v", "Potential<Voltage>"), ("i", "Flow<Current>"), ("temp", "Potential<Temperature>"), ("pwr", "Flow<Power>")] {
+        let function = design.std_crate().find(&format!("carriers::{name}")).and_then(|found| found.as_function()).unwrap_or_else(|| panic!("std::carriers declares the function `{name}`"));
+        let generics = function.generics();
+        assert_eq!(generics.len(), 1, "`{name}` is generic over its nature");
+        let bounds: Vec<&str> = generics[0].bounds().into_iter().map(|path| path.text()).collect();
+        assert_eq!(bounds, [bound], "`{name}` is bounded by its quantity");
+        assert_eq!(function.params().len(), 2, "`{name}` takes a node and an optional second one");
+    }
+    for nature in ["Electrical", "Thermal", "VSignal", "Bit"] {
+        let declared = design.std_crate().find(&format!("carriers::{nature}")).and_then(|found| found.as_nature()).unwrap_or_else(|| panic!("std::carriers declares `{nature}`"));
+        assert!(declared.quantities().is_empty(), "`{nature}` has no body, so no attribute of it names a probe");
+    }
+    for quantity in ["Voltage", "Current", "Temperature", "Power"] {
+        assert!(design.std_crate().find(&format!("carriers::{quantity}")).and_then(|found| found.as_struct()).is_some(), "the quantity `{quantity}` is a unit struct");
+    }
 }

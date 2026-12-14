@@ -105,11 +105,11 @@ impl Design {
         self.path_node(bound).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution)
     }
 
-    /// Is `decl` a generic parameter bounded by the core `Nature` (§3.4.2)? The
-    /// bound counts by what it resolved to, not by how it is spelled.
+    /// Is `decl` a generic parameter bounded by the core `Nature`, or by a trait that has it among its supertraits
+    /// (`N: Continuous`, §3.4.2, §4)? The bound counts by what it resolved to, not by how it is spelled.
     pub(crate) fn is_nature_generic(&self, decl: DeclarationId) -> bool {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.declaration_data(decl).kind else { return false };
-        bounds.iter().any(|b| matches!(self.bound_resolution(*b), PomResolution::Builtin(t) if t.role() == BuiltinRole::NatureBound))
+        bounds.iter().any(|b| self.bound_gives_nature(*b))
     }
 
     /// Is `decl` a generic parameter with a bound that resolved to nothing?
@@ -707,16 +707,22 @@ impl<'design> Classifier<'design> {
     }
 
 
-    /// A call whose callee is the access name of a quantity, or `std`'s
-    /// `potential` / `flow`: what this call decides about the callee. A
-    /// declaration in scope with that name already resolved the path and wins. An
+    /// A call of a probe (`potential`, `flow`, or a function whose body is one call of a probe over its parameters, as
+    /// `v` and `i` are, §14.1), or of the access name of a quantity of a nature written with fields: what this call decides
+    /// about the callee. A declaration in scope with that name already resolved the path and wins, but the access name of
+    /// the first argument's nature, written with fields, names its quantity before a probe function of the prelude. An
     /// access never falls back to a quantity of another nature.
     fn probe_callee(&self, callee: BodyExpressionId, first: Option<BodyExpressionId>, access: &BTreeMap<String, Vec<DeclarationId>>) -> Option<Probed> {
         let BodyExpressionKind::Path(path) = &self.design.expression_node(callee).kind else { return None };
         let node = self.design.path_node(*path);
         let [segment] = node.segments.as_slice() else { return None };
         match segment.resolution {
-            resolution if self.design.language_items().names_probe_function(resolution) => Some(Probed::Probe(*path, segment.resolution)),
+            resolution if self.design.names_written_probe(resolution) => {
+                let nature = first.and_then(|e| self.nature_of_expression(e));
+                let by_nature = nature.and_then(|n| access.get(&segment.name.text)?.iter().copied().find(|q| self.design.declaration_data(*q).parent == Some(n)));
+                Some(Probed::Probe(*path, by_nature.map_or(resolution, PomResolution::Declaration)))
+            }
+            resolution if self.design.names_probe(resolution) => Some(Probed::Probe(*path, segment.resolution)),
             PomResolution::Unresolved if segment.arguments.is_none() => {
                 let candidates = access.get(&segment.name.text)?;
                 let nature = first.and_then(|e| self.nature_of_expression(e));

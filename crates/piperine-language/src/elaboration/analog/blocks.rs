@@ -8,7 +8,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::bound_lets::NamedValues;
 use crate::refusal::forms::AnalogForm;
 use crate::types::Callee;
-use crate::pom::{BehaviorKind, BuiltinKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind};
+use crate::pom::{BehaviorKind, BuiltinKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind, PathId};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
@@ -75,7 +75,7 @@ impl AnalogLowering<'_, '_, '_> {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(q)) => match &self.state.design.declaration_data(q).kind {
                     DeclarationKind::Quantity(data) => data.role == crate::pom::QuantityRole::Flow,
-                    _ => self.state.design.language_items().probe_role(PomResolution::Declaration(q)) == Some(crate::pom::QuantityRole::Flow),
+                    _ => self.state.design.probe_role(PomResolution::Declaration(q)) == Some(crate::pom::QuantityRole::Flow),
                 },
                 _ => false,
             },
@@ -436,6 +436,10 @@ impl AnalogLowering<'_, '_, '_> {
     /// A node argument: a port or signal of the body, or ground; parentheses around it name the same node (`v((x))`).
     pub(in crate::elaboration) fn lower_terminal(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Terminal> {
         let arg = self.peel_parentheses(arg);
+        // `None` in the place of a probe's second node is the reference (§14.1)
+        if self.state.design.names_none(arg) {
+            return Some(Terminal::Ground);
+        }
         // `if k > 0.5 { x } else { p }`: the node the choice folds to at elaboration (`node_choice.rs`)
         if let Some(chosen) = self.chosen_node(scope, arg) {
             return self.lower_terminal(scope, chosen?);
@@ -463,7 +467,15 @@ impl AnalogLowering<'_, '_, '_> {
             self.refuse(file, node.span, AnalogForm::NodeArgumentThatIsNotName);
             return None;
         };
-        match self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
+        self.lower_named_terminal(scope, arg, *path)
+    }
+
+    /// The terminal the path `path` (the node argument `arg`) names: a handle's node, a generated node, a node of the
+    /// frame or `gnd`.
+    fn lower_named_terminal(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId, path: PathId) -> Option<Terminal> {
+        let node = self.state.design.expression_node(arg).clone();
+        let file = self.state.design.declaration_data(node.owner).file;
+        match self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
             // a handle is the node the caller passed (`handles.rs`)
             PomResolution::Declaration(decl) if let Some(bound) = scope.digital.handles.get(&decl).copied() => self.lower_terminal(scope, bound),
             // a node declared in generation: the iteration's element, or the arm was not elaborated (`generation.rs`)

@@ -341,10 +341,8 @@ spec-closure	C397	run parity-behavior names no test waveform_templates::sm20_ac3
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice
 spec-closure	C402	run lang-std names no test library::sm22_ac2_device_without_instancemultiplicity_has_row_reason
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
-spec-closure	C408	run lang-std names no test library::name15_ac1_declare_v_i_temp_pwr_functions_bounded
 spec-closure	C409	run lang-types-carriers names no test carriers::name15_ac2_v_written_nature_without_potential_voltage_e0187
 spec-closure	C410	run lang-types-generics names no test generic_modules::name15_ac3_generic_module_n_continuous_checked_once_definition
-spec-closure	C411	run lang-elab-analog names no test probes::name15_ac4_user_fn_volts_reads_electrical_vsignal_user
 spec-closure	C412	run lang-msl names no test parser::name16_ac1_nature_n_written_accept_body_refused_parse
 spec-closure	C414	run lang-types-carriers names no test carriers::name16_ac3_two_continuous_natures_one_q_connect
 spec-closure	C416	run lang-elab-analog names no test closure_params::elab12_ac1_module_calls_param_closure_type_analog_ports

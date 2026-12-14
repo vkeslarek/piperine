@@ -4998,6 +4998,7 @@ T461 -> T462
 #### T472: `std::carriers` by capability
 
 **What**: `std/carriers.msl`: `nature Bit<T: Repr = bool>;`, `Electrical`, `Thermal`, `VSignal` with no body; the quantities `Voltage`, `Current`, `Temperature`, `Power` as unit structs; the impls of `Discrete<T>`, `Potential<Q>`, `Flow<Q>` with the units and tolerances the fields had; `v`, `i`, `temp`, `pwr` as functions bounded by their quantity; `Short<N: Continuous>`. `std/analog.msl` writes `State` by capability (`nature State;`, the quantities `Value` and `Rate`, the impls of `Potential<Value>` and `Flow<Rate>` with the tolerances its fields had, and `pos` and `rate` as functions bounded by them) (amendment A4, A4.7: the helper `potential_rate` of the first draft is withdrawn; `ddt(a, b)` is the derivative of a net from T497). The blanket impls of the carrier traits (T133) apply unchanged. No probe call site in `std` or `std::spice` changes. Lands the text of Part VII §22's `std::carriers`, §22.2.1's `State`, and of Part IV §11's `Short<N: Continuous>` (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+**Note** (2026-12-14, found by the 4c implementer): the task as written needs one general mechanism the text did not list, and lands it: (a) a probe is a call of `potential`, of `flow`, or of a function whose body is one call of a probe over its own parameters in order (NAME-03 AC 5; `Design::probe_role`, `pom/capabilities.rs`), so `v`, `i`, `temp`, `pwr`, `pos`, `rate` and a model's `volts` are classified, checked and elaborated as probes, the bounds of the function's first parameter decide which natures it reads (a miss keeps today's `E0206`, or `E0413` for a flow contribution, until T475 makes it `E0187`), and `None` in the place of the second node is the reference; (b) a type parameter whose bound reaches `Nature` through supertraits (`N: Continuous`, `N: Potential<Q>`) stands for a nature, so `Short<N: Continuous>` and the probe functions check; (c) the value a discrete nature holds is the `V` of its `impl Discrete<V>`; (d) two natures connect by the identity of the types `Q` of `Potential<Q>` and `Flow<Q>` (the rule of T164, needed here because `VSignal` meets `Electrical` through it; a nature still written with fields compares by label until T474); (e) a parameter of a blanket impl's own list takes any argument in its bound (`impl<Q, N: Potential<Q>> Continuous for N`); (f) the IR access of a quantity is the name of the probe function that reads it (`v` for `Potential<Voltage>`), so the IR of every design is unchanged and T471's empty access is closed; (g) a bound's arguments are read and never held, so a struct named only in a bound (`Voltage` of `Potential<Voltage>`) adds no type to the IR. Until T474, the access name of a first argument's nature written with fields names its quantity before a prelude probe function of the same name.
 **Where**: `crates/piperine-language/std/carriers.msl`
 **Depends on**: T471, T133
 **Requirement**: NAME-15
@@ -5006,8 +5007,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C408 (NAME-15 AC 1): `library::name15_ac1_declare_v_i_temp_pwr_functions_bounded` passes (`lang-std`)
-- [ ] C411 (NAME-15 AC 4): `probes::name15_ac4_user_fn_volts_reads_electrical_vsignal_user` passes (`lang-elab-analog`)
+- [x] C408 (NAME-15 AC 1): `library::name15_ac1_declare_v_i_temp_pwr_functions_bounded` passes (`lang-std`)
+- [x] C411 (NAME-15 AC 4): `probes::name15_ac4_user_fn_volts_reads_electrical_vsignal_user` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`, `crates/piperine-language/tests/elab_analog/probes.rs`
 **Gate**: Build; Run lang-std; Run lang-elab-analog

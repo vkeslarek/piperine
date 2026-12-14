@@ -507,6 +507,10 @@ impl ConstEval<'_, '_> {
         if let Some(Callee::Intrinsic(Intrinsic::Logic)) = self.types.callee(expr) {
             return self.logic_literal(expr, args);
         }
+        // a probe, a probe function's call included, has its value from the run (§14.1)
+        if matches!(&self.design.expression_node(expr).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. }) {
+            return Err(ConstFault::Dynamic { expression: expr, what: "a probe".to_string() });
+        }
         let function = match self.types.callee(expr) {
             Some(Callee::Function(function)) => FnValue::Named(function),
             // a core function of `std/core.msl` has its value from the run (§14)
@@ -515,7 +519,6 @@ impl ConstEval<'_, '_> {
                 Some(function) => function,
                 None => {
                     let what = match &self.design.expression_node(expr).kind {
-                        BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. } => "a probe",
                         BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. } => "the result of an instance",
                         _ => "a call that is not a function",
                     };

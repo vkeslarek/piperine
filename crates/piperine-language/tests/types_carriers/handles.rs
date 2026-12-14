@@ -13,7 +13,9 @@ fn a_handle_is_read_probed_passed_on_and_has_carrier_methods_in_the_checker() {
     // GN-11 AC 1 and 3, §3.1.5: a parameter of a nature type is probed (`v(a)`), passed to another function, and a
     // discrete one is read as its value and has carrier methods (`a.prev()`); `self` of an `impl` on a nature is a handle
     // (`temp(self)`)
-    let probed = "fn level(a: Electrical) -> f64 { v(a) }\nfn through(a: Electrical) -> f64 { level(a) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> through(o); }\n";
+    // `level` scales its probe: a body that is one probe call would make `level` a probe function itself (NAME-03 AC 5),
+    // a probe whose operand is the caller's node, not a function with a handle
+    let probed = "fn level(a: Electrical) -> f64 { 1.0 * v(a) }\nfn through(a: Electrical) -> f64 { level(a) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> through(o); }\n";
     assert_eq!(CheckedSource::standard_findings(probed), []);
     let discrete = "fn held(a: Bit) -> bool { a }\nfn before(a: Bit) -> bool { a.prev() }\nfn both(a: Bit) -> bool { held(a) && before(a) }\nmodule Top() { signal c: Bit = false; signal d: Bit = false; }\ndigital for Top { on c.rise() { d <- both(c); } }\n";
     assert_eq!(CheckedSource::standard_findings(discrete), []);
@@ -21,7 +23,9 @@ fn a_handle_is_read_probed_passed_on_and_has_carrier_methods_in_the_checker() {
     assert_eq!(CheckedSource::standard_findings(method), []);
     let design = Design::builder().source("top.msl", probed).build();
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{found:?}"));
-    let parameter = (0..design.declaration_count()).map(|index| DeclarationId(index as u32)).find(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::FnParam(_)) && design.declaration_data(*decl).name.as_ref().is_some_and(|name| name.text == "a")).expect("a parameter `a`");
+    // the parameter `a` of `level` (std's probe functions name theirs `a` too)
+    let level = |decl: DeclarationId| (0..design.declaration_count()).map(|index| DeclarationId(index as u32)).any(|function| matches!(design.declaration_data(function).kind, DeclarationKind::Fn(_)) && design.declaration_data(function).name.as_ref().is_some_and(|name| name.text == "level") && design.declaration_data(function).children.contains(&decl));
+    let parameter = (0..design.declaration_count()).map(|index| DeclarationId(index as u32)).find(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::FnParam(_)) && design.declaration_data(*decl).name.as_ref().is_some_and(|name| name.text == "a") && level(*decl)).expect("a parameter `a`");
     assert!(types.handle(parameter), "a nature-typed parameter is a handle");
 }
 
@@ -143,14 +147,16 @@ fn a_nature_generic_handle_function_type_checks_and_records_its_nature() {
     // GN-11 AC 4, GN-10 AC 2: `fn f<N: Nature>(a: N)` types `a` as a handle of `N`: it is probed (`potential(a)`,
     // `temp(a)`), a bound such as `W: Nature + Drive` is satisfied by the nature's trait `impl`, and the call's nature is
     // inferred from the carrier passed and recorded in its instantiation
-    let probe = |nature: &str, probe: &str| format!("fn level<N: Nature>(a: N) -> f64 {{ {probe} }}\nmodule Top() {{ signal t: {nature}; signal o: Electrical; }}\nanalog for Top {{ v(o) +> level(t); }}\n");
+    // `level` scales its probe, so it is a generic function and no probe function (NAME-03 AC 5)
+    let probe = |nature: &str, probe: &str| format!("fn level<N: Nature>(a: N) -> f64 {{ 1.0 * {probe} }}\nmodule Top() {{ signal t: {nature}; signal o: Electrical; }}\nanalog for Top {{ v(o) +> level(t); }}\n");
     let electrical = probe("Electrical", "potential(a)");
     let thermal = probe("Thermal", "temp(a)");
     for (src, nature) in [(electrical, "Electrical"), (thermal, "Thermal")] {
         let design = Design::builder().source("top.msl", src.clone()).build();
         assert_eq!(CheckedSource::standard_findings(&src), [], "{src}");
         let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{found:?}"));
-        let call = (0..design.expression_count()).map(|index| BodyExpressionId(index as u32)).find(|expr| types.instantiation(*expr).is_some()).expect("a generic call");
+        // the call of `level` (a call of std's generic functions is an instantiation too)
+        let call = (0..design.expression_count()).map(|index| BodyExpressionId(index as u32)).find(|expr| types.instantiation(*expr).is_some_and(|found| design.declaration_data(found.item).name.as_ref().is_some_and(|name| name.text == "level"))).expect("a generic call");
         let instantiation = types.instantiation(call).expect("its instantiation");
         let GenericValue::Type(argument) = &instantiation.arguments[0] else { panic!("a type argument: {instantiation:?}") };
         assert_eq!(argument.name(&design), format!("node of nature {nature}"), "{src}");

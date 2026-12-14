@@ -7,7 +7,7 @@
 
 use crate::refusal::forms::DigitalForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NatureFieldNode, PathId, PomResolution, BodyTypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
 
 use super::CarrierTyping;
 use crate::types::generics::generics::GenericSignature;
@@ -16,16 +16,12 @@ use crate::types::{Builtin, Nominal, CheckedType};
 
 impl CarrierTyping<'_, '_> {
     /// A discrete nature written at `path`, the stdlib's `Bit<T>` or a project's (§4 rule 12): a
-    /// carrier of `nature` holding the type its `value` field names. A generic nature takes its
-    /// type arguments in order and falls back to each parameter's default; a nature whose `value`
+    /// carrier of `nature` holding the `V` of its `impl Discrete<V>` (or its `value` field). A generic nature takes its
+    /// type arguments in order and falls back to each parameter's default; a nature whose `V`
     /// is not one of its parameters holds that type for every argument list.
     pub(in crate::types) fn discrete_carrier_type(&mut self, nature: DeclarationId, file: FileId, span: crate::msl::Span, path: PathId) -> Option<CheckedType> {
         let name = self.state.design.declaration_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let DeclarationKind::Nature(data) = &self.state.design.declaration_data(nature).kind else { return None };
-        let value_type = data.fields.iter().find_map(|f| match f {
-            NatureFieldNode::Value { value_type: ty, .. } => Some(*ty),
-            _ => None,
-        })?;
+        let discrete = self.state.design.discrete_value(nature)?;
         let parameters: Vec<DeclarationId> = self.state.design.declaration_data(nature).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::GenericParam(_))).collect();
         let arguments = match self.state.design.path_node(path).segments.last().and_then(|s| s.arguments.clone()) {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args,
@@ -39,8 +35,8 @@ impl CarrierTyping<'_, '_> {
             self.refuse_with(file, span, DigitalForm::WithGenericArguments, [name.to_string(), arguments.len().to_string()]);
             return None;
         }
-        let held = match self.state.design.type_resolution(value_type) {
-            PomResolution::Declaration(parameter) if parameters.contains(&parameter) => {
+        let held = match discrete.parameter {
+            Some(parameter) if parameters.contains(&parameter) => {
                 let position = parameters.iter().position(|p| *p == parameter)?;
                 match arguments.get(position) {
                     Some(GenericArgumentNode::Type(t)) => *t,
@@ -57,7 +53,7 @@ impl CarrierTyping<'_, '_> {
                     },
                 }
             }
-            _ => value_type,
+            _ => discrete.written,
         };
         let value = self.carried_type(held)?;
         // a resolved nature's `impl`s are judged wherever a carrier of it is (§4 rule 8)

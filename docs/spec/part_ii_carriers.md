@@ -163,26 +163,87 @@ nature** declares `potential`.
 **Examples**
 
 ```rust
-pub nature Bit<T: Repr = bool> {
-    value: T,
-} // prelude; Bit is Bit<bool>
 pub nature Sda { value: Driven }                                         // a model's own net (§22.3, Appendix F.4)
 impl Resolve<Driven> for Sda {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
 }
-pub nature Electrical {
-    potential: Voltage { access: v, units: "V", abstol: 1u },
-    flow: Current { access: i, units: "A", abstol: 1p },
+```
+
+`std::carriers` writes its natures by capability (amendment A4): each quantity is a unit struct, `Bit` implements
+`Discrete<T>`, each continuous nature implements `Potential<Q>` and, where it has one, `Flow<Q>`, and each probe is a
+function bounded by its quantity. `Bit` alone is `Bit<bool>`.
+
+```rust
+/// The potential of an electrical node, in volts.
+pub struct Voltage;
+
+/// The flow of an electrical branch, in amperes.
+pub struct Current;
+
+/// The potential of a thermal node, in kelvin.
+pub struct Temperature;
+
+/// The flow of a thermal branch, in watts.
+pub struct Power;
+
+/// The discrete carrier of a value of `T` (§5): one level per bit of `T`.
+pub nature Bit<T: Repr = bool>;
+
+impl<T: Repr> Discrete<T> for Bit<T> {}
+
+/// The electrical nature (§4): a node with a voltage, a branch with a current.
+pub nature Electrical;
+
+impl Potential<Voltage> for Electrical {
+    const UNITS: str = "V";
+    const ABSTOL: f64 = 1u;
 }
 
-pub nature Thermal {
-    potential: Temperature { access: temp, units: "K", abstol: 1m },
-    flow: Power { access: pwr, units: "W", abstol: 1n },
+impl Flow<Current> for Electrical {
+    const UNITS: str = "A";
+    const ABSTOL: f64 = 1p;
 }
 
-pub nature VSignal {
-    potential: Voltage { access: v, units: "V", abstol: 1u },
-} // signal-flow
+/// The thermal nature (§4): a node with a temperature, a branch with a power.
+pub nature Thermal;
+
+impl Potential<Temperature> for Thermal {
+    const UNITS: str = "K";
+    const ABSTOL: f64 = 1m;
+}
+
+impl Flow<Power> for Thermal {
+    const UNITS: str = "W";
+    const ABSTOL: f64 = 1n;
+}
+
+/// A signal-flow voltage (§4): a node with a voltage and no flow.
+pub nature VSignal;
+
+impl Potential<Voltage> for VSignal {
+    const UNITS: str = "V";
+    const ABSTOL: f64 = 1u;
+}
+
+/// The voltage of the branch from `a` to `b`, `b` left out the reference (§14.1).
+pub fn v<N: Potential<Voltage>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+
+/// The current of the branch from `a` to `b`, `b` left out the reference (§14.1).
+pub fn i<N: Flow<Current>>(a: N, b: Option<N>) -> f64 {
+    flow(a, b)
+}
+
+/// The temperature of the branch from `a` to `b`, `b` left out the reference (§14.1).
+pub fn temp<N: Potential<Temperature>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+
+/// The power of the branch from `a` to `b`, `b` left out the reference (§14.1).
+pub fn pwr<N: Flow<Power>>(a: N, b: Option<N>) -> f64 {
+    flow(a, b)
+}
 ```
 
 ## 5. Discrete carriers

@@ -63,30 +63,20 @@ impl AnalogTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         let (role, nature) = self.probe_access(*callee, args, node.span, file, target)?;
-        // a function probes through a handle (§3 rule 7, §3.1.5); a probe of anything else is out of place
-        let operands: Vec<BodyExpressionId> = args.iter().map(|arg| arg.value).collect();
-        let through_handles = self.state.values.context() == TypeCheckContext::Function && self.modules().probes_only_handles(&operands);
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) && !through_handles {
-            self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
-        }
         if args.is_empty() || args.len() > 2 {
             self.expressions().arity_mismatch(file, node.span, "1 to 2", args);
             return None;
         }
-        let mut natures = Vec::new();
-        for arg in args {
-            match self.expressions().infer(arg.value) {
-                Some(CheckedType::Node(n)) => natures.push(n),
-                Some(CheckedType::AnyNode) => {}
-                // a handle generic over a nature: its nature is the instantiation's, known there
-                Some(generic) if self.modules().is_nature_parameter(&generic) => {}
-                Some(other) => {
-                    let span = self.state.design.expression_node(arg.value).span;
-                    self.checker.mismatch_text(file, span, "a node", &other.name(self.checker.state.design));
-                }
-                None => {}
-            }
+        // `None` in the place of the second node is the branch to the reference (§14.1)
+        let nodes: Vec<&BodyArgument> = args.iter().enumerate().filter(|(at, arg)| *at == 0 || !self.state.design.names_none(arg.value)).map(|(_, arg)| arg).collect();
+        // a function probes through a handle (§3 rule 7, §3.1.5), the optional second node of a probe function among them; a
+        // probe of anything else is out of place
+        let operands: Vec<BodyExpressionId> = nodes.iter().map(|arg| arg.value).filter(|operand| !self.is_optional_handle(*operand)).collect();
+        let through_handles = self.state.values.context() == TypeCheckContext::Function && (operands.is_empty() && !nodes.is_empty() || self.modules().probes_only_handles(&operands));
+        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) && !through_handles {
+            self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
         }
+        let natures = self.probe_natures(&nodes, file);
         // `i(y)` with `let y = t;`: the resolver named the one quantity of this access, the node's nature lacks it (§6 rule 10)
         if let (Some(declared), Some(first)) = (nature, natures.first().copied())
             && first != declared
@@ -94,6 +84,12 @@ impl AnalogTyping<'_, '_> {
             && self.access_role_in(first, &name).is_none()
         {
             self.missing_access(file, *callee, &name, target);
+            return None;
+        }
+        if let Some(function) = self.written_probe(*callee)
+            && let Some(first) = natures.first().copied()
+            && !self.probe_function_reads(function, *callee, first, role, file, target)
+        {
             return None;
         }
         if natures.windows(2).any(|w| w[0] != w[1]) || nature.is_some_and(|q| natures.iter().any(|n| *n != q)) {
@@ -112,6 +108,62 @@ impl AnalogTyping<'_, '_> {
         }
         // a flow probe is a value like a potential probe (§6 rule 5, SM-10): whether a solve gives it a value is elaboration's (`branch_flows.rs`)
         Some(CheckedType::F64)
+    }
+
+    /// The natures of the nodes `nodes` of a probe, in order, those a generic or optional handle leaves to its
+    /// instantiation left out; an operand that is no node is a mismatch.
+    fn probe_natures(&mut self, nodes: &[&BodyArgument], file: crate::pom::FileId) -> Vec<DeclarationId> {
+        let mut natures = Vec::new();
+        for arg in nodes {
+            match self.expressions().infer(arg.value) {
+                Some(CheckedType::Node(n)) => natures.push(n),
+                Some(CheckedType::AnyNode) => {}
+                // a handle generic over a nature: its nature is the instantiation's, known there
+                Some(generic) if self.modules().is_nature_parameter(&generic) => {}
+                // the optional second node of a probe function, `Option<N>`
+                Some(CheckedType::Option(inner)) if matches!(*inner, CheckedType::Node(_)) || self.modules().is_nature_parameter(&inner) => {}
+                Some(other) => {
+                    let span = self.state.design.expression_node(arg.value).span;
+                    self.checker.mismatch_text(file, span, "a node", &other.name(self.checker.state.design));
+                }
+                None => {}
+            }
+        }
+        natures
+    }
+
+    /// The probe function written in MSL the callee `callee` names (`v`, a model's `volts`), `None` for `potential`, `flow`,
+    /// the access name of a quantity, and any other name.
+    fn written_probe(&self, callee: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
+        let resolution = self.state.design.path_node(*path).segments.last()?.resolution;
+        match resolution {
+            PomResolution::Declaration(function) if self.state.design.names_written_probe(resolution) => Some(function),
+            _ => None,
+        }
+    }
+
+    /// Whether the probe function `function` reads a node of `nature`: the nature satisfies the bounds of its first
+    /// parameter, or, written with fields, declares the access the callee writes. Otherwise a flow contribution to a
+    /// nature without `flow` is `E0413` (§11 rule 11) and any other probe `E0206` (§6 rule 10).
+    fn probe_function_reads(&mut self, function: DeclarationId, callee: BodyExpressionId, nature: DeclarationId, role: QuantityRole, file: crate::pom::FileId, target: bool) -> bool {
+        let super::probe_functions::ProbeVerdict::Refused(bound) = self.probe_function_admits(function, nature) else { return true };
+        if let Some(name) = self.access_name(callee)
+            && self.access_role_in(nature, &name).is_some()
+        {
+            return true;
+        }
+        let span = self.state.design.expression_node(callee).span;
+        let written = self.access_name(callee).unwrap_or_default();
+        let nature_name = self.state.design.declaration_data(nature).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        if target && role == QuantityRole::Flow && !NatureRules::of(self.state.design, nature).flow {
+            let message = format!("a flow contribution needs a nature with a `flow`: `{nature_name}` has none, so `{written}` cannot be contributed to it (§11 rule 11)");
+            self.coded(file, "E0413", span, message, "no flow on this nature");
+        } else {
+            let message = format!("the nature of the first argument declares no access `{written}`: `{written}` reads a node whose nature implements `{bound}`, and `{nature_name}` does not (§6 rule 10)");
+            self.coded(file, "E0206", span, message, "not an access of that nature");
+        }
+        false
     }
 
     /// Judge the place the core primitive `name` is written in against `class`, the class of the namespace that declares
@@ -160,7 +212,7 @@ impl AnalogTyping<'_, '_> {
         let result = match res {
             PomResolution::Declaration(q) => match &self.state.design.declaration_data(q).kind {
                 DeclarationKind::Quantity(data) => (data.role, self.state.design.declaration_data(q).parent),
-                _ => match self.state.design.language_items().probe_role(res) {
+                _ => match self.state.design.probe_role(res) {
                     Some(role) => (role, None),
                     None => {
                         self.refuse(file, span, AnalogForm::ProbeThroughThisName);

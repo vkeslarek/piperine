@@ -405,18 +405,14 @@ analog for M {
         let BodyExpressionKind::Path(p) = design.expression(*callee).kind() else { panic!("a path callee") };
         design.path(*p).segments()[0].resolution
     };
-    let quantity_of = |nature: &str, access: &str| {
-        let q = design.nature(nature).unwrap().quantities().into_iter().find(|q| q.access().is_some_and(|a| a.text() == access)).unwrap();
-        PomResolution::Declaration(q.declaration().id())
-    };
-    // The nature of the first argument picks among the natures that declare `v`.
-    assert_eq!(callee_res("v(a)"), quantity_of("Electrical", "v"));
-    assert_eq!(callee_res("v(b)"), quantity_of("VSignal", "v"));
-    // One nature declares `temp` and one `i`: no argument needed.
-    assert_eq!(callee_res("temp(t)"), quantity_of("Thermal", "temp"));
-    assert_eq!(callee_res("i(a)"), quantity_of("Electrical", "i"));
-    // The first argument has no declared type and two natures declare `v`.
-    assert_eq!(callee_res("v(q)"), PomResolution::Deferred(piperine_language::pom::DeferReason::AmbiguousAccess));
+    // `v`, `i` and `temp` are functions of `std::carriers` (NAME-15): each call names its declaration, whatever the
+    // nature of the first argument, a `let` bound to a node included.
+    let function = |name: &str| PomResolution::Declaration(design.std_crate().find(&format!("carriers::{name}")).unwrap_or_else(|| panic!("std::carriers::{name}")).id());
+    assert_eq!(callee_res("v(a)"), function("v"));
+    assert_eq!(callee_res("v(b)"), function("v"));
+    assert_eq!(callee_res("temp(t)"), function("temp"));
+    assert_eq!(callee_res("i(a)"), function("i"));
+    assert_eq!(callee_res("v(q)"), function("v"));
     // Every one of them is a probe; so is the built-in `potential`.
     let classes = ClassReading::call_classes(&design);
     for call in ["v(a)", "v(b)", "temp(t)", "i(a)", "v(q)", "potential(o)"] {

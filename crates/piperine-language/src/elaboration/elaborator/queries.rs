@@ -82,7 +82,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         match self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
             PomResolution::Declaration(q) => match &self.state.design.declaration_data(q).kind {
                 DeclarationKind::Quantity(data) => Some(data.role),
-                _ => self.state.design.language_items().probe_role(PomResolution::Declaration(q)),
+                _ => self.state.design.probe_role(PomResolution::Declaration(q)),
             },
             // an access the resolver left ambiguous takes the role the checker read from the node (`v(y)`, `let y = x;`)
             PomResolution::Deferred(_) => self.state.types.access_role(callee),

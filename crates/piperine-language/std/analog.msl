@@ -2,9 +2,31 @@
 //! `last_crossing`, `idt`, `idtmod`, `slew`, `transition`, the `zi_*` and `laplace_*` filters,
 //! `table_model`, `db10`, `db20`, `normal`.
 
-pub nature State {
-    potential: Value { access: pos, abstol: 1u },
-    flow: Rate { access: rate, abstol: 1n },
+/// The potential of a `State` node: the value an integrator or a filter keeps.
+pub struct Value;
+
+/// The flow of a `State` branch: the rate its row balances.
+pub struct Rate;
+
+/// The state nature of the integrators and filters below: a node whose potential is a value and whose flow is a rate.
+pub nature State;
+
+impl Potential<Value> for State {
+    const ABSTOL: f64 = 1u;
+}
+
+impl Flow<Rate> for State {
+    const ABSTOL: f64 = 1n;
+}
+
+/// The value of the `State` branch from `a` to `b`, `b` left out the reference (§14.1).
+pub fn pos<N: Potential<Value>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+
+/// The rate of the `State` branch from `a` to `b`, `b` left out the reference (§14.1).
+pub fn rate<N: Flow<Rate>>(a: N, b: Option<N>) -> f64 {
+    flow(a, b)
 }
 
 /// The thermal voltage at the temperature `t`, in kelvin: a model passes the temperature it chose.

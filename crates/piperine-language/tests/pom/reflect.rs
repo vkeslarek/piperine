@@ -127,9 +127,10 @@ module M(a: Electrical, b: [Bit; 4], c: flip Electrical, d: [flip Bit; 2], e: f6
 fn nature_impls_lists_its_impl_blocks() {
     let src = "impl Electrical { pub fn one(self) -> f64 { 1.0 } }\nimpl Electrical { pub fn two(self) -> f64 { 2.0 } }\nnature Line { value: Driven }\nimpl Resolve<Driven> for Line { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\n";
     let design = ReflectionDesigns::with_prelude(src);
-    assert_eq!(design.nature("Electrical").unwrap().impls().len(), 2);
-    // `std` writes two `impl Bit`: the edges of a `Bit` of `bool` and of a `Bit<Logic>` (§22.1.5)
-    assert_eq!(design.nature("Bit").unwrap().impls().len(), 2);
+    // the two written here, and `std`'s `impl Potential<Voltage>` and `impl Flow<Current>` (§4, NAME-16)
+    assert_eq!(design.nature("Electrical").unwrap().impls().len(), 4);
+    // `std` writes three `impl Bit`: its `Discrete<T>` (§4) and the edges of a `Bit` of `bool` and of a `Bit<Logic>` (§22.1.5)
+    assert_eq!(design.nature("Bit").unwrap().impls().len(), 3);
     // a model's own net nature is resolved by one `impl Resolve<Driven>` (the library declares no nature, §22.3)
     assert_eq!(design.nature("Line").unwrap().impls().len(), 1);
 }

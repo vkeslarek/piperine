@@ -32,6 +32,7 @@ pub mod guide;
 mod body; mod body_walk; mod bundles;
 mod aliases;
 mod builtin;
+mod capabilities;
 mod check; mod connections;
 mod crates;
 mod declaration;

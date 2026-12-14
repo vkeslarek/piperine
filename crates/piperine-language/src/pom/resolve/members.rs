@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use super::super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
 use super::super::builtin::BuiltinId;
-use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData, NatureFieldNode};
+use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData};
 use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PathId, BodyTypeId};
 use super::super::language_items::LanguageItem;
@@ -174,7 +174,7 @@ impl<'a> MemberResolution<'a> {
             let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { continue };
             let is_access = match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Deferred(DeferReason::AmbiguousAccess)) => true,
-                Some(PomResolution::Declaration(decl)) => matches!(self.design.declaration_data(decl).kind, DeclarationKind::Quantity(_)) || self.design.language_items().names_probe_function(PomResolution::Declaration(decl)),
+                Some(PomResolution::Declaration(decl)) => matches!(self.design.declaration_data(decl).kind, DeclarationKind::Quantity(_)) || self.design.names_probe(PomResolution::Declaration(decl)),
                 _ => false,
             };
             if is_access {
@@ -235,11 +235,7 @@ impl<'a> MemberResolution<'a> {
             BuiltinId::method_named(name).map(PomResolution::Builtin).or_else(|| {
                 let nature = nature?;
                 in_impls(nature).or_else(|| {
-                    let DeclarationKind::Nature(n) = &design.declaration_data(nature).kind else { return None };
-                    let ty = n.fields.iter().find_map(|f| match f {
-                        NatureFieldNode::Value { value_type: ty, .. } => Some(*ty),
-                        _ => None,
-                    })?;
+                    let ty = design.discrete_value_while_resolving(nature)?.written;
                     match design.type_resolution(ty) {
                         PomResolution::Declaration(value) => in_impls(value),
                         _ => None,

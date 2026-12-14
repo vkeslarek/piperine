@@ -1,0 +1,65 @@
+//! A probe function (§14.1): a function of `std` or of a model whose body is one call of `potential` or `flow`
+//! over its own parameters, as `fn v<N: Potential<Voltage>>(a: N, b: Option<N>) -> f64 { potential(a, b) }` is. A call
+//! of one is a probe; what it reads is the role of the call its body is, and the nodes it may read are those whose
+//! nature satisfies the bounds of its first parameter's type.
+
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FnParamData, PomResolution};
+
+use super::AnalogTyping;
+use super::nature_rules::NatureRules;
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::generics::generics::GenericSignature;
+use crate::types::CheckedType;
+
+/// What the bounds of a probe function say of the nature of a node it is called on.
+pub(super) enum ProbeVerdict {
+    /// The nature satisfies every bound.
+    Admitted,
+    /// The nature does not: the bound it misses, as written.
+    Refused(String),
+}
+
+impl AnalogTyping<'_, '_> {
+    /// Whether the probe function `function` may be called on a node of `nature`: its first parameter is of a type
+    /// parameter whose every bound `nature` satisfies, or of a nature `nature` connects to.
+    pub(super) fn probe_function_admits(&mut self, function: DeclarationId, nature: DeclarationId) -> ProbeVerdict {
+        let design = self.state.design;
+        let first = design.declaration_data(function).children.iter().copied().find(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::Named { .. })));
+        let Some(ty) = first.and_then(|parameter| design.declared_type(parameter)) else { return ProbeVerdict::Admitted };
+        match design.type_resolution(ty) {
+            PomResolution::Declaration(parameter) if matches!(design.declaration_data(parameter).kind, DeclarationKind::GenericParam(_)) => {
+                let signature = GenericSignature::of(design, function);
+                let bounds = signature.parameters().iter().find(|candidate| candidate.declaration == parameter).map(|candidate| candidate.bounds.clone()).unwrap_or_default();
+                let node = CheckedType::Node(nature);
+                let missed = bounds.iter().find(|bound| !BoundCheck::new(&mut *self.checker).satisfies(&node, bound)).cloned();
+                match missed {
+                    Some(missed) => ProbeVerdict::Refused(self.generics().bound_name(&missed)),
+                    None => ProbeVerdict::Admitted,
+                }
+            }
+            PomResolution::Declaration(declared) if matches!(design.declaration_data(declared).kind, DeclarationKind::Nature(_)) => {
+                if NatureRules::compatible(design, declared, nature) {
+                    ProbeVerdict::Admitted
+                } else {
+                    ProbeVerdict::Refused(design.declaration_data(declared).name.as_ref().map_or_else(String::new, |name| name.text.clone()))
+                }
+            }
+            _ => ProbeVerdict::Admitted,
+        }
+    }
+
+    /// Whether `operand` names a function parameter of type `Option<N>`, `N` a nature or a parameter that stands for
+    /// one: the optional second node of a probe function's branch, read through as a handle is (§3 rule 7).
+    pub(super) fn is_optional_handle(&mut self, operand: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(operand).kind else { return false };
+        let Some(PomResolution::Declaration(parameter)) = design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return false };
+        if !matches!(design.declaration_data(parameter).kind, DeclarationKind::FnParam(FnParamData::Named { .. })) {
+            return false;
+        }
+        match self.expressions().infer(operand) {
+            Some(CheckedType::Option(inner)) => matches!(*inner, CheckedType::Node(_)) || self.modules().is_nature_parameter(&inner),
+            _ => false,
+        }
+    }
+}
