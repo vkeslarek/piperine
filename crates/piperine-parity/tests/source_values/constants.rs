@@ -5,7 +5,7 @@
 
 use piperine_ir::TypeConstant;
 use piperine_language::elaboration::{Bindings, ConstEval};
-use piperine_language::pom::{Design, Reflect};
+use piperine_language::pom::Design;
 use piperine_language::types::Types;
 
 /// The value of a constant of the prelude, evaluated as the elaborator does.
