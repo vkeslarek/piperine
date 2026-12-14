@@ -64,9 +64,9 @@ fn generic_module_arguments_are_explicit_or_inferred() {
     let items = "module Short<S: Nature>(a: S, b: S) { }\n\
                  module Hold<T: Repr>(in d: Bit<T>) { }\n\
                  module Rail<const N: usize>(a: [Electrical; N]) { }\n\
-                 module Idle<S: Nature = Electrical>(x: f64) { }\n";
+                 module Idle<S: Nature = Electrical>() { x: f64; }\n";
     let clean = format!("{items}module Top() {{ signal a: Electrical; signal b: Electrical; signal d: Bit<bool> = false; signal rails: [Electrical; 3];\n\
-                        let s = Short(a, b); let h = Hold(d); let r = Rail(rails); let i = Idle(1.0);\n\
+                        let s = Short(a, b); let h = Hold(d); let r = Rail(rails); let i = Idle {{ x: 1.0 }}();\n\
                         let t = Hold::<bool>(d); let u = Rail::<3>(rails); }}\n");
     assert_eq!(GenericModuleCheck::pairs(&clean), vec![], "every argument is explicit or inferred");
     // E0181: a parameter nothing gives (no default, no connection that names it)
@@ -108,7 +108,7 @@ fn a_generic_placement_feeds_back_through_its_unknown() {
     // node; a generic placement is pushed on `placing` like any other, so the feedback rule runs (no `E0332`)
     let items = "module Integ<S: Nature>(x: f64) -> f64 { signal n: S; potential(n) }\n\
                  analog<S> for Integ<S> { flow(n) +> ddt(potential(n)) - x; }\n";
-    let clean = format!("{items}module Lowpass(input: f64, o: Electrical) {{ let y = Integ::<Electrical>(input - y); }}\n");
+    let clean = format!("{items}module Lowpass(o: Electrical) {{ input: f64; let y = Integ::<Electrical>(input - y); }}\n");
     let found = GenericModuleCheck::pairs(&clean);
     assert!(found.iter().all(|(code, _)| code != "E0332"), "{found:?}");
     // the Book's `lowpass` over the standard library's `idt`
@@ -219,4 +219,57 @@ fn a_resolve_bound_takes_one_or_two_arguments_and_a_nature() {
     ] {
         assert!(GenericModuleCheck::codes(source).iter().any(|code| code == "E0187"), "{what}: {:?}", GenericModuleCheck::pairs(source));
     }
+}
+
+/// The templates and the device the `Fn` bound over a const generic tests place.
+const FN_BOUND_ITEMS: &str = "module Bv<const V: usize, F: Fn([Electrical; V]) -> f64>(y: Electrical, gnd: Electrical, controls: [Electrical; V]) { }\n\
+                              module twice(nets: [Electrical; 2]) -> f64 { 2.0 }\n\
+                              module triple(nets: [Electrical; 3]) -> f64 { 3.0 }\n";
+
+#[test]
+fn an_fn_bound_over_a_const_generic_reads_the_instantiation() {
+    // SM-19 (§8.4.5, SM-06): the inputs of `Fn([Electrical; V])` are read at the device's `V`, written or inferred
+    let written = format!("{FN_BOUND_ITEMS}module Top() {{ signal y: Electrical; signal rails: [Electrical; 2]; let d = Bv::<2, twice>(y, gnd, rails); }}\n");
+    assert_eq!(GenericModuleCheck::pairs(&written), vec![], "V is written");
+    let inferred = format!("{FN_BOUND_ITEMS}module Top() {{ signal y: Electrical; signal rails: [Electrical; 2]; let d = Bv::<_, twice>(y, gnd, rails); }}\n");
+    assert_eq!(GenericModuleCheck::pairs(&inferred), vec![], "V is inferred from the connection");
+}
+
+#[test]
+fn a_template_of_another_length_is_e0360_naming_both() {
+    // SM-19: `[Electrical; 3]` at `V = 2` stays `E0360`, and the message names both lengths
+    let src = format!("{FN_BOUND_ITEMS}module Top() {{ signal y: Electrical; signal rails: [Electrical; 2]; let d = Bv::<2, triple>(y, gnd, rails); }}\n");
+    let found = GenericModuleCheck::pairs(&src);
+    let refused = found.iter().find(|(code, _)| code == "E0360").unwrap_or_else(|| panic!("{found:?}"));
+    assert!(refused.1.contains("; 3]") && refused.1.contains("; 2]"), "{refused:?}");
+}
+
+/// The waveform trait, two waveforms and a source generic over one with a default.
+const WAVEFORM_ITEMS: &str = "trait Waveform { }\n\
+                              module no_waveform() -> f64 { 0.0 }\n\
+                              module ramp() -> f64 { slope: f64 = 1.0; slope }\n\
+                              module plain() -> f64 { 1.0 }\n\
+                              impl Waveform for no_waveform { }\n\
+                              impl Waveform for ramp { }\n";
+
+#[test]
+fn a_type_parameter_default_types_a_template_param_default() {
+    // SM-20 (§8.4.3): `waveform: W = no_waveform {}` is typed by the default of `W`, and a placement that binds
+    // `ramp { slope: 2.0 }` infers `W = ramp`
+    let source = "module VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical, n: Electrical) { waveform: W = no_waveform {}; }\n";
+    let bare = format!("{WAVEFORM_ITEMS}{source}module Top() {{ signal a: Electrical; let v = VoltageSource(a, gnd); }}\n");
+    assert_eq!(GenericModuleCheck::pairs(&bare), vec![], "a placement that leaves W out takes its default");
+    let bound = format!("{WAVEFORM_ITEMS}{source}module Top() {{ signal a: Electrical; let v = VoltageSource(a, gnd) {{ waveform: ramp {{ slope: 2.0 }} }}; }}\n");
+    assert_eq!(GenericModuleCheck::pairs(&bound), vec![], "a bound waveform infers W");
+}
+
+#[test]
+fn a_default_that_breaks_its_bound_is_e0187() {
+    // SM-20: a default of `W` that does not satisfy `W: Waveform` is `E0187`
+    let source = "module VoltageSource<W: Waveform + Fn() -> f64 = plain>(p: Electrical, n: Electrical) { waveform: W = plain {}; }\n";
+    let found = GenericModuleCheck::pairs(&format!("{WAVEFORM_ITEMS}{source}module Top() {{ signal a: Electrical; let v = VoltageSource(a, gnd); }}\n"));
+    assert!(found.iter().any(|(code, message)| code == "E0187" && message.contains("plain")), "{found:?}");
+    // the default is held to its bound where it is written, with no placement
+    let written = GenericModuleCheck::pairs(&format!("{WAVEFORM_ITEMS}{source}"));
+    assert!(written.iter().any(|(code, message)| code == "E0187" && message.contains("`plain`") && message.contains("Waveform")), "{written:?}");
 }

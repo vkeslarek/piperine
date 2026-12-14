@@ -642,7 +642,7 @@ fn converters_resolve_into_std_convert() {
 #[test]
 fn monitors_resolve_into_std_monitor() {
     let design = Design::builder()
-        .source("top.msl", "module M(in clk: Bit, in d: Bit, in x: Bit, tpd: f64) { let s = Setup(clk, d) { ts: 1n }; let y = inertial(x, tpd); }\n")
+        .source("top.msl", "module M(in clk: Bit, in d: Bit, in x: Bit) { tpd: f64; let s = Setup(clk, d) { ts: 1n }; let y = inertial(x, tpd); }\n")
         .build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     for name in ["Setup", "inertial"] {
@@ -1021,7 +1021,11 @@ const GENERICS_GROUP: [(&str, &str); 20] = [
 
 /// A module of the root crate that places or calls every item of [`GENERICS_GROUP`].
 const GROUP_SOURCE: &str = "\
-module Top(a: Electrical, b: Electrical, in clk: Bit, in en: Bit, in d: Bit, in v: Bit<u8>, x: f64, n: u8, tpd: f64, period: f64) {
+module Top(a: Electrical, b: Electrical, in clk: Bit, in en: Bit, in d: Bit, in v: Bit<u8>) {
+    x: f64;
+    n: u8;
+    tpd: f64;
+    period: f64;
     let s = Short(a, b);
     let age = since(d);
     let c = cast::<u8, i8>(n);

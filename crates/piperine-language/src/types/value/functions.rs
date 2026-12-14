@@ -28,11 +28,9 @@ impl ExpressionTyping<'_, '_> {
                 let d = self.state.design.declaration_data(decl);
                 let (file, span) = (d.file, d.span);
                 let name = d.name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                // §3.7.1: a trait's `const` may have no value, each `impl` gives it; §3.9.2: any other `const` has a value.
                 let in_trait = d.parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_)));
-                if in_trait {
-                    self.refuse(file, span, ValueForm::ConstWithoutValue);
-                } else {
-                    // §3.9.2: a `const` has a value everywhere but in a trait.
+                if !in_trait {
                     self.coded(file, "E0188", span, format!("the `const` `{name}` has no value"), "a `const` outside a trait has a value");
                 }
             }

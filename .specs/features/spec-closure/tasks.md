@@ -4426,8 +4426,8 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `generic_modules::an_fn_bound_over_a_const_generic_reads_the_instantiation` passes (`lang-types-generics`)
-- [ ] `generic_modules::a_template_of_another_length_is_e0360_naming_both` passes (`lang-types-generics`)
+- [x] `generic_modules::an_fn_bound_over_a_const_generic_reads_the_instantiation` passes (`lang-types-generics`)
+- [x] `generic_modules::a_template_of_another_length_is_e0360_naming_both` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generic_modules.rs`
 **Gate**: Build; Run lang-types-generics
@@ -4446,9 +4446,9 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `generic_modules::a_type_parameter_default_types_a_template_param_default` passes (`lang-types-generics`)
-- [ ] `generic_modules::a_default_that_breaks_its_bound_is_e0187` passes (`lang-types-generics`)
-- [ ] `generic_modules::a_placement_that_leaves_the_template_out_places_the_default` passes (`lang-elab-structure`)
+- [x] `generic_modules::a_type_parameter_default_types_a_template_param_default` passes (`lang-types-generics`)
+- [x] `generic_modules::a_default_that_breaks_its_bound_is_e0187` passes (`lang-types-generics`)
+- [x] `generic_modules::a_placement_that_leaves_the_template_out_places_the_default` passes (`lang-elab-structure`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generic_modules.rs`; integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
 **Gate**: Build; Run lang-types-generics; Run lang-elab-structure
@@ -4467,10 +4467,10 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `traits::a_trait_constant_without_a_value_is_given_by_each_impl` passes (`lang-types-generics`)
-- [ ] `traits::an_impl_that_leaves_out_a_trait_constant_is_e0187` passes (`lang-types-generics`)
-- [ ] `generic_modules::a_trait_constant_folds_at_the_instantiation` passes (`lang-elab-structure`)
-- [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+- [x] `traits::a_trait_constant_without_a_value_is_given_by_each_impl` passes (`lang-types-generics`)
+- [x] `traits::an_impl_that_leaves_out_a_trait_constant_is_e0187` passes (`lang-types-generics`)
+- [x] `generic_modules::a_trait_constant_folds_at_the_instantiation` passes (`lang-elab-structure`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/traits.rs`; integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
 **Gate**: Build; Run lang-types-generics; Run lang-elab-structure; Run lang-refusals
@@ -4532,9 +4532,9 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `results::a_module_with_a_result_takes_a_struct_operand` passes (`lang-types-modules`)
-- [ ] `instances::a_struct_operand_reads_its_fields_in_the_placed_body` passes (`lang-elab-structure`)
-- [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+- [x] `results::a_module_with_a_result_takes_a_struct_operand` passes (`lang-types-modules`)
+- [x] `instances::a_struct_operand_reads_its_fields_in_the_placed_body` passes (`lang-elab-structure`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_modules/results.rs`; integration: `crates/piperine-language/tests/elab_structure/instances.rs`
 **Gate**: Build; Run lang-types-modules; Run lang-elab-structure; Run lang-refusals
@@ -4616,8 +4616,8 @@ Each rewritten test keeps what it asserts.
 
 **Done when**:
 
-- [ ] every test of piperine-language that compat/phase-3b.md lists for this task passes in its new form, with the same assertions (`lang-pom`, `lang-msl`, `lang-types-modules`, `lang-types-generics`, `lang-types-carriers`, `lang-types-analog`, `lang-elab-structure`, `lang-elab-digital`, `lang-elab-values`, `lang-std`)
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] every test of piperine-language that compat/phase-3b.md lists for this task passes in its new form, with the same assertions (`lang-pom`, `lang-msl`, `lang-types-modules`, `lang-types-generics`, `lang-types-carriers`, `lang-types-analog`, `lang-elab-structure`, `lang-elab-digital`, `lang-elab-values`, `lang-std`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: the fixtures of `crates/piperine-language/tests` that T510 lists
 **Gate**: Build; Run lang-pom; Run lang-msl; Run lang-types-modules; Run lang-types-generics; Run lang-types-carriers; Run lang-types-analog; Run lang-elab-structure; Run lang-elab-digital; Run lang-elab-values; Run lang-std; Run lang-spec

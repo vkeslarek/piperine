@@ -400,7 +400,7 @@ Constant	CompositeValueWhereScalarIsRequired	all	implemented; type errors E0180,
 Constant	CompositeValueWithDifferentNumberOfParts	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ConstArgumentOfTemplateThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ConstCompositeOfTypeWithNoConstant	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ConstWithoutValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ConstWithoutValue	all	implemented; a trait const reads the impl's value through a bound, a bare trait path stays refused; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ContainsOfValueThatIsNotRange	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	DefaultOfThisType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ElementIndexThatIsNotNonNegative	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6

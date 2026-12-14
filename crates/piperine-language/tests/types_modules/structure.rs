@@ -229,7 +229,7 @@ fn an_attribute_other_than_stage_on_a_parameter_is_e0904() {
 fn an_attribute_other_than_stage_on_a_port_is_e0904() {
     // A.1, B.3.6: a port of a module that is not `extern "intrinsic"` takes no `#[stage(S)]`, and no attribute but `#[doc]`.
     for attribute in ["#[inline]", "#[stage(param)]"] {
-        let src = format!("module Top({attribute} x: f64) {{ }}");
+        let src = format!("module Top({attribute} x: Electrical) {{ }}");
         let codes = CheckedSource::standard_expected_diagnostics(&src).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>();
         assert_eq!(codes, ["E0904"], "{attribute}");
     }

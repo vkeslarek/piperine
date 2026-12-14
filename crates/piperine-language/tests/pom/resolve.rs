@@ -205,7 +205,7 @@ fn a_continuation_variable_of_a_model_shadows_the_core_one() {
 
 #[test]
 fn duplicate_member_name_is_e0330() {
-    let src = "module M(a: f64, a: f64) { p: f64 = 1.0; signal p: f64; let q = 1; let q = 2; }\nmodule N(x: f64) { signal y: f64; signal z: f64; }\n";
+    let src = "module M(a: Electrical, a: Electrical) { p: f64 = 1.0; signal p: f64; let q = 1; let q = 2; }\nmodule N() { x: f64; signal y: f64; signal z: f64; }\n";
     let design = PomSource::build(src);
     let found = PreludeDesign::with_code(&design, "E0330");
     assert_eq!(found.len(), 3, "{found:?}");
@@ -508,7 +508,7 @@ fn unresolved_path_is_one_e0161() {
 fn diagnostics_are_ordered() {
     let src = "\
 fn a() { first_missing; }
-module M(x: f64, x: f64) {}
+module M() { x: f64; x: f64; }
 use nowhere::x;
 fn gnd() {}
 mod nofile;
@@ -529,7 +529,8 @@ mod nofile;
 #[test]
 fn block_reads_resolve_to_module_members() {
     let src = "\
-module M<G: u32>(pin: f64) {
+module M<G: u32>() {
+    pin: f64;
     rp: f64 = 1.0;
     signal sg: f64;
     let lt = 2.0;
@@ -575,7 +576,8 @@ analog<G> for M<G> {
 #[test]
 fn body_names_are_order_independent() {
     let src = "\
-module M(pin: f64) {
+module M() {
+    pin: f64;
     let a = b + 1.0;
     let b = 2.0;
     early: f64 = late;
@@ -735,11 +737,11 @@ fn module_with_a_bad_port_still_resolves() {
     // POL-16 AC 4: the module with a parse error in one port is still found,
     // a placement of it is an instance, and neither E0161 nor E0401 appears.
     let src = "\
-module M(in a: , b: bool) { signal s: bool; }
+module M(in a: ) { b: bool; signal s: bool; }
 module Top() {
     signal x: bool;
     signal y: bool;
-    let m = M(x, y);
+    let m = M(x);
 }
 ";
     let design = PomSource::build(src);
@@ -763,7 +765,7 @@ fn str_is_a_builtin_type() {
 #[test]
 fn gnd_is_a_builtin_node() {
     let src = "\
-module M(p: f64) { let a = gnd; }
+module M() { p: f64; let a = gnd; }
 analog for M { let b = gnd; }
 digital for M { on at(1.0) { let c = gnd; } }
 ";
@@ -777,7 +779,7 @@ fn multiplicity_and_dtemp_are_ordinary_names() {
     // GN-25 AC 3 (generics phase D, replaces the three implicit-param tests): `m` and `dtemp` are no built-in rows; a
     // module's own param named `m` resolves to its declaration, and the bare name with no declaration is `E0161`, in a
     // module as anywhere else
-    let declared = PomSource::build("module M(m: f64) { let a = m; }\n");
+    let declared = PomSource::build("module M() { m: f64; let a = m; }\n");
     assert!(declared.diagnostics().is_empty(), "{:?}", declared.diagnostics());
     assert!(matches!(NameResolutions::one(&declared, "m")[0], PomResolution::Declaration(_)), "{:?}", NameResolutions::one(&declared, "m"));
     let design = PomSource::build("module N() { let b = dtemp; let c = m; }\n");

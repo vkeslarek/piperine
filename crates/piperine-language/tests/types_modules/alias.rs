@@ -11,7 +11,7 @@ struct AliasNames;
 
 impl AliasNames {
     /// The module the aliases of this target name.
-    const CELL: &'static str = "pub module Cell(a: f64) {\n    r: f64;\n}\n";
+    const CELL: &'static str = "pub module Cell() {\n    a: f64 = 1.0;\n    r: f64;\n}\n";
 
     /// A design of one file over the embedded standard library.
     fn design(src: &str) -> Design {
@@ -53,21 +53,21 @@ impl AliasNames {
 
 #[test]
 fn an_alias_is_imported_published_again_and_reached_by_path_as_a_module_is() {
-    let src = format!("mod lib {{\n{}    pub alias Big = Cell {{ r: 1k }};\n}}\nmod shelf {{\n    pub use super::lib::Big as Shelved;\n}}\nuse lib::Big;\nmodule Top() {{\n    let a = Big(1.0);\n    let b = lib::Big(1.0);\n    let c = shelf::Shelved(1.0);\n}}\n", AliasNames::CELL.replace("pub module", "    pub module"));
+    let src = format!("mod lib {{\n{}    pub alias Big = Cell {{ r: 1k }};\n}}\nmod shelf {{\n    pub use super::lib::Big as Shelved;\n}}\nuse lib::Big;\nmodule Top() {{\n    let a = Big();\n    let b = lib::Big();\n    let c = shelf::Shelved();\n}}\n", AliasNames::CELL.replace("pub module", "    pub module"));
     let design = AliasNames::design(&src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     for instance in ["a", "b", "c"] {
         assert_eq!(AliasNames::head(&design, instance).as_deref(), Some("lib::Big"), "`{instance}` is placed through the alias");
         assert_eq!(design.module("Top").unwrap().instance(instance).unwrap().module(), design.module("Cell"));
     }
-    let across = AliasNames::crates("use util::Big;\nmodule Top() {\n    let a = Big(1.0);\n    let b = util::Big(1.0);\n}\n", &format!("{}pub alias Big = Cell {{ r: 1k }};\n", AliasNames::CELL));
+    let across = AliasNames::crates("use util::Big;\nmodule Top() {\n    let a = Big();\n    let b = util::Big();\n}\n", &format!("{}pub alias Big = Cell {{ r: 1k }};\n", AliasNames::CELL));
     assert!(across.diagnostics().is_empty(), "{:?}", across.diagnostics());
     assert_eq!(AliasNames::head(&across, "a"), AliasNames::head(&across, "b"));
 }
 
 #[test]
 fn a_private_alias_is_invisible_from_another_crate() {
-    let design = AliasNames::crates("module Top() {\n    let a = util::Big(1.0);\n}\n", &format!("{}alias Big = Cell {{ r: 1k }};\n", AliasNames::CELL));
+    let design = AliasNames::crates("module Top() {\n    let a = util::Big();\n}\n", &format!("{}alias Big = Cell {{ r: 1k }};\n", AliasNames::CELL));
     let found: Vec<(String, String)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
     assert!(found.iter().any(|(code, message)| code == "E0161" && message.contains("private") && message.contains("`Big`")), "{found:?}");
 }

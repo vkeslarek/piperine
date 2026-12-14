@@ -383,3 +383,25 @@ fn a_trait_method_with_its_own_generic_parameters_is_checked_under_the_impl_s() 
     let typed = "trait Pick { fn pick<T>(self, a: T) -> T; }\n";
     assert!(GenericSources::e0187_messages(&format!("{head}{typed}impl Pick for G {{ fn pick<U>(self, a: U) -> U {{ a }} }}\n")).is_empty());
 }
+
+/// A trait whose `const` has no value, a module that gives it, and a source generic over the trait reading it.
+const GIVEN_ITEMS: &str = "trait Waveform { const GIVEN: bool; }\n\
+                           module pulse() -> f64 { 1.0 }\n\
+                           impl Waveform for pulse { const GIVEN: bool = true; }\n\
+                           module Source<W: Waveform + Fn() -> f64>(a: Electrical) { given: bool = W::GIVEN; }\n";
+
+#[test]
+fn a_trait_constant_without_a_value_is_given_by_each_impl() {
+    // §3.7.1: "A constant may have a value, its default, or none"; `W::GIVEN` in a module generic over `W: Waveform` reads the impl's
+    let source = format!("{GIVEN_ITEMS}module Top() {{ signal a: Electrical; let s = Source::<pulse>(a); }}\n");
+    assert_eq!(GenericSources::standard_codes(&source), Vec::<String>::new(), "{:?}", GenericSources::standard_found(&source).iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+}
+
+#[test]
+fn an_impl_that_leaves_out_a_trait_constant_is_e0187() {
+    // §3.7's errors: an `impl` of a trait with a `const` that has no value gives it, else `E0187` naming the constant
+    let source = "trait Waveform { const GIVEN: bool; }\nmodule pulse() -> f64 { 1.0 }\nimpl Waveform for pulse { }\n";
+    let found = GenericSources::standard_found(source);
+    assert_eq!(GenericSources::codes_of(&found), ["E0187"], "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    assert!(found[0].diagnostic.message.contains("GIVEN"), "{}", found[0].diagnostic.message);
+}

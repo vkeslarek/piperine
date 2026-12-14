@@ -232,17 +232,16 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn arguments_satisfy_bounds(&mut self, signature: &GenericSignature, arguments: &[GenericValue], item: DeclarationId, file: FileId, span: Span) -> Option<()> {
         let item_name = self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let mut satisfied = true;
-        // an input of an `Fn` bound may name another parameter of the item (`F: Fn([Electrical; V])`): it is read under the arguments
-        let mut given = Substitution::new();
+        let mut device = Substitution::new();
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
-            given.bind(parameter.declaration, argument.clone());
+            device.bind(parameter.declaration, argument.clone());
         }
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
             let GenericValue::Type(ty) = argument else { continue };
             for bound in &parameter.bounds {
                 if let (GenericBound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
                     // §8.4.5: a template of a module whose ports have the types of `P`
-                    satisfied &= self.module_fits_callable(module, &parameter.name, &given, inputs, file, span);
+                    satisfied &= self.module_fits_callable(module, &parameter.name, inputs, &device, file, span);
                 } else if matches!(bound, GenericBound::Callable { .. }) && !matches!(ty, CheckedType::Param(_)) {
                     self.refuse_with(file, span, GenericsForm::TemplateParameterOfBoundedByFn, [parameter.name.to_string(), item_name.to_string()]);
                     satisfied = false;
@@ -308,6 +307,14 @@ impl GenericsSolver<'_, '_> {
                 self.const_term(*expr, file).map(|term| GenericValue::Const(earlier.apply_term(&term)))
             }
         }
+    }
+
+    /// The default type of the type parameter `parameter` (`no_waveform` for `W = no_waveform`), `None` when it has none or the
+    /// default does not lower (reported where it is written).
+    pub(in crate::types) fn type_default_of(&mut self, parameter: DeclarationId) -> Option<CheckedType> {
+        let DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { default: Some(default), .. }) = &self.state.design.declaration_data(parameter).kind else { return None };
+        let default = *default;
+        self.expressions().lower_type_quietly(default)
     }
 
     /// The const parameter a type node spells: `N` in `Delay<u8, N>` reads as a type name.

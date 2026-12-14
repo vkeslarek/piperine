@@ -261,3 +261,15 @@ fn a_module_with_a_result_reads_an_array_port_of_nodes() {
     let refused = SourceElaboration::run(past, "Top").expect_err("`nets[2]` is past the end");
     assert_eq!(SourceElaboration::codes(&refused), ["E0104"]);
 }
+
+#[test]
+fn a_struct_operand_reads_its_fields_in_the_placed_body() {
+    // SM-19, CALL-06 AC 2: the operand of a struct type is bound by the call and its fields are read in the placed body
+    let source = "struct Environment { time: f64, hertz: f64 }\n\
+        module law(x: f64, environment: Environment) -> f64 { x * environment.time + environment.hertz }\n\
+        module Top(p: Electrical) { let a = law(1.0, Environment { time: 2.0, hertz: 3.0 }); }\n\
+        analog for Top { v(p) +> a; }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let text = ir.print_structural();
+    assert!(text.contains("b0.potential +> direct ((1.0 * ((Environment(2.0, 3.0) : t0).0 : f64)) + ((Environment(2.0, 3.0) : t0).1 : f64))"), "{text}");
+}
