@@ -155,3 +155,9 @@ Each test is `crates/piperine-language/tests/<target>/<file>::<test>` unless it 
 Refusal rows: `Value ConstWithoutValue` is empty (no source raises it) and is deleted with its form; `Value InsideArray` (an array of nodes, T515),
 `Constant ConstWithoutValue` (a trait const through a bound), `Digital ValueInputPortOfType` (T517, T522) and `Analog IndexOfValueThatIsNoArray` (T516) are
 corrected (the last one keeps its pinned outcome cell, `E0180 (T303)`, which `ref10_ac4` holds) and the others say so in `refusal_ledger.tsv`; `unswept_count.txt` is 486.
+
+One more outcome, from the review of sc-3b:
+
+| Test | Outcome | Task |
+| --- | --- | --- |
+| `types_modules/ports.rs::an_array_port_of_a_nature_parameter_is_not_e0324` | an array (nested or not) of a type parameter that is no nature, in the list of a placed module with no result, bounded or not: `P0001` to `E0324`; a nature parameter, bare or in an array, stays a carrier port. A bare `x: T` keeps its `P0001` by name (the generic module is judged at its placement) | T522 (fixed in sc-3b-fix) |

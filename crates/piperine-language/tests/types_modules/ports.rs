@@ -37,8 +37,9 @@ fn an_array_port_of_a_nature_parameter_is_not_e0324() {
     }
     let nested = format!("module D<N: Nature>(ps: [[N; 2]; 2]) {{ }}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; let d = D([[a, b], [a, b]]); }}");
     assert!(CheckedSource::standard_findings(&nested).iter().all(|(code, _)| code != "E0324"), "nested");
-    for (generics, ports) in [("T", "xs: [T; 2]"), ("T: PartialOrd", "xs: [T; 2]"), ("T", "xs: [[T; 2]; 2]")] {
-        let src = format!("module D<{generics}>({ports}) {{ }}\n{top}");
+    let values = "module Top() { let d = D([1.0, 2.0]); }";
+    for (generics, ports, placed) in [("T", "xs: [T; 2]", top), ("T: Repr", "xs: [T; 2]", values), ("T", "xs: [[T; 2]; 2]", "module Top() { let d = D([[1.0, 2.0], [3.0, 4.0]]); }")] {
+        let src = format!("module D<{generics}>({ports}) {{ }}\n{placed}");
         let codes: Vec<String> = CheckedSource::standard_findings(&src).into_iter().map(|(code, _)| code).collect();
         assert!(codes.iter().any(|code| code == "E0324"), "{generics} {ports}: {codes:?}");
     }
