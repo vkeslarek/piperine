@@ -87,7 +87,7 @@ that describe the IR's source): **param**. `docs/pom/mapping.md:178, 189` `Vco`,
 **param** (the guide teaches the author's form). `tests/book/modules.rs:350` `Top(c: f64 = 1.0)` (`e0330_one_name_is_declared_once_in_a_module`):
 **param**. `tests/book/cheat_sheet.rs:54` and the Book listing `docs/book/content.html:9526` (`M<const N: usize>(a, in clk, out q, x: f64)`, the cheat sheet card): **param**, the listing's comment
 "value input" is rewritten with it (R-14); the prose and the Book review stay with phase 11. The cheat sheet is not in T521's text; this
-census adds it to T521's files. `docs/spec/part_iii_structure.md:518` `Placer(p, g: f64)` is text, not a program: **T511** (below).
+census adds it to T521's files. `docs/spec/part_iii_structure.md:518` `Placer(p, g: f64)` is text, not a program: it is about a placer that takes a value input and is inlined, so T310 (the instance replaces the hoisting) and T313 reword it; T511 leaves it.
 
 ## Placements of the four sources (SM-19, SM-20)
 
@@ -102,7 +102,7 @@ About 100 placements in some 80 files (the 114 of `f2f2b0c63` counted the amendm
 | `crates/piperine-plan/tests/circuit/fusion_names.rs` | 1 on a copy | T518 |
 | `.specs/features/spec-closure/merge-point/sm11_source_instance.msl` | 2 (a comment and a placement) | T518 |
 | `.specs/features/spec-closure/merge-point/sm10_flow_probe_in_operand.msl`, `crates/piperine-parity/tests/structure/flow_inputs.msl` | 4 `BehavioralVoltageSource` on a copy that lists `value: f64` | T521, T522 |
-| `docs/spec/part_iii_structure.md:528` | 1, prose (`BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`) | T511 |
+| `docs/spec/part_iii_structure.md:528` | 1, prose (`BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`), replaced by the operator form | T511 |
 
 The twins of the other families (`VoltageControlledVoltageSource` and the like) place no source of the four, and the twins of
 `diode`, `mosfet` and `bipolar` write their own `VoltageSource`-free devices (`devices.msl`); `api/session/operating_point_lets.rs`

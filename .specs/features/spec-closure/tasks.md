@@ -4395,6 +4395,8 @@ A test that would change with no row stops the phase (COMPAT-01 AC 3) and is rep
 - from row 8, only the sentences of §8.3's intro and §8.3.1 that give a module with no result a value input. These are the paragraph "An instance with a value input is named like any other" (SM-11) and the example `BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`, which becomes the operator `scaled(2000.0 * i(vin, mid))` of SM-10 AC 1. The rest of row 8 stays with T313.
 
 The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input is named like any other" is reworded to the sentence this task lands; T313 rewords it to its final sentence. `E0324` is added to `code_owners.tsv`, owned by T522 until T522 raises it. The word "operand" in the other Parts stays with T484.
+
+**Notes (what landed, what is held back)**: This task lands only the text that is level with the code at its end (the rule of phase 3b: spec text never ahead of code). Landed in `docs/spec/part_iii_structure.md`: the row `E0324` of §8.1's errors (row 7; a code a section introduces before its code gets a row of `code_owners.tsv`, T22), the SM-11 paragraph of §8.3's intro reworded to "An instance of a module with no result is named like any other" (the sentence of `text_decisions.tsv`; T313 rewords it to its final sentence), and the example of §8.3.1, which is now the operator `scaled(2000.0 * i(vin, mid))` (SM-10 AC 1, true on `main`). Held back to T522, which raises `E0324` (rows 1 to 3 of the draft, `compat/draft-receivers.md`): the comment of §8's `port` production, §8.1's intro and the row "operand, in a module with `-> T` only", and §8.1.4 (a module with no result is placed and lists carriers; a module with a result is called and takes operands). Each says that a device's list holds carriers only, which no code enforces before T522. `text_decisions.tsv` holds the two sentences of the table row and of §8.1.4 as rows held until T522.
 **Where**: `docs/spec/part_iii_structure.md`
 **Depends on**: T510
 **Requirement**: CALL-06
@@ -4403,9 +4405,9 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`)
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the spec guards: `crates/piperine-language/tests/spec_structure/`
 **Gate**: Build; Run lang-spec
@@ -4653,7 +4655,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 #### T522: A device's port list holds carriers (`E0324`)
 
-**What**: This check moves here from T484. A parameter of a value type in the port list of a module with no result is `E0324`, and the message names the parameter and the two forms that replace it (a param; a result). A module with a result takes operands after its carrier ports (CALL-06 AC 2, with T517's composite operands). `in a: Bit<T>` given a discrete expression makes its anonymous definition as before. The check reads the carrier predicate of `port_type` (`types/carrier/carrier.rs`); if T470 has merged, it reads T470's predicate. The fixtures that T520 and T521 left as written are pinned as `E0324`. The row of `compat_ledger.tsv` for a value type in a port list, re-phased to 3b by T510, gets its test, and the row of `code_owners.tsv` that T511 added is removed.
+**What**: This check moves here from T484. A parameter of a value type in the port list of a module with no result is `E0324`, and the message names the parameter and the two forms that replace it (a param; a result). A module with a result takes operands after its carrier ports (CALL-06 AC 2, with T517's composite operands). `in a: Bit<T>` given a discrete expression makes its anonymous definition as before. The check reads the carrier predicate of `port_type` (`types/carrier/carrier.rs`); if T470 has merged, it reads T470's predicate. The fixtures that T520 and T521 left as written are pinned as `E0324`. The row of `compat_ledger.tsv` for a value type in a port list, re-phased to 3b by T510, gets its test, and the row of `code_owners.tsv` that T511 added is removed. Lands the text of Part III §8.1.4, §8.1's intro and table and the comment of the `port` production, held back from phase 0 and from T511 (draft `amendment/part_iii_structure.md` and `amendment/a4-devices-and-instances.md`, rows 1 to 3 of the A4 table): a module with no result is placed and lists carriers, a module with a result is called and takes operands, and a value type in the port list of a module with no result is `E0324`. The two held rows of `text_decisions.tsv` for CALL-06 are released in this commit.
 **Where**: `crates/piperine-language/src/types/module/port_list.rs`
 **Depends on**: T511, T517, T520, T521
 **Requirement**: CALL-06

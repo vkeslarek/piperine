@@ -237,6 +237,7 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0321` | a bound param value or a default is not an expression over params and constants | elaboration |
 | `E0322` | a param declared inside generation | elaboration |
 | `E0323` | an environment function in a const context (§8.1.21) | elaboration |
+| `E0324` | a parameter of a value type in the port list of a module with no result | elaboration |
 | §5.2 | a second drive of a one-driver carrier (`E0220`); a write to an `in` port (`E0222`) | elaboration |
 | §23.1 | a host `set` that violates `where` (`E0802`), or that targets a structural param during a run (`E0803`) | host |
 
@@ -503,9 +504,9 @@ value (§8.4), called with connections.
 
 **A placement written as a statement or bound by a `let` is an instance of `M`**, with its own path, signals, state and params, when
 `M` declares no result, the placement is written in the body of a module and not in a behavior block, and the placer has neither a
-result nor a value input of its own. **An instance with a value input is named like any other** when, besides, each value input it is given is a
+result nor a value input of its own. **An instance of a module with no result is named like any other** when, besides, each value input it is given, if it lists any, is a
 param value (a literal, a const, a param of the placer, `None`, or `Some` of one): bound by a `let` it has the `let`'s name, it keeps
-its path, its params (each value input one of them) and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for a
+its path, its params and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for a
 module with no value input. `i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the instance's source branch: its
 potential branch, else its switch branch (a potential contribution under a condition, whose private flow is shaped like a potential
 branch's, [§11](part_iv_behavior.md) rule 2), else its one flow contribution, the first in the body's order when it has several of
@@ -525,7 +526,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 - **§8.3.1** **A value input is a `let` written by the caller.** `x: f64` in a port list names, at
   each instance, the expression the caller wrote there. A value input is a connection: the instance
   reads the argument expression where it reads it. A flow probe is a legal value input
-  (`BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`), and `ac` linearizes the source in the
+  (`scaled(2000.0 * i(vin, mid))`, for a module `scaled(x: f64) -> f64`), and `ac` linearizes the instance in the
   sensed flow.
 - **§8.3.2** **The result is a `let` read by the caller**, a named value: the placer may read
   it any number of times and every read is the same value. It is the last expression of the body.
