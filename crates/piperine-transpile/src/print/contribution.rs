@@ -82,8 +82,8 @@ impl ContributionSums {
         let access = nature.map_or_else(
             || if quantity == QuantityRole::Flow { "i".to_string() } else { "v".to_string() },
             |n| match quantity {
-                QuantityRole::Flow => n.flow().map_or_else(|| "flow".to_string(), |q| q.access.clone()),
-                QuantityRole::Potential => n.potential().access.clone(),
+                QuantityRole::Flow => n.flow().filter(|q| !q.access.is_empty()).map_or_else(|| "flow".to_string(), |q| q.access.clone()),
+                QuantityRole::Potential => Some(n.potential().access.clone()).filter(|access| !access.is_empty()).unwrap_or_else(|| "potential".to_string()),
             },
         );
         let name = |t: Terminal| match t {

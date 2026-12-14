@@ -4987,7 +4987,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C415 (NAME-16 AC 4): `natures::name16_ac4_quantity_units_abstol_unknown_equal_bit_bit` passes (`lang-elab-analog`)
+- [x] C415 (NAME-16 AC 4): `natures::name16_ac4_quantity_units_abstol_unknown_equal_bit_bit` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/natures.rs`
 **Gate**: Build; Run lang-elab-analog

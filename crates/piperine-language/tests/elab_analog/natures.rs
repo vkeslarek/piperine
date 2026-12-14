@@ -167,3 +167,43 @@ fn a_loop_of_resolved_drives_across_instances_is_accepted() {
     let source = format!("{TOTAL}module Pass(w: Total) {{ w = w.others() + 1.0; }}\nmodule Top() {{ signal n: Total; let a = Pass(n); let b = Pass(n); }}");
     SourceElaboration::ir(&source, "Top");
 }
+
+/// The same two natures written with fields and written as impls.
+struct NatureForms;
+
+impl NatureForms {
+    /// A module with a port of each nature, over the declarations `natures`.
+    fn design(natures: &str) -> String {
+        format!("{natures}\nmodule Probe(a: Mine, b: Stored) {{ }}\nmodule Top() {{ signal x: Mine; signal y: Stored; let p = Probe(x, y); }}\n")
+    }
+
+    /// The name, units and absolute tolerance of the potential and the flow of the IR nature `nature`, read bit by bit.
+    fn quantities(ir: &piperine_ir::Ir, nature: &str) -> Vec<(String, String, u64)> {
+        let handle = ir.natures().find(|candidate| candidate.name() == nature).unwrap_or_else(|| panic!("no IR nature {nature}"));
+        let mut rows = vec![handle.potential()];
+        rows.extend(handle.flow());
+        rows.into_iter().map(|q| (q.name.clone(), q.units.clone(), q.abstol.get().to_bits())).collect()
+    }
+}
+
+#[test]
+fn name16_ac4_quantity_units_abstol_unknown_equal_bit_bit() {
+    let fields = NatureForms::design(
+        "nature Mine { potential: Volts { access: v, units: \"V\", abstol: 1u }, flow: Amps { access: i, units: \"A\", abstol: 1p } }\n\
+         nature Stored { potential: Level { access: lv, units: \"J\", abstol: 0.5m }, flow: Rate { access: rt, abstol: 2n } }",
+    );
+    let impls = NatureForms::design(
+        "struct Volts; struct Amps; struct Level; struct Rate;\nnature Mine;\n\
+         impl Potential<Volts> for Mine { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }\n\
+         impl Flow<Amps> for Mine { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
+         nature Stored;\nimpl Potential<Level> for Stored { const UNITS: str = \"J\"; const ABSTOL: f64 = 0.5m; }\n\
+         impl Flow<Rate> for Stored { const ABSTOL: f64 = 2n; }",
+    );
+    let (written, implemented) = (SourceElaboration::ir(&fields, "Top"), SourceElaboration::ir(&impls, "Top"));
+    for nature in ["Mine", "Stored"] {
+        assert_eq!(NatureForms::quantities(&written, nature), NatureForms::quantities(&implemented, nature), "{nature}");
+    }
+    let bad = NatureForms::design("struct Volts; struct Amps; struct Level;\nnature Mine;\nimpl Potential<Volts> for Mine { const ABSTOL: f64 = 0.0; }\nnature Stored;\nimpl Potential<Level> for Stored { const UNITS: str = \"J\"; }");
+    let diagnostics = SourceElaboration::run(&bad, "Top").expect_err("a zero ABSTOL is refused");
+    assert_eq!(SourceElaboration::codes(&diagnostics), ["E0204"]);
+}

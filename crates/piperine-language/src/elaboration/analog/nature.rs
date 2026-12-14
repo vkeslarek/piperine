@@ -8,7 +8,7 @@ use crate::elaboration::constants::Bindings;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Diagnostic;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionKind, FileId, QuantityRole};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyTypeKind, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, NatureKind, PomResolution, QuantityRole};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The natures of `modules`' ports and signals, added to the IR before any body.
@@ -80,6 +80,9 @@ impl AnalogLowering<'_, '_, '_> {
     /// absolute tolerance. An attribute outside `access`, `units`, `abstol`, one of the wrong type
     /// and an `abstol` that is not positive are `E0204` (Part II §4 rule 9).
     fn quantity(&mut self, nature: DeclarationId, role: QuantityRole) -> Option<IrQuantity> {
+        if matches!(&self.state.design.declaration_data(nature).kind, DeclarationKind::Nature(data) if data.kind == NatureKind::ByCapability) {
+            return self.capability_quantity(nature, role);
+        }
         let quantity = self.quantity_declaration(nature, role)?;
         let data = self.state.design.declaration_data(quantity).clone();
         let DeclarationKind::Quantity(q) = &data.kind else { return None };
@@ -109,5 +112,67 @@ impl AnalogLowering<'_, '_, '_> {
             }
         }
         Some(IrQuantity { name, access, units, abstol })
+    }
+
+    /// The quantity of `role` a nature declared with no body has: the impl of `Potential<Q>` or `Flow<Q>` it writes gives the name
+    /// of `Q`, and its `UNITS` and `ABSTOL` (the trait's defaults where the impl leaves one out). A `UNITS` that is not a string
+    /// literal, and an `ABSTOL` that is not a positive const `f64`, are `E0204` (Part II §4 rule 5). The access name is empty: a
+    /// probe is an ordinary function, and no declaration of the nature names one.
+    fn capability_quantity(&mut self, nature: DeclarationId, role: QuantityRole) -> Option<IrQuantity> {
+        let capability = if role == QuantityRole::Potential { LanguageItem::PotentialCapability } else { LanguageItem::FlowCapability };
+        let design = self.state.design;
+        let (implementation, trait_path, trait_declaration) = design.impls_of(nature).into_iter().find_map(|candidate| {
+            let DeclarationKind::Impl(data) = &design.declaration_data(candidate).kind else { return None };
+            let path = data.trait_?;
+            let resolution = design.path_node(path).segments.last()?.resolution;
+            let PomResolution::Declaration(declaration) = resolution else { return None };
+            design.language_items().names(resolution, capability).then_some((candidate, path, declaration))
+        })?;
+        let name = self.quantity_name(trait_path);
+        let file = design.declaration_data(implementation).file;
+        let mut units = String::new();
+        if let Some(expression) = self.capability_constant(implementation, trait_declaration, "UNITS") {
+            let value_span = design.expression_node(expression).span;
+            match &design.expression_node(expression).kind {
+                BodyExpressionKind::Literal(literal) if literal.str_value().is_some() => units = literal.str_value().unwrap_or_default(),
+                _ => self.quantity_attribute_fault(file, value_span, "UNITS", "must be a string literal"),
+            }
+        }
+        let mut abstol = IrReal::new(0.0);
+        if let Some(expression) = self.capability_constant(implementation, trait_declaration, "ABSTOL") {
+            let value_span = design.expression_node(expression).span;
+            match self.state.constants.value(expression, &Bindings::new()) {
+                Ok(TypeConstant::Real(value)) if value.get() > 0.0 => abstol = value,
+                Ok(TypeConstant::Real(_)) => self.quantity_attribute_fault(file, value_span, "ABSTOL", "must be greater than zero"),
+                Ok(_) => self.quantity_attribute_fault(file, value_span, "ABSTOL", "must be a const `f64`"),
+                Err(fault) => self.const_fault(&fault, "an `ABSTOL`"),
+            }
+        }
+        Some(IrQuantity { name, access: String::new(), units, abstol })
+    }
+
+    /// The name of the quantity type `Q` in the `Potential<Q>` or `Flow<Q>` path `trait_path` of an impl; empty when it names none.
+    fn quantity_name(&self, trait_path: crate::pom::PathId) -> String {
+        let design = self.state.design;
+        let Some(GenericArgumentsNode::Angle { arguments, .. }) = design.path_node(trait_path).segments.last().and_then(|segment| segment.arguments.clone()) else { return String::new() };
+        let Some(GenericArgumentNode::Type(ty)) = arguments.first() else { return String::new() };
+        match &design.type_node(*ty).kind {
+            BodyTypeKind::Path(path) => design.path_node(*path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone()),
+            _ => String::new(),
+        }
+    }
+
+    /// The value of the associated constant `name` for `implementation`: the one the impl writes, else the trait's default.
+    fn capability_constant(&self, implementation: DeclarationId, trait_declaration: DeclarationId, name: &str) -> Option<BodyExpressionId> {
+        let design = self.state.design;
+        [implementation, trait_declaration].into_iter().find_map(|owner| {
+            design.declaration_data(owner).children.iter().find_map(|child| {
+                let data = design.declaration_data(*child);
+                match &data.kind {
+                    DeclarationKind::Const(constant) if data.name.as_ref().is_some_and(|written| written.text == name) => constant.value,
+                    _ => None,
+                }
+            })
+        })
     }
 }
