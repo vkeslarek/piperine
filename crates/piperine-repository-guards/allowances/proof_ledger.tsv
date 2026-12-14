@@ -340,7 +340,6 @@ spec-closure	C99	run lang-elab-values names no test control::name12_ac4_model_im
 spec-closure	C391	run lang-std names no test library::sm19_ac1_declare_behavioral_sources_controls_param_value_f
 spec-closure	C392	run parity-behavior names no test behavioral_sources::sm19_ac2_sensing_source_closure_reads_i_sp_sn
 spec-closure	C393	run parity-behavior names no test behavioral_sources::sm19_ac3_closure_over_two_controls_infer_v_2
-spec-closure	C394	run parity-twins names no test spice::sm19_ac4_twin_b_family_runs_match_ngspice_tolerancecontract
 spec-closure	C398	run lang-std names no test library::sm21_ac1_keep_std_spice_constants_exactly_ten_names
 spec-closure	C399	run parity-values names no test constants::sm21_ac2_constant_left_std_spice_equals_ngspice_literal
 spec-closure	C400	run parity-twins names no test spice::sm21_ac3_parity_suite_runs_move_no_number_moves
@@ -366,7 +365,6 @@ spec-closure	C419	run lang-types-analog names no test closure_params::elab12_ac4
 spec-closure	C420	run lang-elab-analog names no test closure_params::elab12_ac5_module_placed_body_closure_e0350
 spec-closure	C421	run lang-types-analog names no test closure_params::elab13_ac1_closure_probes_own_parameters_bound_param_accept
 spec-closure	C422	run lang-types-analog names no test closure_params::elab13_ac2_closure_probes_captured_node_e0321_now_e0323
-spec-closure	C423	run parity-behavior names no test behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_idt
 spec-closure	C424	run lang-elab-digital names no test closure_params::elab13_ac4_closure_discrete_carrier_parameter_digital_block
 spec-closure	C425	run lang-types-modules names no test ports::call06_ac1_module_without_result_value_type_port_e0324
 spec-closure	C426	run lang-types-modules names no test ports::call06_ac2_module_result_lists_value_types_operands

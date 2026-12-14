@@ -423,20 +423,31 @@ A noise in time: a white noise of deviation `na`, drawn every `nt` and joined by
 
 ## I.12 `std::spice::source::behavioral`
 
-The behavioural sources of ngspice (`B`): a voltage or a current that is an expression over the node voltages and branch currents of the design, which is the value input of the module.
+The behavioural sources of ngspice (`B`): a voltage or a current that is an expression over the node voltages of the design, the law the source takes as its param `value` and calls over its controls.
 
-### `BehavioralVoltageSource`
+### struct `BehavioralEnvironment`
 
-A voltage that is an expression: `v(p, n)` is `value` times the factor of `asrcload.c`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+What the law of a behavioural source may read besides its controls: the time of the solve, the device's temperature and the frequency of the sweep point (ngspice's `time`, `temper` and `hertz`).
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `time` | `f64` | The time of the solve [s]. |
+| `temper` | `f64` | The device's temperature [°C]. |
+| `hertz` | `f64` | The frequency of the sweep point [Hz]. |
+
+### `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>`
+
+A voltage that is a law over the controls: `v(p, n)` is `value(controls, environment)` times the factor of `asrcload.c`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
 | `p` | `Electrical` |
 | `n` | `Electrical` |
-| `value` | `f64` |
+| `controls` | `[Electrical; V]` |
 
 | Param | Type | Default | Where | Meaning |
 | --- | --- | --- | --- | --- |
+| `value` | `F` | required | — | The law: a function, closure or module with a result over the controls and the environment, called in `analog`. |
 | `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
 | `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
 | `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |
@@ -445,18 +456,19 @@ A voltage that is an expression: `v(p, n)` is `value` times the factor of `asrcl
 | `m` | `Option<f64>` | required | — | Multiplier; left out, `multiplicity()`, else 1. |
 | `reciprocm` | `bool` | `false` | — | The multiplier divides instead of multiplies. |
 
-### `BehavioralCurrentSource`
+### `BehavioralCurrentSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>`
 
-A current that is an expression: `i(p, n)` is `value` times the factor of `asrcload.c`, from `p` through the source to `n`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
+A current that is a law over the controls: `i(p, n)` is `value(controls, environment)` times the factor of `asrcload.c`, from `p` through the source to `n`, and times the source-stepping factor in the operating point of a transient. From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
 | `p` | `Electrical` |
 | `n` | `Electrical` |
-| `value` | `f64` |
+| `controls` | `[Electrical; V]` |
 
 | Param | Type | Default | Where | Meaning |
 | --- | --- | --- | --- | --- |
+| `value` | `F` | required | — | The law: a function, closure or module with a result over the controls and the environment, called in `analog`. |
 | `temp` | `Option<f64>` | required | — | Temperature of this instance [°C]. |
 | `dtemp` | `f64` | `0.0` | — | Added to the run's temperature when `temp` is not given [K]. |
 | `tc1` | `f64` | `0.0` | — | First-order temperature coefficient [1/K]. |

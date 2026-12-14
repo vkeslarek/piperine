@@ -550,6 +550,11 @@ impl ModuleTyping<'_, '_> {
     fn connect_array(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &CheckedType) {
         let file = self.file_of_expression(arg);
         let span = self.state.design.expression_node(arg).span;
+        // an empty array written in place, `[]`, takes its element type from the port, whose length is known (§1.4.4)
+        if matches!(&self.state.design.expression_node(arg).kind, BodyExpressionKind::Array(items) if items.is_empty()) {
+            self.expressions().check(arg, port);
+            return;
+        }
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
         match carrier {

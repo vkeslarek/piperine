@@ -286,3 +286,5 @@ hann	the Hann window, a raised cosine a sample sequence is weighted by before it
 nfmin	the lowest frequency the 1/f noise of transient_noise follows (its param)
 voltagesource	the module `VoltageSource` of `std::spice::source`, its name written as one word in the name of a check
 currentsource	the module `CurrentSource` of `std::spice::source`, its name written as one word in the name of a check
+elab	a requirement of elaboration that spec-closure meets (ELAB-13), the way the names of its checks cite it, as `sm` cites a need of spice-models
+tolerancecontract	the type `ToleranceContract` of `piperine-parity`, its name written as one word in the name of a check

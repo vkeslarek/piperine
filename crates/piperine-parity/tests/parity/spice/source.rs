@@ -14,7 +14,7 @@ use piperine_parity::spice::walker::MatrixWalker;
 use piperine_parity::spice::twin_trace::TwinTrace;
 
 /// The matrices of the independent sources: `tests/spice/source/<device>`.
-struct SourceMatrix;
+pub(super) struct SourceMatrix;
 
 /// The one run of 32768 samples alive at a time: each holds 1.5 to 2.3 GB, so the tests that make one take this lock and
 /// the `spice::` group stays inside its memory at any thread count.
@@ -48,7 +48,7 @@ impl SourceMatrix {
     }
 
     /// Walks the matrix of `device` against ngspice-47 and returns the number of cells and of comparisons.
-    fn walk(device: &str) -> (usize, usize) {
+    pub(super) fn walk(device: &str) -> (usize, usize) {
         let walker = MatrixWalker::new(&Self::directory(device), Ngspice::from_environment()).expect("the matrix is complete");
         let walked = walker.walk().unwrap_or_else(|failure| panic!("{failure}"));
         (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())
@@ -109,12 +109,6 @@ fn a_random_waveform_has_the_moments_of_its_distribution_and_the_same_seed_gives
     let first = RandomRun::samples("gaussian", 1e-6, 64, 0.5);
     assert_eq!(first, RandomRun::samples("gaussian_again", 1e-6, 64, 0.5), "the same seed gives the same run");
     assert_ne!(first, RandomRun::samples("gaussian_other_seed", 1e-6, 64, 0.5), "another seed gives another run");
-}
-
-#[test]
-fn the_behavioral_sources_match_ngspice_in_every_cell_of_their_matrix() {
-    let (cells, comparisons) = SourceMatrix::walk("behavioral");
-    assert!(cells >= 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

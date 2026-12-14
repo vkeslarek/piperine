@@ -2,6 +2,7 @@
 
 
 mod assigned_derivative;
+mod behavioral_sources;
 mod bound_locals;
 mod bound_params;
 mod convolve;

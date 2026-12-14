@@ -11,3 +11,11 @@ mod line;
 mod passive;
 mod scaffold;
 mod source;
+
+#[test]
+fn sm19_ac4_twin_b_family_runs_match_ngspice_tolerancecontract() {
+    // SM-19 AC 4: every twin of the `B` family, its law a module over its controls, matches ngspice-47 under its contract,
+    // `tc1`, `tc2`, `reciproctc`, `m` and `reciprocm` included
+    let (cells, comparisons) = source::SourceMatrix::walk("behavioral");
+    assert!(cells >= 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}

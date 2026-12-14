@@ -1,6 +1,6 @@
 //! The sources of `std::spice::source`, each on a node of its own, whose operating points
 //! `the_sources_step_in_a_transient_operating_point_and_their_dc_elsewhere` solves at a forced source scale.
-use std::spice::source::{BehavioralCurrentSource, BehavioralVoltageSource, CurrentSource, VoltageSource, pulse};
+use std::spice::source::{BehavioralCurrentSource, BehavioralEnvironment, BehavioralVoltageSource, CurrentSource, VoltageSource, pulse};
 
 /// An ideal resistor.
 pub module Load(p: Electrical, n: Electrical) {
@@ -9,6 +9,16 @@ pub module Load(p: Electrical, n: Electrical) {
 
 analog for Load {
     i(p, n) +> v(p, n) / r;
+}
+
+/// The law `4` over no control.
+pub module four_volts(_controls: [Electrical; 0], _environment: BehavioralEnvironment) -> f64 {
+    4.0
+}
+
+/// The law `6m` over no control.
+pub module six_milliamperes(_controls: [Electrical; 0], _environment: BehavioralEnvironment) -> f64 {
+    6m
 }
 
 module Scaled() {
@@ -23,8 +33,8 @@ module Scaled() {
     let i2 = CurrentSource(gnd, wave_current) { waveform: pulse { v1: 5m, v2: 0.0, td: 1u, tr: 1u, tf: 1u } };
     let r2 = Load { r: 1000.0 }(wave_current, gnd);
     signal expression_voltage: Electrical;
-    let b1 = BehavioralVoltageSource { }(expression_voltage, gnd, 4.0);
+    let b1 = BehavioralVoltageSource(expression_voltage, gnd, []) { value: four_volts };
     signal expression_current: Electrical;
-    let b2 = BehavioralCurrentSource { }(gnd, expression_current, 6m);
+    let b2 = BehavioralCurrentSource(gnd, expression_current, []) { value: six_milliamperes };
     let r3 = Load { r: 1000.0 }(expression_current, gnd);
 }

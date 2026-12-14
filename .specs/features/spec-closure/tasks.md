@@ -4588,11 +4588,11 @@ The sensing sources are not declared here. A law module cannot read the device's
 
 **Done when**:
 
-- [ ] C394 (SM-19 AC 4): `spice::sm19_ac4_twin_b_family_runs_match_ngspice_tolerancecontract` passes (`parity-twins`)
-- [ ] C423 (ELAB-13 AC 3): `behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_idt` passes (`parity-behavior`)
-- [ ] `library::the_behavioral_sources_take_a_law_over_their_controls` passes (`lang-std`)
-- [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] C394 (SM-19 AC 4): `spice::sm19_ac4_twin_b_family_runs_match_ngspice_tolerancecontract` passes (`parity-twins`)
+- [x] C423 (ELAB-13 AC 3): `behavioral_sources::elab13_ac3_module_result_bound_fn_param_placed_idt` passes (`parity-behavior`)
+- [x] `library::the_behavioral_sources_take_a_law_over_their_controls` passes (`lang-std`)
+- [x] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: `crates/piperine-parity/tests/source_behavior/behavioral_sources.rs`, the `B` twins
 **Gate**: Build; Run lang-std; Run parity-behavior; Run parity-twins; Run lang-spec

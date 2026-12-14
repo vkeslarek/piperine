@@ -145,12 +145,13 @@ ngspice `TRRANDOM(TYPE TS TD PARAM1 PARAM2)`: a value held for `ts` and redrawn 
 | `seed` | — | `u64 = 1` | — | Seed of the generator. | default | none |
 | `dc` | the source's `DC` | `f64 = 0.0` | V or A | Added to the waveform, as `vsrcload.c` adds the `DC` of the card to `TRRANDOM`. | default | none |
 
-## `BehavioralVoltageSource(p, n, value: f64)` and `BehavioralCurrentSource(p, n, value: f64)`
+## `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p, n, controls)` and `BehavioralCurrentSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p, n, controls)`
 
-ngspice element `B` (`asrc/`): a source whose value is an expression over node voltages and branch currents; the expression is the value input `value`, written in MSL. The value is scaled by the factor of `asrcload.c`: `(1 + tc1·ΔT + tc2·ΔT²)` (its reciprocal when `reciproctc`) times `m` (divided by it when `reciprocm`), `ΔT` the device's temperature less 300.15 K, which ngspice-47 hard-codes (its own FIXME), and by the source-stepping factor in the operating point of a transient. The voltage source forces `v(p, n)`; the current source drives `i(p, n)` from `p` through the source to `n`.
+ngspice element `B` (`asrc/`): a source whose value is an expression over node voltages; the expression is the law `value`, a function, closure or module with a result over the controls `controls: [Electrical; V]` and a `BehavioralEnvironment { time, temper, hertz }` (ngspice's `time`, `temper` and `hertz`), which the source calls in its `analog` block. A law with memory (an `idt`) is a module, whose call the source places. The value is scaled by the factor of `asrcload.c`: `(1 + tc1·ΔT + tc2·ΔT²)` (its reciprocal when `reciproctc`) times `m` (divided by it when `reciprocm`), `ΔT` the device's temperature less 300.15 K, which ngspice-47 hard-codes (its own FIXME), and by the source-stepping factor in the operating point of a transient. The voltage source forces `v(p, n)`; the current source drives `i(p, n)` from `p` through the source to `n`.
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
+| `value` | `v`, `i` | `F` | V or A | The law over the controls and the environment. | required | none |
 | `temp` | `temp` | `Option<f64>` | °C | Temperature of this instance. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | Added to the run's temperature when `temp` is not given. | default | none |
 | `tc1` | `tc1` | `f64 = 0.0` | 1/K | First-order temperature coefficient. | default | none |
@@ -165,7 +166,6 @@ ngspice element `B` (`asrc/`): a source whose value is an expression over node v
 | --- | --- | --- |
 | `pulse`, `sin` (alias `sine`), `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom`, and `r`, `td` of a PWL | vsrc, isrc | `waveform`: the waveform modules, and the template param `waveform` |
 | `ac` (the vector) | vsrc, isrc | `ac-vector`: `acmag`, `acphase` |
-| `v`, `i` (the expression of a `B` card) | asrc | `expression`: the value input `value`. |
 | `distof1`, `distof2` | vsrc, isrc | `distortion`: refused, no `.disto` (§16.3) |
 | `portnum`, `z0`, `pwr`, `freq`, `phase` | vsrc | `port-analysis`: refused, ports belong to the host's S-parameter analysis |
 | `external`, `snd` | vsrc, isrc | `host-drive`: refused, a host drive (§23.1) |

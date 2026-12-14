@@ -1,0 +1,37 @@
+//! A module with a result bound to the `value` of a behavioural source: the law `integral` holds an `idt`, so the source's
+//! call of it places it, and its output is the integral of the control. `HandIntegral` writes the same `idt` in its own
+//! `analog` block, for comparison.
+
+use std::spice::source::{BehavioralEnvironment, BehavioralVoltageSource, VoltageSource, sine};
+
+/// The law `idt(v(a))` from 0 over the control `[a]`: a law with memory.
+pub module integral(c: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
+    idt(v(c[0]), Some(0.0))
+}
+
+/// `v(p, n)` is the integral of `v(c)`, written by hand.
+module HandIntegral(p: Electrical, n: Electrical, c: Electrical) {}
+
+analog for HandIntegral {
+    v(p, n) +> idt(v(c), Some(0.0));
+}
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module BehavioralIntegralBench() {
+    signal a: Electrical;
+    signal y: Electrical;
+    signal z: Electrical;
+    let v1 = VoltageSource(a, gnd) { waveform: sine { vo: 0.0, va: 1.0, freq: 1M } };
+    let b1 = BehavioralVoltageSource(y, gnd, [a]) { value: integral };
+    let r1 = Resistor(y, gnd) { r: 1k };
+    let h1 = HandIntegral(z, gnd, a);
+    let r2 = Resistor(z, gnd) { r: 1k };
+}

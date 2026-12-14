@@ -756,6 +756,23 @@ pub fn nch(l: f64, w: f64) -> Bsim4 {
 let m1 = nch(0.13u, 2u)(d, g, s, b);                                       // likewise
 ```
 
+```rust
+/// A module with a result is a template that satisfies `Fn` by its port list (§8.4.5): the device's call places it.
+pub module integral(nets: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
+    gain: f64 = 1k;
+    gain * idt(v(nets[0]))
+}
+```
+
+```rust,fragment
+let b3 = BehavioralVoltageSource(y, gnd, [a]) { value: integral { gain: 2k } };   // in a parent's body
+```
+
+A closure places nothing (`E0350`). What keeps a state of its own (an `idt`, a signal, an event) is a module, and a module
+with a result implements `Fn` by its port list (§8.4.5). A param of type `F: Fn(..) -> R` accepts either, and the device's
+call of it is a placement, so an `idt` in the placed module integrates as it does placed by hand. A thing with state and
+events, such as a waveform, is a template param likewise (§22.13 rule 15).
+
 ### 8.5 Run settings and extern modules
 
 An instance has no implicit params: `m` and `dtemp` are ordinary names. The run sets a temperature and a

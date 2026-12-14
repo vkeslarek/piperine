@@ -59,6 +59,7 @@ impl AppendixI {
         AppendixI::constants(page, namespace);
         AppendixI::functions(page, namespace);
         AppendixI::traits(page, namespace);
+        AppendixI::structs(page, namespace);
         AppendixI::modules(page, namespace);
         for inner in namespace.submodules() {
             let name = inner.name().expect("a namespace has a name");
@@ -128,6 +129,19 @@ impl AppendixI {
             page.push_str(&format!("### trait `{}`\n\n{}\n\n", declaration.name().expect("a trait has a name"), AppendixI::documentation(declaration)));
             AppendixI::trait_constants(page, found);
             AppendixI::trait_impls(page, found);
+        }
+    }
+
+    /// One subsection per `pub` struct of a namespace: its meaning and the table of its fields.
+    fn structs(page: &mut String, namespace: Namespace<'_>) {
+        for declaration in namespace.items().into_iter().filter(|item| item.is_pub()) {
+            let Some(found) = declaration.as_struct() else { continue };
+            page.push_str(&format!("### struct `{}`\n\n{}\n\n", declaration.name().expect("a struct has a name"), AppendixI::documentation(declaration)));
+            page.push_str("| Field | Type | Meaning |\n| --- | --- | --- |\n");
+            for field in found.fields() {
+                page.push_str(&format!("| `{}` | `{}` | {} |\n", field.name().expect("a field has a name"), AppendixI::cell(field.value_type().text()), AppendixI::cell(&AppendixI::documentation(field))));
+            }
+            page.push('\n');
         }
     }
 

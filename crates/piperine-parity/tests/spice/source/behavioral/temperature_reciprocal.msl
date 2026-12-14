@@ -1,7 +1,12 @@
 //! Twin of `temperature_reciprocal.cir`: the temperature factor divides under reciproctc.
 mod devices;
 use devices::*;
-use std::spice::source::{BehavioralVoltageSource, VoltageSource};
+use std::spice::source::{BehavioralEnvironment, BehavioralVoltageSource};
+
+/// The law `v(a) v(b)` over the controls `[a, b]`.
+pub module product(c: [Electrical; 2], _environment: BehavioralEnvironment) -> f64 {
+    v(c[0]) * v(c[1])
+}
 
 module TemperatureReciprocal() {
     signal a: Electrical;
@@ -9,6 +14,6 @@ module TemperatureReciprocal() {
     signal r#out: Electrical;
     let v1 = Source { dc: 2.0 }(a, gnd);
     let v2 = Source { dc: 3.0 }(b, gnd);
-    let b1 = BehavioralVoltageSource { tc1: 0.002, tc2: 0.00003, reciproctc: true }(r#out, gnd, v(a, gnd) * v(b, gnd));
+    let b1 = BehavioralVoltageSource(r#out, gnd, [a, b]) { tc1: 0.002, tc2: 0.00003, reciproctc: true, value: product };
     let r1 = Resistor { r: 1000.0 }(r#out, gnd);
 }

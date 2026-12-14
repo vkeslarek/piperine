@@ -1187,10 +1187,12 @@ fn sm20_ac1_declare_voltagesource_currentsource_two_ports_template_param() {
 }
 
 #[test]
-fn a_source_placed_with_its_waveform_as_a_third_connection_is_e0312() {
+fn the_sources_placed_as_written_on_main_are_refused() {
     // COMPAT-01, the row of the sources' placements as written on `main`: `VoltageSource {}(a, gnd, None)` and
-    // `CurrentSource {}(a, gnd, Some(pulse { .. }()))` give a third connection to a source that lists two carriers (SM-20)
-    let source = "use std::spice::source::{CurrentSource, VoltageSource, pulse};\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);\n    let i1 = CurrentSource {}(b, gnd, Some(pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n }()));\n}\n";
+    // `CurrentSource {}(a, gnd, Some(pulse { .. }()))` give a third connection to a source that lists two carriers (SM-20,
+    // `E0312`); `BehavioralVoltageSource {}(y, gnd, 2.0 * v(a))` connects a number where the controls are an array of nodes,
+    // which gives no length for `V` (SM-19, `E0181`)
+    let source = "use std::spice::source::{BehavioralVoltageSource, CurrentSource, VoltageSource, pulse};\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal y: Electrical;\n    let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);\n    let i1 = CurrentSource {}(b, gnd, Some(pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n }()));\n    let b1 = BehavioralVoltageSource {}(y, gnd, 2.0 * v(a));\n}\n";
     let design = SourceElaboration::design(source);
     let mut found: Vec<(String, String)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
     if let Err(refused) = piperine_language::elaboration::Elaborator::new(&design).run("Top") {
@@ -1198,4 +1200,43 @@ fn a_source_placed_with_its_waveform_as_a_third_connection_is_e0312() {
     }
     let arity: Vec<&str> = found.iter().filter(|(code, _)| code == "E0312").map(|(_, message)| message.as_str()).collect();
     assert_eq!(arity, ["`VoltageSource` has 2 port(s), found 3 connection(s)", "`CurrentSource` has 2 port(s), found 3 connection(s)"], "{found:?}");
+    let length: Vec<&str> = found.iter().filter(|(code, _)| code == "E0181").map(|(_, message)| message.as_str()).collect();
+    let wanted = "cannot infer the const parameter `V` of `BehavioralVoltageSource`: no argument or expected type gives it; write it as `BehavioralVoltageSource::<..>` (§3.8.7)";
+    assert_eq!(length, [wanted], "{found:?}");
+}
+
+#[test]
+fn the_behavioral_sources_take_a_law_over_their_controls() {
+    // SM-19 AC 1 (the two sources of T519): `p`, `n` and `controls: [Electrical; V]`, the param `value: F` with
+    // `F: Fn([Electrical; V], BehavioralEnvironment) -> f64`, the params of `asrcload.c` kept; `BehavioralEnvironment` holds
+    // ngspice's `time`, `temper` and `hertz`
+    let design = StdDesign::embedded();
+    for name in ["BehavioralVoltageSource", "BehavioralCurrentSource"] {
+        let module = design.std_crate().find(&format!("spice::source::behavioral::{name}")).and_then(|d| d.as_module()).unwrap_or_else(|| panic!("std declares {name}"));
+        let ports: Vec<(String, String)> = module.ports().iter().map(|port| (port.name().unwrap_or("").to_string(), port.value_type().text().to_string())).collect();
+        let wanted = [("p", "Electrical"), ("n", "Electrical"), ("controls", "[Electrical; V]")].map(|(port, ty)| (port.to_string(), ty.to_string()));
+        assert_eq!(ports, wanted, "{name} lists two carriers and its controls");
+        let generics: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
+        assert_eq!(generics, ["const V: usize", "F: Fn([Electrical; V], BehavioralEnvironment) -> f64"], "{name}'s law is a function of its controls");
+        let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
+        assert_eq!((value.value_type().text(), value.is_required()), ("F", true), "{name}'s law is required");
+        let params: Vec<&str> = module.params().iter().filter_map(|param| param.name()).collect();
+        assert_eq!(params, ["value", "temp", "dtemp", "tc1", "tc2", "reciproctc", "m", "reciprocm"], "{name} keeps its params");
+    }
+    let environment = design.std_crate().find("spice::source::behavioral::BehavioralEnvironment").expect("std declares BehavioralEnvironment");
+    let fields: Vec<String> = environment.as_struct().expect("a struct").fields().iter().filter_map(|field| field.name().map(str::to_string)).collect();
+    assert_eq!(fields, ["time", "temper", "hertz"]);
+    // a module with a result bound to `value` is the law the source places, its params bound in the template
+    // (`integral { gain: 2k }`, a law with memory); `V` is inferred from the controls
+    let source = "use std::spice::source::{BehavioralCurrentSource, BehavioralEnvironment, BehavioralVoltageSource};\n\
+                  pub module product(c: [Electrical; 2], _environment: BehavioralEnvironment) -> f64 { v(c[0]) * v(c[1]) }\n\
+                  pub module integral(nets: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {\n    gain: f64 = 1k;\n    gain * idt(v(nets[0]))\n}\n\
+                  module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal y: Electrical;\n\
+                  \x20   let b1 = BehavioralVoltageSource(y, gnd, [a, b]) { value: product };\n    let b2 = BehavioralCurrentSource(gnd, y, [a, b]) { value: product, m: Some(2.0) };\n\
+                  \x20   let b3 = BehavioralVoltageSource(y, gnd, [a]) { value: integral { gain: 2k } };\n}\n";
+    let ir = SourceElaboration::ir(source, "Top");
+    for (path, law) in [("Top.b1", "module `product`"), ("Top.b2", "module `product`"), ("Top.b3", "module `integral`")] {
+        let body = ir.instance_at(path).map(|instance| instance.body().name().to_string()).unwrap_or_else(|| panic!("no instance {path}"));
+        assert!(body.contains(law), "{path} is the source over its law: {body}");
+    }
 }

@@ -1,7 +1,12 @@
 //! Twin of `polynomial.cir`: a polynomial of two voltages, the form a POLY source translates to.
 mod devices;
 use devices::*;
-use std::spice::source::{BehavioralVoltageSource, VoltageSource};
+use std::spice::source::{BehavioralEnvironment, BehavioralVoltageSource};
+
+/// The law `0.5 + v(a) + 2 v(b) + 0.25 v(a) v(b) + 0.1 v(a)^2` over the controls `[a, b]`.
+pub module polynomial(c: [Electrical; 2], _environment: BehavioralEnvironment) -> f64 {
+    0.5 + 1.0 * v(c[0]) + 2.0 * v(c[1]) + 0.25 * v(c[0]) * v(c[1]) + 0.1 * v(c[0]) * v(c[0])
+}
 
 module Polynomial() {
     signal a: Electrical;
@@ -9,6 +14,6 @@ module Polynomial() {
     signal r#out: Electrical;
     let v1 = Source { dc: 2.0 }(a, gnd);
     let v2 = Source { dc: 3.0 }(b, gnd);
-    let b1 = BehavioralVoltageSource { }(r#out, gnd, 0.5 + 1.0 * v(a, gnd) + 2.0 * v(b, gnd) + 0.25 * v(a, gnd) * v(b, gnd) + 0.1 * v(a, gnd) * v(a, gnd));
+    let b1 = BehavioralVoltageSource(r#out, gnd, [a, b]) { value: polynomial };
     let r1 = Resistor { r: 1000.0 }(r#out, gnd);
 }

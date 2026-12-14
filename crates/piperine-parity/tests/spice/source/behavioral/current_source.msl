@@ -1,7 +1,12 @@
 //! Twin of `current_source.cir`: a current source that is a product of two voltages.
 mod devices;
 use devices::*;
-use std::spice::source::{BehavioralCurrentSource, VoltageSource};
+use std::spice::source::{BehavioralEnvironment, BehavioralCurrentSource};
+
+/// The law `v(a) v(b) 1m` over the controls `[a, b]`.
+pub module scaled_product(c: [Electrical; 2], _environment: BehavioralEnvironment) -> f64 {
+    v(c[0]) * v(c[1]) * 1m
+}
 
 module CurrentSource() {
     signal a: Electrical;
@@ -9,6 +14,6 @@ module CurrentSource() {
     signal r#out: Electrical;
     let v1 = Source { dc: 2.0 }(a, gnd);
     let v2 = Source { dc: 3.0 }(b, gnd);
-    let b1 = BehavioralCurrentSource { }(gnd, r#out, v(a, gnd) * v(b, gnd) * 1m);
+    let b1 = BehavioralCurrentSource(gnd, r#out, [a, b]) { value: scaled_product };
     let r1 = Resistor { r: 1000.0 }(r#out, gnd);
 }
