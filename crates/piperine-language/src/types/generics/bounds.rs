@@ -52,7 +52,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 crate::types::analog::nature::ResolveImpls::new(self.checker).of(nature).iter().any(|entry| entry.driven == *driven && wanted.get(1).is_none_or(|value| entry.value == *value))
             }
             GenericBound::Trait { declaration: decl, arguments } => {
-                if matches!(ty, CheckedType::Param(param) if self.checker.generics().bounds_of(*param).contains(bound)) {
+                if matches!(ty, CheckedType::Param(param) if self.checker.generics().bounds_of(*param).contains(bound) || self.supertrait_of_a_bound(*param, *decl)) {
                     return true;
                 }
                 // the two record traits are the core's: no `impl` of them is written (§3.2.13)
@@ -165,6 +165,26 @@ impl BoundCheck<'_, '_> {
             }
             _ => false,
         }
+    }
+
+    /// Whether a trait that bounds the type parameter `param` has `wanted` among its supertraits, however far (`N: Flow<Q>` gives
+    /// `N: Continuous` when `Flow` is declared with the supertrait `Continuous`, §3.7.3).
+    pub(in crate::types) fn supertrait_of_a_bound(&mut self, param: DeclarationId, wanted: DeclarationId) -> bool {
+        let table = std::rc::Rc::clone(&self.checker.state.traits);
+        let mut pending: Vec<DeclarationId> = self.checker.generics().bounds_of(param).into_iter().filter_map(|bound| if let GenericBound::Trait { declaration, .. } = bound { Some(declaration) } else { None }).collect();
+        let mut seen = Vec::new();
+        while let Some(declaration) = pending.pop() {
+            if seen.contains(&declaration) {
+                continue;
+            }
+            seen.push(declaration);
+            let supertraits = table.supertraits(declaration);
+            if supertraits.contains(&wanted) {
+                return true;
+            }
+            pending.extend(supertraits);
+        }
+        false
     }
 
     /// Whether the type parameter `param` is bounded by the `std` trait `item`.

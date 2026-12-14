@@ -1459,3 +1459,20 @@ fn name14_ac4_hold_no_constant_name_prelude_std_spice() {
     let shared: Vec<String> = names_of("constants").intersection(&names_of("spice::constants")).cloned().collect();
     assert!(shared.is_empty(), "a name in both the prelude constants and std::spice::constants: {shared:?}");
 }
+
+#[test]
+fn the_capability_traits_of_a_nature_are_declared() {
+    let design = StdDesign::embedded();
+    let declared = |path: &str| design.std_crate().find(path).and_then(|found| found.as_trait()).unwrap_or_else(|| panic!("std declares the trait `{path}`"));
+    for (path, generics) in [("core::Potential", 1), ("core::Flow", 1), ("core::Continuous", 0), ("core::Conservative", 0), ("core::Discrete", 1)] {
+        assert_eq!(declared(path).generics().len(), generics, "{path}");
+    }
+    for path in ["core::Potential", "core::Flow"] {
+        let constants: Vec<String> = declared(path).items().into_iter().filter(|item| item.as_const().is_some()).filter_map(|item| item.name().map(String::from)).collect();
+        assert_eq!(constants, ["UNITS", "ABSTOL"], "{path} declares its two constants with defaults");
+    }
+    let continuous: BTreeSet<String> = OperatorImpls::self_types(&design, "core::Continuous");
+    let conservative: BTreeSet<String> = OperatorImpls::self_types(&design, "core::Conservative");
+    assert_eq!(continuous, BTreeSet::from(["N".to_string()]), "the blanket impl of Continuous");
+    assert_eq!(conservative, BTreeSet::from(["N".to_string()]), "the blanket impl of Conservative");
+}

@@ -173,7 +173,8 @@ impl TraitTyping<'_, '_> {
     fn supertrait_rule(&mut self, trait_decl: DeclarationId, self_ty: &crate::types::CheckedType, head: &str, file: crate::pom::FileId, span: crate::msl::Span) {
         let table = std::rc::Rc::clone(&self.state.traits);
         for supertrait in table.supertraits(trait_decl) {
-            if !table.implements(self_ty, supertrait, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+            let given_by_a_bound = matches!(self_ty, crate::types::CheckedType::Param(param) if crate::types::generics::bounds::BoundCheck::new(self).supertrait_of_a_bound(*param, supertrait));
+            if !given_by_a_bound && !table.implements(self_ty, supertrait, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
                 let name = self.state.design.declaration_data(supertrait).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 self.checker.coded(file, "E0187", span, format!("{head}: `{}` does not implement the supertrait `{name}` (§3.7.3)", self_ty.source_name(self.checker.state.design)), "a supertrait that is not implemented");
             }

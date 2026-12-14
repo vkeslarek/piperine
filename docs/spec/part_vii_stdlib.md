@@ -156,6 +156,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
 | `Analysis` | value type | §22.8.1 | §11.1.1 |
 | `Nature`, `Discrete`, `Conservative`, `Fn` | intrinsic trait | §22.8.1 | §3, §4 |
+| `Potential`, `Flow`, `Continuous` | trait | §22.8.1 | §4 |
 | `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
 | `RecordFields` | intrinsic trait | §22.8.1 | §3.2.13 |
 | `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §5.1.7, §5.2.7, §6 rule 10 |
@@ -2572,11 +2573,34 @@ pub extern "intrinsic" trait Nature {}
 
 /// The capability of a discrete nature (§4): `V` is the value type of its carrier. The engine implements it for each
 /// discrete nature.
-pub extern "intrinsic" trait Discrete<V> {}
+pub extern "intrinsic" trait Discrete<V: Repr>: Nature {}
+
+/// The capability of a nature whose carriers have a potential `Q`, a quantity (§4): `UNITS` is metadata and `ABSTOL` the
+/// tolerance of its unknown, with the defaults of Appendix C.2.
+pub trait Potential<Q>: Nature {
+    const UNITS: str = "";
+    const ABSTOL: f64 = 1u;
+}
+
+/// The capability of a nature whose carriers have a flow `Q`, a quantity (§4), and so a potential: `UNITS` is metadata and `ABSTOL` the
+/// tolerance of its unknown, with the defaults of Appendix C.2.
+pub trait Flow<Q>: Continuous {
+    const UNITS: str = "";
+    const ABSTOL: f64 = 1p;
+}
+
+/// The capability of a continuous nature (§4): a nature that implements `Potential<Q>` for a quantity `Q`.
+pub trait Continuous: Nature {}
 
 /// The capability of a conservative nature (§4): its carriers have a potential and a flow. The engine implements it for
-/// each conservative nature.
-pub extern "intrinsic" trait Conservative {}
+/// each conservative nature, and a nature that implements `Flow<Q>` has it by the blanket impl below.
+pub extern "intrinsic" trait Conservative: Continuous {}
+
+/// A nature that implements `Potential<Q>` is continuous (§4).
+impl<Q, N: Potential<Q>> Continuous for N {}
+
+/// A nature that implements `Flow<Q>` is conservative (§4).
+impl<Q, N: Flow<Q>> Conservative for N {}
 
 /// The callable bound (§3): `F: Fn(A) -> R` is a function or a module of that signature. The engine implements it for
 /// each function and module; `Fn(P1, .., Pn)` takes a list of any length.
