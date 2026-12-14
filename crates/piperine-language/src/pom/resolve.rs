@@ -12,6 +12,7 @@ mod members;
 mod name_resolution;
 mod names;
 mod output;
+mod reserved;
 mod scopes;
 mod shape;
 

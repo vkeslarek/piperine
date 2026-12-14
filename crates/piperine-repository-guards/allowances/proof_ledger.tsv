@@ -292,7 +292,6 @@ spec-closure	C55	run lang-types-carriers names no test carrier_methods::name04_a
 spec-closure	C56	run lang-types-generics names no test generic_modules::name04_ac4_probe_carrier_method_checked_definition_bounds_n
 spec-closure	C57	run lang-types-carriers names no test carriers::name04_ac5_nature_has_several_impl_resolve_x_v
 spec-closure	C58	run lang-elab-analog names no test ground::name05_ac1_gnd_read_where_value_name_read_fn
-spec-closure	C59	run lang-pom names no test resolve::name05_ac2_item_any_kind_port_signal_let_param
 spec-closure	C61	run lang-elab-analog names no test ground::name05_ac4_model_writes_v_gnd_give_negated_potential
 spec-closure	C62	run api-analyses names no test ground::name05_ac5_analog_design_has_node_no_path_gnd
 spec-closure	C63	run lang-types-generics names no test lookup::name06_ac1_x_f_called_x_t_take_first

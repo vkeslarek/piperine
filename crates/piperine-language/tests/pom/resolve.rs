@@ -782,11 +782,45 @@ fn multiplicity_and_dtemp_are_ordinary_names() {
 
 #[test]
 fn core_names_cannot_be_redeclared() {
+    // `Nature` and `str` are declarations of `std::core` (P1.3), shadowed like any prelude name; only `gnd` is reserved
     let src = "fn gnd() {}\ntrait Nature {}\nstruct str {}\n";
     let design = PomSource::build(src);
     let found = PreludeDesign::with_code(&design, "E0457");
     let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
-    assert_eq!(at, ["gnd", "Nature", "str"], "{:?}", design.diagnostics());
+    assert_eq!(at, ["gnd"], "{:?}", design.diagnostics());
+}
+
+#[test]
+fn name05_ac2_item_any_kind_port_signal_let_param() {
+    // NAME-05 AC 2, §6 rule 1: an item of any kind, a port, a signal, a `let`, a param, a function or closure parameter,
+    // a loop variable and a pattern binding named `gnd` are `E0457`; a field and an enum variant keep the name
+    let src = "\
+const gnd: f64 = 1.0;
+struct gnd {}
+enum gnd {}
+trait gnd {}
+mod gnd;
+fn gnd() {}
+fn takes(gnd: f64) {}
+module gnd(gnd: f64) {}
+module M(p: f64, gnd: f64) { let gnd = 1.0; }
+module N(q: f64) { gnd: f64; }
+fn bodies() {
+    let gnd = 1.0;
+    for gnd in 0..3 {}
+    let f = |gnd: f64| gnd;
+    match 1 { gnd => {} }
+}
+struct Fields { gnd: f64 }
+enum Variants { gnd }
+";
+    let design = PomSource::build(src);
+    let found = PreludeDesign::with_code(&design, "E0457");
+    let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
+    assert_eq!(at.len(), 16, "{:?}", design.diagnostics());
+    assert!(at.iter().all(|text| *text == "gnd"), "{at:?}");
+    let last_field = src.find("struct Fields").unwrap();
+    assert!(found.iter().all(|d| d.diagnostic.span().start < last_field), "a field and a variant keep the name: {:?}", design.diagnostics());
 }
 
 #[test]

@@ -5177,7 +5177,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C59 (NAME-05 AC 2): `resolve::name05_ac2_item_any_kind_port_signal_let_param` passes (`lang-pom`)
+- [x] C59 (NAME-05 AC 2): `resolve::name05_ac2_item_any_kind_port_signal_let_param` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-pom
