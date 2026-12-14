@@ -9,10 +9,10 @@ use super::ModuleTyping;
 impl ModuleTyping<'_, '_> {
     /// The type of the port `decl` of its module: `E0324` and `None` when the type is a value type and the module has no
     /// result (the message names the parameter and the two forms that replace it); the carrier predicate of `port_type`
-    /// otherwise. A nature parameter, alone or as the element of an array of any depth, is a carrier port.
+    /// otherwise. A nature parameter, alone or as the element of an array of any depth, is a carrier port; any other type parameter is a value type.
     pub(in crate::types) fn listed_port_type(&mut self, decl: DeclarationId, port: &PortData, file: FileId) -> Option<CheckedType> {
         let lowered = self.expressions().lower_type(port.value_type)?;
-        if self.lists_carriers_only(decl) && lowered.is_value() && !matches!(lowered.innermost(), CheckedType::Param(_)) {
+        if self.lists_carriers_only(decl) && lowered.is_value() && !self.is_nature_parameter(lowered.innermost()) {
             self.value_type_in_device_list(decl, port, file, &lowered);
             return None;
         }

@@ -27,10 +27,19 @@ fn call06_ac2_module_result_lists_value_types_operands() {
 
 #[test]
 fn an_array_port_of_a_nature_parameter_is_not_e0324() {
-    // §8.1.4: a nature or an array of natures makes a carrier port, so an array of a nature parameter, nested or not, is no value type
-    for ports in ["ps: [N; 2]", "ps: [[N; 2]; 3]", "p: N, ps: [N; 2]"] {
-        let src = format!("module D<N: Nature>({ports}) {{ }}\nmodule Top() {{ }}");
+    // §8.1.4: a nature or an array of natures makes a carrier port, so an array of a nature parameter, nested or not, placed
+    // from `Top`, is no value type; any other type parameter is one (`E0324`), bounded or not
+    let top = "module Top() { signal a: Electrical; signal b: Electrical; let d = D([a, b]); }";
+    for (generics, ports) in [("N: Nature", "ps: [N; 2]"), ("N: Nature", "p: N, ps: [N; 2]")] {
+        let src = format!("module D<{generics}>({ports}) {{ }}\n{top}");
         let found = CheckedSource::standard_findings(&src);
         assert!(found.iter().all(|(code, _)| code != "E0324"), "{ports}: {found:?}");
+    }
+    let nested = format!("module D<N: Nature>(ps: [[N; 2]; 2]) {{ }}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; let d = D([[a, b], [a, b]]); }}");
+    assert!(CheckedSource::standard_findings(&nested).iter().all(|(code, _)| code != "E0324"), "nested");
+    for (generics, ports) in [("T", "xs: [T; 2]"), ("T: PartialOrd", "xs: [T; 2]"), ("T", "xs: [[T; 2]; 2]")] {
+        let src = format!("module D<{generics}>({ports}) {{ }}\n{top}");
+        let codes: Vec<String> = CheckedSource::standard_findings(&src).into_iter().map(|(code, _)| code).collect();
+        assert!(codes.iter().any(|code| code == "E0324"), "{generics} {ports}: {codes:?}");
     }
 }

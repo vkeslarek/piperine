@@ -53,8 +53,8 @@ fn the_nature_card_is_the_standard_librarys() {
 fn the_module_card_runs_with_its_param_and_its_out_carrier() {
     // cheatsheet#2 (run, L76 closed by `generics`): `module M<const N: usize>(a: Electrical, in clk: Bit, out q: Bit<u8> = 0)
     // where N >= 1 { x: f64 = 1.0; .. }` placed as `M::<2>(a, c, b) { x: 1.0 }`. The param `x` is bound in braces, and the
-    // `out` carrier `q` is the caller's own carrier for the argument `b` (the test keeps the name it was cited by, from the
-    // card's `x: f64` port, which T521 moved into the block)
+    // `out` carrier `q` is the caller's own carrier for the argument `b` (the card's `x: f64` port, which T521 moved into
+    // the block)
     let chapter = Chapter::read();
     let after = "analog<N> for M<N> { v(mid) +> x; }\nmodule Top() { signal a: Electrical; signal c: Bit = false; signal b: Bit<u8>; let m = M::<2>(a, c, b) { x: 1.0 }; }\nanalog for Top { v(a) +> 0.0; }\n";
     let ran = chapter.wrapped("shape.msl", "", "cheatsheet#2", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("the card is refused: {:?}", Refusal::of(Err(failure), "cheatsheet#2")));
