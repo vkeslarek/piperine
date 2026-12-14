@@ -22,6 +22,8 @@ impl ConstEval<'_, '_> {
         let PomResolution::Declaration(decl) = res else {
             return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
         };
+        // `W::GIVEN`: the constant the impl for the type `W` stands for gives (§3.7.1)
+        let decl = self.parameter_constant(expr).unwrap_or(decl);
         match &self.design.declaration_data(decl).kind {
             DeclarationKind::Const(_) if self.open_constants.contains(&decl) => Err(ConstFault::Cyclic { expression: expr, constant: decl }),
             DeclarationKind::Const(_) => self.fold_constant(decl).map_err(|fault| match fault {

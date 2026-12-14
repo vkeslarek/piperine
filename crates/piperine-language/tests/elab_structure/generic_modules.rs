@@ -164,3 +164,19 @@ fn a_placement_that_leaves_the_template_out_places_the_default() {
     let placed: Vec<String> = ir.instances().map(|i| format!("{} {}", i.path(), i.body().name())).collect();
     assert!(ir.instance_at("Top.v").is_some_and(|instance| instance.body().name().contains("module `ramp`")), "the bound waveform is placed: {placed:?}");
 }
+
+#[test]
+fn a_trait_constant_folds_at_the_instantiation() {
+    // §3.7.1: `W::GIVEN` of a module generic over `W: Waveform` is the value the impl of the module `W` names gives
+    let items = "trait Waveform { const GIVEN: bool; }\n\
+                 module pulse() -> f64 { 1.0 }\n\
+                 module idle() -> f64 { 0.0 }\n\
+                 impl Waveform for pulse { const GIVEN: bool = true; }\n\
+                 impl Waveform for idle { const GIVEN: bool = false; }\n\
+                 module Source<W: Waveform + Fn() -> f64>(a: Electrical) { given: bool = W::GIVEN; }\n";
+    let source = format!("{items}module Top() {{ signal a: Electrical; let lit = Source::<pulse>(a); let dark = Source::<idle>(a); }}\n");
+    let ir = ModuleElaboration::run(&source, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let given = |path: &str| ir.instance_at(path).and_then(|instance| instance.param(0).copied()).unwrap_or_else(|| panic!("no param at {path}"));
+    assert_eq!(given("Top.lit"), piperine_ir::TypeConstant::Bool(true));
+    assert_eq!(given("Top.dark"), piperine_ir::TypeConstant::Bool(false));
+}

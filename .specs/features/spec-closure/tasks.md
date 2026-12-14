@@ -4467,10 +4467,10 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `traits::a_trait_constant_without_a_value_is_given_by_each_impl` passes (`lang-types-generics`)
-- [ ] `traits::an_impl_that_leaves_out_a_trait_constant_is_e0187` passes (`lang-types-generics`)
-- [ ] `generic_modules::a_trait_constant_folds_at_the_instantiation` passes (`lang-elab-structure`)
-- [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+- [x] `traits::a_trait_constant_without_a_value_is_given_by_each_impl` passes (`lang-types-generics`)
+- [x] `traits::an_impl_that_leaves_out_a_trait_constant_is_e0187` passes (`lang-types-generics`)
+- [x] `generic_modules::a_trait_constant_folds_at_the_instantiation` passes (`lang-elab-structure`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/traits.rs`; integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
 **Gate**: Build; Run lang-types-generics; Run lang-elab-structure; Run lang-refusals
