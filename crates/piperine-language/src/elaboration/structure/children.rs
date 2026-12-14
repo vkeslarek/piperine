@@ -329,6 +329,14 @@ impl StructureLowering<'_, '_, '_> {
             }
             let (terminals, carriers, windows) = (&mut bound.terminals, &mut bound.carriers, &mut bound.windows);
             if self.state.types.node_array(*port).is_some() {
+                let peeled = self.peel_parentheses(arg.value);
+                // `[a, b]` written in place: each element is a node, bound as one at a node port (§8.1.10)
+                if let BodyExpressionKind::Array(items) = self.state.design.expression_node(peeled).kind.clone() {
+                    let lowered: Vec<Option<piperine_ir::Terminal>> = items.iter().map(|item| self.analog().lower_terminal(scope, *item)).collect();
+                    ok &= lowered.iter().all(Option::is_some);
+                    terminals.extend(lowered.into_iter().flatten());
+                    continue;
+                }
                 match self.digital().node_array_terminals(scope, arg.value) {
                     Some(nodes) => terminals.extend(nodes),
                     None => ok = false,

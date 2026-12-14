@@ -260,3 +260,21 @@ fn a_refused_whole_array_definition_is_the_driver_and_raises_no_e0187() {
     let codes: Vec<&str> = found.iter().map(|(code, _)| code.as_str()).collect();
     assert_eq!(codes, ["P0001"], "{found:?}");
 }
+
+#[test]
+fn an_array_expression_of_nodes_connects_an_array_port_element_by_element() {
+    // §8.1.10: `[a, b]` of nodes written at an array port of nodes is an array of nodes, its elements the port's elements
+    let top = |body: &str| format!("{CHILDREN}module Pair(c: [Electrical; 2]) {{ }}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; signal bl: [Electrical; 3]; {body} }}");
+    StandardTopCheck::assert_clean(&top("let p = Pair([a, b]);"));
+    StandardTopCheck::assert_clean(&top("let p = Pair([bl[0], gnd]);"));
+    // another count is the shape error of any array argument
+    StandardTopCheck::assert_one(&top("let p = Pair([a, b, a]);"), "E0313", "");
+}
+
+#[test]
+fn an_element_of_another_nature_is_e0180() {
+    // an element that is not a node of the port's nature is E0180 (the elements meet in the type of the first)
+    let top = |body: &str| format!("module Pair(c: [Electrical; 2]) {{ }}\nmodule Top(in clk: Bit) {{ signal a: Electrical; {body} }}");
+    StandardTopCheck::assert_one(&top("let p = Pair([a, 1.0]);"), "E0180", "");
+    StandardTopCheck::assert_one(&top("let p = Pair([a, clk]);"), "E0180", "");
+}
