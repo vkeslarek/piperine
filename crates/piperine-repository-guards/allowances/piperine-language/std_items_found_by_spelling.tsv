@@ -15,4 +15,4 @@ crates/piperine-language/src/types/result_table.rs	1
 crates/piperine-language/src/types/traits/derives.rs	1
 crates/piperine-language/src/types/value/assign.rs	1
 crates/piperine-language/src/types/value/enums.rs	1
-crates/piperine-language/src/types/value/expression.rs	5
+crates/piperine-language/src/types/value/expression.rs	2

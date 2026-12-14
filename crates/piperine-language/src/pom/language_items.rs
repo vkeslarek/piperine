@@ -991,13 +991,6 @@ impl LanguageItems {
         }
     }
 
-    /// What the prelude name of a family resolves to (exception 7): `u8` is the declaration of `UInt` with the width 8.
-    /// `None` when `name` is no such name or `std` does not declare the family.
-    pub fn prelude_family(&self, name: &str) -> Option<PomResolution> {
-        let (family, width) = NumberFamily::of_name(name)?;
-        Some(PomResolution::PreludeFamily { declaration: self.declaration(family.item())?, width })
-    }
-
     /// The method `name` of the carrier traits of `std::core` (`Changes`, `Shared`, `Conserved`): `changed`, `prev`,
     /// `others` or `inflow`, by the declaration of the trait's function. `None` for any other name.
     pub fn carrier_method(&self, design: &Design, name: &str) -> Option<DeclarationId> {

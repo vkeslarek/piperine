@@ -5122,7 +5122,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C47 (NAME-02 AC 2): `resolve::name02_ac2_model_writes_un_fn_usize_isize_resolve` passes (`lang-pom`)
+- [x] C47 (NAME-02 AC 2): `resolve::name02_ac2_model_writes_un_fn_usize_isize_resolve` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-pom

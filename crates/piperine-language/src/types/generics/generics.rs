@@ -24,7 +24,7 @@ pub enum ParameterKind {
 /// The type of a const parameter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConstType {
-    /// An integer type, by its spelling (`u32`, `usize`, `i8`).
+    /// An integer type, by its canonical spelling (`u32`, `i8`; `usize` is `u64` and `isize` is `i64`).
     Integer(String),
     /// `bool`.
     Bool,
@@ -188,18 +188,14 @@ impl GenericSignature {
         }
     }
 
-    /// The name a type is written with (`u32`, `usize`): the last segment of its path.
-    fn written_name(design: &Design, ty: BodyTypeId) -> Option<String> {
-        let crate::pom::BodyTypeKind::Path(path) = &design.type_node(ty).kind else { return None };
-        design.path_node(*path).segments.last().map(|segment| segment.name.text.clone())
-    }
-
     /// The type of a const parameter, `None` when it is neither an integer type nor `bool`.
     fn const_type(design: &Design, ty: BodyTypeId) -> Option<ConstType> {
         let resolution = design.type_resolution(ty);
         match design.language_items().primitive(resolution)? {
             PrimitiveType::Bool => Some(ConstType::Bool),
-            PrimitiveType::Number { family: NumberFamily::Unsigned | NumberFamily::Signed, width: Some(_) } => Some(ConstType::Integer(Self::written_name(design, ty)?)),
+            PrimitiveType::Number { family: family @ (NumberFamily::Unsigned | NumberFamily::Signed), width: Some(width) } => {
+                Some(ConstType::Integer(format!("{}{width}", if family == NumberFamily::Unsigned { 'u' } else { 'i' })))
+            }
             _ => None,
         }
     }

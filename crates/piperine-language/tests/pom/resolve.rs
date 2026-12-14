@@ -205,6 +205,25 @@ fn bindings() { let Nature = 1; let str = 2; let bool = 3; let u8 = 4; Nature; s
 }
 
 #[test]
+fn name02_ac2_model_writes_un_fn_usize_isize_resolve() {
+    // NAME-02 AC 2: `uN`, `iN`, `fN`, `usize` and `isize` resolve, as a link, to the declaration of `UInt`, `Int` or `Float` with
+    // their width (`usize` is `UInt<64>`, `isize` is `Int<64>`); the POM keeps the name as written.
+    let names = [("u8", LanguageItem::UnsignedFamily, 8), ("i16", LanguageItem::SignedFamily, 16), ("f32", LanguageItem::FloatFamily, 32), ("usize", LanguageItem::UnsignedFamily, 64), ("isize", LanguageItem::SignedFamily, 64)];
+    let src: String = names.iter().enumerate().map(|(index, (name, _, _))| format!("fn f{index}(a: {name}) {{}}\n")).collect();
+    let design = PomSource::build(&src);
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    for (name, item, width) in names {
+        let family = design.language_items().declaration(item).expect("`std` declares the family");
+        let resolutions = NameResolutions::resolutions(&design, name);
+        assert_eq!(resolutions, [[PomResolution::PreludeFamily { declaration: family, width }]], "{name}");
+        let written: Vec<_> = (0..design.path_count()).map(|i| design.path(PathId(i as u32))).filter(|p| !design.is_declared_in_std(p.enclosing().id())).flat_map(|p| p.segments().iter().map(|s| s.name.text.clone()).collect::<Vec<_>>()).collect();
+        assert!(written.iter().any(|text| text == name), "the POM keeps `{name}` as written: {written:?}");
+    }
+    let shadowed = PomSource::build("struct u8 {}\nfn g(a: u8) {}\n");
+    assert!(matches!(NameResolutions::one(&shadowed, "u8")[0], PomResolution::Declaration(_)), "a local `u8` wins over the family");
+}
+
+#[test]
 fn name01_ac4_std_item_named_short_name_full_path() {
     // NAME-01 AC 4: a `std` item named by its short name, by its full path or through a re-export is one item:
     // `potential(n)`, `std::core::solve::potential(n)` and `m::reads(n)` are the one probe, `bool` and `std::core::bool`

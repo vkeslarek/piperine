@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
+use crate::pom::{NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 
 use crate::types::check::TypeCheckContext;
@@ -625,11 +625,10 @@ impl ExpressionTyping<'_, '_> {
         let ty = match suffix {
             "" => expected.cloned().unwrap_or(CheckedType::Integer(32)),
             _ => {
-                let width = suffix[1..].parse::<u8>().unwrap_or(u8::MAX);
-                match (&suffix[..1], width) {
-                    ("u", 1..=128) => CheckedType::UnsignedInteger(u32::from(width)),
-                    ("i", 1..=128) => CheckedType::Integer(u32::from(width)),
-                    ("u" | "i", _) => {
+                match NumberFamily::of_name(suffix) {
+                    Some((NumberFamily::Unsigned, width)) => CheckedType::UnsignedInteger(u32::from(width)),
+                    Some((NumberFamily::Signed, width)) => CheckedType::Integer(u32::from(width)),
+                    _ if suffix.starts_with(['u', 'i']) => {
                         self.refuse_with(file, span, ValueForm::IntegerType, [suffix.to_string()]);
                         return None;
                     }

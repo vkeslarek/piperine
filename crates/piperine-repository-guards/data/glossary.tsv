@@ -296,3 +296,4 @@ pwr	the power of a thermal node, the probe function of `std::carriers` (NAME-15)
 copysign	the method that gives a float the sign of another, as in IEEE 754 and Rust
 cbrt	the real cube root of a float, as in Rust's method
 m	the "minus" of `exp_m1`, the exponential less one that stays accurate near zero
+un	the `uN` of the prelude family names `uN`, `iN`, `fN` (exception 7), spelled in a test name\n

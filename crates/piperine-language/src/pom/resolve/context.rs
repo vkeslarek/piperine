@@ -11,6 +11,7 @@ use super::super::language_items::LanguageItem;
 use super::super::resolution::{DeferReason, PomResolution};
 use super::imports::{ImportEntry, Prefer, Visit, WalkError, Walked};
 use super::Output;
+use super::prelude_family::PreludeFamilyAnswer;
 use crate::msl::Diagnostic;
 
 /// The read-only state every stage shares.
@@ -288,7 +289,7 @@ impl ResolveContext<'_> {
                 return Some(PomResolution::Declaration(found));
             }
         }
-        self.design.language_items().prelude_family(name).or_else(|| (name == PomResolution::GROUND_KEYWORD).then_some(PomResolution::Ground))
+        PreludeFamilyAnswer::new(self.design).of(name).or_else(|| (name == PomResolution::GROUND_KEYWORD).then_some(PomResolution::Ground))
     }
 
     /// Whether the members of `declaration` are left for inference: it is a type the checker holds as its own (`bool`,
