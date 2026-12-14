@@ -1325,3 +1325,14 @@ fn every_number_type_implements_its_operators() {
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialEq"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Logic<N>", "bool", "str"]), "the numbers, `bool` and `str` in `std::numbers`, and `Logic<N>` in `std::logic`");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialOrd"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "str"]), "`bool` has no ordering");
 }
+
+#[test]
+fn reversible_is_declared_with_its_impls() {
+    let design = StdDesign::embedded();
+    let (generics, items) = TraitShape { path: "sequences::Reversible", generics: &[], items: &[] }.declared(&design);
+    assert_eq!((generics, items), (vec!["T".to_string()], vec!["rev".to_string()]));
+    let wanted = |types: &[&str]| types.iter().map(|name| name.to_string()).collect::<BTreeSet<String>>();
+    assert_eq!(OperatorImpls::self_types(&design, "sequences::Reversible"), wanted(&["Iterator<T>"]), "the reversible iterators are one type, whose reversibility the core tracks");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::IntoIterator"), wanted(&["[T; N]", "Range<T>", "Iterator<T>"]));
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Zero"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]));
+}

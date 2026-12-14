@@ -82,3 +82,31 @@ impl<T> Iterator<T> {
     /// Whether `f` is true for every element, stopping at the first for which it is false.
     pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
 }
+
+/// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
+/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
+pub trait Reversible<T> {
+    /// The elements in reverse order.
+    fn rev(self) -> Iterator<T>;
+}
+
+/// An array is an iterable source (H.5, H.7).
+impl<T, const N: usize> IntoIterator<T> for [T; N] {
+    extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+}
+
+/// A range is an iterable source (H.6, H.7).
+impl<T> IntoIterator<T> for Range<T> {
+    extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+}
+
+/// An iterator is its own iterable source (H.7).
+impl<T> IntoIterator<T> for Iterator<T> {
+    extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+}
+
+/// The reversible iterators (H.7 rule 3): which iterator is reversible is tracked by the core, and `rev` on any other is
+/// `E0180`.
+impl<T> Reversible<T> for Iterator<T> {
+    extern "intrinsic" fn rev(self) -> Iterator<T>;
+}

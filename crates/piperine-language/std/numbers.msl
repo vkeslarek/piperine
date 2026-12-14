@@ -336,3 +336,18 @@ impl PartialOrd for str {
     extern "intrinsic" fn gt(self, other: Self) -> bool;
     extern "intrinsic" fn ge(self, other: Self) -> bool;
 }
+
+/// The additive identity of `UInt<N>` (H.7).
+impl<const N: usize> Zero for UInt<N> {
+    const ZERO: Self = 0;
+}
+
+/// The additive identity of `Int<N>` (H.7).
+impl<const N: usize> Zero for Int<N> {
+    const ZERO: Self = 0;
+}
+
+/// The additive identity of `Float<N>` (H.7).
+impl<const N: usize> Zero for Float<N> {
+    const ZERO: Self = 0.0;
+}

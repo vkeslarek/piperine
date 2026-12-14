@@ -4844,7 +4844,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `library::reversible_is_declared_with_its_impls` passes (`lang-std`)
+- [x] `library::reversible_is_declared_with_its_impls` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std

@@ -150,6 +150,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `LogicalOr`, `LogicalAnd` | trait | §22.7 | §13 rule 1, H.10 |
 | `Try`, `ControlFlow` | trait, enum | §22.7 | `?` |
 | `Omittable`, `Lift` | trait | §22.7 | §3.2.2, §3.2.3 |
+| `Reversible` | trait | §22.10 | H.7, H.8 |
 | `Zero`, `IntoIterator` | trait | §22.7 | H.7 |
 | `Resolve` | trait | §22.7 | §4 rule 8 |
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
@@ -2455,16 +2456,7 @@ pub trait IntoIterator<T> {
 }
 ```
 
-`Reversible` is declared with the iterators; the block is marked `msl` and not `rust` until `std/sequences.msl` holds it (phase 4c):
-
-```msl
-/// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
-/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
-pub trait Reversible<T> {
-    /// The elements in reverse order.
-    fn rev(self) -> Iterator<T>;
-}
-```
+`Reversible` is declared in `std::sequences` (§22.10).
 
 7. `Try` is how `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, `R` being the result type of the enclosing function or closure (P5.2).
 
@@ -2850,6 +2842,38 @@ impl<T> Iterator<T> {
 
     /// Whether `f` is true for every element, stopping at the first for which it is false.
     pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
+}
+```
+
+`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0180`:
+
+```rust
+/// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
+/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
+pub trait Reversible<T> {
+    /// The elements in reverse order.
+    fn rev(self) -> Iterator<T>;
+}
+
+/// An array is an iterable source (H.5, H.7).
+impl<T, const N: usize> IntoIterator<T> for [T; N] {
+    extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+}
+
+/// A range is an iterable source (H.6, H.7).
+impl<T> IntoIterator<T> for Range<T> {
+    extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+}
+
+/// An iterator is its own iterable source (H.7).
+impl<T> IntoIterator<T> for Iterator<T> {
+    extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+}
+
+/// The reversible iterators (H.7 rule 3): which iterator is reversible is tracked by the core, and `rev` on any other is
+/// `E0180`.
+impl<T> Reversible<T> for Iterator<T> {
+    extern "intrinsic" fn rev(self) -> Iterator<T>;
 }
 ```
 
@@ -3311,6 +3335,21 @@ impl PartialOrd for str {
     extern "intrinsic" fn le(self, other: Self) -> bool;
     extern "intrinsic" fn gt(self, other: Self) -> bool;
     extern "intrinsic" fn ge(self, other: Self) -> bool;
+}
+
+/// The additive identity of `UInt<N>` (H.7).
+impl<const N: usize> Zero for UInt<N> {
+    const ZERO: Self = 0;
+}
+
+/// The additive identity of `Int<N>` (H.7).
+impl<const N: usize> Zero for Int<N> {
+    const ZERO: Self = 0;
+}
+
+/// The additive identity of `Float<N>` (H.7).
+impl<const N: usize> Zero for Float<N> {
+    const ZERO: Self = 0.0;
 }
 ```
 
