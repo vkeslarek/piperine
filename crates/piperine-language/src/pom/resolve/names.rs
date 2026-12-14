@@ -344,12 +344,33 @@ impl Names<'_, '_> {
         }
     }
 
+    /// The reference node, when `name` read as a value is it. §6 rule 1: no declaration binds `gnd`, so a bare `gnd` read as
+    /// a value is the node, before any frame (block imports and globs, locals, module members, generics).
+    fn reference_node(name: &str, prefer: Prefer) -> Option<PomResolution> {
+        let row = super::super::builtin::BuiltinId::named(name).filter(|row| row.role() == super::super::builtin::BuiltinRole::Ground)?;
+        (prefer == Prefer::Values).then_some(PomResolution::Builtin(row))
+    }
+
+    /// The declaration `name` is through the globs of one block: `Err` when two globs bring different ones (ambiguous).
+    fn glob_hit(&self, globs: &[DeclarationId], name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Result<Option<DeclarationId>, ()> {
+        let mut found = None;
+        for target in globs {
+            match (self.context.glob_member(*target, name, prefer, self.namespace, visiting), found) {
+                (Some(hit), None) => found = Some(hit),
+                (Some(hit), Some(first)) if hit != first => {
+                    self.context.ambiguous.set(true);
+                    return Err(());
+                }
+                _ => {}
+            }
+        }
+        Ok(found)
+    }
+
     /// A single name seen from here.
     fn lookup(&self, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
-        let reference_node = super::super::builtin::BuiltinId::named(name).filter(|row| row.role() == super::super::builtin::BuiltinRole::Ground);
-        if let (Some(row), Prefer::Values) = (reference_node, prefer) {
-            // §6 rule 1: no declaration binds the reference node, so a bare `gnd` read as a value is it, before any frame
-            return Some(PomResolution::Builtin(row));
+        if let Some(reference_node) = Self::reference_node(name, prefer) {
+            return Some(reference_node);
         }
         let mut hidden = false;
         for frame in self.frames.iter().rev() {
@@ -364,19 +385,10 @@ impl Names<'_, '_> {
                     if let Some((_, res)) = named.iter().find(|(n, res)| n == name && *res != PomResolution::Unresolved && self.in_head(prefer, *res)) {
                         return Some(*res);
                     }
-                    let mut found = None;
-                    for target in globs {
-                        match (self.context.glob_member(*target, name, prefer, self.namespace, visiting), found) {
-                            (Some(hit), None) => found = Some(hit),
-                            (Some(hit), Some(first)) if hit != first => {
-                                self.context.ambiguous.set(true);
-                                return None;
-                            }
-                            _ => {}
-                        }
-                    }
-                    if let Some(found) = found {
-                        return Some(PomResolution::Declaration(found));
+                    match self.glob_hit(globs, name, prefer, visiting) {
+                        Ok(Some(found)) => return Some(PomResolution::Declaration(found)),
+                        Ok(None) => {}
+                        Err(()) => return None,
                     }
                 }
                 _ if hidden => {}
