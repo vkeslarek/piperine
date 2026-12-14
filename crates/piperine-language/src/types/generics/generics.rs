@@ -9,6 +9,7 @@ use crate::pom::{BuiltinRole, DeclarationId, DeclarationKind, Design, BodyExpres
 use crate::types::traits::derives::DerivedTrait;
 
 use super::GenericsSolver;
+use super::bounds::BoundCheck;
 
 /// What a generic parameter stands for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,7 +227,10 @@ impl GenericsSolver<'_, '_> {
                     self.coded(file, "E0187", type_span, message, "an integer type or `bool`");
                 }
             }
-            GenericParamData::Type { bounds, .. } => {
+            GenericParamData::Type { bounds, default } => {
+                if default.is_some() {
+                    self.default_satisfies_bounds(parameter, file);
+                }
                 for path in bounds {
                     if let Some(GenericBound::Resolve { arguments }) = GenericSignature::bound(self.state.design, path) {
                         self.resolve_bound_rules(parameter, &arguments, file);
@@ -238,6 +242,23 @@ impl GenericsSolver<'_, '_> {
                     }
                 }
             }
+        }
+    }
+
+    /// The default type of `parameter` satisfies its bounds (§3.8.7), else `E0187` naming the default and the bound. A bound by `Fn`
+    /// is read by the module's ports alone (§8.4.5), the one of the placement that takes the default.
+    fn default_satisfies_bounds(&mut self, parameter: &GenericParameter, file: FileId) {
+        let Some(default) = self.type_default_of(parameter.declaration) else { return };
+        if default.has_param() {
+            return;
+        }
+        let at = self.state.design.declaration_data(parameter.declaration).span;
+        for bound in &parameter.bounds {
+            if matches!(bound, GenericBound::Callable { .. }) || BoundCheck::new(self).satisfies(&default, bound) {
+                continue;
+            }
+            let message = format!("the default `{}` of `{}` does not satisfy the bound `{}` (§3.8.7)", default.source_name(self.state.design), parameter.name, self.bound_name(bound));
+            self.coded(file, "E0187", at, message, "a default that does not satisfy its bound");
         }
     }
 
