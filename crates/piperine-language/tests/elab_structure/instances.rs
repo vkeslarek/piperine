@@ -214,3 +214,50 @@ fn the_pom_keeps_the_placement_through_the_param_and_the_ir_the_module() {
     assert!(instance.body().name().starts_with("Cell"), "{}", instance.body().name());
     assert_eq!(ir.top().children().map(|c| c.path().to_string()).collect::<Vec<_>>(), ["Top.c1"]);
 }
+
+/// The potentials the analog blocks of a design read, as the design's node paths: every `v(a, b)` of every instance's body,
+/// its terminals followed through the instance's bindings to the nodes they are connected to.
+struct ProbedNodes;
+
+impl ProbedNodes {
+    /// Every probe of `ir`'s analog blocks as `(plus, minus)` design node paths (`gnd` for ground), in instance and statement order.
+    fn of(ir: &piperine_ir::Ir) -> Vec<(String, String)> {
+        let mut probed = Vec::new();
+        for instance in ir.instances() {
+            let path = |terminal: &piperine_ir::Terminal| match terminal {
+                piperine_ir::Terminal::Node(slot) => instance.node(*slot as usize).map_or_else(|| "gnd".to_string(), |node| node.path().to_string()),
+                piperine_ir::Terminal::Ground => "gnd".to_string(),
+                other => format!("{other:?}"),
+            };
+            let mut pending: Vec<piperine_ir::ExpressionId> = instance.body().analog().unwrap_or_default().iter().flat_map(|statement| ir.statement(*statement).operands()).collect();
+            while let Some(expression) = pending.pop() {
+                match ir.expression(expression) {
+                    piperine_ir::Expression::Probe { plus, minus } => probed.push((path(plus), path(minus))),
+                    other => pending.extend(other.operands()),
+                }
+            }
+        }
+        probed.sort();
+        probed
+    }
+}
+
+#[test]
+fn a_module_with_a_result_reads_an_array_port_of_nodes() {
+    // SM-19, §8.1.10: `twice(nets: [Electrical; 2])` reads `nets[k]` as the node its placer connects at `k`: the nodes written in
+    // place (`gnd` among them), the elements of an array signal, and the controls a device passes through `F: Fn([Electrical; V])`
+    let law = "module twice(nets: [Electrical; 2]) -> f64 { 2.0 * v(nets[0], nets[1]) }\n";
+    let placer = format!("{law}module Top() {{ signal a: Electrical; signal b: Electrical; signal w: [Electrical; 2]; }}\n\
+        analog for Top {{ i(a, gnd) +> twice([a, b]); i(b, gnd) +> twice(w); i(w[0], gnd) +> twice([b, gnd]); }}");
+    let read = ProbedNodes::of(&SourceElaboration::ir(&placer, "Top"));
+    let pair = |plus: &str, minus: &str| (plus.to_string(), minus.to_string());
+    assert_eq!(read, vec![pair("Top.a", "Top.b"), pair("Top.b", "gnd"), pair("Top.w[0]", "Top.w[1]")], "each element is the node connected at it");
+    let device = format!("{law}module Law<const V: usize, F: Fn([Electrical; V]) -> f64>(p: Electrical, n: Electrical, controls: [Electrical; V]) {{ value: F; }}\n\
+        analog<V, F> for Law<V, F> {{ i(p, n) +> value(controls); }}\n\
+        module Dev() {{ signal a: Electrical; signal b: Electrical; let x = Law {{ value: twice }}(a, gnd, [b, a]); }}");
+    assert_eq!(ProbedNodes::of(&SourceElaboration::ir(&device, "Dev")), vec![pair("Dev.b", "Dev.a")], "the device's controls, in the order it was given them");
+    // an element past the end is out of range, as in the placer (§1 rule 11)
+    let past = "module twice(nets: [Electrical; 2]) -> f64 { 2.0 * v(nets[0], nets[2]) }\nmodule Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { i(a, gnd) +> twice([a, b]); }";
+    let refused = SourceElaboration::run(past, "Top").expect_err("`nets[2]` is past the end");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0104"]);
+}

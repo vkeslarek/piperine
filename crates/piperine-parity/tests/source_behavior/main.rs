@@ -9,6 +9,7 @@ mod delay;
 mod element_assignment;
 mod enum_payload;
 mod derivative;
+mod device_templates;
 mod environment;
 mod flow_inputs;
 mod last_accepted;

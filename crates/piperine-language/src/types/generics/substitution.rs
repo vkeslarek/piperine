@@ -232,12 +232,17 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn arguments_satisfy_bounds(&mut self, signature: &GenericSignature, arguments: &[GenericValue], item: DeclarationId, file: FileId, span: Span) -> Option<()> {
         let item_name = self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let mut satisfied = true;
+        // an input of an `Fn` bound may name another parameter of the item (`F: Fn([Electrical; V])`): it is read under the arguments
+        let mut given = Substitution::new();
+        for (parameter, argument) in signature.parameters().iter().zip(arguments) {
+            given.bind(parameter.declaration, argument.clone());
+        }
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
             let GenericValue::Type(ty) = argument else { continue };
             for bound in &parameter.bounds {
                 if let (GenericBound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
                     // §8.4.5: a template of a module whose ports have the types of `P`
-                    satisfied &= self.module_fits_callable(module, &parameter.name, inputs, file, span);
+                    satisfied &= self.module_fits_callable(module, &parameter.name, &given, inputs, file, span);
                 } else if matches!(bound, GenericBound::Callable { .. }) && !matches!(ty, CheckedType::Param(_)) {
                     self.refuse_with(file, span, GenericsForm::TemplateParameterOfBoundedByFn, [parameter.name.to_string(), item_name.to_string()]);
                     satisfied = false;

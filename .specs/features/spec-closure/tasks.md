@@ -4512,8 +4512,8 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `instances::a_module_with_a_result_reads_an_array_port_of_nodes` passes (`lang-elab-structure`)
-- [ ] `device_templates::an_array_port_law_called_by_a_device_gives_the_closed_form` passes (`parity-behavior`)
+- [x] `instances::a_module_with_a_result_reads_an_array_port_of_nodes` passes (`lang-elab-structure`)
+- [x] `device_templates::an_array_port_law_called_by_a_device_gives_the_closed_form` passes (`parity-behavior`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/instances.rs`; parity: `crates/piperine-parity/tests/source_behavior/device_templates.rs`
 **Gate**: Build; Run lang-elab-structure; Run parity-behavior
