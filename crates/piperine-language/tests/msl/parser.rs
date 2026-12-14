@@ -5,6 +5,7 @@
 //! spec says a node's span covers its text, the exact byte range.
 
 use piperine_language::msl::Span;
+use piperine_language::msl::SyntaxPrinter;
 use piperine_language::msl::ast::*;
 use piperine_language::msl::parser::{ExpressionGrammar, SourceParser, GenericsGrammar, PatternGrammar, TypeGrammar};
 
@@ -1401,4 +1402,22 @@ analog for M { let w: f64? = None; }
 ";
     let file = ParsedSource::file(source);
     assert_eq!(file.items.len(), 4);
+}
+
+#[test]
+fn a_nature_with_no_body_parses_and_prints_back() {
+    for src in ["nature Voltage;", "pub nature Bit<T: Repr>;", "nature State;"] {
+        let item = ParsedSource::only_item(src);
+        let ItemKind::Nature(n) = &item.kind else { panic!("{:?}", item.kind) };
+        assert!(n.fields.is_empty(), "`{src}` has no field");
+        assert_eq!(SyntaxReading::text(src, &item.span), src);
+        let parsed = SourceParser::parse(src);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let printed = SyntaxPrinter::print(&parsed.file);
+        assert_eq!(printed.trim_end(), src, "the printer writes the form that was parsed");
+        let again = SourceParser::parse(&printed);
+        assert!(again.file == parsed.file, "the printed text parses to the same tree");
+    }
+    let with_body = ParsedSource::only_item("nature N { value: bool }");
+    assert!(matches!(&with_body.kind, ItemKind::Nature(n) if n.fields.len() == 1), "the form with a body still parses");
 }

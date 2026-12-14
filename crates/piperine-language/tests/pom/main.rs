@@ -12,5 +12,6 @@ mod design;
 mod docs;
 mod implementations;
 mod reflect;
+mod reflection;
 mod resolve;
 mod tree;

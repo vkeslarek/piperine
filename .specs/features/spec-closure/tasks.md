@@ -4928,8 +4928,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `parser::a_nature_with_no_body_parses_and_prints_back` passes (`lang-msl`)
-- [ ] `reflection::a_nature_with_no_body_has_no_fields` passes (`lang-pom`)
+- [x] `parser::a_nature_with_no_body_parses_and_prints_back` passes (`lang-msl`)
+- [x] `reflection::a_nature_with_no_body_has_no_fields` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/parser.rs`, `crates/piperine-language/tests/pom/reflection.rs`
 **Gate**: Build; Run lang-msl; Run lang-pom

@@ -1132,7 +1132,7 @@ pub struct NatureDeclaration {
     pub name: Identifier,
     /// Generic parameters, if written.
     pub generics: Option<Generics>,
-    /// Nature fields in source order.
+    /// Nature fields in source order; none for `nature N;`, a nature declared by its capabilities.
     pub fields: Vec<NatureField>,
 }
 

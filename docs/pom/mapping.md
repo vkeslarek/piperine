@@ -172,6 +172,21 @@ assert_eq!(names, ["Voltage", "Current"]);
 assert_eq!(e.potential().unwrap().access().unwrap().text(), "v");
 ```
 
+A nature may be declared with no body. `nature Voltage;` is a nature of no field: the POM holds it as a `DeclaredNatureData` with no `NatureFieldNode`, and `ReflectedNature::quantities` and `value_type` are empty. Its kind is the one its `impl`s give (`Potential<Q>`, `Flow<Q>`, `Discrete<V>`).
+
+```msl
+pub nature Voltage;
+```
+
+```rust
+use piperine_language::pom::{Design, Reflect};
+
+let design = Design::builder().source("top.msl", "pub nature Voltage;\n").build();
+let v = design.nature("Voltage").unwrap();
+assert!(v.is_pub());
+assert!(v.quantities().is_empty() && v.value_type().is_none());
+```
+
 ### A module head: ports and parameters
 
 ```msl

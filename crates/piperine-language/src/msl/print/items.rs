@@ -257,8 +257,11 @@ impl SyntaxPrinter<'_> {
         }
     }
 
-    /// Returns a nature declaration with its fields laid out by the hooks.
+    /// Returns a nature declaration with its fields laid out by the hooks, or `nature N;` when it has none.
     pub(super) fn nature(&self, n: &NatureDeclaration, brace: Option<usize>) -> String {
+        if n.fields.is_empty() {
+            return format!("nature {}{};", n.name.spelled(), self.generics(&n.generics));
+        }
         let kids = n
             .fields
             .iter()

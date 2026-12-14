@@ -27,7 +27,7 @@ impl ModuleGrammar {
 
     // ---- natures ----------------------------------------------------------------------------------
 
-    /// `nature Name<G> { potential: V { access: v }, flow: I, value: T, resolve: f }`
+    /// `nature Name<G>;`, or with fields: `nature Name<G> { potential: V { access: v }, flow: I, value: T, resolve: f }`
     pub(crate) fn nature_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
         let attr = TokenInput::identifier()
             .then_ignore(TokenInput::punctuation(Punctuation::Colon))
@@ -61,14 +61,15 @@ impl ModuleGrammar {
         TokenInput::keyword(Keyword::Nature)
             .ignore_then(TokenInput::identifier())
             .then(GenericsGrammar::parameters(h).or_not())
-            .then(
+            .then(choice((
                 field
                     .separated_by(TokenInput::punctuation(Punctuation::Comma))
                     .at_least(1)
                     .allow_trailing()
                     .collect::<Vec<_>>()
                     .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace)),
-            )
+                TokenInput::punctuation(Punctuation::Semi).to(Vec::new()),
+            )))
             .map(|((name, generics), fields)| ItemKind::Nature(NatureDeclaration { name, generics, fields }))
             .boxed()
     }
