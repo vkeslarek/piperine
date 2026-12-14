@@ -116,7 +116,7 @@ fn solve_reading_functions_are_accepted_where_the_table_allows() {
     assert_eq!(CheckedSource::standard_findings(&in_let), []);
     let in_reaction = format!("{level}module Top() {{ signal c: Bit = false; signal d: Bit<f64> = 0.0; }}\ndigital for Top {{ on c.rise() {{ d <- clock(); }} }}\n");
     assert_eq!(CheckedSource::standard_findings(&in_reaction), []);
-    let in_input = format!("{level}module Leaf(x: f64) {{ }}\nmodule Top() {{ let l = Leaf(clock()); }}\n");
+    let in_input = format!("{level}module Leaf(x: f64) -> f64 {{ x }}\nmodule Top() {{ let l = Leaf(clock()); }}\n");
     assert_eq!(CheckedSource::standard_findings(&in_input), []);
 }
 

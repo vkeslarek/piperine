@@ -528,7 +528,7 @@ fn a_childs_own_signal_is_bound_to_own_in_the_authored_child() {
     let ir = SourceElaboration::ir("module Leaf(a: Electrical) { signal x: Electrical; }\nmodule Top() { signal s: Electrical; let leaf = Leaf(s); }", "Top");
     assert_eq!(StructureReading::child_slots(&ir, "Top", "leaf"), [piperine_ir::Terminal::Node(0), piperine_ir::Terminal::Own(1)]);
     // A node the child's body gains from a hoisted placement is its own too: the slot after the signal.
-    let ir = SourceElaboration::ir("module Gate(x: f64) { signal y: Electrical; }\nanalog for Gate { v(y) +> x; }\nmodule Leaf(a: Electrical) { signal x: Electrical; let g = Gate(1.0); }\nmodule Top() { signal s: Electrical; let leaf = Leaf(s); }", "Top");
+    let ir = SourceElaboration::ir("module Gate() { x: f64 = 1.0; signal y: Electrical; }\nanalog for Gate { v(y) +> x; }\nmodule Leaf(a: Electrical) { signal x: Electrical; let g = Gate(); }\nmodule Top() { signal s: Electrical; let leaf = Leaf(s); }", "Top");
     let slots = StructureReading::child_slots(&ir, "Top", "leaf");
     assert_eq!(slots[0], piperine_ir::Terminal::Node(0));
     assert!(slots[1..].iter().enumerate().all(|(i, t)| *t == piperine_ir::Terminal::Own(i as u32 + 1)), "every slot after the port is own: {slots:?}");

@@ -64,9 +64,9 @@ fn generic_module_arguments_are_explicit_or_inferred() {
     let items = "module Short<S: Nature>(a: S, b: S) { }\n\
                  module Hold<T: Repr>(in d: Bit<T>) { }\n\
                  module Rail<const N: usize>(a: [Electrical; N]) { }\n\
-                 module Idle<S: Nature = Electrical>(x: f64) { }\n";
+                 module Idle<S: Nature = Electrical>() { x: f64; }\n";
     let clean = format!("{items}module Top() {{ signal a: Electrical; signal b: Electrical; signal d: Bit<bool> = false; signal rails: [Electrical; 3];\n\
-                        let s = Short(a, b); let h = Hold(d); let r = Rail(rails); let i = Idle(1.0);\n\
+                        let s = Short(a, b); let h = Hold(d); let r = Rail(rails); let i = Idle {{ x: 1.0 }}();\n\
                         let t = Hold::<bool>(d); let u = Rail::<3>(rails); }}\n");
     assert_eq!(GenericModuleCheck::pairs(&clean), vec![], "every argument is explicit or inferred");
     // E0181: a parameter nothing gives (no default, no connection that names it)
@@ -108,7 +108,7 @@ fn a_generic_placement_feeds_back_through_its_unknown() {
     // node; a generic placement is pushed on `placing` like any other, so the feedback rule runs (no `E0332`)
     let items = "module Integ<S: Nature>(x: f64) -> f64 { signal n: S; potential(n) }\n\
                  analog<S> for Integ<S> { flow(n) +> ddt(potential(n)) - x; }\n";
-    let clean = format!("{items}module Lowpass(input: f64, o: Electrical) {{ let y = Integ::<Electrical>(input - y); }}\n");
+    let clean = format!("{items}module Lowpass(o: Electrical) {{ input: f64; let y = Integ::<Electrical>(input - y); }}\n");
     let found = GenericModuleCheck::pairs(&clean);
     assert!(found.iter().all(|(code, _)| code != "E0332"), "{found:?}");
     // the Book's `lowpass` over the standard library's `idt`

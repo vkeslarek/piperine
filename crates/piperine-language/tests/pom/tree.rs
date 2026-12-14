@@ -528,7 +528,7 @@ fn signal_pub_type_initial_value() {
 #[test]
 fn body_let_pattern_names_each_component() {
     use piperine_language::pom::BindingOrigin;
-    let design = PomSource::build("module L(a: f64, b: f64) { let (r, f) = (a, b); }");
+    let design = PomSource::build("module L() { a: f64; b: f64; let (r, f) = (a, b); }");
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let m = design.module("L").unwrap();
     let lets = m.lets();

@@ -4616,8 +4616,8 @@ Each rewritten test keeps what it asserts.
 
 **Done when**:
 
-- [ ] every test of piperine-language that compat/phase-3b.md lists for this task passes in its new form, with the same assertions (`lang-pom`, `lang-msl`, `lang-types-modules`, `lang-types-generics`, `lang-types-carriers`, `lang-types-analog`, `lang-elab-structure`, `lang-elab-digital`, `lang-elab-values`, `lang-std`)
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] every test of piperine-language that compat/phase-3b.md lists for this task passes in its new form, with the same assertions (`lang-pom`, `lang-msl`, `lang-types-modules`, `lang-types-generics`, `lang-types-carriers`, `lang-types-analog`, `lang-elab-structure`, `lang-elab-digital`, `lang-elab-values`, `lang-std`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: the fixtures of `crates/piperine-language/tests` that T510 lists
 **Gate**: Build; Run lang-pom; Run lang-msl; Run lang-types-modules; Run lang-types-generics; Run lang-types-carriers; Run lang-types-analog; Run lang-elab-structure; Run lang-elab-digital; Run lang-elab-values; Run lang-std; Run lang-spec
