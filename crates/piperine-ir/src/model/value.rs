@@ -772,7 +772,7 @@ impl BinaryOp {
 }
 
 /// The value methods an expression may call: the numeric rows of Appendix H.1 (integers) and
-/// H.2 (`f64`). `Min`, `Max`, `Clamp`, `Signum` and `RemEuclid` take either; `Floor` through
+/// H.2 (`f64`). `Min`, `Max`, `Clamp`, `Signum`, `RemEuclid` and `DivEuclid` take either; `Floor` through
 /// `IsInfinite` are `f64` rows; `IntegerAbs` through `MulOverflows` are integer rows (`f64`'s `abs`
 /// is `MathFn::Abs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -849,6 +849,40 @@ pub enum ValueMethod {
     SubOverflows,
     /// Test whether integer multiplication overflows.
     MulOverflows,
+    /// Distance of the receiver and argument as the unsigned integer of the same width.
+    AbsDiff,
+    /// Addition modulo `2^N`.
+    WrappingAdd,
+    /// Subtraction modulo `2^N`.
+    WrappingSub,
+    /// Multiplication modulo `2^N`.
+    WrappingMul,
+    /// Zero bits above the highest set bit, as a `u32`.
+    LeadingZeros,
+    /// Zero bits below the lowest set bit, as a `u32`.
+    TrailingZeros,
+    /// Set bits, as a `u32`.
+    CountOnes,
+    /// Rotation toward the high end by a `u32` amount.
+    RotateLeft,
+    /// Rotation toward the low end by a `u32` amount.
+    RotateRight,
+    /// Euclidean quotient, of an integer or a float.
+    DivEuclid,
+    /// Magnitude of the receiver with the sign of the argument.
+    Copysign,
+    /// Receiver times the first argument plus the second, rounded once.
+    MulAdd,
+    /// Radians to degrees.
+    ToDegrees,
+    /// Degrees to radians.
+    ToRadians,
+    /// Real cube root.
+    Cbrt,
+    /// `exp(x) - 1`, exact near zero.
+    ExpM1,
+    /// `ln(1 + x)`, exact near zero.
+    Ln1p,
 }
 
 impl ValueMethod {
@@ -891,6 +925,23 @@ impl ValueMethod {
             ValueMethod::AddOverflows => "add_overflows",
             ValueMethod::SubOverflows => "sub_overflows",
             ValueMethod::MulOverflows => "mul_overflows",
+            ValueMethod::AbsDiff => "abs_diff",
+            ValueMethod::WrappingAdd => "wrapping_add",
+            ValueMethod::WrappingSub => "wrapping_sub",
+            ValueMethod::WrappingMul => "wrapping_mul",
+            ValueMethod::LeadingZeros => "leading_zeros",
+            ValueMethod::TrailingZeros => "trailing_zeros",
+            ValueMethod::CountOnes => "count_ones",
+            ValueMethod::RotateLeft => "rotate_left",
+            ValueMethod::RotateRight => "rotate_right",
+            ValueMethod::DivEuclid => "div_euclid",
+            ValueMethod::Copysign => "copysign",
+            ValueMethod::MulAdd => "mul_add",
+            ValueMethod::ToDegrees => "to_degrees",
+            ValueMethod::ToRadians => "to_radians",
+            ValueMethod::Cbrt => "cbrt",
+            ValueMethod::ExpM1 => "exp_m1",
+            ValueMethod::Ln1p => "ln_1p",
         }
     }
 }

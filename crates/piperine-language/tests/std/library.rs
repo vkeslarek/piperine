@@ -1476,3 +1476,38 @@ fn the_capability_traits_of_a_nature_are_declared() {
     assert_eq!(continuous, BTreeSet::from(["N".to_string()]), "the blanket impl of Continuous");
     assert_eq!(conservative, BTreeSet::from(["N".to_string()]), "the blanket impl of Conservative");
 }
+
+/// The integer and float methods of the survey: H.1 rules 9 to 13 and H.2 rules 12 to 14.
+struct SurveyedMethods;
+
+impl SurveyedMethods {
+    /// The integer methods, in both the `UInt` and the `Int` impl.
+    const INTEGER: [&'static str; 10] = ["abs_diff", "wrapping_add", "wrapping_sub", "wrapping_mul", "leading_zeros", "trailing_zeros", "count_ones", "rotate_left", "rotate_right", "div_euclid"];
+    /// The float methods of the survey.
+    const FLOAT: [&'static str; 8] = ["copysign", "mul_add", "to_degrees", "to_radians", "div_euclid", "cbrt", "exp_m1", "ln_1p"];
+
+    /// The names of the functions of the inherent impl of `self_type` in `std`.
+    fn declared(design: &Design, self_type: &str) -> Vec<String> {
+        design
+            .std_crate()
+            .declarations()
+            .into_iter()
+            .filter_map(|declaration| declaration.as_impl().filter(|implementation| implementation.trait_path().is_none() && implementation.self_value_type().text() == self_type))
+            .flat_map(|implementation| implementation.items())
+            .filter(|item| item.as_function().is_some())
+            .filter_map(|item| item.name().map(String::from))
+            .collect()
+    }
+}
+
+#[test]
+fn the_surveyed_methods_are_declared() {
+    let design = StdDesign::embedded();
+    for (self_type, wanted) in [("UInt<N>", &SurveyedMethods::INTEGER[..]), ("Int<N>", &SurveyedMethods::INTEGER[..]), ("Float<N>", &SurveyedMethods::FLOAT[..])] {
+        let declared = SurveyedMethods::declared(&design, self_type);
+        for name in wanted {
+            assert!(declared.iter().any(|found| found == name), "`{name}` is declared on {self_type}: {declared:?}");
+        }
+    }
+    assert!(StdDesign::codes(&design).is_empty(), "the library has no diagnostic: {:?}", StdDesign::codes(&design));
+}

@@ -314,11 +314,11 @@ fn an_uncatalogued_method_is_e0161_by_name() {
     // DIG-02 AC 2 (buck GAPS.md G3), as Appendix H rule 1 now closes it: a method with no row of
     // its receiver's complete catalogue is `E0161` naming the method and the type, never an
     // unresolved call that runs as nothing.
-    let (src, d) = CheckedSource::body_diagnostics("", "let x: u4 = 3; let y = x.leading_zeros();");
+    let (src, d) = CheckedSource::body_diagnostics("", "let x: u4 = 3; let y = x.reverse_bits();");
     assert_eq!(CheckedSource::codes(&d), ["E0161"], "{src}");
     let message = &d[0].diagnostic.message;
-    assert!(message.contains("leading_zeros") && message.contains("`u4`"), "{message}");
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "leading_zeros");
+    assert!(message.contains("reverse_bits") && message.contains("`u4`"), "{message}");
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "reverse_bits");
 }
 
 #[test]

@@ -117,6 +117,14 @@ impl CatalogueRows {
             ("z.rem_euclid(y)", z.rem_euclid(y)),
             ("w.rem_euclid(y)", w.rem_euclid(y)),
             ("z.hypot(w)", z.hypot(w)),
+            ("z.copysign(y)", z.copysign(y)),
+            ("x.mul_add(y, w)", x.mul_add(y, w)),
+            ("w.to_degrees()", w.to_degrees()),
+            ("w.to_radians()", w.to_radians()),
+            ("z.div_euclid(y)", z.div_euclid(y)),
+            ("z.cbrt()", z.cbrt()),
+            ("x.exp_m1()", x.exp_m1()),
+            ("x.ln_1p()", x.ln_1p()),
         ]
     }
 
@@ -278,6 +286,18 @@ fn rem(a: i8, d: i8) -> i8 { a.rem_euclid(d) }
 fn rem_u(a: u8, d: u8) -> u8 { a.rem_euclid(d) }
 fn ab(a: i8) -> i8 { a.abs() }
 fn sg(a: i8) -> i8 { a.signum() }
+fn dist(a: i8, b: i8) -> u8 { a.abs_diff(b) }
+fn dist_u(a: u8, b: u8) -> u8 { a.abs_diff(b) }
+fn wadd(a: i8, b: i8) -> i8 { a.wrapping_add(b) }
+fn wsub(a: u8, b: u8) -> u8 { a.wrapping_sub(b) }
+fn wmul(a: u8, b: u8) -> u8 { a.wrapping_mul(b) }
+fn lz(a: u8) -> u32 { a.leading_zeros() }
+fn tz(a: i8) -> u32 { a.trailing_zeros() }
+fn ones(a: i8) -> u32 { a.count_ones() }
+fn rol(a: u8, n: u32) -> u8 { a.rotate_left(n) }
+fn ror(a: i8, n: u32) -> i8 { a.rotate_right(n) }
+fn quot(a: i8, d: i8) -> i8 { a.div_euclid(d) }
+fn quot_u(a: u8, d: u8) -> u8 { a.div_euclid(d) }
 ";
 
 #[test]
@@ -318,6 +338,49 @@ fn saturating_rows_clamp() {
     assert_eq!(committed[4], CarrierBytes::byte(0));
     assert_eq!(committed[5], CarrierBytes::byte(250u8.saturating_add(5)));
     assert_eq!(committed[1], CarrierBytes::byte(((-100i8).saturating_sub(100)) as u8));
+}
+
+#[test]
+fn the_surveyed_integer_rows_follow_rusts_methods() {
+    // NAME-07, H.1 rules 9 to 13: the values Rust's methods of the same name give, from run-time arguments.
+    let rows = vec![
+        Row::new("u8", "dist(-128, 127)"),
+        Row::new("u8", "dist_u(3, 250)"),
+        Row::new("i8", "wadd(127, 1)"),
+        Row::new("u8", "wsub(2, 3)"),
+        Row::new("u8", "wmul(16, 17)"),
+        Row::new("u32", "lz(22)"),
+        Row::new("u32", "tz(0)"),
+        Row::new("u32", "ones(-1)"),
+        Row::new("u8", "rol(129, 1)"),
+        Row::new("i8", "ror(-127, 9)"),
+        Row::new("i8", "quot(-7, 2)"),
+        Row::new("i8", "quot(-128, -1)"),
+        Row::new("u8", "quot_u(7, 2)"),
+    ];
+    let committed = CatalogueModels::first_commits(&CatalogueModels::project("int_surveyed", &CatalogueModels::reaction_design(INT_FNS, "", &rows)), rows.len());
+    let bytes = [
+        (-128i8).abs_diff(127),
+        3u8.abs_diff(250),
+        127i8.wrapping_add(1) as u8,
+        2u8.wrapping_sub(3),
+        16u8.wrapping_mul(17),
+        22u8.leading_zeros() as u8,
+        0i8.trailing_zeros() as u8,
+        (-1i8).count_ones() as u8,
+        129u8.rotate_left(1),
+        (-127i8).rotate_right(9) as u8,
+        (-7i8).div_euclid(2) as u8,
+        (-128i8).wrapping_div_euclid(-1) as u8,
+        7u8.div_euclid(2),
+    ];
+    for (k, want) in bytes.iter().enumerate() {
+        if rows[k].value_type == "u32" {
+            assert_eq!(committed[k][0], *want, "{}", rows[k].expression);
+        } else {
+            assert_eq!(committed[k], CarrierBytes::byte(*want), "{}", rows[k].expression);
+        }
+    }
 }
 
 #[test]

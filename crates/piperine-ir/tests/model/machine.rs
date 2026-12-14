@@ -463,6 +463,14 @@ impl<'a> Machine<'a> {
             ValueMethod::Fract => x.fract(),
             ValueMethod::RemEuclid => x.rem_euclid(rest[0]),
             ValueMethod::Signum => x.signum(),
+            ValueMethod::DivEuclid => x.div_euclid(rest[0]),
+            ValueMethod::Copysign => x.copysign(rest[0]),
+            ValueMethod::MulAdd => x.mul_add(rest[0], rest[1]),
+            ValueMethod::ToDegrees => x.to_degrees(),
+            ValueMethod::ToRadians => x.to_radians(),
+            ValueMethod::Cbrt => x.cbrt(),
+            ValueMethod::ExpM1 => x.exp_m1(),
+            ValueMethod::Ln1p => x.ln_1p(),
             other => panic!("the evaluator has no rule for {other:?}"),
         }))
     }

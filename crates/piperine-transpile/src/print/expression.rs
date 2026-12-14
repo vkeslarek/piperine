@@ -985,8 +985,23 @@ impl<'a> ExpressionPrinter<'a> {
         })
     }
 
+    /// The function of `NativeFloats` that is `div_euclid` for the Rust float `receiver` is: Rust's own `div_euclid` of
+    /// `f32` and `f64` rounds the quotient before it cuts it, so the exact operation of H.2 rule 14 is called instead.
+    /// `None` for a value that is not a plain Rust float (an `R` of analog code has the method in `RuntimeReal`).
+    fn native_float_division(&self, receiver: ExpressionId) -> Option<&'static str> {
+        match self.ir.expression_type(receiver) {
+            ValueType::F32 => Some("div_euclid_f32"),
+            ValueType::F64 if self.plain => Some("div_euclid_f64"),
+            _ => None,
+        }
+    }
+
     /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
+        if let (ValueMethod::DivEuclid, Some(function), [divisor]) = (method, self.native_float_division(receiver), args) {
+            let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*divisor)?);
+            return Ok(ExpressionPiece::new(call, Precedence::Atom));
+        }
         let name = method.name();
         let mut printed = Vec::with_capacity(args.len());
         for a in args {

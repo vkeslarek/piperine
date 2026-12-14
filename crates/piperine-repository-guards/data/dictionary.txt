@@ -3513,3 +3513,11 @@ pairwise
 anywhere
 unsplit
 chunks
+cube
+radian
+radians
+rotate
+rotated
+survey
+surveyed
+ternary

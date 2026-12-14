@@ -3206,6 +3206,30 @@ impl<const N: usize> Float<N> {
     /// The square root of the sum of the squares, without overflow.
     pub extern "intrinsic" fn hypot(self, o: Self) -> Self;
 
+    /// The magnitude of the value with the sign bit of `s`, NaN included.
+    pub extern "intrinsic" fn copysign(self, s: Self) -> Self;
+
+    /// `self * a + b`, rounded once.
+    pub extern "intrinsic" fn mul_add(self, a: Self, b: Self) -> Self;
+
+    /// The value times `180 / pi`, the constant correctly rounded to the format.
+    pub extern "intrinsic" fn to_degrees(self) -> Self;
+
+    /// The value times `pi / 180`, the constant correctly rounded to the format.
+    pub extern "intrinsic" fn to_radians(self) -> Self;
+
+    /// The integer `q` of `self = d * q + r` with `0 <= r < |d|`, rounded to the format; NaN for a zero `d`.
+    pub extern "intrinsic" fn div_euclid(self, d: Self) -> Self;
+
+    /// The real cube root, odd.
+    pub extern "intrinsic" fn cbrt(self) -> Self;
+
+    /// `exp(x) - 1`, accurate near zero.
+    pub extern "intrinsic" fn exp_m1(self) -> Self;
+
+    /// `ln(1 + x)`, accurate near zero; `-inf` at `-1.0`, NaN below.
+    pub extern "intrinsic" fn ln_1p(self) -> Self;
+
     /// Whether the value is NaN.
     pub extern "intrinsic" fn is_nan(self) -> bool;
 
@@ -3250,6 +3274,35 @@ impl<const N: usize> UInt<N> {
 
     /// The product, clamped at the bounds of the type.
     pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
+    /// The distance of the two, never wrapping.
+    pub extern "intrinsic" fn abs_diff(self, o: Self) -> Self;
+
+    /// The sum modulo `2^N`.
+    pub extern "intrinsic" fn wrapping_add(self, o: Self) -> Self;
+
+    /// The difference modulo `2^N`.
+    pub extern "intrinsic" fn wrapping_sub(self, o: Self) -> Self;
+
+    /// The product modulo `2^N`.
+    pub extern "intrinsic" fn wrapping_mul(self, o: Self) -> Self;
+
+    /// The zero bits above the highest set bit, among the `N`.
+    pub extern "intrinsic" fn leading_zeros(self) -> u32;
+
+    /// The zero bits below the lowest set bit; `N` for zero.
+    pub extern "intrinsic" fn trailing_zeros(self) -> u32;
+
+    /// The set bits.
+    pub extern "intrinsic" fn count_ones(self) -> u32;
+
+    /// The `N` bits rotated `n` places toward the high end, `n` taken modulo `N`.
+    pub extern "intrinsic" fn rotate_left(self, n: u32) -> Self;
+
+    /// The `N` bits rotated `n` places toward the low end, `n` taken modulo `N`.
+    pub extern "intrinsic" fn rotate_right(self, n: u32) -> Self;
+
+    /// The integer `q` of `self = q * d + r` with `0 <= r < |d|`; panics if `d` is zero.
+    pub extern "intrinsic" fn div_euclid(self, d: Self) -> Self;
 }
 
 /// The signed integer types, `iN`, `Int<N>` and `isize` (H.1): two's complement, arithmetic wraps (§1 rule 6); `abs` and
@@ -3293,6 +3346,35 @@ impl<const N: usize> Int<N> {
 
     /// The product, clamped at the bounds of the type.
     pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
+    /// The distance of the two, never wrapping.
+    pub extern "intrinsic" fn abs_diff(self, o: Self) -> UInt<N>;
+
+    /// The sum modulo `2^N`.
+    pub extern "intrinsic" fn wrapping_add(self, o: Self) -> Self;
+
+    /// The difference modulo `2^N`.
+    pub extern "intrinsic" fn wrapping_sub(self, o: Self) -> Self;
+
+    /// The product modulo `2^N`.
+    pub extern "intrinsic" fn wrapping_mul(self, o: Self) -> Self;
+
+    /// The zero bits above the highest set bit, among the `N`.
+    pub extern "intrinsic" fn leading_zeros(self) -> u32;
+
+    /// The zero bits below the lowest set bit; `N` for zero.
+    pub extern "intrinsic" fn trailing_zeros(self) -> u32;
+
+    /// The set bits.
+    pub extern "intrinsic" fn count_ones(self) -> u32;
+
+    /// The `N` bits rotated `n` places toward the high end, `n` taken modulo `N`.
+    pub extern "intrinsic" fn rotate_left(self, n: u32) -> Self;
+
+    /// The `N` bits rotated `n` places toward the low end, `n` taken modulo `N`.
+    pub extern "intrinsic" fn rotate_right(self, n: u32) -> Self;
+
+    /// The integer `q` of `self = q * d + r` with `0 <= r < |d|`; panics if `d` is zero.
+    pub extern "intrinsic" fn div_euclid(self, d: Self) -> Self;
 }
 
 /// `bool` (H.3): an `Option` made from a condition.

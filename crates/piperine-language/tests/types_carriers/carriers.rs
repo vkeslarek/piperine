@@ -181,10 +181,10 @@ fn a_catalogue_method_on_a_carrier_is_typed_on_its_value() {
     assert_eq!(mins.iter().map(|e| types.method(*e)).collect::<Vec<_>>(), [Some(CalleeMethod::Min)]);
     // DIG-02 AC 2: a method with no row names the method and the value type (`E0161`, Appendix H
     // rule 1, now that the integer catalogue is complete).
-    let src = "module Top(in oc_count: Bit<u4>) { let n = oc_count.leading_zeros(); }";
+    let src = "module Top(in oc_count: Bit<u4>) { let n = oc_count.reverse_bits(); }";
     let d = CheckedSource::standard_expected_diagnostics(src);
     assert_eq!(CheckedSource::codes(&d), ["E0161"]);
-    assert!(d[0].diagnostic.message.contains("leading_zeros") && d[0].diagnostic.message.contains("u4"), "{}", d[0].diagnostic.message);
+    assert!(d[0].diagnostic.message.contains("reverse_bits") && d[0].diagnostic.message.contains("u4"), "{}", d[0].diagnostic.message);
 }
 
 #[test]

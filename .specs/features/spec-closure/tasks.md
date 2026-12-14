@@ -4805,8 +4805,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `library::the_surveyed_methods_are_declared` passes (`lang-std`)
-- [ ] `tangents::every_float_method_has_a_derivative_row` passes (`ir-model`)
+- [x] `library::the_surveyed_methods_are_declared` passes (`lang-std`)
+- [x] `tangents::every_float_method_has_a_derivative_row` passes (`ir-model`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std; Run ir-model

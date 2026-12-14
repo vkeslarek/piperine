@@ -10,6 +10,7 @@
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 use piperine_ir::{TypeConstant, Expression, Ir, ValueType};
+use piperine_numbers::arithmetic::NativeFloats;
 use piperine_numbers::convert::NumberConversion;
 use piperine_numbers::decimal::DecimalText;
 use piperine_numbers::format::BinaryFormat;
@@ -108,6 +109,22 @@ trait Sample: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self
     fn clamped(self, lo: Self, hi: Self) -> Self;
     /// `self.atan2(x)`.
     fn atan2(self, x: Self) -> Self;
+    /// `self.copysign(s)`.
+    fn copysign(self, s: Self) -> Self;
+    /// `self.mul_add(a, b)`.
+    fn mul_add(self, a: Self, b: Self) -> Self;
+    /// `self.to_degrees()`.
+    fn to_degrees(self) -> Self;
+    /// `self.to_radians()`.
+    fn to_radians(self) -> Self;
+    /// `self.div_euclid(d)`.
+    fn div_euclid(self, d: Self) -> Self;
+    /// `self.cbrt()`.
+    fn cbrt(self) -> Self;
+    /// `self.exp_m1()`.
+    fn exp_m1(self) -> Self;
+    /// `self.ln_1p()`.
+    fn ln_1p(self) -> Self;
 }
 
 impl Sample for f32 {
@@ -122,6 +139,14 @@ impl Sample for f32 {
     fn powi(self, n: i32) -> f32 { f32::powi(self, n) }
     fn clamped(self, lo: f32, hi: f32) -> f32 { f32::clamp(self, lo, hi) }
     fn atan2(self, x: f32) -> f32 { f32::atan2(self, x) }
+    fn copysign(self, s: f32) -> f32 { f32::copysign(self, s) }
+    fn mul_add(self, a: f32, b: f32) -> f32 { f32::mul_add(self, a, b) }
+    fn to_degrees(self) -> f32 { f32::to_degrees(self) }
+    fn to_radians(self) -> f32 { f32::to_radians(self) }
+    fn div_euclid(self, d: f32) -> f32 { NativeFloats::div_euclid_f32(self, d) }
+    fn cbrt(self) -> f32 { f32::cbrt(self) }
+    fn exp_m1(self) -> f32 { f32::exp_m1(self) }
+    fn ln_1p(self) -> f32 { f32::ln_1p(self) }
 }
 
 impl Sample for Float16 {
@@ -136,6 +161,14 @@ impl Sample for Float16 {
     fn powi(self, n: i32) -> Float16 { Float16::powi(self, n) }
     fn clamped(self, lo: Float16, hi: Float16) -> Float16 { self.clamp_checked(lo, hi).expect("ordered bounds") }
     fn atan2(self, x: Float16) -> Float16 { Float16::atan2(self, x) }
+    fn copysign(self, s: Float16) -> Float16 { Float16::copysign(self, s) }
+    fn mul_add(self, a: Float16, b: Float16) -> Float16 { Float16::mul_add(self, a, b) }
+    fn to_degrees(self) -> Float16 { Float16::to_degrees(self) }
+    fn to_radians(self) -> Float16 { Float16::to_radians(self) }
+    fn div_euclid(self, d: Float16) -> Float16 { Float16::div_euclid(self, d) }
+    fn cbrt(self) -> Float16 { Float16::cbrt(self) }
+    fn exp_m1(self) -> Float16 { Float16::exp_m1(self) }
+    fn ln_1p(self) -> Float16 { Float16::ln_1p(self) }
 }
 
 impl Sample for Float128 {
@@ -150,6 +183,14 @@ impl Sample for Float128 {
     fn powi(self, n: i32) -> Float128 { Float128::powi(self, n) }
     fn clamped(self, lo: Float128, hi: Float128) -> Float128 { self.clamp_checked(lo, hi).expect("ordered bounds") }
     fn atan2(self, x: Float128) -> Float128 { Float128::atan2(self, x) }
+    fn copysign(self, s: Float128) -> Float128 { Float128::copysign(self, s) }
+    fn mul_add(self, a: Float128, b: Float128) -> Float128 { Float128::mul_add(self, a, b) }
+    fn to_degrees(self) -> Float128 { Float128::to_degrees(self) }
+    fn to_radians(self) -> Float128 { Float128::to_radians(self) }
+    fn div_euclid(self, d: Float128) -> Float128 { Float128::div_euclid(self, d) }
+    fn cbrt(self) -> Float128 { Float128::cbrt(self) }
+    fn exp_m1(self) -> Float128 { Float128::exp_m1(self) }
+    fn ln_1p(self) -> Float128 { Float128::ln_1p(self) }
 }
 
 /// The params of one design that each fold a const expression, and the constant each must hold.
@@ -199,6 +240,14 @@ impl Folds {
         self.expect(name, "A.powi(3)", float(a.powi(3)));
         self.expect(name, "C.clamp(B, A)", float(c.clamped(b, a)));
         self.expect(name, "A.atan2(B)", float(a.atan2(b)));
+        self.expect(name, "A.copysign(C)", float(a.copysign(c)));
+        self.expect(name, "A.mul_add(B, C)", float(a.mul_add(b, c)));
+        self.expect(name, "A.to_degrees()", float(a.to_degrees()));
+        self.expect(name, "A.to_radians()", float(a.to_radians()));
+        self.expect(name, "C.div_euclid(A)", float(c.div_euclid(a)));
+        self.expect(name, "C.cbrt()", float(c.cbrt()));
+        self.expect(name, "B.exp_m1()", float(b.exp_m1()));
+        self.expect(name, "B.ln_1p()", float(b.ln_1p()));
         self.expect("bool", "A.is_nan()", TypeConstant::Bool(false));
         // `as` rounds once from the source: to `f64`, from `f64`, to and from integers, to the other formats
         let from = |value: T, target: BinaryFormat| NumberConversion::float_to_float(T::FORMAT, value.pattern(), target);
@@ -276,6 +325,18 @@ fn const_contexts_compute_every_width_as_the_run_does() {
     wide.expect_wide("Int<100>", "SP.abs()", signed(p.abs()));
     wide.expect_wide("Int<100>", "SP.rem_euclid(SQ)", signed(p.rem_euclid_checked(q).expect("a divisor")));
     wide.expect_wide("Int<100>", "SP.saturating_mul(SQ)", signed(p.saturating_mul(q)));
+    wide.expect_wide("UInt<200>", "WA.abs_diff(WB)", limbs(a.abs_diff(b)));
+    wide.expect_wide("UInt<200>", "WB.wrapping_sub(WA)", limbs(b.wrapping_sub(a)));
+    wide.expect_wide("UInt<200>", "WA.wrapping_mul(WA)", limbs(a.wrapping_mul(a)));
+    wide.expect("u32", "WA.leading_zeros()", TypeConstant::Integer(i128::from(a.count_leading_zeros())));
+    wide.expect("u32", "WA.trailing_zeros()", TypeConstant::Integer(i128::from(a.count_trailing_zeros())));
+    wide.expect("u32", "WA.count_ones()", TypeConstant::Integer(i128::from(a.count_set_bits())));
+    wide.expect_wide("UInt<200>", "WA.rotate_left(70u32)", limbs(a.rotated_left(70)));
+    wide.expect_wide("UInt<200>", "WA.rotate_right(70u32)", limbs(a.rotated_right(70)));
+    wide.expect_wide("UInt<200>", "WA.div_euclid(WB)", limbs(a.div_euclid_checked(b).expect("a divisor")));
+    wide.expect_wide("UInt<100>", "SP.abs_diff(SQ)", p.abs_diff(q).limbs().to_vec());
+    wide.expect_wide("Int<100>", "SP.div_euclid(SQ)", signed(p.div_euclid_checked(q).expect("a divisor")));
+    wide.expect_wide("Int<100>", "SP.rotate_left(7u32)", signed(p.rotated_left(7)));
     wide.expect("f64", "SP as f64", TypeConstant::Real(piperine_ir::IrReal::new(f64::from_bits(NumberConversion::signed_to_float(p, BinaryFormat::DOUBLE) as u64))));
     wide.expect("u8", "WA as u8", TypeConstant::Integer(i128::from(a.low_u64() as u8)));
     wide.expect("f32", "WA as f32", TypeConstant::FloatBits(NumberConversion::unsigned_to_float(a, BinaryFormat::SINGLE)));

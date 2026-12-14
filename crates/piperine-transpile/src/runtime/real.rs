@@ -5,6 +5,8 @@
 
 use core::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
+use super::numbers::arithmetic::NativeFloats;
+
 /// A number analog code computes with: a plain `f64`, or a value with its tangent. It owns no
 /// borrow (`'static`), so a function value over it is an `Rc<dyn Fn(R) -> R>` a function can return.
 pub trait RuntimeReal:
@@ -79,6 +81,23 @@ pub trait RuntimeReal:
     fn rem_euclid(self, d: Self) -> Self;
     /// `sqrt(self² + o²)`; the tangent is `(x·dx + y·dy) / h`.
     fn hypot(self, o: Self) -> Self;
+    /// The magnitude of `self` with the sign of `s`; the tangent is `copysign(1, x) · copysign(1, r) · dx`, `s` adding none.
+    fn copysign(self, s: Self) -> Self;
+    /// `self · a + b` rounded once; the tangent is `a·dx + x·da + db`.
+    fn mul_add(self, a: Self, b: Self) -> Self;
+    /// The value times `180 / pi`; the tangent is `dx` times that constant.
+    fn to_degrees(self) -> Self;
+    /// The value times `pi / 180`; the tangent is `dx` times that constant.
+    fn to_radians(self) -> Self;
+    /// The integer `q` of `self = d · q + r`, `0 <= r < |d|`, rounded once, NaN for a zero `d`; piecewise constant, so its
+    /// tangent is zero.
+    fn div_euclid(self, d: Self) -> Self;
+    /// The real cube root; the tangent is `dx / (3 · cbrt(x)²)`.
+    fn cbrt(self) -> Self;
+    /// `exp(x) - 1`, accurate near zero; the tangent is `exp(x) · dx`.
+    fn exp_m1(self) -> Self;
+    /// `ln(1 + x)`, accurate near zero; the tangent is `dx / (1 + x)`.
+    fn ln_1p(self) -> Self;
     /// Whether the value is NaN, irrespective of its tangent.
     fn is_nan(self) -> bool;
     /// Whether the value is finite, irrespective of its tangent.
@@ -218,6 +237,38 @@ impl RuntimeReal for f64 {
 
     fn hypot(self, o: f64) -> f64 {
         f64::hypot(self, o)
+    }
+
+    fn copysign(self, s: f64) -> f64 {
+        f64::copysign(self, s)
+    }
+
+    fn mul_add(self, a: f64, b: f64) -> f64 {
+        f64::mul_add(self, a, b)
+    }
+
+    fn to_degrees(self) -> f64 {
+        f64::to_degrees(self)
+    }
+
+    fn to_radians(self) -> f64 {
+        f64::to_radians(self)
+    }
+
+    fn div_euclid(self, d: f64) -> f64 {
+        NativeFloats::div_euclid_f64(self, d)
+    }
+
+    fn cbrt(self) -> f64 {
+        f64::cbrt(self)
+    }
+
+    fn exp_m1(self) -> f64 {
+        f64::exp_m1(self)
+    }
+
+    fn ln_1p(self) -> f64 {
+        f64::ln_1p(self)
     }
 
     fn is_nan(self) -> bool {
@@ -450,6 +501,44 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
     fn hypot(self, o: RealDual<N>) -> RealDual<N> {
         let h = self.value.hypot(o.value);
         RealDual { value: h, derivatives: self.combine_known(self.value / h, o, o.value / h) }
+    }
+
+    fn copysign(self, s: RealDual<N>) -> RealDual<N> {
+        let r = self.value.copysign(s.value);
+        self.chain(r, 1.0f64.copysign(self.value) * 1.0f64.copysign(r))
+    }
+
+    fn mul_add(self, a: RealDual<N>, b: RealDual<N>) -> RealDual<N> {
+        let mut derivatives = self.combine_known(a.value, a, self.value);
+        for (slot, tangent) in derivatives.iter_mut().zip(b.derivatives) {
+            *slot += tangent;
+        }
+        RealDual { value: self.value.mul_add(a.value, b.value), derivatives }
+    }
+
+    fn to_degrees(self) -> RealDual<N> {
+        self.chain(self.value.to_degrees(), 180.0 / core::f64::consts::PI)
+    }
+
+    fn to_radians(self) -> RealDual<N> {
+        self.chain(self.value.to_radians(), core::f64::consts::PI / 180.0)
+    }
+
+    fn div_euclid(self, d: RealDual<N>) -> RealDual<N> {
+        RealDual { value: NativeFloats::div_euclid_f64(self.value, d.value), derivatives: [0.0; N] }
+    }
+
+    fn cbrt(self) -> RealDual<N> {
+        let c = self.value.cbrt();
+        self.chain(c, 1.0 / (3.0 * c * c))
+    }
+
+    fn exp_m1(self) -> RealDual<N> {
+        self.chain(self.value.exp_m1(), self.value.exp())
+    }
+
+    fn ln_1p(self) -> RealDual<N> {
+        self.chain(self.value.ln_1p(), 1.0 / (1.0 + self.value))
     }
 
     fn is_nan(self) -> bool {
@@ -842,5 +931,37 @@ mod tests {
         assert_eq!((up.value, up.derivatives), (1.5, [1.0, -3.0]));
         let down = RealDual::<2>::seeded(-7.5, 0).rem_euclid(RealDual::seeded(2.0, 1));
         assert_eq!((down.value, down.derivatives), (0.5, [1.0, 4.0]));
+    }
+
+    #[test]
+    fn the_surveyed_methods_have_the_tangents_of_appendix_h() {
+        let (x, y) = (RealDual::<2>::seeded(0.75, 0), RealDual::<2>::seeded(-1.5, 1));
+        let copy = x.copysign(y);
+        assert_eq!((copy.value, copy.derivatives), (-0.75, [-1.0, 0.0]));
+        let fused = x.mul_add(y, RealDual::constant(2.0));
+        assert_eq!((fused.value, fused.derivatives), (0.875, [-1.5, 0.75]));
+        assert_eq!(x.to_degrees().derivatives[0], 180.0 / core::f64::consts::PI);
+        assert_eq!(x.to_radians().derivatives[0], core::f64::consts::PI / 180.0);
+        assert_eq!(RealDual::<2>::seeded(7.5, 0).div_euclid(RealDual::seeded(2.0, 1)).derivatives, [0.0, 0.0]);
+        for point in SamplePoints::points() {
+            let seeded = RealDual::<1>::seeded(point, 0);
+            let step = 1e-6;
+            let central = |f: fn(f64) -> f64| (f(point + step) - f(point - step)) / (2.0 * step);
+            let near = |tangent: f64, difference: f64| (tangent - difference).abs() <= 1e-5 * tangent.abs().max(1.0);
+            if point.abs() > 0.05 {
+                assert!(near(seeded.cbrt().derivatives[0], central(f64::cbrt)), "cbrt at {point}");
+            }
+            assert!(near(seeded.exp_m1().derivatives[0], central(f64::exp_m1)), "exp_m1 at {point}");
+            if point > -0.9 {
+                assert!(near(seeded.ln_1p().derivatives[0], central(f64::ln_1p)), "ln_1p at {point}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_native_float_div_euclid_is_the_exact_quotient() {
+        assert_eq!(RuntimeReal::div_euclid(-7.5f64, 2.0), -4.0);
+        assert_eq!(RuntimeReal::div_euclid(7.5f64, -2.0), -3.0);
+        assert!(RuntimeReal::div_euclid(1.0f64, 0.0).is_nan());
     }
 }

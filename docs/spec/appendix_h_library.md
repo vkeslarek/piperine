@@ -30,6 +30,16 @@ This appendix is normative. It is the closed catalogue of the library of the val
 | `saturating_add` | `fn saturating_add(self, o: Self) -> Self` | clamps at the bounds |
 | `saturating_sub` | `fn saturating_sub(self, o: Self) -> Self` | clamps at the bounds |
 | `saturating_mul` | `fn saturating_mul(self, o: Self) -> Self` | clamps at the bounds |
+| `abs_diff` | `fn abs_diff(self, o: Self) -> UInt<N>` | the distance, never negative; for `UInt<N>` the result is `Self` |
+| `wrapping_add` | `fn wrapping_add(self, o: Self) -> Self` | modulo `2^N` |
+| `wrapping_sub` | `fn wrapping_sub(self, o: Self) -> Self` | modulo `2^N` |
+| `wrapping_mul` | `fn wrapping_mul(self, o: Self) -> Self` | modulo `2^N` |
+| `leading_zeros` | `fn leading_zeros(self) -> u32` | zero bits above the highest set bit, among the `N` |
+| `trailing_zeros` | `fn trailing_zeros(self) -> u32` | zero bits below the lowest set bit |
+| `count_ones` | `fn count_ones(self) -> u32` | set bits |
+| `rotate_left` | `fn rotate_left(self, n: u32) -> Self` | the `N` bits rotated; `n` is taken modulo `N` |
+| `rotate_right` | `fn rotate_right(self, n: u32) -> Self` | likewise |
+| `div_euclid` | `fn div_euclid(self, d: Self) -> Self` | panics if `d` is zero |
 
 **Dynamic semantics**
 
@@ -41,6 +51,11 @@ This appendix is normative. It is the closed catalogue of the library of the val
 6. `signum` is `-1`, `0` or `1` as the value is negative, zero or positive.
 7. `checked_add`, `checked_sub` and `checked_mul` are `Some` of the mathematical result when it fits the type, and `None` otherwise.
 8. `saturating_add`, `saturating_sub` and `saturating_mul` are the mathematical result when it fits the type, the greatest value of the type when it lies above, and the least when it lies below.
+9. `abs_diff` is `|self - o|` computed in the integers, as `UInt<N>`: it does not wrap for a signed type.
+10. `wrapping_add`, `wrapping_sub` and `wrapping_mul` are the mathematical result modulo `2^N`, in the representation of the type; for the operators `+`, `-` and `*` this is what arithmetic already does (§1 rule 6), so they are the named form of it.
+11. `leading_zeros` is `N` for the value 0 and `N - 1 - k` for a value whose highest set bit is bit `k`; `trailing_zeros` is `N` for 0; `count_ones` is the number of bits equal to 1, among the `N`.
+12. `rotate_left(n)` moves each bit `n mod N` places toward the high end, the bits that leave entering at the low end; `rotate_right` is the opposite. A rotation by a multiple of `N` is the value.
+13. `div_euclid` is the integer `q` of the division `self = q · d + r` with `0 <= r < |d|`, the same `r` as `rem_euclid` (rule 5). For the least value of `Int<N>` and `d = -1` it wraps to the least value, as `abs` does (rule 1).
 
 ### Associated constants (P1.13)
 
@@ -95,6 +110,14 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 | `signum` | `fn signum(self) -> Self` |  | `0` |
 | `rem_euclid` | `fn rem_euclid(self, d: Self) -> Self` |  | `dx - dd · signum(d) · floor(x / abs(d))` |
 | `hypot` | `fn hypot(self, o: Self) -> Self` |  | `(x · dx + o · do) / hypot(x, o)` |
+| `copysign` | `fn copysign(self, s: Self) -> Self` | magnitude of `self`, sign of `s` | `copysign(1.0, x) · copysign(1.0, r) · dx`, with `r` the result; `ds` contributes 0 |
+| `mul_add` | `fn mul_add(self, a: Self, b: Self) -> Self` | `self · a + b`, one rounding | `a · dx + x · da + db` |
+| `to_degrees` | `fn to_degrees(self) -> Self` |  | `dx · (180.0 / PI)` |
+| `to_radians` | `fn to_radians(self) -> Self` |  | `dx · (PI / 180.0)` |
+| `div_euclid` | `fn div_euclid(self, d: Self) -> Self` |  | `0` (piecewise constant) |
+| `cbrt` | `fn cbrt(self) -> Self` |  | `dx / (3.0 · cbrt(x)²)` |
+| `exp_m1` | `fn exp_m1(self) -> Self` | `exp(x) - 1`, exact near 0 | `exp(x) · dx` |
+| `ln_1p` | `fn ln_1p(self) -> Self` | `ln(1 + x)`, exact near 0 | `dx / (1.0 + x)` |
 | `is_nan` | `fn is_nan(self) -> bool` |  | none: a `bool` is constant |
 | `is_finite` | `fn is_finite(self) -> bool` |  | none |
 | `is_infinite` | `fn is_infinite(self) -> bool` |  | none |
@@ -106,12 +129,15 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 3. `min` and `max` are the lesser and the greater. When exactly one operand is NaN the result is the other operand.
 4. `clamp` follows H.1 rule 3. It panics if `lo > hi` or if `lo` or `hi` is NaN. A NaN value stays NaN.
 5. `signum` is `1.0` for a positive value, `+0.0` and `+inf` included, `-1.0` for a negative value, `-0.0` and `-inf` included, and NaN for NaN.
-6. `exp`, `ln`, `log10`, `log2`, `powf`, `powi`, the trigonometric and hyperbolic functions, `atan2` and `hypot` are the mathematical functions of those names, in radians. The result is the mathematical value rounded to the format, with an error of at most one unit in the last place; within that bound it is implementation-defined. An implementation **MUST** give one result for one argument throughout a session (G.69).
+6. `exp`, `ln`, `log10`, `log2`, `powf`, `powi`, the trigonometric and hyperbolic functions, `atan2`, `hypot`, `cbrt`, `exp_m1` and `ln_1p` are the mathematical functions of those names, in radians. The result is the mathematical value rounded to the format, with an error of at most one unit in the last place; within that bound it is implementation-defined. An implementation **MUST** give one result for one argument throughout a session (G.69).
 7. Outside the domain of a function the result is NaN: `ln` and the logarithms of a value below zero, `asin` and `acos` of a magnitude above 1, `powf` of a negative base with an exponent that is not an integer. `ln(0.0)` is `-inf`. A result too large for the format is an infinity.
 8. `y.atan2(x)` is the angle of the point `(x, y)`, from `-π` to `π`. `x.hypot(y)` is the square root of `x² + y²`, computed without overflow in the squares.
 9. `rem_euclid` is the remainder `r = x - d · q`, with `q` the integer that makes `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
 10. `is_nan` is true for NaN. `is_infinite` is true for the two infinities. `is_finite` is true for every other value.
 11. **Float `%`.** `a % b` on floats is the remainder of the division truncated toward zero: `a - b · trunc(a / b)`, with the sign of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the function of `Rem` for the four float widths (H.10), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`.
+12. `copysign(s)` is the magnitude of the value with the sign bit of `s`, NaN included. `mul_add(a, b)` is `self · a + b` rounded once.
+13. `to_degrees` is the value times the constant `180 / π` and `to_radians` the value times `π / 180`, each constant correctly rounded to the format. `cbrt` is the real cube root, odd (`cbrt(-8.0)` is `-2.0`). `exp_m1` is `exp(x) - 1` and `ln_1p` is `ln(1 + x)`, each accurate when `x` is near 0 (rule 6 bounds both); `ln_1p(-1.0)` is `-inf`, and below `-1.0` it is NaN (rule 7).
+14. `div_euclid(d)` is the `q` of rule 9: `x = d · q + r`, `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN, as does an infinite `x`. For an infinite `d` it is `0.0`, or the integer `-1.0` (`1.0` for a negative `d`) for a negative `x`.
 
 ### Associated constants (P1.13)
 

@@ -7,6 +7,10 @@ use piperine_numbers_fixtures::oracle::ExactOracle;
 use piperine_numbers::format::BinaryFormat;
 use piperine_numbers::quad::Float128;
 use piperine_numbers_fixtures::random::ShiftGenerator;
+use piperine_numbers_fixtures::pi::PiMultiples;
+use num_bigint::BigInt;
+use piperine_numbers::convert::NumberConversion;
+use piperine_numbers_fixtures::exact::ExactRational;
 use std::cmp::Ordering;
 
 /// Operand generation and comparison for binary128 tests.
@@ -15,12 +19,16 @@ struct QuadScenario {
     oracle: ExactOracle,
     /// The deterministic operand source.
     random: ShiftGenerator,
+    /// `180 / pi` correctly rounded to binary128, from the thousand digits of pi the vectors hold.
+    degrees: u128,
+    /// `pi / 180` correctly rounded to binary128.
+    radians: u128,
 }
 
 impl QuadScenario {
     /// A scenario with a seeded generator.
     fn new(seed: u64) -> Self {
-        QuadScenario { oracle: ExactOracle::new(BinaryFormat::QUAD), random: ShiftGenerator::new(seed) }
+        QuadScenario { oracle: ExactOracle::new(BinaryFormat::QUAD), random: ShiftGenerator::new(seed), degrees: PiMultiples::degrees_per_radian(BinaryFormat::QUAD), radians: PiMultiples::radians_per_degree(BinaryFormat::QUAD) }
     }
 
     /// 128 random bits.
@@ -89,11 +97,20 @@ impl QuadScenario {
         self.same(self.oracle.truncate(bits), value.trunc(), &note("trunc"));
         self.same(self.oracle.fraction(bits), value.fract(), &note("fract"));
         self.same(self.oracle.signum(bits), value.signum(), &note("signum"));
+        self.same(self.oracle.cube_root(bits), value.cbrt(), &note("cbrt"));
+        self.same(self.oracle.multiply(bits, self.degrees), value.to_degrees(), &note("to_degrees"));
+        self.same(self.oracle.multiply(bits, self.radians), value.to_radians(), &note("to_radians"));
         self.same(bits & !(1u128 << 127), value.abs(), &note("abs"));
         self.same(bits ^ 1u128 << 127, -value, &note("neg"));
         let infinite = self.oracle.is_infinite(bits);
         let nan = self.oracle.is_nan(bits);
         assert_eq!((value.is_nan(), value.is_infinite(), value.is_finite()), (nan, infinite, !nan && !infinite), "{}", note("predicates"));
+    }
+
+    /// Checks `mul_add` on one triple.
+    fn check_mul_add(&self, first: u128, second: u128, third: u128) {
+        let actual = Float128::from_bits(first).mul_add(Float128::from_bits(second), Float128::from_bits(third));
+        self.same(self.oracle.multiply_add(first, second, third), actual, &format!("mul_add({first:#034x}, {second:#034x}, {third:#034x})"));
     }
 
     /// Checks the binary exact methods on one pair.
@@ -102,6 +119,8 @@ impl QuadScenario {
         let note = |name: &str| format!("{name}({left:#034x}, {right:#034x})");
         self.same(self.oracle.minimum(left, right), x.min(y), &note("min"));
         self.same(self.oracle.maximum(left, right), x.max(y), &note("max"));
+        self.same(self.oracle.quotient_euclid(left, right), x.div_euclid(y), &note("div_euclid"));
+        self.same((left & !(1u128 << 127)) | (right & (1u128 << 127)), x.copysign(y), &note("copysign"));
         let order = self.oracle.compare(left, right);
         assert_eq!((x.partial_cmp(&y), x == y, x < y, x > y), (order, order == Some(Ordering::Equal), order == Some(Ordering::Less), order == Some(Ordering::Greater)), "{}", note("compare"));
         let (low, high) = if self.oracle.compare(left, right) == Some(Ordering::Greater) { (right, left) } else { (left, right) };
@@ -207,5 +226,148 @@ fn f128_remainder_is_exact_against_the_oracle() {
         scenario.check_remainder(left, right);
         let unrelated = scenario.pattern(0x3FFF << 112);
         scenario.check_remainder(left, unrelated);
+    }
+}
+
+#[test]
+fn f128_mul_add_is_the_exact_sum_rounded_once() {
+    // H.2 rule 12: the special triples, then random triples whose addend sits near the product, far below it and far above it
+    let mut scenario = QuadScenario::new(1_283);
+    let specials = QuadScenario::specials();
+    for &first in &specials {
+        for &second in &specials {
+            for &third in specials.iter().step_by(3) {
+                scenario.check_mul_add(first, second, third);
+            }
+        }
+    }
+    for _ in 0..6_000 {
+        let first = scenario.pattern(0x3FFF << 112);
+        let second = scenario.pattern(first);
+        let product = scenario.oracle.multiply(first, second);
+        let near = if scenario.oracle.is_nan(product) || scenario.oracle.is_infinite(product) { 0x3FFF << 112 } else { product ^ 1u128 << 127 };
+        let anchor = if scenario.random.next_bits() & 1 == 0 { near } else { first };
+        let third = if scenario.random.next_bits() % 3 == 0 { near } else { scenario.pattern(anchor) };
+        scenario.check_mul_add(first, second, third);
+    }
+}
+
+#[test]
+fn f128_to_degrees_and_to_radians_use_the_correctly_rounded_constants() {
+    // H.2 rule 13: the constants in `f32` and `f64` Rust's own methods multiply by are the correctly rounded ones, so the
+    // three contexts of one program agree
+    let degrees = |format| PiMultiples::degrees_per_radian(format);
+    let radians = |format| PiMultiples::radians_per_degree(format);
+    assert_eq!(Float128::degrees_per_radian().to_bits(), degrees(BinaryFormat::QUAD));
+    assert_eq!(Float128::radians_per_degree().to_bits(), radians(BinaryFormat::QUAD));
+    assert_eq!(1.0f64.to_degrees().to_bits() as u128, degrees(BinaryFormat::DOUBLE));
+    assert_eq!(1.0f64.to_radians().to_bits() as u128, radians(BinaryFormat::DOUBLE));
+    assert_eq!(1.0f32.to_degrees().to_bits() as u128, degrees(BinaryFormat::SINGLE));
+    assert_eq!(1.0f32.to_radians().to_bits() as u128, radians(BinaryFormat::SINGLE));
+}
+
+/// `exp_m1` and `ln_1p` of binary128 against their Taylor series summed in exact rational arithmetic: the series is
+/// cut where the omitted tail cannot move the rounding, so both ends of the bracket round to the one expected pattern.
+struct SeriesScenario {
+    /// The exact value of the argument.
+    x: ExactRational,
+}
+
+impl SeriesScenario {
+    /// A series over the finite pattern `bits`.
+    fn new(bits: u128) -> Self {
+        SeriesScenario { x: ExactRational::from_pattern(BinaryFormat::QUAD, bits).unwrap_or_else(|| ExactRational::integer(&BigInt::from(0))) }
+    }
+
+    /// The terms 1 to `count` of `exp(x) - 1`: `x^k / k!`, summed.
+    fn exp_m1_sum(&self, count: u32) -> ExactRational {
+        let mut term = ExactRational::integer(&BigInt::from(1));
+        let mut sum = ExactRational::integer(&BigInt::from(0));
+        for k in 1..=count {
+            term = term.times(&self.x).divided_by(&ExactRational::integer(&BigInt::from(k))).unwrap_or(term);
+            sum = sum.plus(&term);
+        }
+        sum
+    }
+
+    /// The terms 1 to `count` of `ln(1 + x)`: `(-1)^(k+1) x^k / k`, summed.
+    fn ln_1p_sum(&self, count: u32) -> ExactRational {
+        let mut power = ExactRational::integer(&BigInt::from(1));
+        let mut sum = ExactRational::integer(&BigInt::from(0));
+        for k in 1..=count {
+            power = power.times(&self.x);
+            let term = power.divided_by(&ExactRational::integer(&BigInt::from(k))).unwrap_or(power.clone());
+            sum = if k % 2 == 1 { sum.plus(&term) } else { sum.minus(&term) };
+        }
+        sum
+    }
+
+    /// The pattern both ends of `sum +- bound` round to, `None` when they differ.
+    fn decided(sum: &ExactRational, bound: &ExactRational) -> Option<u128> {
+        let (low, high) = (sum.minus(bound).nearest(BinaryFormat::QUAD), sum.plus(bound).nearest(BinaryFormat::QUAD));
+        (low == high).then_some(low)
+    }
+
+    /// The bound `|x|^61` (every term after the 60th is below it, times a factor that is at most 2).
+    fn tail(&self) -> ExactRational {
+        let magnitude = self.x.magnitude_value();
+        let mut tail = ExactRational::integer(&BigInt::from(2));
+        for _ in 0..61 {
+            tail = tail.times(&magnitude);
+        }
+        tail
+    }
+}
+
+#[test]
+fn f128_exp_m1_and_ln_1p_match_their_exact_series() {
+    // |x| from 2^-120 (where the function is the argument itself) to 2^-4, both signs: 60 terms leave a tail under 2^-244
+    let mut scenario = QuadScenario::new(7_001);
+    for index in 0..400u64 {
+        let exponent = 16383 - 4 - (scenario.random.next_bits() % 117);
+        let sign = (scenario.random.next_bits() & 1) as u128;
+        let fraction = scenario.word() & ((1u128 << 112) - 1);
+        let bits = sign << 127 | (exponent as u128) << 112 | fraction;
+        let series = SeriesScenario::new(bits);
+        let x = Float128::from_bits(bits);
+        let expected = SeriesScenario::decided(&series.exp_m1_sum(60), &series.tail());
+        assert_eq!(Some(x.exp_m1().to_bits()), expected, "exp_m1({bits:#034x}), sample {index}");
+        let expected = SeriesScenario::decided(&series.ln_1p_sum(60), &series.tail());
+        assert_eq!(Some(x.ln_1p().to_bits()), expected, "ln_1p({bits:#034x}), sample {index}");
+    }
+}
+
+#[test]
+fn f128_ln_1p_is_the_logarithm_of_an_exact_sum() {
+    // for x = 2^-k, 1 + x is a binary128 up to k = 112, so `ln_1p(x)` is `ln(1 + x)`, each correctly rounded
+    for k in 1..=112u32 {
+        let x = Float128::from_bits((16383 - k as u128) << 112);
+        assert_eq!(x.ln_1p().to_bits(), (Float128::ONE + x).ln().to_bits(), "ln_1p(2^-{k})");
+        assert_eq!((-x).ln_1p().to_bits(), (Float128::ONE - x).ln().to_bits(), "ln_1p(-2^-{k})");
+    }
+}
+
+#[test]
+fn f128_exp_m1_and_ln_1p_special_values_and_range_ends() {
+    let nan = Float128::NAN;
+    assert!(nan.exp_m1().is_nan() && nan.ln_1p().is_nan());
+    assert_eq!(Float128::INFINITY.exp_m1().to_bits(), Float128::INFINITY.to_bits());
+    assert_eq!(Float128::NEGATIVE_INFINITY.exp_m1().to_bits(), (-Float128::ONE).to_bits());
+    assert_eq!(Float128::ZERO.exp_m1().to_bits(), 0);
+    assert_eq!(Float128::NEGATIVE_ZERO.exp_m1().to_bits(), Float128::NEGATIVE_ZERO.to_bits());
+    assert_eq!(Float128::NEGATIVE_ZERO.ln_1p().to_bits(), Float128::NEGATIVE_ZERO.to_bits());
+    let minus_one = -Float128::ONE;
+    assert_eq!(minus_one.ln_1p().to_bits(), Float128::NEGATIVE_INFINITY.to_bits(), "ln_1p(-1) is -inf (H.2 rule 13)");
+    assert!((minus_one - Float128::ONE).ln_1p().is_nan() && Float128::NEGATIVE_INFINITY.ln_1p().is_nan(), "below -1 it is NaN");
+    assert_eq!(Float128::INFINITY.ln_1p().to_bits(), Float128::INFINITY.to_bits());
+    let large = Float128::from_bits(NumberConversion::float_to_float(BinaryFormat::DOUBLE, 12_000.0f64.to_bits() as u128, BinaryFormat::QUAD));
+    assert_eq!(large.exp_m1().to_bits(), Float128::INFINITY.to_bits(), "exp_m1 overflows with exp");
+    assert_eq!((-large).exp_m1().to_bits(), minus_one.to_bits(), "exp_m1 of a very negative value is -1");
+    // away from zero, `exp_m1(x)` is within two units of `exp(x) - 1`
+    for value in [0.75f64, 1.0, 3.5, -2.0, -30.0, 40.0, 700.0, -0.3] {
+        let x = Float128::from_bits(NumberConversion::float_to_float(BinaryFormat::DOUBLE, value.to_bits() as u128, BinaryFormat::QUAD));
+        let (fast, slow) = (x.exp_m1(), x.exp() - Float128::ONE);
+        let gap = fast.to_bits().abs_diff(slow.to_bits());
+        assert!(gap <= 2, "exp_m1({value}) against exp - 1: {gap} units");
     }
 }

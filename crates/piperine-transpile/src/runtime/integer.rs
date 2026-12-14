@@ -128,6 +128,60 @@ impl<const N: u32> UnsignedInteger<N> {
         UnsignedInteger::new(self.0.saturating_mul(o.0).min(Self::MAX))
     }
 
+    /// `|self - o|`: the distance, never wrapping.
+    pub fn abs_diff(self, o: UnsignedInteger<N>) -> UnsignedInteger<N> {
+        UnsignedInteger::new(self.0.abs_diff(o.0))
+    }
+
+    /// `self + o` modulo `2^N`.
+    pub fn wrapping_add(self, o: UnsignedInteger<N>) -> UnsignedInteger<N> {
+        UnsignedInteger::new(self.0.wrapping_add(o.0))
+    }
+
+    /// `self - o` modulo `2^N`.
+    pub fn wrapping_sub(self, o: UnsignedInteger<N>) -> UnsignedInteger<N> {
+        UnsignedInteger::new(self.0.wrapping_sub(o.0))
+    }
+
+    /// `self * o` modulo `2^N`.
+    pub fn wrapping_mul(self, o: UnsignedInteger<N>) -> UnsignedInteger<N> {
+        UnsignedInteger::new(self.0.wrapping_mul(o.0))
+    }
+
+    /// The zero bits above the highest set bit, among the `N`.
+    pub fn leading_zeros(self) -> UnsignedInteger<32> {
+        UnsignedInteger::new(u64::from(self.0.leading_zeros() - (64 - N)))
+    }
+
+    /// The zero bits below the lowest set bit; `N` for zero.
+    pub fn trailing_zeros(self) -> UnsignedInteger<32> {
+        UnsignedInteger::new(if self.0 == 0 { u64::from(N) } else { u64::from(self.0.trailing_zeros()) })
+    }
+
+    /// The set bits.
+    pub fn count_ones(self) -> UnsignedInteger<32> {
+        UnsignedInteger::new(u64::from(self.0.count_ones()))
+    }
+
+    /// The `N` bits rotated `n` places toward the high end, `n` taken modulo `N`.
+    pub fn rotate_left(self, n: UnsignedInteger<32>) -> UnsignedInteger<N> {
+        let places = (n.get() % u64::from(N)) as u32;
+        if places == 0 { self } else { UnsignedInteger::new((self.0 << places) | (self.0 >> (N - places))) }
+    }
+
+    /// The `N` bits rotated `n` places toward the low end, `n` taken modulo `N`.
+    pub fn rotate_right(self, n: UnsignedInteger<32>) -> UnsignedInteger<N> {
+        self.rotate_left(UnsignedInteger::new(u64::from(N) - n.get() % u64::from(N)))
+    }
+
+    /// The Euclidean quotient, `self / d` for an unsigned value; a zero `d` panics naming the operation.
+    pub fn div_euclid(self, d: UnsignedInteger<N>) -> UnsignedInteger<N> {
+        if d.0 == 0 {
+            Panic::raise(format!("`div_euclid` by zero: UInt<{N}> {} div_euclid 0", self.0));
+        }
+        UnsignedInteger::new(self.0 / d.0)
+    }
+
     /// Whether `self + o` leaves `0..=2^N - 1`.
     pub fn add_overflows(self, o: UnsignedInteger<N>) -> bool {
         self.0.checked_add(o.0).is_none_or(|s| s > Self::MAX)
@@ -264,6 +318,60 @@ impl<const N: u32> Integer<N> {
     /// `self * o` held in `MIN..=MAX`.
     pub fn saturating_mul(self, o: Integer<N>) -> Integer<N> {
         Integer::new(self.0.saturating_mul(o.0).clamp(Self::MIN, Self::MAX))
+    }
+
+    /// `|self - o|` as the unsigned type of the width: the distance, never wrapping.
+    pub fn abs_diff(self, o: Integer<N>) -> UnsignedInteger<N> {
+        UnsignedInteger::new(self.0.abs_diff(o.0))
+    }
+
+    /// `self + o` modulo `2^N`.
+    pub fn wrapping_add(self, o: Integer<N>) -> Integer<N> {
+        Integer::new(self.0.wrapping_add(o.0))
+    }
+
+    /// `self - o` modulo `2^N`.
+    pub fn wrapping_sub(self, o: Integer<N>) -> Integer<N> {
+        Integer::new(self.0.wrapping_sub(o.0))
+    }
+
+    /// `self * o` modulo `2^N`.
+    pub fn wrapping_mul(self, o: Integer<N>) -> Integer<N> {
+        Integer::new(self.0.wrapping_mul(o.0))
+    }
+
+    /// The zero bits above the highest set bit of the `N`-bit pattern.
+    pub fn leading_zeros(self) -> UnsignedInteger<32> {
+        self.to_unsigned_integer::<N>().leading_zeros()
+    }
+
+    /// The zero bits below the lowest set bit of the pattern; `N` for zero.
+    pub fn trailing_zeros(self) -> UnsignedInteger<32> {
+        self.to_unsigned_integer::<N>().trailing_zeros()
+    }
+
+    /// The set bits of the pattern.
+    pub fn count_ones(self) -> UnsignedInteger<32> {
+        self.to_unsigned_integer::<N>().count_ones()
+    }
+
+    /// The `N` bits rotated `n` places toward the high end, `n` taken modulo `N`.
+    pub fn rotate_left(self, n: UnsignedInteger<32>) -> Integer<N> {
+        self.to_unsigned_integer::<N>().rotate_left(n).to_integer::<N>()
+    }
+
+    /// The `N` bits rotated `n` places toward the low end, `n` taken modulo `N`.
+    pub fn rotate_right(self, n: UnsignedInteger<32>) -> Integer<N> {
+        self.to_unsigned_integer::<N>().rotate_right(n).to_integer::<N>()
+    }
+
+    /// The Euclidean quotient: `q` of `self = q * d + r`, `0 <= r < |d|`; the least value over `-1` wraps to itself; a
+    /// zero `d` panics naming the operation.
+    pub fn div_euclid(self, d: Integer<N>) -> Integer<N> {
+        if d.0 == 0 {
+            Panic::raise(format!("`div_euclid` by zero: Int<{N}> {} div_euclid 0", self.0));
+        }
+        Integer::new(self.0.wrapping_div_euclid(d.0))
     }
 
     /// Whether `self + o` leaves `MIN..=MAX`.
@@ -1040,5 +1148,30 @@ mod tests {
         assert_eq!(PanicText::panic_of(|| {
             let _ = Unwrap::of(false, 0u8, Some("no flag"));
         }), Some(rust));
+    }
+
+    #[test]
+    fn the_surveyed_integer_methods_work_on_the_bits_of_their_width() {
+        let low = UnsignedInteger::<8>::new(0b0001_0110);
+        assert_eq!((low.leading_zeros().get(), low.trailing_zeros().get(), low.count_ones().get()), (3, 1, 3));
+        assert_eq!(UnsignedInteger::<8>::new(0).trailing_zeros().get(), 8);
+        assert_eq!(UnsignedInteger::<8>::new(0b1000_0001).rotate_left(UnsignedInteger::new(1)).get(), 0b0000_0011);
+        assert_eq!(UnsignedInteger::<8>::new(0b1000_0001).rotate_right(UnsignedInteger::new(9)).get(), 0b1100_0000);
+        assert_eq!(UnsignedInteger::<8>::new(3).abs_diff(UnsignedInteger::new(250)).get(), 247);
+        assert_eq!(Integer::<8>::new(-128).abs_diff(Integer::new(127)).get(), 255);
+        assert_eq!(Integer::<8>::new(127).wrapping_add(Integer::new(1)).get(), -128);
+        assert_eq!(UnsignedInteger::<8>::new(2).wrapping_sub(UnsignedInteger::new(3)).get(), 255);
+        assert_eq!(UnsignedInteger::<8>::new(16).wrapping_mul(UnsignedInteger::new(17)).get(), 16);
+        assert_eq!(Integer::<8>::new(-1).leading_zeros().get(), 0);
+        assert_eq!(Integer::<8>::new(-7).div_euclid(Integer::new(2)).get(), -4);
+        assert_eq!(Integer::<8>::new(-128).div_euclid(Integer::new(-1)).get(), -128);
+    }
+
+    #[test]
+    fn a_div_euclid_by_zero_panics_naming_the_operation() {
+        let text = PanicText::panic_of(|| {
+            let _ = Integer::<8>::new(3).div_euclid(Integer::new(0));
+        });
+        assert!(text.is_some_and(|text| text.contains("div_euclid")));
     }
 }

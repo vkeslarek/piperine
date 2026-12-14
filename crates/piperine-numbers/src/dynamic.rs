@@ -283,6 +283,49 @@ impl DynamicInteger {
         Some(self.wrapped(&(false, adjusted)))
     }
 
+    /// `|self - other|` as the unsigned integer of the same width (H.1 rule 9): the distance never wraps.
+    pub fn abs_diff(&self, other: &DynamicInteger) -> DynamicInteger {
+        Self::from_exact(self.width, false, &(false, self.exact_difference(other).1))
+    }
+
+    /// The zero bits above the highest set bit, among the `width` bits (H.1 rule 11).
+    pub fn leading_zeros(&self) -> u32 {
+        (u64::from(self.width) - self.pattern.bit_length()) as u32
+    }
+
+    /// The zero bits below the lowest set bit; the `width` for zero (H.1 rule 11).
+    pub fn trailing_zeros(&self) -> u32 {
+        if self.pattern.is_zero_magnitude() { self.width } else { self.pattern.trailing_zero_bits() as u32 }
+    }
+
+    /// The set bits among the `width` bits (H.1 rule 11).
+    pub fn count_ones(&self) -> u32 {
+        self.pattern.iter().map(|limb| limb.count_ones()).sum()
+    }
+
+    /// The `width` bits rotated `amount` places toward the high end, `amount` taken modulo the width (H.1 rule 12).
+    pub fn rotate_left(&self, amount: u64) -> DynamicInteger {
+        let places = amount % u64::from(self.width);
+        let bits = Self::from_pattern(self.width, false, &self.pattern);
+        let rotated = bits.shift_left(places).or(&bits.shift_right(u64::from(self.width) - places));
+        Self::from_pattern(self.width, self.signed, &rotated.pattern)
+    }
+
+    /// The `width` bits rotated `amount` places toward the low end, `amount` taken modulo the width (H.1 rule 12).
+    pub fn rotate_right(&self, amount: u64) -> DynamicInteger {
+        let places = amount % u64::from(self.width);
+        self.rotate_left(u64::from(self.width) - places)
+    }
+
+    /// The integer `q` of `self = q * divisor + r` with `0 <= r < |divisor|` (H.1 rule 13); the least signed value over
+    /// `-1` wraps to itself. `None` for a zero divisor.
+    pub fn divide_euclid(&self, divisor: &DynamicInteger) -> Option<DynamicInteger> {
+        let ((an, am), (bn, bm)) = (self.exact(), divisor.exact());
+        let (quotient, remainder) = am.divide_with_remainder(&bm)?;
+        let magnitude = if an && !remainder.is_zero_magnitude() { quotient.plus(&[1]) } else { quotient };
+        Some(self.wrapped(&(an != bn && !magnitude.is_zero_magnitude(), magnitude)))
+    }
+
     /// `|self|`; the least signed value wraps to itself (H.1 rule 1).
     pub fn absolute(&self) -> DynamicInteger {
         self.wrapped(&(false, self.exact().1))

@@ -34,4 +34,9 @@ impl ExactRational {
     pub fn truncated(&self) -> BigInt {
         &self.numerator / BigInt::from(self.denominator.clone())
     }
+
+    /// The absolute value.
+    pub fn magnitude_value(&self) -> Self {
+        ExactRational { numerator: BigInt::from(self.magnitude()), denominator: self.denominator.clone() }
+    }
 }

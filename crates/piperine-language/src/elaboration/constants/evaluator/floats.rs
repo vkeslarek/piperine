@@ -5,6 +5,7 @@
 
 use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
+use piperine_numbers::arithmetic::NativeFloats;
 use piperine_numbers::half::Float16;
 use piperine_numbers::quad::Float128;
 
@@ -20,6 +21,8 @@ pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output
     fn unary(self, method: CalleeMethod) -> Option<Self>;
     /// A row of H.2 with one argument of the type that gives a float; `None` for any other row.
     fn binary(self, method: CalleeMethod, other: Self) -> Option<Self>;
+    /// A row of H.2 with two arguments of the type that gives a float (`mul_add`); `None` for any other row.
+    fn ternary(self, method: CalleeMethod, first: Self, second: Self) -> Option<Self>;
     /// `self.powi(exponent)`.
     fn power_integer(self, exponent: i32) -> Self;
     /// `self.clamp(lowest, highest)`; `None` for crossed or NaN bounds (a panic, §1 rule 11).
@@ -62,6 +65,11 @@ impl Ieee754 for f32 {
             CalleeMethod::Trunc => self.trunc(),
             CalleeMethod::Fract => self.fract(),
             CalleeMethod::Signum => self.signum(),
+            CalleeMethod::ToDegrees => self.to_degrees(),
+            CalleeMethod::ToRadians => self.to_radians(),
+            CalleeMethod::Cbrt => self.cbrt(),
+            CalleeMethod::ExpM1 => self.exp_m1(),
+            CalleeMethod::Ln1p => self.ln_1p(),
             _ => return None,
         })
     }
@@ -73,8 +81,16 @@ impl Ieee754 for f32 {
             CalleeMethod::Max => self.max(other),
             CalleeMethod::RemEuclid => self.rem_euclid(other),
             CalleeMethod::Hypot => self.hypot(other),
+            CalleeMethod::Copysign => self.copysign(other),
+            CalleeMethod::DivEuclid => NativeFloats::div_euclid_f32(self, other),
             _ => return None,
         })
+    }
+    fn ternary(self, method: CalleeMethod, first: f32, second: f32) -> Option<f32> {
+        match method {
+            CalleeMethod::MulAdd => Some(self.mul_add(first, second)),
+            _ => None,
+        }
     }
     fn power_integer(self, exponent: i32) -> f32 {
         self.powi(exponent)
@@ -123,6 +139,11 @@ impl Ieee754 for f64 {
             CalleeMethod::Trunc => self.trunc(),
             CalleeMethod::Fract => self.fract(),
             CalleeMethod::Signum => self.signum(),
+            CalleeMethod::ToDegrees => self.to_degrees(),
+            CalleeMethod::ToRadians => self.to_radians(),
+            CalleeMethod::Cbrt => self.cbrt(),
+            CalleeMethod::ExpM1 => self.exp_m1(),
+            CalleeMethod::Ln1p => self.ln_1p(),
             _ => return None,
         })
     }
@@ -134,8 +155,16 @@ impl Ieee754 for f64 {
             CalleeMethod::Max => self.max(other),
             CalleeMethod::RemEuclid => self.rem_euclid(other),
             CalleeMethod::Hypot => self.hypot(other),
+            CalleeMethod::Copysign => self.copysign(other),
+            CalleeMethod::DivEuclid => NativeFloats::div_euclid_f64(self, other),
             _ => return None,
         })
+    }
+    fn ternary(self, method: CalleeMethod, first: f64, second: f64) -> Option<f64> {
+        match method {
+            CalleeMethod::MulAdd => Some(self.mul_add(first, second)),
+            _ => None,
+        }
     }
     fn power_integer(self, exponent: i32) -> f64 {
         self.powi(exponent)
@@ -184,6 +213,11 @@ impl Ieee754 for Float16 {
             CalleeMethod::Trunc => self.trunc(),
             CalleeMethod::Fract => self.fract(),
             CalleeMethod::Signum => self.signum(),
+            CalleeMethod::ToDegrees => self.to_degrees(),
+            CalleeMethod::ToRadians => self.to_radians(),
+            CalleeMethod::Cbrt => self.cbrt(),
+            CalleeMethod::ExpM1 => self.exp_m1(),
+            CalleeMethod::Ln1p => self.ln_1p(),
             _ => return None,
         })
     }
@@ -195,8 +229,16 @@ impl Ieee754 for Float16 {
             CalleeMethod::Max => self.max(other),
             CalleeMethod::RemEuclid => self.rem_euclid(other),
             CalleeMethod::Hypot => self.hypot(other),
+            CalleeMethod::Copysign => self.copysign(other),
+            CalleeMethod::DivEuclid => self.div_euclid(other),
             _ => return None,
         })
+    }
+    fn ternary(self, method: CalleeMethod, first: Float16, second: Float16) -> Option<Float16> {
+        match method {
+            CalleeMethod::MulAdd => Some(self.mul_add(first, second)),
+            _ => None,
+        }
     }
     fn power_integer(self, exponent: i32) -> Float16 {
         self.powi(exponent)
@@ -245,6 +287,11 @@ impl Ieee754 for Float128 {
             CalleeMethod::Trunc => self.trunc(),
             CalleeMethod::Fract => self.fract(),
             CalleeMethod::Signum => self.signum(),
+            CalleeMethod::ToDegrees => self.to_degrees(),
+            CalleeMethod::ToRadians => self.to_radians(),
+            CalleeMethod::Cbrt => self.cbrt(),
+            CalleeMethod::ExpM1 => self.exp_m1(),
+            CalleeMethod::Ln1p => self.ln_1p(),
             _ => return None,
         })
     }
@@ -256,8 +303,16 @@ impl Ieee754 for Float128 {
             CalleeMethod::Max => self.max(other),
             CalleeMethod::RemEuclid => self.rem_euclid(other),
             CalleeMethod::Hypot => self.hypot(other),
+            CalleeMethod::Copysign => self.copysign(other),
+            CalleeMethod::DivEuclid => self.div_euclid(other),
             _ => return None,
         })
+    }
+    fn ternary(self, method: CalleeMethod, first: Float128, second: Float128) -> Option<Float128> {
+        match method {
+            CalleeMethod::MulAdd => Some(self.mul_add(first, second)),
+            _ => None,
+        }
     }
     fn power_integer(self, exponent: i32) -> Float128 {
         self.powi(exponent)

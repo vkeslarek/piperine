@@ -485,8 +485,49 @@ impl<'b> Differentiation<'b> {
                 self.add_expression(Expression::If { condition: below, then: derivatives[1], otherwise: upper }, ValueType::F64, origin)
             }
             ValueMethod::RemEuclid => self.rem_euclid_tangent(receiver, args[0], derivatives[0], derivatives[1], origin),
+            // the quotient is piecewise constant, a step function of both operands
+            ValueMethod::DivEuclid => self.zero(origin),
+            ValueMethod::Copysign => {
+                // copysign(x, s)' = copysign(1.0, x) · copysign(1.0, r) · x', r the result; `s` contributes 0
+                let one = self.one(origin);
+                let sign_of_receiver = self.method_of(ValueMethod::Copysign, one, &[receiver], origin);
+                let sign_of_result = self.method_of(ValueMethod::Copysign, one, &[whole], origin);
+                let signs = self.product(sign_of_receiver, sign_of_result, origin);
+                self.product(signs, digital_expression_builder, origin)
+            }
+            ValueMethod::MulAdd => {
+                // mul_add(x, a, b)' = a · x' + x · a' + b'
+                let from_receiver = self.product(args[0], derivatives[0], origin);
+                let from_factor = self.product(receiver, derivatives[1], origin);
+                let partial = self.sum(from_receiver, from_factor, origin);
+                self.sum(partial, derivatives[2], origin)
+            }
+            ValueMethod::ToDegrees | ValueMethod::ToRadians => {
+                // to_degrees(x)' = x' · (180.0 / PI), to_radians(x)' = x' · (PI / 180.0)
+                let scale = if method == ValueMethod::ToDegrees { 180.0 / std::f64::consts::PI } else { std::f64::consts::PI / 180.0 };
+                let factor = self.constant(scale, origin);
+                self.product(digital_expression_builder, factor, origin)
+            }
+            ValueMethod::Cbrt => {
+                // cbrt(x)' = x' / (3.0 · cbrt(x)²)
+                let square = self.product(whole, whole, origin);
+                let three = self.constant(3.0, origin);
+                let denominator = self.product(three, square, origin);
+                self.quotient(digital_expression_builder, denominator, origin)
+            }
+            ValueMethod::ExpM1 => {
+                // exp_m1(x)' = exp(x) · x'
+                let exponential = self.math_of(MathFn::Exp, receiver, origin);
+                self.product(exponential, digital_expression_builder, origin)
+            }
+            ValueMethod::Ln1p => {
+                // ln_1p(x)' = x' / (1.0 + x)
+                let one = self.one(origin);
+                let denominator = self.sum(one, receiver, origin);
+                self.quotient(digital_expression_builder, denominator, origin)
+            }
             // an integer method or a predicate answers no `f64`: an integer and a `bool` are constant under `ddx`
-            ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
+            ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
         })
     }
 

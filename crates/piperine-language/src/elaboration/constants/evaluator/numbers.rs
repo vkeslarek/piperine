@@ -266,6 +266,7 @@ impl ConstEval<'_, '_> {
             (CalleeMethod::Powi, []) => exponent.map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::PowiByNonConstantExponent)), |e| float(x.power_integer(e))),
             (CalleeMethod::Clamp, [low, high]) => x.clamp(T::from_pattern(*low), T::from_pattern(*high)).map_or_else(|| Err(Self::panic(expr, "a `clamp` whose bounds are crossed or NaN")), float),
             (_, []) => x.unary(method).map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::MethodOfFloat)), float),
+            (_, [first, second]) => x.ternary(method, T::from_pattern(*first), T::from_pattern(*second)).map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::MethodOfFloat)), float),
             (_, [other]) => x.binary(method, T::from_pattern(*other)).map_or_else(|| Err(ConstFault::refused(expr, ConstantForm::MethodOfFloat)), float),
             _ => Err(ConstFault::refused(expr, ConstantForm::MethodOfFloat)),
         }
@@ -286,12 +287,30 @@ impl ConstEval<'_, '_> {
             (CalleeMethod::RemEuclid, [d]) => x.remainder_euclid(d).ok_or_else(|| Self::panic(expr, "a `rem_euclid` by zero"))?,
             (CalleeMethod::IntegerAbs, []) => x.absolute(),
             (CalleeMethod::Signum, []) => x.signum(),
+            (CalleeMethod::AbsDiff, [y]) => x.abs_diff(y),
+            (CalleeMethod::WrappingAdd, [y]) => x.wrapping_add(y),
+            (CalleeMethod::WrappingSub, [y]) => x.wrapping_sub(y),
+            (CalleeMethod::WrappingMul, [y]) => x.wrapping_mul(y),
+            (CalleeMethod::LeadingZeros, []) => return Ok(Self::count(x.leading_zeros())),
+            (CalleeMethod::TrailingZeros, []) => return Ok(Self::count(x.trailing_zeros())),
+            (CalleeMethod::CountOnes, []) => return Ok(Self::count(x.count_ones())),
+            (CalleeMethod::RotateLeft | CalleeMethod::RotateRight, _) => {
+                let amount = values.first().zip(arg_types.first()).and_then(|(value, ty)| self.integer_of(ty, *value)).and_then(|n| n.shift_amount());
+                let amount = amount.ok_or_else(|| ConstFault::refused(expr, ConstantForm::MethodOfInteger))?;
+                if method == CalleeMethod::RotateLeft { x.rotate_left(amount) } else { x.rotate_right(amount) }
+            }
+            (CalleeMethod::DivEuclid, [d]) => x.divide_euclid(d).ok_or_else(|| Self::panic(expr, "a `div_euclid` by zero"))?,
             (CalleeMethod::SaturatingAdd, [y]) => x.saturating_add(y),
             (CalleeMethod::SaturatingSub, [y]) => x.saturating_sub(y),
             (CalleeMethod::SaturatingMul, [y]) => x.saturating_mul(y),
             _ => return Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)),
         };
         Ok(self.integer_constant(&result))
+    }
+
+    /// A count of bits as the constant of a `u32`.
+    fn count(bits: u32) -> TypeConstant {
+        TypeConstant::Integer(i128::from(bits))
     }
 
     /// `operand as target` when either type is a number width: every pair rounded, wrapped or

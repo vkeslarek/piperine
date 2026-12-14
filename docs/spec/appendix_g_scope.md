@@ -355,7 +355,7 @@ In force: the specification spells the kind `Transient` everywhere. A later type
 
 ### G.69 Implementation-defined float results
 
-**Status: Resolved provisionally.** In force: the sign and payload of a NaN that an operation yields are implementation-defined (§1.1.8), and the elementary functions of H.2 rule 6 (`exp`, `ln`, the trigonometric and hyperbolic functions, `powf`, `powi`, `atan2`, `hypot`) are accurate to one unit in the last place and implementation-defined within it.
+**Status: Resolved provisionally.** In force: the sign and payload of a NaN that an operation yields are implementation-defined (§1.1.8), and the elementary functions of H.2 rule 6 (`exp`, `ln`, the trigonometric and hyperbolic functions, `powf`, `powi`, `atan2`, `hypot`, `cbrt`, `exp_m1`, `ln_1p`) are accurate to one unit in the last place and implementation-defined within it.
 A NaN's bits are observable only through `encode` and `cast` (§2). A result that depends on the last place of an elementary function is portable only between implementations that compute it the same way. This is an exception to §0.1.1, beside G.46 and G.64.
 For review: fix a canonical NaN, and require correctly rounded elementary functions or name one reference implementation.
 
