@@ -199,8 +199,8 @@ module Vco(in vctl: Electrical, out clk: Bit, f0: f64 = 1M, kvco: f64 = 1M) {
 use piperine_language::pom::{Design, Direction, PortKind, Reflect};
 
 let src = r#"
-nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
-nature Bit { value: bool }
+nature Electrical; impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; } impl Flow<Current> for Electrical { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
+nature Bit; impl Discrete<bool> for Bit {}
 module Vco(in vctl: Electrical, out clk: Bit, f0: f64 = 1M, kvco: f64 = 1M) {
     signal phase: Electrical;
 }
@@ -230,7 +230,7 @@ module Osc() {
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module Osc() {
     gain: f64 = 2.0 where gain > 0.0;
     signal s: Bit = false;
@@ -262,7 +262,7 @@ module Top(a: Bit, y: Bit) {
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module Inverter(a: Bit, y: Bit) { tpd: f64 = 1n; }
 module Top(a: Bit, y: Bit) {
     signal n: Bit;
@@ -297,7 +297,7 @@ module Chain(a: Bit) {
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module Cell(p: Bit) {}
 module Chain(a: Bit) {
     for k in 0..1000 { signal s: Bit; let u = Cell(s); }
@@ -324,7 +324,7 @@ analog for Res { i(p, n) +> v(p, n) / r; }
 use piperine_language::pom::{BehaviorKind, Design, Reflect};
 
 let src = r#"
-nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
+nature Electrical; impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; } impl Flow<Current> for Electrical { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
 module Res(p: Electrical, n: Electrical) { r: f64 = 1k; }
 analog for Res { i(p, n) +> v(p, n) / r; }
 "#;
@@ -349,7 +349,7 @@ digital for Reg { on clk.rise() { q <- d after 1n; } }
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module Reg(in clk: Bit, in d: Bit, out q: Bit) {}
 digital for Reg { on clk.rise() { q <- d after 1n; } }
 "#;
@@ -375,7 +375,7 @@ struct Stream { valid: Bit, in ready: Bit, data: [Bit; 8] }
 use piperine_language::pom::{Design, Direction, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 struct Stream { valid: Bit, in ready: Bit, data: [Bit; 8] }
 struct Plain { x: f64 }
 "#;
@@ -399,7 +399,7 @@ use analog_lib::Cell;
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
+nature Electrical; impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; } impl Flow<Current> for Electrical { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
 mod analog_lib {
     pub module Cell(p: Electrical) {}
 }

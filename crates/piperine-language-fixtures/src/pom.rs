@@ -35,24 +35,26 @@ impl PomSource {
     }
 
     /// The same, over a standard library of the library traits, `Option`, the methods of Appendix H and the core primitives
-    /// (`std/traits.msl`, `std/option.msl`, `std/numbers.msl`, `std/sequences.msl` and `std/core.msl`, re-exported by the
-    /// prelude): a source that calls `now()`, `temperature()`, `potential(a, b)`,
-    /// `ddx` or another core function of §14, places `ddt`, `cross` or another core module, reads `settle`, or names
-    /// `Analysis`.
+    /// and the carriers (`std/traits.msl`, `std/option.msl`, `std/numbers.msl`, `std/sequences.msl`, `std/core.msl` and
+    /// `std/carriers.msl`, re-exported by the prelude): a source that calls `now()`, `temperature()`, `potential(a, b)`,
+    /// `ddx` or another core function of §14, places `ddt`, `cross` or another core module, reads `settle`, names
+    /// `Analysis`, or writes a nature over the quantities of `std` and reads it with `v` or `i`.
     pub fn with_core(src: &str) -> Design {
         let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
         let option = StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
         let numbers = StandardLibrary::file("std/numbers.msl").expect("the embedded library declares the methods of the numbers");
         let sequences = StandardLibrary::file("std/sequences.msl").expect("the embedded library declares the sequences");
         let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core functions");
+        let carriers = StandardLibrary::file("std/carriers.msl").expect("the embedded library declares its carriers");
         Design::builder()
-            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\npub mod sequences;\npub mod core;\n")
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\npub mod sequences;\npub mod core;\npub mod carriers;\n")
             .std_source("traits.msl", traits)
             .std_source("option.msl", option)
             .std_source("numbers.msl", numbers)
             .std_source("sequences.msl", sequences)
             .std_source("core.msl", core)
-            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\n")
+            .std_source("carriers.msl", carriers)
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\npub use crate::carriers::*;\n")
             .source("top.msl", src)
             .build()
     }

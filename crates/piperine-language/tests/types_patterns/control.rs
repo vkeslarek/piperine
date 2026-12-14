@@ -33,7 +33,7 @@ fn let_mut_and_every_compound_operator_type_check() {
 
 #[test]
 fn assigning_a_non_place_is_e0183_naming_the_target() {
-    let items = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\nconst K: f64 = 1.0;";
+    let items = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nconst K: f64 = 1.0;";
     let top = |params: &str, body: &str| format!("{items}\nmodule Top({params}) {{ r: f64; let w = 1.0; }}\nanalog for Top {{ {body} }}");
     // §1.5.12: a param, a const, a function parameter, a body `let` and a value that is no place at all.
     CheckedSource::assert_refused(&top("", "r = 2.0;"), "E0183", "cannot assign to `r`: it is a param");
@@ -228,7 +228,7 @@ fn a_non_exhaustive_match_or_refutable_let_is_e0184() {
 
 // ---- T16: closures anywhere -----------------------------------------------------------------------
 
-const ELECTRICAL: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n";
+const ELECTRICAL: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n";
 
 #[test]
 fn closures_type_check_where_rust_allows_them() {

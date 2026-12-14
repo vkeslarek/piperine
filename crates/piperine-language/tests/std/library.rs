@@ -619,7 +619,7 @@ fn a_std_path_names_the_same_declaration() {
 #[test]
 fn transient_is_the_kind_and_tran_the_module() {
     let design = Design::builder()
-        .source("top.msl", "nature Line { value: Driven }\nimpl Resolve<Driven> for Line { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\nmodule M(a: Line, b: Line, in en: Bit) { let k = analysis(Analysis::Transient); let g = Tran(a, b, en); }\n")
+        .source("top.msl", "nature Line; impl Discrete<Driven> for Line {}\nimpl Resolve<Driven> for Line { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\nmodule M(a: Line, b: Line, in en: Bit) { let k = analysis(Analysis::Transient); let g = Tran(a, b, en); }\n")
         .build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     let tran = StdDeclarations::resolved_declaration(&design, "Tran").expect("Tran resolves to a declaration");
@@ -1105,7 +1105,7 @@ impl GenericsGroup {
             ("MinPulse", top("let p = MinPulse(clk) { w: 1n };")),
             ("inertial", top("let i = inertial(m, 1n);")),
             // `inertial::<Driven>` of an expression over a net the model declares
-            ("TribufDelayed", format!("{}nature Line {{ value: Driven }}\nimpl Resolve<Driven> for Line {{ fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {{ Driven::strongest(drives) }} }}\nmodule Top() {{ signal n: Line; let t = TribufDelayed(n, true, true); }}\n", Self::HEAD)),
+            ("TribufDelayed", format!("{}nature Line; impl Discrete<Driven> for Line {{}}\nimpl Resolve<Driven> for Line {{ fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {{ Driven::strongest(drives) }} }}\nmodule Top() {{ signal n: Line; let t = TribufDelayed(n, true, true); }}\n", Self::HEAD)),
             ("cast", format!("{}\ndigital for Top {{ on at(1n) {{ let c = cast::<u8, u8>(d); }} }}\n", top(""))),
             ("same", format!("{}\ndigital for Top {{ on at(1n) {{ let e = same(d, d); }} }}\n", top(""))),
         ]

@@ -160,8 +160,8 @@ impl AnalogTyping<'_, '_> {
             let message = format!("a flow contribution needs a nature with a `flow`: `{nature_name}` has none, so `{written}` cannot be contributed to it (§11 rule 11)");
             self.coded(file, "E0413", span, message, "no flow on this nature");
         } else {
-            let message = format!("the nature of the first argument declares no access `{written}`: `{written}` reads a node whose nature implements `{bound}`, and `{nature_name}` does not (§6 rule 10)");
-            self.coded(file, "E0206", span, message, "not an access of that nature");
+            let message = format!("the nature of the first argument declares no access `{written}`");
+            self.coded(file, "E0206", span, message, &format!("`{written}` reads a node whose nature implements `{bound}`, and `{nature_name}` does not (§6 rule 10)"));
         }
         false
     }

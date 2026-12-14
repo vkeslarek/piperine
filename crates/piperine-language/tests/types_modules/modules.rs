@@ -9,8 +9,8 @@ use piperine_language::types::{Callee, CheckedType, Types};
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::checked::CheckedSource;
 
-const NATURES: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n\
-nature T { potential: Tp { access: temp, units: \"K\", abstol: 1m }, flow: P { access: pwr, units: \"W\", abstol: 1n } }\n\
+const NATURES: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
+nature T; impl Potential<Temperature> for T { const UNITS: str = \"K\"; const ABSTOL: f64 = 1m; } impl Flow<Power> for T { const UNITS: str = \"W\"; const ABSTOL: f64 = 1n; }\n\
 module Resistor(p: E, n: E) { r: f64; }\n";
 
 /// The sources of modules over the natures of `NATURES`, checked from `Top`.
@@ -84,7 +84,7 @@ fn ports_and_signals_are_nodes_and_gnd_fits_any() {
     // A discrete nature is a carrier, not a node: its port takes a direction (`E0310`, §8.1.5; the
     // carriers of a project's nature are `types_natures.rs`). A value input of another type is
     // refused by name.
-    let (_, d) = NatureSource::diagnostics("nature Bit2 { value: bool }\nmodule Top(a: Bit2) { }");
+    let (_, d) = NatureSource::diagnostics("nature Bit2; impl Discrete<bool> for Bit2 {}\nmodule Top(a: Bit2) { }");
     assert_eq!(CheckedSource::codes(&d), ["E0310"]);
     let (_, d) = NatureSource::diagnostics("module Top(a: str) { }");
     assert_eq!(CheckedSource::codes(&d), ["P0001"]);
@@ -128,7 +128,7 @@ fn a_placement_checks_nodes_count_and_params() {
     // them, and a design with diagnostics is given back as it is.
     for block in ["{ q: 1.0 }", "{ r: 1.0, r: 2.0 }"] {
         let src = format!("{NATURES}module Top(a: E, b: E) {{ let r1 = Resistor {block}(a, b); }}");
-        let design = PomSource::with_traits(&src);
+        let design = PomSource::with_core(&src);
         assert_eq!(PomSource::codes(&design), ["E0320"], "{block}");
         let err = Types::check(&design, "Top").expect_err("a design with diagnostics");
         assert_eq!(CheckedSource::codes(&err), ["E0320"], "{block}");
@@ -342,7 +342,7 @@ fn a_named_connection_that_is_no_trailing_option_input_is_e0140() {
     let items = "module M(x: f64, y: Option<f64>) -> f64 { x }\n";
     // the POM reports each bad name before any check runs (`classify.rs`): no such port, a required input, a name twice
     for call in ["M(1.0, w: 2.0)", "M(y: 2.0, x: 1.0)", "M(1.0, 2.0, y: 3.0)"] {
-        let design = PomSource::with_traits(&format!("{NATURES}{items}module Top() {{ let m = {call}; }}\n"));
+        let design = PomSource::with_core(&format!("{NATURES}{items}module Top() {{ let m = {call}; }}\n"));
         assert_eq!(PomSource::codes(&design), ["E0140"], "{call}");
     }
     let (_, found) = NatureSource::diagnostics(&format!("{items}module Top() {{ let m = M(y: 2.0); }}\n"));

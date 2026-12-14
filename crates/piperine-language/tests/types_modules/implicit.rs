@@ -7,7 +7,7 @@ use piperine_language::pom::{DeclarationKind, Design, DesignDiagnostic, Reflect}
 use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::pom::PomSource;
 
-const HEAD: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n";
+const HEAD: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n";
 
 /// Sources of this target: every one is `HEAD` followed by the items under test, checked from `Top`.
 struct RunSettingSource;
@@ -58,7 +58,7 @@ fn multiplicity_and_dtemp_are_ordinary_names() {
     let own = "module Resistor(a: E, b: E) { r: f64 = 1k; m: Option<f64>; dtemp: f64 = 0.0; let count = m.unwrap_or(1.0); }\n\
                module Top() { signal a: E; let r1 = Resistor(a, gnd) { r: 1k, m: Some(4.0), dtemp: 5.0 }; }";
     assert_eq!(RunSettingSource::codes(own), Vec::<String>::new());
-    let none = PomSource::with_traits(&format!("{HEAD}module Resistor(a: E, b: E) {{ r: f64 = 1k; }}\nmodule Top() {{ signal a: E; let r1 = Resistor(a, gnd) {{ r: 1k, m: Some(4.0) }}; }}"));
+    let none = PomSource::with_core(&format!("{HEAD}module Resistor(a: E, b: E) {{ r: f64 = 1k; }}\nmodule Top() {{ signal a: E; let r1 = Resistor(a, gnd) {{ r: 1k, m: Some(4.0) }}; }}"));
     assert_eq!(PomSource::codes(&none), ["E0320"], "no implicit param exists");
 }
 

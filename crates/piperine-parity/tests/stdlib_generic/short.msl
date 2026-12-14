@@ -8,7 +8,7 @@ module Link<S: Nature>(p: S, n: S) { r: f64 = 1k; }
 analog<S> for Link<S> { flow(p, n) +> potential(p, n) / r; }
 
 // the divider of the library: the upper link ends at `mid`, the lower starts at `other`, a `Short` makes them one node
-module JoinedDivider<S: Nature>(top: S, mid: S, other: S) {
+module JoinedDivider<S: Continuous>(top: S, mid: S, other: S) {
     let upper = Link(top, mid) { r: 1k };
     let lower = Link(other, gnd) { r: 3k };
     let joined = Short(mid, other);

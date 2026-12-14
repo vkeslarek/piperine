@@ -91,7 +91,7 @@ use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 mod a {
-    pub nature Bit { value: bool }
+    pub nature Bit; impl Discrete<bool> for Bit {}
     pub struct P { x: f64 }
     pub fn helper() -> f64 { 1.0 }
     module M(x: Bit) { signal w: Bit; }
@@ -271,7 +271,7 @@ Every declaration handle (`ReflectedModule`, `ReflectedPort`, `Signal`, ..., and
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 mod a {
     /// A cell.
     #[derive(Repr)]
@@ -341,7 +341,7 @@ only when the kind matches. `children()` is the authored tree, one level.
 use piperine_language::pom::{Design, Reflect};
 
 let design = Design::builder()
-    .source("top.msl", "nature Bit { value: bool }\nmodule Top(p: Bit) { signal s: Bit; }")
+    .source("top.msl", "nature Bit; impl Discrete<bool> for Bit {}\nmodule Top(p: Bit) { signal s: Bit; }")
     .build();
 let top = design.find("Top").unwrap();
 assert!(top.as_module().is_some());
@@ -539,7 +539,7 @@ the classification is written into `bundle()` after name resolution.
 use piperine_language::pom::{Design, DeclaredFieldsForm, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 struct Point { x: f64, y: f64 }
 struct Bus { valid: Bit, data: [Bit; 4] }
 struct Pair(f64, f64);
@@ -748,7 +748,7 @@ assert_eq!(design.nature("Sig").unwrap().kind(), NatureKind::SignalFlow);
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module Cell(p: Bit) {}
 module Top(in a: Bit, out y: Bit, g: f64 = 1.0) -> f64 where g > 0.0 {
     gain: f64 = 2.0;
@@ -813,7 +813,7 @@ One port of a module.
 use piperine_language::pom::{Design, Direction, PortKind, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 struct Bus { valid: Bit }
 module M(in a: Bit, out y: Bit = false, bus: Bus, k: f64) {}
 "#;
@@ -869,7 +869,7 @@ assert_eq!(m.param("r").unwrap().value_type().text(), "f64");
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module M() {
     signal a: Bit = false;
     signal buf: [Bit; 4];
@@ -943,7 +943,7 @@ One identifier a pattern introduces.
 ```rust
 use piperine_language::pom::{Design, Reflect};
 
-let src = "nature Bit { value: bool }\nmodule M(a: Bit) { signal q: Bit; q = !a after 1n; }";
+let src = "nature Bit; impl Discrete<bool> for Bit {}\nmodule M(a: Bit) { signal q: Bit; q = !a after 1n; }";
 let design = Design::builder().source("top.msl", src).build();
 let d = design.module("M").unwrap().definitions()[0];
 assert_eq!(d.place().text(), "q");
@@ -971,7 +971,7 @@ chain is a list of arms.
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module M() {
     for k in 0..1000 { signal s: Bit; }
     if true { signal a: Bit; } else if false { signal b: Bit; } else { signal c: Bit; }
@@ -1026,11 +1026,10 @@ One arm of a generation `if` chain.
 use piperine_language::pom::{BehaviorKind, Design, Reflect};
 
 let src = r#"
-nature Electrical {
-    potential: Voltage { access: v, units: "V", abstol: 1u },
-    flow:      Current { access: i, units: "A", abstol: 1p },
-}
-nature Bit { value: bool }
+nature Electrical;
+impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Electrical { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
+nature Bit; impl Discrete<bool> for Bit {}
 module R(p: Electrical, n: Electrical, in clk: Bit, out q: Bit) { r: f64 = 1k; }
 analog for R { i(p, n) +> v(p, n) / r; }
 digital for R { on clk { q <- true after 1n; } }
@@ -1119,10 +1118,9 @@ own: `ReflectedInstance::expression()` is the call expression, and its name is t
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Electrical {
-    potential: Voltage { access: v, units: "V", abstol: 1u },
-    flow:      Current { access: i, units: "A", abstol: 1p },
-}
+nature Electrical;
+impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Electrical { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
 module Resistor(p: Electrical, n: Electrical, tc: Option<f64>) { r: f64 = 1.0; }
 module Top() {
     signal a: Electrical;
@@ -1214,7 +1212,7 @@ A statement node.
 ```rust
 use piperine_language::pom::{Design, Reflect, BodyStatementKind};
 
-let src = "nature Bit { value: bool }\nmodule M(a: Bit, out q: Bit) {}\ndigital for M { on a { q <- true; let x = 1; } }";
+let src = "nature Bit; impl Discrete<bool> for Bit {}\nmodule M(a: Bit, out q: Bit) {}\ndigital for M { on a { q <- true; let x = 1; } }";
 let design = Design::builder().source("top.msl", src).build();
 let reaction = design.module("M").unwrap().digital_blocks()[0].reactions()[0];
 let statements = reaction.body().statements();
@@ -1336,7 +1334,7 @@ A type node.
 ```rust
 use piperine_language::pom::{Design, Reflect, BodyTypeKind};
 
-let src = "nature Bit { value: bool }\nmodule M(a: [flip Bit; 4]) {}";
+let src = "nature Bit; impl Discrete<bool> for Bit {}\nmodule M(a: [flip Bit; 4]) {}";
 let design = Design::builder().source("top.msl", src).build();
 let value_type = design.module("M").unwrap().port("a").unwrap().value_type();
 assert_eq!(value_type.text(), "[flip Bit; 4]");
@@ -1393,14 +1391,14 @@ A node that names a declaration: see `Reflect::references`.
 ```rust
 use piperine_language::pom::{Design, ReflectedReference, Reflect};
 
-let src = "nature Bit { value: bool }\nmodule M(a: Bit) { signal s: Bit; s = a; let u = a; }";
+let src = "nature Bit; impl Discrete<bool> for Bit {}\nmodule M(a: Bit) { signal s: Bit; s = a; let u = a; }";
 let design = Design::builder().source("top.msl", src).build();
 let a = design.module("M").unwrap().port("a").unwrap();
 let refs = a.references();
 assert_eq!(refs.len(), 2);                              // `s = a;` and `let u = a;`
 assert!(refs.iter().all(|r| matches!(r, ReflectedReference::Path(p) if p.text() == "a")));
-// The nature `Bit` is referenced by the type of `a` and of `s`.
-assert_eq!(design.nature("Bit").unwrap().references().len(), 2);
+// The nature `Bit` is referenced by the type of `a` and of `s`, and by its `impl Discrete<bool> for Bit`.
+assert_eq!(design.nature("Bit").unwrap().references().len(), 3);
 ```
 
 Navigating from a use to its definition: a signal read in a reaction, the path it is, the
@@ -1409,7 +1407,7 @@ declaration it names, and the module that declares it.
 ```rust
 use piperine_language::pom::{Design, Reflect, PomResolution};
 
-let src = "nature Bit { value: bool }\nmodule M(a: Bit, out q: Bit) { signal s: Bit; s = a; }\ndigital for M { on a { q <- s; } }";
+let src = "nature Bit; impl Discrete<bool> for Bit {}\nmodule M(a: Bit, out q: Bit) { signal s: Bit; s = a; }\ndigital for M { on a { q <- s; } }";
 let design = Design::builder().source("top.msl", src).build();
 let m = design.module("M").unwrap();
 let commit = m.digital_blocks()[0].reactions()[0].commits()[0];
@@ -1439,7 +1437,7 @@ Something that writes a place: see `Signal::writers`.
 use piperine_language::pom::{Design, Reflect, ReflectedWriter};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module M(a: Bit, out q: Bit) { signal s: Bit; s = a; }
 digital for M { on a { q <- s; s[0] <- false; } }
 "#;

@@ -3,7 +3,7 @@
 //! (§22.3).
 
 /// A net whose drives resolve by strength.
-nature Sda { value: Driven }
+nature Sda; impl Discrete<Driven> for Sda {}
 impl Resolve<Driven> for Sda {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
         Driven::strongest(drives)

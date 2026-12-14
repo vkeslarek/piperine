@@ -4,10 +4,11 @@
 #[derive(Repr, PartialEq)]
 enum Phase { Liquid, Boiling, Vapor }
 
-nature Heat {
-    potential: Energy { access: joules, units: "J", abstol: 1m },
-    flow:      Power  { access: pwr,    units: "W", abstol: 1n },
-}
+struct Energy;
+nature Heat;
+impl Potential<Energy> for Heat { const UNITS: str = "J"; const ABSTOL: f64 = 1m; }
+impl Flow<Power> for Heat { const UNITS: str = "W"; const ABSTOL: f64 = 1n; }
+fn joules<N: Potential<Energy>>(a: N, b: Option<N>) -> f64 { potential(a, b) }
 
 module Water(t: Thermal) {
     mass: f64 = 1.0;     // kg

@@ -4,7 +4,7 @@
 use piperine_language_fixtures::checked::CheckedSource;
 
 /// The module every source places: one param, `gain`.
-const SCALER: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\nmodule Scaler(p: E, n: E) { gain: f64 = 1.0; }\nanalog for Scaler { i(p, n) +> v(p, n) * gain; }\n";
+const SCALER: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nmodule Scaler(p: E, n: E) { gain: f64 = 1.0; }\nanalog for Scaler { i(p, n) +> v(p, n) * gain; }\n";
 
 #[test]
 fn sm04_ac2_bound_param_value_reads_anything_later_than() {

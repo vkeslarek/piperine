@@ -20,7 +20,7 @@ impl Bench {
     /// A top with a four-state `in` port read by a signal, a resolved port whose drive type is `Logic<4>` (it resolves to the last
     /// drive, `zzzz` when nobody drives it) and an `in` port of another type.
     const DESIGN: &str = "\
-    nature Bus { value: Logic<4> }
+    nature Bus; impl Discrete<Logic<4>> for Bus {}
     impl Resolve<Logic<4>> for Bus {
         fn resolve<const N: usize>(drives: [Logic<4>; N]) -> Logic<4> {
             drives.iter().fold(logic(\"zzzz\"), |held, drive| drive)

@@ -180,9 +180,9 @@ fn const_expressions_in_written_types_are_accepted_everywhere() {
 }
 
 /// A resolved net nature of the two tests below: `Level` combines drives of `Driven` by strength.
-const RESOLVED_LINE: &str = "nature Line { value: Driven }\n\
+const RESOLVED_LINE: &str = "nature Line; impl Discrete<Driven> for Line {}\n\
     impl Resolve<Driven> for Line { fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) } }\n\
-    nature Plain { value: bool }\n";
+    nature Plain; impl Discrete<bool> for Plain {}\n";
 
 #[test]
 fn a_nature_parameter_bound_by_resolve_is_a_resolved_carrier_in_the_body() {

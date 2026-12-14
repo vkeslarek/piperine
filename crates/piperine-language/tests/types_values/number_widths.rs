@@ -17,7 +17,7 @@ struct ElectricalPortSource;
 impl ElectricalPortSource {
     /// The diagnostics of `body` in the analog block of a module with two ports of a nature `E` (potential `v`, flow `i`) `p` and `n`, over a nature of its own.
     fn diagnostics(body: &str) -> (String, Vec<DesignDiagnostic>) {
-        let src = format!("nature E {{ potential: V {{ access: v, units: \"V\", abstol: 1u }}, flow: I {{ access: i, units: \"A\", abstol: 1p }} }}\nmodule Top(p: E, n: E) {{ }}\nanalog for Top {{ {body} }}");
+        let src = format!("nature E; impl Potential<Voltage> for E {{ const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }} impl Flow<Current> for E {{ const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }}\nmodule Top(p: E, n: E) {{ }}\nanalog for Top {{ {body} }}");
         let design = CheckedSource::design_of(&src);
         let found = Types::check(&design, "Top").expect_err("expected diagnostics");
         (src, found)

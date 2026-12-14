@@ -2,7 +2,7 @@
 //! have, and the value a reader sees is the nature's, not the drives'.
 
 /// A flag net: one nature, two ways to drive it. A `bool` drive and a `u8` drive each have an `impl`.
-nature Bus { value: bool }
+nature Bus; impl Discrete<bool> for Bus {}
 
 /// High when every drive is high.
 impl Resolve<bool> for Bus {
@@ -93,7 +93,7 @@ pub enum Data {
 }
 
 /// A bus that allows one driver at a time: the driven type is `Option<u8>`, the value `Data`.
-pub nature DataBus { value: Data }
+pub nature DataBus; impl Discrete<Data> for DataBus {}
 
 impl Resolve<Option<u8>, Data> for DataBus {
     fn resolve<const N: usize>(drives: [Option<u8>; N]) -> Data {

@@ -44,7 +44,7 @@ fn a_node_meeting_a_nature_with_flow_is_not_counted() {
 }
 
 /// A project nature resolved by summing its drives, and a driver and a reader of it.
-const TOTAL: &str = "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n\
+const TOTAL: &str = "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n\
                      module Driver(w: Total) { w = 2.0; }\nmodule Reader(w: Total) { }\n";
 
 #[test]
@@ -105,7 +105,7 @@ fn others_depends_on_the_other_drives_only() {
 fn two_driven_types_on_one_net_are_e0225() {
     // §5.2.15: every drive of a net holds one type; a `bool` from one module and a `u8` from another into the
     // same net is `E0225` naming both holders and both types.
-    let natures = "nature Counted { value: u8 }\nimpl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 0 } }\nimpl Resolve<u8> for Counted { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\n\
+    let natures = "nature Counted; impl Discrete<u8> for Counted {}\nimpl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 0 } }\nimpl Resolve<u8> for Counted { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\n\
                     module Flag(c: Counted) { c = true; }\nmodule Byte(c: Counted) { c = 7u8; }\n";
     let source = format!("{natures}module Top() {{ signal n: Counted; let a = Flag(n); let b = Byte(n); }}");
     let diagnostics = SourceElaboration::run(&source, "Top").expect_err("two driven types");
@@ -127,7 +127,7 @@ fn an_initial_value_is_the_declaring_modules_first_drive_commit() {
     let silent = SourceElaboration::ir(&format!("{TOTAL}module Top() {{ signal n: Total; let r = Reader(n); }}"), "Top").print_structural();
     assert!(!silent.contains("resolved f64 init"), "a carrier nobody drives has no initial value:\n{silent}");
     let defaulted = "#[derive(Repr, PartialEq)]\nstruct Cell { v: u8 }\nimpl Default for Cell { fn default() -> Cell { Cell { v: 7 } } }\n\
-                     nature Level { value: u8 }\nimpl Resolve<Cell, u8> for Level { fn resolve<const N: usize>(d: [Cell; N]) -> u8 { 0 } }\n\
+                     nature Level; impl Discrete<u8> for Level {}\nimpl Resolve<Cell, u8> for Level { fn resolve<const N: usize>(d: [Cell; N]) -> u8 { 0 } }\n\
                      module Top(in clk: Bit) { signal l: Level; }\ndigital for Top { on clk.rise() { l <- Cell { v: 1 }; } }";
     let text = SourceElaboration::ir(defaulted, "Top").print_structural();
     assert!(text.contains("carrier l: u8 resolved t0 init agg0") && text.contains("agg0: t0 = Cell(7)"), "a drive of a type with `Default` starts at it:\n{text}");

@@ -8,7 +8,7 @@ module Counter(in clk: Bit, out n: Bit<u8> = 0) {}
 digital for Counter { on clk.rise() { n <- n + 1; } }
 
 /// A net of numbers that add up.
-nature Total { value: f64 }
+nature Total; impl Discrete<f64> for Total {}
 impl Resolve<f64> for Total {
     fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() }
 }

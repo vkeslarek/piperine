@@ -40,7 +40,7 @@ impl ExclusionDesigns {
 
     /// A reader of a net of a resolved nature.
     fn resolved_net() -> String {
-        "nature Total { value: f64 }\nimpl Resolve<f64> for Total {\n    fn resolve<const N: usize>(d: [f64; N]) -> f64 {\n        d.iter().sum()\n    }\n}\n\
+        "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total {\n    fn resolve<const N: usize>(d: [f64; N]) -> f64 {\n        d.iter().sum()\n    }\n}\n\
          module Source(w: Total) {\n    level: f64 = 1.0;\n    w = level;\n}\n\
          module Echo(w: Total) { signal seen: Bit<f64> = 0.0; }\ndigital for Echo {\n    on w.changed() { seen <- w.others() + 10.0; }\n}\n\
          module Top() {\n    signal n: Total;\n    let source = Source(n);\n    let echo = Echo(n);\n}\n"

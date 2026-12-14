@@ -9,8 +9,8 @@ use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::pom::PomSource;
 
-const HEAD: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n\
-nature T { potential: Tp { access: temp, units: \"K\", abstol: 1m }, flow: P { access: pwr, units: \"W\", abstol: 1n } }\n\
+const HEAD: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
+nature T; impl Potential<Temperature> for T { const UNITS: str = \"K\"; const ABSTOL: f64 = 1m; } impl Flow<Power> for T { const UNITS: str = \"W\"; const ABSTOL: f64 = 1n; }\n\
 module Top(a: E, b: E, t: T) { }\n";
 
 /// The sources of a module `Top` with two `E` nodes and a `T` node (`HEAD`), and what the check says of their analog blocks.

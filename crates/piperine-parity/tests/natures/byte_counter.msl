@@ -2,7 +2,7 @@
 //! and run like a `Bit<u8>`.
 
 /// A project's discrete nature: one byte.
-nature Byte { value: u8 }
+nature Byte; impl Discrete<u8> for Byte {}
 
 /// A free-running clock of period 10 ns.
 module Clock(out clk: Bit = false) { period: f64 = 10n; }

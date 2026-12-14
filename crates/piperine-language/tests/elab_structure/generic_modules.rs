@@ -83,7 +83,7 @@ fn a_param_read_by_a_generic_argument_or_a_length_is_structural() {
 fn a_resolved_nature_parameter_lowers_to_a_resolved_carrier_of_the_instance_nature() {
     // §22.3: `Tribuf<W>` placed on `Line` is the body `Tribuf::<Line>`, whose `w` is a resolved carrier of `Line` driven
     // by the instance, and the placement on a nature without the `impl` is refused at the check, not here
-    let src = "nature Line { value: Driven }\n\
+    let src = "nature Line; impl Discrete<Driven> for Line {}\n\
                impl Resolve<Driven> for Line { fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) } }\n\
                module Top() { signal n: Line; let a = Tribuf(n, true, true); let b = Pullup(n); }\n";
     let ir = ModuleElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
@@ -102,7 +102,7 @@ fn a_resolved_nature_parameter_lowers_to_a_resolved_carrier_of_the_instance_natu
 fn a_generic_module_passing_its_resolved_nature_on_lowers_its_inner_instances_at_the_nature() {
     // §22.3.8: `Tgate<W>` places `Tran(a, y, s)` on its own `W`; the instance `Tgate::<Line>` places `Tran::<Line>`, not a
     // body of the parameter
-    let src = "nature Line { value: Driven }\n\
+    let src = "nature Line; impl Discrete<Driven> for Line {}\n\
                impl Resolve<Driven> for Line { fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) } }\n\
                module Top() { signal a: Line; signal y: Line; let g = Tgate(a, y, true, false); }\n";
     let ir = ModuleElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));

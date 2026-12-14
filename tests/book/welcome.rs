@@ -247,7 +247,7 @@ fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
     // drives of a summing net resolve to their sum
     let resolved = Model::written(
         "resolved.msl",
-        "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\nmodule Drive(w: Total, in x: Bit<f64>) { w = x; }\nmodule Top() { signal w: Total; signal two: Bit<f64> = 2.0; signal three: Bit<f64> = 3.0; let a = Drive(w, two); let b = Drive(w, three); }\n",
+        "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\nmodule Drive(w: Total, in x: Bit<f64>) { w = x; }\nmodule Top() { signal w: Total; signal two: Bit<f64> = 2.0; signal three: Bit<f64> = 3.0; let a = Drive(w, two); let b = Drive(w, three); }\n",
     );
     let ran = resolved.run(RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{row}: a resolved nature is refused: {failure}"));
     Printed::holds("5.000000e0", ran.signal("Top.w"), "the drives 2 and 3 of the summing net resolve to 5");

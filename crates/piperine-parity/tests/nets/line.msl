@@ -3,7 +3,7 @@
 //! net holds as two numbers.
 
 /// A net whose drives resolve by strength. The library declares no nature, the model does (§22.3).
-nature Line { value: Driven }
+nature Line; impl Discrete<Driven> for Line {}
 impl Resolve<Driven> for Line {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
         Driven::strongest(drives)

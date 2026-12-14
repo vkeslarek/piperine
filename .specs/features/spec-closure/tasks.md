@@ -4998,7 +4998,7 @@ T461 -> T462
 #### T472: `std::carriers` by capability
 
 **What**: `std/carriers.msl`: `nature Bit<T: Repr = bool>;`, `Electrical`, `Thermal`, `VSignal` with no body; the quantities `Voltage`, `Current`, `Temperature`, `Power` as unit structs; the impls of `Discrete<T>`, `Potential<Q>`, `Flow<Q>` with the units and tolerances the fields had; `v`, `i`, `temp`, `pwr` as functions bounded by their quantity; `Short<N: Continuous>`. `std/analog.msl` writes `State` by capability (`nature State;`, the quantities `Value` and `Rate`, the impls of `Potential<Value>` and `Flow<Rate>` with the tolerances its fields had, and `pos` and `rate` as functions bounded by them) (amendment A4, A4.7: the helper `potential_rate` of the first draft is withdrawn; `ddt(a, b)` is the derivative of a net from T497). The blanket impls of the carrier traits (T133) apply unchanged. No probe call site in `std` or `std::spice` changes. Lands the text of Part VII §22's `std::carriers`, §22.2.1's `State`, and of Part IV §11's `Short<N: Continuous>` (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
-**Note** (2026-12-14, found by the 4c implementer): the task as written needs one general mechanism the text did not list, and lands it: (a) a probe is a call of `potential`, of `flow`, or of a function whose body is one call of a probe over its own parameters in order (NAME-03 AC 5; `Design::probe_role`, `pom/capabilities.rs`), so `v`, `i`, `temp`, `pwr`, `pos`, `rate` and a model's `volts` are classified, checked and elaborated as probes, the bounds of the function's first parameter decide which natures it reads (a miss keeps today's `E0206`, or `E0413` for a flow contribution, until T475 makes it `E0187`), and `None` in the place of the second node is the reference; (b) a type parameter whose bound reaches `Nature` through supertraits (`N: Continuous`, `N: Potential<Q>`) stands for a nature, so `Short<N: Continuous>` and the probe functions check; (c) the value a discrete nature holds is the `V` of its `impl Discrete<V>`; (d) two natures connect by the identity of the types `Q` of `Potential<Q>` and `Flow<Q>` (the rule of T164, needed here because `VSignal` meets `Electrical` through it; a nature still written with fields compares by label until T474); (e) a parameter of a blanket impl's own list takes any argument in its bound (`impl<Q, N: Potential<Q>> Continuous for N`); (f) the IR access of a quantity is the name of the probe function that reads it (`v` for `Potential<Voltage>`), so the IR of every design is unchanged and T471's empty access is closed; (g) a bound's arguments are read and never held, so a struct named only in a bound (`Voltage` of `Potential<Voltage>`) adds no type to the IR. Until T474, the access name of a first argument's nature written with fields names its quantity before a prelude probe function of the same name.
+**Note** (2026-12-14, found by the 4c implementer): the task as written needs one general mechanism the text did not list, and lands it: (a) a probe is a call of `potential`, of `flow`, or of a function whose body is one call of a probe over its own parameters in order (NAME-03 AC 5; `Design::probe_role`, `pom/capabilities.rs`), so `v`, `i`, `temp`, `pwr`, `pos`, `rate` and a model's `volts` are classified, checked and elaborated as probes, the bounds of the function's first parameter decide which natures it reads (a miss keeps today's `E0206`, or `E0413` for a flow contribution, until T475 makes it `E0187`), and `None` in the place of the second node is the reference; (b) a type parameter whose bound reaches `Nature` through supertraits (`N: Continuous`, `N: Potential<Q>`) stands for a nature, so `Short<N: Continuous>` and the probe functions check; (c) the value a discrete nature holds is the `V` of its `impl Discrete<V>`; (d) two natures connect by the identity of the types `Q` of `Potential<Q>` and `Flow<Q>` (the rule of T164, needed here because `VSignal` meets `Electrical` through it; a nature still written with fields compares by label until T474); (e) a parameter of a blanket impl's own list takes any argument in its bound (`impl<Q, N: Potential<Q>> Continuous for N`); (f) the IR access of a quantity is the name of the probe function that reads it (`v` for `Potential<Voltage>`), so the IR of every design is unchanged and T471's empty access is closed; (g) a bound's arguments are read and never held: a plain struct or enum in a bound is named by its declaration without typing its fields, so a struct named only in a bound (`Voltage` of `Potential<Voltage>`) adds no type to the IR; (h) `Short<N: Continuous>` is placed only through a parameter bounded by `Continuous` (the parity sources `generics/short.msl` and `stdlib_generic/short.msl` write `S: Continuous`, row 82 of `compat_ledger.tsv`). Until T474, the access name of a first argument's nature written with fields names its quantity before a prelude probe function of the same name.
 **Where**: `crates/piperine-language/std/carriers.msl`
 **Depends on**: T471, T133
 **Requirement**: NAME-15
@@ -5019,6 +5019,7 @@ T461 -> T462
 #### T473: Every nature outside `std` written by capability
 
 **What**: Rewrite every `nature` declaration with fields outside `std` (about 120 declarations in some 45 files on `main` 620d86fa5: the tests of `piperine-language`, `piperine-parity` and the root, the examples, `docs/pom`, the Book's listing) as `nature N;` with its impls; a file that reads a voltage as `v` or a current as `i` uses `std`'s `Voltage` and `Current`, and a probe name `std` does not declare (`te`, `pos`, `joules`, `lvl`) becomes a one-line function beside the nature. One commit per directory is allowed inside this task's branch; the row of `compat_ledger.tsv` for a nature with fields gets its test. No assertion is weakened and no expected number moves.
+**Note** (2026-12-14, found by the 4c implementer): the rewrite covers every nature a design uses as a means; a nature whose subject is the field form itself stays written with fields and goes with T474, which refuses the form and so rewrites or deletes its test: the syntax tests of `tests/msl/` (parser, printer, errors), the POM tests of `tests/pom/` (quantities, access aliases, `E0201` of fields, docs on a field), the field and impl equivalence of `name16_ac4_quantity_units_abstol_unknown_equal_bit_bit`, the quantity-attribute cases of `elab_analog/analog.rs` (`E0204`), the `resolve:` field of `types_analog/natures.rs`, and the field-API sections of `docs/pom`; so do `std_declarations.rs`, `types_modules/model.rs` and `GenericSources::HEAD`, whose designs have a standard library without the core that declares `Potential` and `Flow`. The core fixture `PomSource::with_core` gains `std/carriers.msl`, so a nature over the quantities of `std` reads `v` and `i`, and the tests of `types_generics` and `types_modules` that wrote such natures over `with_traits` use `with_core`. A quantity a file names otherwise than `std` (`Odd`'s `Flux` in `session/natures.rs`) keeps its own struct and probe function. The row of `compat_ledger.tsv` names `name16_ac4_quantity_units_abstol_unknown_equal_bit_bit`, the test that the impls stand for the fields.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
 **Depends on**: T472
 **Requirement**: COMPAT-01
@@ -5027,8 +5028,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
-- [ ] every target that holds a rewritten declaration passes with its assertions unchanged
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] every target that holds a rewritten declaration passes with its assertions unchanged
 
 **Tests**: the compatibility guard; every target the rewrite touches
 **Gate**: Build; Run lang-spec; Run lang-pom; Run lang-types-carriers; Run lang-elab-analog; Run parity-behavior; Run book
@@ -6261,7 +6262,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -6868,7 +6869,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -8511,7 +8512,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -9013,7 +9014,7 @@ T461 -> T462
 - [ ] C396 (SM-20 AC 2): `value_input_instances::sm20_ac2_let_v1_voltagesource_a_gnd_dc_some` passes (`api-session`)
 - [ ] C397 (SM-20 AC 3): `waveform_templates::sm20_ac3_waveform_pulse_template_equals_main_sample_sample` passes (`parity-behavior`)
 - [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`, `crates/piperine-api/tests/session/value_input_instances.rs`; parity: `crates/piperine-parity/tests/source_behavior/waveform_templates.rs`
 **Gate**: Build; Run lang-std; Run api-session; Run parity-behavior; Run lang-spec; Run book
@@ -9078,7 +9079,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -9179,7 +9180,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] every target that holds a rewritten site passes with its assertions unchanged
 
 **Tests**: the compatibility guard; every target the rewrite touches
@@ -9360,7 +9361,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -9982,7 +9983,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -10679,7 +10680,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -11130,7 +11131,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -11924,7 +11925,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 

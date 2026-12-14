@@ -11,21 +11,14 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_solver::prelude::{BranchIdentifier, AnalysisContext, Tolerances};
 use piperine_parity::compile_cache::CompileCache;
 
-/// `HvElectrical` is compatible with `Electrical` (same quantity names) and tolerates 1 mV of
-/// potential; `Fine` has a flow `abstol` of 1 nA; `Odd` names its flow quantity otherwise.
+/// `HvElectrical` is compatible with `Electrical` (the same quantities) and tolerates 1 mV of
+/// potential; `Fine` has a flow `abstol` of 1 nA; `Odd` declares its own flow quantity, `Flux`.
 const NATURES: &str = "\
-pub nature HvElectrical {
-    potential: Voltage { access: v, units: \"V\", abstol: 1m },
-    flow:      Current { access: i, units: \"A\", abstol: 1p },
-}
-pub nature Fine {
-    potential: Voltage { access: v, units: \"V\", abstol: 1u },
-    flow:      Current { access: i, units: \"A\", abstol: 1n },
-}
-pub nature Odd {
-    potential: Voltage { access: v, units: \"V\", abstol: 1u },
-    flow:      Flux    { access: i, units: \"A\", abstol: 1p },
-}
+pub nature HvElectrical; impl Potential<Voltage> for HvElectrical { const UNITS: str = \"V\"; const ABSTOL: f64 = 1m; } impl Flow<Current> for HvElectrical { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }
+pub nature Fine; impl Potential<Voltage> for Fine { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for Fine { const UNITS: str = \"A\"; const ABSTOL: f64 = 1n; }
+pub struct Flux;
+pub nature Odd; impl Potential<Voltage> for Odd { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Flux> for Odd { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }
+pub fn flux<N: Flow<Flux>>(a: N, b: Option<N>) -> f64 { flow(a, b) }
 pub module Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Source { v(p, n) +> dc; }
 pub module Res(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
@@ -35,7 +28,7 @@ analog for HvRes { i(p, n) +> v(p, n) / r; }
 pub module FineSource(p: Fine, n: Fine) { dc: f64 = 1.0; }
 analog for FineSource { v(p, n) +> dc; }
 pub module OddLoad(p: Odd) {}
-analog for OddLoad { i(p, gnd) +> v(p, gnd) / 1k; }
+analog for OddLoad { flux(p, gnd) +> v(p, gnd) / 1k; }
 ";
 
 /// The sessions of the designs of this target: `NATURES` followed by a top, compiled.

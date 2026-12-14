@@ -61,7 +61,7 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     // §3.1.7, §3.7.4, §3.7.5, §3.7.8: the inherent item of a type, the trait item visible on it (the
     // `impl`'s own, else the trait's default), the implementation of a trait item for a type, and
     // whether a type implements a trait, a blanket `impl` included where its bound holds
-    let design = PomSource::with_traits(SOURCE);
+    let design = PomSource::with_core(SOURCE);
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let items = Items { design: &design };
     let table = ImplTable::new(&design);
@@ -122,7 +122,7 @@ fn methods_associated_functions_and_constants_type_check() {
 #[test]
 fn self_outside_an_impl_or_not_first_is_e0187() {
     // §3.7: `self` is the first parameter of a function in an `impl` or a trait
-    let design = PomSource::with_traits(&format!("{HEAD}fn loose(self) -> f64 {{ 1.0 }}\nstruct S {{ a: f64 }}\nimpl S {{ fn late(k: f64, self) -> f64 {{ 1.0 }} }}\n"));
+    let design = PomSource::with_core(&format!("{HEAD}fn loose(self) -> f64 {{ 1.0 }}\nstruct S {{ a: f64 }}\nimpl S {{ fn late(k: f64, self) -> f64 {{ 1.0 }} }}\n"));
     let found = piperine_language::types::Types::check_model(&design).expect_err("both are refused");
     let codes: Vec<String> = found.iter().map(|d| d.diagnostic.code.to_string()).collect();
     assert_eq!(codes, ["E0187", "E0187"], "{found:?}");
@@ -224,7 +224,7 @@ fn trait_methods_resolve_on_values_through_bounds_and_by_path() {
     let body = "let s = Sq { a: 2.0 }; let a = s.area(); let b = s.doubled(); let c = Shape::area(s); let d = through(s);";
     let found = GenericSources::analog_types(items, body, &["a", "b", "c", "d"]).unwrap_or_else(|errors| panic!("{errors:?}"));
     assert_eq!(found, ["a = f64", "b = f64", "c = f64", "d = f64"]);
-    let design = PomSource::with_traits(&format!("{HEAD}{items}\nmodule Top() {{ }}\nanalog for Top {{ {body} }}"));
+    let design = PomSource::with_core(&format!("{HEAD}{items}\nmodule Top() {{ }}\nanalog for Top {{ {body} }}"));
     let types = piperine_language::types::Types::check(&design, "Top").expect("the source checks");
     let table = Items { design: &design };
     let (area, doubled) = (table.trait_fn("Shape", "area"), table.trait_fn("Shape", "doubled"));
@@ -259,7 +259,7 @@ fn a_blanket_impl_applies_to_every_type_its_bound_admits() {
     // a struct with no layout is not admitted
     let refused = GenericSources::analog_types(items, "let p = Plain { a: 1.0 }; let e = p.known();", &["e"]).expect_err("a struct without Repr");
     assert_eq!(refused[0].0, "E0161", "{refused:?}");
-    let design = PomSource::with_traits(&format!("{HEAD}{items}"));
+    let design = PomSource::with_core(&format!("{HEAD}{items}"));
     let table = piperine_language::types::ImplTable::new(&design);
     let known = Items { design: &design }.trait_("Known");
     let all = &mut |_: &CheckedType, _: &piperine_language::types::GenericBound| true;

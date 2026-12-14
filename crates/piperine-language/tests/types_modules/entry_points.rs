@@ -9,7 +9,7 @@ use piperine_language_fixtures::pom::PomSource;
 
 #[test]
 fn a_design_with_diagnostics_gives_them_back() {
-    let design = PomSource::with_traits("module Top() { x: f64 = ; }");
+    let design = PomSource::with_core("module Top() { x: f64 = ; }");
     assert!(!design.diagnostics().is_empty(), "the source must hold a diagnostic");
     let err = Types::check(&design, "Top").expect_err("no table for a design with diagnostics");
     assert_eq!(err, design.diagnostics().to_vec());
@@ -18,7 +18,7 @@ fn a_design_with_diagnostics_gives_them_back() {
 
 #[test]
 fn an_unknown_top_is_one_diagnostic() {
-    let design = PomSource::with_traits("module Top() { }");
+    let design = PomSource::with_core("module Top() { }");
     assert!(design.diagnostics().is_empty());
     let err = Types::check(&design, "Missing").expect_err("no such module");
     assert_eq!(err.len(), 1);
@@ -37,7 +37,7 @@ const SHARED: &str = "const K: f64 = 2.0;\nmodule Top() { }\nanalog for Top { le
 
 #[test]
 fn checking_twice_gives_equal_tables() {
-    let design = PomSource::with_traits(SHARED);
+    let design = PomSource::with_core(SHARED);
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let first = Types::check(&design, "Top").expect("the source is in the subset");
     let second = Types::check(&design, "Top").expect("the source is in the subset");
@@ -47,7 +47,7 @@ fn checking_twice_gives_equal_tables() {
 
 #[test]
 fn a_const_is_typed_once_by_its_declared_type() {
-    let design = PomSource::with_traits(SHARED);
+    let design = PomSource::with_core(SHARED);
     let types = Types::check(&design, "Top").expect("the source is in the subset");
     let top = design.module("Top").unwrap().declaration().id();
     let konst = design.find("K").expect("the const").id();
@@ -59,7 +59,7 @@ fn a_const_is_typed_once_by_its_declared_type() {
     assert_eq!(types.value_type(data.value.expect("a value")), Some(&CheckedType::F64));
 
     // However many readers it has, a bad initializer is reported once.
-    let design = PomSource::with_traits("const K: f64 = true;\nmodule Top() { }\nanalog for Top { let a = K; let b = K; }");
+    let design = PomSource::with_core("const K: f64 = true;\nmodule Top() { }\nanalog for Top { let a = K; let b = K; }");
     let err = Types::check(&design, "Top").expect_err("a bool initializer of an f64 const");
     assert_eq!(err.len(), 1, "{err:?}");
 }
@@ -155,7 +155,7 @@ fn the_design_is_unchanged_by_the_check() {
 #[test]
 fn every_diagnostic_has_a_span_and_a_code() {
     // One source per rule of the feature, covering every code the checker raises.
-    let natures = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\nnature T { potential: Tp { access: temp, units: \"K\", abstol: 1m }, flow: P { access: pwr, units: \"W\", abstol: 1n } }\nmodule Resistor(p: E, n: E) { r: f64; }\n";
+    let natures = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nnature T { potential: Tp { access: temp, units: \"K\", abstol: 1m }, flow: P { access: pwr, units: \"W\", abstol: 1n } }\nmodule Resistor(p: E, n: E) { r: f64; }\n";
     let bodies = [
         "module Top() { a: f64 = true; }",
         "module Top() { a: str; }",
@@ -183,6 +183,6 @@ fn every_diagnostic_has_a_span_and_a_code() {
         }
     }
     // The unknown top has a code and no span to point at: the start of the first file.
-    let err = Types::check(&PomSource::with_traits("module Top() { }"), "Nope").expect_err("no such top");
+    let err = Types::check(&PomSource::with_core("module Top() { }"), "Nope").expect_err("no such top");
     assert_eq!(err[0].diagnostic.code, "P0003");
 }

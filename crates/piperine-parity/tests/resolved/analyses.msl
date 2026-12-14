@@ -2,7 +2,7 @@
 //! param, and a reader with a reaction.
 
 /// A net of numbers that add up.
-nature Total { value: f64 }
+nature Total; impl Discrete<f64> for Total {}
 impl Resolve<f64> for Total {
     fn resolve<const N: usize>(d: [f64; N]) -> f64 {
         d.iter().sum()

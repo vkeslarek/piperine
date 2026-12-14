@@ -3,7 +3,7 @@
 //! the rule for several `impl`s.
 
 /// A net whose value tells the order its drives arrive in: each drive is a digit, so `1, 2, 3` give 123.
-nature Digits { value: f64 }
+nature Digits; impl Discrete<f64> for Digits {}
 impl Resolve<f64> for Digits {
     fn resolve<const N: usize>(d: [f64; N]) -> f64 {
         d.iter().fold(0.0, |acc, x| acc * 10.0 + x)
@@ -29,7 +29,7 @@ module HostFirstBench(w: Digits) {
 }
 
 /// A net that adds 100 to the sum of its drives: even one drive, and none, go through `resolve`.
-nature Offset { value: f64 }
+nature Offset; impl Discrete<f64> for Offset {}
 impl Resolve<f64> for Offset {
     fn resolve<const N: usize>(d: [f64; N]) -> f64 {
         let sum: f64 = d.iter().sum();
@@ -55,7 +55,7 @@ module OneDriveBench() {
 }
 
 /// A net with two `impl`s, one of which is `impl Resolve<V>` (`X` is `V`): a net nobody drives takes that one (D21).
-nature Rule { value: f64 }
+nature Rule; impl Discrete<f64> for Rule {}
 impl Resolve<f64> for Rule {
     fn resolve<const N: usize>(d: [f64; N]) -> f64 {
         10.0
@@ -78,7 +78,7 @@ module UndrivenRuleBench() {
 }
 
 /// A net with two `impl`s, none of them `impl Resolve<V>`.
-nature Neither { value: f64 }
+nature Neither; impl Discrete<f64> for Neither {}
 impl Resolve<u8, f64> for Neither {
     fn resolve<const N: usize>(d: [u8; N]) -> f64 {
         1.0
@@ -96,7 +96,7 @@ module UndrivenNeitherBench() {
 }
 
 /// A net whose `resolve` divides by the number of its drives minus itself: zero.
-nature Bomb { value: f64 }
+nature Bomb; impl Discrete<f64> for Bomb {}
 impl Resolve<f64> for Bomb {
     fn resolve<const N: usize>(d: [f64; N]) -> f64 {
         let zero = d.len() - d.len();

@@ -52,7 +52,7 @@ impl Source {
 }
 
 /// A project's own discrete nature: one byte.
-const BYTE: &str = "nature Byte { value: u8 }\n";
+const BYTE: &str = "nature Byte; impl Discrete<u8> for Byte {}\n";
 
 #[test]
 fn a_project_discrete_port_without_a_direction_is_e0310() {
@@ -94,7 +94,7 @@ fn a_second_driver_of_a_project_discrete_carrier_is_e0220() {
 #[test]
 fn a_generic_project_nature_takes_its_argument_or_its_default() {
     // §4 rule 12: `Cell<T: Repr = u8>` written bare holds the default `u8`; `Cell<u16>` holds `u16`.
-    let source = Source::new("nature Cell<T: Repr = u8> { value: T }\nmodule Top(in a: Cell, in b: Cell<u16>) { }");
+    let source = Source::new("nature Cell<T: Repr = u8>; impl<T: Repr> Discrete<T> for Cell<T> {}\nmodule Top(in a: Cell, in b: Cell<u16>) { }");
     let nature = |name: &str| match source.carrier(name) {
         CheckedType::Carrier { value, .. } => *value,
         other => panic!("not a carrier: {other:?}"),
@@ -142,7 +142,7 @@ fn a_flow_probe_of_a_signal_flow_node_is_e0206() {
 }
 
 /// A project nature resolved by summing its drives (`f64`).
-const TOTAL: &str = "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n";
+const TOTAL: &str = "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n";
 
 #[test]
 fn an_impl_resolve_makes_a_discrete_nature_resolved() {
@@ -152,14 +152,14 @@ fn an_impl_resolve_makes_a_discrete_nature_resolved() {
     assert_eq!(source.carrier("a"), source.carrier("s"));
     assert!(matches!(source.carrier("s"), CheckedType::Carrier { value, .. } if *value == CheckedType::F64));
     // a one-argument `impl Resolve<StandardValue>` has `X = StandardValue`
-    let single = "nature Level { value: bool }\nimpl Resolve<bool> for Level { fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }\n";
+    let single = "nature Level; impl Discrete<bool> for Level {}\nimpl Resolve<bool> for Level { fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }\n";
     Source::new(&format!("{single}module Top(a: Level) {{ }}")).checked();
 }
 
 #[test]
 fn resolve_may_call_a_library_or_project_function() {
     // §4 rule 8: the body of `resolve` is any pure function: a library function, a project one.
-    let library = "nature Strongest { value: Driven }\nimpl Resolve<Driven> for Strongest { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\n";
+    let library = "nature Strongest; impl Discrete<Driven> for Strongest {}\nimpl Resolve<Driven> for Strongest { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\n";
     Source::new(&format!("{library}module Top(a: Strongest) {{ }}")).checked();
     let project = "fn add<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() }\nnature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { add(d) } }\n";
     Source::new(&format!("{project}module Top(a: Total) {{ }}")).checked();
@@ -171,20 +171,20 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
     // gives `StandardValue`; every other shape is `E0203` naming the nature, at the `impl`, with no carrier of it.
     let wrong = [
         // `StandardValue` is not the nature's value
-        "nature Total { value: f64 }\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }",
+        "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }",
         // a continuous nature
         "impl Resolve<f64> for Electrical { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
         // the parameter is not `[X; N]`
-        "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: f64) -> f64 { d } }\nmodule Top() { }",
+        "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: f64) -> f64 { d } }\nmodule Top() { }",
         // the result is not `StandardValue`
-        "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { true } }\nmodule Top() { }",
+        "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { true } }\nmodule Top() { }",
         // no const parameter
-        "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve(d: [f64; 2]) -> f64 { 0.0 } }\nmodule Top() { }",
+        "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve(d: [f64; 2]) -> f64 { 0.0 } }\nmodule Top() { }",
         // no `resolve`
-        "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn other<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
+        "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn other<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
         // an impure class: solve-reading, emitting, and through a called function (the class names are asserted by `an_impure_resolve_is_e0203_naming_its_class`)
-        "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { now() } }\nmodule Top() { }",
-        "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { emit(\"log\", total: 1.0); 0.0 } }\nmodule Top() { }",
+        "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { now() } }\nmodule Top() { }",
+        "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { emit(\"log\", total: 1.0); 0.0 } }\nmodule Top() { }",
         "fn stamp() -> f64 { now() }\nnature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { stamp() } }\nmodule Top() { }",
     ];
     for text in wrong {
@@ -192,7 +192,7 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
         let diagnostics = Types::check_model(&source.design).expect_err(text);
         assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>().first().map(String::as_str), Some("E0203"), "{text}");
     }
-    let source = Source::new("nature Total { value: f64 }\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }");
+    let source = Source::new("nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }");
     let diagnostics = Types::check_model(&source.design).expect_err("E0203");
     assert!(diagnostics[0].diagnostic.message.contains("Total"), "{}", diagnostics[0].diagnostic.message);
 }
@@ -201,7 +201,7 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
 fn an_impure_resolve_is_e0203_naming_its_class() {
     // §4 rule 8: `resolve` is of class pure. A solve-reading body, an emitting one, and one that
     // reaches either through a called function are `E0203` naming the nature and the class.
-    let heads = "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { ";
+    let heads = "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { ";
     let impure = [
         ("solve-reading", format!("{heads}d.iter().fold(0.0, |a, x| a + x) + now() }} }}\nmodule Top() {{ }}")),
         ("emitting", format!("{heads}emit(\"log\", total: 1.0); 0.0 }} }}\nmodule Top() {{ }}")),
@@ -275,7 +275,7 @@ fn a_second_drive_of_a_one_driver_carrier_names_the_nature_and_resolve() {
 }
 
 /// A project nature with two `impl`s: `AndWire` takes `bool`, `Counted` takes `bool` or `u8`.
-const TWO_IMPLS: &str = "nature Counted { value: u8 }\nimpl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 0 } }\nimpl Resolve<u8> for Counted { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\nnature AndWire { value: bool }\nimpl Resolve<bool> for AndWire { fn resolve<const N: usize>(d: [bool; N]) -> bool { true } }\n";
+const TWO_IMPLS: &str = "nature Counted; impl Discrete<u8> for Counted {}\nimpl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 0 } }\nimpl Resolve<u8> for Counted { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\nnature AndWire { value: bool }\nimpl Resolve<bool> for AndWire { fn resolve<const N: usize>(d: [bool; N]) -> bool { true } }\n";
 
 #[test]
 fn a_drive_picks_the_impl_of_its_type() {
@@ -301,7 +301,7 @@ fn a_drive_no_impl_accepts_is_e0180_and_an_ambiguous_literal_e0181() {
     let diagnostics = Source::new(&text).diagnostics();
     assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0180"]);
     assert!(diagnostics[0].diagnostic.message.contains("Counted") && diagnostics[0].diagnostic.message.contains("u8"), "{}", diagnostics[0].diagnostic.message);
-    let wide = "nature Wide { value: u8 }\nimpl Resolve<u8> for Wide { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\nimpl Resolve<u16, u8> for Wide { fn resolve<const N: usize>(d: [u16; N]) -> u8 { 0 } }\n";
+    let wide = "nature Wide; impl Discrete<u8> for Wide {}\nimpl Resolve<u8> for Wide { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\nimpl Resolve<u16, u8> for Wide { fn resolve<const N: usize>(d: [u16; N]) -> u8 { 0 } }\n";
     let text = format!("{wide}module Top(c: Wide) {{ c = 1; }}");
     assert_eq!(Source::new(&text).codes(), ["E0181"]);
     let text = format!("{wide}module Top(c: Wide) {{ c = 1u16; }}");

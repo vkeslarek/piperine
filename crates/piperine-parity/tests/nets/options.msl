@@ -20,7 +20,7 @@ digital for PicksBench {
 }
 
 /// A net that adds the bytes of the drives that hold one, walking them with a closure.
-nature Folded { value: u8 }
+nature Folded; impl Discrete<u8> for Folded {}
 impl Resolve<Option<u8>, u8> for Folded {
     fn resolve<const N: usize>(drives: [Option<u8>; N]) -> u8 {
         drives.iter().fold(0u8, |sum, drive| match drive {
@@ -31,7 +31,7 @@ impl Resolve<Option<u8>, u8> for Folded {
 }
 
 /// A net that adds the bytes of the drives that hold one, walking them with a `for` loop.
-nature Looped { value: u8 }
+nature Looped; impl Discrete<u8> for Looped {}
 impl Resolve<Option<u8>, u8> for Looped {
     fn resolve<const N: usize>(drives: [Option<u8>; N]) -> u8 {
         let sum = 0u8;

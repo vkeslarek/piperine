@@ -2131,18 +2131,16 @@ analog for SampleHold { v(vout) +> held; }</pre>
 
 <p>Natures are ordinary declarations. These are the ones the standard library gives you, and the library gives no net with several drivers: you declare yours, as the example further on does.</p>
 
-<pre data-lang="msl">nature Bit<T: Repr = bool> { value: T }                              // prelude; Bit is Bit<bool>
-nature Electrical {
-    potential: Voltage { access: v, units: "V", abstol: 1u },
-    flow:      Current { access: i, units: "A", abstol: 1p },
-}
-nature Thermal {
-    potential: Temperature { access: temp, units: "K", abstol: 1m },
-    flow:      Power       { access: pwr,  units: "W", abstol: 1n },
-}
-nature VSignal { potential: Voltage { access: v, units: "V", abstol: 1u } }   // signal-flow</pre>
+<pre data-lang="msl">nature Bit<T: Repr = bool>; impl<T: Repr> Discrete<T> for Bit<T> {}                              // prelude; Bit is Bit<bool>
+nature Electrical;
+impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Electrical { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
+nature Thermal;
+impl Potential<Temperature> for Thermal { const UNITS: str = "K"; const ABSTOL: f64 = 1m; }
+impl Flow<Power> for Thermal { const UNITS: str = "W"; const ABSTOL: f64 = 1n; }
+nature VSignal; impl Potential<Voltage> for VSignal { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }   // signal-flow</pre>
 
-<p>The body tells you the family. A <strong>discrete</strong> nature declares <code>value</code>: the type it holds. A <strong>continuous</strong> nature declares <code>potential</code>, and usually <code>flow</code>. A discrete nature accepts many drivers when it <em>implements the trait <code>Resolve</code></em>, which holds one function from all the drives to one value; the next section says what that means.</p>
+<p>The impls tell you the family. A <strong>discrete</strong> nature implements <code>Discrete&lt;V&gt;</code>: <code>V</code> is the type it holds. A <strong>continuous</strong> nature implements <code>Potential&lt;Q&gt;</code>, and usually <code>Flow&lt;Q&gt;</code>; each <code>Q</code> is a quantity, a unit struct such as <code>Voltage</code>. A discrete nature accepts many drivers when it <em>implements the trait <code>Resolve</code></em>, which holds one function from all the drives to one value; the next section says what that means.</p>
 
 <h3>What a nature can do: traits as capabilities</h3>
 
@@ -2150,7 +2148,7 @@ nature VSignal { potential: Voltage { access: v, units: "V", abstol: 1u } }   //
 
 <p>The one capability the language itself asks for is <code>Resolve</code>, the capability of taking <em>several drivers</em>. A signal whose nature does not implement it has exactly one driver, and a second one is error E0220: its message names the nature and <code>Resolve</code>. A signal whose nature implements it takes any number of drivers, none included, and its value is always <code>resolve</code> of the drives that are present. <code>resolve</code> is a function and not a module, and the library declares no net nature, for one reason: what the drives mean is the model's business. A wired-AND, an open-drain line, a bus that allows one driver at a time and a net that adds currents are all a nature with a different <code>impl Resolve</code>, and none needs a special case in the language. Chapter 9 works four of them.</p>
 
-<p>The <code>access</code> names become the <strong>probes</strong> you already used: <code>v(a, b)</code> reads a voltage and <code>i(a, b)</code> a current on <code>Electrical</code>; <code>temp</code> and <code>pwr</code> do the same on <code>Thermal</code>. <code>units</code> is a label for people and is never checked. <code>abstol</code> is the solver's tolerance for that quantity: a voltage is "converged" to about a microvolt, a current to a picoamp. There is no inheritance between natures; a high-voltage variant of <code>Electrical</code> is a second nature.</p>
+<p>The <strong>probes</strong> you already used are functions of the library bounded by a quantity: <code>v(a, b)</code> reads any nature whose potential is a <code>Voltage</code> and <code>i(a, b)</code> one whose flow is a <code>Current</code>, so both work on <code>Electrical</code>; <code>temp</code> and <code>pwr</code> do the same on <code>Thermal</code>. Two natures over the same quantities connect. <code>UNITS</code> is a label for people and is never checked. <code>ABSTOL</code> is the solver's tolerance for that quantity: a voltage is "converged" to about a microvolt, a current to a picoamp. There is no inheritance between natures; a high-voltage variant of <code>Electrical</code> is a second nature.</p>
 
 <h3>Signals</h3>
 
@@ -2193,7 +2191,7 @@ signal vout:  Electrical = 0.0;          // where Newton starts; held there as a
 
 <!-- cli-file: alarm.msl -->
 <pre data-lang="msl">/// The nature of the alarm line: what is driven is a level and a strength.
-pub nature AlarmLine { value: Driven }
+pub nature AlarmLine; impl Discrete<Driven> for AlarmLine {}
 
 impl Resolve<Driven> for AlarmLine {
     /// The strongest drive wins; equal strongest drives that disagree give x.
@@ -3059,10 +3057,10 @@ analog for Switch {
 <p>Two patterns you will meet in other people's models. The first writes an <em>equation</em> rather than an element: a node of a helper nature holds a free unknown, and its flow is the residual the solver drives to zero. The second couples two branches inside one module.</p>
 
 <pre data-lang="msl">/// An equation is a row: a nature whose "flow" is the residual gives it the right tolerance.
-nature Servo {
-    potential: Voltage { access: v,   abstol: 1u },
-    flow:      Voltage { access: err, abstol: 1u },
-}
+nature Servo;
+impl Potential<Voltage> for Servo { const ABSTOL: f64 = 1u; }
+impl Flow<Voltage> for Servo { const ABSTOL: f64 = 1u; }
+fn err<N: Flow<Voltage>>(a: N, b: Option<N>) -> f64 { flow(a, b) }
 
 /// Ideal op-amp (nullor): drives vout so that v(inp, inn) == 0.
 module Nullor(inp: Electrical, inn: Electrical, vout: Electrical) { signal x: Servo; }
@@ -3493,7 +3491,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <p>Open-drain lines, tristate buses and wired logic are not language features, and the library does not declare a net for them. A model declares the <em>nature</em> of its net and gives it the capability of several drivers, an <code>impl Resolve</code> (chapter 6). The <code>resolve</code> function takes the drives that are present, as plain values, and returns the value the net holds. A clocked reader of such a line looks like any other reaction; it reads the resolved value:</p>
 
-<pre data-lang="msl">pub nature IrqLine { value: Driven }
+<pre data-lang="msl">pub nature IrqLine; impl Discrete<Driven> for IrqLine {}
 
 impl Resolve<Driven> for IrqLine {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
@@ -3518,7 +3516,7 @@ module Board(in clk: Bit, in req0: Bit, in req1: Bit, out pending: Bit) {
 
 <p><strong>1. A plain bit into a wired-AND net.</strong> Nothing here needs a strength or a <code>Logic</code>. A module drives a <code>bool</code>, and the nature says that a driver that is missing reads high, which is the pull-up:</p>
 
-<pre data-lang="msl">pub nature AndWire { value: bool }
+<pre data-lang="msl">pub nature AndWire; impl Discrete<bool> for AndWire {}
 
 impl Resolve<bool> for AndWire {
     fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) }
@@ -3545,7 +3543,7 @@ module Board(in a: Bit, in b: Bit) {
 
 <p><strong>2. An open-drain line with a pull-up.</strong> Now the net holds a level and a strength. The pull-up is a module of the library, and it works with any net whose nature implements <code>Resolve&lt;Driven&gt;</code>:</p>
 
-<pre data-lang="msl">pub nature Sda { value: Driven }
+<pre data-lang="msl">pub nature Sda; impl Discrete<Driven> for Sda {}
 
 impl Resolve<Driven> for Sda {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
@@ -3575,7 +3573,7 @@ module I2cBus(in m: Bit, in s: Bit) {
 
 <p><strong>3. A tri-state bus with two drivers and a keeper.</strong> The same nature serves a bus. The <code>Keeper</code> of the library remembers the last level that was driven and holds it weakly, so a released bus does not float:</p>
 
-<pre data-lang="msl">pub nature TriBus { value: Driven }
+<pre data-lang="msl">pub nature TriBus; impl Discrete<Driven> for TriBus {}
 
 impl Resolve<Driven> for TriBus {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
@@ -3597,7 +3595,7 @@ module Bus(in d0: Bit, in oe0: Bit, in d1: Bit, in oe1: Bit) {
 <pre data-lang="msl">#[derive(Repr, PartialEq)]
 pub enum Data { Free, Byte(u8), Contended }
 
-pub nature DataBus { value: Data }
+pub nature DataBus; impl Discrete<Data> for DataBus {}
 
 impl Resolve<Option<u8>, Data> for DataBus {
     fn resolve<const N: usize>(drives: [Option<u8>; N]) -> Data {
@@ -6980,7 +6978,7 @@ analog for DacRamp { v(vout) +> ramp; }</pre>
 <tr><td><code>Tgate</code></td><td>A CMOS transmission gate: two <code>Tran</code> in parallel.</td></tr>
 </tbody></table></div>
 
-<pre data-lang="msl">pub nature IrqLine { value: Driven }
+<pre data-lang="msl">pub nature IrqLine; impl Discrete<Driven> for IrqLine {}
 
 impl Resolve<Driven> for IrqLine {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
@@ -9541,11 +9539,10 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
 
 <div class="cheat">
 <div class="cheat-card"><h4>Nature</h4>
-<pre data-lang="msl">nature Bit<T: Repr = bool> { value: T }
-nature Electrical {
-    potential: Voltage { access: v, units: "V", abstol: 1u },
-    flow:      Current { access: i, units: "A", abstol: 1p },
-}</pre></div>
+<pre data-lang="msl">nature Bit<T: Repr = bool>; impl<T: Repr> Discrete<T> for Bit<T> {}
+nature Electrical;
+impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Electrical { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }</pre></div>
 
 <div class="cheat-card"><h4>Module, params, signals</h4>
 <pre data-lang="msl">module M<const N: usize>(a: Electrical, in clk: Bit,

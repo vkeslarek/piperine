@@ -16,7 +16,7 @@ struct Row {
     names: &'static str,
 }
 
-const NODE: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n";
+const NODE: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n";
 
 const ROWS: &[Row] = &[
     // `an element commit` and `a field commit` left this table when composite-values T76 typed them

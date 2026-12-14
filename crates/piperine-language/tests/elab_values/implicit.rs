@@ -5,7 +5,7 @@
 
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
-const HEAD: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n";
+const HEAD: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n";
 
 /// The resistor of this target, `r` its own param, and a top placing it with `block` as the param block.
 struct Resistors;

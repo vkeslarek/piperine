@@ -8,7 +8,7 @@ struct BoundParamSources;
 
 impl BoundParamSources {
     /// The natures and the module every source places: `den` is an array param read by the analog block.
-    const HEAD: &'static str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\nmodule Filter(p: E, n: E) { den: [f64; 2]; }\nanalog for Filter { i(p, n) +> v(p, n) * den[1] + den[0]; }\n";
+    const HEAD: &'static str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nmodule Filter(p: E, n: E) { den: [f64; 2]; }\nanalog for Filter { i(p, n) +> v(p, n) * den[1] + den[0]; }\n";
 
     /// `top` after the head.
     fn source(top: &str) -> String {
@@ -31,7 +31,7 @@ fn sm04_ac1_placement_binds_array_param_value_reads_param() {
 #[test]
 fn sm06_ac1_module_const_generic_n_declares_c_f64() {
     // SM-06 AC 1: `c: [f64; N * (N + 1) / 2]` placed at `N = 3` with six values elaborates, the param holding the six values
-    let source = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n\
+    let source = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
                   module Tri<const N: usize>(p: E, n: E) { c: [f64; N * (N + 1) / 2]; }\n\
                   analog<N> for Tri<N> { i(p, n) +> v(p, n) * c[5] + c[0]; }\n\
                   module Top() { signal a: E; let t = Tri::<3>(a, gnd) { c: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] }; }\n";

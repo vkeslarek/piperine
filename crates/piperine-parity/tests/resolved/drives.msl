@@ -2,7 +2,7 @@
 //! their holders' instance paths, an undriven net, a drive that changes and one that leaves the value.
 
 /// A net of numbers that add up.
-nature Total { value: f64 }
+nature Total; impl Discrete<f64> for Total {}
 impl Resolve<f64> for Total {
     fn resolve<const N: usize>(d: [f64; N]) -> f64 {
         d.iter().sum()
@@ -10,7 +10,7 @@ impl Resolve<f64> for Total {
 }
 
 /// A net whose value tells the order its drives arrive in: each drive is a digit, so `1, 2, 3` give 123.
-nature Digits { value: f64 }
+nature Digits; impl Discrete<f64> for Digits {}
 impl Resolve<f64> for Digits {
     fn resolve<const N: usize>(d: [f64; N]) -> f64 {
         d.iter().fold(0.0, |acc, x| acc * 10.0 + x)
@@ -18,7 +18,7 @@ impl Resolve<f64> for Digits {
 }
 
 /// A net of flags that are all true: the wired AND (§22.3's `AndWire`).
-nature AndWire { value: bool }
+nature AndWire; impl Discrete<bool> for AndWire {}
 impl Resolve<bool> for AndWire {
     fn resolve<const N: usize>(d: [bool; N]) -> bool {
         d.iter().fold(true, |acc, x| acc && x)
@@ -61,7 +61,7 @@ module OrderBench() {
 }
 
 /// A net that answers how many drives it got when they arrive in ascending order of their value, and 0 when any arrives out of it.
-nature Ascending { value: f64 }
+nature Ascending; impl Discrete<f64> for Ascending {}
 impl Resolve<f64> for Ascending {
     fn resolve<const N: usize>(d: [f64; N]) -> f64 {
         let state = d.iter().fold((0.0, 1.0), |held, x| (x, if x >= held.0 { held.1 } else { 0.0 }));
@@ -103,7 +103,7 @@ impl Default for Cell {
 }
 
 /// A net whose drives are cells and whose value is the sum of their numbers.
-nature Level { value: f64 }
+nature Level; impl Discrete<f64> for Level {}
 impl Resolve<Cell, f64> for Level {
     fn resolve<const N: usize>(d: [Cell; N]) -> f64 {
         d.iter().fold(0.0, |acc, x| acc + x.v)

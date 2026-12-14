@@ -8,7 +8,7 @@ use piperine_language::pom::{Design, DesignDiagnostic};
 use piperine_language::types::Types;
 use piperine_language_fixtures::pom::PomSource;
 
-const HEAD: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n\
+const HEAD: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
 module Resistor(p: E, n: E) { r: f64; }\n";
 
 /// One row: a construct outside the subset, the source that reaches it from `Top` (after
@@ -44,7 +44,7 @@ impl Row {
     /// The source of the row after `HEAD`, and the diagnostics of checking it, which must not check clean.
     fn check(&self) -> (String, Vec<DesignDiagnostic>) {
         let src = format!("{HEAD}{}", self.source);
-        let design = PomSource::with_traits(&src);
+        let design = PomSource::with_core(&src);
         assert!(design.diagnostics().is_empty(), "{}: the source must parse and resolve: {:?}\n{src}", self.construct, PomSource::codes(&design));
         match Types::check(&design, "Top") {
             Ok(_) => panic!("{}: expected a P0001, the check passed\n{src}", self.construct),
@@ -87,14 +87,14 @@ fn unreached_items_are_not_reported() {
          digital for Digital {{ }}\n\
          module Top(a: E) {{ let r = Resistor {{ r: 1.0 }}(a, gnd); }}"
     );
-    let design = PomSource::with_traits(&src);
+    let design = PomSource::with_core(&src);
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
     assert_eq!(types.reached().len(), 2, "only Top and Resistor are reached");
 
     // The same names, reached, are refused.
     let reached = format!("{HEAD}fn loops(x: f64) -> f64 {{ let s = include_str(\"a.txt\"); x }}\nmodule Top() {{ }}\nanalog for Top {{ let x = loops(1.0); }}");
-    let design: Design = PomSource::with_traits(&reached);
+    let design: Design = PomSource::with_core(&reached);
     assert!(Types::check(&design, "Top").is_err());
 }
 

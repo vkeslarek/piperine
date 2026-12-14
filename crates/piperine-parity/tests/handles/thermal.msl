@@ -18,7 +18,7 @@ module Room() { signal t: Thermal; signal o: Electrical; let h = Hot(t) { kelvin
 module Warm() { signal t: Thermal; signal o: Electrical; let h = Hot(t) { kelvin: 350.0 }; let r = Reader(t, o); }
 
 /// A nature of the project, with an `impl` that scales its potential.
-nature Pressure { potential: P { access: p, units: "Pa", abstol: 1m }, flow: Q { access: q, units: "m3/s", abstol: 1p } }
+struct P; struct Q; nature Pressure; impl Potential<P> for Pressure { const UNITS: str = "Pa"; const ABSTOL: f64 = 1m; } impl Flow<Q> for Pressure { const UNITS: str = "m3/s"; const ABSTOL: f64 = 1p; } fn p<N: Potential<P>>(a: N, b: Option<N>) -> f64 { potential(a, b) } fn q<N: Flow<Q>>(a: N, b: Option<N>) -> f64 { flow(a, b) }
 impl Pressure {
     pub fn bar(self) -> f64 { p(self) / 100000.0 }
 }

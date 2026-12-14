@@ -331,7 +331,7 @@ fn every_accepted_call_has_a_callee() {
     // and in `Buck`, whose carriers, enums, flag reads and events the small ones lack.
     let models = [
         CheckedSource::source(&format!("{}\n{}\n{}", BuckSource::spec(), BuckSource::function("dpwm.msl", "rev3"), BuckSource::function("dpwm.msl", "dithered_width")), "let a = dithered_width(1325, 3); let b = (1.5).floor().min(2.0);"),
-        "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n\
+        "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
          module R(p: E, n: E) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r + ddt(1p * v(p, n)); }\n\
          module Top(a: E) { let r = R { r: 2k }(a, gnd); }"
             .to_string(),

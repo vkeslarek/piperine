@@ -8,7 +8,7 @@ use piperine_language::pom::{Design, DesignDiagnostic, BodyExpressionId};
 use piperine_language::types::{Callee, ConstTerm, GenericValue, CheckedType, Types};
 
 /// The natures and the two modules every source of this file shares.
-const PRELUDE: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n\
+const PRELUDE: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
 module Cell(a: E) { cs: f64 = 1.0; }\n\
 module Sizing(a: E) { size: f64; }\n";
 
@@ -210,7 +210,7 @@ fn a_placement_through_a_template_of_a_nature_generic_module_checks_its_ports() 
         let source = TemplateSource::new(&format!("{GENERIC_MODULES}{tail}"));
         assert_eq!(source.codes(), Vec::<String>::new(), "{tail}: {}", source.message());
     }
-    let other = "nature F { potential: T { access: te, units: \"K\", abstol: 1u }, flow: P { access: pw, units: \"W\", abstol: 1p } }\n";
+    let other = "struct Kelvin; struct Watt; nature F; impl Potential<Kelvin> for F { const UNITS: str = \"K\"; const ABSTOL: f64 = 1u; } impl Flow<Watt> for F { const UNITS: str = \"W\"; const ABSTOL: f64 = 1p; } fn te<N: Potential<Kelvin>>(a: N, b: Option<N>) -> f64 { potential(a, b) } fn pw<N: Flow<Watt>>(a: N, b: Option<N>) -> f64 { flow(a, b) }\n";
     let wrong = TemplateSource::new(&format!("{GENERIC_MODULES}{other}const T: S<F> = S::<F> {{ r: 2.0 }};\nmodule Top(x: E, y: E) {{ let c = T(x, y); }}"));
     assert_eq!(wrong.codes()[0], "E0251", "{}", wrong.message());
 }
@@ -240,7 +240,7 @@ fn gnd_connects_through_a_callable_bound_as_at_a_placement() {
     let bank = |connections: &str| {
         TemplateSource::new(&format!(
             "module R(a: E, b: E) {{ r: f64 = 1.0; }}\n\
-             nature F {{ potential: T {{ access: te, units: \"K\", abstol: 1u }}, flow: P {{ access: pw, units: \"W\", abstol: 1p }} }}\n\
+             struct Kelvin; struct Watt; nature F; impl Potential<Kelvin> for F {{ const UNITS: str = \"K\"; const ABSTOL: f64 = 1u; }} impl Flow<Watt> for F {{ const UNITS: str = \"W\"; const ABSTOL: f64 = 1p; }} fn te<N: Potential<Kelvin>>(a: N, b: Option<N>) -> f64 {{ potential(a, b) }} fn pw<N: Flow<Watt>>(a: N, b: Option<N>) -> f64 {{ flow(a, b) }}\n\
              module H<C: Fn(E, E)>(a: E) {{ cell: C; signal f: F; let c = cell({connections}); }}\n\
              module Top(x: E) {{ let h = H::<_>(x) {{ cell: R {{ r: 2.0 }} }}; }}"
         ))
