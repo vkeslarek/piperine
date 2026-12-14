@@ -31,18 +31,6 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     /// `Fn(A) -> R` for a function type of that signature. A type parameter satisfies what its own
     /// bounds give.
     pub(in crate::types) fn satisfies(&mut self, ty: &CheckedType, bound: &GenericBound) -> bool {
-        // a bound's arguments are read, never held: a struct or enum named only in a bound (the `Voltage` of
-        // `Potential<Voltage>`) is no type a value of the design has, so the check leaves no layout behind
-        let structs: Vec<DeclarationId> = self.checker.state.result.layouts.keys().copied().collect();
-        let enums: Vec<DeclarationId> = self.checker.state.result.enum_tags.keys().copied().collect();
-        let satisfied = self.satisfies_reading(ty, bound);
-        self.checker.state.result.layouts.retain(|declaration, _| structs.contains(declaration));
-        self.checker.state.result.enum_tags.retain(|declaration, _| enums.contains(declaration));
-        satisfied
-    }
-
-    /// Whether `ty` satisfies `bound`, the arguments of the bound lowered as they are read.
-    fn satisfies_reading(&mut self, ty: &CheckedType, bound: &GenericBound) -> bool {
         match bound {
             GenericBound::Library(item) => DerivedTrait::of_item(*item).is_some_and(|which| self.checker.trait_typing().implements(ty, which)),
             GenericBound::Repr => match ty {
@@ -58,7 +46,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                     CheckedType::Param(nature) | CheckedType::Node(nature) | CheckedType::Carrier { nature, .. } => *nature,
                     _ => return false,
                 };
-                let wanted: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
+                let wanted: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.bound_argument(*argument)).collect();
                 let Some(wanted) = wanted else { return false };
                 let Some(driven) = wanted.first() else { return false };
                 crate::types::analog::nature::ResolveImpls::new(self.checker).of(nature).iter().any(|entry| entry.driven == *driven && wanted.get(1).is_none_or(|value| entry.value == *value))
@@ -89,7 +77,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
             Some(LanguageItem::TableRow) => return self.carries_table_row(ty),
             _ => {}
         }
-        let wanted: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
+        let wanted: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.bound_argument(*argument)).collect();
         let Some(wanted) = wanted else { return false };
         if self.checker.state.design.language_items().item(decl).is_some_and(|item| Self::core_operator(item, ty, &wanted)) {
             return true;
@@ -102,10 +90,31 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         // a bound with no arguments asks for the trait whatever it is written with
         entries.iter().any(|entry| {
             wanted.is_empty() || {
-                let given: Option<Vec<CheckedType>> = entry.trait_arguments.iter().map(|argument| checker.expressions().lower_type(*argument)).collect();
+                let given: Option<Vec<CheckedType>> = entry.trait_arguments.iter().map(|argument| BoundCheck::new(&mut *checker).bound_argument(*argument)).collect();
                 given.is_some_and(|given| given.len() == wanted.len() && given.iter().zip(&wanted).all(|(given, wanted)| wanted.as_ref().is_none_or(|wanted| wanted == given)))
             }
         })
+    }
+
+    /// The type a bound or an `impl` writes as a trait argument, read: a struct or an enum with no generic parameter is
+    /// named by its declaration, without typing its fields, since a bound names a type and holds no value of it (the
+    /// `Voltage` of `Potential<Voltage>` adds no type to the design); any other type is lowered.
+    fn bound_argument(&mut self, argument: BodyTypeId) -> Option<CheckedType> {
+        let design = self.checker.state.design;
+        let node = design.type_node(argument);
+        let written_plain = matches!(&node.kind, BodyTypeKind::Path(path) if design.path_node(*path).segments.last().is_some_and(|segment| segment.arguments.is_none()));
+        if let PomResolution::Declaration(declaration) = design.type_resolution(argument)
+            && written_plain
+            && design.declaration_data(declaration).generics_span.is_none()
+        {
+            let nominal = Nominal { declaration, arguments: Vec::new() };
+            match &design.declaration_data(declaration).kind {
+                DeclarationKind::Struct(data) if data.bundle != Some(true) && !design.declaration_data(declaration).children.iter().any(|child| matches!(&design.declaration_data(*child).kind, DeclarationKind::Field(field) if field.direction.is_some())) => return Some(CheckedType::Struct(nominal)),
+                DeclarationKind::Enum(_) => return Some(CheckedType::Enum(nominal)),
+                _ => {}
+            }
+        }
+        self.checker.expressions().lower_type(argument)
     }
 }
 
