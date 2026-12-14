@@ -345,7 +345,6 @@ spec-closure	C400	run parity-twins names no test spice::sm21_ac3_parity_suite_ru
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice
 spec-closure	C402	run lang-std names no test library::sm22_ac2_device_without_instancemultiplicity_has_row_reason
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
-spec-closure	C404	run lang-std names no test library::name14_ac1_declare_pi_tau_e_associated_constants_float
 spec-closure	C405	run lang-std names no test library::name14_ac2_declare_std_constants_names_values
 spec-closure	C406	run lang-pom names no test resolve::name14_ac3_model_names_q_k_b_eps0_e
 spec-closure	C407	run lang-std names no test library::name14_ac4_hold_no_constant_name_prelude_std_spice

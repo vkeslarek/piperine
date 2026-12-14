@@ -4863,7 +4863,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C404 (NAME-14 AC 1): `library::name14_ac1_declare_pi_tau_e_associated_constants_float` passes (`lang-std`)
+- [x] C404 (NAME-14 AC 1): `library::name14_ac1_declare_pi_tau_e_associated_constants_float` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std

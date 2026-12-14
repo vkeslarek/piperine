@@ -1355,6 +1355,33 @@ fn every_number_type_declares_its_constants() {
         assert_eq!(constants_of(integer), ["MIN", "MAX", "BITS"], "{integer}");
     }
     for width in ["Float<16>", "Float<32>", "Float<64>", "Float<128>"] {
-        assert_eq!(constants_of(width), ["EPSILON", "MIN_POSITIVE", "MAX", "MIN", "INFINITY", "NEG_INFINITY", "NAN"], "{width}");
+        assert_eq!(constants_of(width), ["EPSILON", "MIN_POSITIVE", "MAX", "MIN", "INFINITY", "NEG_INFINITY", "NAN", "PI", "TAU", "E", "SQRT_2", "LN_2", "LN_10", "LOG2_E", "LOG10_E", "FRAC_1_SQRT_2"], "{width}");
+    }
+}
+
+/// The math constants of the float types, each the value of its width.
+#[test]
+fn name14_ac1_declare_pi_tau_e_associated_constants_float() {
+    let source = include_str!("../../std/numbers.msl");
+    let wanted = [
+        ("PI", std::f64::consts::PI),
+        ("TAU", std::f64::consts::TAU),
+        ("E", std::f64::consts::E),
+        ("SQRT_2", std::f64::consts::SQRT_2),
+        ("LN_2", std::f64::consts::LN_2),
+        ("LN_10", std::f64::consts::LN_10),
+        ("LOG2_E", std::f64::consts::LOG2_E),
+        ("LOG10_E", std::f64::consts::LOG10_E),
+        ("FRAC_1_SQRT_2", std::f64::consts::FRAC_1_SQRT_2),
+    ];
+    for width in [16, 32, 64, 128] {
+        let start = source.find(&format!("impl Float<{width}> {{")).expect("the impl of the width");
+        let block = &source[start..start + source[start..].find("\n}\n").expect("the end of the impl")];
+        for (name, value) in wanted {
+            let line = block.lines().find(|line| line.trim_start().starts_with(&format!("pub const {name}: Self = "))).unwrap_or_else(|| panic!("f{width} declares {name}"));
+            let text = line.split('=').nth(1).expect("a value").trim().trim_end_matches(';');
+            let declared: f64 = text.parse().expect("a decimal literal");
+            assert_eq!(declared, value, "f{width}::{name} rounds to the f64 value");
+        }
     }
 }

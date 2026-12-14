@@ -124,6 +124,15 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 | `INFINITY` | `const INFINITY: Self` | positive infinity |
 | `NEG_INFINITY` | `const NEG_INFINITY: Self` | negative infinity |
 | `NAN` | `const NAN: Self` | a NaN (its bits are implementation-defined, G.69) |
+| `PI` | `const PI: Self` | pi, correctly rounded to the format |
+| `TAU` | `const TAU: Self` | 2 pi, correctly rounded to the format |
+| `E` | `const E: Self` | Euler's number e, correctly rounded to the format |
+| `SQRT_2` | `const SQRT_2: Self` | the square root of 2, correctly rounded to the format |
+| `LN_2` | `const LN_2: Self` | the natural logarithm of 2, correctly rounded to the format |
+| `LN_10` | `const LN_10: Self` | the natural logarithm of 10, correctly rounded to the format |
+| `LOG2_E` | `const LOG2_E: Self` | the base-2 logarithm of e, correctly rounded to the format |
+| `LOG10_E` | `const LOG10_E: Self` | the base-10 logarithm of e, correctly rounded to the format |
+| `FRAC_1_SQRT_2` | `const FRAC_1_SQRT_2: Self` | 1 divided by the square root of 2, correctly rounded to the format |
 
 `f64::EPSILON` resolves (§1.1 Resolution).
 
