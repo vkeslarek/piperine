@@ -4532,9 +4532,9 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `results::a_module_with_a_result_takes_a_struct_operand` passes (`lang-types-modules`)
-- [ ] `instances::a_struct_operand_reads_its_fields_in_the_placed_body` passes (`lang-elab-structure`)
-- [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+- [x] `results::a_module_with_a_result_takes_a_struct_operand` passes (`lang-types-modules`)
+- [x] `instances::a_struct_operand_reads_its_fields_in_the_placed_body` passes (`lang-elab-structure`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_modules/results.rs`; integration: `crates/piperine-language/tests/elab_structure/instances.rs`
 **Gate**: Build; Run lang-types-modules; Run lang-elab-structure; Run lang-refusals

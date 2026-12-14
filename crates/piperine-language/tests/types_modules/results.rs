@@ -238,3 +238,15 @@ fn a_composite_param_of_a_module_with_a_result_checks_at_its_placement() {
     let design = CheckedSource::standard_design_of(src);
     CheckedSource::checked(&design, src);
 }
+
+#[test]
+fn a_module_with_a_result_takes_a_struct_operand() {
+    // SM-19, CALL-06 AC 2: a module with a result takes an operand of any value type, a struct, a tuple or an array, and
+    // reads its fields; the call binds it with a struct expression
+    let src = "struct Environment { time: f64, hertz: f64 }\n\
+        module law(x: f64, environment: Environment) -> f64 { x * environment.time + environment.hertz }\n\
+        module pair(p: (f64, f64), q: [f64; 2]) -> f64 { p.0 + q[1] }\n\
+        module Top() { let a = law(1.0, Environment { time: 2.0, hertz: 3.0 }); let b = pair((1.0, 2.0), [3.0, 4.0]); }";
+    let design = CheckedSource::standard_design_of(src);
+    CheckedSource::checked(&design, src);
+}
