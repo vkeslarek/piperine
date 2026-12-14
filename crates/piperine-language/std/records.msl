@@ -4,6 +4,21 @@
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
 pub trait RecordValue {}
 
+/// An unsigned integer is a record field (§3.2.13).
+impl<const N: usize> RecordValue for UInt<N> {}
+
+/// A signed integer is a record field (§3.2.13).
+impl<const N: usize> RecordValue for Int<N> {}
+
+/// A float is a record field (§3.2.13).
+impl<const N: usize> RecordValue for Float<N> {}
+
+/// A `bool` is a record field (§3.2.13).
+impl RecordValue for bool {}
+
+/// A text is a record field (§3.2.13).
+impl RecordValue for str {}
+
 /// Write one record to `stream` (§19): its fields are the call's, in the order written, and its stream a text known at
 /// elaboration.
 pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);

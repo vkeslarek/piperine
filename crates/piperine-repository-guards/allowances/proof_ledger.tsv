@@ -286,7 +286,6 @@ spec-closure	C45	run lang-pom names no test resolve::name01_ac5_local_item_bindi
 spec-closure	C47	run lang-pom names no test resolve::name02_ac2_model_writes_un_fn_usize_isize_resolve
 spec-closure	C48	run lang-types-generics names no test traits::name03_ac1_crate_other_than_std_writes_impl_intrinsic
 spec-closure	C49	run lang-types-generics names no test traits::name03_ac2_give_engine_impl_exactly_four_traits_fn
-spec-closure	C50	run lang-types-values names no test records::name03_ac3_tuple_array_struct_enum_has_part_implementing
 spec-closure	C51	run lang-types-generics names no test generics::name03_ac4_generic_parameter_list_repeats_name_report_e0162
 spec-closure	C52	run lang-types-analog names no test analog::name03_ac5_probe_call_checked_against_p_probe_bound
 spec-closure	C54	run lang-elab-digital names no test carrier_methods::name04_ac2_changed_prev_called_field_element_discrete_carrier

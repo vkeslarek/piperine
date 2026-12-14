@@ -2187,11 +2187,33 @@ pub fn target(name: str, margin: f64) {
 /// The text of the file at `path`, read at elaboration (§20).
 pub const extern "intrinsic" fn include_str(path: str) -> str;
 
-/// The rows `parse_table` reads: an `f64` or a tuple of `f64`; the core gives the trait to those types.
+/// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
+/// tuple, an array and a struct whose every part has it.
 pub trait TableRow {}
 
-/// The elements `parse_hex` reads: the integer types; the core gives the trait to them.
+/// The elements `parse_hex` reads: the integer types, by the impls below.
 pub trait Integer {}
+
+/// An unsigned integer cell of a table row.
+impl<const N: usize> TableRow for UInt<N> {}
+
+/// A signed integer cell of a table row.
+impl<const N: usize> TableRow for Int<N> {}
+
+/// A float cell of a table row.
+impl<const N: usize> TableRow for Float<N> {}
+
+/// A `bool` cell of a table row.
+impl TableRow for bool {}
+
+/// A cell that may be absent: `T?` is a row part when `T` is.
+impl<T: TableRow> TableRow for Option<T> {}
+
+/// An unsigned integer is an element of `parse_hex`.
+impl<const N: usize> Integer for UInt<N> {}
+
+/// A signed integer is an element of `parse_hex`.
+impl<const N: usize> Integer for Int<N> {}
 
 pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
 
@@ -2791,6 +2813,21 @@ The traits of the named variadic (§3.2.11 to §3.2.15), with which a function t
 /// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
 pub trait RecordValue {}
+
+/// An unsigned integer is a record field (§3.2.13).
+impl<const N: usize> RecordValue for UInt<N> {}
+
+/// A signed integer is a record field (§3.2.13).
+impl<const N: usize> RecordValue for Int<N> {}
+
+/// A float is a record field (§3.2.13).
+impl<const N: usize> RecordValue for Float<N> {}
+
+/// A `bool` is a record field (§3.2.13).
+impl RecordValue for bool {}
+
+/// A text is a record field (§3.2.13).
+impl RecordValue for str {}
 ```
 
 1. `RecordValue` holds for every type with `Repr` (§2), for `str`, and **structurally**, by P1.12, for a tuple, an array, a struct and an enum whose every part has it: a struct with a text field, `(u8, str)`, `[str; 2]` and `Option<str>` are record values, and so are `()`, a unit struct, a single-variant enum and `[T; 0]`. A field of type `()` is printed `()`. No blanket impl is written, so nothing overlaps. A type parameter bounded by it has it.

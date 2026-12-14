@@ -13,7 +13,7 @@ use crate::types::check::Checker;
 use super::GenericsSolver;
 use crate::types::traits::derives::DerivedTrait;
 use super::generics::{GenericBound, GenericSignature};
-use crate::types::{Capture, ConstTerm, GenericValue, Length, Substitution, CheckedType};
+use crate::types::{Capture, ConstTerm, GenericValue, Length, Nominal, Substitution, CheckedType};
 
 /// Whether a type satisfies a bound (§3.8.7).
 pub(in crate::types) struct BoundCheck<'c, 'd> {
@@ -59,11 +59,12 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 match self.checker.state.design.language_items().item(*decl) {
                     Some(LanguageItem::RecordValue) => return self.carries_record_value(ty),
                     Some(LanguageItem::RecordFields) => return self.is_record_fields(ty),
+                    Some(LanguageItem::TableRow) => return self.carries_table_row(ty),
                     _ => {}
                 }
                 let wanted: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
                 let Some(wanted) = wanted else { return false };
-                if self.checker.state.design.language_items().item(*decl).is_some_and(|item| Self::core_operator(item, ty, &wanted) || Self::core_text_element(item, ty)) {
+                if self.checker.state.design.language_items().item(*decl).is_some_and(|item| Self::core_operator(item, ty, &wanted)) {
                     return true;
                 }
                 let table = std::rc::Rc::clone(&self.checker.state.traits);
@@ -108,24 +109,50 @@ impl BoundCheck<'_, '_> {
 }
 
 impl BoundCheck<'_, '_> {
-    /// Whether the core gives the type `ty` the trait `item` of the text parsers (§22.6.4): `TableRow` to `f64` and to a
-    /// tuple of `f64`, `Integer` to the integer types. `false` for any other trait or type.
-    fn core_text_element(item: LanguageItem, ty: &CheckedType) -> bool {
-        match item {
-            LanguageItem::TableRow => *ty == CheckedType::F64 || matches!(ty, CheckedType::Tuple(parts) if !parts.is_empty() && parts.iter().all(|part| *part == CheckedType::F64)),
-            LanguageItem::Integer => ty.is_integer(),
-            _ => false,
+    /// Whether a `std` impl of the trait `item` is written for `ty` (the leaf impls of `RecordValue`, `TableRow` and
+    /// `Integer`, in `std/records.msl` and `std/io.msl`).
+    fn std_impl_exists(&mut self, item: LanguageItem, ty: &CheckedType) -> bool {
+        let Some(declaration) = self.checker.state.design.language_items().declaration(item) else { return false };
+        let table = std::rc::Rc::clone(&self.checker.state.traits);
+        let checker = &mut *self.checker;
+        !table.implementing(ty, declaration, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).is_empty()
+    }
+
+    /// Whether `ty` implements `TableRow` (§22.6.4): the leaves by the impls of `std/io.msl`, and structurally (P1.12) a
+    /// tuple, an array and a struct whose every part has it.
+    pub(in crate::types) fn carries_table_row(&mut self, ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::TableRow),
+            CheckedType::Tuple(parts) => !parts.is_empty() && parts.iter().all(|part| self.carries_table_row(part)),
+            CheckedType::Array(element, _) => self.carries_table_row(element),
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.expressions().fields_of(*decl) {
+                Some(fields) => fields.iter().all(|field| self.carries_table_row(&field.value_type)),
+                None => false,
+            },
+            other => self.std_impl_exists(LanguageItem::TableRow, other),
         }
     }
 
-    /// Whether `ty` implements `RecordValue` (§3.2.13): a type with `Repr`, `str`, a struct, tuple, array or `Option` of
-    /// such leaves, or a type parameter bounded by it. `()` alone has no `Repr`, so it is no field type.
+    /// Whether `ty` implements `RecordValue` (§3.2.13): the leaves by the impls of `std/records.msl`, and structurally
+    /// (P1.12) a tuple, an array, an `Option`, a struct and an enum whose every part has it, or a type parameter
+    /// bounded by it. `()` alone has no `Repr`, so it is no field type.
     pub(in crate::types) fn carries_record_value(&mut self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
-            CheckedType::Str => true,
-            other => self.checker.trait_typing().repr_levels(other).is_some() || self.checker.expressions().is_plain_composite(other, true),
+            CheckedType::Tuple(parts) if !parts.is_empty() => parts.iter().all(|part| self.record_part(part)),
+            CheckedType::Array(element, _) | CheckedType::Option(element) => self.record_part(element),
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.expressions().fields_of(*decl) {
+                Some(fields) => fields.iter().all(|field| self.record_part(&field.value_type)),
+                None => false,
+            },
+            CheckedType::Enum(_) => self.checker.trait_typing().repr_levels(ty).is_some() || self.checker.expressions().is_plain_composite(ty, true),
+            other => self.std_impl_exists(LanguageItem::RecordValue, other),
         }
+    }
+
+    /// Whether one part of a structural `RecordValue` has it: `()` is a part, as it is of `Repr` types.
+    fn record_part(&mut self, part: &CheckedType) -> bool {
+        *part == CheckedType::Unit || self.carries_record_value(part)
     }
 
     /// Whether `ty` implements `RecordFields` (§3.2.13): an anonymous record type whose every field carries a

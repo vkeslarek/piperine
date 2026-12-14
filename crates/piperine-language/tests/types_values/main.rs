@@ -5,5 +5,6 @@ mod explicit;
 mod integers;
 mod number_widths;
 mod operators;
+mod records;
 mod value_semantics;
 mod values;
