@@ -52,9 +52,9 @@ impl<'design> DeclarationShapeCheck<'design> {
                         out.push((data.file, diagnostic));
                     }
                 }
-                DeclarationKind::Nature(n) if n.kind == NatureKind::Invalid => {
+                DeclarationKind::Nature(_) if design.nature_kind_while_resolving(id) == NatureKind::Invalid => {
                     if let Some(name) = &data.name {
-                        let message = format!("nature `{}` repeats a field, mixes discrete and continuous fields, or has neither `value` nor `potential`", name.text);
+                        let message = format!("nature `{}` repeats a field, mixes discrete and continuous capabilities, or has neither a `value` nor a `potential`: it implements `Discrete<V>` or `Potential<Q>` once, and `Flow<Q>` only with `Potential<Q>` (§4 rule 2)", name.text);
                         out.push((data.file, Diagnostic::new("E0201", message, name.span, "invalid nature")));
                     }
                 }
@@ -257,10 +257,11 @@ impl<'design> BundleShape<'design> {
                 continue;
             }
             let Some(nature) = self.design.nature_of(data.value_type) else { continue };
-            let DeclarationKind::Nature(nature_data) = &self.design.declaration_data(nature).kind else { continue };
+            let DeclarationKind::Nature(_) = &self.design.declaration_data(nature).kind else { continue };
+            let nature_kind = self.design.nature_kind_while_resolving(nature);
             let (name, span) = self.field_name(field);
             let resolved = self.design.is_resolved_nature_while_resolving(nature);
-            let message = match (nature_data.kind, data.direction) {
+            let message = match (nature_kind, data.direction) {
                 (NatureKind::Discrete, None) if !resolved => format!("the field `{name}` is of a one-driver nature and needs `in` or `out` (§7 rule 2)"),
                 (NatureKind::Discrete, Some(_)) if resolved => {
                     format!("the field `{name}` is of a resolved nature and takes no direction (§7 rule 2)")

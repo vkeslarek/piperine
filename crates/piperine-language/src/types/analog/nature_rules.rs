@@ -28,7 +28,7 @@ impl NatureRules {
     /// three, so no rule that asks is satisfied by it.
     pub(in crate::types) fn of(design: &Design, nature: DeclarationId) -> NatureRules {
         let kind = match &design.declaration_data(nature).kind {
-            DeclarationKind::Nature(data) => data.kind,
+            DeclarationKind::Nature(_) => design.nature_kind(nature),
             // a nature parameter bound by `Resolve` stands for a resolved discrete nature (§22.3)
             DeclarationKind::GenericParam(_) if GenericSignature::resolve_bound(design, nature).is_some() => {
                 return NatureRules { one_driver: false, signal_flow: false, resolved: true, flow: false, carries_values: true };
@@ -42,7 +42,7 @@ impl NatureRules {
             }
             NatureKind::SignalFlow => NatureRules { one_driver: false, signal_flow: true, resolved: false, flow: false, carries_values: false },
             NatureKind::Conservative => NatureRules { one_driver: false, signal_flow: false, resolved: false, flow: true, carries_values: false },
-            NatureKind::Invalid => NatureRules { one_driver: false, signal_flow: false, resolved: false, flow: false, carries_values: false },
+            NatureKind::Invalid | NatureKind::ByCapability => NatureRules { one_driver: false, signal_flow: false, resolved: false, flow: false, carries_values: false },
         }
     }
 

@@ -4968,7 +4968,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C413 (NAME-16 AC 2): `carriers::name16_ac2_nature_implements_both_neither_two_e0201` passes (`lang-types-carriers`)
+- [x] C413 (NAME-16 AC 2): `carriers::name16_ac2_nature_implements_both_neither_two_e0201` passes (`lang-types-carriers`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carriers.rs`
 **Gate**: Build; Run lang-types-carriers

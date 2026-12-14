@@ -1,6 +1,6 @@
 //! Scope: the reflection of a nature declared with no body (`nature N;`), which holds no field and no quantity.
 
-use piperine_language::pom::{Design, Reflect};
+use piperine_language::pom::Design;
 
 #[test]
 fn a_nature_with_no_body_has_no_fields() {

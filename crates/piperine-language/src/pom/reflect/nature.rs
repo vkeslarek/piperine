@@ -25,10 +25,10 @@ impl<'d> ReflectedNature<'d> {
         }
     }
 
-    /// `Conservative`, `SignalFlow`, `Discrete`, `Resolved` or `Invalid`, by
-    /// the fields declared.
+    /// `Conservative`, `SignalFlow`, `Discrete` or `Invalid`, by the fields declared, or for a nature with no body by the impls of
+    /// `Discrete`, `Potential` and `Flow` it has.
     pub fn kind(self) -> NatureKind {
-        self.data().kind
+        self.declaration.design().nature_kind(self.declaration.id())
     }
 
     /// The nature's generic parameters in declaration order.

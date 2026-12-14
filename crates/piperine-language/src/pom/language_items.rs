@@ -79,6 +79,12 @@ pub enum LanguageItem {
     Shr,
     /// `std::traits::Resolve`, the drives of a discrete nature combined (§4 rule 8).
     Resolve,
+    /// `std::core::Discrete`, the capability of a nature whose carriers hold a value (§4 rule 2).
+    DiscreteCapability,
+    /// `std::core::Potential`, the capability of a nature whose carriers have a potential (§4 rule 2).
+    PotentialCapability,
+    /// `std::core::Flow`, the capability of a nature whose carriers have a flow (§4 rule 2).
+    FlowCapability,
     /// `std::io::TableRow`, the rows `parse_table` reads: an `f64` or a tuple of `f64` (§22.6.4).
     TableRow,
     /// `std::io::Integer`, the elements `parse_hex` reads: the integer types (§22.6.4).
@@ -356,7 +362,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 167] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 170] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -388,6 +394,9 @@ impl LanguageItem {
         (LanguageItem::Shl, "traits::Shl", ItemShape::Trait),
         (LanguageItem::Shr, "traits::Shr", ItemShape::Trait),
         (LanguageItem::Resolve, "traits::Resolve", ItemShape::Trait),
+        (LanguageItem::DiscreteCapability, "core::Discrete", ItemShape::Trait),
+        (LanguageItem::PotentialCapability, "core::Potential", ItemShape::Trait),
+        (LanguageItem::FlowCapability, "core::Flow", ItemShape::Trait),
         (LanguageItem::TableRow, "io::TableRow", ItemShape::Trait),
         (LanguageItem::Integer, "io::Integer", ItemShape::Trait),
         (LanguageItem::DefaultFunction, "traits::Default::default", ItemShape::Function),

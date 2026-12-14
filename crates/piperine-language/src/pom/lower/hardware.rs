@@ -13,7 +13,7 @@ use crate::pom::resolution::{NatureKind, PortKind};
 
 impl Lowerer<'_> {
     /// The kind of a nature from the fields it declares: one `potential` is
-    /// `SignalFlow`, with one `flow` `Conservative`, one `value` `Discrete`; anything else is
+    /// `SignalFlow`, with one `flow` `Conservative`, one `value` `Discrete`, none at all `ByCapability`; anything else is
     /// `Invalid`. Whether a discrete nature is resolved is the checker's question (its `impl Resolve`).
     fn nature_kind(fields: &[ast::NatureField]) -> NatureKind {
         let count = |f: fn(&ast::NatureFieldKind) -> bool| fields.iter().filter(|n| f(&n.kind)).count();
@@ -21,6 +21,7 @@ impl Lowerer<'_> {
         let flows = count(|k| matches!(k, ast::NatureFieldKind::Quantity { which: QuantityRole::Flow, .. }));
         let values = count(|k| matches!(k, ast::NatureFieldKind::Value(_)));
         match (potentials, flows, values) {
+            (0, 0, 0) => NatureKind::ByCapability,
             (1, 1, 0) => NatureKind::Conservative,
             (1, 0, 0) => NatureKind::SignalFlow,
             (0, 0, 1) => NatureKind::Discrete,

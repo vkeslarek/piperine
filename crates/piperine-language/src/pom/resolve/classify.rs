@@ -13,7 +13,7 @@ use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData, 
 use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyTypeId};
 use super::super::language_items::LanguageItem;
-use super::super::resolution::{CallClass, PortKind, PomResolution, StructClass};
+use super::super::resolution::{CallClass, NatureKind, PortKind, PomResolution, StructClass};
 use crate::msl::Diagnostic;
 
 /// One call, classified: the class, and what its named arguments and param
@@ -163,10 +163,48 @@ impl Design {
 
     /// Whether one of `impls` is an `impl Resolve<X, V> for ..` block.
     fn implements_resolve(&self, impls: Vec<DeclarationId>) -> bool {
-        impls.into_iter().any(|decl| match &self.declaration_data(decl).kind {
-            DeclarationKind::Impl(data) => data.trait_.and_then(|path| self.path_node(path).segments.last().map(|segment| segment.resolution)).is_some_and(|res| self.language_items().names(res, LanguageItem::Resolve)),
-            _ => false,
-        })
+        self.capability_count(&impls, LanguageItem::Resolve) > 0
+    }
+
+    /// How many of `impls` are `impl <item><..> for ..` blocks of the language item `item`.
+    fn capability_count(&self, impls: &[DeclarationId], item: LanguageItem) -> usize {
+        impls
+            .iter()
+            .filter(|decl| match &self.declaration_data(**decl).kind {
+                DeclarationKind::Impl(data) => data.trait_.and_then(|path| self.path_node(path).segments.last().map(|segment| segment.resolution)).is_some_and(|res| self.language_items().names(res, item)),
+                _ => false,
+            })
+            .count()
+    }
+
+    /// The kind of `nature`, once resolution has finished: the kind its fields gave, or for a nature with no body the kind its impls give.
+    pub fn nature_kind(&self, nature: DeclarationId) -> NatureKind {
+        self.nature_kind_of_impls(nature, self.impls_of(nature))
+    }
+
+    /// [`Design::nature_kind`] while resolution still writes the self types: the impls found by a scan.
+    pub(crate) fn nature_kind_while_resolving(&self, nature: DeclarationId) -> NatureKind {
+        self.nature_kind_of_impls(nature, self.impls_while_resolving(nature))
+    }
+
+    /// The kind `nature` has, reading `impls` when it was declared with no body (§4 rule 2): one `Discrete<V>` is discrete, one
+    /// `Potential<Q>` is signal-flow and with one `Flow<Q>` conservative; both kinds, neither, two of one, or a `Flow` alone are invalid.
+    fn nature_kind_of_impls(&self, nature: DeclarationId, impls: Vec<DeclarationId>) -> NatureKind {
+        let DeclarationKind::Nature(data) = &self.declaration_data(nature).kind else { return NatureKind::Invalid };
+        if data.kind != NatureKind::ByCapability {
+            return data.kind;
+        }
+        let counts = (
+            self.capability_count(&impls, LanguageItem::DiscreteCapability),
+            self.capability_count(&impls, LanguageItem::PotentialCapability),
+            self.capability_count(&impls, LanguageItem::FlowCapability),
+        );
+        match counts {
+            (1, 0, 0) => NatureKind::Discrete,
+            (0, 1, 0) => NatureKind::SignalFlow,
+            (0, 1, 1) => NatureKind::Conservative,
+            _ => NatureKind::Invalid,
+        }
     }
 }
 

@@ -471,3 +471,35 @@ fn a_probe_on_a_childs_private_node_is_e0244() {
         assert!(CheckedSource::standard_design_of(&src).diagnostics().is_empty(), "{body}");
     }
 }
+
+/// A nature declared with no body has the kind its impls give (§4 rule 2).
+struct CapabilityNatures;
+
+impl CapabilityNatures {
+    /// The codes of the diagnostics a design written over the prelude gives, in order.
+    fn codes(src: &str) -> Vec<String> {
+        let design = Design::builder().source("top.msl", src).build();
+        design.diagnostics().iter().map(|diagnostic| diagnostic.diagnostic.code.to_string()).collect()
+    }
+}
+
+#[test]
+fn name16_ac2_nature_implements_both_neither_two_e0201() {
+    let quantities = "struct Volts; struct Amps;\n";
+    let valid = format!("{quantities}nature A;\nimpl Potential<Volts> for A {{}}\nnature B;\nimpl Potential<Volts> for B {{}}\nimpl Flow<Amps> for B {{}}\nnature C<T: Repr>;\nimpl<T: Repr> Discrete<T> for C<T> {{}}\n");
+    assert_eq!(CapabilityNatures::codes(&valid), Vec::<String>::new(), "a discrete, a signal-flow and a conservative nature are valid");
+    let design = Design::builder().source("top.msl", &valid).build();
+    let kind = |name: &str| design.nature(name).expect("the nature").kind();
+    use piperine_language::pom::NatureKind;
+    assert_eq!((kind("A"), kind("B"), kind("C")), (NatureKind::SignalFlow, NatureKind::Conservative, NatureKind::Discrete));
+    let invalid = [
+        ("both", "nature N;\nimpl Potential<Volts> for N {}\nimpl Discrete<bool> for N {}\n"),
+        ("neither", "nature N;\n"),
+        ("two potentials", "nature N;\nimpl Potential<Volts> for N {}\nimpl Potential<Amps> for N {}\n"),
+        ("two discretes", "nature N;\nimpl Discrete<bool> for N {}\nimpl Discrete<u8> for N {}\n"),
+        ("flow alone", "nature N;\nimpl Flow<Amps> for N {}\n"),
+    ];
+    for (label, body) in invalid {
+        assert_eq!(CapabilityNatures::codes(&format!("{quantities}{body}")), ["E0201"], "{label}");
+    }
+}

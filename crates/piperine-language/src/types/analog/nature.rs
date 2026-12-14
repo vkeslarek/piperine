@@ -135,7 +135,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         let DeclarationKind::Impl(data) = &design.declaration_data(decl).kind else { return };
         let (file, span) = (design.declaration_data(decl).file, design.declaration_data(decl).span);
         let Some(nature) = (match design.type_resolution(data.self_value_type) {
-            PomResolution::Declaration(target) if matches!(&design.declaration_data(target).kind, DeclarationKind::Nature(nature) if nature.kind == NatureKind::Discrete) => Some(target),
+            PomResolution::Declaration(target) if matches!(&design.declaration_data(target).kind, DeclarationKind::Nature(_)) && design.nature_kind(target) == NatureKind::Discrete => Some(target),
             _ => None,
         }) else {
             self.refuse(file, span, "`impl Resolve` is written for a discrete nature (§4 rule 8)");

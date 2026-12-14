@@ -346,7 +346,6 @@ spec-closure	C409	run lang-types-carriers names no test carriers::name15_ac2_v_w
 spec-closure	C410	run lang-types-generics names no test generic_modules::name15_ac3_generic_module_n_continuous_checked_once_definition
 spec-closure	C411	run lang-elab-analog names no test probes::name15_ac4_user_fn_volts_reads_electrical_vsignal_user
 spec-closure	C412	run lang-msl names no test parser::name16_ac1_nature_n_written_accept_body_refused_parse
-spec-closure	C413	run lang-types-carriers names no test carriers::name16_ac2_nature_implements_both_neither_two_e0201
 spec-closure	C414	run lang-types-carriers names no test carriers::name16_ac3_two_continuous_natures_one_q_connect
 spec-closure	C415	run lang-elab-analog names no test natures::name16_ac4_quantity_units_abstol_unknown_equal_bit_bit
 spec-closure	C416	run lang-elab-analog names no test closure_params::elab12_ac1_module_calls_param_closure_type_analog_ports

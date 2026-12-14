@@ -90,6 +90,9 @@ pub enum NatureKind {
     Conservative,
     /// A nature with a potential field and no flow field.
     SignalFlow,
+    /// A nature declared with no body (`nature N;`): its kind is the one its impls of `Discrete`, `Potential` and `Flow`
+    /// give, read by [`Design::nature_kind`](crate::pom::Design::nature_kind).
+    ByCapability,
     /// The declared fields do not form a valid nature kind.
     Invalid,
 }
