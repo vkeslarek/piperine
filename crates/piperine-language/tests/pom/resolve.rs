@@ -180,6 +180,31 @@ fn name01_ac2_item_provided_engine_std_declare_extern_intrinsic() {
 }
 
 #[test]
+fn name01_ac5_local_item_binding_has_name_prelude_item() {
+    // NAME-01 AC 5: a local item or binding named like a prelude item (`Nature`, `str`, `bool`, `u8`) shadows it, as any
+    // import does: its uses name the local, and no code is reported.
+    let src = "\
+struct Nature {}
+struct str {}
+struct bool {}
+struct u8 {}
+fn items(a: Nature, b: str, c: bool, d: u8) {}
+fn bindings() { let Nature = 1; let str = 2; let bool = 3; let u8 = 4; Nature; str; bool; u8; }
+";
+    let design = PomSource::build(src);
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    for name in ["Nature", "str", "bool", "u8"] {
+        let item = NameResolutions::declaration(&design, name);
+        let local = NameResolutions::local(&design, "bindings", name);
+        let uses = NameResolutions::resolutions(&design, name);
+        assert_eq!(uses.len(), 2, "`{name}`: one type use, one value use");
+        assert_eq!(uses[0], [item], "`{name}` in a signature is the local item");
+        assert_eq!(uses[1], [local], "`{name}` as a value is the local binding");
+        assert_eq!(design.language_items().primitive(item), None, "`{name}` is no primitive of std");
+    }
+}
+
+#[test]
 fn name01_ac4_std_item_named_short_name_full_path() {
     // NAME-01 AC 4: a `std` item named by its short name, by its full path or through a re-export is one item:
     // `potential(n)`, `std::core::solve::potential(n)` and `m::reads(n)` are the one probe, `bool` and `std::core::bool`
@@ -942,11 +967,13 @@ fn multiplicity_and_dtemp_are_ordinary_names() {
 
 #[test]
 fn core_names_cannot_be_redeclared() {
+    // §14 rule 1 (S16): `gnd` is the one name no item takes; `Nature` and `str` are declarations of `std::core` and shadow
+    // like any prelude name (this test pinned all three as `E0457` before the spec retired the two).
     let src = "fn gnd() {}\ntrait Nature {}\nstruct str {}\n";
     let design = PomSource::build(src);
     let found = PreludeDesign::with_code(&design, "E0457");
     let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
-    assert_eq!(at, ["gnd", "Nature", "str"], "{:?}", design.diagnostics());
+    assert_eq!(at, ["gnd"], "{:?}", design.diagnostics());
 }
 
 #[test]

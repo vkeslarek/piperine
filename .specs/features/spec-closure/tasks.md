@@ -5101,7 +5101,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C45 (NAME-01 AC 5): `resolve::name01_ac5_local_item_binding_has_name_prelude_item` passes (`lang-pom`)
+- [x] C45 (NAME-01 AC 5): `resolve::name01_ac5_local_item_binding_has_name_prelude_item` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-pom
