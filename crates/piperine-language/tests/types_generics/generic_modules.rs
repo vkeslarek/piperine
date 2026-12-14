@@ -53,7 +53,7 @@ fn a_param_of_a_type_parameter_is_typed_under_its_bounds() {
     assert_eq!(GenericModuleCheck::pairs(clean), vec![], "a param of T with a default over T");
     let wrong = "module Dff<T: Repr + Default>(in d: Bit<T>) { reset: T = true; }\n";
     assert!(GenericModuleCheck::codes(wrong).iter().any(|code| code == "E0432" || code == "E0180"), "{:?}", GenericModuleCheck::pairs(wrong));
-    let template = "module Host<C: Fn(f64)>(x: f64) { cell: C; }\n";
+    let template = "module Host<C: Fn(f64)>(x: Electrical) { cell: C; }\n";
     assert_eq!(GenericModuleCheck::pairs(template), vec![], "a param of a template type is typed");
 }
 

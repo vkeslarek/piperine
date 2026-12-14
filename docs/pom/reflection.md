@@ -1128,7 +1128,7 @@ module Top() {
     signal a: Electrical;
     signal b: Electrical;
     let r1 = Resistor(a, b) { r: 1k };
-    let r2 = Resistor { tc: Some(0.5) }(a, b);
+    let r2 = Resistor(a, b) { tc: Some(0.5) };
 }
 "#;
 let design = Design::builder().source("top.msl", src).build();

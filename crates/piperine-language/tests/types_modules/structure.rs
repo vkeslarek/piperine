@@ -51,10 +51,10 @@ const HOLD: &str = "module Hold(x: f64, out q: Bit<f64>) { q = x; }\n";
 
 #[test]
 fn a_continuous_argument_read_by_a_callee_definition_is_e0336() {
-    // AS-08 AC 4 (§8.3.9, §8.2.5): `Hold` reads its value input `x` in the definition `q = x`, which is
-    // a discrete expression; a probe passed as `x` is read there as if written in the definition, so
-    // `E0336` at the call, naming the input `x`. The same input read through a `let` of the callee is
-    // the same read.
+    // AS-08 AC 4 (§8.3.9, §8.2.5), re-pinned by CALL-06 AC 1: `Hold` lists the value input `x` in the port list of a module with
+    // no result and drives `out q`, so a device cannot have a result and `x` is `E0324` at its type. The call is still judged:
+    // a probe passed as `x` is read by the definition `q = x`, so `E0336` at the call, naming the input `x`, as before. The
+    // operand form of the rule is held by the tests of a module with a result (`results.rs`).
     for (items, call) in [
         (HOLD, "Hold(v(a), q)"),
         ("module Hold(x: f64, out q: Bit<f64>) { let y = x * 2.0; q = y; }\n", "Hold(v(a), q)"),
@@ -63,24 +63,25 @@ fn a_continuous_argument_read_by_a_callee_definition_is_e0336() {
         let src = format!("{items}module Top(a: Electrical) {{ signal q: Bit<f64>; let h = {call}; }}");
         let found = CheckedSource::standard_expected_diagnostics(&src);
         let codes: Vec<&str> = found.iter().map(|d| &*d.diagnostic.code).collect();
-        assert_eq!(codes, ["E0336"], "{call}: {:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        assert_eq!(&src[found[0].diagnostic.span().range()], call, "the error is at the call");
-        assert!(found[0].diagnostic.message.contains("`x`"), "{call}: it names the input: {}", found[0].diagnostic.message);
+        assert_eq!(codes, ["E0324", "E0336"], "{call}: {:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::snippet(&src, &found[0]), "f64", "the first error is at the type of the port");
+        assert_eq!(&src[found[1].diagnostic.span().range()], call, "the second is at the call");
+        assert!(found[1].diagnostic.message.contains("`x`"), "{call}: it names the input: {}", found[1].diagnostic.message);
     }
 }
 
 #[test]
 fn a_discrete_argument_read_by_a_callee_definition_is_accepted() {
-    // AS-08 AC 4, the other side: a literal, a param or a carrier read is discrete, so a definition may
-    // read it; and a continuous argument for an input that only an `analog` block reads is no
-    // definition's read (the `analog` rule, `E0150`, is not this one).
+    // AS-08 AC 4, the other side, re-pinned by CALL-06 AC 1: a device that lists a value type is `E0324` whatever it is given, a
+    // literal, a param, a carrier or a probe; the call has no other error, and the declaration is the one.
     for call in ["Hold(2.0, q)", "Hold(k * 2.0, q)", "Hold(c, q)"] {
         let src = format!("{HOLD}module Top(a: Electrical, in c: Bit<f64>) {{ k: f64 = 1.0; signal q: Bit<f64>; let h = {call}; }}");
-        let design = CheckedSource::standard_design_of(&src);
-        Types::check(&design, "Top").unwrap_or_else(|d| panic!("{call}: {:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&found), ["E0324"], "{call}: {:?}", CheckedSource::messages(&found));
     }
     let src = "module Probe(x: f64, p: Electrical) { }\nanalog for Probe { v(p) +> x; }\nmodule Top(a: Electrical) { let h = Probe(v(a), a); }";
-    Types::check(&CheckedSource::standard_design_of(src), "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
+    let found = CheckedSource::standard_expected_diagnostics(src);
+    assert_eq!(CheckedSource::codes(&found), ["E0324"], "{:?}", CheckedSource::messages(&found));
 }
 
 /// A child with a `pub` node, carrier, param and `let`, and an item of each that is not `pub`.
@@ -239,7 +240,7 @@ fn an_attribute_other_than_stage_on_a_port_is_e0904() {
 fn doc_stands_where_a_doc_comment_attaches() {
     // A.1, A.4 rule 1: `#[doc]` and `///` stand on a port, a struct field and an enum variant alike; a function parameter takes neither.
     for written in ["#[doc = \"x\"]", "/// x"] {
-        let src = format!("struct S {{ {written}\n a: f64 }}\nenum E {{ {written}\n A, B }}\nmodule Top({written}\n x: f64) {{ }}");
+        let src = format!("struct S {{ {written}\n a: f64 }}\nenum E {{ {written}\n A, B }}\nmodule Top({written}\n x: Electrical) {{ }}");
         CheckedSource::assert_standard_top_clean(&src, "Top");
     }
 }

@@ -127,9 +127,16 @@ impl CarrierTyping<'_, '_> {
     /// The type of a port or a signal: a node of a conservative nature, a carrier of `Bit<T>`,
     /// or `P0001` and `None`.
     pub(in crate::types) fn port_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        let lowered = self.expressions().lower_type(ty)?;
+        self.port_type_of(ty, lowered)
+    }
+
+    /// The port type of `ty` once it is lowered to `lowered`: the same classification as `port_type`, for a caller that
+    /// already holds the lowered type (the port list check reads it first).
+    pub(in crate::types) fn port_type_of(&mut self, ty: BodyTypeId, lowered: CheckedType) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.declaration_data(node.owner).file;
-        match self.expressions().lower_type(ty)? {
+        match lowered {
             CheckedType::Node(nature) => {
                 let rules = NatureRules::of(self.state.design, nature);
                 if rules.flow || rules.signal_flow {

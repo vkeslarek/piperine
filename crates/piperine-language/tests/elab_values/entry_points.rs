@@ -221,13 +221,19 @@ fn a_top_node_port_gets_one_host_source_instance() {
 
 #[test]
 fn a_top_value_input_is_e0811() {
-    // PI-07 AC 6, §23.1 rule 1: a value input has no host source; E0811 names it, at its name
-    let src = "module Top(x: f64) { }";
-    let err = SourceElaboration::run(src, "Top").expect_err("a value input on the top");
+    // PI-07 AC 6, §23.1 rule 1: an operand of a top (a module with a result) has no host source; E0811 names it, at its name.
+    // A top with no result lists carriers only, so a value type in its list is `E0324` before elaboration (CALL-06 AC 1).
+    let src = "module Top(x: f64) -> f64 { x }";
+    let err = SourceElaboration::run(src, "Top").expect_err("an operand on the top");
     assert_eq!(SourceElaboration::codes(&err), ["E0811"]);
     assert!(err[0].diagnostic.message.contains("`x`"), "{}", err[0].diagnostic.message);
     let span = err[0].diagnostic.span();
     assert_eq!(&src[span.start..span.end], "x");
+    let src = "module Top(x: f64) { }";
+    let err = SourceElaboration::run(src, "Top").expect_err("a value type in the list of a top with no result");
+    assert_eq!(SourceElaboration::codes(&err), ["E0324"]);
+    let span = err[0].diagnostic.span();
+    assert_eq!(&src[span.start..span.end], "f64");
 }
 
 #[test]

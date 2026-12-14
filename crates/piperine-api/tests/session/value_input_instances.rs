@@ -82,9 +82,9 @@ fn sm20_ac2_let_v1_voltagesource_a_gnd_dc_some() {
     ValueInputRun::reads_sweeps_and_names_the_source();
 }
 
-/// `Top`: a source of 1 V at `vin`, 1 kOhm to `mid` and 3 kOhm to ground, and a behavioural source at `y` whose value input
-/// reads the voltage across the first resistor, over 1 kOhm to ground. (A flow probe there, `2000.0 * i(vin, mid)`, is a
-/// legal value input too, §8.3.1; this design reads the voltage so the placement is inlined for the value input alone.)
+/// `Top`: a source of 1 V at `vin`, 1 kOhm to `mid` and 3 kOhm to ground, and a behavioural source at `y` that lists its value
+/// as a value type in its port list, over 1 kOhm to ground. A module with no result lists carriers only, so the design is
+/// `E0324`; the device returns in the sensing form with the sensing closure of the behavioural sources, with its numbers (`y` at 0.5 V).
 const SENSED: &str = "use std::spice::source::VoltageSource;\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
     pub module BehavioralVoltageSource(p: Electrical, n: Electrical, value: f64) {}\nanalog for BehavioralVoltageSource { v(p, n) +> value; }\n\
     module Top() {\n    signal vin: Electrical;\n    signal mid: Electrical;\n    signal y: Electrical;\n\
@@ -92,28 +92,22 @@ const SENSED: &str = "use std::spice::source::VoltageSource;\npub module Resisto
     \x20   let b1 = BehavioralVoltageSource {}(y, gnd, 2.0 * v(vin, mid));\n    let r3 = Resistor(y, gnd) { r: 1k };\n}\n";
 
 #[test]
-fn a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801() {
-    // GAPS L104: the value input reads a probe of the placer, so the placement is inlined into `Top` with no instance of its
-    // own; the host names no `i(b1)` until the behavioural source takes a closure
+fn a_device_that_lists_a_value_type_is_e0324() {
+    // CALL-06 AC 1: the behavioural source that lists `value: f64` has no result, so its list holds carriers only; the project
+    // does not check, and no run starts from it (SM-10's numbers return with T481)
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("sensed.msl");
     std::fs::write(&file, SENSED).expect("write");
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["i(b1)".into()], ..RequestOverrides::default() };
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], ..RequestOverrides::default() };
     let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
     match refused {
-        Err(Failure::Host { code, message }) => {
-            assert_eq!(code, "E0801", "{message}");
-            assert!(message.contains("i(b1)") && message.contains("no instance of that path"), "{message}");
+        Err(Failure::Diagnostics { found, .. }) => {
+            let codes: Vec<&str> = found.iter().map(|d| &*d.diagnostic.code).collect();
+            assert_eq!(codes, ["E0324"], "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         }
-        other => panic!("`i(b1)` is E0801 while the placement is inlined, found {other:?}"),
+        other => panic!("a value type in a device's list is E0324, found {other:?}"),
     }
-    // the inlined source still drives `y`: 2 * 0.25 V = 0.5 V
-    let print = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], ..RequestOverrides::default() };
-    let spec = project.request(None, &print).unwrap_or_else(|f| panic!("{f}"));
-    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
-    assert!((ValueInputRun::value(&table, "Top.y") - 0.5).abs() < 1e-9, "{table:?}");
 }
 
 /// `Top`: a source of 1 V at `a` over a placement `let l = Load(a);` of a module with a result, its param `r` of 1 kOhm.

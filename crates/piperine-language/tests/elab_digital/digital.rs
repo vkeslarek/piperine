@@ -227,13 +227,13 @@ fn a_top_with_discrete_ports_gets_one_net_per_port() {
     assert_eq!(read.net_paths(), ["Top.en", "Top.pgood", "Top.s"]);
     assert_eq!(read.nets_of("Top"), ["Top.en", "Top.pgood", "Top.s"]);
     assert!(ir.nets().all(|n| n.declared_by().path() == "Top"));
-    // A value input on the top has no host source: `E0811` at its name (§23.1 rule 1).
+    // A value type in the list of a top with no result is `E0324` at its type (CALL-06 AC 1); the host drives carriers only.
     let src = "module Top(in en: Bit, p: f64) { }";
-    let err = SourceElaboration::run(src, "Top").expect_err("a value input on the top");
-    assert_eq!(SourceElaboration::codes(&err), ["E0811"]);
+    let err = SourceElaboration::run(src, "Top").expect_err("a value type in the list of the top");
+    assert_eq!(SourceElaboration::codes(&err), ["E0324"]);
     assert!(err[0].diagnostic.message.contains("`p`"), "{}", err[0].diagnostic.message);
     let span = err[0].diagnostic.span();
-    assert_eq!(&src[span.start..span.end], "p");
+    assert_eq!(&src[span.start..span.end], "f64");
 }
 
 #[test]

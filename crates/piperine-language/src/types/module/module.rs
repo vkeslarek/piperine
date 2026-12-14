@@ -21,7 +21,7 @@ impl ModuleTyping<'_, '_> {
     /// A default is the first commit of an `out` carrier (`E0210`); on any other port it is
     /// outside the subset.
     pub(in crate::types) fn port(&mut self, decl: DeclarationId, port: &PortData, file: FileId) {
-        let ty = self.carriers().port_type(port.value_type);
+        let ty = self.listed_port_type(decl, port, file);
         if let Some(carrier) = ty.as_ref().filter(|t| matches!(t, CheckedType::Carrier { .. }) || (matches!(t, CheckedType::Array(..)) && t.is_carrier_element())) {
             self.state.result.carriers.insert(decl, carrier.clone());
         }

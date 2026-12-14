@@ -23,7 +23,7 @@ time-dependent behavior is written in `analog for` and `digital for` blocks (§1
 ```
 module_decl    ::= attrs 'pub'? ( 'extern' STRING )? 'module' IDENT generics?
                    '(' ( port ',' )* ')' ( '->' type )? ( 'where' expr )? '{' module_item* expr? '}'
-port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: a value input; attrs: doc comments and `#[doc]`; `#[stage(S)]` on a port of an `extern "intrinsic"` module; any other attribute is `E0904`
+port           ::= attrs dir? IDENT ':' ( sigtype | type ) ( '=' expr )?         // a value type: an operand, in a module with a result (§8.1.4); attrs: doc comments and `#[doc]`; `#[stage(S)]` on a port of an `extern "intrinsic"` module; any other attribute is `E0904`
 dir            ::= 'in' | 'out'
 sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat '=' expr ';' )
@@ -101,18 +101,19 @@ analog for Resistor {
 
 ### 8.1 Ports and params
 
-A **port** is a name in a module's port list. It is a carrier, a bundle of carriers, or a value
-input. A **param** is a value fixed during a solve: the model reads it, the host sets it.
+A **port** is a name in a module's port list. It is a carrier, a bundle of carriers, or, in a
+module with a result, an operand. A **param** is a value fixed during a solve: the model reads it, the host sets it.
 
 | Port | Written | Connected to |
 | --- | --- | --- |
 | carrier of a one-driver discrete nature | `in a: Bit<T>`, `out q: Bit<T> [= initial]` | a carrier; an `in` port also takes a discrete expression, which is an anonymous definition (§8.2.9) |
 | carrier of any other nature | `p: Electrical`, `sda: Sda [= initial drive]` (`Sda` a nature that implements `Resolve`) | a carrier (a net) |
 | bundle | `tx: Stream<T>`, `rx: flip Stream<T>`, `in s: Stream<T>` | a bundle carrier or a bundle literal (§7) |
-| value input | `x: f64` | an expression (§8.3) |
+| operand, in a module with `-> T` only | `x: f64` | an expression (§8.3) |
 
-A **value input** is a port whose type is a value type. At each instance it names the expression
-the parent wrote in that position (§8.3.1).
+An **operand** is a port of a value type in the list of a module with a result. At each instance it
+names the expression the caller wrote in that position (§8.3.1). A module with no result has none:
+a value type in its list is `E0324` (§8.1.4).
 
 A param is written `name: Type [= default] [where condition];` in the body.
 
@@ -128,7 +129,12 @@ argument, a generation range or condition, an array length, a param default and 
 **Static semantics: ports**
 
 - **§8.1.4** The type of a port decides its kind. A nature or an array of natures makes a carrier
-  port. A bundle type makes a bundle port. Any value type makes a value input.
+  port. A bundle type makes a bundle port. A value type makes an operand, and only in a module with
+  a result; a value type in the port list of a module with no result is `E0324`, and the message
+  names what to write instead: a param, or a result. **A module with no result is placed: its list
+  is a port list, and names the carriers it is wired to. A module with a result is called: its list
+  is an argument list, and after its carrier ports it takes operands, bound and typed as the
+  arguments of a function are ([§3.2](part_i_values.md#32-parameters-and-calls)).**
 - **§8.1.5** A carrier port of a one-driver discrete nature (§4) **MUST** have a direction, `in` or
   `out`. A carrier port of any other nature **MUST NOT** have one. A bundle port takes no direction,
   `flip` in its type, or `in` (§7). A value input **MUST NOT** have a direction.

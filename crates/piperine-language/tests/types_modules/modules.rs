@@ -82,12 +82,12 @@ fn ports_and_signals_are_nodes_and_gnd_fits_any() {
     Types::check(&design, "Top").expect("gnd of any nature");
 
     // A discrete nature is a carrier, not a node: its port takes a direction (`E0310`, §8.1.5; the
-    // carriers of a project's nature are `types_natures.rs`). A value input of another type is
-    // refused by name.
+    // carriers of a project's nature are `types_natures.rs`). A value type in the list of a module with
+    // no result is `E0324` (CALL-06 AC 1).
     let (_, d) = NatureSource::diagnostics("nature Bit2 { value: bool }\nmodule Top(a: Bit2) { }");
     assert_eq!(CheckedSource::codes(&d), ["E0310"]);
     let (_, d) = NatureSource::diagnostics("module Top(a: str) { }");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0324"]);
 }
 
 #[test]

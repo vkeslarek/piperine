@@ -419,57 +419,52 @@ fn two_placements_with_equal_arguments_are_two_instances() {
     assert_eq!(top.contributions().len(), 3, "the body's potential and one flow row per instance");
 }
 
-#[test]
-fn a_selector_through_a_value_input_is_judged_per_placement() {
-    // AS-02 AC 2 (§11 rule 3, §8.3.9): the selector of `Gate` reads its value input `s`. It is judged
-    // per instance, after substitution: a placement that binds `s` to a probe gets E0414 (the branch
-    // has a potential contribution under a selector that reads a probe); one that binds it to a param
-    // reads params only (AC 3): the kind is fixed at elaboration, the caller's param is structural
-    // and the body is the variant of its value. The placement keeps an instance of its own (SM-11), so the branch is in the
-    // variant of `Gate` its value input selects.
-    let gate = "module Gate(a: Electrical, s: f64) {}\nanalog for Gate { if s > 0.5 { v(a) +> 1.0; } else { i(a, gnd) +> 0.0; } }\n";
-    let probed = format!("{gate}module Top() {{ signal a: Electrical; signal b: Electrical; let g = Gate(a, v(b)); }}");
-    let err = SourceElaboration::run(&probed, "Top").expect_err("a probe selects a potential branch");
-    assert_eq!(SourceElaboration::codes(&err), ["E0414", "E0414"], "one at each contribution under the selector");
-    for (k, kind) in [(1.0, BranchKind::Potential), (0.0, BranchKind::Flow)] {
-        let bound = format!("{gate}module Top() {{ k: f64 = {k:?}; signal a: Electrical; let g = Gate(a, k); }}");
-        let ir = SourceElaboration::ir(&bound, "Top");
-        let top = ir.bodies().find(|b| b.name().starts_with("Top~k=")).expect("a body of the variant of `k`");
-        assert!(top.params()[0].structural, "`k` is structural");
-        let gate = ir.bodies().find(|b| b.name().starts_with("Gate~s=")).expect("a body of the variant of `s`");
-        assert!(gate.params()[0].structural, "`s` is structural");
-        assert_eq!(gate.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "k = {k}");
-        assert_eq!(gate.contributions().len(), 1, "only the selected arm is lowered");
-        assert!(gate.contributions()[0].conditions.is_empty(), "the folded condition is no condition");
+/// The sources of the three tests below: `Gate` lists the value input `s` that its selectors read.
+struct GateSource;
+
+impl GateSource {
+    /// `Gate(a, s: f64)` with the `analog` block `analog`, placed in a `Top` as `Gate(a, {value})`.
+    fn placed(analog: &str, value: &str) -> String {
+        format!("module Gate(a: Electrical, s: f64) {{}}\nanalog for Gate {{ {analog} }}\nmodule Top() {{ k: f64 = 1.0; signal a: Electrical; signal b: Electrical; let g = Gate(a, {value}); }}")
+    }
+
+    /// The single `E0324` that elaborating `src` gives, at the type of `s`.
+    fn assert_e0324_at_the_value_input(src: &str) {
+        let err = SourceElaboration::run(src, "Top").expect_err("a value type in the list of a module with no result");
+        assert_eq!(SourceElaboration::codes(&err), ["E0324"], "{err:?}");
+        let span = err[0].diagnostic.span();
+        assert_eq!(&src[span.start..span.end], "f64");
+        assert!(err[0].diagnostic.message.contains("`s`"), "{}", err[0].diagnostic.message);
     }
 }
 
 #[test]
-fn both_kinds_enabled_through_a_value_input_bound_to_a_param_are_e0415() {
-    // AS-02 AC 5 through AC 2: the selectors of `Gate` read `s`, bound to the param `k`, so they depend
-    // on params only and both are true for `k` = 1: E0415 at elaboration naming the branch, as for
-    // a selector that reads the param directly.
-    let gate = "module Gate(a: Electrical, s: f64) {}\nanalog for Gate { if s > 0.5 { v(a) +> 1.0; } if s > 0.5 { i(a, gnd) +> 1m; } }\n";
-    let src = format!("{gate}module Top() {{ k: f64 = 1.0; signal a: Electrical; let g = Gate(a, k); }}");
-    let err = SourceElaboration::run(&src, "Top").expect_err("both kinds enabled");
-    assert_eq!(SourceElaboration::codes(&err), ["E0415"]);
-    assert!(err[0].diagnostic.message.contains("(a, gnd)"), "{}", err[0].diagnostic.message);
-    // with `k` = 0 neither is enabled in the variant: no contribution, no error
-    SourceElaboration::ir(&src.replace("k: f64 = 1.0", "k: f64 = 0.0"), "Top");
+fn a_selector_read_through_a_value_input_of_a_device_is_e0324() {
+    // AS-02 AC 2 (§11 rule 3, §8.3.9), re-pinned by CALL-06 AC 1: the selector of `Gate` read its value input `s` and was judged per
+    // placement (`E0414` for a probe, the variant of the param's value otherwise). A module with no result lists carriers only, so
+    // `Gate(a, s: f64)` is `E0324` at the type of `s` whatever it is given; the variants by value (`Gate~s=`) return with the
+    // operand of a module with a result (phase 7).
+    let analog = "if s > 0.5 { v(a) +> 1.0; } else { i(a, gnd) +> 0.0; }";
+    GateSource::assert_e0324_at_the_value_input(&GateSource::placed(analog, "v(b)"));
+    GateSource::assert_e0324_at_the_value_input(&GateSource::placed(analog, "k"));
 }
 
 #[test]
-fn a_zero_potential_enabled_through_a_value_input_merges_the_nodes() {
-    // AS-02 AC 4 through AC 2: the zero potential is the arm the param `k` selects, so with `k` = 1 the
-    // branch is a fixed zero potential and `a` merges with ground; with `k` = 0 it is driven. The merge is the variant of `Gate`
-    // the value input selects, since the placement keeps an instance of its own (SM-11).
-    let gate = "module Gate(a: Electrical, s: f64) {}\nanalog for Gate { if s > 0.5 { v(a) +> 0.0; } else { v(a) +> 1.0; } }\n";
-    let top = |k: f64| format!("{gate}module Top() {{ k: f64 = {k:?}; signal a: Electrical; let g = Gate(a, k); }}");
-    let merged = SourceElaboration::ir(&top(1.0), "Top");
-    let driven = SourceElaboration::ir(&top(0.0), "Top");
-    assert_eq!(merged.nodes().count() + 1, driven.nodes().count());
-    assert_eq!(merged.bodies().find(|b| b.name().starts_with("Gate~s=")).expect("the variant").merges().len(), 1);
-    assert!(driven.bodies().filter(|b| b.name().starts_with("Gate~s=")).all(|b| b.merges().is_empty()), "the driven arm merges nothing");
+fn both_kinds_enabled_through_a_value_input_of_a_device_are_e0324() {
+    // AS-02 AC 5 through AC 2, re-pinned by CALL-06 AC 1: the two selectors of `Gate` read `s`, bound to the param `k`, were
+    // `E0415` at elaboration; the device that lists `s: f64` is `E0324` first, with `k` = 1 or 0.
+    let analog = "if s > 0.5 { v(a) +> 1.0; } if s > 0.5 { i(a, gnd) +> 1m; }";
+    let src = GateSource::placed(analog, "k");
+    GateSource::assert_e0324_at_the_value_input(&src);
+    GateSource::assert_e0324_at_the_value_input(&src.replace("k: f64 = 1.0", "k: f64 = 0.0"));
+}
+
+#[test]
+fn a_zero_potential_enabled_through_a_value_input_of_a_device_is_e0324() {
+    // AS-02 AC 4 through AC 2, re-pinned by CALL-06 AC 1: the zero potential `Gate` held when its value input selected it merged
+    // the node with ground in the variant of `Gate` that value selects; a device that lists `s: f64` is `E0324` instead.
+    let analog = "if s > 0.5 { v(a) +> 0.0; } else { v(a) +> 1.0; }";
+    GateSource::assert_e0324_at_the_value_input(&GateSource::placed(analog, "k"));
 }
 
 #[test]

@@ -642,9 +642,10 @@ Amendment A4, decided on 2026-12-11 after phase 0 closed. "§4" and "§9.6" are 
 
 | Section | Receiver |
 | --- | --- |
-| §4 Part III §8 syntax: the comment of the `port` production ("a value type: an operand, in a module with a result") | T522 (held back by T511) |
-| §4 §8.1 intro and table: the row "operand" | T522 (held back by T511) |
-| §4 §8.1.4 (placed or called, the sentence of M3); §9.6 §8.1.4 (a port whose type implements `Nature` is a carrier port) | T522 (held back by T511) |
+| §4 Part III §8 syntax: the comment of the `port` production ("a value type: an operand, in a module with a result") | landed (T522) |
+| §4 §8.1 intro and table: the row "operand" | landed (T522) |
+| §4 §8.1.4 (placed or called, the sentence of M3) | landed (T522) |
+| §9.6 §8.1.4 (a port whose type implements `Nature` is a carrier port) | T470 (T522 landed the rest of §8.1.4 without it: no `Nature` trait is declared yet) |
 | §4 §8.1.5, §8.1.7, §8.1.8, §8.1.9, §8.1.13, §8.1.25 ("operand"); §9.6 §8.1.5 (direction on a `Discrete<V>` nature) | T484 |
 | §4 §8.1.14 (`E0811` said of an operator placed as the top) | T484 |
 | §4 §8.1.19 (the environment of a bound closure at a host `set`) | T477 |

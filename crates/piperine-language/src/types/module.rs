@@ -7,6 +7,7 @@ mod generation;
 mod handles;
 mod module;
 pub(super) mod param_requirement;
+mod port_list;
 mod reach;
 pub(super) mod record;
 mod result;
