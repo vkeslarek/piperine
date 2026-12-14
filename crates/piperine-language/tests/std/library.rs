@@ -1385,3 +1385,29 @@ fn name14_ac1_declare_pi_tau_e_associated_constants_float() {
         }
     }
 }
+
+#[test]
+fn every_cast_row_has_its_impl() {
+    let design = StdDesign::embedded();
+    let declared = design.std_crate().find("core::As").expect("std declares As");
+    let pairs = declared
+        .as_trait()
+        .expect("As is a trait")
+        .impls()
+        .iter()
+        .map(|implementation| format!("{} -> {}", implementation.self_value_type().text(), implementation.trait_path().map(|path| path.text().to_string()).unwrap_or_default()))
+        .collect::<BTreeSet<String>>();
+    let mut rows = BTreeSet::new();
+    for from in ["UInt<N>", "Int<N>"] {
+        for to in ["UInt<M>", "Int<M>", "Float<M>"] {
+            rows.insert(format!("{from} -> As<{to}>"));
+        }
+    }
+    for to in ["UInt<M>", "Int<M>", "Float<M>"] {
+        rows.insert(format!("Float<N> -> As<{to}>"));
+    }
+    for to in ["UInt<M>", "Int<M>"] {
+        rows.insert(format!("bool -> As<{to}>"));
+    }
+    assert_eq!(pairs, rows, "one impl per row of 1.4.5 that a type can write; the enum row is a derive, the identity row a definition");
+}

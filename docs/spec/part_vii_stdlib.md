@@ -2630,6 +2630,61 @@ pub extern "intrinsic" module at(t: f64) -> Event {}
 
 /// The event of the settle phase: fires once per time point, after the instant has gone quiet (§13 rule 17, §14.9).
 pub extern "intrinsic" fn settle() -> Event;
+
+/// `x as UInt<M>` for `x: UInt<N>` (an integer type to an integer type, §1.4.5).
+impl<const N: usize, const M: usize> As<UInt<M>> for UInt<N> {
+    extern "intrinsic" fn cast(self) -> UInt<M>;
+}
+
+/// `x as Int<M>` for `x: UInt<N>` (an integer type to an integer type, §1.4.5).
+impl<const N: usize, const M: usize> As<Int<M>> for UInt<N> {
+    extern "intrinsic" fn cast(self) -> Int<M>;
+}
+
+/// `x as Float<M>` for `x: UInt<N>` (an integer type to a float type, §1.4.5).
+impl<const N: usize, const M: usize> As<Float<M>> for UInt<N> {
+    extern "intrinsic" fn cast(self) -> Float<M>;
+}
+
+/// `x as UInt<M>` for `x: Int<N>` (an integer type to an integer type, §1.4.5).
+impl<const N: usize, const M: usize> As<UInt<M>> for Int<N> {
+    extern "intrinsic" fn cast(self) -> UInt<M>;
+}
+
+/// `x as Int<M>` for `x: Int<N>` (an integer type to an integer type, §1.4.5).
+impl<const N: usize, const M: usize> As<Int<M>> for Int<N> {
+    extern "intrinsic" fn cast(self) -> Int<M>;
+}
+
+/// `x as Float<M>` for `x: Int<N>` (an integer type to a float type, §1.4.5).
+impl<const N: usize, const M: usize> As<Float<M>> for Int<N> {
+    extern "intrinsic" fn cast(self) -> Float<M>;
+}
+
+/// `x as UInt<M>` for `x: Float<N>` (a float type to an integer type, §1.4.5).
+impl<const N: usize, const M: usize> As<UInt<M>> for Float<N> {
+    extern "intrinsic" fn cast(self) -> UInt<M>;
+}
+
+/// `x as Int<M>` for `x: Float<N>` (a float type to an integer type, §1.4.5).
+impl<const N: usize, const M: usize> As<Int<M>> for Float<N> {
+    extern "intrinsic" fn cast(self) -> Int<M>;
+}
+
+/// `x as Float<M>` for `x: Float<N>` (a float type to a float type, §1.4.5).
+impl<const N: usize, const M: usize> As<Float<M>> for Float<N> {
+    extern "intrinsic" fn cast(self) -> Float<M>;
+}
+
+/// `x as UInt<M>` for a `bool` (0 for `false`, 1 for `true`, §1.4.5).
+impl<const M: usize> As<UInt<M>> for bool {
+    extern "intrinsic" fn cast(self) -> UInt<M>;
+}
+
+/// `x as Int<M>` for a `bool` (0 for `false`, 1 for `true`, §1.4.5).
+impl<const M: usize> As<Int<M>> for bool {
+    extern "intrinsic" fn cast(self) -> Int<M>;
+}
 ```
 
 #### 22.8.2 `std::core::solve`

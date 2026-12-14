@@ -4786,7 +4786,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `library::every_cast_row_has_its_impl` passes (`lang-std`)
+- [x] `library::every_cast_row_has_its_impl` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std
