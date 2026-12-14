@@ -75,9 +75,14 @@ impl AnalogLowering<'_, '_, '_> {
             BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().is_some_and(|s| self.state.design.probe_role(s.resolution) == Some(crate::pom::ProbeRole::Flow)),
             _ => false,
         };
+        // a probe is a call of its function: its nodes are the arguments as the checker bound them, in the order of the parameters
+        let operands: Vec<BodyExpressionId> = match self.state.types.binding(expr) {
+            Some(slots) => slots.iter().flatten().copied().collect(),
+            None => args.iter().map(|arg| arg.value).collect(),
+        };
         let mut terminals = Vec::new();
-        for arg in args {
-            terminals.push(self.lower_terminal(scope, arg.value)?);
+        for operand in operands {
+            terminals.push(self.lower_terminal(scope, operand)?);
         }
         let (plus, minus) = match terminals[..] {
             [plus] => (plus, Terminal::Ground),

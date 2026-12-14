@@ -732,7 +732,12 @@ impl<'design> Classifier<'design> {
             let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { continue };
             if let Some((path, resolution)) = self.probe_callee(*callee) {
                 out.segments.push((path, 0, resolution));
-                out.calls.push(CallFacts { expression: expr, class: CallClass::Probe, arguments: Vec::new(), params: Vec::new() });
+                // a probe is first a call of its function: its named arguments name that function's parameters (§3.2.9)
+                let arguments = match resolution {
+                    PomResolution::Declaration(function) => self.named_arguments(function, args, node.owner, out),
+                    _ => Vec::new(),
+                };
+                out.calls.push(CallFacts { expression: expr, class: CallClass::Probe, arguments, params: Vec::new() });
                 continue;
             }
             let (class, target) = self.callee_class(*callee, templates);

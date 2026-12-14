@@ -228,3 +228,16 @@ fn a_function_over_an_array_of_options_reads_each_element_as_a_pair() {
     assert!(ir.expressions().any(|e| matches!(e, Expression::OptionPart { .. })), "the element is unpacked into its halves");
     assert!(ir.expressions().any(|e| matches!(e, Expression::Index { .. })), "the element is read from the array");
 }
+
+#[test]
+fn a_struct_a_bound_names_is_read_without_being_typed() {
+    // A bound reads the plain struct among its arguments by its declaration: `Tag`, named only in `Has<Tag>`, adds no type
+    // to the IR, and `Pt`, named first in a bound and then built and read as a value, keeps its fields for that read.
+    let items = "struct Tag { k: f64 }\nstruct Pt { x: f64 }\ntrait Has<T> {}\nimpl Has<Tag> for u8 {}\nimpl Has<Pt> for u8 {}\n\
+                 fn need<T: Has<Tag>>(n: T) -> f64 { 1.0 }\nfn built<T: Has<Pt>>(n: T) -> f64 { let p = Pt { x: 2.0 }; p.x }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["need(3u8)", "built(3u8)"]), "Top");
+    assert_eq!(ir.check(), Vec::new(), "the IR is well formed");
+    let text = ir.to_string();
+    let types: Vec<&str> = text.lines().filter(|line| line.starts_with("type ")).collect();
+    assert!(!types.iter().any(|line| line.contains("Tag")), "a struct only a bound names is no type of the design: {types:?}");
+}

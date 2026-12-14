@@ -11,6 +11,8 @@ use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
 use crate::types::{Callee, CheckedType};
+use crate::types::value::ExpressionTyping;
+use crate::types::value::call::ArgumentShape;
 
 impl AnalogTyping<'_, '_> {
     /// The statement `lhs +> rhs;`: `lhs` is a probe of a branch (`E0410`), `rhs` is an `f64`
@@ -63,15 +65,12 @@ impl AnalogTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         let role = self.probe_access(*callee, node.span, file)?;
-        if args.is_empty() || args.len() > 2 {
-            self.expressions().arity_mismatch(file, node.span, "1 to 2", args);
-            return None;
-        }
+        let slots = self.probe_slots(expr, *callee, args)?;
         // `None` in the place of the second node is the branch to the reference (§14.1)
-        let nodes: Vec<&BodyArgument> = args.iter().enumerate().filter(|(at, arg)| *at == 0 || !self.state.design.names_none(arg.value)).map(|(_, arg)| arg).collect();
+        let nodes: Vec<BodyExpressionId> = slots.iter().enumerate().filter_map(|(at, slot)| slot.filter(|value| at == 0 || !self.state.design.names_none(*value))).collect();
         // a function probes through a handle (§3 rule 7, §3.1.5), the optional second node of a probe function among them; a
         // probe of anything else is out of place
-        let operands: Vec<BodyExpressionId> = nodes.iter().map(|arg| arg.value).filter(|operand| !self.is_optional_handle(*operand)).collect();
+        let operands: Vec<BodyExpressionId> = nodes.iter().copied().filter(|operand| !self.is_optional_handle(*operand)).collect();
         let through_handles = self.state.values.context() == TypeCheckContext::Function && (operands.is_empty() && !nodes.is_empty() || self.modules().probes_only_handles(&operands));
         if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) && !through_handles {
             self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
@@ -101,12 +100,38 @@ impl AnalogTyping<'_, '_> {
         Some(CheckedType::F64)
     }
 
+    /// The arguments of the probe `expr` in the slots of the parameters of the function its callee names: a probe is first a
+    /// call of that function, so its arguments bind as those of every call do (`E0140`, `E0141`, §3.2), and the probe reads
+    /// its nodes in the order of the parameters. `None` after a binding error.
+    fn probe_slots(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Vec<Option<BodyExpressionId>>> {
+        let function = self.probe_function(callee)?;
+        let (params, _) = self.expressions().declared_signature(function)?;
+        let shape = ArgumentShape { parameters: params.len(), required: ExpressionTyping::required_arguments(&params) };
+        let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let named = self.expressions().named_parameters(args);
+        let binding = self.expressions().argument_slots(expr, &name, shape, args, &named);
+        if !binding.fits {
+            return None;
+        }
+        self.state.result.bindings.insert(expr, binding.slots.clone());
+        Some(binding.slots)
+    }
+
+    /// The function a probe's callee `callee` names: `potential`, `flow` or a probe function written in MSL.
+    fn probe_function(&self, callee: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
+        match self.state.design.path_node(*path).segments.last()?.resolution {
+            PomResolution::Declaration(function) => Some(function),
+            _ => None,
+        }
+    }
+
     /// The natures of the nodes `nodes` of a probe, in order, those a generic or optional handle leaves to its
     /// instantiation left out; an operand that is no node is a mismatch.
-    fn probe_natures(&mut self, nodes: &[&BodyArgument], file: crate::pom::FileId) -> Vec<DeclarationId> {
+    fn probe_natures(&mut self, nodes: &[BodyExpressionId], file: crate::pom::FileId) -> Vec<DeclarationId> {
         let mut natures = Vec::new();
-        for arg in nodes {
-            match self.expressions().infer(arg.value) {
+        for value in nodes {
+            match self.expressions().infer(*value) {
                 Some(CheckedType::Node(n)) => natures.push(n),
                 Some(CheckedType::AnyNode) => {}
                 // a handle generic over a nature: its nature is the instantiation's, known there
@@ -114,7 +139,7 @@ impl AnalogTyping<'_, '_> {
                 // the optional second node of a probe function, `Option<N>`
                 Some(CheckedType::Option(inner)) if matches!(*inner, CheckedType::Node(_)) || self.modules().is_nature_parameter(&inner) => {}
                 Some(other) => {
-                    let span = self.state.design.expression_node(arg.value).span;
+                    let span = self.state.design.expression_node(*value).span;
                     self.checker.mismatch_text(file, span, "a node", &other.name(self.checker.state.design));
                 }
                 None => {}

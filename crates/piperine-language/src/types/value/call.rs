@@ -235,28 +235,43 @@ impl ExpressionTyping<'_, '_> {
     /// `Option<T>` is as it is (§3.2.3, §3.2.10). The binding, one slot per parameter, is kept
     /// per call.
     pub(in crate::types) fn bind_arguments(&mut self, expr: BodyExpressionId, name: &str, params: &[CheckedType], required: usize, args: &[BodyArgument], named: &[Option<usize>]) -> Option<()> {
+        let binding = self.argument_slots(expr, name, ArgumentShape { parameters: params.len(), required }, args, named);
+        for (value, slot) in &binding.bound {
+            self.check_argument(*value, &params[*slot]);
+        }
+        if !binding.fits {
+            return None;
+        }
+        self.state.result.bindings.insert(expr, binding.slots);
+        Some(())
+    }
+
+    /// The slots of a call of `name` whose parameters `shape` counts, each argument in the slot of the parameter it binds,
+    /// and its binding errors reported: a second argument for one slot, a named one for a required parameter or one that
+    /// names no parameter is `E0140`, a required parameter left unbound or an argument past the last is `E0141` (§3.2).
+    /// The arguments are not typed against their parameters: the caller does that (an ordinary call by
+    /// [`Self::check_argument`], a probe by the natures of its nodes).
+    pub(in crate::types) fn argument_slots(&mut self, expr: BodyExpressionId, name: &str, shape: ArgumentShape, args: &[BodyArgument], named: &[Option<usize>]) -> ArgumentBinding {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        let mut slots: Vec<Option<BodyExpressionId>> = vec![None; params.len()];
-        let mut bound: Vec<(BodyExpressionId, usize)> = Vec::new();
-        let mut ok = true;
+        let mut binding = ArgumentBinding { slots: vec![None; shape.parameters], bound: Vec::new(), fits: true };
         for (i, arg) in args.iter().enumerate() {
             let slot = if arg.name.is_none() { Some(i) } else { named.get(i).copied().flatten() };
             match slot {
-                Some(slot) if slot < params.len() && slots[slot].is_some() => {
+                Some(slot) if slot < shape.parameters && binding.slots[slot].is_some() => {
                     let message = format!("the parameter {} of `{name}` is already bound", slot + 1);
                     self.coded(file, "E0140", arg.span, message, "already bound");
-                    ok = false;
+                    binding.fits = false;
                     self.infer(arg.value);
                 }
-                Some(slot) if slot < params.len() => {
-                    if arg.name.is_some() && slot < required {
+                Some(slot) if slot < shape.parameters => {
+                    if arg.name.is_some() && slot < shape.required {
                         let message = format!("`{name}`: a required parameter, or an `Option` one followed by a required one, is positional only, not bound by name (§3.2.8)");
                         self.coded(file, "E0140", arg.span, message, "positional only");
-                        ok = false;
+                        binding.fits = false;
                     }
-                    slots[slot] = Some(arg.value);
-                    bound.push((arg.value, slot));
+                    binding.slots[slot] = Some(arg.value);
+                    binding.bound.push((arg.value, slot));
                 }
                 _ => {
                     // Past the last parameter, or a name that is no parameter.
@@ -264,26 +279,19 @@ impl ExpressionTyping<'_, '_> {
                         let message = format!("no optional parameter `{}` in `{name}`", written.text);
                         self.coded(file, "E0140", arg.span, message, "not an optional parameter");
                     }
-                    ok = false;
+                    binding.fits = false;
                     self.infer(arg.value);
                 }
             }
         }
-        let unbound = slots[..required].iter().any(Option::is_none);
-        if unbound || args.len() > params.len() {
-            let found = args.len();
-            let message = if required == params.len() { format!("`{name}` takes {required} argument(s), found {found}") } else { format!("`{name}` takes {required} to {} arguments, found {found}", params.len()) };
+        let unbound = binding.slots[..shape.required].iter().any(Option::is_none);
+        if unbound || args.len() > shape.parameters {
+            let (required, found) = (shape.required, args.len());
+            let message = if required == shape.parameters { format!("`{name}` takes {required} argument(s), found {found}") } else { format!("`{name}` takes {required} to {} arguments, found {found}", shape.parameters) };
             self.coded(file, "E0141", span, message, "wrong number of arguments");
-            ok = false;
+            binding.fits = false;
         }
-        for (value, slot) in bound {
-            self.check_argument(value, &params[slot]);
-        }
-        if !ok {
-            return None;
-        }
-        self.state.result.bindings.insert(expr, slots);
-        Some(())
+        binding
     }
 
     /// The function of the name of `hider` (a param, a `let` or a `const` that is not a function)
@@ -569,4 +577,24 @@ impl ExpressionTyping<'_, '_> {
             _ => body,
         }
     }
+}
+
+/// How many parameters a call binds and how many of them it must: the shape [`ExpressionTyping::argument_slots`] binds to.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::types) struct ArgumentShape {
+    /// Every parameter of the callee.
+    pub(in crate::types) parameters: usize,
+    /// The leading parameters a call must bind: all but the trailing run of `Option` ones (§3.2.7).
+    pub(in crate::types) required: usize,
+}
+
+/// The arguments of one call, bound to its parameters.
+#[derive(Debug)]
+pub(in crate::types) struct ArgumentBinding {
+    /// The argument in the slot of each parameter, in the order of the parameters; `None` where none binds it.
+    pub(in crate::types) slots: Vec<Option<BodyExpressionId>>,
+    /// Each bound argument with its slot, in the order of the arguments.
+    pub(in crate::types) bound: Vec<(BodyExpressionId, usize)>,
+    /// Whether every argument found its slot and every required slot is bound.
+    pub(in crate::types) fits: bool,
 }
