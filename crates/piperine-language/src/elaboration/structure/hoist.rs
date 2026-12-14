@@ -389,7 +389,7 @@ impl StructureLowering<'_, '_, '_> {
         for (k, port) in ports.iter().enumerate() {
             if self.is_value_input(*port) {
                 frame.inputs.insert(*port, bound.at(k).map(|a| a.value));
-            } else if self.state.types.carrier(*port).is_none() {
+            } else if self.state.types.carrier(*port).is_none() || self.state.types.node_array(*port).is_some() {
                 node_ports.push((*port, bound.at(k).map(|a| a.value)));
             } else if self.is_out_port(*port) {
                 out_ports.push((*port, bound.at(k).map(|a| a.value)));
@@ -404,8 +404,14 @@ impl StructureLowering<'_, '_, '_> {
             }
             frame.carriers.insert(port, carrier);
         }
-        // A node port is the caller's terminal for its argument, read in the caller's frame.
+        // A node port is the caller's terminal for its argument, read in the caller's frame; an array port of nodes the caller's
+        // terminal for each element (§8.1.10).
+        let mut array_ports = Vec::new();
         for (port, arg) in node_ports {
+            if self.state.types.node_array(port).is_some() {
+                array_ports.push((port, self.array_port_terminals(scope, arg?)?));
+                continue;
+            }
             let terminal = self.analog().lower_terminal(scope, arg?)?;
             frame.nodes.insert(port, terminal);
         }
@@ -414,9 +420,33 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.deferred_conditions.extend(deferred_conditions.into_iter().map(|condition| (index, condition)));
         self.state.structure.frames[parent].placements.insert(key.clone(), index);
         let outer = self.state.constants.set_substitution(substitution);
+        for (port, terminals) in array_ports {
+            if self.connect_array_port(index, port, terminals).is_none() {
+                self.state.constants.set_substitution(outer);
+                return None;
+            }
+        }
         let hoisted = self.hoist_frame(scope, OpenedFrame { call, index, module, name: &name, ports: &ports, bound: &bound });
         self.state.constants.set_substitution(outer);
         hoisted
+    }
+
+    /// The array port of nodes `port` of the frame `index`, connected element by element to `terminals`, the caller's: its shape is
+    /// the port's, under the frame's params and generic arguments. Another count is `E0313`. `None` after a diagnostic.
+    fn connect_array_port(&mut self, index: usize, port: DeclarationId, terminals: Vec<piperine_ir::Terminal>) -> Option<()> {
+        let array = self.state.constants.typed_node_array(port)?;
+        let shape = self.digital().declared_shape(&array, index, port, "nodes")?;
+        if shape.count() != terminals.len() as u64 {
+            let data = self.state.design.declaration_data(port);
+            let name = data.name.as_ref().map_or("", |n| n.text.as_str());
+            let message = format!("the array port `{name}` has {} nodes, and the placement connects {} (§8.1.10)", shape.count(), terminals.len());
+            let (file, span) = (data.file, data.span);
+            self.report(file, Diagnostic::new("E0313", message, span, "another length"));
+            return None;
+        }
+        self.state.structure.frames[index].node_shapes.insert(port, shape);
+        self.state.structure.frames[index].node_elements.insert(port, terminals);
+        Some(())
     }
 
     /// The contents of the frame `index` of the placement `call`, lowered under the substitution of its instance.

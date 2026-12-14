@@ -83,7 +83,7 @@ Value	IndexExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	IndexOfValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	InferredType	syntax kinds not typed here	unreachable, deleted	6
 Value	InflowOfPortOfModuleThatIs	types	implemented or the code of the type rule	4
-Value	InsideArray	syntax kinds not typed here	unreachable, deleted	6
+Value	InsideArray	syntax kinds not typed here	reachable; an array of nodes implemented (T515), a carrier or an event inside an array stays refused by name	6
 Value	InsideModule	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTuple	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6

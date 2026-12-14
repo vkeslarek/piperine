@@ -570,7 +570,13 @@ impl ModuleTyping<'_, '_> {
             }
             None => {
                 if let Some(found) = found.filter(|f| f.is_carrier_element()) {
-                    self.shape_mismatch(file, span, &found, port);
+                    // an array of nodes written in place, `[a, b]`, connects element by element (§8.1.10)
+                    if !self.same_shape(&found, port) {
+                        self.shape_mismatch(file, span, &found, port);
+                    } else if !self.same_elements(&found, port) {
+                        let message = format!("an array of `{}` is connected to a port of `{}`", found.name(self.state.design), port.name(self.state.design));
+                        self.coded(file, "E0251", span, message, "array of another type");
+                    }
                 } else {
                     self.expressions().check_as(arg, &port.read_value(), "E0337");
                 }

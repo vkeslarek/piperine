@@ -554,3 +554,17 @@ fn a_design_with_own_terminals_passes_check() {
     let text = ir.to_string();
     assert!(text.contains("child leaf: Leaf  nodes (s, own:x)"), "{text}");
 }
+
+#[test]
+fn an_array_of_nodes_written_in_place_fills_an_array_port() {
+    // SM-19, §8.1.10: `Pair([a, b])` connects element 0 of the port to `a` and element 1 to `b`, as the array signal `[a, b]` would
+    let pair = "module Pair(c: [Electrical; 2]) { }\n";
+    let written = SourceElaboration::ir(&format!("{pair}module Top() {{ signal a: Electrical; signal b: Electrical; let p = Pair([a, b]); }}"), "Top");
+    let slots = StructureReading::child_slots(&written, "Top", "p");
+    assert_eq!(slots.len(), 2, "one slot per element: {slots:?}");
+    assert_ne!(slots[0], slots[1], "the two elements are two nodes");
+    use piperine_ir::Terminal::Node;
+    assert_eq!(slots, vec![Node(0), Node(1)], "`a` then `b`, in order");
+    let ground = SourceElaboration::ir(&format!("{pair}module Top() {{ signal a: Electrical; let p = Pair([a, gnd]); }}"), "Top");
+    assert_eq!(StructureReading::child_slots(&ground, "Top", "p")[1], piperine_ir::Terminal::Ground, "`gnd` is an element");
+}

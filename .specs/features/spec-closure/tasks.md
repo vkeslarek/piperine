@@ -4489,10 +4489,10 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `carrier_arrays::an_array_expression_of_nodes_connects_an_array_port_element_by_element` passes (`lang-types-carriers`)
-- [ ] `carrier_arrays::an_element_of_another_nature_is_e0180` passes (`lang-types-carriers`)
-- [ ] `structure::an_array_of_nodes_written_in_place_fills_an_array_port` passes (`lang-elab-structure`)
-- [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+- [x] `carrier_arrays::an_array_expression_of_nodes_connects_an_array_port_element_by_element` passes (`lang-types-carriers`)
+- [x] `carrier_arrays::an_element_of_another_nature_is_e0180` passes (`lang-types-carriers`)
+- [x] `structure::an_array_of_nodes_written_in_place_fills_an_array_port` passes (`lang-elab-structure`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carrier_arrays.rs`; integration: `crates/piperine-language/tests/elab_structure/structure.rs`
 **Gate**: Build; Run lang-types-carriers; Run lang-elab-structure; Run lang-refusals
@@ -4512,8 +4512,8 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `instances::a_module_with_a_result_reads_an_array_port_of_nodes` passes (`lang-elab-structure`)
-- [ ] `device_templates::an_array_port_law_called_by_a_device_gives_the_closed_form` passes (`parity-behavior`)
+- [x] `instances::a_module_with_a_result_reads_an_array_port_of_nodes` passes (`lang-elab-structure`)
+- [x] `device_templates::an_array_port_law_called_by_a_device_gives_the_closed_form` passes (`parity-behavior`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/instances.rs`; parity: `crates/piperine-parity/tests/source_behavior/device_templates.rs`
 **Gate**: Build; Run lang-elab-structure; Run parity-behavior
