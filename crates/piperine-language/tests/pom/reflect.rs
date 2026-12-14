@@ -125,14 +125,14 @@ module M(a: Electrical, b: [Bit; 4], c: flip Electrical, d: [flip Bit; 2], e: f6
 
 #[test]
 fn nature_impls_lists_its_impl_blocks() {
-    let src = "impl Electrical { pub fn one(self) -> f64 { 1.0 } }\nimpl Electrical { pub fn two(self) -> f64 { 2.0 } }\nnature Line { value: Driven }\nimpl Resolve<Driven> for Line { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\n";
+    let src = "impl Electrical { pub fn one(self) -> f64 { 1.0 } }\nimpl Electrical { pub fn two(self) -> f64 { 2.0 } }\nnature Line; impl Discrete<Driven> for Line {}\nimpl Resolve<Driven> for Line { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\n";
     let design = ReflectionDesigns::with_prelude(src);
     // the two written here, and `std`'s `impl Potential<Voltage>` and `impl Flow<Current>` (§4, NAME-16)
     assert_eq!(design.nature("Electrical").unwrap().impls().len(), 4);
     // `std` writes three `impl Bit`: its `Discrete<T>` (§4) and the edges of a `Bit` of `bool` and of a `Bit<Logic>` (§22.1.5)
     assert_eq!(design.nature("Bit").unwrap().impls().len(), 3);
-    // a model's own net nature is resolved by one `impl Resolve<Driven>` (the library declares no nature, §22.3)
-    assert_eq!(design.nature("Line").unwrap().impls().len(), 1);
+    // a model's own net nature: its `impl Discrete<Driven>` (§4) and the `impl Resolve<Driven>` that resolves it (§22.3)
+    assert_eq!(design.nature("Line").unwrap().impls().len(), 2);
 }
 
 const NAMES: &str = "\
@@ -220,7 +220,6 @@ fn casts_match_kind_only() {
             d.as_impl().is_some(),
             d.as_generic_param().is_some(),
             d.as_nature().is_some(),
-            d.as_quantity().is_some(),
             d.as_module().is_some(),
             d.as_port().is_some(),
             d.as_param().is_some(),
@@ -502,7 +501,7 @@ fn design_and_storage_types_implement_serde() {
     StorageBound::serde::<(DeclarationId, BodyExpressionId, BodyStatementId, PatternId, BodyTypeId, PathId, FileId)>();
     StorageBound::serde::<(DeclarationData, DeclarationKind, NamespaceData, NamespaceOrigin, UseData, UseTreeNode, UseTreeKind, ConstData, FnData, FnParamData)>();
     StorageBound::serde::<(StructData, FieldData, EnumData, DeclaredVariantData, TraitData, ImplData, GenericParamData, DeclaredFieldsForm)>();
-    StorageBound::serde::<(DeclaredNatureData, QuantityData, NatureFieldNode, ModuleData, PortData, ParamData, SignalData, LetData)>();
+    StorageBound::serde::<(DeclaredNatureData, ModuleData, PortData, ParamData, SignalData, LetData)>();
     StorageBound::serde::<(BindingData, BindingOrigin, DefinitionData, GenerationData, GenerationElseNode, BehaviorData, ReactionData)>();
     StorageBound::serde::<(ExpressionNode, BodyExpressionKind, StatementNode, BodyStatementKind, PatternNode, BodyPatternKind, TypeNode, BodyTypeKind, PathNode, PathSegment)>();
     StorageBound::serde::<(BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, Literal, LiteralKind)>();
@@ -636,7 +635,7 @@ analog for Z { signal z: Electrical; }
 }
 
 const SHADOW_PRELUDE: &str = "\
-pub nature Bit { value: bool }
+pub nature Bit; impl Discrete<bool> for Bit {}
 pub module Buf(a: Bit) {}
 pub struct S { p: f64 }
 pub fn f() -> f64 { 1.0 }
@@ -646,7 +645,7 @@ pub const K: f64 = 1.0;
 ";
 
 const SHADOW_PROJECT: &str = "\
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module Buf(a: Bit) {}
 struct S { q: f64 }
 fn f() -> f64 { 2.0 }
@@ -704,7 +703,8 @@ fn design_has_a_collection_and_lookup_per_item_kind() {
     assert_eq!(design.enums().iter().map(|e| e.name()).collect::<Vec<_>>(), [Some("E")]);
     assert_eq!(design.traits().iter().map(|e| e.name()).collect::<Vec<_>>(), [Some("Tr")]);
     assert_eq!(design.constants().iter().map(|e| e.name()).collect::<Vec<_>>(), [Some("K")]);
-    assert_eq!(design.impls().len(), 1);
+    // `impl S` and the `impl Discrete<bool> for Bit` of the project's nature (§4)
+    assert_eq!(design.impls().len(), 2);
     assert_eq!(design.struct_named("S").unwrap().fields()[0].name(), Some("q"));
     assert_eq!(design.function("f").unwrap().name(), Some("f"));
     assert!(design.struct_named("Nope").is_none());
@@ -835,43 +835,6 @@ fn from_json_rejects_a_corrupted_design() {
     // The derived `Deserialize` stays unvalidated; `from_json` is the entry point.
     let unchecked: Design = serde_json::from_value(good.clone()).unwrap();
     assert!(unchecked.check().is_empty());
-}
-
-impl JsonReading {
-    fn point_quantities_at_root(v: &mut serde_json::Value, found: &mut bool) {
-        match v {
-            serde_json::Value::Object(map) => {
-                if let Some(q) = map.get_mut("Quantity") {
-                    if q.is_number() {
-                        *q = serde_json::json!(0);
-                        *found = true;
-                    }
-                }
-                for (_, c) in map.iter_mut() {
-                    JsonReading::point_quantities_at_root(c, found);
-                }
-            }
-            serde_json::Value::Array(a) => a.iter_mut().for_each(|c| JsonReading::point_quantities_at_root(c, found)),
-            _ => {}
-        }
-    }
-}
-
-#[test]
-fn a_nature_field_that_names_no_quantity_is_an_error_not_a_panic() {
-    // The standard library declares natures, so a corrupted field id reaches `to_ast`: `from_json`
-    // reports it and no read panics. The first `Quantity` field of `Electrical` is pointed at the
-    // root namespace (decl 0), which is no quantity.
-    let design = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "pub nature N { potential: P { access: v, units: \"V\", abstol: 1u } }\n").source("top.msl", "").build();
-    let mut json = serde_json::to_value(&design).unwrap();
-    let mut found = false;
-    JsonReading::point_quantities_at_root(&mut json, &mut found);
-    assert!(found, "the serialized design has a nature field that names a quantity");
-    let text = json.to_string();
-    let result = std::panic::catch_unwind(|| Design::from_json(&text));
-    let result = result.expect("from_json never panics");
-    let problems = result.err().expect("a nature field naming no quantity is rejected");
-    assert!(problems.iter().any(|p| p.contains("quantity")), "{problems:?}");
 }
 
 #[test]

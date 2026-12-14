@@ -317,9 +317,9 @@ digital<T> for Slice<T> {
 declares. No module knows how many drivers there are.
 
 ```rust,complete
-pub nature IrqLine {
-    value: Driven,
-}
+pub nature IrqLine;
+
+impl Discrete<Driven> for IrqLine {}
 
 impl Resolve<Driven> for IrqLine {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {

@@ -157,7 +157,7 @@ the project and the `pub` items of its `prelude` are visible everywhere.
 use piperine_language::pom::{Design, Reflect};
 
 let design = Design::builder()
-    .std_source("lib.msl", "pub mod prelude { pub nature Bit { value: bool } }")
+    .std_source("lib.msl", "pub mod core { pub extern \"intrinsic\" trait Nature {} pub trait Discrete<V>: Nature {} }\npub mod prelude { pub nature Bit; impl crate::core::Discrete<bool> for Bit {} }")
     .source("top.msl", "mod b;\nmodule Top(p: Bit) {}")
     .source("b.msl", "pub module Inner() {}")
     .build();
@@ -304,7 +304,6 @@ The generic declaration handle, over any kind. The `as_*` casts return the typed
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `as_nature(self)` | `Option<ReflectedNature<'d>>` | The declaration as a `ReflectedNature` handle when its kind matches; none otherwise. |
-| `as_quantity(self)` | `Option<ReflectedQuantity<'d>>` | The declaration as a `ReflectedQuantity` handle when its kind matches; none otherwise. |
 | `as_module(self)` | `Option<ReflectedModule<'d>>` | The declaration as a `ReflectedModule` handle when its kind matches; none otherwise. |
 | `as_alias(self)` | `Option<ReflectedAlias<'d>>` | The declaration as a `ReflectedAlias` handle when its kind matches; none otherwise. |
 | `as_port(self)` | `Option<ReflectedPort<'d>>` | The declaration as a `ReflectedPort` handle when its kind matches; none otherwise. |
@@ -645,59 +644,42 @@ assert!(kids[2].as_trait().is_none());
 
 ### `ReflectedNature`
 
-`nature Name { potential: .., flow: .., value: .. }`
+`nature Name<..>;`: a nature has no body, and what it can do is the impls it has (Part II §4).
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `kind(self)` | `NatureKind` | `Conservative`, `SignalFlow`, `Discrete` or `Invalid`, by the fields declared. A discrete nature is resolved when an `impl Resolve<X, V>` is written for it (`impls`). |
+| `kind(self)` | `NatureKind` | `Conservative`, `SignalFlow`, `Discrete` or `Invalid`, by the impls of `Discrete`, `Potential` and `Flow` it has. A discrete nature is resolved when an `impl Resolve<X, V>` is written for it (`impls`). |
 | `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the nature. |
-| `quantities(self)` | `Vec<ReflectedQuantity<'d>>` | The quantities in source order, repeated ones included. |
-| `potential(self)` | `Option<ReflectedQuantity<'d>>` | The first `potential` quantity. |
-| `flow(self)` | `Option<ReflectedQuantity<'d>>` | The first `flow` quantity. |
 | `impls(self)` | `Vec<Impl<'d>>` | The `impl` blocks written for this nature, in source order. |
-| `value_type(self)` | `Option<ReflectedType<'d>>` | The type of the first `value: T` field. |
+| `value_type(self)` | `Option<ReflectedType<'d>>` | The type its carriers hold, as written: the `V` of its `impl Discrete<V>`. |
 
 ```rust
-use piperine_language::pom::{Design, NatureKind, QuantityRole, Reflect};
+use piperine_language::pom::{Design, NatureKind, Reflect};
 
 let src = r#"
-nature Electrical {
-    potential: Voltage { access: v, units: "V", abstol: 1u },
-    flow:      Current { access: i, units: "A", abstol: 1p },
-}
-nature Bit { value: bool }
-nature Wire { value: bool }
+nature Elec;
+impl Potential<Voltage> for Elec { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Elec { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
+nature Level;
+impl Discrete<bool> for Level {}
+nature Wire;
+impl Discrete<bool> for Wire {}
 impl Resolve<bool> for Wire { fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }
-nature Sig { potential: Level { access: lvl, units: "1", abstol: 1u } }
+nature Sig;
+impl Potential<Voltage> for Sig {}
 "#;
 let design = Design::builder().source("top.msl", src).build();
-let e = design.nature("Electrical").unwrap();
+let e = design.nature("Elec").unwrap();
 assert_eq!(e.kind(), NatureKind::Conservative);
-assert_eq!(e.quantities().len(), 2);
-let v = e.potential().unwrap();
-assert_eq!(v.name(), Some("Voltage"));
-assert_eq!(v.role(), QuantityRole::Potential);
-assert_eq!(v.access().unwrap().text(), "v");
-assert_eq!(v.units().unwrap().text(), "\"V\"");
-assert_eq!(e.flow().unwrap().name(), Some("Current"));
+let capabilities: Vec<_> = e.impls().iter().filter_map(|i| i.trait_path()).map(|p| p.text()).collect();
+assert_eq!(capabilities, ["Potential<Voltage>", "Flow<Current>"]);
 
-assert_eq!(design.nature("Bit").unwrap().kind(), NatureKind::Discrete);
-assert_eq!(design.nature("Bit").unwrap().value_type().unwrap().text(), "bool");
+assert_eq!(design.nature("Level").unwrap().kind(), NatureKind::Discrete);
+assert_eq!(design.nature("Level").unwrap().value_type().unwrap().text(), "bool");
 assert_eq!(design.nature("Wire").unwrap().kind(), NatureKind::Discrete);
-assert_eq!(design.nature("Wire").unwrap().impls().len(), 1);
+assert_eq!(design.nature("Wire").unwrap().impls().len(), 2);
 assert_eq!(design.nature("Sig").unwrap().kind(), NatureKind::SignalFlow);
 ```
-
-### `ReflectedQuantity`
-
-`potential: Voltage { access: v, units: "V", abstol: 1u }`
-
-| Method | Returns | Meaning |
-| --- | --- | --- |
-| `role(self)` | `QuantityRole` | `Potential` or `Flow`. |
-| `access(self)` | `Option<ReflectedExpression<'d>>` | The `access: v` attribute: the name of the access function. |
-| `units(self)` | `Option<ReflectedExpression<'d>>` | The `units:` attribute. |
-| `abstol(self)` | `Option<ReflectedExpression<'d>>` | The `abstol:` attribute. |
 
 ### `ReflectedAlias`
 

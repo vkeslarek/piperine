@@ -38,7 +38,6 @@ punctuation token (A.5, A.10).
 | added keywords | `module` `nature` `signal` `on` `out` `flip` `after` | everywhere |
 | value keywords with a second use | `in` (port direction, beside `for … in`), `extern` (`extern` modules, beside `extern "C" fn`) | everywhere |
 | contextual keywords | `analog`, `digital` | only before `for` or `<` at item position |
-| contextual keywords | `potential`, `flow`, `value` | only as a field name inside a `nature` declaration |
 | contextual keywords | `alias` | only before an identifier, at the start of an item, a module body item or a statement ([§8.6](part_iii_structure.md#86-aliases)) |
 | contextual keywords | `gnd` | wherever a value name is read: it is the literal of the reference node of every continuous nature ([§6](part_ii_carriers.md#6-continuous-carriers) rule 1). It is the one contextual keyword that no item and no binding of a value may take (rule 6 below) |
 | value keywords | `as` `break` `const` `continue` `crate` `else` `enum` `extern` `false` `fn` `for` `if` `impl` `in` `let` `loop` `match` `mod` `pub` `return` `self` `Self` `struct` `super` `trait` `true` `use` `where` `while` | everywhere |
@@ -53,8 +52,7 @@ constructs. The value keywords are the keywords of the value language ([Part I](
    and its message lists the seven. The identifier's name is the word without `r#`, and
    metadata lists the name without `r#` ([G.15](appendix_g_scope.md)). The printer writes the
    raw form back.
-6. A contextual keyword is an ordinary identifier outside its context. `potential` and `flow`
-   are also the names of the generic probes ([§6](part_ii_carriers.md#6-continuous-carriers)).
+6. A contextual keyword is an ordinary identifier outside its context.
    `alias` is an identifier wherever no identifier follows it: `alias: f64;`, `let alias = 1;`,
    `use a::b as alias;` and `fn alias()` keep the name. Where an identifier follows it, it
    opens an alias item; in a module body, a block or a function that item is `E0383`
@@ -89,7 +87,8 @@ constructs. The value keywords are the keywords of the value language ([Part I](
 > value keywords, and no value keyword has a raw form.
 
 ```rust,complete
-nature Bit { value: bool }
+nature Bit;
+impl Discrete<bool> for Bit {}
 module Gate() {
     signal r#out: Bit = false;
     let y = r#out;
@@ -201,14 +200,14 @@ longer has: what a type may hold is what its declaration says
 **Static semantics**
 
 1. A doc comment, like an attribute, attaches to the node that follows it: every node the grammar writes with `attrs`
-   ([B.3](appendix_b_grammar.md#b3-the-grammar)) takes one (every item, a port, a param, a signal, a `let`, a nature field, a struct,
+   ([B.3](appendix_b_grammar.md#b3-the-grammar)) takes one (every item, a port, a param, a signal, a `let`, a struct,
    tuple or variant field, an enum variant, a statement, a reaction, a definition, a generation `for` or `if`, a
    contribution, a commit, a match arm), and `#[doc = ".."]` stands exactly
    there and nowhere else (A.1). A function parameter, a generic parameter, a struct-literal field and `self` take no doc comment
    and no `#[doc]` ([B.3.6](appendix_b_grammar.md#b36-forms-that-are-not-part-of-the-language)); the one attribute a parameter takes is
    `#[stage(S)]` on a parameter of an `extern "intrinsic"` item, and a port of an `extern "intrinsic"` module takes it likewise (A.1). A doc comment
    followed by `}`, by `else` or by the end of input documents nothing and is `E0900`.
-2. The text is kept verbatim in the metadata of that node. Of the docs, the doc comments of a quantity and of
+2. The text is kept verbatim in the metadata of that node. Of the docs, the doc comments of a quantity (its unit struct, §4 rule 5) and of
    a reaction are metadata ([§21](part_vi_io.md#21-metadata)); those of a statement are kept in
    the tree and have no other effect.
 3. An ordinary comment (`//`, `/* */`) is discarded.

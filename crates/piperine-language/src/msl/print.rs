@@ -204,6 +204,16 @@ impl<'h> SyntaxPrinter<'h> {
         SyntaxPrinter::new(&Canonical).file(file)
     }
 
+    /// A generic parameter list in the canonical layout (`<T: Repr>`, empty for none): the text a diagnostic quotes.
+    pub(crate) fn generics_text(generics: &Option<Generics>) -> String {
+        SyntaxPrinter::new(&Canonical).generics(generics)
+    }
+
+    /// A value type in the canonical layout: the text a diagnostic quotes.
+    pub(crate) fn type_text(ty: &SyntaxType) -> String {
+        SyntaxPrinter::new(&Canonical).value_type(ty)
+    }
+
     /// The source range of a node with its documentation and attributes.
     fn extent(meta: &SyntaxMetadata, span: Location) -> Span {
         let start = meta

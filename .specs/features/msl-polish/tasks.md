@@ -1684,7 +1684,7 @@ Proof: run print | test statement_and_hardware_docs_round_trip ... ok
 Proof: run pomcorpus | test docs_at_every_position_round_trip ... ok
 
 **C67** - `docs()` of a reaction, a quantity, a definition, a generation and a statement return the authored text (POL-12, AC 6)
-Proof: run tree | test docs_reach_reactions_quantities_definitions_and_statements ... ok
+Proof: run tree | test tree::docs_reach_reactions_definitions_and_statements ... ok
 
 **C68** - A.6 defines `E0909` (parse) and A.2 and §1 rule 7 state the range rule (POL-13, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1798,10 +1798,10 @@ Proof: run classify | test extern_module_shape_is_e0370 ... ok
 Proof: run classify | test function_body_rule_is_e0125 ... ok
 
 **C105** - a repeated, mixed or baseless nature is one `E0201` and `Invalid` (POL-18, AC 7)
-Proof: run classify | test nature_field_errors_are_e0201 ... ok
+Proof: run classify | test classify::nature_capability_errors_are_e0201 ... ok
 
-**C106** - `i(t)` on a nature without `i` is `Unresolved`, not a probe, with one `E0206` (POL-19, AC 1)
-Proof: run classify | test access_of_another_nature_is_e0206 ... ok
+**C106** - `i(t)` on a nature without `i` is `Unresolved`, not a probe, with one `E0206` (POL-19, AC 1) (retired by code-clarity T474: a nature has no access name (spec-closure T474); a probe of another nature is the checker's, owned by T475)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C107** - `arr.rise()` is `Unresolved` with `E0211` while `arr[0].rise()` resolves (POL-19, AC 2)
 Proof: run classify | test carrier_method_on_an_array_is_e0211 ... ok

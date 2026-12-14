@@ -342,14 +342,6 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// Whether `expr` is a name whose value already raised a diagnostic.
-    pub(super) fn reads_poisoned(&self, expr: BodyExpressionId) -> bool {
-        match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(d)) if self.state.values.is_poisoned(d)),
-            _ => false,
-        }
-    }
-
     /// Whether `callee` is a const expression whose value is a template of `module` (§8.4.4, §8.4.6): a param, a `const`, a
     /// function's result, a template written in place. A callee that reads a port, a signal or a probe is `E0362`.
     fn callee_is_template_of(&mut self, callee: BodyExpressionId, module: DeclarationId) -> bool {

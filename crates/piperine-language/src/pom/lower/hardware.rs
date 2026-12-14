@@ -3,55 +3,18 @@
 
 use super::Lowerer;
 use crate::msl::ast;
-use crate::pom::body::QuantityRole;
 use crate::pom::declaration::{
     BehaviorData, DeclarationKind, DefinitionData, GenerationElseNode, GenerationData, LetData, ModuleData, DeclaredNatureData,
-    NatureFieldNode, ParamData, PortData, QuantityData, SignalData,
+    ParamData, PortData, SignalData,
 };
 use crate::pom::ids::DeclarationId;
-use crate::pom::resolution::{NatureKind, PortKind};
+use crate::pom::resolution::PortKind;
 
 impl Lowerer<'_> {
-    /// The kind of a nature from the fields it declares: one `potential` is
-    /// `SignalFlow`, with one `flow` `Conservative`, one `value` `Discrete`, none at all `ByCapability`; anything else is
-    /// `Invalid`. Whether a discrete nature is resolved is the checker's question (its `impl Resolve`).
-    fn nature_kind(fields: &[ast::NatureField]) -> NatureKind {
-        let count = |f: fn(&ast::NatureFieldKind) -> bool| fields.iter().filter(|n| f(&n.kind)).count();
-        let potentials = count(|k| matches!(k, ast::NatureFieldKind::Quantity { which: QuantityRole::Potential, .. }));
-        let flows = count(|k| matches!(k, ast::NatureFieldKind::Quantity { which: QuantityRole::Flow, .. }));
-        let values = count(|k| matches!(k, ast::NatureFieldKind::Value(_)));
-        match (potentials, flows, values) {
-            (0, 0, 0) => NatureKind::ByCapability,
-            (1, 1, 0) => NatureKind::Conservative,
-            (1, 0, 0) => NatureKind::SignalFlow,
-            (0, 0, 1) => NatureKind::Discrete,
-            _ => NatureKind::Invalid,
-        }
-    }
-
-    /// A nature: generics, then one `Quantity` per quantity field, as
-    /// children of the nature (the current owner).
+    /// A nature: its generics, as children of the nature (the current owner); it has no body.
     pub(crate) fn nature_declaration(&mut self, n: &ast::NatureDeclaration) -> DeclarationKind {
         self.generics(&n.generics);
-        let fields = n
-            .fields
-            .iter()
-            .map(|f| match &f.kind {
-                ast::NatureFieldKind::Quantity { which, name: ident, attributes: attrs } => {
-                    let id = self.new_declaration(DeclarationKind::Error, Some(ident), f.span.0, false);
-                    let (attrs, meta) =
-                        self.within(id, |lw| (attrs.iter().map(|a| lw.field_initializer(a)).collect(), lw.meta(&f.meta)));
-                    let decl = self.design.declaration_mut(id);
-                    decl.kind = DeclarationKind::Quantity(QuantityData { role: *which, attributes: attrs });
-                    decl.meta = meta;
-                    NatureFieldNode::Quantity(id)
-                }
-                ast::NatureFieldKind::Value(t) => {
-                    NatureFieldNode::Value { meta: self.meta(&f.meta), value_type: self.value_type(t), span: f.span.0 }
-                }
-            })
-            .collect();
-        DeclarationKind::Nature(DeclaredNatureData { fields, kind: Self::nature_kind(&n.fields) })
+        DeclarationKind::Nature(DeclaredNatureData)
     }
 
     /// A module: generics, ports, then the body items, as children.

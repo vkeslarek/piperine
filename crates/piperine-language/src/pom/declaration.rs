@@ -4,8 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{BlockNode, BehaviorKind, BodyFieldInitializer, Literal, QuantityRole};
-use super::resolution::{NatureKind, PortKind};
+use super::body::{BlockNode, BehaviorKind, BodyFieldInitializer, Literal};
+use super::resolution::PortKind;
 use super::meta::PomMetadata;
 use super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use crate::msl::Span;
@@ -76,8 +76,6 @@ pub enum DeclarationKind {
     GenericParam(GenericParamData),
     /// A nature.
     Nature(DeclaredNatureData),
-    /// A nature's potential or flow quantity.
-    Quantity(QuantityData),
     /// A module.
     Module(ModuleData),
     /// A module port.
@@ -138,7 +136,6 @@ impl DeclarationKind {
             DeclarationKind::Impl(_) => "Impl",
             DeclarationKind::GenericParam(_) => "GenericParam",
             DeclarationKind::Nature(_) => "Nature",
-            DeclarationKind::Quantity(_) => "Quantity",
             DeclarationKind::Module(_) => "Module",
             DeclarationKind::Alias(_) => "Alias",
             DeclarationKind::Port(_) => "Port",
@@ -375,41 +372,10 @@ pub enum GenericParamData {
     },
 }
 
-/// `nature Name<..> { potential: Voltage { .. }, flow: Current { .. }, value: T }`;
-/// generics and quantities are children.
+/// `nature Name<..>;`: a carrier type with no body (Part II §4); its generics are children, and its kind is the one its
+/// impls of `Discrete`, `Potential` and `Flow` give ([`Design::nature_kind`](crate::pom::Design::nature_kind)).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DeclaredNatureData {
-    /// The fields in source order, repeated and mixed ones included.
-    pub fields: Vec<NatureFieldNode>,
-    /// Computed from the declared fields.
-    pub kind: NatureKind,
-}
-
-/// One field of a nature, as written.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum NatureFieldNode {
-    /// `potential: Voltage { .. }` or `flow: ..`: the `Quantity` declaration.
-    Quantity(DeclarationId),
-    /// `value: T`; `span` covers the whole field.
-    Value {
-        /// Metadata attached to the field.
-        meta: PomMetadata,
-        /// Declared value type.
-        value_type: BodyTypeId,
-        /// Source range of the whole field.
-        span: Span,
-    },
-}
-
-/// `potential: Voltage { access: v, units: "V" }`: the attribute list as
-/// written.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct QuantityData {
-    /// Whether this is the potential or flow quantity.
-    pub role: QuantityRole,
-    /// Written quantity attributes, in source order.
-    pub attributes: Vec<BodyFieldInitializer>,
-}
+pub struct DeclaredNatureData;
 
 /// `alias Name<..> = Target { name: value, .. };` as written (§8.6); its generics are children. Nothing here is the
 /// expansion: the chain alias → alias → module is walked through the targets' resolutions.

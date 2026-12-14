@@ -54,7 +54,7 @@ impl<'design> DeclarationShapeCheck<'design> {
                 }
                 DeclarationKind::Nature(_) if design.nature_kind_while_resolving(id) == NatureKind::Invalid => {
                     if let Some(name) = &data.name {
-                        let message = format!("nature `{}` repeats a field, mixes discrete and continuous capabilities, or has neither a `value` nor a `potential`: it implements `Discrete<V>` or `Potential<Q>` once, and `Flow<Q>` only with `Potential<Q>` (§4 rule 2)", name.text);
+                        let message = format!("nature `{}` implements both `Discrete<V>` and `Potential<Q>`, neither, one of them twice, or `Flow<Q>` without `Potential<Q>`: it implements `Discrete<V>` or `Potential<Q>` once, and `Flow<Q>` at most once and only with `Potential<Q>` (§4 rule 1)", name.text);
                         out.push((data.file, Diagnostic::new("E0201", message, name.span, "invalid nature")));
                     }
                 }

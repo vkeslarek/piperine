@@ -32,7 +32,7 @@ pub use index::{ReflectedReference, ReflectedWriter};
 pub use instance::ReflectedInstance;
 pub use items::{Const, Enum, ReflectedField, ReflectedFnParam, ReflectedFunction, ReflectedGenericParam, Impl, ImportRef, Namespace, Struct, ReflectedTrait, Use, ReflectedVariant};
 pub use module::{ReflectedBinding, Definition, GenerationArm, Generation, Let, ReflectedModule, ReflectedParam, ReflectedPort, Signal};
-pub use nature::{ReflectedNature, ReflectedQuantity};
+pub use nature::ReflectedNature;
 
 /// The generic declaration handle: any kind, read through [`Declaration::kind`].
 #[derive(Clone, Copy)]

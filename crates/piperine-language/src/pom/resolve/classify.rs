@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::builtin::BuiltinRole;
-use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, QuantityRole, BodyStatementKind, BodyTypeKind};
+use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyStatementKind, BodyTypeKind};
 use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData, Name};
 use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyTypeId};
@@ -177,7 +177,7 @@ impl Design {
             .count()
     }
 
-    /// The kind of `nature`, once resolution has finished: the kind its fields gave, or for a nature with no body the kind its impls give.
+    /// The kind of `nature`, once resolution has finished: the kind its impls give.
     pub fn nature_kind(&self, nature: DeclarationId) -> NatureKind {
         self.nature_kind_of_impls(nature, self.impls_of(nature))
     }
@@ -187,12 +187,11 @@ impl Design {
         self.nature_kind_of_impls(nature, self.impls_while_resolving(nature))
     }
 
-    /// The kind `nature` has, reading `impls` when it was declared with no body (§4 rule 2): one `Discrete<V>` is discrete, one
-    /// `Potential<Q>` is signal-flow and with one `Flow<Q>` conservative; both kinds, neither, two of one, or a `Flow` alone are invalid.
+    /// The kind `nature` has, reading its `impls` (§4 rule 1): one `Discrete<V>` is discrete, one `Potential<Q>` is
+    /// signal-flow and with one `Flow<Q>` conservative; both kinds, neither, two of one, or a `Flow` alone are invalid.
     fn nature_kind_of_impls(&self, nature: DeclarationId, impls: Vec<DeclarationId>) -> NatureKind {
-        let DeclarationKind::Nature(data) = &self.declaration_data(nature).kind else { return NatureKind::Invalid };
-        if data.kind != NatureKind::ByCapability {
-            return data.kind;
+        if !matches!(self.declaration_data(nature).kind, DeclarationKind::Nature(_)) {
+            return NatureKind::Invalid;
         }
         let counts = (
             self.capability_count(&impls, LanguageItem::DiscreteCapability),
@@ -208,15 +207,6 @@ impl Design {
     }
 }
 
-/// What an access call's callee decided.
-enum Probed {
-    /// A probe: the callee names this.
-    Probe(PathId, PomResolution),
-    /// The first argument's declared nature declares no such access: the
-    /// callee stays unresolved and the call is no probe (`E0206`).
-    WrongNature(PathId),
-}
-
 /// Classifies the paths, calls and structs of one resolved design.
 pub(super) struct Classifier<'design> {
     design: &'design Design,
@@ -226,21 +216,6 @@ impl<'design> Classifier<'design> {
     /// A classifier over `design`.
     pub(super) fn new(design: &'design Design) -> Self {
         Self { design }
-    }
-
-    /// The quantities that declare each access name (`v`, `i`, ..), in source order.
-    pub(super) fn access_table(&self) -> BTreeMap<String, Vec<DeclarationId>> {
-        let mut table: BTreeMap<String, Vec<DeclarationId>> = BTreeMap::new();
-        for i in 0..self.design.declaration_count() {
-            let id = DeclarationId(i as u32);
-            let DeclarationKind::Quantity(q) = &self.design.declaration_data(id).kind else { continue };
-            let Some(access) = q.attributes.iter().find(|a| a.name.text == "access") else { continue };
-            let BodyExpressionKind::Path(p) = &self.design.expression_node(access.value).kind else { continue };
-            if let [one] = self.design.path_node(*p).segments.as_slice() {
-                table.entry(one.name.text.clone()).or_default().push(id);
-            }
-        }
-        table
     }
 
     /// Classify a design whose names are resolved.
@@ -264,7 +239,7 @@ impl<'design> Classifier<'design> {
         }
         let templates = self.struct_expressions(&bundles, &mut out);
         self.struct_patterns(&mut out);
-        self.call_expressions(&templates, &self.access_table(), &mut out);
+        self.call_expressions(&templates, &mut out);
         out
     }
 
@@ -691,52 +666,14 @@ impl<'design> Classifier<'design> {
     }
 
 
-    /// The nature of an expression read from a declaration: a path to something
-    /// with a declared type, through indexes and parentheses.
-    fn nature_of_expression(&self, mut expr: BodyExpressionId) -> Option<DeclarationId> {
-        loop {
-            match &self.design.expression_node(expr).kind {
-                BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Index { expression: inner, .. } => expr = *inner,
-                BodyExpressionKind::Path(_) => {
-                    let PomResolution::Declaration(d) = self.path_resolution(expr) else { return None };
-                    return self.design.nature_of(self.design.declared_type(d)?);
-                }
-                _ => return None,
-            }
-        }
-    }
-
 
     /// A call of a probe (`potential`, `flow`, or a function whose body is one call of a probe over its parameters, as
-    /// `v` and `i` are, §14.1), or of the access name of a quantity of a nature written with fields: what this call decides
-    /// about the callee. A declaration in scope with that name already resolved the path and wins, but the access name of
-    /// the first argument's nature, written with fields, names its quantity before a probe function of the prelude. An
-    /// access never falls back to a quantity of another nature.
-    fn probe_callee(&self, callee: BodyExpressionId, first: Option<BodyExpressionId>, access: &BTreeMap<String, Vec<DeclarationId>>) -> Option<Probed> {
+    /// `v` and `i` are, §14.1): the path of the callee and what it names. Which natures the probe reads is the checker's
+    /// question (the bounds of the probe function's first parameter).
+    fn probe_callee(&self, callee: BodyExpressionId) -> Option<(PathId, PomResolution)> {
         let BodyExpressionKind::Path(path) = &self.design.expression_node(callee).kind else { return None };
-        let node = self.design.path_node(*path);
-        let [segment] = node.segments.as_slice() else { return None };
-        match segment.resolution {
-            resolution if self.design.names_written_probe(resolution) => {
-                let nature = first.and_then(|e| self.nature_of_expression(e));
-                let by_nature = nature.and_then(|n| access.get(&segment.name.text)?.iter().copied().find(|q| self.design.declaration_data(*q).parent == Some(n)));
-                Some(Probed::Probe(*path, by_nature.map_or(resolution, PomResolution::Declaration)))
-            }
-            resolution if self.design.names_probe(resolution) => Some(Probed::Probe(*path, segment.resolution)),
-            PomResolution::Unresolved if segment.arguments.is_none() => {
-                let candidates = access.get(&segment.name.text)?;
-                let nature = first.and_then(|e| self.nature_of_expression(e));
-                let by_nature = nature.and_then(|n| candidates.iter().copied().find(|q| self.design.declaration_data(*q).parent == Some(n)));
-                let res = match (by_nature, nature, candidates.as_slice()) {
-                    (Some(q), _, _) => PomResolution::Declaration(q),
-                    (None, Some(_), _) => return Some(Probed::WrongNature(*path)),
-                    (None, None, &[q]) => PomResolution::Declaration(q),
-                    _ => PomResolution::Deferred(super::super::resolution::DeferReason::AmbiguousAccess),
-                };
-                Some(Probed::Probe(*path, res))
-            }
-            _ => None,
-        }
+        let [segment] = self.design.path_node(*path).segments.as_slice() else { return None };
+        self.design.names_probe(segment.resolution).then_some((*path, segment.resolution))
     }
 
 
@@ -787,68 +724,16 @@ impl<'design> Classifier<'design> {
     }
 
 
-    /// The nature of the first argument of the call `node`, when it names a declared node.
-    fn arguments_first_nature(&self, node: &super::super::body::ExpressionNode) -> Option<DeclarationId> {
-        let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
-        self.nature_of_expression(args.first()?.value)
-    }
-
-
-    /// The left-hand sides of the contributions of the design: the calls a `+>` writes to.
-    fn contribution_targets(&self) -> BTreeSet<BodyExpressionId> {
-        (0..self.design.statement_count())
-            .filter_map(|i| match &self.design.statement_node(crate::pom::BodyStatementId(i as u32)).kind {
-                BodyStatementKind::Contribution { left: lhs, .. } => Some(*lhs),
-                _ => None,
-            })
-            .collect()
-    }
-
-
-    /// Whether the nature `nature` declares a `flow` quantity.
-    fn declares_flow(&self, nature: DeclarationId) -> bool {
-        self.design.declaration_data(nature).children.iter().any(|c| matches!(&self.design.declaration_data(*c).kind, DeclarationKind::Quantity(q) if q.role == QuantityRole::Flow))
-    }
-
-
-    /// Whether the access `name` is that of a flow quantity of some nature.
-    fn is_flow_access(&self, access: &BTreeMap<String, Vec<DeclarationId>>, name: &str) -> bool {
-        access.get(name).is_some_and(|quantities| quantities.iter().any(|q| matches!(&self.design.declaration_data(*q).kind, DeclarationKind::Quantity(data) if data.role == QuantityRole::Flow)))
-    }
-
-
     /// Classify every call expression: its class, the names its arguments and param bindings give, and its instance index.
-    fn call_expressions(&self, templates: &BTreeMap<BodyExpressionId, StructClass>, access: &BTreeMap<String, Vec<DeclarationId>>, out: &mut Classified) {
-        let targets = self.contribution_targets();
+    fn call_expressions(&self, templates: &BTreeMap<BodyExpressionId, StructClass>, out: &mut Classified) {
         for i in 0..self.design.expression_count() {
             let expr = BodyExpressionId(i as u32);
             let node = self.design.expression_node(expr);
             let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { continue };
-            match self.probe_callee(*callee, args.first().map(|a| a.value), access) {
-                Some(Probed::Probe(path, res)) => {
-                    out.segments.push((path, 0, res));
-                    out.calls.push(CallFacts { expression: expr, class: CallClass::Probe, arguments: Vec::new(), params: Vec::new() });
-                    continue;
-                }
-                Some(Probed::WrongNature(path)) => {
-                    let segment = &self.design.path_node(path).segments[0];
-                    // §11 rule 11, RN-08 AC 4: a flow access written as the target of a contribution to a
-                    // node of a nature without `flow` is a flow contribution (`E0413`); read, or any other
-                    // access the nature lacks, it is a probe of something it does not declare (`E0206`).
-                    let first_nature = self.arguments_first_nature(node);
-                    let flow_contribution = targets.contains(&expr) && self.is_flow_access(access, &segment.name.text) && first_nature.is_some_and(|n| !self.declares_flow(n));
-                    let diagnostic = if flow_contribution {
-                        let message = format!("a flow contribution needs a nature with a `flow`: the nature of the first argument declares none, so `{}` cannot be contributed to it (§11 rule 11)", segment.name.text);
-                        Diagnostic::new("E0413", message, segment.name.span, "no flow on this nature")
-                    } else {
-                        let message = format!("the nature of the first argument declares no access `{}`", segment.name.text);
-                        Diagnostic::new("E0206", message, segment.name.span, "not an access of that nature")
-                    };
-                    out.diagnostics.push((self.design.declaration_data(node.owner).file, diagnostic));
-                    out.calls.push(CallFacts { expression: expr, class: CallClass::Function, arguments: Vec::new(), params: Vec::new() });
-                    continue;
-                }
-                None => {}
+            if let Some((path, resolution)) = self.probe_callee(*callee) {
+                out.segments.push((path, 0, resolution));
+                out.calls.push(CallFacts { expression: expr, class: CallClass::Probe, arguments: Vec::new(), params: Vec::new() });
+                continue;
             }
             let (class, target) = self.callee_class(*callee, templates);
             let from = node.owner;

@@ -75,19 +75,12 @@ impl<'d, 't> Elaboration<'d, 't> {
         })
     }
 
-    /// The quantity the call of `callee` reads or contributes: a nature's access alias (`i`, `v`)
-    /// or `std`'s `flow` and `potential`; `None` for anything else.
-    pub(in crate::elaboration) fn quantity_role(&self, callee: BodyExpressionId) -> Option<pom::QuantityRole> {
+    /// The quantity the call of `callee` reads or contributes: `std`'s `flow` and `potential`, or a probe function that
+    /// passes on to one (`v`, `i`); `None` for anything else.
+    pub(in crate::elaboration) fn quantity_role(&self, callee: BodyExpressionId) -> Option<pom::ProbeRole> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
-        match self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
-            PomResolution::Declaration(q) => match &self.state.design.declaration_data(q).kind {
-                DeclarationKind::Quantity(data) => Some(data.role),
-                _ => self.state.design.probe_role(PomResolution::Declaration(q)),
-            },
-            // an access the resolver left ambiguous takes the role the checker read from the node (`v(y)`, `let y = x;`)
-            PomResolution::Deferred(_) => self.state.types.access_role(callee),
-            _ => None,
-        }
+        let resolution = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
+        self.state.design.probe_role(resolution)
     }
 
     /// Every expression owned by `module` or by one of its behaviors.

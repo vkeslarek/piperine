@@ -149,26 +149,32 @@ fn every_error_code_is_defined_exactly_once() {
 /// The codes value semantics retired (Appendix G.71) and `E0701`, retired by `generics` (`cast`'s `where` is its check): each is named by the Resolution that
 /// retires it and by G.71, and by no defining row; `E0456`, retired by analog-operators (user decision
 /// 2026-11-23, `simparam(name)` is an `Option<f64>`), is named by §14.4.6; `E0351`, retired by spec-closure phase 2 (§11 rule 12 is one
-/// rule with one code, `E0416`), is named by the Resolution under §8.3's errors.
-const RETIRED_CODES: [&str; 9] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351"];
+/// rule with one code, `E0416`), is named by the Resolution under §8.3's errors; `E0205`, retired by spec-closure amendment A4 (a
+/// nature has no `access` name), is named by the Resolution of §4.
+const RETIRED_CODES: [&str; 10] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205"];
 
 #[test]
-fn construct_counts_60_constructs() {
+fn construct_counts_64_constructs() {
     // POL-08 AC 8, amended by explicit-unknowns (replaces `b1_still_counts_65_constructs`): the
     // literal `Unknown`, the contextual keyword `resolve` and the method `level` leave, so the
     // count and the rows agree at 62 (60 since generics phase D: `m` and `dtemp` left, 58 since code-clarity T123:
-    // `emit!` and `include_str!` left, 59 since spice-models T2: the contextual keyword `alias`, 60 since T84: the core module `convolve`), and the B.1.1 kinds add up to it.
+    // `emit!` and `include_str!` left, 59 since spice-models T2: the contextual keyword `alias`, 60 since T84: the core module `convolve`,
+    // 64 since amendment A4: the nature field `value` left, its row 14 retired and not reused, and the five capability traits came as
+    // rows 61 to 65), and the B.1.1 kinds add up to it.
     let sec = SpecTables::section(&Specification::page("appendix_b_grammar.md"), "## B.1 ");
-    assert!(sec.contains("**60**"), "B.1 states 60");
+    assert!(sec.contains("**64**"), "B.1 states 64");
     let rows = SpecTables::table_rows(&SpecTables::section(&sec, "### B.1.2"));
-    assert_eq!(rows.len(), 60, "B.1.2 holds 60 rows");
-    let last: usize = rows.last().unwrap()[0].parse().expect("row numbers are integers");
-    assert_eq!(last, 60);
+    assert_eq!(rows.len(), 64, "B.1.2 holds 64 rows");
+    let numbers: Vec<usize> = rows.iter().map(|r| r[0].parse().expect("row numbers are integers")).collect();
+    assert_eq!(numbers, (1..=65).filter(|n| *n != 14).collect::<Vec<_>>(), "rows 1 to 65, row 14 retired");
     let kinds: usize = SpecTables::table_rows(&SpecTables::section(&sec, "### B.1.1")).iter().filter_map(|r| r[2].parse::<usize>().ok()).sum();
-    assert_eq!(kinds, 60, "the kinds of B.1.1 sum to the count");
+    assert_eq!(kinds, 64, "the kinds of B.1.1 sum to the count");
     assert!(rows.iter().any(|r| r[1] == "`convolve`" && r[2] == "core module"), "B.1.2 lists `convolve` as a core module");
     assert!(rows.iter().any(|r| r[1] == "`alias`" && r[2] == "contextual keyword"), "B.1.2 lists `alias` as a contextual keyword");
-    for gone in ["Unknown", "`resolve`", "`level`", "`emit!`", "`include_str!`"] {
+    for capability in ["`Discrete`", "`Potential`", "`Flow`", "`Continuous`", "`Conservative`"] {
+        assert!(rows.iter().any(|r| r[1] == capability && r[2] == "trait"), "B.1.2 lists {capability} as a trait");
+    }
+    for gone in ["Unknown", "`resolve`", "`level`", "`emit!`", "`include_str!`", "`value`"] {
         assert!(!rows.iter().any(|r| r[1] == gone), "B.1.2 still lists {gone}");
     }
 }

@@ -13,28 +13,38 @@ carrier, change, node, branch, probe, `gnd`, signal-flow node, bundle, view.
 
 ## 4. Natures
 
-**A nature says what its carriers hold and how the drivers of one carrier combine.**
+**A nature is a carrier type: what its carriers can do is what the type implements.**
 
 **Syntax**
 
 ```
-nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? '{' nature_field ( ',' nature_field )* ','? '}'
-nature_field   ::= attrs ( 'potential' | 'flow' ) ':' IDENT ( '{' ( IDENT ':' expr ',' )* '}' )?
-                 | attrs 'value' ':' type
+nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? ';'
 ```
 
-A nature takes trait `impl`s ([§3.1.9](part_i_values.md#31-impl)); `impl Resolve<X> for N` is the one
-that lets a discrete carrier take several drives (rule 8). There is no `resolve` field and no
-keyword `resolve`.
+A nature declaration has no body and no field. It declares a type whose carriers a module owns and connects, and which
+has no values (a `nature` is a type kind, as `struct`, `enum` and `trait` are). A nature takes trait `impl`s
+([§3.1.9](part_i_values.md#31-impl)); the capability traits below are the ones that say what its carriers hold and how
+they combine. A nature written with a body is a parse error (`E0900`) whose help names the `impl` that replaces each
+field.
 
 **Static semantics**
 
-There are four kinds of nature. A **discrete nature** declares `value`. A **continuous
-nature** declares `potential`.
+The capabilities are traits of `std::core`, all text in `std` ([§22.7](part_vii_stdlib.md)):
 
-|  | discrete | discrete that implements `Resolve` | continuous, with `flow` | continuous, no `flow` |
+```rust,fragment
+pub extern "intrinsic" trait Nature {}               // given by a `nature` declaration, and by nothing else
+pub trait Discrete<V: Repr>: Nature {}               // a carrier that holds a V, level by level
+pub trait Potential<Q>: Nature { const UNITS: str = ""; const ABSTOL: f64 = 1u; }
+pub trait Flow<Q>: Continuous  { const UNITS: str = ""; const ABSTOL: f64 = 1p; }
+pub trait Continuous: Nature {}
+pub trait Conservative: Continuous {}
+impl<Q, N: Potential<Q>> Continuous for N {}
+impl<Q, N: Flow<Q>> Conservative for N {}
+```
+
+|  | discrete | discrete that implements `Resolve` | continuous, with `Flow` | continuous, no `Flow` |
 | --- | --- | --- | --- | --- |
-| declared | `nature N { value: T }` | `nature N { value: T }` and `impl Resolve<X> for N` | `nature N { potential: …, flow: … }` | `nature N { potential: … }` |
+| declared | `nature N;` and `impl Discrete<T> for N {}` | the same and `impl Resolve<X> for N` | `nature N;`, `impl Potential<Q> for N`, `impl Flow<R> for N` | `nature N;` and `impl Potential<Q> for N` |
 | holds | a `T: Repr`, level by level | the same | a real potential and flow; complex in small-signal analyses | a real potential |
 | drivers combine | one driver | `resolve([X; N]) -> T` over all `N` drives | flows sum to zero (KCL) | one driver |
 | port direction | `in` or `out` | none | none | none |
@@ -42,9 +52,13 @@ nature** declares `potential`.
 | written by | `=`, `<-` | `=`, `<-` | `+>` | `+>` |
 | past | `prev()` ([§5.3](#53-history)) | the same | located events, modules with state | the same |
 
-- **§4 rule 1.** A discrete nature declares `value`. It may implement `Resolve` (rule 8). A continuous
-  nature declares `potential` and optionally `flow`. Discrete and continuous carriers never
-  connect ([§6.1](#61-crossing-between-kinds)).
+- **§4 rule 1.** A nature is **discrete** when it implements `Discrete<V>`, and **continuous** when it implements
+  `Potential<Q>`. A continuous nature that also implements `Flow<R>` is **conservative**. **One kind:** a nature
+  implements `Discrete<V>` for one `V`, or `Potential<Q>` for one `Q`, never both and never neither, and `Flow<R>` for at
+  most one `R` and only with `Potential<Q>` (`E0201`). The type `V` **MUST** implement `Repr`
+  ([§2](part_i_values.md#2-repr)): it is the bound of `Discrete`. A discrete nature may implement `Resolve` (rule 8).
+  Discrete and continuous carriers never connect ([§6.1](#61-crossing-between-kinds)). A nature has no inheritance from
+  another.
 - **§4 rule 2.** `resolve` is a function of the drives, which it receives as an array of plain
   values in the order of their instance paths. The result is a function of the source even
   when the function is not exactly associative, as a floating-point sum is not. It is called
@@ -52,22 +66,16 @@ nature** declares `potential`.
   summing nets are value types and `impl Resolve` of natures that a model declares, never
   language features and never library natures
   ([§22.3](part_vii_stdlib.md#223-strengths-and-ready-made-net-modules)).
-- **§4 rule 3.** `access` names the probe. It is an alias of the generic probes `potential`
-  and `flow` ([§6](#6-continuous-carriers)), which read the fields of the same names. `units`
-  is metadata, never checked. `abstol` is the tolerance of that quantity's unknowns and
-  residuals ([§17.1](part_v_execution.md#171-convergence)), and the default `etol` of
-  crossings ([§17.3](part_v_execution.md#173-locating-crossings)).
-- **§4 rule 4.** Each `abstol` **SHOULD** be chosen below the smallest difference that
+- **§4 rule 4.** Each `ABSTOL` **SHOULD** be chosen below the smallest difference that
   matters. A user state is best normalized to order one (stdlib nature `State`,
   [§22.2](part_vii_stdlib.md#222-analog-functions-and-modules)).
-- **§4 rule 5.** Quantity names are labels: two natures whose potentials share a name may
-  connect. A high-voltage variant of `Electrical` is a second nature with
-  `Voltage { abstol: 1m }`. There is no inheritance between natures.
-- **§4 rule 6.** A nature declares each field at most once. `value` does not mix with
-  `potential` and `flow`. `flow` requires `potential`. `Resolve` is implemented for a discrete
-  nature only.
-- **§4 rule 7.** The type of `value` **MUST** implement `Repr`
-  ([§2](part_i_values.md#2-repr)).
+- **§4 rule 5.** A **nature quantity** is a type, by convention a unit struct: `Voltage`, `Current`, `Temperature`, `Power` of
+  `std::carriers`, or one a model declares. `UNITS` (metadata, never checked) and `ABSTOL` (the tolerance of the
+  quantity's unknowns and residuals, [§17.1](part_v_execution.md#171-convergence), and the default `etol` of crossings,
+  [§17.3](part_v_execution.md#173-locating-crossings)) are associated constants of the `impl`, with the defaults of
+  [Appendix C.2](appendix_c_implementation.md). A `UNITS` that is not a string literal and an `ABSTOL` that is not
+  positive are `E0204`; a constant of the wrong type is the type error of any associated constant. Two crates that each declare their own `Voltage` declare two quantities: a quantity
+  is shared by importing it.
 - **§4 rule 8.** `Resolve` is the capability of taking several drives
   ([§3.7.13](part_i_values.md#37-traits)):
 
@@ -77,8 +85,8 @@ nature** declares `potential`.
   }
   ```
 
-  `X` is the type a module drives into the carrier; `V` **MUST** be the nature's `value` type,
-  what a reader sees (`E0203`). An `impl` whose `V` is another type, or for a continuous
+  `X` is the type a module drives into the carrier; `V` **MUST** be the `V` of the nature's `impl Discrete<V>`, what a
+  reader sees (`E0203`). An `impl` whose `V` is another type, or for a continuous
   nature, is `E0203`. The drives are an array, passed by value like any other
   ([§1.4.6](part_i_values.md#14-typing-inference-and-conversion)); elaboration instantiates
   the function with `N` the number of drives a call receives, zero included
@@ -87,47 +95,36 @@ nature** declares `potential`.
   drive picks the `impl` by the type it drives ([§5.2.15](#52-drives)).
 
   ```rust,complete
-  pub nature AndWire { value: bool }
+  pub nature AndWire;
+  impl Discrete<bool> for AndWire {}
   impl Resolve<bool> for AndWire {
       fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) }
   }
   ```
-- **§4 rule 9.** A **nature quantity** is the `IDENT` after `potential:` or `flow:` with its
-  attribute block. The attributes are closed:
-
-| Attribute | Type | Default when left out |
-| --- | --- | --- |
-| `access` | an identifier | none: only the generic probe reads the quantity |
-| `units` | a string literal | `""` |
-| `abstol` | a const `f64` expression, `> 0` | the simulator's default for a potential or a flow ([Appendix C.2](appendix_c_implementation.md)) |
-
-- **§4 rule 10.** The two `access` names of one nature **MUST** differ. Different natures may
-  use the same name. A call `v(a, b)` is resolved by the nature of `a`.
 - **§4 rule 11.** **`Nature`** is the bound that every nature satisfies. A module or function
-  generic over `N: Nature` is checked at each instantiation: a probe of a field that `N` does
-  not declare is an error there.
+  generic over `N: Nature` is checked at each instantiation: a probe of a quantity that `N` does
+  not implement is an error there.
 - **§4 rule 12.** A nature may have generic parameters with defaults:
-  `nature Bit<T: Repr = bool>`. `Bit` alone is `Bit<bool>`.
-- **§4 rule 13.** Two discrete natures connect only when they are the same nature with the
-  same arguments. Two continuous natures are **compatible natures** when their potential
-  quantities have the same name and, if both declare `flow`, their flow quantities have the
-  same name. The two notions of "the same nature" are the two halves of this
-  rule: discrete natures connect by name, continuous natures by the names of their quantities.
-  This is **exception** 2; no principle absorbs it, because it is a definition of which carriers
-  connect.
-
-> **Resolution.** Rules 6–10 complete the declaration: required fields, the closed attribute
-> set and its defaults, and how an `access` alias shared by several natures (`v` on
-> `Electrical` and on `Servo`) is resolved.
+  `nature Bit<T: Repr = bool>;`. `Bit` alone is `Bit<bool>`.
+- **§4 rule 13.** Two discrete natures connect only when they are the same nature with the same arguments. Two
+  continuous natures are **compatible natures** when both implement `Potential<Q>` for the same type `Q`, and, if both
+  implement `Flow<R>`, for the same type `R`; two quantity types of the same spelling that are two declarations are two
+  types, and the natures do not connect. The two notions of "the same nature" are the two halves of this rule: discrete
+  natures connect by identity, continuous natures by the identity of their quantities. This is **exception** 2: a trait
+  cannot make two types equal, and no principle absorbs it, because it is a definition of which carriers connect.
 
 > **Resolution.** Rule 11: the design uses `N: Nature` for both generic probes and generic
 > state (`Short<N>`, `idt<S>`) and never restricts it. Every nature satisfies the bound, and
 > misuse surfaces when the generic is instantiated.
 
-> **Resolution.** Rule 13 adds the flow-name condition to rule 5. Without it, KCL at one node
-> would sum flows of different quantities. A nature with `flow` and one without connect on
-> the potential name alone; the node is then conservative ([§6](#6-continuous-carriers) rule 2).
-> This narrows rule 5 ([G.49](appendix_g_scope.md)).
+> **Resolution.** Rule 13 adds the flow condition to rule 5. Without it, KCL at one node would sum flows of different
+> quantities. A nature with `Flow` and one without connect on the potential alone; the node is then conservative
+> ([§6](#6-continuous-carriers) rule 2) ([G.49](appendix_g_scope.md)).
+
+> **Resolution.** Rules 3, 6, 7, 9 and 10 are retired and their numbers are not reused: the one kind of rule 6 and the
+> bound `V: Repr` of rule 7 are rule 1, and the quantity attributes of rules 3 and 9 are the associated constants of
+> rule 5. `E0205` is retired with rule 10 (§0.2: numbers are not reused): a nature has no `access` name, and a probe name
+> is a declared function ([§6](#6-continuous-carriers)).
 
 > **Resolution.** The order of rule 2 is the lexicographic order of the hierarchical paths of
 > the instances that hold the drives, compared segment by segment: names by code point, array
@@ -153,23 +150,23 @@ nature** declares `potential`.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0201` | a nature that repeats a field, mixes discrete and continuous fields, or lacks `value` or `potential` | elaboration |
-| [§2](part_i_values.md#2-repr) | a `value` type that does not implement `Repr` (`E0112`) | elaboration |
-| `E0203` | an `impl Resolve<X, V>` whose `V` is not the nature's `value` type, one for a continuous nature, or one whose `resolve` is not a pure function with one const parameter `N: usize` and the signature `fn([X; N]) -> V` | elaboration |
-| `E0204` | a quantity attribute other than `access`, `units`, `abstol`; one of the wrong type; an `abstol` that is not positive | elaboration |
-| `E0205` | the two `access` names of one nature are equal | elaboration |
+| `E0201` | a nature that implements both `Discrete<V>` and `Potential<Q>`, neither, `Discrete` for two `V`, `Potential` for two `Q`, `Flow` for two `Q`, or `Flow` without `Potential` | elaboration |
+| [§2](part_i_values.md#2-repr) | a `V` of `Discrete<V>` that does not implement `Repr` (`E0112`) | elaboration |
+| `E0203` | an `impl Resolve<X, V>` whose `V` is not the `V` of the nature's `Discrete<V>`, one for a continuous nature, or one whose `resolve` is not a pure function with one const parameter `N: usize` and the signature `fn([X; N]) -> V` | elaboration |
+| `E0204` | a `UNITS` of an impl of `Potential<Q>` or `Flow<Q>` that is not a string literal, or an `ABSTOL` that is not positive | elaboration |
 | `E0206` | a probe that the nature of its first argument does not declare | elaboration |
 
 **Examples**
 
 ```rust
-pub nature Sda { value: Driven }                                         // a model's own net (§22.3, Appendix F.4)
+pub nature Sda;                                                          // a model's own net (§22.3, Appendix F.4)
+impl Discrete<Driven> for Sda {}
 impl Resolve<Driven> for Sda {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
 }
 ```
 
-`std::carriers` writes its natures by capability (amendment A4): each quantity is a unit struct, `Bit` implements
+`std::carriers` writes its natures by capability: each quantity is a unit struct, `Bit` implements
 `Discrete<T>`, each continuous nature implements `Potential<Q>` and, where it has one, `Flow<Q>`, and each probe is a
 function bounded by its quantity. `Bit` alone is `Bit<bool>`.
 

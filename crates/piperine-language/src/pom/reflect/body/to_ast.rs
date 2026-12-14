@@ -11,7 +11,7 @@ use crate::pom::body::{
 };
 use crate::pom::declaration::{
     DeclarationData, DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationElseNode, GenericParamData, GenerationData, Name, NamespaceOrigin,
-    NatureFieldNode, UseTreeKind, UseTreeNode,
+    UseTreeKind, UseTreeNode,
 };
 use crate::pom::Design;
 use crate::pom::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
@@ -482,11 +482,7 @@ impl<'d> Rebuild<'d> {
                     NamespaceOrigin::External { .. } | NamespaceOrigin::Root => None,
                 },
             }),
-            DeclarationKind::Nature(n) => ast::ItemKind::Nature(ast::NatureDeclaration {
-                name: Self::identifier(self.name(d)),
-                generics: self.generics(d),
-                fields: n.fields.iter().map(|f| self.nature_field(f)).collect(),
-            }),
+            DeclarationKind::Nature(_) => ast::ItemKind::Nature(ast::NatureDeclaration { name: Self::identifier(self.name(d)), generics: self.generics(d) }),
             DeclarationKind::Module(m) => ast::ItemKind::Module(self.module_declaration(d, m)),
             DeclarationKind::Behavior(b) => ast::ItemKind::Behavior(self.behavior(d, b)),
             DeclarationKind::Alias(a) => ast::ItemKind::Alias(self.alias(d, a)),
@@ -528,30 +524,6 @@ impl<'d> Rebuild<'d> {
             };
             Some(ast::ImplItem { meta: self.meta(&data.meta), public: data.public, kind, span: Self::location(data.span) })
         })
-    }
-
-    /// Rebuild a nature's quantity or value field and its metadata.
-    fn nature_field(&self, f: &NatureFieldNode) -> ast::NatureField {
-        match f {
-            NatureFieldNode::Quantity(q) => {
-                let data = self.data(*q);
-                let DeclarationKind::Quantity(qd) = &data.kind else { unreachable!("a nature field names a Quantity") };
-                ast::NatureField {
-                    meta: self.meta(&data.meta),
-                    kind: ast::NatureFieldKind::Quantity {
-                        which: qd.role,
-                        name: Self::identifier(self.name(*q)),
-                        attributes: qd.attributes.iter().map(|a| self.field_initializer(a)).collect(),
-                    },
-                    span: Self::location(data.span),
-                }
-            }
-            NatureFieldNode::Value { meta, value_type: ty, span } => ast::NatureField {
-                meta: self.meta(meta),
-                kind: ast::NatureFieldKind::Value(self.value_type(*ty)),
-                span: Self::location(*span),
-            },
-        }
     }
 
     // ---- modules and behavior -------------------------------------------------------------

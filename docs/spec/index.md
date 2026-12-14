@@ -388,7 +388,7 @@ Each term has one defining occurrence. The table points at it.
 | monitor | [§22.5](part_vii_stdlib.md#225-monitors) |
 | named expression | [§8.2](part_iii_structure.md#82-the-body) |
 | namespace module, prelude | [§3.4](part_i_values.md#34-files-and-imports) |
-| nature quantity | [§4](part_ii_carriers.md#4-natures) rule 9 |
+| nature quantity | [§4](part_ii_carriers.md#4-natures) rule 5 |
 | nature, `Nature` | [§4](part_ii_carriers.md#4-natures) |
 | node | [§6](part_ii_carriers.md#6-continuous-carriers) |
 | nodeset | [§18](part_v_execution.md#18-limiting) |

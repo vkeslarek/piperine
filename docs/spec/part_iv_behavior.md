@@ -233,10 +233,12 @@ analog<N> for Short<N> {
 }
 
 /// An equation is a row: a nature whose "flow" is the residual gives it the right tolerance.
-nature Servo {
-    potential: Voltage { access: v,   abstol: 1u },
-    flow:      Voltage { access: err, abstol: 1u },
-}
+nature Servo;
+impl Potential<Voltage> for Servo { const ABSTOL: f64 = 1u; }
+impl Flow<Voltage> for Servo { const ABSTOL: f64 = 1u; }
+
+/// The residual of the row of `a`: the flow of a `Servo`.
+fn err<N: Flow<Voltage>>(a: N, b: Option<N>) -> f64 { flow(a, b) }
 
 /// Ideal op-amp (nullor): drives vout so that v(inp, inn) == 0.
 module Nullor(inp: Electrical, inn: Electrical, vout: Electrical) { signal x: Servo; }
@@ -716,10 +718,12 @@ digital for Pfd3 {
 #[derive(Repr, PartialEq)]
 enum Phase { Liquid, Boiling, Vapor }
 
-nature Heat {
-    potential: Energy { access: joules, units: "J", abstol: 1m },
-    flow:      Power  { access: pwr,    units: "W", abstol: 1n },
-}
+/// Energy, in joules.
+struct Energy;
+
+nature Heat;
+impl Potential<Energy> for Heat { const UNITS: str = "J"; const ABSTOL: f64 = 1m; }
+impl Flow<Power> for Heat { const UNITS: str = "W"; const ABSTOL: f64 = 1n; }
 
 module Water(t: Thermal) {
     mass: f64 = 1.0;     // kg

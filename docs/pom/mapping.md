@@ -16,8 +16,7 @@ tree one level at a time.
 | `crate` | a package of the build: the root crate, a named dependency, or `std` | `CrateData` in `Design::crates`, linked from `SourceFileData::crate_id`, with `DependencyData` edges | `Crate` | `design.crate_named(name)`, `design.crates()`, `Crate::dependencies`, `Crate::dependency(name)`, `Reflect::owning_crate` |
 | `file` | one source file: its inner docs (`//!`), then its items | `SourceFileData` (name, path, crate, text, `ast::File`), with the file's `Namespace` declaration as `root` | `Declaration` (the namespace) | `design.root().children()` |
 | `item` | one top-level item of a file | `DeclarationKind` under the file's `NamespaceData` | `Declaration` | `design.root().children()` |
-| `nature_decl` | `pub nature Electrical<..> { .. }` | `DeclaredNatureData`, with `QuantityData` children | `ReflectedNature` | `design.nature("Electrical")` |
-| `nature_field` | `potential: Voltage { access: v, .. }`, `value: T` | `NatureFieldNode` (`Quantity`, `Value`) | `ReflectedQuantity` | `ReflectedNature::quantities`, `value_type` |
+| `nature_decl` | `pub nature Electrical<..>;` | `DeclaredNatureData`, its generics the children | `ReflectedNature` | `design.nature("Electrical")`, `ReflectedNature::impls`, `ReflectedNature::kind`, `ReflectedNature::value_type` |
 | `struct_field` | `pub in name: Type` in a struct | `FieldData` | `ReflectedField` | `Struct::fields`, `ReflectedField::direction` |
 | `impl_block` | `impl<..> Trait for Type { .. }` | `ImplData` | `Impl` | `ReflectedNature::impls`, `Impl::trait_path`, `self_ty` |
 | `impl_item` | `pub fn ..` or `pub const ..` inside an `impl` | `FnData`, `ConstData` (children of the impl) | `ReflectedFunction`, `Const` | `Impl::items` |
@@ -51,7 +50,7 @@ tree one level at a time.
 
 ## Constructs of B.1
 
-The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `PomResolution::Builtin`. `crates/piperine-language/tests/pom_docs.rs` (`every_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
+The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `PomResolution::Builtin`. `crates/piperine-language/tests/pom_docs.rs` (`every_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
 
 | # | Construct | POM |
 | --- | --- | --- |
@@ -66,9 +65,8 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 9 | `extern` (new use) | `ModuleData::abi`; `ReflectedModule::abi` |
 | 10 | `analog` | `BehaviorKind::Analog`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::analog_blocks` |
 | 11 | `digital` | `BehaviorKind::Digital`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::digital_blocks` |
-| 12 | `potential` | `NatureFieldNode::Quantity`, `QuantityRole`; `ReflectedNature::quantities`, `ReflectedQuantity::role` |
-| 13 | `flow` | `NatureFieldNode::Quantity`, `QuantityRole`; `ReflectedNature::quantities`, `ReflectedQuantity::role` |
-| 14 | `value` | `NatureFieldNode::Value`; `ReflectedNature::value_type` |
+| 12 | `potential` | `BodyExpressionKind::Call` with `CallClass::Probe` of the `std` function `potential`; `Design::probe_role` (`ProbeRole::Potential`) |
+| 13 | `flow` | `BodyExpressionKind::Call` with `CallClass::Probe` of the `std` function `flow`; `Design::probe_role` (`ProbeRole::Flow`) |
 | 15 | `+>` | `BodyStatementKind::Contribution`; `Contribution`, `Behavior::contributions` |
 | 16 | `<-` | `BodyStatementKind::Commit`; `Commit`, `ReflectedReaction::commits` |
 | 17 | optional trailing parameters | `PortData::default`; `ReflectedPort::default`, `ReflectedInstance::connection` (none for a left-out argument) |
@@ -115,8 +113,13 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `ReflectedFunction::where_clause`, `ReflectedModule::where_clause` |
 | 59 | `alias` | `AliasData`; `ReflectedAlias`, `ReflectedInstance::head`, `Design::alias_chain` |
 | 60 | `convolve` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `convolve`; `ReflectedInstance::module` |
+| 61 | `Discrete` | `ImplData` of the `std` trait `Discrete`; `ReflectedNature::impls`, `ReflectedNature::value_type`, `NatureKind::Discrete` |
+| 62 | `Potential` | `ImplData` of the `std` trait `Potential`; `ReflectedNature::impls`, `NatureKind::SignalFlow` |
+| 63 | `Flow` | `ImplData` of the `std` trait `Flow`; `ReflectedNature::impls`, `NatureKind::Conservative` |
+| 64 | `Continuous` | `ImplData` of the blanket impl of `std`; `ReflectedNature::kind` |
+| 65 | `Conservative` | `ImplData` of the blanket impl of `std`; `ReflectedNature::kind` |
 
-The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the nature field `resolve` went with `resolved-nets` T16 (the trait `Resolve` replaces it). `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement of these pages that waits for the code and fails when its form leaves the code.
+The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the nature field `resolve` went with `resolved-nets` T16 (the trait `Resolve` replaces it). Row 14, the nature field `value`, is retired with every nature field (amendment A4): a nature has no body, and its capabilities are the impls of rows 61 to 65. `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement of these pages that waits for the code and fails when its form leaves the code.
 
 ## Rust items MSL keeps
 
@@ -146,45 +149,32 @@ Each pair is the same source twice: first as MSL, then read back through the POM
 
 ### A nature
 
+A nature has no body: `nature N;` declares the carrier type, and its capabilities are impls of the traits of
+`std::core` (`Discrete<V>`, `Potential<Q>`, `Flow<Q>`). The POM holds the declaration as a `DeclaredNatureData` and each
+impl as an `ImplData` beside it, as written; its kind is the one its impls give.
+
 ```msl
-pub nature Electrical {
-    potential: Voltage { access: v, units: "V", abstol: 1u },
-    flow:      Current { access: i, units: "A", abstol: 1p },
-}
+pub nature Wire;
+impl Potential<Voltage> for Wire { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Wire { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
 ```
 
 ```rust
 use piperine_language::pom::{Design, NatureKind, Reflect};
 
 let src = r#"
-pub nature Electrical {
-    potential: Voltage { access: v, units: "V", abstol: 1u },
-    flow:      Current { access: i, units: "A", abstol: 1p },
-}
+pub nature Wire;
+impl Potential<Voltage> for Wire { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Wire { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
 "#;
 let design = Design::builder().source("top.msl", src).build();
-let e = design.nature("Electrical").unwrap();
-assert_eq!(e.kind(), NatureKind::Conservative);          // potential + flow
-assert!(e.is_pub());
-// Each quantity is its own declaration, a child of the nature, with its access name.
-let names: Vec<_> = e.declaration().children().iter().filter_map(|c| c.name()).collect();
-assert_eq!(names, ["Voltage", "Current"]);
-assert_eq!(e.potential().unwrap().access().unwrap().text(), "v");
-```
-
-A nature may be declared with no body. `nature Voltage;` is a nature of no field: the POM holds it as a `DeclaredNatureData` with no `NatureFieldNode`, and `ReflectedNature::quantities` and `value_type` are empty. Its kind is the one its `impl`s give (`Potential<Q>`, `Flow<Q>`, `Discrete<V>`).
-
-```msl
-pub nature Voltage;
-```
-
-```rust
-use piperine_language::pom::{Design, Reflect};
-
-let design = Design::builder().source("top.msl", "pub nature Voltage;\n").build();
-let v = design.nature("Voltage").unwrap();
-assert!(v.is_pub());
-assert!(v.quantities().is_empty() && v.value_type().is_none());
+let wire = design.nature("Wire").unwrap();
+assert_eq!(wire.kind(), NatureKind::Conservative);          // Potential + Flow
+assert!(wire.is_pub());
+// The impls are written beside the nature, not inside it: the nature has no child.
+assert!(wire.declaration().children().is_empty());
+let capabilities: Vec<_> = wire.impls().iter().filter_map(|i| i.trait_path()).map(|p| p.text()).collect();
+assert_eq!(capabilities, ["Potential<Voltage>", "Flow<Current>"]);
 ```
 
 ### A module head: ports and parameters

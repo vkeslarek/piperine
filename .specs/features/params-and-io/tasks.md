@@ -1382,11 +1382,11 @@ Proof: run runerrors | test a_division_by_zero_under_known_control_fails_the_run
 **C61** - A named emitting function where `emit!` is not allowed is `E0122` naming it and its class. (PI-12, AC 3; T36)
 Proof: run typesvalues | test a_named_emitting_fn_where_emit_is_not_allowed_is_e0122 ... ok
 
-**C62** - A quantity attribute other than `access`, `units`, `abstol` is `E0204` naming it. (PI-12, AC 4; T8)
-Proof: run elabanalog | test a_quantity_attribute_outside_the_three_is_e0204 ... ok
+**C62** - A quantity attribute other than `access`, `units`, `abstol` is `E0204` naming it. (PI-12, AC 4; T8) (retired by code-clarity T474: a quantity has no attribute block (spec-closure T474); its units and abstol are associated constants of the impl)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
-**C63** - Equal `access` names of one nature are `E0205`. (PI-12, AC 5; T8)
-Proof: run elabanalog | test equal_access_names_are_e0205 ... ok
+**C63** - Equal `access` names of one nature are `E0205`. (PI-12, AC 5; T8) (retired by code-clarity T474: E0205 is retired with the access name (spec-closure T474))
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C64** - An expression on a carrier port that is not `in` is `E0315` naming the port. (PI-12, AC 6; T9)
 Proof: run typesmodules | test an_expression_on_a_carrier_port_that_is_not_in_is_e0315 ... ok

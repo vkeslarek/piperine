@@ -28,9 +28,6 @@ pub(super) struct ResolveContext<'a> {
     /// The `impl` blocks of each declaration, by the declaration their self
     /// type names (stage 5 reads associated items through them).
     pub(super) impls: BTreeMap<DeclarationId, Vec<DeclarationId>>,
-    /// The access names quantities declare (`v`, `i`, ..): a call of one that
-    /// no declaration names is an access call, not an unresolved name.
-    pub(super) access: BTreeMap<String, Vec<DeclarationId>>,
     /// Set by a lookup that found a name through two glob imports of
     /// different declarations: the walk reports it as `E0162`, not `E0161`.
     pub(super) ambiguous: Cell<bool>,
@@ -47,7 +44,6 @@ impl<'a> ResolveContext<'a> {
             dependencies: Self::dependency_names(design),
             links: BTreeMap::new(),
             impls: BTreeMap::new(),
-            access: super::classify::Classifier::new(design).access_table(),
             ambiguous: Cell::new(false),
         }
     }

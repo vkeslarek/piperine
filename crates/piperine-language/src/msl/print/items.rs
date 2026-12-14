@@ -139,7 +139,7 @@ impl SyntaxPrinter<'_> {
                     }
                 }
             },
-            ItemKind::Nature(n) => self.nature(n, brace),
+            ItemKind::Nature(n) => self.nature(n),
             ItemKind::Module(m) => self.module(m, brace),
             ItemKind::Behavior(b) => self.behavior(b, brace),
             ItemKind::Alias(a) => self.alias(a),
@@ -257,32 +257,8 @@ impl SyntaxPrinter<'_> {
         }
     }
 
-    /// Returns a nature declaration with its fields laid out by the hooks, or `nature N;` when it has none.
-    pub(super) fn nature(&self, n: &NatureDeclaration, brace: Option<usize>) -> String {
-        if n.fields.is_empty() {
-            return format!("nature {}{};", n.name.spelled(), self.generics(&n.generics));
-        }
-        let kids = n
-            .fields
-            .iter()
-            .map(|f| SyntaxChild::new(Self::extent(&f.meta, f.span), move || format!("{}{}", self.meta(&f.meta), self.nature_field(&f.kind))))
-            .collect();
-        let lines = self.lines(kids, ",", brace);
-        format!("nature {}{} {}", n.name.spelled(), self.generics(&n.generics), Self::braces(&lines))
-    }
-
-    /// A nature field, without the `,` the nature adds.
-    pub(super) fn nature_field(&self, k: &NatureFieldKind) -> String {
-        match k {
-            NatureFieldKind::Quantity { which, name, attributes: attrs } => {
-                let w = match which {
-                    SyntaxQuantity::Potential => "potential",
-                    SyntaxQuantity::Flow => "flow",
-                };
-                let block = if attrs.is_empty() { String::new() } else { format!(" {}", self.field_initializers(attrs)) };
-                format!("{w}: {}{block}", name.spelled())
-            }
-            NatureFieldKind::Value(t) => format!("value: {}", self.value_type(t)),
-        }
+    /// Returns a nature declaration, `nature N<G>;`: a nature has no body.
+    pub(super) fn nature(&self, n: &NatureDeclaration) -> String {
+        format!("nature {}{};", n.name.spelled(), self.generics(&n.generics))
     }
 }

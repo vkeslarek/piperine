@@ -6,7 +6,6 @@
 use serde::{Deserialize, Serialize};
 
 pub use crate::msl::ast::{BehaviorKind, BinaryOperator, Direction, Literal, LiteralKind, SyntaxUnaryOperator};
-pub use crate::msl::ast::SyntaxQuantity as QuantityRole;
 
 use super::declaration::Name;
 use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
@@ -527,4 +526,13 @@ pub enum BodyStatementKind {
     Signal(DeclarationId),
     /// `on event { ... }`: the `Reaction` declaration.
     Reaction(DeclarationId),
+}
+
+/// The potential or the flow of a continuous nature: which capability, `Potential<Q>` or `Flow<Q>`, a quantity comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProbeRole {
+    /// The quantity of `Potential<Q>`.
+    Potential,
+    /// The quantity of `Flow<Q>`.
+    Flow,
 }

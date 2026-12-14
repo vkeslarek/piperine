@@ -11,7 +11,7 @@ use super::super::builtin::BuiltinKind;
 use std::collections::BTreeSet;
 
 use super::super::body::{BehaviorKind, BlockNode, BodyExpressionKind, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, BodyStatementKind, BodyTypeKind};
-use super::super::declaration::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData, NatureFieldNode};
+use super::super::declaration::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData};
 use super::super::declaration::BehaviorData;
 use super::super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
@@ -148,26 +148,7 @@ impl Names<'_, '_> {
                     self.expression(*d);
                 }
             }
-            DeclarationKind::Nature(n) => {
-                self.children(id);
-                for field in &n.fields {
-                    match field {
-                        NatureFieldNode::Value { value_type: ty, .. } => self.value_type(*ty),
-                        NatureFieldNode::Quantity(_) => {}
-                    }
-                }
-            }
-            DeclarationKind::Quantity(q) => {
-                // `access: v` introduces the accessor name: its path names the
-                // quantity, and is not a reference to look up.
-                for attr in &q.attributes {
-                    if attr.name.text != "access" {
-                        self.expression(attr.value);
-                    } else if let BodyExpressionKind::Path(p) = &self.context.design.expression_node(attr.value).kind {
-                        self.out.segments.push((*p, 0, PomResolution::Declaration(id)));
-                    }
-                }
-            }
+            DeclarationKind::Nature(_) => self.children(id),
             DeclarationKind::Variant(v) => {
                 self.children(id);
                 if let Some(d) = v.discriminant {
@@ -758,12 +739,7 @@ impl Names<'_, '_> {
                 self.value_type(*ty);
             }
             BodyExpressionKind::Call { callee, arguments: args, params, .. } => {
-                // The access name of a nature is no declaration; classification links it.
-                let alias = matches!(&design.expression_node(*callee).kind, BodyExpressionKind::Path(p)
-                    if matches!(design.path_node(*p).segments.as_slice(), [one] if one.arguments.is_none() && self.context.access.contains_key(&one.name.text)));
-                self.quiet += u32::from(alias);
                 self.expression(*callee);
-                self.quiet -= u32::from(alias);
                 for a in args {
                     self.expression(a.value);
                 }

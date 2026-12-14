@@ -113,8 +113,8 @@ trait Tr<T>: Super + Other { const K: u32; fn f(self) -> u32; fn g(x: T) -> T { 
 impl<T> Tr<T> for S<T> { const K: u32 = 1; pub fn f(self) -> u32 { 1 } }
 impl S { }
 mod inline { fn f() { } mod deeper { } }
-nature Voltage { potential: Voltage { access: v, units: \"V\" }, flow: Current { access: i } }
-nature Level { value: Bit }
+nature Voltage; impl Potential<Voltage> for Voltage { const UNITS: str = \"V\"; } impl Flow<Current> for Voltage {}
+nature Level; impl Discrete<Bit> for Level {}
 extern \"osdi\" module Dev<N: Nature>(in p: Electrical, out q: Electrical = d) -> u32 where true { }
 module M<const W: u32>(a: Electrical, b: Electrical) {
     /// width
@@ -213,16 +213,9 @@ fn f() {
     /// a block
     if y { }
 }
-nature N {
-    /// pot
-    potential: V { access: v },
-    #[f]
-    flow: I { access: i },
-}
-nature L {
-    /// value
-    value: bool,
-}
+/// a nature
+#[n]
+nature N;
 module M() {
     /// def
     #[d = 1]

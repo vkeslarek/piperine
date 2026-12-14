@@ -72,13 +72,7 @@ impl AnalogLowering<'_, '_, '_> {
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         // The type checker lets a module read the flow of a branch it drives with a potential.
         let flow = match &self.state.design.expression_node(*callee).kind {
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(q)) => match &self.state.design.declaration_data(q).kind {
-                    DeclarationKind::Quantity(data) => data.role == crate::pom::QuantityRole::Flow,
-                    _ => self.state.design.probe_role(PomResolution::Declaration(q)) == Some(crate::pom::QuantityRole::Flow),
-                },
-                _ => false,
-            },
+            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().is_some_and(|s| self.state.design.probe_role(s.resolution) == Some(crate::pom::ProbeRole::Flow)),
             _ => false,
         };
         let mut terminals = Vec::new();
@@ -169,7 +163,7 @@ impl AnalogLowering<'_, '_, '_> {
             for stmt in crate::pom::BodyWalk::new(self.state.design).nested_statements(&behavior.body) {
                 let BodyStatementKind::Contribution { left: lhs, .. } = self.state.design.statement_node(stmt).kind.clone() else { continue };
                 let BodyExpressionKind::Call { callee, arguments: args, .. } = self.state.design.expression_node(lhs).kind.clone() else { continue };
-                let potential = self.quantity_role(callee) == Some(crate::pom::QuantityRole::Potential);
+                let potential = self.quantity_role(callee) == Some(crate::pom::ProbeRole::Potential);
                 if !potential {
                     continue;
                 }

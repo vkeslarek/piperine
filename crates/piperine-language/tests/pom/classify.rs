@@ -542,7 +542,7 @@ impl Bit { pub fn prev(self) -> bool { true } }
 #[derive(Repr, Default)]
 struct Level { v: bool }
 impl Level { pub fn lowest(self) -> Level { self } }
-nature Wire { value: Level }
+nature Wire; impl Discrete<Level> for Wire {}
 impl Resolve<Level> for Wire { fn resolve<const N: usize>(d: [Level; N]) -> Level { Level { v: true } } }
 module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair, a: f64) {
     signal s: Bit;
@@ -923,60 +923,27 @@ impl Tr for S { fn in_impl(self) -> f64; }
     }
 }
 
-/// A nature that repeats a field, mixes discrete and continuous
-/// fields, or has neither `value` nor `potential` is one `E0201` at its name
-/// and `kind() == NatureKind::Invalid`.
+/// A nature that implements both `Discrete` and `Potential`, one of them twice, or `Flow` without `Potential` is one `E0201`
+/// at its name and `kind() == NatureKind::Invalid`.
 #[test]
-fn nature_field_errors_are_e0201() {
+fn nature_capability_errors_are_e0201() {
     use piperine_language::pom::NatureKind;
     let src = "\
-nature Good { potential: P { access: pv, units: \"V\", abstol: 1u }, flow: F { access: pi, units: \"A\", abstol: 1p } }
-nature Rep { potential: P2 { access: v2, units: \"V\", abstol: 1u }, potential: P3 { access: v3, units: \"V\", abstol: 1u } }
-nature Mix { potential: P4 { access: v4, units: \"V\", abstol: 1u }, value: f64 }
-nature Nil { flow: F5 { access: i5, units: \"A\", abstol: 1p } }
-nature Disc { value: f64 }
+struct P; struct F; struct P2;
+nature Good; impl Potential<P> for Good {} impl Flow<F> for Good {}
+nature Rep; impl Potential<P> for Rep {} impl Potential<P2> for Rep {}
+nature Mix; impl Potential<P> for Mix {} impl Discrete<f64> for Mix {}
+nature Nil; impl Flow<F> for Nil {}
+nature Disc; impl Discrete<f64> for Disc {}
 ";
-    let design = PomSource::build(src);
-    let at: Vec<(&str, &str)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
+    let design = PomSource::with_core(src);
+    let at: Vec<(&str, &str)> = design.diagnostics().iter().filter(|d| d.diagnostic.code == "E0201").map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
     assert_eq!(at, [("E0201", "Rep"), ("E0201", "Mix"), ("E0201", "Nil")], "{:?}", design.diagnostics());
     let kind = |n: &str| design.nature(n).unwrap().kind();
     assert_eq!(kind("Good"), NatureKind::Conservative);
     assert_eq!(kind("Disc"), NatureKind::Discrete);
     for bad in ["Rep", "Mix", "Nil"] {
         assert_eq!(kind(bad), NatureKind::Invalid, "{bad}");
-    }
-}
-
-/// The first argument of an access call has a declared nature
-/// that declares no access of that name: the callee stays `Unresolved`, the
-/// call is not a `Probe`, and one `E0206` is reported at the callee.
-#[test]
-fn access_of_another_nature_is_e0206() {
-    let src = "\
-nature El { potential: V1 { access: v }, flow: I1 { access: i } }
-nature Th { potential: V2 { access: v }, flow: P2 { access: pwr } }
-module M(a: El, t: Th) {}
-analog for M {
-    let x = i(t);
-    let y = v(t);
-    let z = i(a);
-    let w = pwr(t);
-}
-";
-    let design = PomSource::build(src);
-    let at: Vec<(&str, &str)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
-    assert_eq!(at, [("E0206", "i")], "{:?}", design.diagnostics());
-    assert_eq!(design.diagnostics()[0].diagnostic.span().range().start, src.find("i(t)").unwrap());
-    let callee_res = |call: &str| -> PomResolution {
-        let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text() == call).unwrap();
-        let BodyExpressionKind::Call { callee, class, .. } = e.kind() else { panic!("a call") };
-        let BodyExpressionKind::Path(p) = design.expression(*callee).kind() else { panic!("a path callee") };
-        assert_eq!(*class == CallClass::Probe, call != "i(t)", "{call}");
-        design.path(*p).segments()[0].resolution
-    };
-    assert_eq!(callee_res("i(t)"), PomResolution::Unresolved);
-    for call in ["v(t)", "i(a)", "pwr(t)"] {
-        assert!(matches!(callee_res(call), PomResolution::Declaration(_)), "{call}");
     }
 }
 

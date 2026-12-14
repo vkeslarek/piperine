@@ -186,12 +186,12 @@ impl NatureForms {
     }
 }
 
+/// C415: the quantity name, the units and the `abstol` of every unknown of a design whose natures are written as impls equal,
+/// bit for bit, those the same design gave with its natures written with fields on `main` (the field form is refused now,
+/// so its values are pinned here as `main` read them: `units` and `abstol` of each field, `""` and no `abstol` left out
+/// never happened in this design).
 #[test]
 fn name16_ac4_quantity_units_abstol_unknown_equal_bit_bit() {
-    let fields = NatureForms::design(
-        "nature Mine { potential: Volts { access: v, units: \"V\", abstol: 1u }, flow: Amps { access: i, units: \"A\", abstol: 1p } }\n\
-         nature Stored { potential: Level { access: lv, units: \"J\", abstol: 0.5m }, flow: Rate { access: rt, abstol: 2n } }",
-    );
     let impls = NatureForms::design(
         "struct Volts; struct Amps; struct Level; struct Rate;\nnature Mine;\n\
          impl Potential<Volts> for Mine { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }\n\
@@ -199,9 +199,13 @@ fn name16_ac4_quantity_units_abstol_unknown_equal_bit_bit() {
          nature Stored;\nimpl Potential<Level> for Stored { const UNITS: str = \"J\"; const ABSTOL: f64 = 0.5m; }\n\
          impl Flow<Rate> for Stored { const ABSTOL: f64 = 2n; }",
     );
-    let (written, implemented) = (SourceElaboration::ir(&fields, "Top"), SourceElaboration::ir(&impls, "Top"));
-    for nature in ["Mine", "Stored"] {
-        assert_eq!(NatureForms::quantities(&written, nature), NatureForms::quantities(&implemented, nature), "{nature}");
+    let implemented = SourceElaboration::ir(&impls, "Top");
+    let on_main = [
+        ("Mine", vec![("Volts".to_string(), "V".to_string(), 1e-6_f64.to_bits()), ("Amps".to_string(), "A".to_string(), 1e-12_f64.to_bits())]),
+        ("Stored", vec![("Level".to_string(), "J".to_string(), 0.5e-3_f64.to_bits()), ("Rate".to_string(), String::new(), 2e-9_f64.to_bits())]),
+    ];
+    for (nature, written) in on_main {
+        assert_eq!(NatureForms::quantities(&implemented, nature), written, "{nature}");
     }
     let bad = NatureForms::design("struct Volts; struct Amps; struct Level;\nnature Mine;\nimpl Potential<Volts> for Mine { const ABSTOL: f64 = 0.0; }\nnature Stored;\nimpl Potential<Level> for Stored { const UNITS: str = \"J\"; }");
     let diagnostics = SourceElaboration::run(&bad, "Top").expect_err("a zero ABSTOL is refused");

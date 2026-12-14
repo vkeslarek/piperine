@@ -19,7 +19,7 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | 3. Imports | `use` items, `self`/`super`/`crate`, visibility, `std::prelude` | import resolution |
 | 4. Behaviors | binds each `analog`/`digital` block to its module | `BehaviorData::module`, `ModuleData::behaviors`, `E0401`, `E0402`, `E0403` |
 | 5. Names | every path with its lexical scope stack; then the chains of the aliases | `PathSegment::resolution`, `E0161`, `E0380`, `E0381`, `E0382` |
-| 6. Classification | calls, struct expressions, ports, bundles, access calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
+| 6. Classification | calls, struct expressions, ports, bundles, probe calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
 | 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::resolution`, `BodyExpressionKind::MethodCall::resolution`, `E0343` |
 | 8. Shape | the structural checks that read declarations only: `extern` modules, function bodies, nature fields, bundle fields | `E0370`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264` |
 | 9. Index | `references`, `writers`, `instantiated_by` | the [`Index`](model.md#index) |
@@ -78,7 +78,7 @@ while two glob imports provide it for different declarations are `E0162` (§3.4.
 functions of one name stay the parser's `E0143`. An item or an explicit `use` shadows a glob.
 
 ```msl
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 const K: f64 = 1.0;
 module Top(a: Bit) {
     let K = 2.0;            // a body `let` shadows the namespace item
@@ -91,7 +91,7 @@ module Top(a: Bit) {
 use piperine_language::pom::{Design, ReflectedReference, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 const K: f64 = 1.0;
 module Top(a: Bit) {
     let K = 2.0;
@@ -122,7 +122,7 @@ let app = graph.add_crate("app", "app/lib.msl").unwrap();
 let util = graph.add_crate("util", "util/lib.msl").unwrap();
 graph.add_dependency(app, "util", util).unwrap();
 let design = Design::builder()
-    .std_source("lib.msl", "pub mod prelude { pub nature Bit { value: bool } }")
+    .std_source("lib.msl", "pub mod core { pub extern \"intrinsic\" trait Nature {} pub trait Discrete<V>: Nature {} }\npub mod prelude { pub nature Bit; impl crate::core::Discrete<bool> for Bit {} }")
     .source("app/lib.msl", "module Top(p: Bit) { let c = util::Cell(p); }")
     .source("util/lib.msl", "pub module Cell(p: Bit) {}")
     .crates(graph)
@@ -189,7 +189,7 @@ its authored shape.
 | Shape | Slot | Value | When |
 | --- | --- | --- | --- |
 | `path(..)` | `BodyExpressionKind::Call::class` | `CallClass::Instance { module, via }` | the callee names a module, or a value that names one (`via` is that template, param, binding or function) |
-| | | `CallClass::Probe` | the callee is an access name of a nature (`v`, `i`, ..) or `potential` / `flow` |
+| | | `CallClass::Probe` | the callee is `potential`, `flow`, or a function whose body is one call of either over its own parameters (`v`, `i`, ..) |
 | | | `CallClass::Function` | otherwise |
 | `Path { .. }` | `BodyExpressionKind::Struct::class` | `StructClass::Template(decl)` | the path names a module |
 | | | `StructClass::BundleLiteral` | the path names a bundle |
@@ -200,7 +200,6 @@ its authored shape.
 | | | `PortKind::Unknown` | `T` does not resolve, or is a generic with a bound that does not resolve |
 | `struct S { .. }` | `StructData::bundle` | `Some(true)` | a field is a carrier, an array of carriers or a bundle |
 | | | `Some(false)` | no field is: a plain value struct |
-| `nature N { .. }` | `DeclaredNatureData::kind` | `NatureKind` | computed from the fields: `potential` + `flow` is `Conservative`; `potential` alone `SignalFlow`; `value` alone `Discrete`; any other mix `Invalid` |
 
 `StructData::bundle` is `None` only on a design that has not been resolved; after `build()`
 every struct carries `Some(_)`. A named argument of an instance (`n: b`) links to the port it
@@ -210,7 +209,6 @@ names (`BodyArgument::resolution`), and a name in a param block links to the par
 use piperine_language::pom::{CallClass, Design, BodyExpressionKind, Reflect};
 
 let src = r#"
-nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
 module Cell(p: Electrical) {}
 fn half(x: f64) -> f64 { x / 2.0 }
 module Top(a: Electrical) {
@@ -266,7 +264,7 @@ slot only.
 use piperine_language::pom::{DeferReason, Design, BodyExpressionKind, Reflect, PomResolution};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 impl Bit { pub fn rise(self) -> bool { true } }
 struct Bus { valid: Bit }
 module Cell(q: Bit) { pub signal res: Bit; }
@@ -286,7 +284,8 @@ let member = |name: &str| match top.named(name).unwrap().value().unwrap().kind()
     other => panic!("{other:?}"),
 };
 let cell = design.module("Cell").unwrap();
-assert_eq!(member("x"), PomResolution::Declaration(design.nature("Bit").unwrap().impls()[0].items()[0].id()));
+// `impls()[0]` is `impl Discrete<bool>`, which declares nothing; `rise` is the item of `impl Bit`.
+assert_eq!(member("x"), PomResolution::Declaration(design.nature("Bit").unwrap().impls()[1].items()[0].id()));
 assert_eq!(member("y"), PomResolution::Declaration(design.structs()[0].fields()[0].declaration().id()));
 assert_eq!(member("z"), PomResolution::Deferred(DeferReason::ReceiverTypeUnknown));
 // `c.res` is a reference to the `pub signal res` of `Cell`.
@@ -320,11 +319,9 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 | `E0163` | 3, 5 | `§3.5` | the first segment of a `use` path (also in a block) names both a dependency of the crate and an item or an import of the enclosing namespace (a type-namespace one: a `fn` or `const` of that name is no clash); the path stays `Unresolved`, no `E0161`; the name the `use` binds is an errored binding, so a later read of it reports nothing more; the help names `package = ".."` in the manifest and `crate::<name>` | the `use` path |
 | `E0171` | 0 | `§3.6` | the file stem of a single root file is a keyword or `std`, so it cannot name the root crate; the crate is named with a `_` appended | the start of the root file |
 | `E0186` | 6 | `§1.3` | a field that a struct literal or a struct pattern names and the struct or variant does not have | the name |
-| `E0201` | 8 | `§4` | a nature that repeats a field, mixes discrete and continuous fields, or has neither `value` nor `potential`; its `kind()` is `Invalid` | the nature's name |
-| `E0206` | 6 | `§4` | an access call whose first argument has a declared nature that declares no access of that name; the callee stays `Unresolved` and the call is not a `Probe` | the callee |
+| `E0201` | 8 | `§4` | a nature that implements both `Discrete<V>` and `Potential<Q>`, neither, one of them twice, or `Flow<Q>` without `Potential`; its `kind()` is `Invalid` | the nature's name |
 | `E0211` | 7 | `§5.1` | a carrier method (one of B.1, or a function of the element nature's `impl`) called on an array of carriers; the method stays `Unresolved` and `arr[i].m()` resolves | the method name |
 | `E0244` | 7 | `§6` | a node of an instance that is not `pub`, named as the operand of a probe or a contribution (`v(c.x)`, `i(c.x) +> ..`): the module cannot reach it (§6 rule 7); the member is still resolved | the member name |
-| `E0413` | 6 | `§11` | an access call that is the target of a contribution (`i(o) +> x`), whose first argument has a declared nature without a `flow` and whose access name is that of a flow quantity of another nature (rule 11): a flow contribution to a node with no flow, where the same call read is `E0206`; the callee stays `Unresolved` and the call is not a `Probe` | the callee |
 | `E0260` | 8 | `§7` | a `struct` that is a bundle (it has a carrier field, directly or through a bundle field) and has a field of a value type (§7 rule 1); the message names that field and a carrier field | the value field's name |
 | `E0261` | 8 | `§7` | a field of a bundle whose nature is one-driver (a discrete nature with no `impl Resolve`) and has no `in` or `out`, or whose nature is any other (a resolved nature, `Electrical`, a signal-flow nature) and has a direction (§7 rule 2); a field of a generic nature is not judged; a field with an initial value (`= value`) that is no `in` or `out` carrier field of a bundle: a field of a value `struct`, a nested bundle field, a field with no direction (§7 rule 10) | the field's name |
 | `E0262` | 8 | `§7` | `flip` on a type that is no bundle (§7 rule 6); `out` on a bundle port (§7 rule 6); `in` or `out` on a field whose type is a bundle (§7 rule 5); a generic or unresolved type is not judged | the field, the port or the `flip` type |
@@ -357,7 +354,7 @@ fn codes(src: &str) -> Vec<String> {
 
 assert_eq!(codes("const K: f64 = missing;"), ["E0161"]);
 assert_eq!(codes("mod a { fn hidden() {} }\nconst K: f64 = a::hidden;"), ["E0161"]);
-assert_eq!(codes("nature Bit { value: bool }\nmodule M() { signal s: Bit; signal s: Bit; }"), ["E0330"]);
+assert_eq!(codes("nature Bit; impl Discrete<bool> for Bit {}\nmodule M() { signal s: Bit; signal s: Bit; }"), ["E0330"]);
 assert_eq!(codes("fn gnd() {}"), ["E0457"]);
 assert_eq!(codes("fn ddt() {}"), Vec::<String>::new());
 assert_eq!(codes("analog for Nowhere {}"), ["E0401"]);
@@ -376,7 +373,7 @@ assert_eq!(&design.files()[0].text()[span.range()], "Nowhere");
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-nature Bit { value: bool }
+nature Bit; impl Discrete<bool> for Bit {}
 module Cell(p: Bit) { signal hidden: Bit; pub signal shown: Bit; }
 module Top(p: Bit) {
     let c = Cell(p);

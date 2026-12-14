@@ -1124,7 +1124,7 @@ Proof: run tree | test module_result_and_result_type ... ok
 Proof: run tree | test module_generics_and_where ... ok
 
 **C21** - a nature exposes its quantities with role, name and `access`/`units`/`abstol`, and `kind()` is `Conservative`, `SignalFlow`, `Discrete`, `Resolved` or `Invalid` by its fields (POM-04, AC 1)
-Proof: run tree | test nature_quantities_and_kind ... ok
+Proof: run tree | test tree::nature_kind_by_capabilities ... ok
 
 **C22** - struct fields expose name, direction, visibility and type; enum variants expose name, fields and discriminant (POM-04, AC 2)
 Proof: run tree | test struct_fields_and_enum_variants ... ok
@@ -1371,8 +1371,8 @@ Proof: run classify | test classify::named_binding_without_a_target_reports_the_
 **C102** - a missing member of an instance of a known module is `E0343` at the member name (§8.4.8)
 Proof: run classify | test missing_instance_member_is_e0343 ... ok
 
-**C103** - a nature's `access` name resolves to its quantity (POM-08)
-Proof: run resolve | test access_name_resolves_to_its_quantity ... ok
+**C103** - a nature's `access` name resolves to its quantity (POM-08) (retired by code-clarity T474: a nature has no access name (spec-closure T474); a probe is potential, flow or a function that passes on to one)
+Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 ## Handoff
 

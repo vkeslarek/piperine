@@ -12,7 +12,6 @@
 //! | --- | --- |
 //! | `item` | [`Item`] / [`ItemKind`] |
 //! | `nature_decl` | [`NatureDeclaration`] |
-//! | `nature_field` | [`NatureField`] / [`NatureFieldKind`] |
 //! | `struct_field` | [`SyntaxField`] (carrier fields make a bundle: the type is a [`SyntaxType`]) |
 //! | `impl_block`, `impl_item` | [`ImplBlock`], [`ImplItem`] |
 //! | `fn_decl`, `fn_param` | [`FnDeclaration`], [`SyntaxFnParam`] |
@@ -1125,51 +1124,13 @@ pub struct ModItem {
 
 // ---- natures, modules, behavior ---------------------------------------------------------------
 
-/// An authored nature declaration and its fields.
+/// An authored nature declaration: `nature N<G>;`, a carrier type with no body (Part II §4).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NatureDeclaration {
     /// Nature name.
     pub name: Identifier,
     /// Generic parameters, if written.
     pub generics: Option<Generics>,
-    /// Nature fields in source order; none for `nature N;`, a nature declared by its capabilities.
-    pub fields: Vec<NatureField>,
-}
-
-/// A nature field with its metadata and source range.
-#[derive(Debug, Clone, PartialEq)]
-pub struct NatureField {
-    /// Doc comments and attributes on the field.
-    pub meta: SyntaxMetadata,
-    /// Authored nature field form.
-    pub kind: NatureFieldKind,
-    /// Source range of the field.
-    pub span: Location,
-}
-
-/// The potential or flow role of a nature quantity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SyntaxQuantity {
-    /// The `potential` quantity.
-    Potential,
-    /// The `flow` quantity.
-    Flow,
-}
-
-/// A quantity declaration or value type within a nature.
-#[derive(Debug, Clone, PartialEq)]
-pub enum NatureFieldKind {
-    /// `potential: Voltage { access: v, units: "V" }`
-    Quantity {
-        /// Potential or flow role.
-        which: SyntaxQuantity,
-        /// Quantity name.
-        name: Identifier,
-        /// Authored quantity attributes.
-        attributes: Vec<SyntaxFieldInitializer>,
-    },
-    /// `value: T`
-    Value(SyntaxType),
 }
 
 /// An authored hardware module signature, body and optional result.

@@ -489,7 +489,7 @@ fn the_water_model_places_idt_and_reads_the_flow_probe() {
     // AS-05 AC 2 (Q2), generics T71: `Water` of Part IV section 13 reads `idt::<Heat>`, an instance of the generic module at
     // a nature the model declares. The generic placement is typed and lowered; `pwr(t)`, the flow of a flow branch read as a
     // value, is the sum of the contributions to it
-    let src = "#[derive(Repr, PartialEq)]\nenum Phase { Liquid, Boiling, Vapor }\nnature Heat { potential: Energy { access: joules, units: \"J\", abstol: 1m }, flow: Power { access: pwr, units: \"W\", abstol: 1n } }\nmodule Water(t: Thermal) {\n    mass: f64 = 1.0;\n    hv: f64 = 2.26M;\n    pub signal phase: Bit<Phase> = Phase::Liquid;\n    let ph = phase;\n    let absorbed = idt::<Heat>(pwr(t), 0.0, reset: ph != Phase::Boiling);\n}\nmodule Top() { signal t: Thermal; let w = Water(t); }";
+    let src = "#[derive(Repr, PartialEq)]\nenum Phase { Liquid, Boiling, Vapor }\nstruct Energy; nature Heat; impl Potential<Energy> for Heat { const UNITS: str = \"J\"; const ABSTOL: f64 = 1m; } impl Flow<Power> for Heat { const UNITS: str = \"W\"; const ABSTOL: f64 = 1n; } fn joules<N: Potential<Energy>>(a: N, b: Option<N>) -> f64 { potential(a, b) }\nmodule Water(t: Thermal) {\n    mass: f64 = 1.0;\n    hv: f64 = 2.26M;\n    pub signal phase: Bit<Phase> = Phase::Liquid;\n    let ph = phase;\n    let absorbed = idt::<Heat>(pwr(t), 0.0, reset: ph != Phase::Boiling);\n}\nmodule Top() { signal t: Thermal; let w = Water(t); }";
     SourceElaboration::run(src, "Top").expect("the model elaborates: the flow of `t` is the sum of its contributions, here none");
 }
 

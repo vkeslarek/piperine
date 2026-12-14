@@ -1,7 +1,7 @@
 //! Helpers shared by the `pom_*` targets (`#[path]`-included, never a target
 //! itself): build a design from one source text, list its diagnostic codes.
 
-use piperine_language::pom::{Design, StandardLibrary};
+use piperine_language::pom::{Design, DesignBuilder, StandardLibrary};
 
 /// A design built from one source text and the codes of its diagnostics.
 pub struct PomSource;
@@ -40,14 +40,20 @@ impl PomSource {
     /// `ddx` or another core function of §14, places `ddt`, `cross` or another core module, reads `settle`, names
     /// `Analysis`, or writes a nature over the quantities of `std` and reads it with `v` or `i`.
     pub fn with_core(src: &str) -> Design {
+        PomSource::core_library(Design::builder(), "").source("top.msl", src).build()
+    }
+
+    /// `builder` over the standard library of [`PomSource::with_core`], its `lib.msl` ending with `items`: a test that
+    /// gives the root crate its own files, or puts an item of its own in `std`.
+    pub fn core_library(builder: DesignBuilder, items: &str) -> DesignBuilder {
         let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
         let option = StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
         let numbers = StandardLibrary::file("std/numbers.msl").expect("the embedded library declares the methods of the numbers");
         let sequences = StandardLibrary::file("std/sequences.msl").expect("the embedded library declares the sequences");
         let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core functions");
         let carriers = StandardLibrary::file("std/carriers.msl").expect("the embedded library declares its carriers");
-        Design::builder()
-            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\npub mod sequences;\npub mod core;\npub mod carriers;\n")
+        builder
+            .std_source("lib.msl", format!("pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\npub mod sequences;\npub mod core;\npub mod carriers;\n{items}"))
             .std_source("traits.msl", traits)
             .std_source("option.msl", option)
             .std_source("numbers.msl", numbers)
@@ -55,8 +61,6 @@ impl PomSource {
             .std_source("core.msl", core)
             .std_source("carriers.msl", carriers)
             .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\npub use crate::carriers::*;\n")
-            .source("top.msl", src)
-            .build()
     }
 
     /// The code of every diagnostic of the design, in order.

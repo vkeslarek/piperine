@@ -155,7 +155,7 @@ fn the_design_is_unchanged_by_the_check() {
 #[test]
 fn every_diagnostic_has_a_span_and_a_code() {
     // One source per rule of the feature, covering every code the checker raises.
-    let natures = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nnature T { potential: Tp { access: temp, units: \"K\", abstol: 1m }, flow: P { access: pwr, units: \"W\", abstol: 1n } }\nmodule Resistor(p: E, n: E) { r: f64; }\n";
+    let natures = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nnature T; impl Potential<Temperature> for T { const UNITS: str = \"K\"; const ABSTOL: f64 = 1m; } impl Flow<Power> for T { const UNITS: str = \"W\"; const ABSTOL: f64 = 1n; }\nmodule Resistor(p: E, n: E) { r: f64; }\n";
     let bodies = [
         "module Top() { a: f64 = true; }",
         "module Top() { a: str; }",

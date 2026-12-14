@@ -11,7 +11,7 @@ struct Bundles;
 
 impl Bundles {
     /// A resolved nature the sources declare: the library holds none.
-    const WIRE: &'static str = "#[derive(Repr, Default)] struct Level { v: bool }\nnature Wire { value: Level }\nimpl Resolve<Level> for Wire { fn resolve<const N: usize>(d: [Level; N]) -> Level { Level { v: true } } }\n";
+    const WIRE: &'static str = "#[derive(Repr, Default)] struct Level { v: bool }\nnature Wire; impl Discrete<Level> for Wire {}\nimpl Resolve<Level> for Wire { fn resolve<const N: usize>(d: [Level; N]) -> Level { Level { v: true } } }\n";
 
     /// A design of `src` over the embedded standard library.
     fn design(src: &str) -> Design {

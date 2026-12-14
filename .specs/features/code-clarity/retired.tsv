@@ -444,3 +444,7 @@ params-and-io	C108	piperine-interpreter/interpreter::a_table_expression_is_refus
 params-and-io	C21	piperine-interpreter/interpreter::a_param_of_another_type_is_refused_naming_the_transpiled_backend	the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
 resolved-nets	C59	piperine-interpreter/interpreter::resolved_forms_are_refused_by_name	the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
 unknown-semantics-events	C44	piperine-interpreter/interpreter::a_settle_event_is_refused_by_name	the interpreter crate was removed by interpreter-removal T33 (coverage.tsv gives the fate of the test)
+msl-polish	C106	piperine-language/pom::classify::access_of_another_nature_is_e0206	a nature has no access name (spec-closure T474); a probe of another nature is the checker's, owned by T475
+msl-pom	C103	piperine-language/pom::resolve::access_name_resolves_to_its_quantity	a nature has no access name (spec-closure T474); a probe is potential, flow or a function that passes on to one
+params-and-io	C62	piperine-language/elab_analog::analog::a_quantity_attribute_outside_the_three_is_e0204	a quantity has no attribute block (spec-closure T474); its units and abstol are associated constants of the impl
+params-and-io	C63	piperine-language/elab_analog::analog::equal_access_names_are_e0205	E0205 is retired with the access name (spec-closure T474)

@@ -358,7 +358,7 @@ mod c { use super::dup as x; use super::only as y; }
 #[test]
 fn type_paths_resolve_to_declarations() {
     let src = "\
-nature Volt { potential: Pot { access: v } }
+nature Volt; impl Potential<Voltage> for Volt {}
 struct Pair { a: u8 }
 enum Mode { A, B }
 trait Tr {}
@@ -369,7 +369,7 @@ module M<N: Tr, const W: u32>(p: Volt, m: Mode, b: Pair, g: N) {
 fn f<T: Tr>(x: T, t: Sub, w: Pair) -> Mode { x }
 struct Holder<U: Tr = Pair> { u: U, e: Mode }
 ";
-    let design = PomSource::build(src);
+    let design = PomSource::with_core(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     let at = |path: &str, nth: usize| -> PomResolution { NameResolutions::resolutions(&design, path).remove(nth)[0] };
     assert_eq!(at("Volt", 0), NameResolutions::declaration(&design, "Volt"));
@@ -704,27 +704,13 @@ fn h() { use a::nothing; }
     assert_eq!(at, ["y", "a::nothing"], "{errors:?}");
 }
 
-/// A nature's `access: v` introduces the accessor name: its path names the
-/// quantity that introduces it, not nothing, and no `E0161` is reported.
-#[test]
-fn access_name_resolves_to_its_quantity() {
-    let src = "nature Volt { potential: Voltage { access: v, units: \"V\" } }\nmodule M(p: Volt) { signal s: f64; s = v(p); }\n";
-    let design = PomSource::build(src);
-    assert!(design.diagnostics().iter().all(|d| d.diagnostic.code != "E0161" || PreludeDesign::primary_text(&design, d) != "v"), "{:?}", design.diagnostics());
-    let nature = design.nature("Volt").unwrap();
-    let quantity = nature.quantities()[0].declaration().id();
-    let access: Vec<_> = (0..design.path_count()).map(|i| design.path(PathId(i as u32))).filter(|p| p.text() == "v").collect();
-    assert!(!access.is_empty());
-    assert!(access.iter().all(|p| p.resolution() == PomResolution::Declaration(quantity)), "{access:?}");
-}
-
 #[test]
 fn raw_identifier_names_drop_the_prefix() {
     // POL-10 AC 4: `signal r#out: Bit;` is named `out`; the read `r#out`
     // resolves to it; `r#out` and `out`-less lookups agree; to_ast restores
     // the prefix.
-    let src = "nature Bit { value: bool }\nmodule M() {\n    signal r#out: Bit;\n    let x = r#out;\n}\n";
-    let design = PomSource::build(src);
+    let src = "nature Bit; impl Discrete<bool> for Bit {}\nmodule M() {\n    signal r#out: Bit;\n    let x = r#out;\n}\n";
+    let design = PomSource::with_core(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", PomSource::codes(&design));
     let m = design.module("M").expect("module M");
     let sig = m.signal("out").expect("the signal is named `out`");
@@ -1311,17 +1297,17 @@ fn self_assoc_missing_everywhere_is_e0161() {
 const BLANKET: &str = "\
 trait Known { fn known(self) -> bool; }
 impl<T: Repr> Known for T { fn known(self) -> bool { true } }
-nature Lvl { value: f64 }
+nature Lvl; impl Discrete<f64> for Lvl {}
 ";
 
 #[test]
 fn blanket_method_resolves_on_a_carrier() {
     // STD-06 AC 1: no built-in, no nature impl, a blanket `impl<T: Repr> Known for T`.
-    let design = PomSource::with_traits(&format!("{BLANKET}module M(p: Lvl) {{ let a = p.known(); }}\n"));
+    let design = PomSource::with_core(&format!("{BLANKET}module M(p: Lvl) {{ let a = p.known(); }}\n"));
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::member_resolution(&design, "p.known()"), NameResolutions::declaration(&design, "Known::known"));
     // An unbounded blanket `impl<T> Known for T` reads the same.
-    let unbounded = PomSource::with_traits("trait Known { fn known(self) -> bool; }\nimpl<T> Known for T { fn known(self) -> bool { true } }\nnature Lvl { value: f64 }\nmodule M(p: Lvl) { let a = p.known(); }\n");
+    let unbounded = PomSource::with_core("trait Known { fn known(self) -> bool; }\nimpl<T> Known for T { fn known(self) -> bool { true } }\nnature Lvl; impl Discrete<f64> for Lvl {}\nmodule M(p: Lvl) { let a = p.known(); }\n");
     assert_eq!(PreludeDesign::member_resolution(&unbounded, "p.known()"), NameResolutions::declaration(&unbounded, "Known::known"));
 }
 
@@ -1330,19 +1316,19 @@ fn a_blanket_trait_out_of_scope_never_links() {
     // STD-06 AC 1: only a trait visible at the call links: declared in, imported into, or
     // (for `std`) re-exported by the prelude of the call's namespace. Another namespace's trait,
     // private or `pub` but not imported, is not in scope.
-    let body = |vis: &str| format!("mod a {{ {vis}trait Hidden {{ fn zz(self) -> bool; }} impl<T: Repr> Hidden for T {{ fn zz(self) -> bool {{ true }} }} }}\nnature Lvl {{ value: f64 }}\n");
+    let body = |vis: &str| format!("mod a {{ {vis}trait Hidden {{ fn zz(self) -> bool; }} impl<T: Repr> Hidden for T {{ fn zz(self) -> bool {{ true }} }} }}\nnature Lvl; impl Discrete<f64> for Lvl {{}}\n");
     for vis in ["", "pub "] {
-        let design = PomSource::with_traits(&format!("{}module M(p: Lvl) {{ let x = p.zz(); }}\n", body(vis)));
+        let design = PomSource::with_core(&format!("{}module M(p: Lvl) {{ let x = p.zz(); }}\n", body(vis)));
         assert_eq!(PreludeDesign::member_resolution(&design, "p.zz()"), PomResolution::Unresolved, "`{vis}trait` of another namespace, not imported");
     }
     // Imported by name or by glob: in scope.
-    let named = PomSource::with_traits(&format!("{}use a::Hidden;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
+    let named = PomSource::with_core(&format!("{}use a::Hidden;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
     assert_eq!(PreludeDesign::member_resolution(&named, "p.zz()"), NameResolutions::declaration(&named, "a::Hidden::zz"));
-    let glob = PomSource::with_traits(&format!("{}use a::*;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
+    let glob = PomSource::with_core(&format!("{}use a::*;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
     assert_eq!(PreludeDesign::member_resolution(&glob, "p.zz()"), NameResolutions::declaration(&glob, "a::Hidden::zz"));
     // Declared in the namespace of the call, though the call sits in a nested module's namespace
     // that did not import it: not in scope there.
-    let nested = PomSource::with_traits(&format!("{}mod b {{ module M(p: super::Lvl) {{ let x = p.zz(); }} }}\n", body("pub ")));
+    let nested = PomSource::with_core(&format!("{}mod b {{ module M(p: super::Lvl) {{ let x = p.zz(); }} }}\n", body("pub ")));
     assert_eq!(PreludeDesign::member_resolution(&nested, "p.zz()"), PomResolution::Unresolved);
 }
 
@@ -1353,7 +1339,7 @@ fn a_local_item_named_like_a_prelude_trait_keeps_its_methods() {
     let std = "pub trait Known { fn known(self) -> bool; fn known_or(self, d: bool) -> bool; fn is_known(self) -> bool; }\n\
         impl<T: Repr> Known for T { fn known(self) -> bool { true } fn known_or(self, d: bool) -> bool { true } fn is_known(self) -> bool { true } }\n";
     for item in ["struct Known { x: f64 }", "module Known() {}"] {
-        let design = StdLibraryBuilder::std_lib(Design::builder(), std).source("top.msl", &format!("nature Lvl {{ value: f64 }}\n{item}\nmodule M(p: Lvl) {{ let a = p.known(); let b = p.known_or(true); let c = p.is_known(); }}\n")).build();
+        let design = StdLibraryBuilder::std_lib(Design::builder(), std).source("top.msl", &format!("nature Lvl; impl Discrete<f64> for Lvl {{}}\n{item}\nmodule M(p: Lvl) {{ let a = p.known(); let b = p.known_or(true); let c = p.is_known(); }}\n")).build();
         for call in ["p.known()", "p.known_or(true)", "p.is_known()"] {
             let want = PomResolution::Declaration(design.std_crate().find(&format!("prelude::Known::{}", &call[2..call.find('(').unwrap()])).expect("std declares it").id());
             assert_eq!(PreludeDesign::member_resolution(&design, call), want, "{item}: {call}");
@@ -1364,8 +1350,8 @@ fn a_local_item_named_like_a_prelude_trait_keeps_its_methods() {
 #[test]
 fn a_trait_imported_under_an_alias_is_in_scope() {
     // N2: `use a::Hidden as H;` binds `H`, and the trait's methods are in scope all the same.
-    let src = format!("{}use a::Hidden as H;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", "mod a { pub trait Hidden { fn zz(self) -> bool; } impl<T: Repr> Hidden for T { fn zz(self) -> bool { true } } }\nnature Lvl { value: f64 }\n");
-    let design = PomSource::with_traits(&src);
+    let src = format!("{}use a::Hidden as H;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", "mod a { pub trait Hidden { fn zz(self) -> bool; } impl<T: Repr> Hidden for T { fn zz(self) -> bool { true } } }\nnature Lvl; impl Discrete<f64> for Lvl {}\n");
+    let design = PomSource::with_core(&src);
     assert_eq!(PreludeDesign::member_resolution(&design, "p.zz()"), NameResolutions::declaration(&design, "a::Hidden::zz"));
 }
 
@@ -1373,8 +1359,8 @@ fn a_trait_imported_under_an_alias_is_in_scope() {
 fn two_visible_blankets_keep_declaration_order() {
     // G.67: no ambiguity code exists; with two visible blanket traits of one method name the first
     // in declaration order links, silently.
-    let design = PomSource::with_traits(
-        "trait A { fn zz(self) -> bool; }\ntrait B { fn zz(self) -> bool; }\nimpl<T: Repr> A for T { fn zz(self) -> bool { true } }\nimpl<T: Repr> B for T { fn zz(self) -> bool { false } }\nnature Lvl { value: f64 }\nmodule M(p: Lvl) { let x = p.zz(); }\n",
+    let design = PomSource::with_core(
+        "trait A { fn zz(self) -> bool; }\ntrait B { fn zz(self) -> bool; }\nimpl<T: Repr> A for T { fn zz(self) -> bool { true } }\nimpl<T: Repr> B for T { fn zz(self) -> bool { false } }\nnature Lvl; impl Discrete<f64> for Lvl {}\nmodule M(p: Lvl) { let x = p.zz(); }\n",
     );
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::member_resolution(&design, "p.zz()"), NameResolutions::declaration(&design, "A::zz"));
@@ -1383,7 +1369,7 @@ fn two_visible_blankets_keep_declaration_order() {
 #[test]
 fn blanket_method_resolves_on_self_in_a_nature_impl() {
     // STD-06 AC 2.
-    let design = PomSource::with_traits(&format!("{BLANKET}impl Lvl {{ fn again(self) -> bool {{ self.known() }} }}\n"));
+    let design = PomSource::with_core(&format!("{BLANKET}impl Lvl {{ fn again(self) -> bool {{ self.known() }} }}\n"));
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::member_resolution(&design, "self.known()"), NameResolutions::declaration(&design, "Known::known"));
 }
@@ -1391,7 +1377,7 @@ fn blanket_method_resolves_on_self_in_a_nature_impl() {
 #[test]
 fn a_nature_impl_wins_over_a_blanket() {
     // STD-06 AC 3.
-    let design = PomSource::with_traits(&format!("{BLANKET}impl Lvl {{ fn known(self) -> bool {{ false }} }}\nmodule M(p: Lvl) {{ let a = p.known(); }}\n"));
+    let design = PomSource::with_core(&format!("{BLANKET}impl Lvl {{ fn known(self) -> bool {{ false }} }}\nmodule M(p: Lvl) {{ let a = p.known(); }}\n"));
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::member_resolution(&design, "p.known()"), NameResolutions::declaration(&design, "impl Lvl.known"));
 }
@@ -1403,7 +1389,7 @@ fn an_unlinked_member_keeps_its_slot() {
         "{BLANKET}trait Other {{ fn other(self) -> bool; }}\nimpl<T: Other> Known2 for T {{ fn two(self) -> bool {{ true }} }}\ntrait Known2 {{ fn two(self) -> bool; }}\n\
          fn f(v: f64) -> bool {{ v.known() }}\nmodule M(p: Lvl) {{ let a = p.nothing(); let b = p.two(); }}\n"
     );
-    let design = PomSource::with_traits(&src);
+    let design = PomSource::with_core(&src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     // A name no trait has.
     assert_eq!(PreludeDesign::member_resolution(&design, "p.nothing()"), PomResolution::Unresolved);
@@ -1419,10 +1405,10 @@ fn a_blanket_call_is_a_reference_of_the_trait_method() {
     let src = "\
 trait Known { fn known(self) -> bool; fn known_or(self, d: f64) -> f64; fn is_known(self) -> bool; }
 impl<T: Repr> Known for T { fn known(self) -> bool { true } fn known_or(self, d: f64) -> f64 { d } fn is_known(self) -> bool { true } }
-nature Lvl { value: f64 }
+nature Lvl; impl Discrete<f64> for Lvl {}
 module M(p: Lvl) { let a = p.known(); let b = p.known_or(1.0); let c = p.is_known(); }
 ";
-    let design = PomSource::with_traits(src);
+    let design = PomSource::with_core(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     for (method, call) in [("known", "p.known()"), ("known_or", "p.known_or(1.0)"), ("is_known", "p.is_known()")] {
         let refs = design.find(&format!("Known::{method}")).expect(method).references();

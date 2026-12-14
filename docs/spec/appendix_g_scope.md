@@ -41,7 +41,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | reading files during a run | `include_str` into a `const` (§20) |
 | implicit converters | `D2A`, `A2D`, `Bidir` placed explicitly (§6.1, §22.4) |
 | global nets other than `gnd` | ports (§6 rule 1) |
-| physical units in the type system | units are labels (§4 rule 3) |
+| physical units in the type system | units are metadata (§4 rule 5) |
 | charge-storage strengths on nets (`trireg` sizes) | an analog model of the charge |
 | macros and format strings | functions over `emit`; typed record fields (§19, §22.6) |
 | named parallel branches | an internal node (§6 rule 3) |

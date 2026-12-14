@@ -4930,7 +4930,7 @@ T461 -> T462
 **Done when**:
 
 - [x] `parser::a_nature_with_no_body_parses_and_prints_back` passes (`lang-msl`)
-- [x] `reflection::a_nature_with_no_body_has_no_fields` passes (`lang-pom`)
+- [x] `reflection::a_nature_without_impls_holds_nothing` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/parser.rs`, `crates/piperine-language/tests/pom/reflection.rs`
 **Gate**: Build; Run lang-msl; Run lang-pom
@@ -5042,6 +5042,7 @@ T461 -> T462
 
 **What**: The parser refuses a `nature` with a body, the help naming the `impl` that replaces each field (`potential: Voltage { .. }` is `impl Potential<Voltage> for N`); `nature_field`, the quantity block and the keys `access`, `units`, `abstol` leave the grammar and the POM; the reading of fields as impls (T470) and the engine impls of `Discrete<V>` and `Conservative` go, so the engine gives an impl for `Fn`, `RecordFields`, `Probe` and `Nature` and for no other trait; `E0205` is retired. Every nature of `docs/spec/` is rewritten in this commit. Lands the text of Part II §4 (the declaration, the capability traits, one kind per nature, quantities as types, connection by `Q`; rules 3, 6, 7, 9 and 10 deleted), of Appendix A.1 and A.4 (the words of a nature field leave), of B.3.2 (`nature_decl`) and B.1.1 and B.1.2 (the counts), and the rows `E0201`, `E0204` (reworded) and `E0205` (retired) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
 **Note** (2026-12-14, found by the 4c implementer): not landed by the 4c lane that landed T472 and T473; the task is whole and stays in 4c. What it finds on `sc-4c`: every nature of `std` and of the designs is written by capability, and the forms that still use a body are the tests whose subject is the field form (the list in T473's Note: `tests/msl/`, `tests/pom/`, `name16_ac4_quantity_units_abstol_unknown_equal_bit_bit`, the `E0204` attribute cases of `elab_analog/analog.rs`, the `resolve:` field, `std_declarations.rs`, `types_modules/model.rs`, `GenericSources::HEAD`, the field-API sections of `docs/pom`), each of which this task rewrites or deletes (a design without the core gains `std/core.msl` and `std/carriers.msl`); `docs/spec/` still writes natures with fields outside Part VII §22 and Part II's examples. The access-alias table (`pom/resolve/names.rs` `access_table`, `DeferReason::AmbiguousAccess`, the access arm of `classify.rs::probe_callee`, `NatureRules::access_roles`, `access_name`, `missing_access`) leaves with the grammar's `access` key, so its deletion is this task's and no longer T475's; the IR keeps the quantity's `access`, filled with the name of the probe function that reads it (T472 (f)), or loses it with its readers.
+**Note** (2026-12-14, the 4c implementer, at landing): `E0204` keeps a UNITS that is not a string literal beside an ABSTOL that is not positive (the draft named only the ABSTOL case; a wrong type is the type error of any associated constant); §4 rule 11 is kept ("a quantity that `N` does not implement"); `E0206` stays for T475 (the classifier no longer raises it; `E0206` and `E0413` come from the checker's reading of a probe function); `std::spice`'s `FluxLink` declares its quantities `LinkedCurrent` and `CoupledFlux` and no probe function, so its IR quantities carry an empty `access`. The built-in derive arm is T144's (its Note).
 **Where**: `crates/piperine-language/src/msl/parser/msl.rs`
 **Depends on**: T473
 **Requirement**: NAME-16, NAME-03
@@ -5050,11 +5051,11 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C49 (NAME-03 AC 2): `traits::name03_ac2_give_engine_impl_exactly_four_traits_fn` passes (`lang-types-generics`)
-- [ ] C412 (NAME-16 AC 1): `parser::name16_ac1_nature_n_written_accept_body_refused_parse` passes (`lang-msl`)
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] C49 (NAME-03 AC 2): `traits::name03_ac2_give_engine_impl_exactly_four_traits_fn` passes (`lang-types-generics`)
+- [x] C412 (NAME-16 AC 1): `parser::name16_ac1_nature_n_written_accept_body_refused_parse` passes (`lang-msl`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/parser.rs`, `crates/piperine-language/tests/types_generics/traits.rs`; the specification's guards
 **Gate**: Build; Run lang-msl; Run lang-types-generics; Run lang-spec

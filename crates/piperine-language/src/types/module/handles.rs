@@ -344,15 +344,6 @@ impl ModuleTyping<'_, '_> {
             .collect()
     }
 
-    /// Whether the node operand `operand` was refused already: a node chosen by an expression (through parentheses), or a `let`
-    /// whose value was refused.
-    pub(in crate::types) fn operand_refused(&self, operand: BodyExpressionId) -> bool {
-        match &self.state.design.expression_node(operand).kind {
-            BodyExpressionKind::Parenthesized(inner) => self.operand_refused(*inner),
-            _ => self.state.modules.chosen_nodes.contains(&operand) || self.reads_poisoned(operand),
-        }
-    }
-
     /// `E0133` for a function whose result type is a handle (a node or a carrier of a nature).
     pub(in crate::types) fn check_handle_result(&mut self, function: DeclarationId, ret: Option<&CheckedType>) {
         let Some(ret) = ret.filter(|ty| Self::is_handle_type(ty)) else { return };

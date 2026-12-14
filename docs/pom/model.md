@@ -376,7 +376,6 @@ What a declaration is, with its payload.
 | `Impl` | `(ImplData)` | An `impl` block. |
 | `GenericParam` | `(GenericParamData)` | A generic parameter of any generic item. |
 | `Nature` | `(DeclaredNatureData)` | A `nature`. |
-| `Quantity` | `(QuantityData)` | A `potential` or `flow` field of a nature. |
 | `Module` | `(ModuleData)` | A `module`. |
 | `Port` | `(PortData)` | A port in a module head. |
 | `Param` | `(ParamData)` | A parameter of a module body (`name: ty = default;`). |
@@ -609,38 +608,9 @@ Read through the handle `GenericParam` (see [Reflection](reflection.md#genericpa
 
 *struct* in `src/pom/declaration.rs`.
 
-`nature Name<..> { potential: Voltage { .. }, flow: Current { .. }, value: T }`; generics and quantities are children.
+`nature Name<..>;`: a carrier type with no body (Part II §4); its generics are children, and its kind is the one its impls of `Discrete`, `Potential` and `Flow` give (`Design::nature_kind`).
 
-Read through the handle `Nature` (see [Reflection](reflection.md#nature)).
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `fields` | `Vec<NatureFieldNode>` | The fields in source order, repeated and mixed ones included. |
-| `kind` | `NatureKind` | Computed from the declared fields. |
-
-### `NatureFieldNode`
-
-*enum* in `src/pom/declaration.rs`.
-
-One field of a nature, as written.
-
-| Variant | Payload | Meaning |
-| --- | --- | --- |
-| `Quantity` | `(DeclarationId)` | `potential: Voltage { .. }` or `flow: ..`: the `Quantity` declaration. |
-| `Value` | `{ meta: PomMetadata, value_type: BodyTypeId, span: Span }` | `value: T`; `span` covers the whole field; `meta` holds its docs and attributes (a quantity keeps them on its declaration). |
-
-### `QuantityData`
-
-*struct* in `src/pom/declaration.rs`.
-
-`potential: Voltage { access: v, units: "V" }`: the attribute list as written.
-
-Read through the handle `Quantity` (see [Reflection](reflection.md#quantity)).
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `role` | `QuantityRole` | `Potential` or `Flow`. |
-| `attributes` | `Vec<BodyFieldInitializer>` | The `{ access: v, units: "V", abstol: 1u }` entries as written. |
+Read through the handle `Nature` (see [Reflection](reflection.md#nature)). It has no field.
 
 ### `AliasData`
 
@@ -1116,7 +1086,6 @@ Why a member was left `Deferred` instead of resolved.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `ReceiverTypeUnknown` | — | The receiver type cannot be read from a declaration. |
-| `AmbiguousAccess` | — | An access call (`v(x)`) whose access name several natures declare and the argument does not decide. |
 | `BuiltinTraitMember` | — | An associated name written through a generic bounded by a library trait whose items the core gives each type (`T: PartialOrd`, `T::foo`), or by `Nature` or `Fn`. |
 
 ### `CallClass`
@@ -1130,7 +1099,7 @@ What a call expression is.
 | `Unclassified` | — | Not classified (before resolution, or in a place it does not run). |
 | `Function` | — | A call of a function. |
 | `Instance` | `{ module: Option<DeclarationId>, via: Option<DeclarationId> }` | A module instantiation; `via` is the template it was written through. |
-| `Probe` | — | A call whose callee is a nature quantity (`v(p, n)`) or the built-in `potential` / `flow`. |
+| `Probe` | — | A call of `potential`, of `flow`, or of a function whose body is one such call over its own parameters (`v(p, n)`). |
 
 ### `StructClass`
 
@@ -1175,14 +1144,14 @@ read the fields the port stands for from a side table of the design, never from 
 
 *enum* in `src/pom/resolution.rs`.
 
-The kind of a nature, from the fields it declares.
+The kind of a nature, from its impls of `Discrete`, `Potential` and `Flow` (Part II §4 rule 1).
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Discrete` | — | Only a `value` field (resolved when an `impl Resolve` is written for it). |
-| `Conservative` | — | `potential` and `flow`. |
-| `SignalFlow` | — | `potential` only. |
-| `Invalid` | — | Any other combination. |
+| `Discrete` | — | One `impl Discrete<V>` (resolved when an `impl Resolve` is written for it). |
+| `Conservative` | — | `impl Potential<Q>` and `impl Flow<R>`. |
+| `SignalFlow` | — | `impl Potential<Q>` and no `Flow`. |
+| `Invalid` | — | Any other combination (`E0201`). |
 
 ## Documentation and attributes
 
@@ -1391,7 +1360,7 @@ The declarations of the language items of one design, found once from `std`'s ow
 | `names(resolution, item)` | Whether a name resolved to the declaration of `item`. |
 | `core_function(resolution)` | The core function of `std::core` a name resolved to, `None` for any other resolution. |
 | `names_probe_function(resolution)` | Whether a name resolved to `potential` or `flow`. |
-| `probe_role(resolution)` | The quantity a call of `potential` or `flow` reads (`QuantityRole::Potential`, `QuantityRole::Flow`), `None` for any other name. |
+| `probe_role(resolution)` | The quantity a call of `potential` or `flow` reads (`ProbeRole::Potential`, `ProbeRole::Flow`), `None` for any other name. |
 
 `Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`). `Design::core_function_class(declaration)` is the class of a core function, read from the namespace that declares it, `None` for any other declaration.
 
@@ -1590,15 +1559,9 @@ Methods: [Reflection](reflection.md#commit).
 
 ### `ReflectedNature`
 
-*struct* in `src/pom/reflect/nature.rs`. `nature Name { potential: .., flow: .., value: .. }`
+*struct* in `src/pom/reflect/nature.rs`. `nature Name<..>;`
 
 Methods: [Reflection](reflection.md#nature).
-
-### `ReflectedQuantity`
-
-*struct* in `src/pom/reflect/nature.rs`. `potential: Voltage { access: v, units: "V", abstol: 1u }`
-
-Methods: [Reflection](reflection.md#quantity).
 
 ### `ReflectedModule`
 
@@ -1830,9 +1793,9 @@ Shape: `In`, `Out`.
 
 Shape: `Analog`, `Digital`.
 
-### `QuantityRole`
+### `ProbeRole`
 
-*enum*. The role of a nature quantity (the syntax tree's `Quantity`, renamed because the handle `Quantity` takes the name).
+*enum* in `src/pom/body.rs`. The potential or the flow of a continuous nature: which capability, `Potential<Q>` or `Flow<Q>`, a quantity comes from.
 
 Shape: `Potential`, `Flow`.
 

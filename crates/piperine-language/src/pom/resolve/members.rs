@@ -10,9 +10,8 @@ use super::super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind,
 use super::super::builtin::BuiltinId;
 use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData};
 use super::super::Design;
-use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PathId, BodyTypeId};
+use super::super::ids::{DeclarationId, BodyExpressionId, FileId, BodyTypeId};
 use super::super::language_items::LanguageItem;
-use super::classify::Classifier;
 use super::super::resolution::{CallClass, DeferReason, PomResolution};
 use crate::msl::Diagnostic;
 
@@ -21,9 +20,6 @@ use crate::msl::Diagnostic;
 pub(super) struct Members {
     /// `(field access or method call, what its member names)`.
     pub resolution: Vec<(BodyExpressionId, PomResolution)>,
-    /// `(path, segment, what it names)`: the callee of an access call whose first node is a reached
-    /// item (`v(c.mid)`), which classification could not give a nature (stage 6 leaves it ambiguous).
-    pub segments: Vec<(PathId, usize, PomResolution)>,
     pub diagnostics: Vec<(FileId, Diagnostic)>,
 }
 
@@ -80,13 +76,9 @@ impl<'a> MemberResolution<'a> {
         let design = self.design;
         let reader = self;
         let mut out = Members::default();
-        let access = Classifier::new(design).access_table();
         let probe_operands = reader.probe_operands();
         for i in 0..design.expression_count() {
             let expr = BodyExpressionId(i as u32);
-            if let Some(segment) = reader.reached_access(expr, &access) {
-                out.segments.push(segment);
-            }
             if let BodyExpressionKind::MethodCall { receiver: recv, method, .. } = &design.expression_node(expr).kind {
                 let (res, misapplied) = reader.method(*recv, &method.text, design.expression_node(expr).owner);
                 out.resolution.push((expr, res));
@@ -138,46 +130,14 @@ impl<'a> MemberResolution<'a> {
         types
     }
 
-    /// The callee of the access call `expr` (`v(c.mid)`) when classification left it ambiguous and
-    /// its first node is a `pub` port or signal of a placed child: the quantity of that item's
-    /// nature, which the declarations alone decide (§8.2.8). The segment to write and what it names.
-    fn reached_access(&self, expr: BodyExpressionId, access: &BTreeMap<String, Vec<DeclarationId>>) -> Option<(PathId, usize, PomResolution)> {
-        let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.design.expression_node(expr).kind else { return None };
-        let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { return None };
-        let segment = self.design.path_node(*path).segments.last()?;
-        if segment.resolution != PomResolution::Deferred(DeferReason::AmbiguousAccess) {
-            return None;
-        }
-        // an element `c.tap[k]` of a `pub` array of nodes is read through the item `tap`
-        let mut first = self.unparenthesized(args.first()?.value);
-        while let BodyExpressionKind::Index { expression: array, .. } = &self.design.expression_node(first).kind {
-            first = self.unparenthesized(*array);
-        }
-        let BodyExpressionKind::Field { expression: recv, name, .. } = &self.design.expression_node(first).kind else { return None };
-        // the item of a placed child, or the field of a bundle (`v(d.p, d.n)`, §7 rule 12)
-        let item = match self.receiver(*recv) {
-            MemberReceiver::Instance(module) => self.member_of(module, &name.text)?,
-            MemberReceiver::Struct(bundle) => self.child_field(bundle, &name.text)?,
-            _ => return None,
-        };
-        let nature = self.design.nature_of(self.design.declared_type(item)?)?;
-        let quantity = access.get(&segment.name.text)?.iter().copied().find(|q| self.design.declaration_data(*q).parent == Some(nature))?;
-        Some((*path, self.design.path_node(*path).segments.len() - 1, PomResolution::Declaration(quantity)))
-    }
-
-    /// The nodes named by the arguments of every access call (`v(c.x)`, `i(a, c.x)`, `potential(..)`)
+    /// The nodes named by the arguments of every probe call (`v(c.x)`, `i(a, c.x)`, `potential(..)`)
     /// as the expression of the node: what a probe or a contribution reads or drives (§6 rule 7).
     fn probe_operands(&self) -> std::collections::BTreeSet<BodyExpressionId> {
         let mut operands = std::collections::BTreeSet::new();
         for i in 0..self.design.expression_count() {
             let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.design.expression_node(BodyExpressionId(i as u32)).kind else { continue };
             let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { continue };
-            let is_access = match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Deferred(DeferReason::AmbiguousAccess)) => true,
-                Some(PomResolution::Declaration(decl)) => matches!(self.design.declaration_data(decl).kind, DeclarationKind::Quantity(_)) || self.design.names_probe(PomResolution::Declaration(decl)),
-                _ => false,
-            };
-            if is_access {
+            if self.design.path_node(*path).segments.last().is_some_and(|segment| self.design.names_probe(segment.resolution)) {
                 operands.extend(args.iter().map(|arg| self.unparenthesized(arg.value)));
             }
         }

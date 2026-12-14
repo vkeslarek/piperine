@@ -98,7 +98,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | relaxation passes per loop | drive count + 1 | §8.2.3 |
 | mixed rounds of an operating point | 20 | §16 step 4 |
 | `reltol` | 1e-3 | §17.1 |
-| potential `abstol`, flow `abstol` | 1 µV, 1 pA; a nature's own values take precedence | §17.1, §4 rule 3 |
+| potential `ABSTOL`, flow `ABSTOL` | 1 µV, 1 pA; a nature's own values take precedence | §17.1, §4 rule 5 |
 | `gmin` | 1e-12 S | §16 step 3 |
 | hold conductance | 10¹² S | §16 |
 | `trtol` | 7 | §17.2.1 |

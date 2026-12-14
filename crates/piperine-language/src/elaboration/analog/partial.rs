@@ -17,7 +17,7 @@ use piperine_ir::{BodyId, Differentiation, Expression, ExpressionId as LoweredEx
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, QuantityRole};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, ProbeRole};
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `ddx(e, probe)` read as a value: the derivative expression; `None` after a diagnostic.
@@ -126,7 +126,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
         };
         match self.quantity_role(*callee) {
-            Some(QuantityRole::Flow) => {
+            Some(ProbeRole::Flow) => {
                 let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
                     Some(found) => found,
                     None => self.flow_leaf_branch(scope, plus, minus),

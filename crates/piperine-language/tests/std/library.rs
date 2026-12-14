@@ -937,9 +937,11 @@ fn the_fixture_prelude_is_gone() {
 
 #[test]
 fn no_pom_test_was_removed() {
-    // STD-16 AC 2: the three targets keep at least the tests they had before the fixture left.
+    // STD-16 AC 2: the three targets keep at least the tests they had before the fixture left. `classify` is one fewer since
+    // spec-closure T474: its test of an access alias of another nature (`E0206` at the classifier) went with the alias table,
+    // the probe of a nature without the capability being the checker's (`elab_analog/probes.rs`).
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    for (target, floor) in [("classify", 39), ("reflect", 31), ("resolve", 48)] {
+    for (target, floor) in [("classify", 38), ("reflect", 31), ("resolve", 48)] {
         let text = std::fs::read_to_string(manifest.join("tests/pom").join(format!("{target}.rs"))).expect("target source");
         let count = text.lines().filter(|l| l.trim() == "#[test]").count();
         assert!(count >= floor, "{target} holds {count} tests, at least {floor} are required");
@@ -1490,7 +1492,7 @@ fn name15_ac1_declare_v_i_temp_pwr_functions_bounded() {
     }
     for nature in ["Electrical", "Thermal", "VSignal", "Bit"] {
         let declared = design.std_crate().find(&format!("carriers::{nature}")).and_then(|found| found.as_nature()).unwrap_or_else(|| panic!("std::carriers declares `{nature}`"));
-        assert!(declared.quantities().is_empty(), "`{nature}` has no body, so no attribute of it names a probe");
+        assert!(declared.declaration().children().iter().all(|child| child.as_generic_param().is_some()), "`{nature}` has no body, so no attribute of it names a probe");
     }
     for quantity in ["Voltage", "Current", "Temperature", "Power"] {
         assert!(design.std_crate().find(&format!("carriers::{quantity}")).and_then(|found| found.as_struct()).is_some(), "the quantity `{quantity}` is a unit struct");

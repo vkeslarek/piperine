@@ -35,9 +35,9 @@ pub enum Analysis {
 /// implements it for each `nature` declaration.
 pub extern "intrinsic" trait Nature {}
 
-/// The capability of a discrete nature (§4): `V` is the value type of its carrier. The engine implements it for each
-/// discrete nature.
-pub extern "intrinsic" trait Discrete<V: Repr>: Nature {}
+/// The capability of a discrete nature (§4): `V` is the value type of its carrier. A discrete nature writes its
+/// `impl Discrete<V>`.
+pub trait Discrete<V: Repr>: Nature {}
 
 /// The capability of a nature whose carriers have a potential `Q`, a quantity (§4): `UNITS` is metadata and `ABSTOL` the
 /// tolerance of its unknown, with the defaults of Appendix C.2.
@@ -56,9 +56,9 @@ pub trait Flow<Q>: Continuous {
 /// The capability of a continuous nature (§4): a nature that implements `Potential<Q>` for a quantity `Q`.
 pub trait Continuous: Nature {}
 
-/// The capability of a conservative nature (§4): its carriers have a potential and a flow. The engine implements it for
-/// each conservative nature, and a nature that implements `Flow<Q>` has it by the blanket impl below.
-pub extern "intrinsic" trait Conservative: Continuous {}
+/// The capability of a conservative nature (§4): its carriers have a potential and a flow. A nature that implements
+/// `Flow<Q>` has it by the blanket impl below.
+pub trait Conservative: Continuous {}
 
 /// A nature that implements `Potential<Q>` is continuous (§4).
 impl<Q, N: Potential<Q>> Continuous for N {}

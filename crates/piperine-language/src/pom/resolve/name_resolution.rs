@@ -86,9 +86,6 @@ impl<'design> NameResolution<'design> {
         for (expr, res) in members.resolution {
             design.set_member(expr, res);
         }
-        for (path, index, res) in members.segments {
-            design.set_segment_resolution(path, index, res);
-        }
         for (file, diagnostic) in members.diagnostics {
             design.push_diagnostic(file, diagnostic);
         }

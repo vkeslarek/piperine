@@ -9,7 +9,7 @@ use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId as LoweredExpr, IrO
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, QuantityRole};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, ProbeRole};
 
 /// The leaves of a derivative read as values: each flow leaf is replaced by the sum of the contributions it stands for.
 struct LeafValues {
@@ -155,7 +155,7 @@ impl AnalogLowering<'_, '_, '_> {
             crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(root, &mut inside);
             for expression in inside {
                 let BodyExpressionKind::Call { callee, arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
-                if self.quantity_role(callee) != Some(QuantityRole::Flow) {
+                if self.quantity_role(callee) != Some(ProbeRole::Flow) {
                     continue;
                 }
                 let terminals: Option<Vec<Terminal>> = arguments.iter().map(|argument| self.lower_terminal(scope, argument.value)).collect();
@@ -313,7 +313,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut found = Vec::new();
         for expression in self.module_expressions(module) {
             let BodyExpressionKind::Call { callee, arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
-            if written.contains(&expression) || self.quantity_role(callee) != Some(QuantityRole::Flow) {
+            if written.contains(&expression) || self.quantity_role(callee) != Some(ProbeRole::Flow) {
                 continue;
             }
             let terminals: Option<Vec<Terminal>> = arguments.iter().map(|argument| self.lower_terminal(scope, argument.value)).collect();

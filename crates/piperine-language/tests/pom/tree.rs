@@ -10,7 +10,8 @@ use piperine_language_fixtures::pom::PomSource;
 #[test]
 fn root_children_mirror_items_in_source_order() {
     let text = "\
-nature Voltage { potential: Voltage { access: v } }
+nature Elec;
+impl Potential<Voltage> for Elec {}
 pub struct S { a: u32 }
 enum E { A, B }
 trait Tr { }
@@ -24,13 +25,14 @@ analog for R { }
 ";
     let ast = SourceParser::parse(text).file;
     assert!(SourceParser::parse(text).diagnostics.is_empty(), "fixture must parse cleanly");
-    let design = PomSource::build(text);
+    let design = PomSource::with_core(text);
     assert!(LoweringCodes::of(&design).is_empty());
     let root = design.root();
     let children = root.children();
     assert_eq!(children.len(), ast.items.len());
     let expected = [
-        ("Nature", Some("Voltage")),
+        ("Nature", Some("Elec")),
+        ("Impl", None),
         ("Struct", Some("S")),
         ("Enum", Some("E")),
         ("Trait", Some("Tr")),
@@ -49,7 +51,7 @@ analog for R { }
         assert_eq!(child.declared_in(), Some(root));
     }
     assert_eq!(root.declared_in(), None);
-    assert!(children[1].is_pub() && !children[0].is_pub());
+    assert!(children[2].is_pub() && !children[0].is_pub());
 }
 
 #[test]
@@ -365,52 +367,43 @@ fn use_tree_flattens_to_imports() {
 }
 
 #[test]
-fn nature_quantities_and_kind() {
-    use piperine_language::msl::ast::SyntaxQuantity as Role;
+fn nature_kind_by_capabilities() {
     use piperine_language::pom::NatureKind;
     let text = "\
-nature Electrical {
-    potential: Voltage { access: v, units: \"V\", abstol: 1u },
-    flow: Current { access: i }
-}
-nature Signalf { potential: Voltage { access: v } }
-nature Disc { value: f64 }
-nature Res { value: f64 }
-nature Twice { potential: A { access: a }, potential: B { access: b } }
-nature Mixed { potential: A { access: a }, value: f64 }
-nature Empty { flow: F { access: f } }
+struct Pot;
+struct Cur;
+nature Electric;
+impl Potential<Pot> for Electric { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }
+impl Flow<Cur> for Electric {}
+nature Signalf;
+impl Potential<Pot> for Signalf {}
+nature Disc;
+impl Discrete<f64> for Disc {}
+nature Twice;
+impl Potential<Pot> for Twice {}
+impl Potential<Cur> for Twice {}
+nature Mixed;
+impl Potential<Pot> for Mixed {}
+impl Discrete<f64> for Mixed {}
+nature Lone;
 ";
-    let design = PomSource::build(text);
-    // The three invalid natures below are `E0201` (D11), one each.
+    let design = PomSource::with_core(text);
+    // The three invalid natures below are `E0201`, one each.
     assert_eq!(LoweringCodes::of(&design), ["E0201"; 3], "{:?}", design.diagnostics());
     let kind = |n: &str| design.nature(n).unwrap_or_else(|| panic!("nature {n}")).kind();
-    assert_eq!(kind("Electrical"), NatureKind::Conservative);
+    assert_eq!(kind("Electric"), NatureKind::Conservative);
     assert_eq!(kind("Signalf"), NatureKind::SignalFlow);
     assert_eq!(kind("Disc"), NatureKind::Discrete);
-    assert_eq!(kind("Res"), NatureKind::Discrete);
     assert_eq!(kind("Twice"), NatureKind::Invalid);
     assert_eq!(kind("Mixed"), NatureKind::Invalid);
-    assert_eq!(kind("Empty"), NatureKind::Invalid);
+    assert_eq!(kind("Lone"), NatureKind::Invalid);
 
-    let e = design.nature("Electrical").unwrap();
-    let qs = e.quantities();
-    assert_eq!(qs.len(), 2);
-    assert_eq!((qs[0].role(), qs[0].name()), (Role::Potential, Some("Voltage")));
-    assert_eq!((qs[1].role(), qs[1].name()), (Role::Flow, Some("Current")));
-    assert_eq!(qs[0].access().map(|x| x.text()), Some("v"));
-    assert_eq!(qs[0].units().map(|x| x.text()), Some("\"V\""));
-    assert_eq!(qs[0].abstol().map(|x| x.text()), Some("1u"));
-    assert_eq!(qs[1].access().map(|x| x.text()), Some("i"));
-    assert!(qs[1].units().is_none() && qs[1].abstol().is_none());
-    assert_eq!(e.potential(), Some(qs[0]));
-    assert_eq!(e.flow(), Some(qs[1]));
-    assert_eq!(qs[0].declared_in(), Some(e.declaration()));
-    // The quantities are the nature's children, nothing is hoisted.
-    assert_eq!(e.declaration().children().len(), 2);
-    // A repeated field stays in the list as written.
-    assert_eq!(design.nature("Twice").unwrap().quantities().len(), 2);
-    let res = design.nature("Res").unwrap();
-    assert_eq!(res.value_type().map(|t| t.text()), Some("f64"));
+    let electric = design.nature("Electric").unwrap();
+    // A nature has no body: its impls are no children of it, nothing is hoisted.
+    assert!(electric.declaration().children().is_empty());
+    let written: Vec<&str> = electric.impls().iter().filter_map(|implementation| implementation.trait_path()).map(|path| path.text()).collect();
+    assert_eq!(written, ["Potential<Pot>", "Flow<Cur>"]);
+    assert_eq!(design.nature("Disc").unwrap().value_type().map(|t| t.text()), Some("f64"));
 }
 
 #[test]
@@ -752,13 +745,8 @@ analog for M { 0.0 +> i(p); }
 }
 
 #[test]
-fn docs_reach_reactions_quantities_definitions_and_statements() {
+fn docs_reach_reactions_definitions_and_statements() {
     let text = "\
-nature Volt {
-    /// the potential
-    potential: Voltage { access: v, units: \"V\", abstol: 1u },
-    flow: Current { access: i, units: \"A\", abstol: 1p },
-}
 module M(a: Bit, out q: Bit) {
     /// the definition
     q = a;
@@ -783,10 +771,6 @@ fn f() -> f64 {
 ";
     let design = PomSource::build(text);
     let docs = |d: &[piperine_language::pom::PomDoc]| d.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
-    let volt = design.nature("Volt").unwrap();
-    let quantities = volt.quantities();
-    assert_eq!(docs(quantities[0].docs()), [" the potential"]);
-    assert!(quantities[1].docs().is_empty());
     let m = design.module("M").unwrap();
     assert_eq!(docs(m.definitions()[0].docs()), [" the definition"]);
     let gens = m.generations();

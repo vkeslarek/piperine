@@ -285,7 +285,6 @@ spec-closure	C44	run lang-pom names no test resolve::name01_ac4_std_item_named_s
 spec-closure	C45	run lang-pom names no test resolve::name01_ac5_local_item_binding_has_name_prelude_item
 spec-closure	C47	run lang-pom names no test resolve::name02_ac2_model_writes_un_fn_usize_isize_resolve
 spec-closure	C48	run lang-types-generics names no test traits::name03_ac1_crate_other_than_std_writes_impl_intrinsic
-spec-closure	C49	run lang-types-generics names no test traits::name03_ac2_give_engine_impl_exactly_four_traits_fn
 spec-closure	C51	run lang-types-generics names no test generics::name03_ac4_generic_parameter_list_repeats_name_report_e0162
 spec-closure	C52	run lang-types-analog names no test analog::name03_ac5_probe_call_checked_against_p_probe_bound
 spec-closure	C54	run lang-elab-digital names no test carrier_methods::name04_ac2_changed_prev_called_field_element_discrete_carrier
@@ -343,7 +342,6 @@ spec-closure	C402	run lang-std names no test library::sm22_ac2_device_without_in
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
 spec-closure	C409	run lang-types-carriers names no test carriers::name15_ac2_v_written_nature_without_potential_voltage_e0187
 spec-closure	C410	run lang-types-generics names no test generic_modules::name15_ac3_generic_module_n_continuous_checked_once_definition
-spec-closure	C412	run lang-msl names no test parser::name16_ac1_nature_n_written_accept_body_refused_parse
 spec-closure	C414	run lang-types-carriers names no test carriers::name16_ac3_two_continuous_natures_one_q_connect
 spec-closure	C416	run lang-elab-analog names no test closure_params::elab12_ac1_module_calls_param_closure_type_analog_ports
 spec-closure	C417	run lang-elab-analog names no test closure_params::elab12_ac2_ddx_f_v_a_v_a_closure_param

@@ -48,7 +48,7 @@ fn design_is_send_and_sync() {
 
 #[test]
 fn two_builds_dump_identical() {
-    let text = "/// A resistor.\nmodule R(p: Electrical, n: Electrical) {}\nmod a { const N: u32 = 8; }\nnature V { potential: Voltage { access: v } }\n";
+    let text = "/// A resistor.\nmodule R(p: Electrical, n: Electrical) {}\nmod a { const N: u32 = 8; }\nnature V; impl Potential<Voltage> for V {}\n";
     assert!(SourceParser::parse(text).diagnostics.is_empty(), "fixture must parse cleanly");
     let first = PomSource::build(text).dump();
     let second = PomSource::build(text).dump();
@@ -64,7 +64,8 @@ fn two_builds_dump_identical() {
     assert!(lines[4].trim_start().starts_with("Namespace a "));
     assert!(lines[5].trim_start().starts_with("Const N "));
     assert!(lines[6].trim_start().starts_with("Nature V "));
-    assert!(lines[7].trim_start().starts_with("Quantity Voltage "));
+    // a nature has no children; its capability is the impl after it
+    assert!(lines[7].trim_start().starts_with("Impl "), "{first}");
 }
 
 #[test]

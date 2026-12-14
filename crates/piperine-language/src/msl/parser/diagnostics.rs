@@ -33,6 +33,15 @@ impl ParseDiagnostics {
         }
     }
 
+    /// The `E0900` of a nature written with a body: a nature has no field (Part II §4), and the help names the `impl` that
+    /// replaces each field of the body.
+    pub(crate) fn nature_body(head: &RefusedNatureHead, fields: &[RefusedNatureField]) -> Custom {
+        let nature = &head.name;
+        let impls: Vec<String> = fields.iter().map(|field| format!("`{}`", field.replacement(head))).collect();
+        let help = if impls.is_empty() { format!("write `nature {nature};` and the impls of its capabilities") } else { format!("write `nature {nature};` and {}", impls.join(", ")) };
+        Custom { code: "E0900", message: "a nature has no body: its capabilities are impls (§4)".into(), help: Some(help) }
+    }
+
     /// The `E0901` of a macro invocation or definition. Its help names what a macro was for: output is the function
     /// `emit` and a file's text is the function `include_str` (A.1 rule 4).
     pub(crate) fn macro_error(span: Span) -> Err<'static> {

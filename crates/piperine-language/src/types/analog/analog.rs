@@ -4,7 +4,7 @@
 
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, QuantityRole, PomResolution};
+use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::module::tables::OpenPlacement;
@@ -62,7 +62,7 @@ impl AnalogTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
-        let (role, nature) = self.probe_access(*callee, args, node.span, file, target)?;
+        let role = self.probe_access(*callee, node.span, file)?;
         if args.is_empty() || args.len() > 2 {
             self.expressions().arity_mismatch(file, node.span, "1 to 2", args);
             return None;
@@ -77,28 +77,19 @@ impl AnalogTyping<'_, '_> {
             self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
         }
         let natures = self.probe_natures(&nodes, file);
-        // `i(y)` with `let y = t;`: the resolver named the one quantity of this access, the node's nature lacks it (§6 rule 10)
-        if let (Some(declared), Some(first)) = (nature, natures.first().copied())
-            && first != declared
-            && let Some(name) = self.access_name(*callee)
-            && self.access_role_in(first, &name).is_none()
-        {
-            self.missing_access(file, *callee, &name, target);
-            return None;
-        }
         if let Some(function) = self.written_probe(*callee)
             && let Some(first) = natures.first().copied()
             && !self.probe_function_reads(function, *callee, first, role, file, target)
         {
             return None;
         }
-        if natures.windows(2).any(|w| w[0] != w[1]) || nature.is_some_and(|q| natures.iter().any(|n| *n != q)) {
+        if natures.windows(2).any(|w| w[0] != w[1]) {
             self.coded(file, "E0240", node.span, "the nodes of a probe have different natures".to_string(), "nodes of two natures");
             return None;
         }
         // §11 rule 11, §6 rule 10: a node of a nature without `flow` has no flow to contribute to
         // (`E0413`) or to probe (`E0206`).
-        if role == QuantityRole::Flow && !natures.is_empty() && natures.iter().all(|n| !NatureRules::of(self.state.design, *n).flow) {
+        if role == ProbeRole::Flow && !natures.is_empty() && natures.iter().all(|n| !NatureRules::of(self.state.design, *n).flow) {
             if target {
                 self.coded(file, "E0413", node.span, "a flow contribution needs a nature with a `flow`: a signal-flow node takes potential contributions only (§11 rule 11)".to_string(), "no flow on this nature");
             } else {
@@ -132,8 +123,8 @@ impl AnalogTyping<'_, '_> {
         natures
     }
 
-    /// The probe function written in MSL the callee `callee` names (`v`, a model's `volts`), `None` for `potential`, `flow`,
-    /// the access name of a quantity, and any other name.
+    /// The probe function written in MSL the callee `callee` names (`v`, a model's `volts`), `None` for `potential`, `flow`
+    /// and any other name.
     fn written_probe(&self, callee: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         let resolution = self.state.design.path_node(*path).segments.last()?.resolution;
@@ -144,19 +135,17 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// Whether the probe function `function` reads a node of `nature`: the nature satisfies the bounds of its first
-    /// parameter, or, written with fields, declares the access the callee writes. Otherwise a flow contribution to a
+    /// parameter. Otherwise a flow contribution to a
     /// nature without `flow` is `E0413` (§11 rule 11) and any other probe `E0206` (§6 rule 10).
-    fn probe_function_reads(&mut self, function: DeclarationId, callee: BodyExpressionId, nature: DeclarationId, role: QuantityRole, file: crate::pom::FileId, target: bool) -> bool {
+    fn probe_function_reads(&mut self, function: DeclarationId, callee: BodyExpressionId, nature: DeclarationId, role: ProbeRole, file: crate::pom::FileId, target: bool) -> bool {
         let super::probe_functions::ProbeVerdict::Refused(bound) = self.probe_function_admits(function, nature) else { return true };
-        if let Some(name) = self.access_name(callee)
-            && self.access_role_in(nature, &name).is_some()
-        {
-            return true;
-        }
         let span = self.state.design.expression_node(callee).span;
-        let written = self.access_name(callee).unwrap_or_default();
+        let written = match &self.state.design.expression_node(callee).kind {
+            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone()),
+            _ => String::new(),
+        };
         let nature_name = self.state.design.declaration_data(nature).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        if target && role == QuantityRole::Flow && !NatureRules::of(self.state.design, nature).flow {
+        if target && role == ProbeRole::Flow && !NatureRules::of(self.state.design, nature).flow {
             let message = format!("a flow contribution needs a nature with a `flow`: `{nature_name}` has none, so `{written}` cannot be contributed to it (§11 rule 11)");
             self.coded(file, "E0413", span, message, "no flow on this nature");
         } else {
@@ -203,58 +192,22 @@ impl AnalogTyping<'_, '_> {
         }
     }
 
-    /// The role (`potential` or `flow`) a probe `callee(args)` reads and the nature its name fixes, when the name fixes one:
-    /// read off the quantity the callee names, a built-in access function or, for a name no nature owns, the node it holds
-    /// (§6 rule 4). `None` once the probe was refused.
-    fn probe_access(&mut self, callee: BodyExpressionId, args: &[BodyArgument], span: crate::msl::Span, file: crate::pom::FileId, target: bool) -> Option<(QuantityRole, Option<DeclarationId>)> {
+    /// The role (`potential` or `flow`) a probe `callee(args)` reads: `potential`, `flow`, or the probe function the callee
+    /// names (§6 rule 4). Which natures it reads is the bound of the probe function's first parameter, checked apart.
+    /// `None` once the probe was refused.
+    fn probe_access(&mut self, callee: BodyExpressionId, span: crate::msl::Span, file: crate::pom::FileId) -> Option<ProbeRole> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-        let result = match res {
-            PomResolution::Declaration(q) => match &self.state.design.declaration_data(q).kind {
-                DeclarationKind::Quantity(data) => (data.role, self.state.design.declaration_data(q).parent),
-                _ => match self.state.design.probe_role(res) {
-                    Some(role) => (role, None),
-                    None => {
-                        self.refuse(file, span, AnalogForm::ProbeThroughThisName);
-                        return None;
-                    }
-                },
+        let form = match res {
+            PomResolution::Declaration(_) => match self.state.design.probe_role(res) {
+                Some(role) => return Some(role),
+                None => AnalogForm::ProbeThroughThisName,
             },
-            PomResolution::Builtin(_) => {
-                self.refuse(file, span, AnalogForm::ProbeThroughThisName);
-                return None;
-            }
-            // `v(bank.c0.sn)`: the nature of the item is the concrete module's, known at elaboration; a potential access
-            // name is read as a potential probe until then
-            PomResolution::Deferred(DeferReason::AmbiguousAccess) if self.reads_a_template_potential(callee, args) => {
-                self.state.result.access_roles.insert(callee, QuantityRole::Potential);
-                (QuantityRole::Potential, None)
-            }
-            // `v(y)` with `let y = x;`: the resolver names no nature for a local, the node it holds does (§6 rule 4); the role is
-            // recorded for the elaborator, which reads a probe and a contribution target alike through it
-            PomResolution::Deferred(DeferReason::AmbiguousAccess) => match self.access_of_operand(callee, args) {
-                OperandAccess::Found(role, nature) => {
-                    self.state.result.access_roles.insert(callee, role);
-                    (role, Some(nature))
-                }
-                // `v(y)` with `let y = t;`, `t: Thermal`: what `v(t)` is at resolution (§6 rule 4, §6 rule 10, §11 rule 11)
-                OperandAccess::Missing(name) => {
-                    self.missing_access(file, callee, &name, target);
-                    return None;
-                }
-                // an operand refused already (`E0133` for a chosen node, or a `let` of one) is no second diagnostic
-                OperandAccess::NoNode if args.first().is_some_and(|arg| self.modules().operand_refused(arg.value)) => return None,
-                OperandAccess::NoNode => {
-                    self.refuse(file, span, AnalogForm::ProbeThroughAccessThatNamesSeveralNatures);
-                    return None;
-                }
-            },
-            PomResolution::Deferred(_) | PomResolution::Unresolved => {
-                self.refuse(file, span, AnalogForm::ProbeThroughUnresolvedName);
-                return None;
-            }
+            PomResolution::Builtin(_) => AnalogForm::ProbeThroughThisName,
+            PomResolution::Deferred(_) | PomResolution::Unresolved => AnalogForm::ProbeThroughUnresolvedName,
         };
-        Some(result)
+        self.refuse(file, span, form);
+        None
     }
 
     /// A placement of a core module of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
@@ -405,111 +358,5 @@ impl AnalogTyping<'_, '_> {
             return None;
         }
         Some(CheckedType::Bool)
-    }
-}
-
-/// What the node a probe's first operand holds says of an access name the resolver left ambiguous.
-enum OperandAccess {
-    /// The nature has a quantity of that access: its role, and the nature.
-    Found(QuantityRole, DeclarationId),
-    /// The nature declares no access of that name, which is named.
-    Missing(String),
-    /// The operand is no node of a nature.
-    NoNode,
-}
-
-impl AnalogTyping<'_, '_> {
-    /// The quantity an access name `callee` (`v`) names in the nature of the node its first operand holds: a `let` bound to a node
-    /// keeps the node's nature, so `v(y)` reads the potential of `y`'s nature.
-    fn access_of_operand(&mut self, callee: BodyExpressionId, args: &[BodyArgument]) -> OperandAccess {
-        let Some(first) = args.first() else { return OperandAccess::NoNode };
-        let Some(CheckedType::Node(nature)) = self.expressions().infer(first.value) else { return OperandAccess::NoNode };
-        let Some(name) = self.access_name(callee) else { return OperandAccess::NoNode };
-        match self.access_role_in(nature, &name) {
-            Some(role) => OperandAccess::Found(role, nature),
-            None => OperandAccess::Missing(name),
-        }
-    }
-
-    /// The access name the callee `callee` of a probe writes (`v`, `i`).
-    fn access_name(&self, callee: BodyExpressionId) -> Option<String> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
-        self.state.design.path_node(*path).segments.last().map(|segment| segment.name.text.clone())
-    }
-
-    /// The role of the quantity of `nature` that declares the access `name`, `None` when it declares none.
-    fn access_role_in(&self, nature: DeclarationId, name: &str) -> Option<QuantityRole> {
-        self.state.design.declaration_data(nature).children.iter().find_map(|child| match &self.state.design.declaration_data(*child).kind {
-            DeclarationKind::Quantity(quantity) if self.is_accessed_as(quantity, name) => Some(quantity.role),
-            _ => None,
-        })
-    }
-
-    /// The diagnostic of the access `name` (the callee `callee`) that the nature of the probed node lacks, as resolution gives it for
-    /// a node named directly: a flow access contributed to on a nature without `flow` is `E0413`, any other is `E0206`.
-    fn missing_access(&mut self, file: crate::pom::FileId, callee: BodyExpressionId, name: &str, target: bool) {
-        let span = self.state.design.expression_node(callee).span;
-        let flow = (0..self.state.design.declaration_count()).any(|index| match &self.state.design.declaration_data(DeclarationId(index as u32)).kind {
-            DeclarationKind::Quantity(quantity) => quantity.role == QuantityRole::Flow && self.is_accessed_as(quantity, name),
-            _ => false,
-        });
-        if target && flow {
-            let message = format!(
-                "a flow contribution needs a nature with a `flow`: the nature of the first argument declares none, so `{name}` cannot be contributed to it (§11 rule 11)"
-            );
-            self.coded(file, "E0413", span, message, "no flow on this nature");
-        } else {
-            let message = format!("the nature of the first argument declares no access `{name}`");
-            self.coded(file, "E0206", span, message, "not an access of that nature");
-        }
-    }
-
-    /// Whether the quantity `quantity` declares the access name `name` (`access: v`).
-    fn is_accessed_as(&self, quantity: &crate::pom::QuantityData, name: &str) -> bool {
-        quantity.attributes.iter().filter(|attribute| attribute.name.text == "access").any(|attribute| self.names_as_path(attribute.value, name))
-    }
-
-    /// Whether `expr` is a path whose last segment is `name`.
-    fn names_as_path(&self, expr: BodyExpressionId, name: &str) -> bool {
-        match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().is_some_and(|segment| segment.name.text == name),
-            _ => false,
-        }
-    }
-
-    /// Whether the probe `callee(args)` reads a potential through a template (`v(c0.sn)`, or a `let` bound to it): an access name
-    /// that names only potentials, whatever nature elaboration finds the node to have.
-    fn reads_a_template_potential(&mut self, callee: BodyExpressionId, args: &[BodyArgument]) -> bool {
-        let Some(first) = args.first() else { return false };
-        self.names_only_potentials(callee) && self.reads_through_callable(first.value)
-    }
-
-    /// Whether every quantity the access name of `callee` stands for is a potential: the nature does not change the role.
-    fn names_only_potentials(&self, callee: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return false };
-        let Some(segment) = self.state.design.path_node(*path).segments.last() else { return false };
-        let mut found = false;
-        for i in 0..self.state.design.declaration_count() {
-            let decl = DeclarationId(i as u32);
-            let DeclarationKind::Quantity(quantity) = &self.state.design.declaration_data(decl).kind else { continue };
-            if self.is_accessed_as(quantity, &segment.name.text) {
-                if quantity.role != QuantityRole::Potential {
-                    return false;
-                }
-                found = true;
-            }
-        }
-        found
-    }
-
-    /// Whether `operand` (through indexes) is an item `inst.name` of an instance placed through a callable param, or a `let` bound
-    /// to one.
-    fn reads_through_callable(&mut self, operand: BodyExpressionId) -> bool {
-        let mut at = operand;
-        while let BodyExpressionKind::Index { expression: inner, .. } = &self.state.design.expression_node(at).kind {
-            at = *inner;
-        }
-        // the read itself, or a `let` bound to it (`let y = c0.sn; v(y)`, `template_items.rs`)
-        self.modules().template_read_of(at).is_some()
     }
 }

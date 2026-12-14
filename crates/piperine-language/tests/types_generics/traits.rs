@@ -389,7 +389,50 @@ struct EngineTraits;
 
 impl EngineTraits {
     /// The engine traits with the names of their generic parameters.
-    const DECLARED: [(&'static str, &'static [&'static str]); 7] = [("Nature", &[]), ("Discrete", &["V"]), ("Conservative", &[]), ("Fn", &[]), ("Probe", &[]), ("RecordFields", &[]), ("As", &["T"])];
+    const DECLARED: [(&'static str, &'static [&'static str]); 5] = [("Nature", &[]), ("Fn", &[]), ("Probe", &[]), ("RecordFields", &[]), ("As", &["T"])];
+
+    /// The traits whose impls the engine gives: no `impl` of them is written anywhere in `std` (§3 rule 10, §4).
+    const ENGINE_GIVEN: [&'static str; 4] = ["Fn", "Nature", "Probe", "RecordFields"];
+
+    /// The capabilities of a nature, each a plain trait of `std::core` whose impls are written as MSL text (§4).
+    const CAPABILITIES: [&'static str; 5] = ["Discrete", "Potential", "Flow", "Continuous", "Conservative"];
+
+    /// The names of the `extern "intrinsic"` traits of `std::core` that no `impl` written in `std` implements.
+    fn engine_given(design: &Design) -> Vec<String> {
+        let declarations = design.std_crate().declarations();
+        let implemented: Vec<DeclarationId> = declarations.iter().filter_map(|declaration| declaration.as_impl()?.trait_path()?.target()).map(|target| target.id()).collect();
+        let mut names: Vec<String> = declarations
+            .iter()
+            .filter_map(|declaration| declaration.as_trait().filter(|found| found.is_intrinsic()).map(|_| *declaration))
+            .filter(|declaration| !implemented.contains(&declaration.id()))
+            .filter_map(|declaration| declaration.name().map(str::to_string))
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+/// C49: the engine gives an impl for exactly four traits, `Fn`, `RecordFields`, `Probe` and `Nature`; the capabilities
+/// `Discrete`, `Potential` and `Flow` are impls written as text, and `Continuous` and `Conservative` blanket impls of `std`.
+#[test]
+fn name03_ac2_give_engine_impl_exactly_four_traits_fn() {
+    let design = Design::builder().source("top.msl", "fn main_item() {}\n").build();
+    assert_eq!(EngineTraits::engine_given(&design), EngineTraits::ENGINE_GIVEN, "the traits whose impls the engine gives");
+    for name in EngineTraits::CAPABILITIES {
+        let declared = design.std_crate().find(&format!("core::{name}")).unwrap_or_else(|| panic!("`std::core` declares `{name}`"));
+        assert!(!declared.as_trait().unwrap_or_else(|| panic!("`{name}` is a trait")).is_intrinsic(), "`{name}` is a plain trait");
+    }
+    let blanket: Vec<String> = design
+        .std_crate()
+        .declarations()
+        .iter()
+        .filter_map(|declaration| declaration.as_impl())
+        .filter(|implementation| implementation.self_value_type().text() == "N")
+        .filter_map(|implementation| implementation.trait_path().map(|path| path.text().to_string()))
+        .collect();
+    for name in ["Continuous", "Conservative"] {
+        assert!(blanket.iter().any(|written| written == name), "`std` writes the blanket impl of `{name}`: {blanket:?}");
+    }
 }
 
 #[test]

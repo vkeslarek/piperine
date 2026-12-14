@@ -175,30 +175,19 @@ struct GrammarWalk;
 
 impl GrammarWalk {
     fn natures_signals_and_signal_types() {
-        // ---- nature_decl, nature_field (B.3.2, Part II §4) ----
-        let src = "nature Electrical { potential: Voltage { access: v, units: \"V\" }, flow: Current { access: i }, }";
+        // ---- nature_decl (B.3.2, Part II §4): no body ----
+        let src = "nature Electrical;";
         let item = ParsedSource::only_item(src);
         assert_eq!(SyntaxReading::text(src, &item.span), src);
         let ItemKind::Nature(n) = &item.kind else { panic!("{:?}", item.kind) };
         assert_eq!(n.name.name, "Electrical");
-        assert_eq!(n.fields.len(), 2);
-        let NatureFieldKind::Quantity { which, name, attributes: attrs } = &n.fields[0].kind else { panic!() };
-        assert_eq!((*which, name.name.as_str()), (SyntaxQuantity::Potential, "Voltage"));
-        assert_eq!(attrs.iter().map(|a| a.name.name.as_str()).collect::<Vec<_>>(), ["access", "units"]);
-        assert_eq!(SyntaxReading::text(src, &n.fields[0].span), "potential: Voltage { access: v, units: \"V\" }");
-        let NatureFieldKind::Quantity { which, attributes: attrs, .. } = &n.fields[1].kind else { panic!() };
-        assert_eq!((*which, attrs.len()), (SyntaxQuantity::Flow, 1));
 
-        // Discrete natures: `value`; generics; no trailing comma.
-        let src = "nature Bit<T: Repr> { value: T }";
-        let item = ParsedSource::only_item(src);
-        let ItemKind::Nature(n) = &item.kind else { panic!() };
+        // Generics.
+        let ItemKind::Nature(n) = &ParsedSource::only_item("nature Bit<T: Repr>;").kind else { panic!() };
         assert!(n.generics.is_some());
-        assert!(matches!(n.fields[0].kind, NatureFieldKind::Value(_)));
-        assert_eq!(SyntaxReading::text(src, &n.fields[0].span), "value: T");
 
         // `pub` and attributes in front (B.3.5 amendment 1).
-        let item = ParsedSource::only_item("#[doc = \"x\"] pub nature N { value: bool }");
+        let item = ParsedSource::only_item("#[doc = \"x\"] pub nature N;");
         assert!(item.public);
         assert_eq!(item.meta.attributes.len(), 1);
 
@@ -556,7 +545,7 @@ impl GrammarWalk {
                 .collect();
             assert_eq!(shown, args, "{src}");
         }
-        let src = "#[doc = \"x\"] pub nature N { value: bool }";
+        let src = "#[doc = \"x\"] pub nature N;";
         let item = ParsedSource::only_item(src);
         assert_eq!(SyntaxReading::text(src, &item.meta.attributes[0].span), "#[doc = \"x\"]");
     }
@@ -1054,9 +1043,8 @@ fn contextual_keywords_are_identifiers_outside_nature() {
     }
     ParsedSource::pattern("analog");
     ParsedSource::pattern("value");
-    // Inside a nature the words keep their meaning; elsewhere in the same
-    // file they stay names.
-    let f = ParsedSource::file("nature N { potential: P, flow: F } fn value() { let potential = 1; potential }");
+    // Beside a nature they stay names.
+    let f = ParsedSource::file("nature N; fn value() { let potential = 1; potential }");
     assert_eq!(f.items.len(), 2);
     // `analog` not followed by `for` or `<` is not a behavior block.
     assert!(!SourceParser::parse("analog { }").diagnostics.is_empty());
@@ -1232,7 +1220,6 @@ fn docs_and_attributes_attach_to_hardware_items() {
         "fn f() {\n    /// x\n    let y = 1;\n}",
         "digital for M {\n    /// clock edge\n    on e { }\n}",
         "module M() {\n    /// drive\n    s = x;\n    for i in 0..2 { }\n}",
-        "nature N {\n    /// level\n    value: bool\n}",
         "module M() {\n    /// loop\n    for i in 0..2 { }\n}",
     ];
     for src in sources {
@@ -1260,16 +1247,6 @@ fn docs_and_attributes_attach_to_hardware_items() {
     assert_eq!((SyntaxReading::doc_texts(&m.body[0].meta), SyntaxReading::attribute_names(&m.body[0].meta)), (vec!["drive".to_string()], vec!["d".to_string()]));
     assert!(matches!(m.body[1].kind, ModuleItemKind::Generation(_)));
     assert_eq!((SyntaxReading::doc_texts(&m.body[1].meta), SyntaxReading::attribute_names(&m.body[1].meta)), (vec!["gen".to_string()], vec!["e".to_string()]));
-
-    // Nature fields: a quantity, a value.
-    let f = ParsedSource::file(
-        "nature N {\n    /// pot\n    potential: V { access: v },\n    #[f]\n    flow: I { access: i },\n}\nnature L {\n    /// level\n    value: bool,\n}",
-    );
-    let ItemKind::Nature(n) = &f.items[0].kind else { panic!() };
-    assert_eq!(SyntaxReading::doc_texts(&n.fields[0].meta), ["pot"]);
-    assert_eq!(SyntaxReading::attribute_names(&n.fields[1].meta), ["f"]);
-    let ItemKind::Nature(l) = &f.items[1].kind else { panic!() };
-    assert_eq!(SyntaxReading::doc_texts(&l.fields[0].meta), ["level"]);
 }
 
 #[test]
@@ -1404,12 +1381,13 @@ analog for M { let w: f64? = None; }
     assert_eq!(file.items.len(), 4);
 }
 
+/// C412: `nature N;` is accepted, with or without generics, as a carrier type; a nature written with a body is refused at
+/// the parse, the help naming the `impl` that replaces each field.
 #[test]
-fn a_nature_with_no_body_parses_and_prints_back() {
+fn name16_ac1_nature_n_written_accept_body_refused_parse() {
     for src in ["nature Voltage;", "pub nature Bit<T: Repr>;", "nature State;"] {
         let item = ParsedSource::only_item(src);
-        let ItemKind::Nature(n) = &item.kind else { panic!("{:?}", item.kind) };
-        assert!(n.fields.is_empty(), "`{src}` has no field");
+        assert!(matches!(&item.kind, ItemKind::Nature(_)), "{:?}", item.kind);
         assert_eq!(SyntaxReading::text(src, &item.span), src);
         let parsed = SourceParser::parse(src);
         assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
@@ -1418,6 +1396,23 @@ fn a_nature_with_no_body_parses_and_prints_back() {
         let again = SourceParser::parse(&printed);
         assert!(again.file == parsed.file, "the printed text parses to the same tree");
     }
-    let with_body = ParsedSource::only_item("nature N { value: bool }");
-    assert!(matches!(&with_body.kind, ItemKind::Nature(n) if n.fields.len() == 1), "the form with a body still parses");
+    let refused = [
+        ("nature N { value: bool }", vec!["`impl Discrete<bool> for N {}`"]),
+        (
+            "nature Electrical { potential: Voltage { access: v, units: \"V\" }, flow: Current { access: i }, }",
+            vec!["`impl Potential<Voltage> for Electrical {}`", "`impl Flow<Current> for Electrical {}`"],
+        ),
+        ("nature Bit<T: Repr> { /// level\n value: T }", vec!["`impl<T: Repr> Discrete<T> for Bit<T> {}`"]),
+    ];
+    for (src, impls) in refused {
+        let parsed = SourceParser::parse(src);
+        let [diagnostic] = parsed.diagnostics.as_slice() else { panic!("`{src}`: one diagnostic, got {:?}", parsed.diagnostics) };
+        assert_eq!(diagnostic.code, "E0900", "{src}");
+        assert_eq!(diagnostic.message, "a nature has no body: its capabilities are impls (§4)", "{src}");
+        let help = diagnostic.help.as_deref().unwrap_or_default();
+        for written in impls {
+            assert!(help.contains(written), "`{src}`: the help names {written}: {help}");
+        }
+        assert_eq!(SyntaxReading::text(src, &Location(diagnostic.span())), &src[src.find('{').unwrap_or_default()..], "the body is what is refused");
+    }
 }

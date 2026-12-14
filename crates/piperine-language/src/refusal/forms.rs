@@ -1099,8 +1099,6 @@ pub enum AnalogForm {
     PatternThatIsNotTextKnownWhere,
     /// a probe of more than two nodes
     ProbeOfMoreThanTwoNodes,
-    /// probe through an access that names several natures
-    ProbeThroughAccessThatNamesSeveralNatures,
     /// probe through this name
     ProbeThroughThisName,
     /// probe through an unresolved name
@@ -1170,7 +1168,6 @@ impl AnalogForm {
         AnalogForm::ParseTableOrParseHexOutsideConst,
         AnalogForm::PatternThatIsNotTextKnownWhere,
         AnalogForm::ProbeOfMoreThanTwoNodes,
-        AnalogForm::ProbeThroughAccessThatNamesSeveralNatures,
         AnalogForm::ProbeThroughThisName,
         AnalogForm::ProbeThroughUnresolvedName,
         AnalogForm::ReceiverThatIsNotCarrierOfThis,
@@ -1232,7 +1229,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ParseTableOrParseHexOutsideConst), text: "`parse_table` or `parse_hex` outside a `const`: a run never reads a file (§20)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::PatternThatIsNotTextKnownWhere), text: "a pattern that is not a text known where it is read", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeOfMoreThanTwoNodes), text: "a probe of more than two nodes", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeThroughAccessThatNamesSeveralNatures), text: "probe through an access that names several natures", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeThroughThisName), text: "probe through this name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeThroughUnresolvedName), text: "probe through an unresolved name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ReceiverThatIsNotCarrierOfThis), text: "a receiver that is not a carrier of this module", owner: RefusalOwner::Unswept },
@@ -2125,8 +2121,6 @@ pub enum ItemForm {
     ModulePort,
     /// `nature` item
     NatureItem,
-    /// nature quantity
-    NatureQuantity,
     /// `on` reaction
     OnReaction,
     /// `signal` item
@@ -2160,7 +2154,6 @@ impl ItemForm {
         ItemForm::ModuleParam,
         ItemForm::ModulePort,
         ItemForm::NatureItem,
-        ItemForm::NatureQuantity,
         ItemForm::OnReaction,
         ItemForm::SignalItem,
         ItemForm::StructItem,
@@ -2188,7 +2181,6 @@ impl ItemForm {
         RefusalRow { form: RefusedForm::Item(ItemForm::ModuleParam), text: "module param", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Item(ItemForm::ModulePort), text: "module port", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Item(ItemForm::NatureItem), text: "`nature` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::NatureQuantity), text: "nature quantity", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Item(ItemForm::OnReaction), text: "`on` reaction", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Item(ItemForm::SignalItem), text: "`signal` item", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Item(ItemForm::StructItem), text: "`struct` item", owner: RefusalOwner::Unswept },

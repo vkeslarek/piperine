@@ -39,6 +39,16 @@ impl StdCrate {
         self.with_namespace("traits", traits).with_namespace("option", option).with_namespace("numbers", numbers).with_namespace("sequences", sequences)
     }
 
+    /// The same, with the core of the standard library and its carriers (`std/core.msl`, `std/carriers.msl`) over the
+    /// library traits: a prelude that declares a nature writes the impls of its capabilities.
+    pub fn with_core(self) -> Self {
+        let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core");
+        let carriers = StandardLibrary::file("std/carriers.msl").expect("the embedded library declares its carriers");
+        let mut with = self.with_traits().with_namespace("core", core).with_namespace("carriers", carriers);
+        with.prelude.push_str("pub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\npub use crate::carriers::*;\n");
+        with
+    }
+
     /// The design of the two crates.
     pub fn design(&self) -> Design {
         let library: String = self.namespaces.iter().map(|(name, _)| format!("pub mod {name};\n")).chain(["pub mod prelude;\n".to_string()]).collect();

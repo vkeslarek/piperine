@@ -27,7 +27,7 @@
 //! use piperine_language::pom::{Design, Reflect};
 //!
 //! let design = Design::builder()
-//!     .source("top.msl", "nature Bit { value: bool }\nmodule Top(a: Bit) { signal s: Bit; s = a; }")
+//!     .source("top.msl", "nature Bit; impl Discrete<bool> for Bit {}\nmodule Top(a: Bit) { signal s: Bit; s = a; }")
 //!     .build();
 //! let top = design.module("Top").unwrap();
 //! assert_eq!(top.signal("s").unwrap().declared_in().unwrap().name(), Some("Top"));

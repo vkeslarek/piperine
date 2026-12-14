@@ -8,26 +8,26 @@ Tokens are defined in Appendix A. B.3.2 holds the productions of the mixed-signa
 ## B.1 The mixed-signal constructs
 
 Every name and form of the language that is not part of the value language of Part I (§1.1 to §1.8, §3.7 to §3.9) or of the value library (Appendix H): what the language has for hardware, time and analysis.
-The language has **60** such constructs. Everything else a model uses is the standard library (§22), written in the language.
+The language has **64** such constructs. Everything else a model uses is the standard library (§22), written in the language.
 
 ### B.1.1 Count
 
 | Kind | Items | Count |
 | --- | --- | --- |
 | keywords | `module` `nature` `signal` `on` `out` `flip` `after`; the second uses of `in` and `extern` (A.1) | 9 |
-| contextual keywords | `analog`, `digital` before `for` or `<`; `potential`, `flow`, `value` in a nature (`potential` and `flow` are also the generic probes of those fields); `alias` before an identifier; `gnd` as a value name | 7 |
+| contextual keywords | `analog`, `digital` before `for` or `<`; `alias` before an identifier; `gnd` as a value name | 4 |
 | operators | `+>`, `<-` | 2 |
 | calls | optional trailing parameters (`Omittable`), named arguments (§3.2) | 2 |
 | literals | SI suffixes | 1 |
-| types and traits | `Event`, `Analysis`, `uN`/`iN`/`fN`, `Repr`, `Nature` | 5 |
+| types and traits | `Event`, `Analysis`, `uN`/`iN`/`fN`, `Repr`, `Nature`, `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | 10 |
 | carrier and value methods | `changed` `prev` `others` `inflow` | 4 |
 | events | `at` `cross` `settle` | 3 |
-| analog | `ddt` `delay` `ddx` `limit` `noise` `ac_stim` `bound_step` `convolve` | 8 |
+| analog | `potential` `flow` `ddt` `delay` `ddx` `limit` `noise` `ac_stim` `bound_step` `convolve` | 10 |
 | environment | `now` `freq` `temperature` `simparam` `analysis` | 5 |
 | attributes | `#[derivative]`, `#[derive(Repr)]`, `#[link]` on an extern module | 3 |
 | names | ABI strings `"osdi"`, `"cosim"`; reserved streams `sim`, `checks` | 4 |
 | forms | carrier fields in a `struct` (bundle); a module's name as a type and `Name { … }` as a value (template); the `Fn(P)` bound on modules; value inputs and a result on a module; `impl` on a nature or bundle, with a handle as `self`; `pub` on body items; `where` over const generics, on a module or a `fn` | 7 |
-| **total** |  | **60** |
+| **total** |  | **64** |
 
 ### B.1.2 The constructs, one by one
 
@@ -44,9 +44,8 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | 9 | `extern` (new use) | keyword | a module implemented outside the language | §8.5 |
 | 10 | `analog` | contextual keyword | opens an `analog` block | §10, §11 |
 | 11 | `digital` | contextual keyword | opens a `digital` block | §10, §12 |
-| 12 | `potential` | contextual keyword | nature field; the generic potential probe | §4, §6 |
-| 13 | `flow` | contextual keyword | nature field; the generic flow probe | §4, §6 |
-| 14 | `value` | contextual keyword | nature field: the type a discrete carrier holds | §4 |
+| 12 | `potential` | core `fn` | the generic potential probe, `N: Continuous` | §6 |
+| 13 | `flow` | core `fn` | the generic flow probe, `N: Conservative` | §6 |
 | 15 | `+>` | operator | contribution to a branch | §11 |
 | 16 | `<-` | operator | commit to a discrete carrier | §12.1 |
 | 17 | optional trailing parameters | call rule | a trailing parameter whose type implements `Omittable` may be left out; for `T?` it is `None` | §3.2 |
@@ -93,10 +92,15 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | 58 | `where` over const generics | form | a boolean constraint on a module or a `fn` | §8.1, §3 |
 | 59 | `alias` | contextual keyword | names a module with some of its params bound | §8.6 |
 | 60 | `convolve` | core module | its argument convolved with a kernel over its accepted history | §14.14 |
+| 61 | `Discrete` | trait | the capability of a discrete nature: its carriers hold a `V` | §4 |
+| 62 | `Potential` | trait | the capability of a continuous nature: its carriers have a potential `Q` | §4 |
+| 63 | `Flow` | trait | the capability of a conservative nature: its carriers have a flow `Q` | §4 |
+| 64 | `Continuous` | trait | a nature that implements `Potential<Q>` (a blanket impl of `std`) | §4 |
+| 65 | `Conservative` | trait | a nature that implements `Flow<Q>` (a blanket impl of `std`) | §4 |
 
 A construct of kind type, trait, event, analog or environment is a declaration of `std::core` that the engine implements; it is found by the name rules of §3.4 and shadowed like any prelude name.
 
-> **Resolution.** Names that occur only inside a counted construct are counted with it. The quantity keys `access`, `units` and `abstol` belong to `nature` (2). The variants of `Analysis` belong to `Analysis` (21). `UInt`, `Int` and `Float` belong to row 22. `#[repr(uN)]` (§2) and `extern "C" fn` (§3) are counted with the value language, not here.
+> **Resolution.** Names that occur only inside a counted construct are counted with it. Row 14 (`value`, a nature field) is retired and its number is not reused: a nature has no field (§4). The variants of `Analysis` belong to `Analysis` (21). `UInt`, `Int` and `Float` belong to row 22. `#[repr(uN)]` (§2) and `extern "C" fn` (§3) are counted with the value language, not here.
 
 > **Resolution.** `where` on a param (§8.1) is counted with the param form of `module` (1). Row 58 covers only the `where` after a module's port list or a `fn`'s signature.
 
@@ -189,9 +193,7 @@ item           ::= nature_decl | module_decl | alias_decl | behavior_block | val
 
 // ---- natures, bundles, functions ------------------------------------------------------------
 
-nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? '{' nature_field ( ',' nature_field )* ','? '}'
-nature_field   ::= attrs ( 'potential' | 'flow' ) ':' IDENT ( '{' ( IDENT ':' expr ',' )* '}' )?
-                 | attrs 'value' ':' type
+nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? ';'   // no body: a nature's capabilities are impls (§4); a body is `E0900`
 struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype ) ( '=' expr )?   // carrier fields make a bundle; `= expr` on an `in` or `out` carrier field only (§7 rule 10)
 impl_block     ::= 'impl' generics? type ( 'for' type )? '{' impl_item* '}'  // `impl<T, const N: usize> [T; N]`: a type, not a path
 impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
@@ -295,7 +297,7 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | # | Production | Change | Required by |
 | --- | --- | --- | --- |
 | 1 | `nature_decl`, `module_decl` | `attrs 'pub'?` in front | `pub module idt` (§8.3), the prelude exports of §22 |
-| 2 | `nature_decl` | fields separated by `,` with an optional last one | the declarations of §4 |
+| 2 | `nature_decl` | no body: `;` after the name and generics, the capabilities written as impls (a body is `E0900`, its help naming each `impl`) | the declarations of §4 |
 | 3 | `fn_decl`, `fn_param` | optional `const`; `self` as a parameter; a named variadic `..name: F` (§3.2.11); an `attrs` on a parameter, `#[stage(S)]` alone (any other attribute, `#[doc]` included, is `E0904`, a doc comment `E0900`; an attribute on `self` is `E0904`; B.3.6) | `const fn` parsers (§20); `pub fn celsius(self)` (§3.1); §3 rule 10 |
 | 4 | `impl_block`, `impl_item` | an `impl` may hold `const` items | `pub const Z: Logic` (§22.3) |
 | 5 | `method_call` | new: a method call takes named arguments too | §3.2: one rule covers methods |

@@ -130,7 +130,6 @@ impl RefusedForm {
             DeclarationKind::Impl(_) => ItemForm::ImplItem.into(),
             DeclarationKind::GenericParam(_) => ItemForm::GenericParameter.into(),
             DeclarationKind::Nature(_) => ItemForm::NatureItem.into(),
-            DeclarationKind::Quantity(_) => ItemForm::NatureQuantity.into(),
             DeclarationKind::Module(_) => ItemForm::ModuleItem.into(),
             // the checker takes an alias at its placements and never reaches it as a declaration; were it reached, it is the
             // item of a module under another name
@@ -183,7 +182,6 @@ impl RefusedForm {
             DeclarationKind::Impl(_) => "`impl` item",
             DeclarationKind::GenericParam(_) => "generic parameter",
             DeclarationKind::Nature(_) => "`nature` item",
-            DeclarationKind::Quantity(_) => "nature quantity",
             DeclarationKind::Module(_) => "`module` item",
             DeclarationKind::Alias(_) => "`alias` item",
             DeclarationKind::Port(_) => "module port",

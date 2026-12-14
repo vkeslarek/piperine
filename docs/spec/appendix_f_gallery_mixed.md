@@ -361,9 +361,9 @@ none is analog.
 high, which is the pull-up.
 
 ```rust,complete
-pub nature AndWire {
-    value: bool,
-}
+pub nature AndWire;
+
+impl Discrete<bool> for AndWire {}
 
 impl Resolve<bool> for AndWire {
     fn resolve<const N: usize>(drives: [bool; N]) -> bool {
@@ -401,9 +401,9 @@ module Board(in a: Bit, in b: Bit) {
 **Purpose.** The pull-up is a module, and the line shows Z when it is missing.
 
 ```rust,complete
-pub nature Sda {
-    value: Driven,
-}
+pub nature Sda;
+
+impl Discrete<Driven> for Sda {}
 
 impl Resolve<Driven> for Sda {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
@@ -446,9 +446,9 @@ module I2cBus(in m: Bit, in s: Bit) {
 **Purpose.** Two buffers share one line, and a keeper remembers the last level that was driven.
 
 ```rust,complete
-pub nature TriBus {
-    value: Driven,
-}
+pub nature TriBus;
+
+impl Discrete<Driven> for TriBus {}
 
 impl Resolve<Driven> for TriBus {
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
@@ -505,7 +505,9 @@ pub enum Data {
     Contended,
 }
 
-pub nature DataBus { value: Data }
+pub nature DataBus;
+
+impl Discrete<Data> for DataBus {}
 
 impl Resolve<Option<u8>, Data> for DataBus {
     fn resolve<const N: usize>(drives: [Option<u8>; N]) -> Data {

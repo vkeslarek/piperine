@@ -12,7 +12,7 @@ use super::declaration::DeclarationKind;
 use super::Design;
 use super::ids::DeclarationId;
 use super::resolution::PomResolution;
-use super::QuantityRole;
+use super::ProbeRole;
 
 /// A `std` item the compiler gives meaning to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -749,10 +749,10 @@ impl LanguageItems {
     }
 
     /// The quantity a call of `potential` or `flow` reads (§14.1), `None` when the name resolved to anything else.
-    pub fn probe_role(&self, resolution: PomResolution) -> Option<QuantityRole> {
+    pub fn probe_role(&self, resolution: PomResolution) -> Option<ProbeRole> {
         match self.resolved(resolution) {
-            Some(LanguageItem::Potential) => Some(QuantityRole::Potential),
-            Some(LanguageItem::Flow) => Some(QuantityRole::Flow),
+            Some(LanguageItem::Potential) => Some(ProbeRole::Potential),
+            Some(LanguageItem::Flow) => Some(ProbeRole::Flow),
             _ => None,
         }
     }

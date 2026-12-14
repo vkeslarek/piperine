@@ -207,7 +207,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
 /// it, outermost first.
 pub(in crate::elaboration) struct WrittenContribution {
     pub(in crate::elaboration) ends: [Option<DeclarationId>; 2],
-    pub(in crate::elaboration) quantity: crate::pom::QuantityRole,
+    pub(in crate::elaboration) quantity: crate::pom::ProbeRole,
     pub(in crate::elaboration) conditions: Vec<BodyExpressionId>,
     /// The right side of the contribution.
     pub(in crate::elaboration) right: BodyExpressionId,
@@ -370,7 +370,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The contributions of `module` to a branch that has a potential contribution among them.
     fn potential_capable_contributions(&mut self, module: DeclarationId) -> Vec<WrittenContribution> {
         let found = self.written_contributions(module, &Bindings::new());
-        let potential: Vec<[Option<DeclarationId>; 2]> = found.iter().filter(|c| c.quantity == crate::pom::QuantityRole::Potential).map(|c| c.ends).collect();
+        let potential: Vec<[Option<DeclarationId>; 2]> = found.iter().filter(|c| c.quantity == crate::pom::ProbeRole::Potential).map(|c| c.ends).collect();
         found.into_iter().filter(|c| potential.contains(&c.ends)).collect()
     }
 
@@ -918,7 +918,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let mut merged = Vec::new();
         for pair in ends {
-            let all_zero = found.iter().filter(|c| c.ends == pair).all(|c| c.quantity == crate::pom::QuantityRole::Potential && c.conditions.is_empty() && self.is_constant_zero(c.right));
+            let all_zero = found.iter().filter(|c| c.ends == pair).all(|c| c.quantity == crate::pom::ProbeRole::Potential && c.conditions.is_empty() && self.is_constant_zero(c.right));
             if all_zero && !read.contains(&pair) {
                 let terminal = |end: Option<DeclarationId>| end.and_then(|d| self.state.structure.frames[0].nodes.get(&d).copied()).unwrap_or(Terminal::Ground);
                 merged.push((terminal(pair[0]), terminal(pair[1])));
@@ -950,7 +950,7 @@ impl StructureLowering<'_, '_, '_> {
         for id in self.module_expressions(module) {
             let node = self.state.design.expression_node(id);
             let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { continue };
-            if written.contains(&id) || self.quantity_role(*callee) != Some(crate::pom::QuantityRole::Flow) {
+            if written.contains(&id) || self.quantity_role(*callee) != Some(crate::pom::ProbeRole::Flow) {
                 continue;
             }
             let ends: Option<Vec<Option<DeclarationId>>> = args.iter().map(|a| self.terminal_in(a.value, placements)).collect();

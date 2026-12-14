@@ -299,16 +299,8 @@ fn f() {
     /// a block
     if y { }
 }
-nature N {
-    /// pot
-    potential: V { access: v },
-    /// flow
-    flow: I { access: i },
-}
-nature L {
-    /// value
-    value: bool,
-}
+/// a nature
+nature N;
 module M() {
     /// def
     #[d]
@@ -338,7 +330,7 @@ digital for M {
     let first = PrintAndParse::parsed("docs", src);
     let text = SyntaxPrinter::print(&first);
     for doc in [
-        "/// a let", "/// a call", "/// a block", "/// pot", "/// flow", "/// value", "/// def", "/// gen",
+        "/// a let", "/// a call", "/// a block", "/// def", "/// gen",
         "/// inner", "/// gen if", "/// contribution", "/// reaction", "/// commit", "/// dgen", "/// inner reaction",
     ] {
         assert!(text.contains(doc), "{doc} lost in:\n{text}");

@@ -2,19 +2,18 @@
 //! `potential`, of `flow`, or of a function whose body is one such call over its own parameters (`v`, `i`, a model's
 //! `volts`); a trait whose supertraits reach `Nature` makes the parameter it bounds a nature (`N: Continuous`); the value
 //! the carriers of a discrete nature hold is the `V` of its `impl Discrete<V>`, and the quantities of a continuous
-//! nature are the types `Q` of its impls of `Potential<Q>` and `Flow<Q>`. A nature still written with fields answers
-//! the same questions from its fields.
+//! nature are the types `Q` of its impls of `Potential<Q>` and `Flow<Q>`.
 
 use super::Design;
-use super::body::{BodyExpressionKind, BodyStatementKind, BodyTypeKind, QuantityRole};
+use super::body::{BodyExpressionKind, BodyStatementKind, BodyTypeKind, ProbeRole};
 use super::builtin::BuiltinRole;
-use super::declaration::{DeclarationKind, FnParamData, GenericParamData, NatureFieldNode};
+use super::declaration::{DeclarationKind, FnParamData, GenericParamData};
 use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId};
 use super::language_items::LanguageItem;
 use super::resolution::PomResolution;
 use super::{GenericArgumentNode, GenericArgumentsNode};
 
-/// The type the carriers of a discrete nature hold: the type written in its `impl Discrete<V>` (or its `value` field), and
+/// The type the carriers of a discrete nature hold: the type written in its `impl Discrete<V>`, and
 /// the generic parameter of the nature that type stands for, when it stands for one (`Bit<T>` holds its `T`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct DiscreteValue {
@@ -24,29 +23,22 @@ pub(crate) struct DiscreteValue {
     pub parameter: Option<DeclarationId>,
 }
 
-/// What a quantity of a continuous nature is, for the connection of two natures (§4): the type `Q` its impl names, or the
-/// label of a field of a nature still written with fields.
+/// What a quantity of a continuous nature is, for the connection of two natures (§4): the type `Q` its impl names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum QuantityIdentity {
     /// The declaration of the type `Q` of an `impl Potential<Q>` or `impl Flow<Q>`.
-    Declared(DeclarationId, String),
-    /// The label of a `potential:` or `flow:` field, by its spelling.
+    Declared(DeclarationId),
+    /// A type `Q` that names no declaration (a builtin type), by its spelling.
     Spelled(String),
 }
 
 impl QuantityIdentity {
-    /// Whether two quantities are one: the same declared type; a label meets a type or a label of its spelling.
+    /// Whether two quantities are one: the same declared type, or two types that name no declaration spelt alike.
     pub(crate) fn same(&self, other: &QuantityIdentity) -> bool {
         match (self, other) {
-            (QuantityIdentity::Declared(left, _), QuantityIdentity::Declared(right, _)) => left == right,
-            _ => self.spelling() == other.spelling(),
-        }
-    }
-
-    /// The name the quantity is written with.
-    fn spelling(&self) -> &str {
-        match self {
-            QuantityIdentity::Declared(_, name) | QuantityIdentity::Spelled(name) => name,
+            (QuantityIdentity::Declared(left), QuantityIdentity::Declared(right)) => left == right,
+            (QuantityIdentity::Spelled(left), QuantityIdentity::Spelled(right)) => left == right,
+            _ => false,
         }
     }
 }
@@ -55,7 +47,7 @@ impl Design {
     /// The quantity a call of what `resolution` names reads (§14.1): `potential` and `flow`, and a probe function, whose
     /// body is one call of a probe over its own parameters in order (`fn v<N: Potential<Voltage>>(a: N, b: Option<N>) -> f64
     /// { potential(a, b) }`). `None` for any other name.
-    pub fn probe_role(&self, resolution: PomResolution) -> Option<QuantityRole> {
+    pub fn probe_role(&self, resolution: PomResolution) -> Option<ProbeRole> {
         let mut seen = Vec::new();
         let mut at = resolution;
         loop {
@@ -161,15 +153,10 @@ impl Design {
         self.discrete_value_of_impls(nature, &self.impls_while_resolving(nature))
     }
 
-    /// The type the carriers of `nature` hold: its `value` field's, or the `V` of its `impl Discrete<V>` among `impls`.
+    /// The type the carriers of `nature` hold: the `V` of its `impl Discrete<V>` among `impls`.
     fn discrete_value_of_impls(&self, nature: DeclarationId, impls: &[DeclarationId]) -> Option<DiscreteValue> {
-        let DeclarationKind::Nature(data) = &self.declaration_data(nature).kind else { return None };
-        if let Some(written) = data.fields.iter().find_map(|field| if let NatureFieldNode::Value { value_type, .. } = field { Some(*value_type) } else { None }) {
-            let parameter = match self.type_resolution(written) {
-                PomResolution::Declaration(parameter) if self.is_generic_parameter_of(parameter, nature) => Some(parameter),
-                _ => None,
-            };
-            return Some(DiscreteValue { written, parameter });
+        if !matches!(self.declaration_data(nature).kind, DeclarationKind::Nature(_)) {
+            return None;
         }
         let (implementation, trait_path) = self.capability_impl(impls, LanguageItem::DiscreteCapability)?;
         let written = self.first_type_argument(trait_path)?;
@@ -181,26 +168,26 @@ impl Design {
     }
 
     /// The quantity of `role` of the continuous nature `nature`, for a connection (§4): the type `Q` of its impl of
-    /// `Potential<Q>` or `Flow<Q>`, or the label of its field.
-    pub(crate) fn quantity_identity(&self, nature: DeclarationId, role: QuantityRole) -> Option<QuantityIdentity> {
-        let DeclarationKind::Nature(data) = &self.declaration_data(nature).kind else { return None };
-        if !data.fields.is_empty() {
-            return self.declaration_data(nature).children.iter().find_map(|child| match &self.declaration_data(*child).kind {
-                DeclarationKind::Quantity(quantity) if quantity.role == role => Some(QuantityIdentity::Spelled(self.declaration_data(*child).name.as_ref().map_or_else(String::new, |name| name.text.clone()))),
-                _ => None,
-            });
+    /// `Potential<Q>` or `Flow<Q>`.
+    pub(crate) fn quantity_identity(&self, nature: DeclarationId, role: ProbeRole) -> Option<QuantityIdentity> {
+        if !matches!(self.declaration_data(nature).kind, DeclarationKind::Nature(_)) {
+            return None;
         }
-        let capability = if role == QuantityRole::Potential { LanguageItem::PotentialCapability } else { LanguageItem::FlowCapability };
+        let capability = if role == ProbeRole::Potential { LanguageItem::PotentialCapability } else { LanguageItem::FlowCapability };
         let (_, trait_path) = self.capability_impl(&self.impls_of(nature), capability)?;
         let quantity = self.first_type_argument(trait_path)?;
-        let spelling = match &self.type_node(quantity).kind {
+        Some(match self.type_resolution(quantity) {
+            PomResolution::Declaration(declaration) => QuantityIdentity::Declared(declaration),
+            _ => QuantityIdentity::Spelled(self.type_spelling(quantity)),
+        })
+    }
+
+    /// The last name of the path the type `ty` is written as, or nothing for another form.
+    fn type_spelling(&self, ty: BodyTypeId) -> String {
+        match &self.type_node(ty).kind {
             BodyTypeKind::Path(path) => self.path_node(*path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone()),
             _ => String::new(),
-        };
-        Some(match self.type_resolution(quantity) {
-            PomResolution::Declaration(declaration) => QuantityIdentity::Declared(declaration, spelling),
-            _ => QuantityIdentity::Spelled(spelling),
-        })
+        }
     }
 
     /// The probe function that reads the quantity `quantity` through the capability `capability` (`v` for `Potential<Voltage>`):

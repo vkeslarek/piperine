@@ -743,8 +743,8 @@ A **located crossing** is a `cross` whose expression `e` goes from `≤ 0` to `>
 time points, and whose time the solver finds.
 
 1. The step is retaken until the crossing time is known within `ttol`, or `0 < e < etol`.
-2. Defaults: `ttol` is a session option; `etol` is the `abstol` of the nature of the quantity
-   crossed (§4 rule 3).
+2. Defaults: `ttol` is a session option; `etol` is the `ABSTOL` of the nature of the quantity
+   crossed (§4 rule 5).
 3. The landing time is rounded up to a tick (§15 T4). At the landing time point `e > 0`
    holds, and `e ≤ 0` held at the previous time point.
 4. When several crossings fall in one step the solver lands on the earliest. Crossings that

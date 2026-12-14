@@ -13,9 +13,22 @@ const INDUCTOR_PI: f64 = 3.141592654;
 
 /// The carrier of the coupling between inductors: the potential is `sqrt(l)` times the branch current of an inductor and
 /// the flow into it is what the mutual inductors push, so that `sqrt(l)` times that flow is the coupled flux (design §5.2).
-pub nature FluxLink {
-    potential: LinkedCurrent { access: link_current, units: "sqrt(H) A", abstol: 1p },
-    flow: CoupledFlux { access: link_flux, units: "sqrt(H) A", abstol: 1p },
+pub nature FluxLink;
+
+/// The potential of a `FluxLink`: `sqrt(l)` times the branch current of an inductor.
+pub struct LinkedCurrent;
+
+/// The flow into a `FluxLink`: what the mutual inductors push, `sqrt(l)` times which is the coupled flux.
+pub struct CoupledFlux;
+
+impl Potential<LinkedCurrent> for FluxLink {
+    const UNITS: str = "sqrt(H) A";
+    const ABSTOL: f64 = 1p;
+}
+
+impl Flow<CoupledFlux> for FluxLink {
+    const UNITS: str = "sqrt(H) A";
+    const ABSTOL: f64 = 1p;
 }
 
 /// The factor of the inductance at the device's temperature: `1 + tc1 ΔT + tc2 ΔT²`, with `ΔT` the device's temperature

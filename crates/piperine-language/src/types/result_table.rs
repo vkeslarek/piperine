@@ -91,8 +91,6 @@ pub struct Types<'d> {
     pub(super) record_arguments: BTreeMap<BodyExpressionId, Vec<RecordArgument>>,
     /// The type the context gave each read of an item of a child placed through a template (§8.4.8, `template_items.rs`).
     pub(super) template_items: BTreeMap<BodyExpressionId, CheckedType>,
-    /// The role of each access name the resolver left ambiguous, read from the node its probe names (`analog.rs`).
-    pub(super) access_roles: BTreeMap<BodyExpressionId, crate::pom::QuantityRole>,
     pub(super) continuous: BTreeSet<BodyExpressionId>,
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
@@ -136,7 +134,6 @@ impl<'d> Types<'d> {
             method_arguments: BTreeMap::new(),
             record_arguments: BTreeMap::new(),
             template_items: BTreeMap::new(),
-            access_roles: BTreeMap::new(),
             continuous: BTreeSet::new(),
             emits: BTreeMap::new(),
             assigned: BTreeSet::new(),
@@ -363,12 +360,6 @@ impl<'d> Types<'d> {
     /// elaborator checks the concrete item has it. `None` for a node read or any other expression.
     pub fn template_item(&self, read: BodyExpressionId) -> Option<&CheckedType> {
         self.template_items.get(&read)
-    }
-
-    /// The role the access name `callee` of a probe stands for when the resolver left it ambiguous (`v` of `v(y)` with `let y = x;`,
-    /// or of `v(c0.sn)` through a template): read from the node the probe names (§6 rule 4).
-    pub fn access_role(&self, callee: BodyExpressionId) -> Option<crate::pom::QuantityRole> {
-        self.access_roles.get(&callee).copied()
     }
 
     /// The instantiation a call of a generic function of the reachable set makes: the function and

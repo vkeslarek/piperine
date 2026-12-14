@@ -12,7 +12,7 @@ use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::checked::CheckedSource;
 
 /// The natures every source below places in the open.
-const HEAD: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n";
+const HEAD: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n";
 
 /// One unreached item of each kind, each with one error of its own.
 const ONE_ERROR_PER_KIND: &str = "fn broken(x: f64) -> bool { x + 1.0 }\n\
@@ -51,7 +51,7 @@ fn every_item_kind_of_every_crate_is_checked_unreached() {
     graph.add_dependency(root, "util", dependency).unwrap();
     let app = format!("{HEAD}{ONE_ERROR_PER_KIND}");
     let util = "pub fn from_a_dependency(x: f64) -> bool { x }\n";
-    let design = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "").source("app/lib.msl", app.as_str()).source("util/lib.msl", util).crates(graph).build();
+    let design = PomSource::core_library(Design::builder(), "").source("app/lib.msl", app.as_str()).source("util/lib.msl", util).crates(graph).build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let found = Types::check_model(&design).expect_err("expected diagnostics");
     assert_eq!(found.len(), 6, "five in the root crate, one in the dependency: {found:?}");
@@ -86,7 +86,7 @@ fn an_unreached_item_has_the_code_it_has_when_reached() {
     let function = "fn broken(x: f64) -> bool { x + 1.0 }\n";
     let (src, unreached) = ModelCheck::errors(&format!("{function}module Top() {{ }}"));
     let reached_src = format!("{HEAD}{function}module Top() {{ }}\nanalog for Top {{ let b = broken(1.0); }}");
-    let design = PomSource::with_traits(&reached_src);
+    let design = PomSource::with_core(&reached_src);
     let reached = Types::check(&design, "Top").expect_err("reached, it fails");
     assert_eq!(CheckedSource::codes(&unreached), CheckedSource::codes(&reached));
     assert_eq!(ModelCheck::snippets(&src, &unreached), ModelCheck::snippets(&reached_src, &reached));
@@ -101,7 +101,7 @@ fn the_standard_library_is_checked_whole_with_no_instantiation() {
     assert!(found.is_empty(), "{:?}", CheckedSource::codes(&found));
     // and an error in a `std` item that nothing reaches is reported like the same error in the project (D2 retired)
     let std_error = "pub fn broken(x: f64) -> bool { x + 1.0 }\n";
-    let design = Design::builder().std_source("lib.msl", format!("pub mod prelude;\n{std_error}")).std_source("prelude.msl", "").source("top.msl", format!("{HEAD}module Top() {{ }}")).build();
+    let design = PomSource::core_library(Design::builder(), std_error).source("top.msl", format!("{HEAD}module Top() {{ }}")).build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let in_std = Types::check_model(&design).expect_err("an unreached `std` error is now found");
     let (_, in_project) = ModelCheck::errors(&format!("{std_error}module Top() {{ }}"));

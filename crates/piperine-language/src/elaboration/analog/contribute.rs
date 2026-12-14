@@ -84,8 +84,8 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         };
         let role = match role {
-            pom::QuantityRole::Flow => QuantityRole::Flow,
-            pom::QuantityRole::Potential => QuantityRole::Potential,
+            pom::ProbeRole::Flow => QuantityRole::Flow,
+            pom::ProbeRole::Potential => QuantityRole::Potential,
         };
         let mut terminals = Vec::new();
         for arg in args {

@@ -19,7 +19,7 @@ use piperine_repository_guards::{Allowance, RustSource, SourceTree};
 use syn::visit::Visit;
 
 /// The nature every module source of this file ports through.
-const NATURE: &str = "pub nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n";
+const NATURE: &str = "pub nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n";
 
 /// The model every source of this file hangs its use on.
 const TOP: &str = "module Top() {}\n";
@@ -75,7 +75,7 @@ fn an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_ref
     // function" (the real std's five are language items, found by their `std` path since T101; T105 declares
     // the functions of §14 and gives every intrinsic call its lowering).
     let declared = StdCrate::declaring("pub extern \"intrinsic\" fn root(x: f64) -> f64;", TOP);
-    assert_eq!(declared.codes(), Vec::<String>::new());
+    assert_eq!(declared.codes(), Vec::<String>::new(), "{:?}", declared.findings());
     let called = StdCrate::declaring("pub extern \"intrinsic\" fn root(x: f64) -> f64;", &format!("{TOP}analog for Top {{ let x = root(4.0); }}"));
     assert_eq!(called.codes(), ["P0001"]);
     assert!(called.findings()[0].1.contains("`extern` function"), "{:?}", called.findings());
@@ -90,12 +90,12 @@ fn an_extern_intrinsic_module_places_when_it_is_a_core_module() {
     // simulator gives no body (`Probe` here, no language item) stays `P0001` "`extern` module".
     let core = StdCrate::declaring("pub use crate::core::*;\npub use crate::core::structure::*;\n", &format!("{TOP}analog for Top {{ let x = ddt(1.0, abstol: 1u); }}")).with_namespace("core", StandardLibrary::file("std/core.msl").expect("the embedded core")).with_traits();
     assert_eq!(core.findings(), Vec::<(String, String)>::new());
-    let declared = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) {}");
-    assert_eq!(declared.codes(), Vec::<String>::new());
-    let placed = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) { let probe = Probe(a); }");
+    let declared = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) {}").with_core();
+    assert_eq!(declared.codes(), Vec::<String>::new(), "{:?}", declared.findings());
+    let placed = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) { let probe = Probe(a); }").with_core();
     assert_eq!(placed.codes(), ["P0001"]);
     assert!(placed.findings()[0].1.contains("`extern` module"), "{:?}", placed.findings());
-    let plain = StdCrate::declaring(&format!("{NATURE}pub module Probe(p: E) {{}}"), "module Top(a: E) { let probe = Probe(a); }");
+    let plain = StdCrate::declaring(&format!("{NATURE}pub module Probe(p: E) {{}}"), "module Top(a: E) { let probe = Probe(a); }").with_core();
     assert_eq!(plain.codes(), Vec::<String>::new(), "the same module without `extern` places");
 }
 
@@ -106,7 +106,7 @@ fn a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_i
     // implemented for, so a left-out argument is its default under `Self = u8` (§3.8.4), for any trait.
     let trait_item = "pub trait Plus<Rhs = Self, Out = Self> { fn plus(self, rhs: Rhs) -> Out; }\n";
     let declared = StdCrate::declaring(trait_item, TOP);
-    assert_eq!(declared.codes(), Vec::<String>::new());
+    assert_eq!(declared.codes(), Vec::<String>::new(), "{:?}", declared.findings());
     let explicit = StdCrate::declaring(&format!("{trait_item}impl Plus<u8, u8> for u8 {{ fn plus(self, rhs: u8) -> u8 {{ self }} }}"), &format!("{TOP}analog for Top {{ let x = 1u8.plus(2u8); }}"));
     assert_eq!(explicit.findings(), Vec::<(String, String)>::new());
     let omitted = StdCrate::declaring(&format!("{trait_item}impl Plus for u8 {{ fn plus(self, rhs: u8) -> u8 {{ self }} }}"), &format!("{TOP}analog for Top {{ let x = 1u8.plus(2u8); }}"));

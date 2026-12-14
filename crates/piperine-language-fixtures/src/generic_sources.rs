@@ -12,7 +12,7 @@ pub struct GenericSources;
 
 impl GenericSources {
     /// The natures every source places in the open.
-    pub const HEAD: &'static str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n";
+    pub const HEAD: &'static str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n";
 
     /// The binding (a `let`) named `name` of `design`.
     pub fn binding(design: &Design, name: &str) -> DeclarationId {

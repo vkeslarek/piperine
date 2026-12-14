@@ -226,8 +226,8 @@ fn piperine_lang_takes_the_graph_as_data() {
 
 const STD: &str = "pub mod prelude { pub const P: u32 = 1; const HIDDEN: u32 = 2; }\npub const TOP: u32 = 3;\npub mod other { pub const D: u32 = 4; }\n";
 
-/// A prelude that declares the nature `Bit`.
-const STD_BIT: &str = "pub mod prelude { pub nature Bit { value: f64 } }\n";
+/// A prelude that declares the nature `Bit`, over the two traits of the core a discrete nature names.
+const STD_BIT: &str = "pub mod core { pub extern \"intrinsic\" trait Nature {} pub trait Discrete<V>: Nature {} }\npub mod prelude { pub use crate::core::Discrete; pub nature Bit; impl Discrete<f64> for crate::prelude::Bit {} }\n";
 
 #[test]
 fn embedded_std_builds_clean_and_has_a_prelude() {
@@ -296,7 +296,7 @@ fn a_namespace_item_hides_a_prelude_item() {
         assert_eq!(CrateResolutions::declared_in(&design, res), "top.msl");
     }
     // A local `nature Bit` wins over the prelude's, in a port type, with no diagnostic.
-    let design = Design::builder().std_source("lib.msl", STD_BIT).source("top.msl", "nature Bit { value: f64 }\nmodule M(p: Bit) {}\nmod m { nature Bit { value: f64 } module N(q: Bit) {} }\n").build();
+    let design = Design::builder().std_source("lib.msl", STD_BIT).source("top.msl", "nature Bit; impl Discrete<f64> for crate::Bit {}\nmodule M(p: Bit) {}\nmod m { nature Bit; impl Discrete<f64> for crate::m::Bit {} module N(q: Bit) {} }\n").build();
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     let found = CrateResolutions::resolutions(&design, "Bit");
     assert_eq!(found.len(), 2);
@@ -323,7 +323,7 @@ fn std_files_see_the_prelude() {
     assert_eq!(found.len(), 1);
     assert_eq!(CrateResolutions::declared_in(&design, found[0]), "lib.msl");
     // A module in `std`'s own `lib.msl` with a port `p: Bit` sees the prelude's nature.
-    let std = "pub mod prelude { pub nature Bit { value: f64 } }\npub module Mine(p: Bit) {}\n";
+    let std = "pub mod core { pub extern \"intrinsic\" trait Nature {} pub trait Discrete<V>: Nature {} }\npub mod prelude { pub use crate::core::Discrete; pub nature Bit; impl Discrete<f64> for crate::prelude::Bit {} }\npub module Mine(p: Bit) {}\n";
     let design = Design::builder().std_source("lib.msl", std).source("top.msl", "").build();
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     let found = CrateResolutions::resolutions(&design, "Bit");
@@ -645,7 +645,7 @@ fn only_a_type_namespace_local_clashes_with_a_dependency() {
         }
     }
     // Every type-namespace item clashes in a `use` and wins in an ordinary path.
-    for local in ["mod util { pub const K: u32 = 5; }", "struct util {}", "enum util { A }", "nature util { value: f64 }", "module util() {}", "trait util {}"] {
+    for local in ["mod util { pub const K: u32 = 5; }", "struct util {}", "enum util { A }", "nature util; impl Discrete<f64> for util {}", "module util() {}", "trait util {}"] {
         let in_use = CrateGraphs::two(&format!("{local}\nuse util::K;\n"), util, "util", None);
         assert_eq!(CrateResolutions::codes(&in_use), ["E0163"], "{local}: {:?}", in_use.diagnostics());
         let in_path = CrateGraphs::two(&format!("{local}\nconst X: u32 = util::K;\n"), util, "util", None);
@@ -706,7 +706,7 @@ fn the_prelude_reaches_every_crate() {
         assert_eq!(CrateResolutions::crate_name_of(&design, res[0]), "std");
     }
     // A port `p: Bit` in the root crate, in a dependency and deep in a module reaches the nature.
-    let std = "pub mod prelude { pub nature Bit { value: f64 } }\n";
+    let std = "pub mod core { pub extern \"intrinsic\" trait Nature {} pub trait Discrete<V>: Nature {} }\npub mod prelude { pub use crate::core::Discrete; pub nature Bit; impl Discrete<f64> for crate::prelude::Bit {} }\n";
     let design = CrateGraphs::two("module A(p: Bit) {}\n", "pub module B(p: Bit) {}\nmod deep { pub module C(p: Bit) {} }\n", "util", Some(std));
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     let found = CrateResolutions::path_resolution(&design, "Bit");
@@ -834,7 +834,7 @@ fn by_name_lookups_prefer_the_root_crate_then_crate_order() {
     let home = |d: Option<piperine_language::pom::Declaration<'_>>| d.map(|d| d.owning_crate().name().to_string());
     let some = |s: &str| Some(s.to_string());
     // The name in every crate: the root crate's.
-    let src = "pub module X() {}\npub fn f() -> u32 { 1 }\npub struct S { x: u32 }\npub nature Nat { value: f64 }\n";
+    let src = "pub module X() {}\npub fn f() -> u32 { 1 }\npub struct S { x: u32 }\npub nature Nat; impl Discrete<f64> for Nat {}\n";
     let design = CrateGraphs::three_crates(src, src, src);
     assert_eq!(home(design.module("X").map(|m| m.declaration())), some("app"));
     assert_eq!(home(design.function("f").map(|m| m.declaration())), some("app"));

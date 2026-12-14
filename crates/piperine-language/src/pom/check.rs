@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, PathNode, BodyStatementKind, BodyTypeKind};
 use super::body::BlockNode;
 use super::declaration::{
-    DeclarationKind, GenerationElseNode, GenerationData, GenericParamData, NamespaceOrigin, NatureFieldNode,
+    DeclarationKind, GenerationElseNode, GenerationData, GenericParamData, NamespaceOrigin,
 };
 use super::Design;
 use super::ids::{CrateId, DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
@@ -291,18 +291,7 @@ impl Refs {
                     self.expressions.extend(default);
                 }
             },
-            DeclarationKind::Nature(n) => {
-                for f in &n.fields {
-                    match f {
-                        NatureFieldNode::Quantity(d) => self.declarations.push(*d),
-                        NatureFieldNode::Value { meta, value_type: ty, .. } => {
-                            self.meta(meta);
-                            self.types.push(*ty);
-                        }
-                    }
-                }
-            }
-            DeclarationKind::Quantity(q) => self.initializers(&q.attributes),
+            DeclarationKind::Nature(_) => {}
             DeclarationKind::Alias(a) => {
                 self.paths.push(a.target);
                 self.initializers(a.bindings.as_deref().unwrap_or(&[]));
@@ -529,15 +518,6 @@ impl Design {
                 if let NamespaceOrigin::External { file: Some(f) } = n.origin {
                     if f.index() >= self.files.len() {
                         problems.push(format!("{id:?}: loaded file {} does not exist", f.0));
-                    }
-                }
-            }
-            if let DeclarationKind::Nature(n) = &d.kind {
-                for f in &n.fields {
-                    if let NatureFieldNode::Quantity(q) = f {
-                        if !matches!(self.declarations.get(q.index()).map(|c| &c.kind), Some(DeclarationKind::Quantity(_))) {
-                            problems.push(format!("{id:?}: nature field {q:?} is not a quantity"));
-                        }
                     }
                 }
             }

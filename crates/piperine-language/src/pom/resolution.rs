@@ -26,8 +26,6 @@ pub enum PomResolution {
 pub enum DeferReason {
     /// Member lookup needs the receiver's inferred type.
     ReceiverTypeUnknown,
-    /// Classification must distinguish the kind of access.
-    AmbiguousAccess,
     /// An associated name written through a generic bounded by a catalogue trait.
     BuiltinTraitMember,
 }
@@ -81,18 +79,15 @@ pub enum PortKind {
     ValueInput,
 }
 
-/// The kind of a nature, from the fields it declares.
+/// The kind of a nature, from its impls of `Discrete`, `Potential` and `Flow` (Part II §4 rule 1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NatureKind {
-    /// A discrete nature with a value field.
+    /// A discrete nature: one `impl Discrete<V>`.
     Discrete,
-    /// A nature with potential and flow fields.
+    /// A conservative nature: `impl Potential<Q>` and `impl Flow<R>`.
     Conservative,
-    /// A nature with a potential field and no flow field.
+    /// A signal-flow nature: `impl Potential<Q>` and no `Flow`.
     SignalFlow,
-    /// A nature declared with no body (`nature N;`): its kind is the one its impls of `Discrete`, `Potential` and `Flow`
-    /// give, read by [`Design::nature_kind`](crate::pom::Design::nature_kind).
-    ByCapability,
-    /// The declared fields do not form a valid nature kind.
+    /// The impls do not form one kind (`E0201`).
     Invalid,
 }

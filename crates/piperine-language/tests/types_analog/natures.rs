@@ -80,7 +80,7 @@ fn connecting_byte_to_bit_u8_is_e0251_naming_both_natures() {
 fn a_nature_value_without_repr_is_e0112() {
     // §2, §4 rule 11: a nature's `value` is a type with `Repr`; an enum that does not derive it is
     // `E0112` at the carrier.
-    let source = Source::new("enum Mode { A, B }\nnature Moded { value: Mode }\nmodule Top(in m: Moded) { }");
+    let source = Source::new("enum Mode { A, B }\nnature Moded; impl Discrete<Mode> for Moded {}\nmodule Top(in m: Moded) { }");
     assert_eq!(source.codes(), ["E0112"]);
 }
 
@@ -161,7 +161,7 @@ fn resolve_may_call_a_library_or_project_function() {
     // §4 rule 8: the body of `resolve` is any pure function: a library function, a project one.
     let library = "nature Strongest; impl Discrete<Driven> for Strongest {}\nimpl Resolve<Driven> for Strongest { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\n";
     Source::new(&format!("{library}module Top(a: Strongest) {{ }}")).checked();
-    let project = "fn add<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() }\nnature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { add(d) } }\n";
+    let project = "fn add<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() }\nnature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { add(d) } }\n";
     Source::new(&format!("{project}module Top(a: Total) {{ }}")).checked();
 }
 
@@ -185,7 +185,7 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
         // an impure class: solve-reading, emitting, and through a called function (the class names are asserted by `an_impure_resolve_is_e0203_naming_its_class`)
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { now() } }\nmodule Top() { }",
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { emit(\"log\", total: 1.0); 0.0 } }\nmodule Top() { }",
-        "fn stamp() -> f64 { now() }\nnature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { stamp() } }\nmodule Top() { }",
+        "fn stamp() -> f64 { now() }\nnature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { stamp() } }\nmodule Top() { }",
     ];
     for text in wrong {
         let source = Source::new(text);
@@ -220,9 +220,10 @@ fn an_impure_resolve_is_e0203_naming_its_class() {
 
 #[test]
 fn a_resolve_field_is_not_a_nature_field() {
-    // the `resolve:` field is gone: the parser reports any word that is not a nature field.
+    // the `resolve:` field is gone with every nature field: a nature has no body (§4), and a body with a word that was never
+    // a field is a plain parse error.
     let codes = Source::design_codes("nature Total { value: f64, resolve: sum }\nmodule Top() { }");
-    assert!(!codes.is_empty(), "a `resolve:` field must not parse");
+    assert_eq!(codes, ["E0900"], "a `resolve:` field must not parse");
 }
 
 #[test]
@@ -275,7 +276,7 @@ fn a_second_drive_of_a_one_driver_carrier_names_the_nature_and_resolve() {
 }
 
 /// A project nature with two `impl`s: `AndWire` takes `bool`, `Counted` takes `bool` or `u8`.
-const TWO_IMPLS: &str = "nature Counted; impl Discrete<u8> for Counted {}\nimpl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 0 } }\nimpl Resolve<u8> for Counted { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\nnature AndWire { value: bool }\nimpl Resolve<bool> for AndWire { fn resolve<const N: usize>(d: [bool; N]) -> bool { true } }\n";
+const TWO_IMPLS: &str = "nature Counted; impl Discrete<u8> for Counted {}\nimpl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 0 } }\nimpl Resolve<u8> for Counted { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\nnature AndWire; impl Discrete<bool> for AndWire {}\nimpl Resolve<bool> for AndWire { fn resolve<const N: usize>(d: [bool; N]) -> bool { true } }\n";
 
 #[test]
 fn a_drive_picks_the_impl_of_its_type() {
