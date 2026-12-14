@@ -937,7 +937,7 @@ nature Nil; impl Flow<F> for Nil {}
 nature Disc; impl Discrete<f64> for Disc {}
 ";
     let design = PomSource::with_core(src);
-    let at: Vec<(&str, &str)> = design.diagnostics().iter().filter(|d| d.diagnostic.code == "E0201").map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
+    let at: Vec<(&str, &str)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
     assert_eq!(at, [("E0201", "Rep"), ("E0201", "Mix"), ("E0201", "Nil")], "{:?}", design.diagnostics());
     let kind = |n: &str| design.nature(n).unwrap().kind();
     assert_eq!(kind("Good"), NatureKind::Conservative);

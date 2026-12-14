@@ -1403,6 +1403,10 @@ fn name16_ac1_nature_n_written_accept_body_refused_parse() {
             vec!["`impl Potential<Voltage> for Electrical {}`", "`impl Flow<Current> for Electrical {}`"],
         ),
         ("nature Bit<T: Repr> { /// level\n value: T }", vec!["`impl<T: Repr> Discrete<T> for Bit<T> {}`"]),
+        // a body of any other keys, or an empty one, is the same refusal, its help naming no field
+        ("nature N { foo: X }", vec!["`nature N;` and the impls of its capabilities"]),
+        ("nature N { potential: V, foo: X }", vec!["`nature N;` and the impls of its capabilities"]),
+        ("nature N {}", vec!["`nature N;` and the impls of its capabilities"]),
     ];
     for (src, impls) in refused {
         let parsed = SourceParser::parse(src);

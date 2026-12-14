@@ -7258,7 +7258,7 @@ analog for Lowpass { v(b) +> y; }</pre>
   <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle() { … }</code> or another reaction.</td></tr>
   <tr><td>E0603</td><td><code>emit("checks", name: 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
   <tr><td>E0458</td><td><code>convolve(x, |lag| lag + now(), 1.0, r)</code></td><td>The kernel, the steady gain and the response describe the device once per analysis. Write them over params and constants.</td></tr>
-  <tr><td>E0161</td><td><code>x.cbrt()</code>, or another method the library does not list</td><td>The library of the built-in types is a closed list. Write the expression another way: <code>x.powf(1.0 / 3.0)</code>.</td></tr>
+  <tr><td>E0161</td><td><code>x.recip()</code>, or another method the library does not list</td><td>The library of the built-in types is a closed list. Write the expression another way: <code>1.0 / x</code>.</td></tr>
   <tr><td>E0702</td><td><code>logic("10q1")</code></td><td>A pattern holds only <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character per level of the type.</td></tr>
   </tbody></table></div>
 </div>

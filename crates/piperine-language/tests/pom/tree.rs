@@ -745,8 +745,10 @@ analog for M { 0.0 +> i(p); }
 }
 
 #[test]
-fn docs_reach_reactions_definitions_and_statements() {
+fn docs_reach_reactions_quantities_definitions_and_statements() {
     let text = "\
+/// the potential
+struct Level;
 module M(a: Bit, out q: Bit) {
     /// the definition
     q = a;
@@ -771,6 +773,8 @@ fn f() -> f64 {
 ";
     let design = PomSource::build(text);
     let docs = |d: &[piperine_language::pom::PomDoc]| d.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
+    // a quantity is a unit struct (§4 rule 5): its docs are those of the struct
+    assert_eq!(docs(design.struct_named("Level").unwrap().docs()), [" the potential"]);
     let m = design.module("M").unwrap();
     assert_eq!(docs(m.definitions()[0].docs()), [" the definition"]);
     let gens = m.generations();

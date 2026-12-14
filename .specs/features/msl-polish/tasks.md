@@ -1684,7 +1684,7 @@ Proof: run print | test statement_and_hardware_docs_round_trip ... ok
 Proof: run pomcorpus | test docs_at_every_position_round_trip ... ok
 
 **C67** - `docs()` of a reaction, a quantity, a definition, a generation and a statement return the authored text (POL-12, AC 6)
-Proof: run tree | test tree::docs_reach_reactions_definitions_and_statements ... ok
+Proof: run tree | test docs_reach_reactions_quantities_definitions_and_statements ... ok
 
 **C68** - A.6 defines `E0909` (parse) and A.2 and §1 rule 7 state the range rule (POL-13, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

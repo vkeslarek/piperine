@@ -4,8 +4,8 @@
 //!
 //! `analog`, `digital` and `gnd` are contextual keywords: plain identifiers
 //! that mean something only at the position a production names, so [`word`]
-//! matches them by text (`potential`, `flow` and `value` only in the refused
-//! body of a nature).
+//! matches them by text. A nature has no body; one written is read only to
+//! name, in its refusal, the `impl` of each old field.
 
 use super::*;
 
@@ -86,8 +86,14 @@ impl ModuleGrammar {
     }
 
     /// The body `{ potential: Q { .. }, flow: R, value: T }` a nature no longer takes, read only to name the `impl` of
-    /// each field in the diagnostic, with its span.
+    /// each field in the diagnostic, with its span. Any other braced body is refused the same way, naming no `impl`.
     fn refused_nature_body<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, (Vec<RefusedNatureField>, Span)> {
+        let any_body = TokenInput::punctuation(Punctuation::LeftBrace).rewind().ignore_then(Recovery::skip_group()).map_with(|_, e| (Vec::new(), e.span()));
+        ModuleGrammar::written_nature_fields(h).or(any_body).boxed()
+    }
+
+    /// The fields of the old nature body, each with the capability and the argument of its `impl`.
+    fn written_nature_fields<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, (Vec<RefusedNatureField>, Span)> {
         let attribute = TokenInput::identifier().then_ignore(TokenInput::punctuation(Punctuation::Colon)).then_ignore(h.expression.clone());
         let attributes = attribute
             .separated_by(TokenInput::punctuation(Punctuation::Comma))

@@ -1123,7 +1123,7 @@ Proof: run tree | test module_result_and_result_type ... ok
 **C20** - `<T: Repr, const A: u32>` and `where A >= 1` are exposed as two generic params in order and a `where_clause()` (POM-03, AC 8)
 Proof: run tree | test module_generics_and_where ... ok
 
-**C21** - a nature exposes its quantities with role, name and `access`/`units`/`abstol`, and `kind()` is `Conservative`, `SignalFlow`, `Discrete`, `Resolved` or `Invalid` by its fields (POM-04, AC 1)
+**C21** - a nature exposes the impls of its capabilities in source order (its written trait paths, the value type of a discrete one), with no children of its own, and `kind()` is `Conservative`, `SignalFlow`, `Discrete` or `Invalid` by those impls (POM-04, AC 1; reworded by spec-closure T474: a nature has no body, so its quantities are the arguments of its impls)
 Proof: run tree | test tree::nature_kind_by_capabilities ... ok
 
 **C22** - struct fields expose name, direction, visibility and type; enum variants expose name, fields and discriminant (POM-04, AC 2)

@@ -572,7 +572,8 @@ fn unexpected_token_names_found_and_expected() {
         ("const C: u8 = ;", "`;`", "expression"),
         ("fn f( { }", "`{`", "`)`"),
         ("struct S { a: u8, , }", "`,`", "identifier"),
-        ("nature N { potential: }", "`}`", "identifier"),
+        // a nature's name is an identifier; any body after it is the refusal of the nature body (§4), not this message
+        ("nature ;", "`;`", "identifier"),
         ("fn f() {", "end of input", "`}`"),
     ] {
         let r = SourceParser::parse(src);

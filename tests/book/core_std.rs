@@ -335,13 +335,13 @@ fn e0603_an_emit_to_a_reserved_stream_is_refused() {
 
 #[test]
 fn e0161_the_inherited_library_is_a_closed_list() {
-    // core-std~39a5d01d: "E0161 x.cbrt(), or another Rust method the library does not list": write
-    // x.powf(1.0 / 3.0), which runs and gives the cube root
-    let faulty = Faulty::elaborating("core-std~39a5d01d", "module Top() { signal a: Electrical; }\nanalog for Top { let x = 8.0; v(a) +> x.cbrt(); }\n", "Top");
-    assert_eq!(faulty.first("E0161").message, "no method `cbrt` on `f64`");
-    let fixed = "module Top() { signal a: Electrical; }\nanalog for Top { let x = 8.0; v(a) +> x.powf(1.0 / 3.0); }\n";
+    // core-std~39a5d01d: "E0161 x.recip(), or another Rust method the library does not list": write 1.0 / x, which runs and
+    // gives the reciprocal (`cbrt` was the example until T142 declared it, H.2 rule 13)
+    let faulty = Faulty::elaborating("core-std~39a5d01d", "module Top() { signal a: Electrical; }\nanalog for Top { let x = 8.0; v(a) +> x.recip(); }\n", "Top");
+    assert_eq!(faulty.first("E0161").message, "no method `recip` on `f64`");
+    let fixed = "module Top() { signal a: Electrical; }\nanalog for Top { let x = 8.0; v(a) +> 1.0 / x; }\n";
     let ran = Model::written("fixed.msl", fixed).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
-    assert!((ran.signal("Top.a") - 2.0).abs() < 1e-9, "the cube root of 8");
+    assert!((ran.signal("Top.a") - 0.125).abs() < 1e-9, "the reciprocal of 8");
 }
 
 #[test]

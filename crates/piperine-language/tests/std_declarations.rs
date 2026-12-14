@@ -663,7 +663,8 @@ pub struct KeptCase {
     pub subject: &'static str,
 }
 
-/// The reasons written in `std` for the cases the language keeps (design.md S10, S17 to S20).
+/// The reasons written in `std` for the cases the language keeps (design.md S10, S13, S17, S19 and S20; S18, the keys of a
+/// nature's quantities, left with the nature body).
 pub struct WrittenReason;
 
 impl WrittenReason {
@@ -676,7 +677,6 @@ impl WrittenReason {
             KeptCase { identifier: "S10", subject: "`Fn` and `Nature`" },
             KeptCase { identifier: "S13", subject: "the carrier methods `changed`, `prev`, `others` and `inflow`" },
             KeptCase { identifier: "S17", subject: "the primitive types and `gnd`" },
-            KeptCase { identifier: "S18", subject: "the nature quantity keys" },
             KeptCase { identifier: "S19", subject: "the closed `#[derive]` set" },
             KeptCase { identifier: "S20", subject: "`extern \"intrinsic\"` in `std` only" },
         ]
@@ -869,10 +869,10 @@ fn a_kept_case_without_a_reason_is_found() {
     let texts = vec![
         "//! Kept S10: bounds on kinds of item, not traits a model implements.\n".to_string(),
         "//! Kept S17: because\n".to_string(),
-        "// Kept S18: the nature declaration is its own grammar and no function.\n".to_string(),
+        "// Kept S19: the closed derive set stays closed because there are no macros.\n".to_string(),
     ];
     let missing = WrittenReason::without_reason(&texts, &WrittenReason::cases());
-    assert_eq!(missing.iter().map(|case| &case[..3]).collect::<Vec<_>>(), ["S13", "S17", "S18", "S19", "S20"]);
+    assert_eq!(missing.iter().map(|case| &case[..3]).collect::<Vec<_>>(), ["S13", "S17", "S19", "S20"]);
 }
 
 #[test]
