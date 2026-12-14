@@ -2,8 +2,9 @@
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! ngspice-47's physical constants (`src/include/ngspice/const.h`, `src/main.c`), with ngspice's digits: they differ from
-//! `std::constants` in the last places, and a thermal voltage computed from these is ngspice's. A model of the library
-//! reads these and never the constants of the prelude, and no name is in both: `use std::spice::constants::CHARGE;`.
+//! `std::constants` in the last places, and a thermal voltage computed from these is ngspice's. The constants of the library
+//! are the ones of ngspice's digits; the other constants a model uses (`PI`, `CELSIUS_TO_KELVIN`, ...) are `std`'s, and no
+//! name is in both: `use std::spice::constants::CHARGE;`.
 
 /// The electron charge, C (`CHARGE`).
 pub const CHARGE: f64 = 1.6021766208e-19;
