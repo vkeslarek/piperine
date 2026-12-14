@@ -205,6 +205,26 @@ impl Trees {
         ConstTree::Scalar(TypeConstant::Integer(value))
     }
 
+    /// The tree of the `bool` `value`.
+    pub fn boolean(value: bool) -> ConstTree {
+        ConstTree::Scalar(TypeConstant::Bool(value))
+    }
+
+    /// The tree of a float of another format than `f64`, by its bit pattern.
+    pub fn float_bits(pattern: u128) -> ConstTree {
+        ConstTree::Scalar(TypeConstant::FloatBits(pattern))
+    }
+
+    /// The tree of the tuple of `parts`.
+    pub fn tuple(parts: Vec<ConstTree>) -> ConstTree {
+        ConstTree::Composite { kind: CompositeKind::Tuple, parts }
+    }
+
+    /// The tree of the array of `parts`.
+    pub fn array(parts: Vec<ConstTree>) -> ConstTree {
+        ConstTree::Composite { kind: CompositeKind::Array, parts }
+    }
+
 }
 
 #[test]
@@ -269,6 +289,48 @@ fn an_infinite_row_value_is_e0706() {
     let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", "[(f64, f64); 2]", "parse_table", "big.tbl"));
     assert_eq!(found[0].0, "E0706", "{found:?}");
     assert!(found[0].1.contains("row 2") && found[0].1.contains("1e999") && found[0].1.contains("infinite"), "{}", found[0].1);
+}
+
+#[test]
+fn each_cell_of_a_table_row_is_read_at_its_own_type() {
+    // §22.6.4 rules 3 and 7: a row has one number per component of `Row`, each read at the type of its component; an
+    // integer cell is an integer, a `bool` cell a `bool`, a float cell of another format rounded once from its text.
+    let scratch = Scratch::new("cells");
+    scratch.write("ub.tbl", "1 0\n2 1\n");
+    let root = scratch.write("ub.msl", &IncludedSource::source("T", "[(u8, bool); 2]", "parse_table", "ub.tbl"));
+    assert_eq!(
+        PackageElaboration::folded(&root, "T").expect("folds"),
+        Trees::array(vec![Trees::tuple(vec![Trees::integer(1), Trees::boolean(false)]), Trees::tuple(vec![Trees::integer(2), Trees::boolean(true)])])
+    );
+    // `f32` is the nearest `f32` of the text, `f64` the nearest `f64`; an SI suffix is exact in its own format
+    scratch.write("fl.tbl", "0.1 0.1\n1.5u 1.5u\n");
+    let root = scratch.write("fl.msl", &IncludedSource::source("T", "[(f32, f64); 2]", "parse_table", "fl.tbl"));
+    let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root, "T").expect("folds") else { panic!("an array") };
+    let (first, second) = (Trees::float_bits(u128::from(0.1f32.to_bits())), Trees::float_bits(u128::from("1.5e-6".parse::<f32>().expect("an f32").to_bits())));
+    assert_eq!(parts[0], Trees::tuple(vec![first, Trees::real(0.1)]));
+    assert_eq!(parts[1], Trees::tuple(vec![second, Trees::real(1.5e-6)]));
+    // a row of a struct, an array and an `Option`: one token per leaf, `none` for an absent cell
+    scratch.write("mix.tbl", "-5 1 2 none\n7 3 4 9\n");
+    let source = "struct Pair { a: i16, b: [u8; 2] }\nconst T: [(Pair, Option<u8>); 2] = parse_table(include_str(\"mix.tbl\"));\nmodule Top() { }\nanalog for Top { let x = T[0]; }\n";
+    let root = scratch.write("mix.msl", source);
+    let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root, "T").expect("folds") else { panic!("an array") };
+    let pair = |a: i128, b: [i128; 2]| ConstTree::Composite { kind: CompositeKind::Struct, parts: vec![Trees::integer(a), Trees::array(vec![Trees::integer(b[0]), Trees::integer(b[1])])] };
+    let option = |held: Vec<ConstTree>| ConstTree::Composite { kind: CompositeKind::Option, parts: held };
+    assert_eq!(parts[0], Trees::tuple(vec![pair(-5, [1, 2]), option(Vec::new())]));
+    assert_eq!(parts[1], Trees::tuple(vec![pair(7, [3, 4]), option(vec![Trees::integer(9)])]));
+}
+
+#[test]
+fn a_cell_that_does_not_parse_at_its_type_is_e0706() {
+    // §22.6.4 rule 6: a cell outside the range of its integer type, a non-integral number in an integer cell and a word that is
+    // no `bool` are `E0706` naming the file, the row and the token.
+    let scratch = Scratch::new("badcells");
+    for (name, text, token, why) in [("big.tbl", "1 1\n256 1\n", "256", "does not fit u8"), ("neg.tbl", "-1 1\n2 1\n", "-1", "does not fit u8"), ("frac.tbl", "2.5 1\n2 1\n", "2.5", "not an integer"), ("flag.tbl", "1 maybe\n2 1\n", "maybe", "not a `bool`")] {
+        scratch.write(name, text);
+        let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", "[(u8, bool); 2]", "parse_table", name));
+        assert_eq!(found[0].0, "E0706", "{name}: {found:?}");
+        assert!(found[0].1.contains(name) && found[0].1.contains(&format!("`{token}`")) && found[0].1.contains(why), "{name}: {}", found[0].1);
+    }
 }
 
 #[test]

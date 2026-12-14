@@ -2234,6 +2234,8 @@ pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str)
 
 > **Resolution.** In `parse_table`, blank lines are skipped and `#` starts a comment that runs to the end of the line. A number is an optional sign followed by a decimal integer, or by a real literal with no type suffix, with an SI suffix when it has one; `.5` and `1.` are accepted. So `1`, `-1`, `+1.0`, `.5` and `1.` are numbers, as a table exported from a spreadsheet or from ngspice writes them.
 
+> **Resolution.** In `parse_table`, each cell is read at the type of its component of `Row`, one token per leaf in the order the type lists them (a tuple, an array and a struct in order). An integer cell is a number whose value is an integer and fits the type (`256` in a `u8` cell is `E0706`); a float cell of `f16`, `f32` or `f128` is rounded once from its text, in its own format; a `bool` cell is `true`, `false`, `1` or `0`; an `Option` cell is `none` for `None` and otherwise the `Some` of the cell. A token that is not a value of its cell's type is `E0706`.
+
 > **Resolution.** In `parse_hex`, `_` inside a word, `//` and `/* */` comments and `@address` records are accepted as in `$readmemh`. A digit `x` or `z` is `E0706`: the elements are integers, which hold no X or Z. A word that does not fit the element type (`1FF` in a `[u8; 4]`) is `E0706`: the text is a format error of the element, not a misfit of the `const`'s length (rule 5). An index the text does not write is a misfit under rule 5.
 
 ```rust,fragment

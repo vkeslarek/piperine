@@ -2,6 +2,9 @@
 //! A text that fits the format and not the `const`'s type is `E0614` (§20 rule 5), naming the source and the
 //! row; a text that is not in the format at all is `E0706` naming the source, the row and the token.
 
+use piperine_numbers::decimal::DecimalText;
+use piperine_numbers::format::{BinaryFormat, FloatClass};
+
 /// Why a text is not the array its `const` asks for: the code and the message that names the source, the
 /// row and, for `E0706`, the token.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,12 +17,12 @@ pub struct TableFault {
 
 impl TableFault {
     /// `E0614`: the text does not fit the `const`'s type (§22.6.4 rule 5).
-    fn misfit(source: &str, row: usize, why: String) -> TableFault {
+    pub(super) fn misfit(source: &str, row: usize, why: String) -> TableFault {
         TableFault { code: "E0614", message: format!("the text of {source} does not fit the `const`'s type at row {row}: {why}") }
     }
 
     /// `E0706`: a token that is not in the format of §22.6.4 (rule 6).
-    fn format(source: &str, row: usize, token: &str, why: &str) -> TableFault {
+    pub(super) fn format(source: &str, row: usize, token: &str, why: &str) -> TableFault {
         TableFault { code: "E0706", message: format!("the text of {source} is not in the format of §22.6.4 at row {row}: `{token}` {why}") }
     }
 }
@@ -43,6 +46,22 @@ impl<'a> TableText<'a> {
     /// (`E0614`); a token that is no real literal, or one whose nearest `f64` is infinite, is `E0706`.
     pub fn rows(&self, columns: usize, count: usize) -> Result<Vec<Vec<f64>>, TableFault> {
         let mut rows = Vec::new();
+        for (number, tokens) in self.cells(columns)? {
+            let mut row = Vec::with_capacity(tokens.len());
+            for token in &tokens {
+                row.push(TableTokenCell::new(self.source, number, token).real()?);
+            }
+            rows.push(row);
+        }
+        self.ensure_count(rows.len(), count)?;
+        Ok(rows)
+    }
+
+    /// The rows of the table as the tokens of their cells, each with its line number: every row has `columns` tokens
+    /// (`E0614` otherwise). What a token means is the type of its cell ([`TableTokenCell`]); the number of rows is
+    /// [`TableText::ensure_count`], asked once the cells are read.
+    pub fn cells(&self, columns: usize) -> Result<Vec<(usize, Vec<&'a str>)>, TableFault> {
+        let mut rows = Vec::new();
         for (index, line) in self.text.lines().enumerate() {
             let number = index + 1;
             let line = line.split('#').next().unwrap_or("").trim();
@@ -50,50 +69,145 @@ impl<'a> TableText<'a> {
                 continue;
             }
             let tokens: Vec<&str> = line.split_whitespace().collect();
-            let mut row = Vec::with_capacity(tokens.len());
-            for token in &tokens {
-                row.push(self.real(number, token)?);
+            if tokens.len() != columns {
+                return Err(TableFault::misfit(self.source, number, format!("it has {} columns, the type wants {columns}", tokens.len())));
             }
-            if row.len() != columns {
-                return Err(TableFault::misfit(self.source, number, format!("it has {} columns, the type wants {columns}", row.len())));
-            }
-            rows.push(row);
-        }
-        if rows.len() != count {
-            return Err(TableFault::misfit(self.source, self.text.lines().count().max(1), format!("the text has {} rows, the type wants {count}", rows.len())));
+            rows.push((number, tokens));
         }
         Ok(rows)
     }
 
-    /// The real literal `token`, with an SI suffix.
-    fn real(&self, row: usize, token: &str) -> Result<f64, TableFault> {
-        let (digits, scale) = match token.chars().last() {
-            Some(suffix) if Self::scale(suffix).is_some() && token.len() > 1 => (&token[..token.len() - suffix.len_utf8()], Self::scale(suffix).unwrap_or(1.0)),
-            _ => (token, 1.0),
+    /// The text has `count` rows, no more and no fewer (`E0614`).
+    pub fn ensure_count(&self, found: usize, count: usize) -> Result<(), TableFault> {
+        if found == count {
+            return Ok(());
+        }
+        Err(TableFault::misfit(self.source, self.text.lines().count().max(1), format!("the text has {found} rows, the type wants {count}")))
+    }
+}
+
+/// One cell of a table row: its token, read at the type of the cell (§22.6.4 rule 3).
+pub struct TableTokenCell<'a> {
+    /// How the diagnostics name the text.
+    source: &'a str,
+    /// The line of the cell.
+    row: usize,
+    /// The token.
+    token: &'a str,
+}
+
+/// An integer cell that fits its type: the sign and the magnitude.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableInteger {
+    /// Whether the integer is negative.
+    pub negative: bool,
+    /// The absolute value.
+    pub magnitude: u128,
+}
+
+impl<'a> TableTokenCell<'a> {
+    /// The tokens of a `bool` cell that is true.
+    const HIGH: [&'static str; 2] = ["true", "1"];
+
+    /// The tokens of a `bool` cell that is false.
+    const LOW: [&'static str; 2] = ["false", "0"];
+
+    /// The token of an `Option` cell that is absent.
+    const ABSENT: [&'static str; 1] = ["none"];
+
+    /// The cell `token` of line `row` of the text known as `source`.
+    pub fn new(source: &'a str, row: usize, token: &'a str) -> TableTokenCell<'a> {
+        TableTokenCell { source, row, token }
+    }
+
+    /// Whether the cell is the token `none`: an absent `Option` cell.
+    pub fn is_absent(&self) -> bool {
+        Self::ABSENT.contains(&self.token)
+    }
+
+    /// A `bool` cell: `true`, `false`, `1` or `0`.
+    pub fn boolean(&self) -> Result<bool, TableFault> {
+        if Self::HIGH.contains(&self.token) {
+            Ok(true)
+        } else if Self::LOW.contains(&self.token) {
+            Ok(false)
+        } else {
+            Err(TableFault::format(self.source, self.row, self.token, "is not a `bool` (`true`, `false`, `1` or `0`)"))
+        }
+    }
+
+    /// An integer cell of `bits` bits (`signed` or not): a decimal integer, or a real literal with an integral value;
+    /// one outside the type is `E0706`.
+    pub fn integer(&self, bits: u32, signed: bool) -> Result<TableInteger, TableFault> {
+        let (digits, exponent) = self.shaped()?;
+        let plain = digits.strip_prefix(['+', '-']).unwrap_or(&digits);
+        let negative = digits.starts_with('-');
+        let magnitude = match plain.chars().all(|c| c.is_ascii_digit()) && exponent == 0 {
+            true => plain.parse::<u128>().ok(),
+            false => self.real().ok().filter(|value| value.fract() == 0.0 && value.abs() < 1e38).map(|value| value.abs() as u128),
         };
-        if scale != 1.0 && digits.contains(['e', 'E']) {
-            return Err(TableFault::format(self.source, row, token, "has an exponent and an SI suffix: Appendix A.2 rule 4 allows one or the other"));
+        let magnitude = magnitude.ok_or_else(|| TableFault::format(self.source, self.row, self.token, "is not an integer that fits 128 bits"))?;
+        let negative = negative && magnitude != 0;
+        let limit = |bits: u32| if bits >= 128 { u128::MAX } else { (1u128 << bits) - 1 };
+        let fits = match (signed, negative) {
+            (false, true) => false,
+            (false, false) => magnitude <= limit(bits),
+            (true, true) => magnitude <= limit(bits - 1) + 1,
+            (true, false) => magnitude <= limit(bits - 1),
+        };
+        if fits { Ok(TableInteger { negative, magnitude }) } else { Err(TableFault::format(self.source, self.row, self.token, &format!("does not fit {}{bits}", if signed { "i" } else { "u" }))) }
+    }
+
+    /// A float cell of `format` (not `f64`), rounded once from its decimal text; one that overflows is `E0706`.
+    pub fn float_pattern(&self, format: BinaryFormat) -> Result<u128, TableFault> {
+        let (digits, exponent) = self.shaped()?;
+        let text = if exponent == 0 { digits } else { format!("{digits}e{exponent}") };
+        let pattern = DecimalText::nearest(&text, format).ok_or_else(|| TableFault::format(self.source, self.row, self.token, "is not a real literal"))?;
+        match format.classify(pattern) {
+            FloatClass::Infinite | FloatClass::NotANumber => Err(TableFault::format(self.source, self.row, self.token, "is infinite: its nearest value of the type is not a number")),
+            _ => Ok(pattern),
+        }
+    }
+
+    /// An `f64` cell: the real literal with its SI suffix.
+    pub fn real(&self) -> Result<f64, TableFault> {
+        let (digits, exponent) = self.shaped()?;
+        let value = digits.parse::<f64>().map_err(|_| TableFault::format(self.source, self.row, self.token, "is not a real literal"))?;
+        let scaled = if exponent == 0 { value } else { value * format!("1e{exponent}").parse::<f64>().unwrap_or(1.0) };
+        if scaled.is_finite() { Ok(scaled) } else { Err(TableFault::format(self.source, self.row, self.token, "is infinite: its nearest `f64` is not a number")) }
+    }
+
+    /// The digits of the token without `_` and without its SI suffix, and the power of ten the suffix stands for.
+    fn shaped(&self) -> Result<(String, i32), TableFault> {
+        let token = self.token;
+        let (digits, exponent) = match token.chars().last() {
+            Some(suffix) if Self::exponent(suffix).is_some() && token.len() > 1 => (&token[..token.len() - suffix.len_utf8()], Self::exponent(suffix).unwrap_or(0)),
+            _ => (token, 0),
+        };
+        if exponent != 0 && digits.contains(['e', 'E']) {
+            return Err(TableFault::format(self.source, self.row, token, "has an exponent and an SI suffix: Appendix A.2 rule 4 allows one or the other"));
         }
         let literal = digits.strip_prefix(['+', '-']).unwrap_or(digits);
         let shaped = literal.chars().next().is_some_and(|c| c.is_ascii_digit() || c == '.') && literal.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-' | '_'));
-        let value = shaped.then(|| digits.replace('_', "").parse::<f64>().ok()).flatten().ok_or_else(|| TableFault::format(self.source, row, token, "is not a real literal"))?;
-        let scaled = value * scale;
-        if scaled.is_finite() { Ok(scaled) } else { Err(TableFault::format(self.source, row, token, "is infinite: its nearest `f64` is not a number")) }
+        if !shaped {
+            return Err(TableFault::format(self.source, self.row, token, "is not a real literal"));
+        }
+        Ok((digits.replace('_', ""), exponent))
     }
 
-    /// The factor of an SI suffix.
-    fn scale(suffix: char) -> Option<f64> {
+    /// The power of ten of an SI suffix.
+    fn exponent(suffix: char) -> Option<i32> {
         Some(match suffix {
-            'T' => 1e12,
-            'G' => 1e9,
-            'M' => 1e6,
-            'k' => 1e3,
-            'm' => 1e-3,
-            'u' => 1e-6,
-            'n' => 1e-9,
-            'p' => 1e-12,
-            'f' => 1e-15,
-            'a' => 1e-18,
+            'T' => 12,
+            'G' => 9,
+            'M' => 6,
+            'k' => 3,
+            'm' => -3,
+            'u' => -6,
+            'n' => -9,
+            'p' => -12,
+            'f' => -15,
+            'a' => -18,
             _ => return None,
         })
     }

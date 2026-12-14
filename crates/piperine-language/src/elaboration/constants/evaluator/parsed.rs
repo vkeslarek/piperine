@@ -4,9 +4,10 @@
 
 use std::sync::Arc;
 
-use piperine_ir::{TypeConstant, IrReal};
+use piperine_ir::TypeConstant;
 
 use super::composite::CompositeKind;
+use super::table_cells::TableRowSite;
 use super::{Bindings, ConstEval, ConstFault, Width};
 use crate::refusal::forms::ConstantForm;
 use crate::elaboration::value::tables::{HexText, TableFault, TableText};
@@ -30,11 +31,7 @@ impl ConstEval<'_, '_> {
         };
         let table = |fault: TableFault| ConstFault::Table { expression: expr, code: fault.code, message: fault.message };
         let elements: Vec<TypeConstant> = match (intrinsic, &*element) {
-            (Intrinsic::ParseTable, CheckedType::F64) => TableText::new(&source, &text).rows(1, count).map_err(table)?.into_iter().map(|row| TypeConstant::Real(IrReal::new(row[0]))).collect(),
-            (Intrinsic::ParseTable, CheckedType::Tuple(parts)) => {
-                let rows = TableText::new(&source, &text).rows(parts.len(), count).map_err(table)?;
-                rows.into_iter().map(|row| self.make(CompositeKind::Tuple, row.into_iter().map(|value| TypeConstant::Real(IrReal::new(value))).collect())).collect()
-            }
+            (Intrinsic::ParseTable, row_type) => self.parse_table_rows(expr, &source, &text, row_type, count)?,
             (Intrinsic::ParseHex, ty) => {
                 let Some(width) = Width::of(ty) else {
                     return Err(ConstFault::refused(expr, ConstantForm::HexImageOfOtherThanIntegers));
@@ -44,6 +41,21 @@ impl ConstEval<'_, '_> {
             _ => return Err(ConstFault::refused(expr, ConstantForm::ParserOverThisElementType)),
         };
         Ok(self.make(CompositeKind::Array, elements))
+    }
+
+    /// The `count` rows of `text`, each a value of `row_type` read cell by cell.
+    fn parse_table_rows(&mut self, expr: BodyExpressionId, source: &str, text: &str, row_type: &CheckedType, count: usize) -> Result<Vec<TypeConstant>, ConstFault> {
+        let columns = self.table_columns(expr, row_type)?;
+        let table = TableText::new(source, text);
+        let fault = |fault: TableFault| ConstFault::Table { expression: expr, code: fault.code, message: fault.message };
+        let rows = table.cells(columns).map_err(fault)?;
+        let mut values = Vec::with_capacity(rows.len());
+        for (row, tokens) in rows {
+            let site = TableRowSite { expression: expr, source, row };
+            values.push(self.read_table_cell(&site, row_type, &mut tokens.iter())?);
+        }
+        table.ensure_count(values.len(), count).map_err(fault)?;
+        Ok(values)
     }
 
     /// The text `expr` stands for, for a caller outside the evaluator (the control string of a `table_model`).
