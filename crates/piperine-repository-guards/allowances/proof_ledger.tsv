@@ -393,3 +393,5 @@ spec-closure	C450	run parity-behavior names no test behavioral_sources::sm19_ac5
 host-ii	C20	run apianalyses names no test tf_input_must_be_a_voltage_source
 # spec-closure T522: a device that lists a value type is E0324, so the test of analog-structure AC 2 is renamed to what it now proves, a_selector_read_through_a_value_input_of_a_device_is_e0324.
 analog-structure	C8	run elabstruct names no test a_selector_through_a_value_input_is_judged_per_placement
+# spec-closure 3b fix: the Book test of the module card is renamed, since the card has no value input any more.
+generics	C82	run bookcheatsheet_cheat_sheet names no test cheat_sheet::the_module_card_runs_with_its_value_input_and_its_out_carrier

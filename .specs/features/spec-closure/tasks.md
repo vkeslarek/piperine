@@ -5348,7 +5348,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 #### T470: A nature's kind is read from its impls
 
-**What**: The checker reads whether a nature is discrete, continuous or conservative from its impls of `Discrete<V>`, `Potential<Q>` and `Flow<Q>`; both, neither, two of one or `Flow` without `Potential` are `E0201`; `Resolve` on a nature that is not discrete stays `E0203`. A nature still written with fields is read as the impls its fields stand for, so both forms mean the same until T474.
+**What**: The checker reads whether a nature is discrete, continuous or conservative from its impls of `Discrete<V>`, `Potential<Q>` and `Flow<Q>`; both, neither, two of one or `Flow` without `Potential` are `E0201`; `Resolve` on a nature that is not discrete stays `E0203`. A nature still written with fields is read as the impls its fields stand for, so both forms mean the same until T474. It also Lands the text of Part III §8.1 (its rule §8.1.4) that T522 held back (drafts `amendment/part_iii_structure.md` and `amendment/a4-devices-and-instances.md`, §9.6): "a port whose type implements `Nature` is a carrier port", with its row of `text_decisions.tsv` (held for T470 by T522, released here) in the same commit. This text was held back from phase 0.
 **Where**: `crates/piperine-language/src/types/carrier/nature_kind.rs`
 **Depends on**: T468, T469
 **Requirement**: NAME-16
@@ -5359,6 +5359,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 **Done when**:
 
 - [ ] C413 (NAME-16 AC 2): `carriers::name16_ac2_nature_implements_both_neither_two_e0201` passes (`lang-types-carriers`)
+- [ ] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`), with the row of §8.1.4 released
 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carriers.rs`
 **Gate**: Build; Run lang-types-carriers
@@ -9033,6 +9034,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 #### T313: An operand is an argument of a call
 
 **What**: An instance with an operand (amendment A4: what was a "value input", in a module with a result) reads the argument expression in the placer at the stage T1 gives it: the operand is elaborated in the placer, a placement inside it an instance of the placer; a param it reads stays settable; the history an operator's body keeps of an operand belongs to the operator's instance, one per instance (CALL-07 AC 3; amendment A4, A4.7: CALL-07 AC 4 and its check C431 moved to T497, where `ddt` reads a carrier). Lands the text of Part III §8.3's intro, §8.3.1, §8.3.7 to §8.3.9, §8.3.13 and §8.3.18 ("operand"; the expression is elaborated in the placer) (draft `amendment/a4-devices-and-instances.md`), held back from phase 0, less the sentences on a module with no result, which T511 landed in phase 3b, and rewords the row SM-11 of `text_decisions.tsv` (which T511 reworded first) to the sentence "An instance of an operator is named like any other" in the same commit. Every read of a result is one value; feedback whose result depends on its input within one solve or microstep is `E0353`; `core_module_call`, `core_function_call` (`types/analog/analog.rs:262-327`) go.
+This task also restores the per-placement selector coverage of AS-02 AC 2 that T522 withdrew with the device form (`Gate(a, s: f64)`): a selector that reads an operand of a module with a result is judged per placement, `E0414` for a probe and the variant of the param's value otherwise.
 **Where**: `crates/piperine-language/src/elaboration/structure/value_inputs.rs`
 **Depends on**: T310
 **Requirement**: CALL-04, CALL-07
@@ -9047,6 +9049,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 - [ ] C428 (CALL-07 AC 1): `instances::call07_ac1_operator_placed_operand_elaborated_placer` passes (`lang-elab-structure`)
 - [ ] C429 (CALL-07 AC 2): `operands::call07_ac2_operand_reads_param_placer_host_sets_it` passes (`api-params`)
 - [ ] C430 (CALL-07 AC 3): `instances::call07_ac3_operator_body_places_ddt_idt_operand_history` passes (`lang-elab-structure`)
+- [ ] `instances::an_operand_read_by_a_selector_is_judged_per_placement` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/instances.rs`, `crates/piperine-api/tests/params/operands.rs`
 **Gate**: Build; Run lang-elab-structure; Run api-params
@@ -9370,6 +9373,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 - `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` take `sense_p` and `sense_n`, each sensing branch a short the device owns. Their closure reads `i(sp, sn)` in the callee, which a law module cannot do (§6 rules 3 and 13).
 
 SM-10's device fixture, which T522 pinned as `E0324`, returns in the sensing form with its closed-form values. A closure that calls `ddt` of a control net needs no module, and T500 proves it against ngspice once `ddt` reads a carrier (SM-19 AC 5). The Book's listing with a `B` source, if any, is edited (R-14), and Appendix I is regenerated. Lands the text of §22.13 rule 14 (a device takes an expression as a closure param over its control ports, with a sensing module where it reads currents) and of Appendix I.5's sensing sources (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
+This task also pins `BehavioralEnvironment.temper`, `.time` and `.hertz`, which no twin reads today, against ngspice: a law that reads each, and whether `temper` is the circuit or the instance temperature (read from ngspice's `asrcload.c`, not assumed).
 **Where**: `crates/piperine-language/std/spice/source/behavioral.msl`
 **Depends on**: T321, T478, T519
 **Requirement**: SM-19
@@ -9382,6 +9386,7 @@ SM-10's device fixture, which T522 pinned as `E0324`, returns in the sensing for
 - [ ] C392 (SM-19 AC 2): `behavioral_sources::sm19_ac2_sensing_source_closure_reads_i_sp_sn` passes (`parity-behavior`)
 - [ ] C393 (SM-19 AC 3): `behavioral_sources::sm19_ac3_closure_over_two_controls_infer_v_2` passes (`parity-behavior`)
 - [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
+- [ ] `behavioral_sources::sm19_ac4_environment_time_temper_hertz_match_ngspice` passes (`parity-behavior`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: `crates/piperine-parity/tests/source_behavior/behavioral_sources.rs`
 **Gate**: Build; Run lang-std; Run parity-behavior; Run book

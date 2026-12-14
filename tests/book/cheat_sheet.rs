@@ -50,7 +50,7 @@ fn the_nature_card_is_the_standard_librarys() {
 }
 
 #[test]
-fn the_module_card_runs_with_its_value_input_and_its_out_carrier() {
+fn the_module_card_runs_with_its_param_and_its_out_carrier() {
     // cheatsheet#2 (run, L76 closed by `generics`): `module M<const N: usize>(a: Electrical, in clk: Bit, out q: Bit<u8> = 0)
     // where N >= 1 { x: f64 = 1.0; .. }` placed as `M::<2>(a, c, b) { x: 1.0 }`. The param `x` is bound in braces, and the
     // `out` carrier `q` is the caller's own carrier for the argument `b` (the test keeps the name it was cited by, from the

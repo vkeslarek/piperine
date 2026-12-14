@@ -24,3 +24,13 @@ fn call06_ac2_module_result_lists_value_types_operands() {
     let src = "module blend(p: Electrical, x: f64, pair: (f64, f64), opt: Option<f64>) -> f64 { x + pair.0 }\nmodule Top() { signal a: Electrical; let r = blend(a, 1.0, (2.0, 3.0), None); }";
     CheckedSource::checked(&CheckedSource::standard_design_of(src), src);
 }
+
+#[test]
+fn an_array_port_of_a_nature_parameter_is_not_e0324() {
+    // §8.1.4: a nature or an array of natures makes a carrier port, so an array of a nature parameter, nested or not, is no value type
+    for ports in ["ps: [N; 2]", "ps: [[N; 2]; 3]", "p: N, ps: [N; 2]"] {
+        let src = format!("module D<N: Nature>({ports}) {{ }}\nmodule Top() {{ }}");
+        let found = CheckedSource::standard_findings(&src);
+        assert!(found.iter().all(|(code, _)| code != "E0324"), "{ports}: {found:?}");
+    }
+}

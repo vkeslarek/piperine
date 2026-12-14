@@ -54,7 +54,7 @@ fn a_continuous_argument_read_by_a_callee_definition_is_e0336() {
     // AS-08 AC 4 (§8.3.9, §8.2.5), re-pinned by CALL-06 AC 1: `Hold` lists the value input `x` in the port list of a module with
     // no result and drives `out q`, so a device cannot have a result and `x` is `E0324` at its type. The call is still judged:
     // a probe passed as `x` is read by the definition `q = x`, so `E0336` at the call, naming the input `x`, as before. The
-    // operand form of the rule is held by the tests of a module with a result (`results.rs`).
+    // rule for a definition that reads the solve is held by `types_analog/analog.rs` and `types_carriers/carriers.rs`; a call of a module with a result takes no definition, so the operand form has no `E0336`.
     for (items, call) in [
         (HOLD, "Hold(v(a), q)"),
         ("module Hold(x: f64, out q: Bit<f64>) { let y = x * 2.0; q = y; }\n", "Hold(v(a), q)"),
@@ -71,7 +71,7 @@ fn a_continuous_argument_read_by_a_callee_definition_is_e0336() {
 }
 
 #[test]
-fn a_discrete_argument_read_by_a_callee_definition_is_accepted() {
+fn a_discrete_argument_for_a_devices_value_input_is_e0324() {
     // AS-08 AC 4, the other side, re-pinned by CALL-06 AC 1: a device that lists a value type is `E0324` whatever it is given, a
     // literal, a param, a carrier or a probe; the call has no other error, and the declaration is the one.
     for call in ["Hold(2.0, q)", "Hold(k * 2.0, q)", "Hold(c, q)"] {

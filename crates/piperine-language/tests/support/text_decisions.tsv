@@ -58,3 +58,4 @@ SM-14	appendix_h_library.md	## H.4 `Option`	in a run it is `E0105` naming the in
 SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated		T310
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	a value type in the port list of a module with no result is `E0324`	
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	| operand, in a module with `-> T` only | `x: f64` | an expression (§8.3) |	
+CALL-06	part_iii_structure.md	### 8.1 Ports and params	a port whose type implements `Nature` is a carrier port		T470
