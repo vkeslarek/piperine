@@ -2818,7 +2818,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [x] `compatibility::the_ledger_has_a_row_per_row_of_the_spec` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/spec_structure/compatibility.rs`
@@ -3472,7 +3472,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -4105,7 +4105,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -4284,7 +4284,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -4885,7 +4885,7 @@ T461 -> T462
 - [x] C405 (NAME-14 AC 2): `library::name14_ac2_declare_std_constants_names_values` passes (`lang-std`)
 - [x] C406 (NAME-14 AC 3): `resolve::name14_ac3_model_names_q_k_b_eps0_e` passes (`lang-pom`)
 - [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-std; Run lang-pom; Run lang-spec; Run book
@@ -6262,7 +6262,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -6869,7 +6869,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -8512,7 +8512,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -9014,7 +9014,7 @@ T461 -> T462
 - [ ] C396 (SM-20 AC 2): `value_input_instances::sm20_ac2_let_v1_voltagesource_a_gnd_dc_some` passes (`api-session`)
 - [ ] C397 (SM-20 AC 3): `waveform_templates::sm20_ac3_waveform_pulse_template_equals_main_sample_sample` passes (`parity-behavior`)
 - [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`, `crates/piperine-api/tests/session/value_input_instances.rs`; parity: `crates/piperine-parity/tests/source_behavior/waveform_templates.rs`
 **Gate**: Build; Run lang-std; Run api-session; Run parity-behavior; Run lang-spec; Run book
@@ -9079,7 +9079,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -9180,7 +9180,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] every target that holds a rewritten site passes with its assertions unchanged
 
 **Tests**: the compatibility guard; every target the rewrite touches
@@ -9361,7 +9361,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -9983,7 +9983,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -10680,7 +10680,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -11131,7 +11131,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -11925,7 +11925,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
