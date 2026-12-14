@@ -111,11 +111,6 @@ impl<'a> TableTokenCell<'a> {
         TableTokenCell { source, row, token }
     }
 
-    /// Names a row whose `Option` cell writes `none` in some of its columns and a value in others.
-    pub fn partial_option(&self) -> TableFault {
-        TableFault::format(self.source, self.row, self.token, "is in an `Option` cell that writes `none` in some columns and a value in others: an absent cell is `none` in every column")
-    }
-
     /// Whether the cell is the token `none`: an absent `Option` cell.
     pub fn is_absent(&self) -> bool {
         Self::ABSENT.contains(&self.token)
@@ -150,15 +145,15 @@ impl<'a> TableTokenCell<'a> {
             Some((mantissa, power)) => (mantissa, power.parse::<i64>().map_err(|_| refuse("has an exponent that is not an integer"))?),
             None => (unsigned, 0),
         };
+        if !Self::holds_real_digits(mantissa) {
+            return Err(refuse("is not a real literal"));
+        }
         let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
         let point = whole.len() as i64 + written + i64::from(suffix);
         if point.abs() > 100_000 {
             return Err(refuse("has an exponent too large to read as an integer"));
         }
         let all = format!("{whole}{fraction}");
-        if all.is_empty() {
-            return Err(refuse("is not a real literal"));
-        }
         let kept = usize::try_from(point.max(0)).unwrap_or(0);
         let integer = if kept >= all.len() { format!("{all}{}", "0".repeat(kept - all.len())) } else { all[..kept].to_string() };
         let left = if kept >= all.len() { "" } else { &all[kept..] };
@@ -176,7 +171,7 @@ impl<'a> TableTokenCell<'a> {
     /// A float cell of `format` (not `f64`), rounded once from its decimal text; one that overflows is `E0706`.
     pub fn float_pattern(&self, format: BinaryFormat) -> Result<u128, TableFault> {
         let (digits, exponent) = self.shaped()?;
-        let digits = Self::with_digit_beside_point(&digits);
+        let digits = self.with_digit_beside_point(&digits)?;
         let text = if exponent == 0 { digits } else { format!("{digits}e{exponent}") };
         let pattern = DecimalText::nearest(&text, format).ok_or_else(|| TableFault::format(self.source, self.row, self.token, "is not a real literal"))?;
         match format.classify(pattern) {
@@ -186,13 +181,25 @@ impl<'a> TableTokenCell<'a> {
     }
 
     /// `digits` with a `0` before a leading point and after a trailing one (`.5` is `0.5`, `1.` is `1.0`), after any sign:
-    /// the decimal reader of `piperine-numbers` wants a digit on each side.
-    fn with_digit_beside_point(digits: &str) -> String {
+    /// the decimal reader of `piperine-numbers` wants a digit on each side. A mantissa with no digit (`.`, `-.`, `.e5`) is
+    /// `E0706`: it is no real literal, and no digit is added to make it one.
+    fn with_digit_beside_point(&self, digits: &str) -> Result<String, TableFault> {
         let (sign, unsigned) = digits.split_at(digits.len() - digits.strip_prefix(['+', '-']).unwrap_or(digits).len());
         let (mantissa, power) = unsigned.split_at(unsigned.find(['e', 'E']).unwrap_or(unsigned.len()));
+        if !Self::holds_real_digits(mantissa) {
+            return Err(TableFault::format(self.source, self.row, self.token, "is not a real literal"));
+        }
         let leading = if mantissa.starts_with('.') { "0" } else { "" };
         let trailing = if mantissa.ends_with('.') { "0" } else { "" };
-        format!("{sign}{leading}{mantissa}{trailing}{power}")
+        Ok(format!("{sign}{leading}{mantissa}{trailing}{power}"))
+    }
+
+    /// Whether `mantissa` (no sign, no exponent) is the mantissa of a real literal: decimal digits with at most one point,
+    /// and at least one digit.
+    fn holds_real_digits(mantissa: &str) -> bool {
+        let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+        let decimal = |part: &str| part.chars().all(|c| c.is_ascii_digit());
+        decimal(whole) && decimal(fraction) && !(whole.is_empty() && fraction.is_empty())
     }
 
     /// An `f64` cell: the real literal with its SI suffix.

@@ -111,19 +111,17 @@ impl ConstEval<'_, '_> {
         Ok(TypeConstant::Integer(if negative { pattern - (1i128 << bits) } else { pattern }))
     }
 
-    /// An `Option` cell of `k` columns: `None` is `none` in every one of them, any row with no `none` in them is the `Some` of the
-    /// cell of the inner type, and a mix of the two is `E0706`.
+    /// An `Option` cell of `k` columns: `None` exactly when every one of them is `none`; otherwise the `Some` of the cell of
+    /// the inner type, each inner part read by the rule of its own type (an inner `Option` reads its own `none`s, and a leaf
+    /// that is no `Option` refuses a `none` as `E0706`). An `Option` of no column is no row (the bound refuses it).
     fn read_option_cell(&mut self, site: &TableRowSite, inner: &CheckedType, cells: &mut std::slice::Iter<&str>) -> Result<TypeConstant, ConstFault> {
         let columns = self.table_columns(site.expression, inner)?;
-        let ahead: Vec<&str> = cells.clone().take(columns).copied().collect();
-        let absent = ahead.iter().filter(|token| TableTokenCell::new(site.source, site.row, token).is_absent()).count();
-        if absent == columns && columns > 0 {
+        if columns == 0 {
+            return Err(ConstFault::refused(site.expression, ConstantForm::ParserOverThisElementType));
+        }
+        if cells.clone().take(columns).all(|token| TableTokenCell::new(site.source, site.row, token).is_absent()) {
             cells.nth(columns - 1);
             return Ok(self.make(CompositeKind::Option, Vec::new()));
-        }
-        if absent > 0 {
-            let first = ahead.iter().find(|token| TableTokenCell::new(site.source, site.row, token).is_absent()).copied().unwrap_or("none");
-            return Err(site.fault(TableTokenCell::new(site.source, site.row, first).partial_option()));
         }
         let held = self.read_table_cell(site, inner, cells)?;
         Ok(self.make(CompositeKind::Option, vec![held]))

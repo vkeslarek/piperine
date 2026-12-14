@@ -354,8 +354,8 @@ fn integer_and_si_cells_are_read_exactly_from_their_decimal_text() {
 
 #[test]
 fn an_option_cell_of_several_columns_is_none_in_each_or_none_in_all() {
-    // §22.6.4: an `Option` of k leaves is k columns; `None` is `none` in each of them, and a row that mixes `none` with a value is
-    // `E0706`.
+    // §22.6.4: an `Option` of k leaves is k columns; `None` is `none` in each of them, and otherwise each inner part is read at its
+    // own type, so a `none` beside a value is the `E0706` of the `f64` leaf that reads it, naming the file, the row and the token.
     let scratch = Scratch::new("optionrows");
     scratch.write("two.tbl", "none none\n1 2\n");
     let root = scratch.write("two.msl", &IncludedSource::source("T", "[Option<(f64, f64)>; 2]", "parse_table", "two.tbl"));
@@ -365,15 +365,75 @@ fn an_option_cell_of_several_columns_is_none_in_each_or_none_in_all() {
     scratch.write("mixed.tbl", "none 2\n1 2\n");
     let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", "[Option<(f64, f64)>; 2]", "parse_table", "mixed.tbl"));
     assert_eq!(found[0].0, "E0706", "{found:?}");
-    assert!(found[0].1.contains("mixed.tbl") && found[0].1.contains("row 1") && found[0].1.contains("`none`"), "{}", found[0].1);
+    assert!(found[0].1.contains("mixed.tbl") && found[0].1.contains("row 1") && found[0].1.contains("`none` is not a real literal"), "{}", found[0].1);
+    scratch.write("late.tbl", "1 2\n1 none\n");
+    let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", "[Option<(f64, f64)>; 2]", "parse_table", "late.tbl"));
+    assert_eq!(found[0].0, "E0706", "{found:?}");
+    assert!(found[0].1.contains("late.tbl") && found[0].1.contains("row 2") && found[0].1.contains("`none` is not a real literal"), "{}", found[0].1);
+}
+
+#[test]
+fn a_nested_option_cell_reads_its_own_none() {
+    // §22.6.4: an `Option` is `None` only when all its columns are `none`; otherwise it is `Some` and each inner part is read by
+    // its own type's rule, so an inner `Option<f64>` reads `none` as `None`, and a leaf that is no `Option` refuses it.
+    let scratch = Scratch::new("nestedoption");
+    scratch.write("nested.tbl", "none 2\nnone none\n1 2\n");
+    let root = scratch.write("nested.msl", &IncludedSource::source("T", "[Option<(Option<f64>, f64)>; 3]", "parse_table", "nested.tbl"));
+    let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root, "T").expect("folds") else { panic!("an array") };
+    let option = |held: Vec<ConstTree>| ConstTree::Composite { kind: CompositeKind::Option, parts: held };
+    assert_eq!(parts[0], option(vec![Trees::tuple(vec![option(Vec::new()), Trees::real(2.0)])]), "`none 2` is Some((None, 2))");
+    assert_eq!(parts[1], option(Vec::new()), "`none none` is None at the outermost Option");
+    assert_eq!(parts[2], option(vec![Trees::tuple(vec![option(vec![Trees::real(1.0)]), Trees::real(2.0)])]), "`1 2` is Some((Some(1), 2))");
+    // a `none` read by an integer or a `bool` leaf of a `Some` is that leaf's own refusal
+    for (name, ty, text, why) in [("int.tbl", "[Option<(u8, Option<u8>)>; 1]", "none 3\n", "`none` is not a real literal"), ("flag.tbl", "[Option<(Option<u8>, bool)>; 1]", "4 none\n", "`none` is not a `bool`")] {
+        scratch.write(name, text);
+        let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", ty, "parse_table", name));
+        assert_eq!(found[0].0, "E0706", "{name}: {found:?}");
+        assert!(found[0].1.contains(name) && found[0].1.contains("row 1") && found[0].1.contains(why), "{name}: {}", found[0].1);
+    }
+}
+
+#[test]
+fn an_option_of_no_column_is_no_table_row() {
+    // §22.6.4 rule 7: an `Option` whose inner type has no leaf could never be `None` (`none` in each of no column), so it does not
+    // implement `TableRow`: `E0180`, as `()` is.
+    let scratch = Scratch::new("emptyoption");
+    scratch.write("empty.tbl", "1\n");
+    for ty in ["[(f64, Option<[f64; 0]>); 1]", "[(f64, Option<Empty>); 1]", "[(f64, Option<()>); 1]"] {
+        let source = IncludedSource::source("T", ty, "parse_table", "empty.tbl").replace("const T", "struct Empty {}\nconst T");
+        let root = scratch.write("empty.msl", &source);
+        let codes = PackageElaboration::folded(&root, "T").expect_err("the row type is refused");
+        assert_eq!(codes, vec!["E0180".to_string()], "{ty}");
+    }
+    // an `Option` with a leaf beside an empty array is a row: one column, `none` for `None`
+    scratch.write("kept.tbl", "1 none\n");
+    let root = scratch.write("kept.msl", &IncludedSource::source("T", "[(f64, Option<(f64, [f64; 0])>); 1]", "parse_table", "kept.tbl"));
+    let option = ConstTree::Composite { kind: CompositeKind::Option, parts: Vec::new() };
+    assert_eq!(PackageElaboration::folded(&root, "T").expect("folds"), Trees::array(vec![Trees::tuple(vec![Trees::real(1.0), option])]));
+}
+
+#[test]
+fn a_float_cell_with_no_digit_is_e0706() {
+    // §22.6.4: a number has a digit; `.`, `-.`, `.e5` and `.k` are no real literal in a cell of any float width, `E0706` naming the
+    // file, the row and the token, as in an `f64` cell.
+    let scratch = Scratch::new("nodigit");
+    for ty in ["f16", "f32", "f64", "f128"] {
+        for token in [".", "-.", ".e5", ".k"] {
+            let name = format!("{ty}.tbl");
+            scratch.write(&name, &format!("1\n{token}\n"));
+            let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", &format!("[{ty}; 2]"), "parse_table", &name));
+            assert_eq!(found[0].0, "E0706", "{ty} {token}: {found:?}");
+            assert!(found[0].1.contains(&name) && found[0].1.contains("row 2") && found[0].1.contains(&format!("`{token}` is not a real literal")), "{ty} {token}: {}", found[0].1);
+        }
+    }
 }
 
 #[test]
 fn a_cell_that_does_not_parse_at_its_type_is_e0706() {
-    // §22.6.4 rule 6: a cell outside the range of its integer type, a non-integral number in an integer cell and a word that is
-    // no `bool` are `E0706` naming the file, the row and the token.
+    // §22.6.4 rule 6: a cell outside the range of its integer type, a non-integral number or a token that is no number (`1-2`)
+    // in an integer cell and a word that is no `bool` are `E0706` naming the file, the row and the token.
     let scratch = Scratch::new("badcells");
-    for (name, text, token, why) in [("big.tbl", "1 1\n256 1\n", "256", "does not fit u8"), ("neg.tbl", "-1 1\n2 1\n", "-1", "does not fit u8"), ("frac.tbl", "2.5 1\n2 1\n", "2.5", "not an integer"), ("flag.tbl", "1 maybe\n2 1\n", "maybe", "not a `bool`")] {
+    for (name, text, token, why) in [("big.tbl", "1 1\n256 1\n", "256", "does not fit u8"), ("neg.tbl", "-1 1\n2 1\n", "-1", "does not fit u8"), ("frac.tbl", "2.5 1\n2 1\n", "2.5", "not an integer"), ("dash.tbl", "1-2 1\n2 1\n", "1-2", "is not a real literal"), ("flag.tbl", "1 maybe\n2 1\n", "maybe", "not a `bool`")] {
         scratch.write(name, text);
         let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", "[(u8, bool); 2]", "parse_table", name));
         assert_eq!(found[0].0, "E0706", "{name}: {found:?}");
