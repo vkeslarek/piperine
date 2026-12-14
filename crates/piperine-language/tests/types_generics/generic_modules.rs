@@ -243,3 +243,33 @@ fn a_template_of_another_length_is_e0360_naming_both() {
     let refused = found.iter().find(|(code, _)| code == "E0360").unwrap_or_else(|| panic!("{found:?}"));
     assert!(refused.1.contains("; 3]") && refused.1.contains("; 2]"), "{refused:?}");
 }
+
+/// The waveform trait, two waveforms and a source generic over one with a default.
+const WAVEFORM_ITEMS: &str = "trait Waveform { }\n\
+                              module no_waveform() -> f64 { 0.0 }\n\
+                              module ramp() -> f64 { slope: f64 = 1.0; slope }\n\
+                              module plain() -> f64 { 1.0 }\n\
+                              impl Waveform for no_waveform { }\n\
+                              impl Waveform for ramp { }\n";
+
+#[test]
+fn a_type_parameter_default_types_a_template_param_default() {
+    // SM-20 (§8.4.3): `waveform: W = no_waveform {}` is typed by the default of `W`, and a placement that binds
+    // `ramp { slope: 2.0 }` infers `W = ramp`
+    let source = "module VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical, n: Electrical) { waveform: W = no_waveform {}; }\n";
+    let bare = format!("{WAVEFORM_ITEMS}{source}module Top() {{ signal a: Electrical; let v = VoltageSource(a, gnd); }}\n");
+    assert_eq!(GenericModuleCheck::pairs(&bare), vec![], "a placement that leaves W out takes its default");
+    let bound = format!("{WAVEFORM_ITEMS}{source}module Top() {{ signal a: Electrical; let v = VoltageSource(a, gnd) {{ waveform: ramp {{ slope: 2.0 }} }}; }}\n");
+    assert_eq!(GenericModuleCheck::pairs(&bound), vec![], "a bound waveform infers W");
+}
+
+#[test]
+fn a_default_that_breaks_its_bound_is_e0187() {
+    // SM-20: a default of `W` that does not satisfy `W: Waveform` is `E0187`
+    let source = "module VoltageSource<W: Waveform + Fn() -> f64 = plain>(p: Electrical, n: Electrical) { waveform: W = plain {}; }\n";
+    let found = GenericModuleCheck::pairs(&format!("{WAVEFORM_ITEMS}{source}module Top() {{ signal a: Electrical; let v = VoltageSource(a, gnd); }}\n"));
+    assert!(found.iter().any(|(code, message)| code == "E0187" && message.contains("plain")), "{found:?}");
+    // the default is held to its bound where it is written, with no placement
+    let written = GenericModuleCheck::pairs(&format!("{WAVEFORM_ITEMS}{source}"));
+    assert!(written.iter().any(|(code, message)| code == "E0187" && message.contains("`plain`") && message.contains("Waveform")), "{written:?}");
+}

@@ -309,6 +309,14 @@ impl GenericsSolver<'_, '_> {
         }
     }
 
+    /// The default type of the type parameter `parameter` (`no_waveform` for `W = no_waveform`), `None` when it has none or the
+    /// default does not lower (reported where it is written).
+    pub(in crate::types) fn type_default_of(&mut self, parameter: DeclarationId) -> Option<CheckedType> {
+        let DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { default: Some(default), .. }) = &self.state.design.declaration_data(parameter).kind else { return None };
+        let default = *default;
+        self.expressions().lower_type_quietly(default)
+    }
+
     /// The const parameter a type node spells: `N` in `Delay<u8, N>` reads as a type name.
     pub(in crate::types) fn const_parameter_named_by(&self, ty: BodyTypeId) -> Option<DeclarationId> {
         let BodyTypeKind::Path(path) = &self.state.design.type_node(ty).kind else { return None };

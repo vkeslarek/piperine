@@ -143,3 +143,24 @@ fn a_wrong_count_of_values_under_a_generic_placer_is_e0180_naming_the_instance()
         assert!(found.iter().any(|(code, message)| code == "E0180" && message.contains("Outer::<3>")), "{length}: {found:?}");
     }
 }
+
+/// A source generic over a waveform with a default, and the waveforms a placement may name.
+const WAVEFORM_SOURCE: &str = "trait Waveform { }\n\
+module no_waveform() -> f64 { 0.0 }\n\
+module ramp() -> f64 { slope: f64 = 1.0; slope }\n\
+impl Waveform for no_waveform { }\n\
+impl Waveform for ramp { }\n\
+module VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical, n: Electrical) { waveform: W = no_waveform {}; pub let w = waveform(); }\n";
+
+#[test]
+fn a_placement_that_leaves_the_template_out_places_the_default() {
+    // SM-20 (§8.4.3): a placement that neither writes nor infers `W` places `no_waveform`; one that binds `ramp` places `ramp`
+    let bare = format!("{WAVEFORM_SOURCE}module Top() {{ signal a: Electrical; let v = VoltageSource(a, gnd); }}\n");
+    let ir = ModuleElaboration::run(&bare, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let placed: Vec<String> = ir.instances().map(|i| format!("{} {}", i.path(), i.body().name())).collect();
+    assert!(ir.instance_at("Top.v").is_some_and(|instance| instance.body().name().contains("module `no_waveform`")), "the default waveform is placed: {placed:?}");
+    let bound = format!("{WAVEFORM_SOURCE}module Top() {{ signal a: Electrical; let v = VoltageSource(a, gnd) {{ waveform: ramp {{ slope: 2.0 }} }}; }}\n");
+    let ir = ModuleElaboration::run(&bound, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let placed: Vec<String> = ir.instances().map(|i| format!("{} {}", i.path(), i.body().name())).collect();
+    assert!(ir.instance_at("Top.v").is_some_and(|instance| instance.body().name().contains("module `ramp`")), "the bound waveform is placed: {placed:?}");
+}

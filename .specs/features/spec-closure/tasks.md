@@ -4446,9 +4446,9 @@ The row SM-11 of `text_decisions.tsv` that holds "An instance with a value input
 
 **Done when**:
 
-- [ ] `generic_modules::a_type_parameter_default_types_a_template_param_default` passes (`lang-types-generics`)
-- [ ] `generic_modules::a_default_that_breaks_its_bound_is_e0187` passes (`lang-types-generics`)
-- [ ] `generic_modules::a_placement_that_leaves_the_template_out_places_the_default` passes (`lang-elab-structure`)
+- [x] `generic_modules::a_type_parameter_default_types_a_template_param_default` passes (`lang-types-generics`)
+- [x] `generic_modules::a_default_that_breaks_its_bound_is_e0187` passes (`lang-types-generics`)
+- [x] `generic_modules::a_placement_that_leaves_the_template_out_places_the_default` passes (`lang-elab-structure`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generic_modules.rs`; integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
 **Gate**: Build; Run lang-types-generics; Run lang-elab-structure

@@ -94,7 +94,12 @@ impl ModuleTyping<'_, '_> {
             }
         });
         if let (Some(ty), Some(default)) = (&ty, param.default) {
-            self.within(TypeCheckContext::Const, |this| this.expressions().check(default, ty));
+            // a param of a type parameter that has a default type takes a default value of that type (§8.4.3)
+            let expected = match ty {
+                CheckedType::Param(parameter) => self.generics().type_default_of(*parameter).unwrap_or_else(|| ty.clone()),
+                _ => ty.clone(),
+            };
+            self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
         }
         if let Some(cond) = param.where_ {
             self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0318"));
