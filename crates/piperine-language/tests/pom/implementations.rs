@@ -6,6 +6,7 @@ use piperine_language::elaboration::Elaborator;
 use piperine_language::msl::print::SyntaxPrinter;
 use piperine_language::pom::{DeclarationId, DeclarationKind, Design};
 use piperine_language_fixtures::implementations::ImplementationScan;
+use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::spec_corpus::{BlockClass, SpecCorpus};
 
 /// The designs the index is held on, and how they are read.
@@ -106,8 +107,8 @@ fn the_printed_pom_is_the_same_before_and_after_the_indexes() {
 #[test]
 fn a_module_loaded_on_demand_is_in_the_index() {
     let design = Design::builder()
-        .std_source("std/lib.msl", "pub mod prelude;\npub mod spared;\n")
-        .std_source("std/prelude.msl", "")
+        .std_source("std/lib.msl", format!("pub mod prelude;\npub mod spared;\n{}", PomSource::inline_core()))
+        .std_source("std/prelude.msl", "pub use crate::core::*;\n")
         .std_source("std/spared.msl", "pub struct Point {\n    pub x: f64,\n}\n\nimpl Point {\n    pub fn first(self) -> f64 {\n        self.x\n    }\n}\n")
         .source("top.msl", "const P: f64 = std::spared::Point { x: 1.0 }.first();\n")
         .build();

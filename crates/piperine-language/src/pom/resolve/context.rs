@@ -271,11 +271,11 @@ impl ResolveContext<'_> {
         }
     }
 
-    /// A single name seen from inside namespace `ns`: its items and imports,
-    /// then the `pub` items of `std::prelude`, then the built-in table.
+    /// A single name seen from inside namespace `ns`: its items and imports, then the `pub` items of `std::prelude`,
+    /// then the prelude names of the number families (`u8`, `usize`; exception 7), then the contextual keyword `gnd`.
     pub(super) fn scope_lookup(&self, ns: DeclarationId, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
         if let Some((found, _)) = self.namespace_item(ns, name, prefer, Some(ns), visiting) {
-            return Some(self.primitive_of(found));
+            return Some(PomResolution::Declaration(found));
         }
         if self.ambiguous.get() {
             return None;
@@ -285,25 +285,16 @@ impl ResolveContext<'_> {
         }
         if let Some(prelude) = self.prelude {
             if let Some((found, true)) = self.namespace_item(prelude, name, prefer, None, visiting) {
-                return Some(self.primitive_of(found));
+                return Some(PomResolution::Declaration(found));
             }
         }
-        super::super::builtin::BuiltinId::named(name).map(PomResolution::Builtin)
+        self.design.language_items().prelude_family(name).or_else(|| (name == PomResolution::GROUND_KEYWORD).then_some(PomResolution::Ground))
     }
 
-    /// What the declaration `found` resolves to: the row of the built-in table when it is one of the `extern "intrinsic"`
-    /// structs or traits `std::core` declares for a primitive type or a bound (`bool`, `str`, `Event`, `UInt`, `Int`,
-    /// `Float`, `Nature`, `Fn`), else the declaration itself. The checker types a primitive by its row until the names
-    /// resolve by declaration identity.
-    fn primitive_of(&self, found: DeclarationId) -> PomResolution {
-        let data = self.design.declaration_data(found);
-        let is_intrinsic = match &data.kind {
-            DeclarationKind::Struct(structure) => structure.is_intrinsic(),
-            DeclarationKind::Trait(declared) => declared.is_intrinsic(),
-            _ => false,
-        };
-        let row = data.name.as_ref().filter(|_| is_intrinsic && self.design.is_declared_in_std(found)).and_then(|name| super::super::builtin::BuiltinId::named(&name.text));
-        row.map_or(PomResolution::Declaration(found), PomResolution::Builtin)
+    /// Whether the members of `declaration` are left for inference: it is a type the checker holds as its own (`bool`,
+    /// `UInt`, ..), whose associated items (`u8::MAX`) need the type the path names.
+    fn defers_members(&self, declaration: DeclarationId) -> bool {
+        self.design.language_items().item(declaration).and_then(LanguageItem::primitive_type).is_some()
     }
 
     /// Resolve `segments` one by one. The first segment is `crate`, `self`,
@@ -337,15 +328,15 @@ impl ResolveContext<'_> {
         for (i, segment) in segments.iter().enumerate().skip(1) {
             let name = segment.name.text.as_str();
             let next = match current {
-                PomResolution::Declaration(d) => self.member(d, name, if i + 1 == segments.len() { last } else { Prefer::Types }, ns, visiting),
-                // An associated item of a built-in type needs its type: left for inference.
-                PomResolution::Builtin(_) | PomResolution::Deferred(_) => {
+                PomResolution::Declaration(d) if !self.defers_members(d) => self.member(d, name, if i + 1 == segments.len() { last } else { Prefer::Types }, ns, visiting),
+                // An associated item of a type the checker holds as its own needs its type: left for inference.
+                PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Deferred(_) => {
                     for later in &mut walked.resolution[i..] {
                         *later = PomResolution::Deferred(DeferReason::ReceiverTypeUnknown);
                     }
                     return walked;
                 }
-                PomResolution::Unresolved => None,
+                PomResolution::Unresolved | PomResolution::Ground => None,
             };
             match next {
                 Some((found, visible)) => {
@@ -421,7 +412,6 @@ impl ResolveContext<'_> {
                         }
                     }
                 },
-                Some(PomResolution::Builtin(_)) => deferred = true,
                 _ => {}
             }
         }

@@ -174,7 +174,9 @@ impl TraitTyping<'_, '_> {
         let table = std::rc::Rc::clone(&self.state.traits);
         for supertrait in table.supertraits(trait_decl) {
             let given_by_a_bound = matches!(self_ty, crate::types::CheckedType::Param(param) if crate::types::generics::bounds::BoundCheck::new(self).supertrait_of_a_bound(*param, supertrait));
-            if !given_by_a_bound && !table.implements(self_ty, supertrait, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+            // `Nature` the engine implements for each nature (§4): the bound it gives says which types have it
+            let given_by_the_engine = self.state.design.language_items().item(supertrait) == Some(crate::pom::LanguageItem::NatureBound) && crate::types::generics::bounds::BoundCheck::new(self).satisfies(self_ty, &crate::types::generics::generics::GenericBound::Nature);
+            if !given_by_a_bound && !given_by_the_engine && !table.implements(self_ty, supertrait, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
                 let name = self.state.design.declaration_data(supertrait).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 self.checker.coded(file, "E0187", span, format!("{head}: `{}` does not implement the supertrait `{name}` (§3.7.3)", self_ty.source_name(self.checker.state.design)), "a supertrait that is not implemented");
             }

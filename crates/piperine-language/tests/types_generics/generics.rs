@@ -566,9 +566,12 @@ fn two_lengths_with_a_path_of_two_segments_in_the_same_tokens_are_one_type() {
 
 #[test]
 fn a_cast_to_another_type_is_another_length() {
-    // the key reads the type, so `as usize` and `as u64` are two lengths
-    let source = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as u64 + 1] { a }\n";
+    // the key reads the type, so `as usize` and `as u32` are two lengths; `usize` is `UInt<64>` (§1.1.3, NAME-02), so
+    // `as usize` and `as u64` cast to one type and are one length
+    let source = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as u32 + 1] { a }\n";
     assert_eq!(GenericSources::standard_codes(source), ["E0180"]);
+    let same = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as u64 + 1] { a }\n";
+    assert_eq!(GenericSources::standard_codes(same), Vec::<String>::new());
 }
 
 #[test]

@@ -5,7 +5,7 @@
 //! (§3.8.7, `E0187`).
 
 use crate::msl::Span;
-use crate::pom::{BuiltinRole, DeclarationId, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
+use crate::pom::{DeclarationId, NumberFamily, PrimitiveType, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
 use crate::types::traits::derives::DerivedTrait;
 
 use super::GenericsSolver;
@@ -173,15 +173,12 @@ impl GenericSignature {
             _ => Vec::new(),
         };
         match segment.resolution {
-            PomResolution::Builtin(builtin) => match builtin.role() {
-                BuiltinRole::NatureBound => Some(GenericBound::Nature),
-                BuiltinRole::FnBound => match &segment.arguments {
+            PomResolution::Declaration(decl) if matches!(design.declaration_data(decl).kind, DeclarationKind::Trait(_)) => match design.language_items().item(decl) {
+                Some(LanguageItem::NatureBound) => Some(GenericBound::Nature),
+                Some(LanguageItem::FnBound) => match &segment.arguments {
                     Some(GenericArgumentsNode::Parenthesized { inputs, output, .. }) => Some(GenericBound::Callable { inputs: inputs.clone(), output: *output }),
                     _ => Some(GenericBound::Callable { inputs: Vec::new(), output: None }),
                 },
-                _ => None,
-            },
-            PomResolution::Declaration(decl) if matches!(design.declaration_data(decl).kind, DeclarationKind::Trait(_)) => match design.language_items().item(decl) {
                 Some(LanguageItem::Repr) => Some(GenericBound::Repr),
                 Some(LanguageItem::Resolve) => Some(GenericBound::Resolve { arguments: written() }),
                 Some(item) if DerivedTrait::of_item(item).is_some() => Some(GenericBound::Library(item)),
@@ -191,12 +188,18 @@ impl GenericSignature {
         }
     }
 
+    /// The name a type is written with (`u32`, `usize`): the last segment of its path.
+    fn written_name(design: &Design, ty: BodyTypeId) -> Option<String> {
+        let crate::pom::BodyTypeKind::Path(path) = &design.type_node(ty).kind else { return None };
+        design.path_node(*path).segments.last().map(|segment| segment.name.text.clone())
+    }
+
     /// The type of a const parameter, `None` when it is neither an integer type nor `bool`.
     fn const_type(design: &Design, ty: BodyTypeId) -> Option<ConstType> {
-        let PomResolution::Builtin(id) = design.type_resolution(ty) else { return None };
-        match id.role() {
-            BuiltinRole::Bool => Some(ConstType::Bool),
-            BuiltinRole::Usize | BuiltinRole::Isize | BuiltinRole::SizedUnsigned | BuiltinRole::SizedSigned => Some(ConstType::Integer(id.name())),
+        let resolution = design.type_resolution(ty);
+        match design.language_items().primitive(resolution)? {
+            PrimitiveType::Bool => Some(ConstType::Bool),
+            PrimitiveType::Number { family: NumberFamily::Unsigned | NumberFamily::Signed, width: Some(_) } => Some(ConstType::Integer(Self::written_name(design, ty)?)),
             _ => None,
         }
     }

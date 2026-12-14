@@ -411,6 +411,30 @@ pub enum LanguageItem {
     IteratorAny,
     /// `std::sequences::Iterator::all`, whether `f` is true for every element, stopping at the first for which it is false (H.7).
     IteratorAll,
+    /// `std::core::bool`, the truth value (§1.2).
+    Bool,
+    /// `std::core::str`, the string (§1.2.9).
+    Str,
+    /// `std::core::Event`, the event type (§13).
+    Event,
+    /// `std::core::UInt`, the unsigned integers `UInt<N>` (§1.1.2); `uN` and `usize` name it with a width.
+    UnsignedFamily,
+    /// `std::core::Int`, the signed integers `Int<N>` (§1.1.2); `iN` and `isize` name it with a width.
+    SignedFamily,
+    /// `std::core::Float`, the IEEE 754 floats `Float<N>` (§1.1.4); `fN` names it with a width.
+    FloatFamily,
+    /// `std::core::Nature`, the bound of a parameter that stands for a nature (§4).
+    NatureBound,
+    /// `std::core::Fn`, the callable bound (§3).
+    FnBound,
+    /// `std::core::Changes::changed`, whether a carrier's value changed at the instant (§14.9).
+    ChangesChanged,
+    /// `std::core::Changes::prev`, a carrier's value before the instant (§14.12).
+    ChangesPrevious,
+    /// `std::core::Shared::others`, the value the other drives of a resolved carrier combine into (§14.12).
+    SharedOthers,
+    /// `std::core::Conserved::inflow`, the flow into a port (§14.1).
+    ConservedInflow,
     /// `std::sequences::Iterator`, the type of an iterator (H.7).
     Iterator,
 }
@@ -418,7 +442,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 198] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 210] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -616,6 +640,18 @@ impl LanguageItem {
         (LanguageItem::IteratorRev, "sequences::Iterator::rev", ItemShape::Method),
         (LanguageItem::IteratorAny, "sequences::Iterator::any", ItemShape::Method),
         (LanguageItem::IteratorAll, "sequences::Iterator::all", ItemShape::Method),
+        (LanguageItem::Bool, "core::bool", ItemShape::Struct),
+        (LanguageItem::Str, "core::str", ItemShape::Struct),
+        (LanguageItem::Event, "core::Event", ItemShape::Struct),
+        (LanguageItem::UnsignedFamily, "core::UInt", ItemShape::Struct),
+        (LanguageItem::SignedFamily, "core::Int", ItemShape::Struct),
+        (LanguageItem::FloatFamily, "core::Float", ItemShape::Struct),
+        (LanguageItem::NatureBound, "core::Nature", ItemShape::Trait),
+        (LanguageItem::FnBound, "core::Fn", ItemShape::Trait),
+        (LanguageItem::ChangesChanged, "core::Changes::changed", ItemShape::Function),
+        (LanguageItem::ChangesPrevious, "core::Changes::prev", ItemShape::Function),
+        (LanguageItem::SharedOthers, "core::Shared::others", ItemShape::Function),
+        (LanguageItem::ConservedInflow, "core::Conserved::inflow", ItemShape::Function),
         (LanguageItem::Iterator, "sequences::Iterator", ItemShape::Struct),
     ];
 
@@ -705,6 +741,33 @@ impl LanguageItem {
         self.shape() == ItemShape::Method
     }
 
+    /// The family of number types this item is: `UInt`, `Int` or `Float` of `std::core`.
+    pub fn number_family(self) -> Option<NumberFamily> {
+        match self {
+            LanguageItem::UnsignedFamily => Some(NumberFamily::Unsigned),
+            LanguageItem::SignedFamily => Some(NumberFamily::Signed),
+            LanguageItem::FloatFamily => Some(NumberFamily::Float),
+            _ => None,
+        }
+    }
+
+    /// The type of the language this item declares when it is one of the intrinsic structs of `std::core` the checker
+    /// holds as its own: `bool`, `str`, `Event`, or a family of numbers written with its width argument.
+    pub fn primitive_type(self) -> Option<PrimitiveType> {
+        match self {
+            LanguageItem::Bool => Some(PrimitiveType::Bool),
+            LanguageItem::Str => Some(PrimitiveType::Str),
+            LanguageItem::Event => Some(PrimitiveType::Event),
+            other => other.number_family().map(|family| PrimitiveType::Number { family, width: None }),
+        }
+    }
+
+    /// Whether the item is one of the four methods of the carrier traits of `std::core` (`changed`, `prev`, `others`,
+    /// `inflow`), whose value the engine reads from what the receiver is declared as (§14.1, §14.9, §14.12).
+    pub fn is_carrier_method(self) -> bool {
+        matches!(self, LanguageItem::ChangesChanged | LanguageItem::ChangesPrevious | LanguageItem::SharedOthers | LanguageItem::ConservedInflow)
+    }
+
     /// The shape of the item's declaration: its row of [`LanguageItem::PATHS`].
     fn shape(self) -> ItemShape {
         let () = LanguageItem::PATHS_IN_DECLARATION_ORDER;
@@ -757,6 +820,78 @@ impl ItemShape {
             ItemShape::Method => matches!(kind, DeclarationKind::Fn(_)),
         }
     }
+}
+
+/// A family of number types written with its width as a generic argument (§1): `UInt<N>`, `Int<N>` or `Float<N>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumberFamily {
+    /// `UInt<N>`, the unsigned integers.
+    Unsigned,
+    /// `Int<N>`, the signed integers.
+    Signed,
+    /// `Float<N>`, the IEEE 754 floats.
+    Float,
+}
+
+impl NumberFamily {
+    /// The family's name as `std::core` declares it.
+    pub fn name(self) -> &'static str {
+        match self {
+            NumberFamily::Unsigned => "UInt",
+            NumberFamily::Signed => "Int",
+            NumberFamily::Float => "Float",
+        }
+    }
+
+    /// The language item of the family's declaration.
+    pub fn item(self) -> LanguageItem {
+        match self {
+            NumberFamily::Unsigned => LanguageItem::UnsignedFamily,
+            NumberFamily::Signed => LanguageItem::SignedFamily,
+            NumberFamily::Float => LanguageItem::FloatFamily,
+        }
+    }
+
+    /// The family and width a prelude name of a family gives (exception 7, P1.3): `u1` to `u128`, `i1` to `i128`,
+    /// `f16`, `f32`, `f64`, `f128`, and `usize` and `isize`, which are `UInt<64>` and `Int<64>` (§1 Resolution).
+    pub fn of_name(name: &str) -> Option<(NumberFamily, u8)> {
+        match name {
+            "usize" => return Some((NumberFamily::Unsigned, 64)),
+            "isize" => return Some((NumberFamily::Signed, 64)),
+            _ => {}
+        }
+        let digits = name.get(1..)?;
+        if digits.is_empty() || digits.starts_with('0') || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        let width: u16 = digits.parse().ok()?;
+        let family = match name.as_bytes().first()? {
+            b'u' if (1..=128).contains(&width) => NumberFamily::Unsigned,
+            b'i' if (1..=128).contains(&width) => NumberFamily::Signed,
+            b'f' if [16, 32, 64, 128].contains(&width) => NumberFamily::Float,
+            _ => return None,
+        };
+        Some((family, u8::try_from(width).ok()?))
+    }
+}
+
+/// A type the checker holds as its own, read from the intrinsic struct of `std::core` a name resolved to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrimitiveType {
+    /// `bool`.
+    Bool,
+    /// `str`.
+    Str,
+    /// `Event`.
+    Event,
+    /// `UInt`, `Int` or `Float`: with its width when a prelude name of the family gave one (`u8`), else written with
+    /// its width argument (`UInt<N>`).
+    Number {
+        /// The family.
+        family: NumberFamily,
+        /// The width the name gave, `None` for the family's own name.
+        width: Option<u8>,
+    },
 }
 
 /// Where a core function of `std/core.msl` may be called, or a core module placed (§14 table, "Allowed in"; §3's function
@@ -844,5 +979,28 @@ impl LanguageItems {
     /// Whether a name resolved to the declaration of `item`.
     pub fn names(&self, resolution: PomResolution, item: LanguageItem) -> bool {
         self.resolved(resolution) == Some(item)
+    }
+
+    /// The type of the language a name resolved to: an intrinsic struct of `std::core` the checker holds as its own, or a
+    /// prelude name of a family with its width. `None` for any other resolution.
+    pub fn primitive(&self, resolution: PomResolution) -> Option<PrimitiveType> {
+        match resolution {
+            PomResolution::Declaration(declaration) => self.item(declaration).and_then(LanguageItem::primitive_type),
+            PomResolution::PreludeFamily { declaration, width } => self.item(declaration).and_then(LanguageItem::number_family).map(|family| PrimitiveType::Number { family, width: Some(width) }),
+            _ => None,
+        }
+    }
+
+    /// What the prelude name of a family resolves to (exception 7): `u8` is the declaration of `UInt` with the width 8.
+    /// `None` when `name` is no such name or `std` does not declare the family.
+    pub fn prelude_family(&self, name: &str) -> Option<PomResolution> {
+        let (family, width) = NumberFamily::of_name(name)?;
+        Some(PomResolution::PreludeFamily { declaration: self.declaration(family.item())?, width })
+    }
+
+    /// The method `name` of the carrier traits of `std::core` (`Changes`, `Shared`, `Conserved`): `changed`, `prev`,
+    /// `others` or `inflow`, by the declaration of the trait's function. `None` for any other name.
+    pub fn carrier_method(&self, design: &Design, name: &str) -> Option<DeclarationId> {
+        LanguageItem::all().filter(|item| item.is_carrier_method()).filter_map(|item| self.declaration(item)).find(|declaration| design.declaration_data(*declaration).name.as_ref().is_some_and(|written| written.text == name))
     }
 }

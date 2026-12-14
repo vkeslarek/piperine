@@ -3563,6 +3563,54 @@ impl PartialOrd for str {
     extern "intrinsic" fn ge(self, other: Self) -> bool;
 }
 
+/// Every `UInt<N>` equals itself (H.8 rules 2 and 7).
+impl<const N: usize> Eq for UInt<N> {}
+
+/// Any two `UInt<N>` are ordered (H.8 rules 3 and 7).
+impl<const N: usize> Ord for UInt<N> {}
+
+/// `UInt<N>` may be shown (H.8 rules 5 and 7).
+impl<const N: usize> Debug for UInt<N> {}
+
+/// `UInt<N>` may be hashed (H.8 rules 5 and 7).
+impl<const N: usize> Hash for UInt<N> {}
+
+/// Every `Int<N>` equals itself (H.8 rules 2 and 7).
+impl<const N: usize> Eq for Int<N> {}
+
+/// Any two `Int<N>` are ordered (H.8 rules 3 and 7).
+impl<const N: usize> Ord for Int<N> {}
+
+/// `Int<N>` may be shown (H.8 rules 5 and 7).
+impl<const N: usize> Debug for Int<N> {}
+
+/// `Int<N>` may be hashed (H.8 rules 5 and 7).
+impl<const N: usize> Hash for Int<N> {}
+
+/// `Float<N>` may be shown (H.8 rules 5 and 7); it has no `Eq`, `Ord` or `Hash`, as NaN is not equal to itself.
+impl<const N: usize> Debug for Float<N> {}
+
+/// Every `bool` equals itself (H.8 rules 2 and 7); `bool` has no `PartialOrd`, so no `Ord`.
+impl Eq for bool {}
+
+/// `bool` may be shown (H.8 rules 5 and 7).
+impl Debug for bool {}
+
+/// `bool` may be hashed (H.8 rules 5 and 7).
+impl Hash for bool {}
+
+/// Every `str` equals itself (H.8 rules 2 and 7).
+impl Eq for str {}
+
+/// Any two `str` are ordered, lexicographically by code point (H.8 rules 3 and 7).
+impl Ord for str {}
+
+/// `str` may be shown (H.8 rules 5 and 7).
+impl Debug for str {}
+
+/// `str` may be hashed (H.8 rules 5 and 7).
+impl Hash for str {}
+
 /// `a & b` on `bool` (H.10, §1.5.3): the logic of two truth values, both operands evaluated.
 impl BitAnd for bool {
     extern "intrinsic" fn bitand(self, rhs: Self) -> Self;

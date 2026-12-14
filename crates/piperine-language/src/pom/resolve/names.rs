@@ -7,7 +7,6 @@
 //! sources and last the built-in table. A multi-segment path resolves segment
 //! by segment through `ResolveContext::walk`.
 
-use super::super::builtin::BuiltinKind;
 use std::collections::BTreeSet;
 
 use super::super::body::{BehaviorKind, BlockNode, BodyExpressionKind, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, BodyStatementKind, BodyTypeKind};
@@ -268,7 +267,6 @@ impl Names<'_, '_> {
                 let node = design.path_node(*p);
                 let found = self.path(*p, Prefer::Types);
                 let is_trait = match found {
-                    PomResolution::Builtin(b) => b.info().kind == BuiltinKind::Trait,
                     PomResolution::Declaration(d) => matches!(design.declaration_data(d).kind, DeclarationKind::Trait(_)),
                     _ => continue,
                 };

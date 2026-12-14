@@ -46,7 +46,7 @@ impl LengthTokens<'_> {
                 let segments = &self.design.path_node(*path).segments;
                 match segments.last().map(|segment| segment.resolution) {
                     Some(PomResolution::Declaration(declaration)) if segments.iter().all(|segment| segment.arguments.is_none()) => format!("type:{}", declaration.0),
-                    Some(PomResolution::Builtin(builtin)) if segments.iter().all(|segment| segment.arguments.is_none()) => format!("builtin:{builtin:?}"),
+                    Some(PomResolution::PreludeFamily { declaration, width }) if segments.iter().all(|segment| segment.arguments.is_none()) => format!("family:{}:{width}", declaration.0),
                     _ => format!("written:{}", written.0),
                 }
             }

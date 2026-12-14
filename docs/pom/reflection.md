@@ -157,7 +157,7 @@ the project and the `pub` items of its `prelude` are visible everywhere.
 use piperine_language::pom::{Design, Reflect};
 
 let design = Design::builder()
-    .std_source("lib.msl", "pub mod core { pub extern \"intrinsic\" trait Nature {} pub trait Discrete<V>: Nature {} }\npub mod prelude { pub nature Bit; impl crate::core::Discrete<bool> for Bit {} }")
+    .std_source("lib.msl", "pub mod core { pub extern \"intrinsic\" struct bool; pub extern \"intrinsic\" trait Nature {} pub trait Discrete<V>: Nature {} }\npub mod prelude { pub nature Bit; impl crate::core::Discrete<crate::core::bool> for Bit {} }")
     .source("top.msl", "mod b;\nmodule Top(p: Bit) {}")
     .source("b.msl", "pub module Inner() {}")
     .build();
@@ -1151,7 +1151,7 @@ An expression node.
 | `as_instance(self)` | `Option<ReflectedInstance<'d>>` | The instance this call is, when it is classified as one. |
 | `as_path(self)` | `Option<ReflectedPath<'d>>` | The path this expression is, when it is a path expression (`s`, `a::X`). |
 | `resolution(self)` | `PomResolution` | What this expression names: a path's last segment, a struct literal's path, a field access or method call's member, a call's callee. Every other expression names nothing and answers `Unresolved`. |
-| `target(self)` | `Option<Declaration<'d>>` | The declaration `resolution()` names, as a handle; none for an unresolved name, a built-in or a deferred one. |
+| `target(self)` | `Option<Declaration<'d>>` | The declaration `resolution()` names, as a handle; none for an unresolved name, a prelude family name, `gnd` or a deferred one. |
 | `children(self)` | `Vec<ReflectedExpression<'d>>` | The direct sub-expressions in source order (a call: callee, argument values, param-block values; an `if`: the condition, the expressions of the `then` statements, the `else`). A form holding a block lists the expressions of the block's statements. Types, patterns and generic arguments are not expressions and are not entered. |
 | `statement(self)` | `Option<ReflectedStatement<'d>>` | The nearest statement that holds this expression or an expression above it: its own statement when a statement lists it among its `children()`, else the one of its nearest ancestor that has one. |
 | `arguments(self)` | `Vec<ReflectedArgument<'d>>` | The call arguments of a call or a method call, in source order; empty for every other expression. |
@@ -1336,7 +1336,7 @@ A path node.
 | `enclosing(self)` | `Declaration<'d>` | The nearest declaration that contains it. |
 | `text(self)` | `&'d str` | The authored text. |
 | `resolution(self)` | `PomResolution` | What the path names: the resolution of its last segment. |
-| `target(self)` | `Option<Declaration<'d>>` | The declaration the path names, as a handle; none when the last segment is unresolved, a built-in or deferred. |
+| `target(self)` | `Option<Declaration<'d>>` | The declaration the path names, as a handle; none when the last segment is unresolved, a prelude family name, `gnd` or deferred. |
 
 A path stores one resolution per segment (`segments()[i].res`); the path's own resolution is that
 of its last segment. `target()` turns it into the declaration handle.
@@ -1437,15 +1437,13 @@ assert!(m.port("a").unwrap().writers().is_empty());                         // r
 
 A few public functions live on storage types rather than handles.
 
-#### `BuiltinId`
+#### `NumberFamily`
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `info(self)` | `&'static BuiltinInfo` | The table row; for a sized type, the row of its family. |
-| `number_family(self)` | `Option<NumberFamily>` | The family of the rows `UInt`, `Int` and `Float`, the names written with a width argument. |
-| `carrier_method(self)` | `Option<CarrierMethod>` | The carrier method this entry is when it is one of the four method rows. |
-| `width(self)` | `Option<u8>` | The width of a `uN`, `iN` or `fN` entry. |
-| `name(self)` | `String` | The exact spelling: `u8` for the entry the family row `uN` gives width 8. |
+| `of_name(name: &str)` | `Option<(NumberFamily, u8)>` | The family and width a prelude family name gives (`u8`, `f64`, `usize`); `None` for any other name. |
+| `name(self)` | `&'static str` | The family's name in `std::core`: `UInt`, `Int` or `Float`. |
+| `item(self)` | `LanguageItem` | The language item of the family's declaration. |
 
 #### `PomIndex`
 

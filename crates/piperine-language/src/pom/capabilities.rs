@@ -6,7 +6,6 @@
 
 use super::Design;
 use super::body::{BodyExpressionKind, BodyStatementKind, BodyTypeKind, ProbeRole};
-use super::builtin::BuiltinRole;
 use super::declaration::{DeclarationKind, FnParamData, GenericParamData};
 use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId};
 use super::language_items::LanguageItem;
@@ -130,7 +129,7 @@ impl Design {
         let mut seen = Vec::new();
         while let Some(resolution) = pending.pop() {
             match resolution {
-                PomResolution::Builtin(builtin) if builtin.role() == BuiltinRole::NatureBound => return true,
+                resolution if self.language_items().names(resolution, LanguageItem::NatureBound) => return true,
                 PomResolution::Declaration(declaration) if !seen.contains(&declaration) => {
                     seen.push(declaration);
                     if let DeclarationKind::Trait(data) = &self.declaration_data(declaration).kind {

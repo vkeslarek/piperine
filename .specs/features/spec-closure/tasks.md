@@ -5080,9 +5080,9 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C41 (NAME-01 AC 1): `resolve::name01_ac1_resolve_name_model_keyword_appendix_declaration_crate` passes (`lang-pom`)
-- [ ] C42 (NAME-01 AC 2): `resolve::name01_ac2_item_provided_engine_std_declare_extern_intrinsic` passes (`lang-pom`)
-- [ ] C44 (NAME-01 AC 4): `resolve::name01_ac4_std_item_named_short_name_full_path` passes (`lang-pom`)
+- [x] C41 (NAME-01 AC 1): `resolve::name01_ac1_resolve_name_model_keyword_appendix_declaration_crate` passes (`lang-pom`)
+- [x] C42 (NAME-01 AC 2): `resolve::name01_ac2_item_provided_engine_std_declare_extern_intrinsic` passes (`lang-pom`)
+- [x] C44 (NAME-01 AC 4): `resolve::name01_ac4_std_item_named_short_name_full_path` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-pom
@@ -5112,6 +5112,7 @@ T461 -> T462
 #### T146: `uN`, `iN`, `fN`, `usize`, `isize`
 
 **What**: A `PreludeFamily` answer resolves `uN`, `iN`, `fN`, `usize`, `isize` to `UInt<N>`, `Int<N>`, `Float<N>`, `UInt<64>`, `Int<64>` as a resolution link; the POM keeps the name as written.
+**Note** (2026-12-14, the T144 implementer): deleting `BUILTINS` left `u8` and its kin no other way to resolve, so T144 landed the answer: `PomResolution::PreludeFamily { declaration, width }`, written by `LanguageItems::prelude_family` after every scope and the prelude (`pom/resolve/context.rs`, `scope_lookup`), the family read by identity (`NumberFamily::of_name`, `pom/language_items.rs`). What is left to this task is its criterion C47 and, if it still reads better, the move of the answer into `prelude_family.rs`.
 **Where**: `crates/piperine-language/src/pom/resolve/prelude_family.rs`
 **Depends on**: T144
 **Requirement**: NAME-02

@@ -505,7 +505,7 @@ fn design_and_storage_types_implement_serde() {
     StorageBound::serde::<(BindingData, BindingOrigin, DefinitionData, GenerationData, GenerationElseNode, BehaviorData, ReactionData)>();
     StorageBound::serde::<(ExpressionNode, BodyExpressionKind, StatementNode, BodyStatementKind, PatternNode, BodyPatternKind, TypeNode, BodyTypeKind, PathNode, PathSegment)>();
     StorageBound::serde::<(BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, Literal, LiteralKind)>();
-    StorageBound::serde::<(PomResolution, DeferReason, CallClass, StructClass, PortKind, NatureKind, BuiltinId)>();
+    StorageBound::serde::<(PomResolution, DeferReason, CallClass, StructClass, PortKind, NatureKind)>();
     StorageBound::serde::<(PomMetadata, PomDoc, AttributeNode, AttributeInputNode, AttributeArgumentNode, Import, PomIndex, ReferenceId, WriterId)>();
 }
 

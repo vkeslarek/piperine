@@ -56,7 +56,7 @@ impl CalleeLinks {
                 BodyExpressionKind::Call { callee, class: piperine_language::pom::CallClass::Probe, .. } => {
                     let BodyExpressionKind::Path(path) = &design.expression_node(*callee).kind else { panic!("a probe through a path") };
                     let res = design.path_node(*path).segments.last().map(|s| s.resolution);
-                    assert!(matches!(res, Some(piperine_language::pom::PomResolution::Declaration(_) | piperine_language::pom::PomResolution::Builtin(_))), "{text}");
+                    assert!(matches!(res, Some(piperine_language::pom::PomResolution::Declaration(_))), "{text}");
                 }
                 // `Some(x)` is linked as a probe is, by its own path, to the variant of `std/option.msl`
                 BodyExpressionKind::Call { callee, .. } if matches!(&design.expression_node(*callee).kind, BodyExpressionKind::Path(path) if design.path_node(*path).segments.last().is_some_and(|s| design.language_items().names(s.resolution, piperine_language::pom::LanguageItem::OptionSome))) => {}

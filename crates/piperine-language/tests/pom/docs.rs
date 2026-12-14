@@ -190,19 +190,6 @@ impl SpecAppendix {
             })
             .collect()
     }
-
-    /// The `(name, kind)` of every `row(..)` of `BUILTINS` in `src/pom/builtin.rs`.
-    fn builtin_rows() -> Vec<(String, String)> {
-        let text = std::fs::read_to_string(PomSourceTree::repository().join("crates/piperine-language/src/pom/builtin.rs")).unwrap();
-        text.lines()
-            .filter_map(|l| {
-                let rest = l.trim_start().strip_prefix("BuiltinInfo::new(\"")?;
-                let (name, rest) = rest.split_once('"')?;
-                let kind = rest.split("BuiltinKind::").nth(1)?.split(|c: char| !c.is_alphanumeric()).next()?;
-                Some((name.to_string(), kind.to_string()))
-            })
-            .collect()
-    }
 }
 
 #[test]
@@ -345,18 +332,17 @@ fn every_code_the_pom_reports_is_documented() {
 }
 
 #[test]
-fn every_builtin_row_is_documented() {
-    let rows = SpecAppendix::builtin_rows();
-    assert!(rows.len() >= 18 && rows.iter().any(|(n, k)| n == "gnd" && k == "Node"), "the scrape found only {rows:?}");
-    let table = PomDocs::section_rows(&PomDocs::page_of("resolution.md"), "## The built-in table");
-    let mut missing = Vec::new();
-    for (name, kind) in &rows {
-        let named = table.iter().any(|r| r.first().is_some_and(|c| c.as_str() == format!("`{kind}`")) && r.get(1).is_some_and(|c| c.contains(&format!("`{name}`"))));
-        if !named {
-            missing.push(format!("{kind} {name}"));
-        }
-    }
-    assert!(missing.is_empty(), "the built-in table of resolution.md has no entry for: {missing:?}");
+fn every_name_the_language_gives_is_documented() {
+    // T144: each language item of a primitive, a bound or a carrier method is a row of the table of resolution.md, by its
+    // path from the root of `std`.
+    let items: Vec<piperine_language::pom::LanguageItem> = piperine_language::pom::LanguageItem::all()
+        .filter(|item| item.primitive_type().is_some() || item.is_carrier_method() || matches!(item, piperine_language::pom::LanguageItem::NatureBound | piperine_language::pom::LanguageItem::FnBound))
+        .collect();
+    assert_eq!(items.len(), 12, "six structs, two bounds and four carrier methods: {items:?}");
+    let table = PomDocs::section_rows(&PomDocs::page_of("resolution.md"), "## Primitives and language items");
+    let missing: Vec<&str> = items.iter().map(|item| item.path()).filter(|path| !table.iter().any(|row| row.get(2).is_some_and(|cell| cell.contains(&format!("`{path}`"))))).collect();
+    assert!(missing.is_empty(), "the table of resolution.md has no entry for: {missing:?}");
+    assert!(table.iter().any(|row| row.get(1).is_some_and(|cell| cell.contains("`gnd`"))), "the keyword `gnd` has its row");
 }
 
 #[test]
@@ -463,17 +449,19 @@ fn members_doc_lists_the_blanket_step() {
 }
 
 #[test]
-fn the_builtin_table_doc_has_no_const_row() {
-    // STD-17 AC 1: the table has no `Const` row and the page says where the constants went.
+fn the_resolution_doc_says_where_the_constants_are() {
+    // STD-17 AC 1: the constants are no row of the language's names, and the page says where they went; T144: the table of
+    // built-in names and its types are gone from the model.
     let page = PomDocs::page_of("resolution.md");
-    let table = PomDocs::section_rows(&page, "## The built-in table");
-    assert!(!table.is_empty(), "the built-in table is found");
-    assert!(table.iter().all(|r| r.first().is_none_or(|c| c.as_str() != "`Const`")), "no `Const` row");
+    let table = PomDocs::section_rows(&page, "## Primitives and language items");
+    assert!(!table.is_empty(), "the table of the language's names is found");
+    assert!(table.iter().all(|r| r.iter().all(|cell| !cell.contains("`PI`") && !cell.contains("constants::"))), "no constant row");
     let sentence = page.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(sentence.contains("`std::constants`") && sentence.contains("The constants of §1"), "the page says the constants of §1 are items of `std::constants`");
     let model = PomDocs::page_of("model.md");
-    let kinds = PomDocs::section_rows(&model, "### `BuiltinKind`");
-    assert!(kinds.iter().all(|r| r.first().is_none_or(|c| c.as_str() != "`Const`")), "BuiltinKind has no `Const` variant row");
+    for gone in ["### `BuiltinKind`", "### `BuiltinInfo`", "### `BuiltinRole`", "### `BuiltinId`", "### `CarrierMethod`"] {
+        assert!(!model.contains(gone), "model.md still documents {gone}");
+    }
 }
 
 /// One statement of `docs/pom/` that describes a form the implementation still has, although the

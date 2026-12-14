@@ -228,7 +228,7 @@ impl AnalogTyping<'_, '_> {
                 Some(role) => return Some(role),
                 None => AnalogForm::ProbeThroughThisName,
             },
-            PomResolution::Builtin(_) => AnalogForm::ProbeThroughThisName,
+            PomResolution::PreludeFamily { .. } | PomResolution::Ground => AnalogForm::ProbeThroughThisName,
             PomResolution::Deferred(_) | PomResolution::Unresolved => AnalogForm::ProbeThroughUnresolvedName,
         };
         self.refuse(file, span, form);

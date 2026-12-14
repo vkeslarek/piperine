@@ -116,9 +116,10 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
 }
 
 impl BoundCheck<'_, '_> {
-    /// Whether a `std` impl of the trait `item` is written for `ty` (the leaf impls of `RecordValue`, `TableRow` and
-    /// `Integer`, in `std/records.msl` and `std/io.msl`).
-    fn std_impl_exists(&mut self, item: LanguageItem, ty: &CheckedType) -> bool {
+    /// Whether an impl of the library trait `item` applies to `ty`: the leaf impls of `RecordValue`, `TableRow` and
+    /// `Integer` in `std/records.msl` and `std/io.msl`, those of the traits of H.8 for the primitives in `std/numbers.msl`
+    /// (H.8 rule 7), or a project's own.
+    pub(in crate::types) fn impl_exists(&mut self, item: LanguageItem, ty: &CheckedType) -> bool {
         let Some(declaration) = self.checker.state.design.language_items().declaration(item) else { return false };
         let table = std::rc::Rc::clone(&self.checker.state.traits);
         let checker = &mut *self.checker;
@@ -138,7 +139,7 @@ impl BoundCheck<'_, '_> {
                 Some(fields) => fields.iter().all(|field| self.carries_table_row(&field.value_type)),
                 None => false,
             },
-            other => self.std_impl_exists(LanguageItem::TableRow, other),
+            other => self.impl_exists(LanguageItem::TableRow, other),
         }
     }
 
@@ -171,7 +172,7 @@ impl BoundCheck<'_, '_> {
                 None => false,
             },
             CheckedType::Enum(_) => self.checker.trait_typing().repr_levels(ty).is_some() || self.checker.expressions().is_plain_composite(ty, true),
-            other => self.std_impl_exists(LanguageItem::RecordValue, other),
+            other => self.impl_exists(LanguageItem::RecordValue, other),
         }
     }
 

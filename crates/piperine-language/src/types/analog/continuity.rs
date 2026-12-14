@@ -100,7 +100,7 @@ impl AnalogTyping<'_, '_> {
         match &node.kind {
             BodyExpressionKind::Call { class: CallClass::Probe, .. } => return true,
             // `p.inflow()` is a probe of the ammeter branch (§6 rule 5).
-            BodyExpressionKind::MethodCall { resolution: PomResolution::Builtin(id), .. } if Builtin::of(*id) == Some(Builtin::Inflow) => return true,
+            BodyExpressionKind::MethodCall { resolution, .. } if Builtin::resolved(self.state.design, *resolution) == Some(Builtin::Inflow) => return true,
             BodyExpressionKind::Path(path) => {
                 return match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                     Some(PomResolution::Declaration(d)) => match self.state.analog.continuity.initializers.get(&d).copied() {

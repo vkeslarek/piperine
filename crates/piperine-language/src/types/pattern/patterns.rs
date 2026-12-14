@@ -62,7 +62,7 @@ impl PatternTyping<'_, '_> {
         match &node.kind {
             BodyPatternKind::Wild => Some(Matched::covering(Covers::All)),
             BodyPatternKind::Identifier { name, sub, binding, resolution: PomResolution::Unresolved, .. } => self.binder(file, node.span, name, *binding, *sub, scrut),
-            BodyPatternKind::Identifier { sub: None, resolution: res @ (PomResolution::Declaration(_) | PomResolution::Builtin(_)), .. } => self.path_pattern(file, node.span, *res, scrut),
+            BodyPatternKind::Identifier { sub: None, resolution: res @ (PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground), .. } => self.path_pattern(file, node.span, *res, scrut),
             BodyPatternKind::Path(path) => {
                 let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
                 self.path_pattern(file, node.span, res, scrut)

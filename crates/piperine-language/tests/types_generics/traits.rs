@@ -205,7 +205,7 @@ fn an_impl_is_written_in_the_crate_of_the_trait_or_of_the_type() {
     let own_type = "use util::Tr;\nstruct S { a: f64 }\nimpl Tr for S { fn f(self) -> f64 { 1.0 } }\n";
     let foreign = "use util::Tr;\nimpl Tr for f64 { fn f(self) -> f64 { 1.0 } }\n";
     for (src, expected) in [(own_type, 0), (foreign, 1)] {
-        let design = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "").source("app/lib.msl", src).source("util/lib.msl", lib).crates(graph.clone()).build();
+        let design = PomSource::primitive_library(Design::builder()).source("app/lib.msl", src).source("util/lib.msl", lib).crates(graph.clone()).build();
         assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
         let found = piperine_language::types::Types::check_model(&design).err().unwrap_or_default();
         assert_eq!(found.len(), expected, "{src}: {found:?}");

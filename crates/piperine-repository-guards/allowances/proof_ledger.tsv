@@ -278,10 +278,7 @@ spec-closure	C388	run lang-elab-digital names no test digital::edge12_guard_read
 spec-closure	C389	run lang-types-values names no test operators::edge13_user_nature_implements_add_b_written_two
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
 spec-closure	C390	run lang-types-generics names no test lookup::edge14_library_implements_trait_function_changed_bit_u8
-spec-closure	C41	run lang-pom names no test resolve::name01_ac1_resolve_name_model_keyword_appendix_declaration_crate
-spec-closure	C42	run lang-pom names no test resolve::name01_ac2_item_provided_engine_std_declare_extern_intrinsic
 spec-closure	C43	run lang-pom names no test resolve::name01_ac3_extern_intrinsic_stage_written_outside_std_report
-spec-closure	C44	run lang-pom names no test resolve::name01_ac4_std_item_named_short_name_full_path
 spec-closure	C45	run lang-pom names no test resolve::name01_ac5_local_item_binding_has_name_prelude_item
 spec-closure	C47	run lang-pom names no test resolve::name02_ac2_model_writes_un_fn_usize_isize_resolve
 spec-closure	C48	run lang-types-generics names no test traits::name03_ac1_crate_other_than_std_writes_impl_intrinsic
@@ -380,3 +377,14 @@ spec-closure	C449	run lang-std names no test library::hist02_ac6_declare_charge_
 spec-closure	C450	run parity-behavior names no test behavioral_sources::sm19_ac5_closure_calls_ddt_control_net_matches_ngspice
 # host-ii C20 (done): the rule it proved, a resistor as tf input is P0010, was superseded by 48409594c (a non-source input is driven by a unit current); spec-closure phase 2 fix round 5 (V23R3-3) renamed the test to what it now proves, tf_input_is_a_voltage_source_or_an_instance_driven_by_a_unit_current.
 host-ii	C20	run apianalyses names no test tf_input_must_be_a_voltage_source
+# spec-closure T144 (NAME-01): the compiler's table of built-in names (`BUILTINS`) is deleted, and the tests that proved its rows went
+# with it. What they held is proved over the declarations of `std` now: `every_name_the_language_gives_is_documented` (docs),
+# `the_library_traits_and_types_match_the_appendix`, `primitive_names_resolve_to_declarations_of_std_core`, `the_constants_are_declarations_of_std`
+# and `the_names_the_language_gave_are_language_items` (resolve), `the_resolution_doc_says_where_the_constants_are` (docs).
+msl-polish	C126	run docs names no test every_builtin_row_is_documented
+msl-polish	C9	run resolve names no test resolve::builtin_table_matches_appendix_methods
+msl-pom	C42	run resolve names no test builtin_names_resolve_to_table_entries
+msl-stdlib	C88	run resolve names no test the_constants_are_not_builtin
+msl-stdlib	C91	run resolve names no test the_core_rows_are_unchanged
+msl-stdlib	C95	run docs names no test the_builtin_table_doc_has_no_const_row
+value-semantics	C32	run resolve names no test resolve::builtin_table_matches_appendix_methods

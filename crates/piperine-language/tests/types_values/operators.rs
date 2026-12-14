@@ -5,7 +5,7 @@
 //! refusals of control, `analog`, arithmetic and `derive` are asked of `Quad` and of the library's own `Logic<4>`.
 
 
-use piperine_language::pom::{BUILTINS, DeclarationKind, Reflect};
+use piperine_language::pom::{DeclarationKind, Reflect};
 use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 
@@ -220,8 +220,8 @@ fn logic_is_compiled_from_the_library_source() {
     // EU-07 AC 1 (C23, §22.1.1): `Logic<N>` is a struct of `std/logic.msl` and no table of the language names it; the
     // operators of H.10 and `From` are its `impl`s, so `Logic::from(5u4) & ..` is a `Logic<4>`, `==` is a `Logic<1>`
     // (`Out`), and `to_bits()` is an `Option<UInt<4>>`
-    assert!(BUILTINS.iter().all(|row| !row.name.starts_with("Logic")), "no built-in row names Logic");
     let design = piperine_language::pom::Design::builder().source("top.msl", "module Top() { }").build();
+    assert!(piperine_language::pom::LanguageItem::all().all(|item| item.primitive_type().is_none() || !item.path().contains("Logic")), "no primitive of the language is Logic");
     let logic = design.std_crate().find("logic::Logic").expect("std declares logic::Logic");
     assert!(logic.file().name().ends_with("logic.msl"), "declared in {}", logic.file().name());
     let body = "let a = Logic::from(5u4); let b = a & a; let c = a == a; let d = a.to_bits(); let e = !a; let f = a & 3u4; let g = 3u4 | a;";

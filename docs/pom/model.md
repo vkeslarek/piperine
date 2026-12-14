@@ -1074,7 +1074,8 @@ What a name refers to.
 | --- | --- | --- |
 | `Unresolved` | — | Not looked at yet, or nothing has that name (then `E0161`). |
 | `Declaration` | `(DeclarationId)` | A declaration of this design. |
-| `Builtin` | `(BuiltinId)` | An entry of the built-in table. |
+| `PreludeFamily` | `{ declaration: DeclarationId, width: u8 }` | A prelude name of a family of numbers (`u8`, `i32`, `f64`, `usize`, `isize`; exception 7): the intrinsic struct `UInt`, `Int` or `Float` of `std::core`, with the width the name gives. |
+| `Ground` | — | The contextual keyword `gnd` (Appendix A rule 7), the one name that is no declaration. `PomResolution::GROUND_KEYWORD` is its spelling. |
 | `Deferred` | `(DeferReason)` | Needs type inference; no diagnostic. |
 
 ### `DeferReason`
@@ -1344,7 +1345,21 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `Range` | — | `std::sequences::Range`, the type of a range expression (§1.5.11, H.6). |
 | `FloatAbs` … `BoolThenSome` | — | The intrinsic methods of `std/numbers.msl`, one variant per declaration (`FloatSqrt` is `std::numbers::Float::sqrt`, `SignedAbs` is `std::numbers::Int::abs`): the methods of Appendix H.1 to H.3, each lowered through `IntrinsicBinding` (`types/callee.rs`). |
 | `OptionIsSome` … `IteratorAll` | — | The intrinsic methods of `std/option.msl` and `std/sequences.msl`, one variant per declaration (`OptionMap` is `std::option::Option::map`, `ArrayLen` is `std::sequences::[T; N]::len`): the methods of Appendix H.4 to H.7, each lowered through `IntrinsicBinding`. |
+| `Bool` | — | `std::core::bool`, the intrinsic struct of the truth value (§1.1.1). |
+| `Str` | — | `std::core::str`, the intrinsic struct of the string (§1.2). |
+| `Event` | — | `std::core::Event`, the intrinsic struct of the event (§13). |
+| `UnsignedFamily` | — | `std::core::UInt`, the family of unsigned integers written with their width (`UInt<N>`); `uN` and `usize` name it with a width (`PomResolution::PreludeFamily`). |
+| `SignedFamily` | — | `std::core::Int`, the family of signed integers; `iN` and `isize` name it with a width. |
+| `FloatFamily` | — | `std::core::Float`, the family of floats; `fN` names it with a width. |
+| `NatureBound` | — | `std::core::Nature`, the bound of a parameter that stands for a nature (§4). |
+| `FnBound` | — | `std::core::Fn`, the bound of a callable (§3). |
+| `ChangesChanged` | — | `std::core::Changes::changed`, the method of the carrier trait `std::core::Changes` (§14.1), whose value the engine reads from what the receiver is declared as. |
+| `ChangesPrevious` | — | `std::core::Changes::prev`, the other method of `std::core::Changes` (§14.1). |
+| `SharedOthers` | — | `std::core::Shared::others`, the method of the carrier trait `std::core::Shared` (§14.9). |
+| `ConservedInflow` | — | `std::core::Conserved::inflow`, the method of the carrier trait `std::core::Conserved` (§14.12). |
 | `Iterator` | — | `std::sequences::Iterator`, the type of an iterator (H.7). |
+
+`number_family()` gives the `NumberFamily` of `UnsignedFamily`, `SignedFamily` and `FloatFamily`, `primitive_type()` the `PrimitiveType` of the six intrinsic structs, and `is_carrier_method()` tells the four carrier methods.
 
 ### `LanguageItems`
 
@@ -1361,6 +1376,9 @@ The declarations of the language items of one design, found once from `std`'s ow
 | `core_function(resolution)` | The core function of `std::core` a name resolved to, `None` for any other resolution. |
 | `names_probe_function(resolution)` | Whether a name resolved to `potential` or `flow`. |
 | `probe_role(resolution)` | The quantity a call of `potential` or `flow` reads (`ProbeRole::Potential`, `ProbeRole::Flow`), `None` for any other name. |
+| `primitive(resolution)` | The `PrimitiveType` a name resolved to: one of the six intrinsic structs of `std::core`, or a prelude family name with its width; `None` for any other resolution. |
+| `prelude_family(name)` | What a prelude name of a family resolves to (`u8` is `PreludeFamily` of `UInt` with the width 8), `None` for any other name or when `std` declares no such family. |
+| `carrier_method(design, name)` | The declaration of the method `name` of the carrier traits (`changed`, `prev`, `others`, `inflow`), `None` for any other name. |
 
 `Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`). `Design::core_function_class(declaration)` is the class of a core function, read from the namespace that declares it, `None` for any other declaration.
 
@@ -1416,65 +1434,15 @@ The stage `#[stage(S)]` on an `extern "intrinsic"` item gives to its result (App
 
 The embedded standard library as a host or a test reads it. `StandardLibrary::file("std/traits.msl")` is the text of one embedded file, for a design that builds its own `std` from some of them; `StandardLibrary::paths()` is the path of every embedded file, the root first. A design reads a file of `std` only when a file it has read names its namespace (§3.6.2), so a namespace no path reaches is not in its POM.
 
-## The built-in table
+## Primitives
 
-The closed table of names the language provides without a declaration.
-
-### `BuiltinKind`
-
-*enum* in `src/pom/builtin.rs`.
-
-What a built-in is.
-
-| Variant | Payload | Meaning |
-| --- | --- | --- |
-| `Type` | — | A primitive or built-in type. |
-| `Trait` | — | A built-in bound. |
-| `Method` | — | A built-in method (`changed`, `prev`, `others`, `inflow`); reached only as a member, never as a name. |
-| `Node` | — | A reference node (`gnd`). |
-
-### `BuiltinInfo`
-
-*struct* in `src/pom/builtin.rs`.
-
-One row of `BUILTINS`.
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `name` | `&'static str` | The spelling; `uN`, `iN` and `fN` stand for every width of the family. |
-| `kind` | `BuiltinKind` | What the built-in is. |
-| `role` | `BuiltinRole` | What the row is, which the readers of the table match instead of its spelling. |
-| `section` | `&'static str` | The spec section that defines it. |
-
-### `BuiltinRole`
-
-*enum* in `src/pom/builtin.rs`.
-
-What a row of `BUILTINS` is to the checker and the elaborator: the one place a primitive, a family, a bound, `gnd` or a carrier method is told from another. `BuiltinId::role` gives it.
-
-| Variant | Payload | Meaning |
-| --- | --- | --- |
-| `SizedUnsigned` | — | `uN`: the unsigned integer of each width 1 to 128. |
-| `SizedSigned` | — | `iN`: the signed integer of each width 1 to 128. |
-| `SizedFloat` | — | `fN`: the float of width 16, 32, 64 or 128. |
-| `Bool` | — | `bool`. |
-| `Usize` | — | `usize`, `UInt<64>` (§1 Resolution). |
-| `Isize` | — | `isize`, `Int<64>` (§1 Resolution). |
-| `UnsignedFamily` | — | `UInt`, written with its width: `UInt<N>`. |
-| `SignedFamily` | — | `Int`, written with its width: `Int<N>`. |
-| `FloatFamily` | — | `Float`, written with its width: `Float<N>`. |
-| `Event` | — | `Event` (§13). |
-| `Str` | — | `str` (§1.2.9). |
-| `NatureBound` | — | The bound `Nature` (§4). |
-| `FnBound` | — | The bound `Fn` (§3). |
-| `Ground` | — | `gnd` (§6). |
-| `Carrier` | `CarrierMethod` | A method of a carrier. |
+The primitive types are the intrinsic structs of `std::core` (`bool`, `str`, `Event`, `UInt`, `Int`, `Float`): a name of one resolves to its declaration, or to `PomResolution::PreludeFamily` for a family name with its width, and `LanguageItems::primitive` reads either as a `PrimitiveType`. No table of names stands beside `std`.
 
 ### `NumberFamily`
 
-*enum* in `src/pom/builtin.rs`.
+*enum* in `src/pom/language_items.rs`.
 
-A family of number types written with its width as a generic argument (§1). `BuiltinId::number_family` gives it for the rows `UInt`, `Int` and `Float`; `name()` is its spelling.
+A family of number types written with its width as a generic argument (§1). `LanguageItem::number_family` gives it for `UnsignedFamily`, `SignedFamily` and `FloatFamily`; `name()` is the family's name in `std::core`, `item()` its language item, and `of_name(name)` the family and width of a prelude name (`u8`, `f64`, `usize`), `None` for any other name.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
@@ -1482,28 +1450,18 @@ A family of number types written with its width as a generic argument (§1). `Bu
 | `Signed` | — | `Int<N>`, the signed integers. |
 | `Float` | — | `Float<N>`, the IEEE 754 floats. |
 
-### `CarrierMethod`
+### `PrimitiveType`
 
-*enum* in `src/pom/builtin.rs`.
+*enum* in `src/pom/language_items.rs`.
 
-The four methods of a carrier that stay rows of `BUILTINS` (`std/lib.msl`, `Kept S13`). `BuiltinId::carrier_method` gives it for those rows.
+A type the checker holds as its own, read from the intrinsic struct of `std::core` a name resolved to.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |
-| `Changed` | — | `changed`, §14.9. |
-| `Previous` | — | `prev`, §14.12. |
-| `Others` | — | `others`, §14.12. |
-| `Inflow` | — | `inflow`, §14.1. |
-
-### `BuiltinId`
-
-*struct* in `src/pom/builtin.rs`.
-
-An entry of the built-in table. The low byte is the row of `BUILTINS`; the high byte is the width of a `uN`, `iN` or `fN` type (0 otherwise).
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `0` | `u16` | The row index. |
+| `Bool` | — | `bool`. |
+| `Str` | — | `str`. |
+| `Event` | — | `Event`. |
+| `Number` | `{ family: NumberFamily, width: Option<u8> }` | `UInt`, `Int` or `Float`: with the width a prelude family name gave (`u8`), `None` for the family's own name written with its width argument (`UInt<N>`). |
 
 ## Handles
 

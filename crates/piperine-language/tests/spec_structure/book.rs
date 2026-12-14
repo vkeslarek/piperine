@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use piperine_language::pom::{BUILTINS, BuiltinKind, Design, LanguageItem, Reflect};
+use piperine_language::pom::{Design, LanguageItem, PomResolution, Reflect};
 use piperine_language_fixtures::spec_corpus::SpecCorpus;
 
 /// Reads the Book: its blocks, chapters, headings and code spans.
@@ -113,12 +113,13 @@ impl EmbeddedPrelude {
         Design::builder().source("top.msl", "").build()
     }
 
-    /// The core names of §14, read from the built-in table and from the core primitives `std::core` declares (its
-    /// functions, its modules and `settle`), and the two the table does not carry as rows of those kinds.
+    /// The core names of §14: the carrier methods and the core primitives `std::core` declares (its functions, its modules
+    /// and `settle`), each by its language item, the keyword `gnd`, and `Nature` and `str`.
     fn core_names() -> Vec<String> {
-        let kinds = [BuiltinKind::Method, BuiltinKind::Node];
-        let mut names: Vec<String> = BUILTINS.iter().filter(|r| kinds.contains(&r.kind)).map(|r| r.name.to_string()).collect();
         let design = Self::embedded();
+        let methods = LanguageItem::all().filter(|item| item.is_carrier_method()).filter_map(|item| design.language_items().declaration(item));
+        let mut names: Vec<String> = methods.filter_map(|declaration| design.declaration(declaration).name().map(String::from)).collect();
+        names.push(PomResolution::GROUND_KEYWORD.to_string());
         let declared = LanguageItem::all().filter(|item| item.is_core_function() || item.is_core_module()).filter_map(|item| design.language_items().declaration(item));
         names.extend(declared.filter_map(|declaration| design.declaration(declaration).name().map(String::from)));
         names.extend(["Nature", "str"].map(String::from));

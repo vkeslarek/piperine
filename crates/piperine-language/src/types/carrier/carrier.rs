@@ -251,7 +251,7 @@ impl CarrierTyping<'_, '_> {
     /// other segment.
     pub(in crate::types) fn path_owner_type(&mut self, file: FileId, span: Span, owner: PomResolution) -> Option<CheckedType> {
         match owner {
-            PomResolution::Builtin(id) => CheckedType::primitive(id).filter(|ty| *ty != CheckedType::Event),
+            owner if let Some(primitive) = self.state.design.language_items().primitive(owner) => CheckedType::primitive(primitive).filter(|ty| *ty != CheckedType::Event),
             PomResolution::Declaration(decl) if self.generics().parameter_owner(owner).is_some() => Some(CheckedType::Param(decl)),
             PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) => self.expressions().enum_type(decl, file, span),
             PomResolution::Declaration(decl) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Struct(_)) => self.expressions().struct_type(decl, file, span),

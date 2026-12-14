@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::builtin::BuiltinRole;
 use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyStatementKind, BodyTypeKind};
 use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData, Name};
 use super::super::Design;
@@ -279,7 +278,7 @@ impl<'design> Classifier<'design> {
         match self.design.type_resolution(ty) {
             PomResolution::Declaration(d) if bundles.contains(&d) => PortKind::Bundle,
             PomResolution::Declaration(d) if self.design.has_unresolved_bound(d) => PortKind::Unknown,
-            PomResolution::Declaration(_) | PomResolution::Builtin(_) => PortKind::ValueInput,
+            PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground => PortKind::ValueInput,
             PomResolution::Unresolved | PomResolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
                 // Tuples of values are values; `_` and a missing name tell nothing.
                 BodyTypeKind::Tuple(_) => PortKind::ValueInput,
@@ -464,7 +463,7 @@ impl<'design> Classifier<'design> {
     /// Is `generic` a generic parameter with an `Fn(..)` bound?
     fn is_fn_bounded(&self, generic: DeclarationId) -> bool {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.design.declaration_data(generic).kind else { return false };
-        bounds.iter().any(|b| matches!(self.design.bound_resolution(*b), PomResolution::Builtin(t) if t.role() == BuiltinRole::FnBound))
+        bounds.iter().any(|b| self.design.language_items().names(self.design.bound_resolution(*b), LanguageItem::FnBound))
     }
 
 

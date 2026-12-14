@@ -7,15 +7,47 @@ use piperine_language::pom::{Design, DesignBuilder, StandardLibrary};
 pub struct PomSource;
 
 impl PomSource {
-    /// A design of one in-memory root file named `top.msl`, over an empty standard library: the
-    /// targets that use it test lowering, resolution and structure, not the library's content.
+    /// A design of one in-memory root file named `top.msl`, over a standard library of the primitives alone (the
+    /// declarations [`PomSource::primitives`] reads from `std/core.msl`, re-exported by the prelude): the targets that use
+    /// it test lowering, resolution and structure, not the library's content.
     pub fn build(src: &str) -> Design {
-        Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "").source("top.msl", src).build()
+        PomSource::primitive_library(Design::builder()).source("top.msl", src).build()
+    }
+
+    /// The [`PomSource::primitives`] as the inline namespace `core` of a library's root file (`pub mod core { .. }`), for a
+    /// test library whose files are counted or named.
+    pub fn inline_core() -> String {
+        format!("pub mod core {{\n{}}}\n", PomSource::primitives())
+    }
+
+    /// `builder` with the smallest standard library a model can name a type in: a prelude that re-exports the
+    /// [`PomSource::primitives`] of its namespace `core`, and nothing else.
+    pub fn primitive_library(builder: DesignBuilder) -> DesignBuilder {
+        builder.std_source("lib.msl", "pub mod prelude;\npub mod core;\n").std_source("core.msl", PomSource::primitives()).std_source("prelude.msl", "pub use crate::core::*;\n")
+    }
+
+    /// The declarations of `std/core.msl` that name the primitives, each with its doc comment: the intrinsic structs
+    /// (`bool`, `str`, `Event`, `UInt`, `Int`, `Float`) and the bounds `Nature` and `Fn`. A name a model writes resolves to
+    /// a declaration, so a test library that has no `std/core.msl` holds these to write `f64` or `T: Nature`.
+    pub fn primitives() -> String {
+        let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core");
+        let is_primitive = |line: &str| line.starts_with("pub extern \"intrinsic\" struct ") || line == "pub extern \"intrinsic\" trait Nature {}" || line == "pub extern \"intrinsic\" trait Fn {}";
+        let lines: Vec<&str> = core.lines().collect();
+        let mut text = String::new();
+        for index in (0..lines.len()).filter(|index| is_primitive(lines[*index])) {
+            let docs = lines[..index].iter().rev().take_while(|earlier| earlier.starts_with("///")).count();
+            for doc in &lines[index - docs..=index] {
+                text.push_str(doc);
+                text.push('\n');
+            }
+            text.push('\n');
+        }
+        text
     }
 
     /// The same, over a standard library of the library traits, the `Option` their signatures name and the methods of the
     /// numbers, the arrays, ranges and iterators (`std/traits.msl`, `std/option.msl`, `std/numbers.msl` and
-    /// `std/sequences.msl`, re-exported by the prelude with `Option`'s variants): a source that names `Repr`, `PartialEq` or
+    /// `std/sequences.msl`, re-exported by the prelude with `Option`'s variants, beside [`PomSource::primitives`]): a source that names `Repr`, `PartialEq` or
     /// another library trait in a bound, a derive or an `impl`, writes an `Option` or calls a method of Appendix H
     /// (`x.sqrt()`, `a.iter()`).
     pub fn with_traits(src: &str) -> Design {
@@ -24,12 +56,13 @@ impl PomSource {
         let numbers = StandardLibrary::file("std/numbers.msl").expect("the embedded library declares the methods of the numbers");
         let sequences = StandardLibrary::file("std/sequences.msl").expect("the embedded library declares the sequences");
         Design::builder()
-            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\npub mod sequences;\n")
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\npub mod sequences;\npub mod core;\n")
             .std_source("traits.msl", traits)
             .std_source("option.msl", option)
             .std_source("numbers.msl", numbers)
             .std_source("sequences.msl", sequences)
-            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\n")
+            .std_source("core.msl", PomSource::primitives())
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\n")
             .source("top.msl", src)
             .build()
     }

@@ -109,9 +109,7 @@ fn diagnostics_come_in_source_order_one_per_expression() {
     assert_eq!([CheckedSource::snippet(&src, &d[0]), CheckedSource::snippet(&src, &d[1])], ["true", "1.0"]);
 
     // Across files: the worklist goes top.msl, helper.msl, top.msl again.
-    let design = Design::builder()
-        .std_source("lib.msl", "pub mod prelude;\n")
-        .std_source("prelude.msl", "")
+    let design = PomSource::primitive_library(Design::builder())
         .source("top.msl", "mod helper;\npub fn g() -> f64 { true }\nmodule Top() { }\nanalog for Top { let a: bool = 1.0; let y = helper::f(); }")
         .source("helper.msl", "pub fn f() -> f64 { let z: bool = 1.0; super::g() }")
         .build();

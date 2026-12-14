@@ -31,7 +31,6 @@
 pub mod guide;
 mod body; mod body_walk; mod bundles;
 mod aliases;
-mod builtin;
 mod capabilities;
 mod check; mod connections;
 mod crates;
@@ -49,10 +48,9 @@ mod source;
 mod standard_library;
 
 pub use body::*;
-pub use builtin::{BUILTINS, BuiltinId, BuiltinInfo, BuiltinKind, BuiltinRole, CarrierMethod, NumberFamily};
 pub use declaration::*; pub use declared_stage::DeclaredStage; pub(crate) use connections::PortArguments; pub(crate) use bundles::{BundleLeaf, BundlePlace, ElementNaming}; pub use bundles::BundleView;
 pub use design::{DesignBuilder, DesignDiagnostic, SourceFileData, SourceFileRepr};
-pub use index::{ImplementationIndex, PomIndex, ReferenceId, WriterId}; pub use language_items::{CoreFunctionClass, ItemShape, LanguageItem, LanguageItems}; pub use standard_library::StandardLibrary;
+pub use index::{ImplementationIndex, PomIndex, ReferenceId, WriterId}; pub use language_items::{CoreFunctionClass, ItemShape, LanguageItem, LanguageItems, NumberFamily, PrimitiveType}; pub use standard_library::StandardLibrary;
 pub use crates::{CrateData, CrateGraph, CrateNode, DependencyData, GraphError};
 pub use ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PathId, PatternId, BodyStatementId, BodyTypeId};
 pub use meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, PomDoc, PomMetadata};

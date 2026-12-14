@@ -2,7 +2,7 @@
 //!
 //! A struct or an enum implements a trait exactly when it derives it, and a derive holds only when
 //! every field implements the trait (rule 6) and the traits it requires are derived too (`Eq` and
-//! `PartialOrd` need `PartialEq`, `Ord` needs both). The built-in types implement them by rule 7.
+//! `PartialOrd` need `PartialEq`, `Ord` needs both). The primitive types implement them by the impls `std` writes (rule 7).
 //! `Default` is never derived on an enum (rule 4). `Clone` and `Copy` are not traits: a value is
 //! copied where it is used (§1.4.6), so the table holds seven.
 
@@ -12,6 +12,7 @@ use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, Decla
 
 use crate::types::value::aggregate::FieldType;
 use super::TraitTyping;
+use crate::types::generics::bounds::BoundCheck;
 use crate::types::{GenericValue, Length, Nominal, CheckedType};
 
 /// One trait of the table of H.8.
@@ -91,33 +92,18 @@ impl DerivedTrait {
             Self::PartialEq | Self::Default | Self::Debug | Self::Hash => &[],
         }
     }
-
-    /// Whether `f64` implements it: no `Eq`, `Ord` or `Hash`, as NaN is not equal to itself, and no
-    /// `Default`, as no number is the value of a carrier with none (H.8 rules 4 and 7).
-    fn of_float(self) -> bool {
-        !matches!(self, Self::Eq | Self::Ord | Self::Hash | Self::Default)
-    }
-
-    /// Whether `bool`, `UInt<N>` and `Int<N>` implement it: all but `Default` (H.8 rules 4 and 7).
-    fn of_integer(self) -> bool {
-        self != Self::Default
-    }
-
-    /// Whether `str` implements it: everything but `Default` (H.8 rule 7).
-    fn of_text(self) -> bool {
-        self != Self::Default
-    }
 }
 
 impl TraitTyping<'_, '_> {
-    /// Whether `ty` implements `which` (H.8 rules 4 and 7 for the built-in types, a derive for a struct
-    /// or an enum; the derive's own validity is judged where the type is declared).
+    /// Whether `ty` implements `which`: a primitive by an `impl` written for it (in `std`, H.8 rule 7, or by the project),
+    /// the structural types by their parts (P1.12; `()` is the tuple of none), a struct or an enum by a derive (the derive's
+    /// own validity is judged where the type is declared).
     pub(in crate::types) fn implements(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
         match ty {
             CheckedType::Unit => true,
-            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } => which.of_integer(),
-            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } => which.of_float(),
-            CheckedType::Str => which.of_text(),
+            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::Str => {
+                BoundCheck::new(&mut *self.checker).impl_exists(which.item(), ty)
+            }
             // H.8 rule 4: the default of an `Option` is `None`, whatever its payload.
             CheckedType::Option(_) if which == DerivedTrait::Default => true,
             CheckedType::Option(inner) | CheckedType::Array(inner, _) => self.implements(inner, which),
@@ -213,7 +199,7 @@ impl TraitTyping<'_, '_> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
-        if !self.state.design.is_library_name(&member.name.text, crate::pom::LanguageItem::DefaultFunction) || !matches!(member.resolution, PomResolution::Deferred(_) | PomResolution::Builtin(_)) {
+        if !self.state.design.is_library_name(&member.name.text, crate::pom::LanguageItem::DefaultFunction) || !matches!(member.resolution, PomResolution::Deferred(_)) {
             return None;
         }
         let span = self.state.design.expression_node(expr).span;

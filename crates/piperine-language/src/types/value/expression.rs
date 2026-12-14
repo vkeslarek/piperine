@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, BuiltinKind, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
+use crate::pom::{BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 
 use crate::types::check::TypeCheckContext;
@@ -706,6 +706,8 @@ impl ExpressionTyping<'_, '_> {
                 self.report(file, Diagnostic::new("E0180", format!("mismatched types: {message}"), node.span, "`Option` of what?"));
                 None
             }
+            // a primitive type is no value (`bool`, `u8` below)
+            PomResolution::Declaration(_) if self.state.design.language_items().primitive(res).is_some() => self.primitive_as_value(*path, file, node.span),
             PomResolution::Declaration(decl) => {
                 let kind = self.state.design.declaration_data(decl).kind.clone();
                 match kind {
@@ -734,11 +736,8 @@ impl ExpressionTyping<'_, '_> {
                     }
                 }
             }
-            PomResolution::Builtin(id) if id.info().kind == BuiltinKind::Node => Some(CheckedType::AnyNode),
-            PomResolution::Builtin(id) => {
-                self.refuse_with(file, node.span, ValueForm::BuiltIn, [id.name().to_string()]);
-                None
-            }
+            PomResolution::Ground => Some(CheckedType::AnyNode),
+            PomResolution::PreludeFamily { .. } => self.primitive_as_value(*path, file, node.span),
             PomResolution::Deferred(_) => match self.carriers().width_read(expr) {
                 Some(width) => Some(width),
                 None => {
@@ -751,6 +750,13 @@ impl ExpressionTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// A primitive type written where a value goes (`u8`, `bool`): no value, `P0001` naming it as written.
+    fn primitive_as_value(&mut self, path: crate::pom::PathId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
+        let written = self.state.design.path_node(path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone());
+        self.refuse_with(file, span, ValueForm::BuiltIn, [written]);
+        None
     }
 
     /// `Owner::WIDTH`, the item `width` of `Repr` read through a type (§2): a `u32` known for every type with a `Repr`;

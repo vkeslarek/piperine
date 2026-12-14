@@ -8,7 +8,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::bound_lets::NamedValues;
 use crate::refusal::forms::AnalogForm;
 use crate::types::Callee;
-use crate::pom::{BehaviorKind, BuiltinKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind, PathId};
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind, PathId};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
@@ -495,7 +495,7 @@ impl AnalogLowering<'_, '_, '_> {
                     None
                 }
             },
-            PomResolution::Builtin(builtin) if builtin.info().kind == BuiltinKind::Node => Some(Terminal::Ground),
+            PomResolution::Ground => Some(Terminal::Ground),
             _ => {
                 self.refuse(file, node.span, AnalogForm::NodeArgumentThatIsNotNode);
                 None

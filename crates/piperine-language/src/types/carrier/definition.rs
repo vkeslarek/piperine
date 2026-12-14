@@ -102,12 +102,12 @@ impl CarrierTyping<'_, '_> {
             }
             BodyExpressionKind::Path(path) => {
                 let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-                let PomResolution::Declaration(decl) = res else {
-                    if matches!(res, PomResolution::Builtin(_)) {
-                        self.coded(file, "E0222", node.span, format!("the target of a {what} is not a discrete carrier (§8.2.10)"), "not a carrier");
-                    }
+                let names_language_value = matches!(res, PomResolution::PreludeFamily { .. } | PomResolution::Ground) || self.state.design.language_items().primitive(res).is_some();
+                if names_language_value {
+                    self.coded(file, "E0222", node.span, format!("the target of a {what} is not a discrete carrier (§8.2.10)"), "not a carrier");
                     return None;
-                };
+                }
+                let PomResolution::Declaration(decl) = res else { return None };
                 self.declared_target(place, decl, what)
             }
             _ => {

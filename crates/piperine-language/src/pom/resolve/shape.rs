@@ -202,7 +202,7 @@ impl<'design> BundleShape<'design> {
         match self.design.type_resolution(ty) {
             PomResolution::Declaration(d) if matches!(&self.design.declaration_data(d).kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) => TypeShape::Bundle,
             PomResolution::Declaration(d) if self.design.has_unresolved_bound(d) => TypeShape::Unknown,
-            PomResolution::Declaration(_) | PomResolution::Builtin(_) => TypeShape::Value,
+            PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground => TypeShape::Value,
             PomResolution::Unresolved | PomResolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
                 BodyTypeKind::Tuple(_) => TypeShape::Value,
                 _ => TypeShape::Unknown,
