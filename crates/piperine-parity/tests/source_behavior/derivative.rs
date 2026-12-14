@@ -361,7 +361,7 @@ fn a_ddx_through_a_remainder_runs_with_the_quotient_at_its_integer_part() {
 
 #[test]
 fn eval08_ac9_value_input_differentiated_differentiate_placer_s_expression() {
-    // `OperandDerivative(a, o, v(a) * 5.0)` reads `ddx(x, v(p))` of its operand `x`: the placer's expression is
+    // `OperandDerivative(a, v(a) * 5.0)` reads `ddx(x, v(p))` of its operand `x`: the placer's expression is
     // differentiated, so the output is 5
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("operand", "v(o)", Coordinate::Time(0.0)), 5.0, DerivativeOperatingPoint::output("OperandDerivativeBench"));
 }

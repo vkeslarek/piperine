@@ -9524,9 +9524,10 @@ nature Electrical {
 
 <div class="cheat-card"><h4>Module, params, signals</h4>
 <pre data-lang="msl">module M<const N: usize>(a: Electrical, in clk: Bit,
-        out q: Bit<u8> = 0, x: f64) where N >= 1 {
+        out q: Bit<u8> = 0) where N >= 1 {
     r: f64 = 1k where r > 0.0;     // param
     rs: Option<f64>;               // may be left out
+    x: f64 = 1.0;                  // param, bound in braces
     signal mid: Electrical;
     signal s: [Bit; N] = [false; N];
 }</pre></div>

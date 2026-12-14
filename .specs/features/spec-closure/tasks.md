@@ -4644,8 +4644,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] every test outside piperine-language that compat/phase-3b.md lists for this task passes in its new form, with the same assertions (`parity-behavior`, `parity-values`, `api-session`, `plan-circuit`, `plan-shape`, `ir-model`, `book`)
-- [ ] the documentation guards pass on the rewritten `docs/pom` examples (`guards-documentation`)
+- [x] every test outside piperine-language that compat/phase-3b.md lists for this task passes in its new form, with the same assertions (`parity-behavior`, `parity-values`, `api-session`, `plan-circuit`, `plan-shape`, `ir-model`, `book`)
+- [x] the documentation guards pass on the rewritten `docs/pom` examples (`guards-documentation`)
 
 **Tests**: the fixtures outside `crates/piperine-language` that T510 lists
 **Gate**: Build; Run parity-behavior; Run parity-values; Run api-session; Run plan-circuit; Run plan-shape; Run ir-model; Run book; Run guards-documentation

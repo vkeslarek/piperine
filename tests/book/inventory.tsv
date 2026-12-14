@@ -339,7 +339,7 @@ block	simulation#13	8a9e5cd263f938e2	held	piperine-cli/book::every_cli_listing_o
 block	simulation#14	e9f2e26422078619	shown	-	-	-
 block	simulation#15	eccb0882ef4ae8c2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print b
 block	cheatsheet#1	a91c1587123be4d7	run	piperine/book::cheat_sheet::the_nature_card_is_the_standard_librarys	-	-
-block	cheatsheet#2	69490dc245b2826e	run	piperine/book::cheat_sheet::the_module_card_runs_with_its_value_input_and_its_out_carrier	-	-
+block	cheatsheet#2	7efaffdcd3353ec5	run	piperine/book::cheat_sheet::the_module_card_runs_with_its_value_input_and_its_out_carrier	-	-
 block	cheatsheet#3	46efd56252751d3d	run	piperine/book::cheat_sheet::the_body_items_card_runs_with_its_generation	-	-
 block	cheatsheet#4	dbde27824bc2538e	run	piperine/book::cheat_sheet::the_analog_card_runs	-	-
 block	cheatsheet#5	b1ff2c0593e9992e	run	piperine/book::cheat_sheet::the_digital_card_runs	-	-

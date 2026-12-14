@@ -175,7 +175,9 @@ assert_eq!(e.potential().unwrap().access().unwrap().text(), "v");
 ### A module head: ports and parameters
 
 ```msl
-module Vco(in vctl: Electrical, out clk: Bit, f0: f64 = 1M, kvco: f64 = 1M) {
+module Vco(in vctl: Electrical, out clk: Bit) {
+    f0: f64 = 1M;
+    kvco: f64 = 1M;
     signal phase: Electrical;
 }
 ```
@@ -186,18 +188,20 @@ use piperine_language::pom::{Design, Direction, PortKind, Reflect};
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
 nature Bit { value: bool }
-module Vco(in vctl: Electrical, out clk: Bit, f0: f64 = 1M, kvco: f64 = 1M) {
+module Vco(in vctl: Electrical, out clk: Bit) {
+    f0: f64 = 1M;
+    kvco: f64 = 1M;
     signal phase: Electrical;
 }
 "#;
 let design = Design::builder().source("top.msl", src).build();
 let vco = design.module("Vco").unwrap();
-// The three first are ports (carriers); `f0` and `kvco` are value ports: parameters.
-assert_eq!(vco.ports().len(), 4);
+// The two ports are carriers; `f0` and `kvco` are params of the body.
+assert_eq!(vco.ports().len(), 2);
 assert_eq!(vco.port("vctl").unwrap().direction(), Some(Direction::In));
 assert_eq!(vco.port("vctl").unwrap().kind(), PortKind::Carrier);
-assert_eq!(vco.port("f0").unwrap().kind(), PortKind::ValueInput);
-assert_eq!(vco.port("f0").unwrap().default().unwrap().text(), "1M");
+assert_eq!(vco.port("clk").unwrap().kind(), PortKind::Carrier);
+assert_eq!(vco.param("f0").unwrap().default().unwrap().text(), "1M");
 assert_eq!(vco.signal("phase").unwrap().nature(), design.nature("Electrical"));
 ```
 

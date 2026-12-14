@@ -11,15 +11,15 @@ use crate::fusion_source::{CLOCK, FusionSource, SOURCE};
 struct ValueInputNames;
 
 impl ValueInputNames {
-    /// `Top`: the library's `VoltageSource` (its waveform template left out) over a resistor, and a counter whose count a step scales by its value input `k`.
+    /// `Top`: the library's `VoltageSource` (its waveform template left out) over a resistor, and a counter whose count a step scales by its param `k`.
     fn design() -> String {
         format!(
             "use std::spice::source::VoltageSource;\n\
              pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\n\
-             {CLOCK}{SOURCE}module Scale(in a: Bit<u32>, out y: Bit<u32>, k: u32) {{\n    y = a * k;\n}}\n\n\
+             {CLOCK}{SOURCE}module Scale(in a: Bit<u32>, out y: Bit<u32>) {{\n    k: u32 = 1;\n    y = a * k;\n}}\n\n\
              module Top() {{\n    signal a: Electrical;\n    signal clk: Bit;\n    signal n: Bit<u32>;\n    signal m: Bit<u32>;\n\
              \x20   let v1 = VoltageSource(a, gnd) {{ dc: Some(1.0) }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n\
-             \x20   let osc = Osc(clk);\n    let src = Src(clk, n);\n    let scale = Scale(n, m, 3);\n}}\n"
+             \x20   let osc = Osc(clk);\n    let src = Src(clk, n);\n    let scale = Scale {{ k: 3 }}(n, m);\n}}\n"
         )
     }
 }
@@ -37,7 +37,7 @@ fn sm11_ac2_keep_path_branch_currents_instance_value_input() {
     assert_eq!(params, ["waveform", "dc", "acmag", "acphase"]);
     let branches: Vec<BranchKind> = v1.body().branches().iter().map(|branch| branch.kind).collect();
     assert_eq!(branches, [BranchKind::Switch]);
-    // the step with a value input is an instance too, its value input the param it was given
+    // the step is an instance too, with the param it was given
     let scale = design.ir.instance_at("Top.scale").unwrap_or_else(|| panic!("no instance Top.scale"));
     assert_eq!(scale.body().params().iter().map(|param| param.name.as_str()).collect::<Vec<_>>(), ["k"]);
     // whatever the plan fuses, each keeps its path: the source a device of its own, the step a member of its domain

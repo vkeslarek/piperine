@@ -136,12 +136,12 @@ fn a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801() {
     }
 }
 
-/// `Top`: a source of 1.5 V at `a`; a placer `x` that takes the value input `g` (given the param value `1m`) and places a plain
+/// `Top`: a source of 1.5 V at `a`; a placer `x` that has the param `g` (given the value `1m`) and places a plain
 /// resistor `r1` of 1 kOhm from its port to ground, besides its own conductance `g`.
 const PLAIN_IN_VALUE_INPUT_PLACER: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
     pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-    pub module Placer(p: Electrical, g: f64) { let r1 = Resistor { r: 1k }(p, gnd); }\nanalog for Placer { i(p, gnd) +> g * v(p); }\n\
-    module Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let x = Placer(a, 1m);\n}\n";
+    pub module Placer(p: Electrical) { g: f64 = 1m; let r1 = Resistor { r: 1k }(p, gnd); }\nanalog for Placer { i(p, gnd) +> g * v(p); }\n\
+    module Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let x = Placer { g: 1m }(a);\n}\n";
 
 /// `Top`: the same resistor placed by a placer that has a result.
 const PLAIN_IN_RESULT_PLACER: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
@@ -168,8 +168,8 @@ impl PlacerRun {
 
 #[test]
 fn a_plain_module_placed_in_a_value_input_placer_that_keeps_its_instance_is_an_instance() {
-    // §8.3: `Resistor` has neither a result nor a value input, so it is never inlined; `x` keeps its instance (its value input
-    // is a param value), so `r1` is an instance under it: 1.5 V over 1 kOhm, and its param read by path
+    // §8.3: `Resistor` has neither a result nor a value input, so it is never inlined; `x` keeps its instance (it has a param
+    // and no value input), so `r1` is an instance under it: 1.5 V over 1 kOhm, and its param read by path
     let table = PlacerRun::open(PLAIN_IN_VALUE_INPUT_PLACER, &["i(x.r1)", "x.r1.r"]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ValueInputRun::value(&table, "i(Top.x.r1)") - 1.5e-3).abs() < 1e-12, "{table:?}");
     assert!((ValueInputRun::value(&table, "Top.x.r1.r") - 1000.0).abs() < 1e-9, "{table:?}");

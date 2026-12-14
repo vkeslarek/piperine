@@ -51,11 +51,12 @@ fn the_nature_card_is_the_standard_librarys() {
 
 #[test]
 fn the_module_card_runs_with_its_value_input_and_its_out_carrier() {
-    // cheatsheet#2 (run, L76 closed by `generics`): `module M<const N: usize>(a: Electrical, in clk: Bit, out q: Bit<u8> = 0,
-    // x: f64) where N >= 1 { .. }` placed as `M::<2>`. The value input `x` makes `M` a module that is called, hoisted into its
-    // caller, and its `out` carrier `q` is the caller's own carrier for the argument `b`
+    // cheatsheet#2 (run, L76 closed by `generics`): `module M<const N: usize>(a: Electrical, in clk: Bit, out q: Bit<u8> = 0)
+    // where N >= 1 { x: f64 = 1.0; .. }` placed as `M::<2>(a, c, b) { x: 1.0 }`. The param `x` is bound in braces, and the
+    // `out` carrier `q` is the caller's own carrier for the argument `b` (the test keeps the name it was cited by, from the
+    // card's `x: f64` port, which T521 moved into the block)
     let chapter = Chapter::read();
-    let after = "analog<N> for M<N> { v(mid) +> x; }\nmodule Top() { signal a: Electrical; signal c: Bit = false; signal b: Bit<u8>; let m = M::<2>(a, c, b, 1.0); }\nanalog for Top { v(a) +> 0.0; }\n";
+    let after = "analog<N> for M<N> { v(mid) +> x; }\nmodule Top() { signal a: Electrical; signal c: Bit = false; signal b: Bit<u8>; let m = M::<2>(a, c, b) { x: 1.0 }; }\nanalog for Top { v(a) +> 0.0; }\n";
     let ran = chapter.wrapped("shape.msl", "", "cheatsheet#2", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("the card is refused: {:?}", Refusal::of(Err(failure), "cheatsheet#2")));
     let rows = format!("{:?}", ran.table.rows);
     assert!(rows.contains("Top.b") && rows.contains("Top.c"), "the operating point lists the top's signals: {rows}");
@@ -64,10 +65,10 @@ fn the_module_card_runs_with_its_value_input_and_its_out_carrier() {
 #[test]
 fn the_module_card_runs_for_its_const_generic_without_its_value_input() {
     // cheatsheet#2 (run, T116 amended): the card's params, `Option<f64>` param, node signal and `signal s: [Bit; N] =
-    // [false; N]`, written without the value input `x`, placed as `M::<2>`: `M` is a generic module with a body of its own
+    // [false; N]`, written without the param `x`, placed as `M::<2>`: `M` is a generic module with a body of its own
     let chapter = Chapter::read();
-    let card = chapter.text("cheatsheet#2").replace(", x: f64)", ")");
-    assert_ne!(card, chapter.text("cheatsheet#2"), "the card writes its value input");
+    let card = chapter.text("cheatsheet#2").replace("    x: f64 = 1.0;                  // param, bound in braces\n", "");
+    assert_ne!(card, chapter.text("cheatsheet#2"), "the card writes its param `x`");
     // the card is syntax alone: the harness holds the node `mid` and `a` with sources, or the operating point is singular
     let after = "analog<N> for M<N> { v(mid) +> 0.0; }\nmodule Top() { signal a: Electrical; signal c: Bit = false; signal b: Bit<u8>; let m = M::<2>(a, c, b); }\nanalog for Top { v(a) +> 0.0; }\n";
     let model = Model::written("shape.msl", &format!("{card}\n{after}"));

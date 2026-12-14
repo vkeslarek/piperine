@@ -815,7 +815,7 @@ use piperine_language::pom::{Design, Direction, PortKind, Reflect};
 let src = r#"
 nature Bit { value: bool }
 struct Bus { valid: Bit }
-module M(in a: Bit, out y: Bit = false, bus: Bus, k: f64) {}
+module M(in a: Bit, out y: Bit = false, bus: Bus) { k: f64; }
 "#;
 let design = Design::builder().source("top.msl", src).build();
 let m = design.module("M").unwrap();
@@ -826,8 +826,8 @@ assert_eq!(a.nature(), design.nature("Bit"));
 assert_eq!(a.value_type().text(), "Bit");
 assert_eq!(m.port("y").unwrap().default().unwrap().text(), "false");
 assert_eq!(m.port("bus").unwrap().kind(), PortKind::Bundle);
-assert_eq!(m.port("k").unwrap().kind(), PortKind::ValueInput);
-assert_eq!(m.port("k").unwrap().nature(), None);
+assert!(m.port("k").is_none());           // `k` is a param of the body, not a port
+assert!(m.param("k").unwrap().is_required());
 ```
 
 ### `ReflectedParam`
@@ -1123,12 +1123,12 @@ nature Electrical {
     potential: Voltage { access: v, units: "V", abstol: 1u },
     flow:      Current { access: i, units: "A", abstol: 1p },
 }
-module Resistor(p: Electrical, n: Electrical, tc: Option<f64>) { r: f64 = 1.0; }
+module Resistor(p: Electrical, n: Electrical) { r: f64 = 1.0; tc: Option<f64>; }
 module Top() {
     signal a: Electrical;
     signal b: Electrical;
     let r1 = Resistor(a, b) { r: 1k };
-    let r2 = Resistor(a, b, tc: 0.5);
+    let r2 = Resistor { tc: Some(0.5) }(a, b);
 }
 "#;
 let design = Design::builder().source("top.msl", src).build();
@@ -1144,11 +1144,12 @@ let conns: Vec<_> = r1.connections().iter().map(|c| c.text()).collect();
 assert_eq!(conns, ["a", "b"]);
 assert_eq!(r1.param_bindings()[0].name(), "r");
 
-// `connection(port)` finds the argument for a port by name or by position.
-let (p, tc) = (resistor.port("p").unwrap(), resistor.port("tc").unwrap());
+// `connection(port)` finds the argument for a port by position.
+let p = resistor.port("p").unwrap();
 assert_eq!(r1.connection(p).unwrap().text(), "a");
+// A param is bound in the braces, not at a port.
 let r2 = top.instance("r2").unwrap();
-assert_eq!(r2.connection(tc).unwrap().text(), "0.5");   // written `tc: 0.5`
+assert_eq!(r2.param_bindings()[0].name(), "tc");
 
 // An instance is a view of its call, and the call knows it.
 assert_eq!(r1.expression().as_instance(), Some(r1));
@@ -1262,7 +1263,7 @@ A call argument, positional or `name: value`. Reached from `ReflectedExpression:
 ```rust
 use piperine_language::pom::{Design, Reflect};
 
-let src = "module R(p: Bit, tc: Option<f64>) {}\nmodule T() { signal a: Bit; let x = R(a, tc: 0.5); }";
+let src = "module R(p: Bit, tc: Option<f64>) -> f64 { 0.0 }\nmodule T() { signal a: Bit; let x = R(a, tc: 0.5); }";
 let design = Design::builder().source("top.msl", src).build();
 let x = design.module("T").unwrap().instance("x").unwrap();
 let arguments = x.expression().arguments();

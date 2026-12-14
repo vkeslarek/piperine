@@ -1,10 +1,10 @@
-//! A result module with a param block placed inside a value input (design §8, `VoltageSource(p, n, pulse() { … })`), and an
+//! A result module with a param block bound to a template param (design §8, `VoltageSource(p, n) { waveform: pulse { … } }`), and an
 //! `at` whose argument is a param of a result module. `Pulse` is 0 until `delay` and `high` from then on, by an event at
 //! `at(delay)`; `Source` drives its node with the value it is given.
 
-/// A potential held at the value `x`.
-module Source(p: Electrical, x: f64) {}
-analog for Source { v(p, gnd) +> x; }
+/// A potential held at the value of `x`, a template: the param block of a result module placed in the param block.
+module Source<W: Fn() -> f64>(p: Electrical) { x: W; }
+analog<W> for Source<W> { v(p, gnd) +> x(); }
 
 /// A value that is 0.0 until `delay` and `high` from `delay` on, the switch scheduled by `at(delay)`.
 module Pulse() -> f64 {
@@ -19,5 +19,5 @@ digital for Pulse { on at(delay) { stepped <- true; } }
 
 module Rig() {
     signal o: Electrical;
-    let source = Source(o, Pulse { delay: 2u, high: 5.0 }());
+    let source = Source { x: Pulse { delay: 2u, high: 5.0 } }(o);
 }
