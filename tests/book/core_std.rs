@@ -336,7 +336,7 @@ fn e0603_an_emit_to_a_reserved_stream_is_refused() {
 #[test]
 fn e0161_the_inherited_library_is_a_closed_list() {
     // core-std~39a5d01d: "E0161 x.recip(), or another Rust method the library does not list": write 1.0 / x, which runs and
-    // gives the reciprocal (`cbrt` was the example until T142 declared it, H.2 rule 13)
+    // gives the reciprocal (core-std~f5903eef; `cbrt` was the example until T142 declared it, H.2 rule 13)
     let faulty = Faulty::elaborating("core-std~39a5d01d", "module Top() { signal a: Electrical; }\nanalog for Top { let x = 8.0; v(a) +> x.recip(); }\n", "Top");
     assert_eq!(faulty.first("E0161").message, "no method `recip` on `f64`");
     let fixed = "module Top() { signal a: Electrical; }\nanalog for Top { let x = 8.0; v(a) +> 1.0 / x; }\n";
