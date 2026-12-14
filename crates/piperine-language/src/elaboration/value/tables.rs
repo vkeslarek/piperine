@@ -96,15 +96,6 @@ pub struct TableTokenCell<'a> {
     token: &'a str,
 }
 
-/// An integer cell that fits its type: the sign and the magnitude.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TableInteger {
-    /// Whether the integer is negative.
-    pub negative: bool,
-    /// The absolute value.
-    pub magnitude: u128,
-}
-
 impl<'a> TableTokenCell<'a> {
     /// The tokens of a `bool` cell that is true.
     const HIGH: [&'static str; 2] = ["true", "1"];
@@ -118,6 +109,11 @@ impl<'a> TableTokenCell<'a> {
     /// The cell `token` of line `row` of the text known as `source`.
     pub fn new(source: &'a str, row: usize, token: &'a str) -> TableTokenCell<'a> {
         TableTokenCell { source, row, token }
+    }
+
+    /// Names a row whose `Option` cell writes `none` in some of its columns and a value in others.
+    pub fn partial_option(&self) -> TableFault {
+        TableFault::format(self.source, self.row, self.token, "is in an `Option` cell that writes `none` in some columns and a value in others: an absent cell is `none` in every column")
     }
 
     /// Whether the cell is the token `none`: an absent `Option` cell.
@@ -136,31 +132,51 @@ impl<'a> TableTokenCell<'a> {
         }
     }
 
-    /// An integer cell of `bits` bits (`signed` or not): a decimal integer, or a real literal with an integral value;
-    /// one outside the type is `E0706`.
-    pub fn integer(&self, bits: u32, signed: bool) -> Result<TableInteger, TableFault> {
+    /// An integer cell of `bits` bits (`signed` or not): a number whose exact decimal value is an integer, read from its
+    /// digits at any width, as the two's complement limbs of the type; one with a fraction is `E0706`, as is one outside the type.
+    pub fn integer(&self, bits: u32, signed: bool) -> Result<Vec<u64>, TableFault> {
         let (digits, exponent) = self.shaped()?;
-        let plain = digits.strip_prefix(['+', '-']).unwrap_or(&digits);
+        let text = self.integral_text(&digits, exponent)?;
+        DecimalText::integer(&text, bits, signed).ok_or_else(|| TableFault::format(self.source, self.row, self.token, &format!("does not fit {}{bits}", if signed { "i" } else { "u" })))
+    }
+
+    /// The decimal integer a token stands for, `digits` (sign, mantissa, optional exponent) shifted by `suffix` powers of ten:
+    /// `E0706` when a nonzero digit is left after the point.
+    fn integral_text(&self, digits: &str, suffix: i32) -> Result<String, TableFault> {
+        let refuse = |why: &str| TableFault::format(self.source, self.row, self.token, why);
         let negative = digits.starts_with('-');
-        let magnitude = match plain.chars().all(|c| c.is_ascii_digit()) && exponent == 0 {
-            true => plain.parse::<u128>().ok(),
-            false => self.real().ok().filter(|value| value.fract() == 0.0 && value.abs() < 1e38).map(|value| value.abs() as u128),
+        let unsigned = digits.strip_prefix(['+', '-']).unwrap_or(digits);
+        let (mantissa, written) = match unsigned.split_once(['e', 'E']) {
+            Some((mantissa, power)) => (mantissa, power.parse::<i64>().map_err(|_| refuse("has an exponent that is not an integer"))?),
+            None => (unsigned, 0),
         };
-        let magnitude = magnitude.ok_or_else(|| TableFault::format(self.source, self.row, self.token, "is not an integer that fits 128 bits"))?;
-        let negative = negative && magnitude != 0;
-        let limit = |bits: u32| if bits >= 128 { u128::MAX } else { (1u128 << bits) - 1 };
-        let fits = match (signed, negative) {
-            (false, true) => false,
-            (false, false) => magnitude <= limit(bits),
-            (true, true) => magnitude <= limit(bits - 1) + 1,
-            (true, false) => magnitude <= limit(bits - 1),
-        };
-        if fits { Ok(TableInteger { negative, magnitude }) } else { Err(TableFault::format(self.source, self.row, self.token, &format!("does not fit {}{bits}", if signed { "i" } else { "u" }))) }
+        let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+        let point = whole.len() as i64 + written + i64::from(suffix);
+        if point.abs() > 100_000 {
+            return Err(refuse("has an exponent too large to read as an integer"));
+        }
+        let all = format!("{whole}{fraction}");
+        if all.is_empty() {
+            return Err(refuse("is not a real literal"));
+        }
+        let kept = usize::try_from(point.max(0)).unwrap_or(0);
+        let integer = if kept >= all.len() { format!("{all}{}", "0".repeat(kept - all.len())) } else { all[..kept].to_string() };
+        let left = if kept >= all.len() { "" } else { &all[kept..] };
+        if left.chars().any(|c| c != '0') || (point < 0 && all.chars().any(|c| c != '0')) {
+            return Err(refuse("is not an integer: its value has a fraction"));
+        }
+        let trimmed = integer.trim_start_matches('0');
+        Ok(match (trimmed.is_empty(), negative) {
+            (true, _) => "0".to_string(),
+            (false, true) => format!("-{trimmed}"),
+            (false, false) => trimmed.to_string(),
+        })
     }
 
     /// A float cell of `format` (not `f64`), rounded once from its decimal text; one that overflows is `E0706`.
     pub fn float_pattern(&self, format: BinaryFormat) -> Result<u128, TableFault> {
         let (digits, exponent) = self.shaped()?;
+        let digits = Self::with_digit_beside_point(&digits);
         let text = if exponent == 0 { digits } else { format!("{digits}e{exponent}") };
         let pattern = DecimalText::nearest(&text, format).ok_or_else(|| TableFault::format(self.source, self.row, self.token, "is not a real literal"))?;
         match format.classify(pattern) {
@@ -169,11 +185,21 @@ impl<'a> TableTokenCell<'a> {
         }
     }
 
+    /// `digits` with a `0` before a leading point and after a trailing one (`.5` is `0.5`, `1.` is `1.0`), after any sign:
+    /// the decimal reader of `piperine-numbers` wants a digit on each side.
+    fn with_digit_beside_point(digits: &str) -> String {
+        let (sign, unsigned) = digits.split_at(digits.len() - digits.strip_prefix(['+', '-']).unwrap_or(digits).len());
+        let (mantissa, power) = unsigned.split_at(unsigned.find(['e', 'E']).unwrap_or(unsigned.len()));
+        let leading = if mantissa.starts_with('.') { "0" } else { "" };
+        let trailing = if mantissa.ends_with('.') { "0" } else { "" };
+        format!("{sign}{leading}{mantissa}{trailing}{power}")
+    }
+
     /// An `f64` cell: the real literal with its SI suffix.
     pub fn real(&self) -> Result<f64, TableFault> {
         let (digits, exponent) = self.shaped()?;
-        let value = digits.parse::<f64>().map_err(|_| TableFault::format(self.source, self.row, self.token, "is not a real literal"))?;
-        let scaled = if exponent == 0 { value } else { value * format!("1e{exponent}").parse::<f64>().unwrap_or(1.0) };
+        let text = if exponent == 0 { digits } else { format!("{digits}e{exponent}") };
+        let scaled = text.parse::<f64>().map_err(|_| TableFault::format(self.source, self.row, self.token, "is not a real literal"))?;
         if scaled.is_finite() { Ok(scaled) } else { Err(TableFault::format(self.source, self.row, self.token, "is infinite: its nearest `f64` is not a number")) }
     }
 

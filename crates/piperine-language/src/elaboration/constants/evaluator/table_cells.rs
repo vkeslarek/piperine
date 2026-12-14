@@ -8,7 +8,7 @@ use piperine_numbers::format::BinaryFormat;
 
 use super::composite::CompositeKind;
 use super::{ConstEval, ConstFault};
-use crate::elaboration::value::tables::{TableTokenCell, TableFault, TableInteger};
+use crate::elaboration::value::tables::{TableTokenCell, TableFault};
 use crate::pom::BodyExpressionId;
 use crate::refusal::forms::ConstantForm;
 use crate::types::{CheckedType, Length, Nominal};
@@ -102,28 +102,28 @@ impl ConstEval<'_, '_> {
 
     /// An integer cell of `bits` bits: a value for at most 64 bits, a handle of the wide arena for more.
     fn read_integer_cell(&mut self, site: &TableRowSite, cells: &mut std::slice::Iter<&str>, bits: u32, signed: bool) -> Result<TypeConstant, ConstFault> {
-        let TableInteger { negative, magnitude } = self.next_cell(site, cells)?.integer(bits, signed).map_err(|fault| site.fault(fault))?;
-        if bits <= 64 {
-            let value = magnitude as i128;
-            return Ok(TypeConstant::Integer(if negative { -value } else { value }));
+        let limbs = self.next_cell(site, cells)?.integer(bits, signed).map_err(|fault| site.fault(fault))?;
+        if bits > 64 {
+            return Ok(self.wide_constant(&DynamicInteger::from_pattern(bits, signed, &limbs)));
         }
-        let pattern = if negative { magnitude.wrapping_neg() } else { magnitude };
-        let fill = if negative { u64::MAX } else { 0 };
-        let limbs: Vec<u64> = (0..bits.div_ceil(64)).map(|limb| match limb {
-            0 => pattern as u64,
-            1 => (pattern >> 64) as u64,
-            _ => fill,
-        }).collect();
-        Ok(self.wide_constant(&DynamicInteger::from_pattern(bits, signed, &limbs)))
+        let pattern = i128::from(limbs.first().copied().unwrap_or(0));
+        let negative = signed && pattern >> (bits - 1) & 1 == 1;
+        Ok(TypeConstant::Integer(if negative { pattern - (1i128 << bits) } else { pattern }))
     }
 
-    /// An `Option` cell: `none` is `None`, any other token is the `Some` of the cell of the inner type.
+    /// An `Option` cell of `k` columns: `None` is `none` in every one of them, any row with no `none` in them is the `Some` of the
+    /// cell of the inner type, and a mix of the two is `E0706`.
     fn read_option_cell(&mut self, site: &TableRowSite, inner: &CheckedType, cells: &mut std::slice::Iter<&str>) -> Result<TypeConstant, ConstFault> {
         let columns = self.table_columns(site.expression, inner)?;
         let ahead: Vec<&str> = cells.clone().take(columns).copied().collect();
-        if columns == 1 && ahead.first().is_some_and(|token| TableTokenCell::new(site.source, site.row, token).is_absent()) {
-            cells.next();
+        let absent = ahead.iter().filter(|token| TableTokenCell::new(site.source, site.row, token).is_absent()).count();
+        if absent == columns && columns > 0 {
+            cells.nth(columns - 1);
             return Ok(self.make(CompositeKind::Option, Vec::new()));
+        }
+        if absent > 0 {
+            let first = ahead.iter().find(|token| TableTokenCell::new(site.source, site.row, token).is_absent()).copied().unwrap_or("none");
+            return Err(site.fault(TableTokenCell::new(site.source, site.row, first).partial_option()));
         }
         let held = self.read_table_cell(site, inner, cells)?;
         Ok(self.make(CompositeKind::Option, vec![held]))

@@ -245,7 +245,7 @@ fn parse_table_reads_64_rows_in_order() {
     assert_eq!(parts.len(), 64);
     for (k, row) in parts.iter().enumerate() {
         let ConstTree::Composite { kind: CompositeKind::Tuple, parts: pair } = row else { panic!("a pair") };
-        assert_eq!(pair, &[Trees::real(k as f64 * 0.1), Trees::real(k as f64 * 1e-3)], "row {k}");
+        assert_eq!(pair, &[Trees::real(k as f64 * 0.1), Trees::real(format!("{k}e-3").parse::<f64>().expect("a real"))], "row {k}");
     }
     // a table of one number per row is an array of `f64`
     scratch.write("one.tbl", "1k\n2.5\n");
@@ -302,13 +302,19 @@ fn each_cell_of_a_table_row_is_read_at_its_own_type() {
         PackageElaboration::folded(&root, "T").expect("folds"),
         Trees::array(vec![Trees::tuple(vec![Trees::integer(1), Trees::boolean(false)]), Trees::tuple(vec![Trees::integer(2), Trees::boolean(true)])])
     );
-    // `f32` is the nearest `f32` of the text, `f64` the nearest `f64`; an SI suffix is exact in its own format
+    // `f32` is the nearest `f32` of the text, `f64` the nearest `f64`; an SI suffix is a power of ten of the decimal text, rounded once with it
     scratch.write("fl.tbl", "0.1 0.1\n1.5u 1.5u\n");
     let root = scratch.write("fl.msl", &IncludedSource::source("T", "[(f32, f64); 2]", "parse_table", "fl.tbl"));
     let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root, "T").expect("folds") else { panic!("an array") };
     let (first, second) = (Trees::float_bits(u128::from(0.1f32.to_bits())), Trees::float_bits(u128::from("1.5e-6".parse::<f32>().expect("an f32").to_bits())));
     assert_eq!(parts[0], Trees::tuple(vec![first, Trees::real(0.1)]));
     assert_eq!(parts[1], Trees::tuple(vec![second, Trees::real(1.5e-6)]));
+    // `.5` and `-.5` are numbers (the resolution of §22.6.4) in every format
+    scratch.write("dot.tbl", ".5 .5\n-.5 -.5\n");
+    let root = scratch.write("dot.msl", &IncludedSource::source("T", "[(f32, f64); 2]", "parse_table", "dot.tbl"));
+    let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root, "T").expect("folds") else { panic!("an array") };
+    assert_eq!(parts[0], Trees::tuple(vec![Trees::float_bits(u128::from(0.5f32.to_bits())), Trees::real(0.5)]));
+    assert_eq!(parts[1], Trees::tuple(vec![Trees::float_bits(u128::from((-0.5f32).to_bits())), Trees::real(-0.5)]));
     // a row of a struct, an array and an `Option`: one token per leaf, `none` for an absent cell
     scratch.write("mix.tbl", "-5 1 2 none\n7 3 4 9\n");
     let source = "struct Pair { a: i16, b: [u8; 2] }\nconst T: [(Pair, Option<u8>); 2] = parse_table(include_str(\"mix.tbl\"));\nmodule Top() { }\nanalog for Top { let x = T[0]; }\n";
@@ -318,6 +324,48 @@ fn each_cell_of_a_table_row_is_read_at_its_own_type() {
     let option = |held: Vec<ConstTree>| ConstTree::Composite { kind: CompositeKind::Option, parts: held };
     assert_eq!(parts[0], Trees::tuple(vec![pair(-5, [1, 2]), option(Vec::new())]));
     assert_eq!(parts[1], Trees::tuple(vec![pair(7, [3, 4]), option(vec![Trees::integer(9)])]));
+}
+
+#[test]
+fn integer_and_si_cells_are_read_exactly_from_their_decimal_text() {
+    // §22.6.4 and Appendix A.2 rule 6: an integer cell is read from its digits, not through `f64`, at any width; an SI suffix
+    // is a power of ten of the text, so `4.7n` is `4.7e-9` and `3.3p` is `3.3e-12` to the bit.
+    let scratch = Scratch::new("exact");
+    scratch.write("big.tbl", "9007199254740993.0\n");
+    let root = scratch.write("big.msl", &IncludedSource::source("T", "[u64; 1]", "parse_table", "big.tbl"));
+    assert_eq!(PackageElaboration::folded(&root, "T").expect("folds"), Trees::array(vec![Trees::integer(9_007_199_254_740_993)]), "2^53 + 1 is exact");
+    scratch.write("si.tbl", "4.7n 3.3p\n");
+    let root = scratch.write("si.msl", &IncludedSource::source("T", "[(f64, f64); 1]", "parse_table", "si.tbl"));
+    assert_eq!(PackageElaboration::folded(&root, "T").expect("folds"), Trees::array(vec![Trees::tuple(vec![Trees::real(4.7e-9), Trees::real(3.3e-12)])]));
+    scratch.write("fraction.tbl", "1.000000000000000001k\n");
+    let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", "[u16; 1]", "parse_table", "fraction.tbl"));
+    assert_eq!(found[0].0, "E0706", "{found:?}");
+    assert!(found[0].1.contains("`1.000000000000000001k`") && found[0].1.contains("fraction"), "{}", found[0].1);
+    // a value of 2^128 or more in a wide integer, and the largest `u128`, are read in full
+    // (the wide value is compared with a one read from its own table and shifted 128 places, which no literal of that width spells)
+    scratch.write("one.tbl", "1\n");
+    for (name, ty, text, expected) in [("max", "u128", "340282366920938463463374607431768211455e0", "340282366920938463463374607431768211455u128"), ("wide", "UInt<192>", "340282366920938463463374607431768211456", "ONE[0] << 128u32")] {
+        scratch.write(&format!("{name}.tbl"), &format!("{text}\n"));
+        let source = format!("const T: [{ty}; 1] = parse_table(include_str(\"{name}.tbl\"));\nconst ONE: [{ty}; 1] = parse_table(include_str(\"one.tbl\"));\nconst SAME: bool = T[0] == {expected};\nmodule Top() {{ }}\nanalog for Top {{ let x = SAME; }}\n");
+        let root = scratch.write(&format!("{name}.msl"), &source);
+        assert_eq!(PackageElaboration::folded(&root, "SAME").expect("folds"), ConstTree::Scalar(TypeConstant::Bool(true)), "{ty}: {text}");
+    }
+}
+
+#[test]
+fn an_option_cell_of_several_columns_is_none_in_each_or_none_in_all() {
+    // §22.6.4: an `Option` of k leaves is k columns; `None` is `none` in each of them, and a row that mixes `none` with a value is
+    // `E0706`.
+    let scratch = Scratch::new("optionrows");
+    scratch.write("two.tbl", "none none\n1 2\n");
+    let root = scratch.write("two.msl", &IncludedSource::source("T", "[Option<(f64, f64)>; 2]", "parse_table", "two.tbl"));
+    let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root, "T").expect("folds") else { panic!("an array") };
+    assert_eq!(parts[0], ConstTree::Composite { kind: CompositeKind::Option, parts: Vec::new() });
+    assert_eq!(parts[1], ConstTree::Composite { kind: CompositeKind::Option, parts: vec![Trees::tuple(vec![Trees::real(1.0), Trees::real(2.0)])] });
+    scratch.write("mixed.tbl", "none 2\n1 2\n");
+    let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", "[Option<(f64, f64)>; 2]", "parse_table", "mixed.tbl"));
+    assert_eq!(found[0].0, "E0706", "{found:?}");
+    assert!(found[0].1.contains("mixed.tbl") && found[0].1.contains("row 1") && found[0].1.contains("`none`"), "{}", found[0].1);
 }
 
 #[test]
