@@ -154,10 +154,13 @@ impl Typing {
 
     /// The value method's result type, or `None` if the receiver or argument types do not fit.
     pub(crate) fn method(method: ValueMethod, receiver: &ValueType, args: &[&ValueType]) -> Option<ValueType> {
-        let base = receiver;
-        let signed = matches!(base, ValueType::Integer(_));
-        let float = base.is_float();
-        let arity = match method {
+        let fits = args.len() == Typing::arity(method) && Typing::operands_fit(method, receiver, args);
+        fits.then(|| Typing::result_of(method, receiver))
+    }
+
+    /// The number of arguments a value method takes besides its receiver.
+    fn arity(method: ValueMethod) -> usize {
+        match method {
             ValueMethod::Clamp | ValueMethod::MulAdd => 2,
             ValueMethod::Min
             | ValueMethod::Max
@@ -182,48 +185,57 @@ impl Typing {
             | ValueMethod::DivEuclid
             | ValueMethod::Copysign => 1,
             _ => 0,
-        };
+        }
+    }
+
+    /// Whether the receiver and the arguments have the types the method asks for.
+    fn operands_fit(method: ValueMethod, base: &ValueType, args: &[&ValueType]) -> bool {
+        let signed = matches!(base, ValueType::Integer(_));
+        let float = base.is_float();
         let same = args.iter().all(|a| *a == base);
-        let fits = args.len() == arity
-            && match method {
-                ValueMethod::Min | ValueMethod::Max | ValueMethod::Clamp | ValueMethod::RemEuclid | ValueMethod::DivEuclid => Typing::numeric(base) && same,
-                ValueMethod::Floor
-                | ValueMethod::Sin
-                | ValueMethod::Cos
-                | ValueMethod::Tan
-                | ValueMethod::Asin
-                | ValueMethod::Acos
-                | ValueMethod::Atan
-                | ValueMethod::Sinh
-                | ValueMethod::Cosh
-                | ValueMethod::Tanh
-                | ValueMethod::Log10
-                | ValueMethod::Log2
-                | ValueMethod::Ceil
-                | ValueMethod::Round
-                | ValueMethod::Trunc
-                | ValueMethod::Fract
-                | ValueMethod::IsNan
-                | ValueMethod::IsFinite
-                | ValueMethod::IsInfinite
-                | ValueMethod::ToDegrees
-                | ValueMethod::ToRadians
-                | ValueMethod::Cbrt
-                | ValueMethod::ExpM1
-                | ValueMethod::Ln1p => float,
-                ValueMethod::Atan2 | ValueMethod::Powf | ValueMethod::Hypot | ValueMethod::Copysign | ValueMethod::MulAdd => float && same,
-                ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes => base.is_integer(),
-                ValueMethod::RotateLeft | ValueMethod::RotateRight => base.is_integer() && args.iter().all(|a| **a == ValueType::UnsignedInteger(32)),
-                ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul => base.is_integer() && same,
-                ValueMethod::Powi => float && args.iter().all(|a| **a == ValueType::Integer(32)),
-                ValueMethod::Signum => float || signed,
-                ValueMethod::IntegerAbs => signed,
-                ValueMethod::Pow => base.is_integer() && args.iter().all(|a| **a == ValueType::UnsignedInteger(32)),
-                ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows => {
-                    base.is_integer() && same
-                }
-            };
-        let result = match method {
+        match method {
+            ValueMethod::Min | ValueMethod::Max | ValueMethod::Clamp | ValueMethod::RemEuclid | ValueMethod::DivEuclid => Typing::numeric(base) && same,
+            ValueMethod::Floor
+            | ValueMethod::Sin
+            | ValueMethod::Cos
+            | ValueMethod::Tan
+            | ValueMethod::Asin
+            | ValueMethod::Acos
+            | ValueMethod::Atan
+            | ValueMethod::Sinh
+            | ValueMethod::Cosh
+            | ValueMethod::Tanh
+            | ValueMethod::Log10
+            | ValueMethod::Log2
+            | ValueMethod::Ceil
+            | ValueMethod::Round
+            | ValueMethod::Trunc
+            | ValueMethod::Fract
+            | ValueMethod::IsNan
+            | ValueMethod::IsFinite
+            | ValueMethod::IsInfinite
+            | ValueMethod::ToDegrees
+            | ValueMethod::ToRadians
+            | ValueMethod::Cbrt
+            | ValueMethod::ExpM1
+            | ValueMethod::Ln1p => float,
+            ValueMethod::Atan2 | ValueMethod::Powf | ValueMethod::Hypot | ValueMethod::Copysign | ValueMethod::MulAdd => float && same,
+            ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes => base.is_integer(),
+            ValueMethod::RotateLeft | ValueMethod::RotateRight => base.is_integer() && args.iter().all(|a| **a == ValueType::UnsignedInteger(32)),
+            ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul => base.is_integer() && same,
+            ValueMethod::Powi => float && args.iter().all(|a| **a == ValueType::Integer(32)),
+            ValueMethod::Signum => float || signed,
+            ValueMethod::IntegerAbs => signed,
+            ValueMethod::Pow => base.is_integer() && args.iter().all(|a| **a == ValueType::UnsignedInteger(32)),
+            ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows => {
+                base.is_integer() && same
+            }
+        }
+    }
+
+    /// The type a value method gives for a receiver of type `base`.
+    fn result_of(method: ValueMethod, base: &ValueType) -> ValueType {
+        match method {
             ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes => ValueType::UnsignedInteger(32),
             ValueMethod::AbsDiff => match base {
                 ValueType::Integer(width) => ValueType::UnsignedInteger(*width),
@@ -231,7 +243,6 @@ impl Typing {
             },
             ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows => ValueType::Bool,
             _ => base.clone(),
-        };
-        fits.then_some(result)
+        }
     }
 }

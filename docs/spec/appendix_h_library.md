@@ -122,6 +122,8 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 | `is_finite` | `fn is_finite(self) -> bool` |  | none |
 | `is_infinite` | `fn is_infinite(self) -> bool` |  | none |
 
+The eight methods below `hypot` and above `is_nan` (`copysign` to `ln_1p`) are the floats of the survey (CD-15, answer (a)); `signum`, `floor`, `ceil`, `round`, `trunc` and `div_euclid` are "the rounding and sign functions" of P3.9, whose derivative is 0. [EVAL-08; CD-15, CD-59]
+
 **Dynamic semantics**
 
 1. `abs`, `floor`, `ceil`, `trunc`, `round`, `fract`, `min`, `max`, `clamp`, `signum`, `sqrt` and the three predicates are exact: each yields the value of the format that IEEE 754 defines. `floor` is the greatest integer not above the value, `ceil` the least not below, `trunc` the integer part toward zero. `round` is the nearest integer, a tie going away from zero. `fract` is the value minus its `trunc`.

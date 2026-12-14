@@ -4797,7 +4797,7 @@ T461 -> T462
 #### T142: The surveyed Rust methods
 
 **What**: Declare `abs_diff`, `wrapping_{add,sub,mul}`, `leading_zeros`, `trailing_zeros`, `count_ones`, `rotate_left`, `rotate_right`, `div_euclid` on the integers and `copysign`, `mul_add`, `to_degrees`, `to_radians`, `div_euclid`, `cbrt`, `exp_m1`, `ln_1p` on the floats (CD-15, open question 11), each with its derivative row in Appendix H. Lands the text of Appendix H.1 and H.2 for these methods, held back from phase 4a because the std catalogue guard counts the rows: the ten rows and rules 9 to 13 of H.1 and rules 12 to 14 of H.2 (draft `amendment/appendix_h_library.md`), and re-pins the row counts of `std_declarations.rs`, exactly, with the rows.
-**Where**: `crates/piperine-language/std/number_methods.msl`
+**Where**: `crates/piperine-language/std/numbers.msl`
 **Depends on**: T139
 **Requirement**: NAME-07
 **Touches**: front end

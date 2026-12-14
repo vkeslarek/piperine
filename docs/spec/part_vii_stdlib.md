@@ -3274,6 +3274,7 @@ impl<const N: usize> UInt<N> {
 
     /// The product, clamped at the bounds of the type.
     pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
+
     /// The distance of the two, never wrapping.
     pub extern "intrinsic" fn abs_diff(self, o: Self) -> Self;
 
@@ -3346,6 +3347,7 @@ impl<const N: usize> Int<N> {
 
     /// The product, clamped at the bounds of the type.
     pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
+
     /// The distance of the two, never wrapping.
     pub extern "intrinsic" fn abs_diff(self, o: Self) -> UInt<N>;
 

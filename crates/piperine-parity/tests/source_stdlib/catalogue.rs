@@ -6,6 +6,7 @@
 //! operating point is compared after the solver's own round-off.
 #![cfg(unix)]
 
+use piperine_numbers::arithmetic::NativeFloats;
 use piperine_parity::source::bytes::CarrierBytes;
 use std::path::{Path, PathBuf};
 
@@ -121,7 +122,7 @@ impl CatalogueRows {
             ("x.mul_add(y, w)", x.mul_add(y, w)),
             ("w.to_degrees()", w.to_degrees()),
             ("w.to_radians()", w.to_radians()),
-            ("z.div_euclid(y)", z.div_euclid(y)),
+            ("z.div_euclid(y)", NativeFloats::div_euclid_f64(z, y)),
             ("z.cbrt()", z.cbrt()),
             ("x.exp_m1()", x.exp_m1()),
             ("x.ln_1p()", x.ln_1p()),
