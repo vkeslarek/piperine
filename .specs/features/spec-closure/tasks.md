@@ -5113,6 +5113,7 @@ T461 -> T462
 
 **What**: A `PreludeFamily` answer resolves `uN`, `iN`, `fN`, `usize`, `isize` to `UInt<N>`, `Int<N>`, `Float<N>`, `UInt<64>`, `Int<64>` as a resolution link; the POM keeps the name as written.
 **Note** (2026-12-14, the T144 implementer): deleting `BUILTINS` left `u8` and its kin no other way to resolve, so T144 landed the answer: `PomResolution::PreludeFamily { declaration, width }`, written by `LanguageItems::prelude_family` after every scope and the prelude (`pom/resolve/context.rs`, `scope_lookup`), the family read by identity (`NumberFamily::of_name`, `pom/language_items.rs`). What is left to this task is its criterion C47 and, if it still reads better, the move of the answer into `prelude_family.rs`.
+**Note** (2026-12-14, the T144 verifier): `const N: usize` and `const N: u64` are different const types (`ConstType::Integer` compares the written name), inconsistent with `usize` = `UInt<64>`; and `const B: usize = f(1usize)` is P0001 "integer type `usize` is not supported yet". Both are this task's: the family answer is the one place that says what `usize` is.
 **Where**: `crates/piperine-language/src/pom/resolve/prelude_family.rs`
 **Depends on**: T144
 **Requirement**: NAME-02
@@ -5311,6 +5312,7 @@ T461 -> T462
 #### T156: `E0131` retired: the carrier method names are free
 
 **What**: A function named `changed`, `prev`, `others` or `inflow` in any impl is accepted; on a nature it hides the carrier method, still callable as `Changes::changed(x)`. `CARRIER_METHOD_NAMES` (`types/traits/coherence.rs:13`) goes.
+**Note** (2026-12-14, the T144 verifier): `CARRIER_METHOD_NAMES` (`types/traits/coherence.rs:13`) still emits the retired `E0131` by spelling (Q14); this task deletes it.
 **Where**: `crates/piperine-language/src/types/traits/coherence.rs`
 **Depends on**: T152, T133
 **Requirement**: NAME-06, CODE-01
@@ -5406,6 +5408,7 @@ T461 -> T462
 #### T161: No impl: `E0230`, `E0224`, `E0243`, `E0211`
 
 **What**: A carrier method on a receiver with no impl is `E0230` (`changed`, `prev` on a node), `E0224` (`others` on a one-driver carrier), `E0243` (`inflow` on what is no port or has no flow), `E0211` (an array of carriers or a bundle); the `Method{Prev,Others}OnThisReceiver` rows are deleted.
+**Note** (2026-12-14, the T144 verifier): `LanguageItems::carrier_method` resolves `changed`, `prev`, `others` and `inflow` on any carrier, whether or not its nature implements `Changes`, `Shared` or `Conserved`; that is looser than §0.11 S13 ("which the impls of std give the natures that have it"). The lookup is tightened to the impls here.
 **Where**: `crates/piperine-language/src/types/carrier/missing_impls.rs`
 **Depends on**: T160
 **Requirement**: NAME-04, REF-06
@@ -5687,6 +5690,7 @@ T461 -> T462
 #### T173: Expected types flow inward
 
 **What**: A literal, `None`, `[]`, `..`, a closure parameter, a generic constructor, a trait function with no `self` and an argument of a generic placement are checked against their expected type.
+**Note** (2026-12-14, the T144 verifier): a type generic used as a value (`fn tg<T>() -> f64 { let y = T; 0.0 }`) checks clean for any `T`; it is refused where a value name is bound against its expected type.
 **Where**: `crates/piperine-language/src/types/value/expected.rs`
 **Depends on**: T169
 **Requirement**: CALL-02
