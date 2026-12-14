@@ -24,7 +24,7 @@ block	welcome#13	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_t
 block	welcome#14	8769e4c74279e487	shown	-	-	-
 block	welcome#15	d5602f69266c1d9d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --all-checks
 block	welcome#16	09a7d97e5c52020f	shown	-	-	-
-block	welcome#17	b7128544400b6a5f	run	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	-
+block	welcome#17	21ee7da9c6c32747	run	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	-
 block	welcome#18	dddafa2050e950cd	shown	-	-	-
 block	welcome#19	e134ff2537575b3e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6
 block	welcome#20	5a43010c6903b85d	shown	-	-	-
@@ -45,7 +45,7 @@ block	language#6	3ecc30a1c49023ac	held	piperine-cli/book::every_cli_listing_of_t
 block	language#7	db173b834afbff8a	run	piperine/book::language::blocks_ifs_and_matches_are_expressions_with_one_value	-	-
 block	language#8	ff9303698de552bc	shown	-	-	-
 block	language#9	edecaf444ae71375	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run flow.msl --analysis transient --stop 2e-6
-block	language#10	2a94e9de6a8200ca	run	piperine/book::language::constants_and_functions_compute_before_and_during_the_run	-	-
+block	language#10	66ad85508e7b4eba	run	piperine/book::language::constants_and_functions_compute_before_and_during_the_run	-	-
 block	language#11	cdc1363cea7a473b	shown	-	-	-
 block	language#12	2be8708eef5d8c85	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run functions.msl --analysis transient --stop 2e-6
 block	language#13	54a4e9d6a8d354cb	run	piperine/book::language::the_sum_below_listing_runs_with_the_literal_typed_by_its_use	-	-
@@ -141,7 +141,7 @@ block	analog#11	51530cf1da928ac0	run	piperine/book::analog::the_diode_with_a_tra
 block	analog#12	c75a64c2f73e0062	shown	-	-	-
 block	analog#13	ad5153ed8a776aa7	run	piperine/book::analog::the_switch_shorts_its_nodes_while_its_control_is_high	-	-
 block	analog#14	680ede3e2ac2fe51	run	piperine/book::analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple	-	-
-block	analog#15	570ed200131dc3ce	run	piperine/book::analog::the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep	-	-
+block	analog#15	4b1f81c0a888724e	run	piperine/book::analog::the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep	-	-
 block	digital#1	6ce56412bdca3ba2	run	piperine/book::digital::the_counter_raises_full_exactly_while_the_count_is_255	-	-
 block	digital#2	a15e186f7ce2d093	shown	-	-	-
 block	digital#3	a594897648f9a3c9	run	piperine/book::digital::the_counter_raises_full_exactly_while_the_count_is_255	-	-
@@ -204,7 +204,7 @@ block	packages#17	b2997ca3b9ad5e0a	refused	piperine/book::packages::a_local_name
 block	packages#18	022839d3af99d3a3	shown	-	-	-
 block	packages#19	5f60f0eac75c1c77	fragment	packages#17	-	-
 block	core-std#1	a1d7bdf99f45701a	run	piperine/book::core_std::the_tour_module_runs_its_analog_and_digital_blocks	-	-
-block	core-std#2	ffbc2ff18dccbb7f	run	piperine/book::core_std::a_constant_of_std_constants_is_the_thermal_voltage_at_300_kelvin	-	-
+block	core-std#2	0fa8e5eb0d8cdafd	run	piperine/book::core_std::a_constant_of_std_constants_is_the_thermal_voltage_at_300_kelvin	-	-
 block	core-std#3	9de7bc92b15444b7	run	piperine/book::core_std::the_rc_module_of_the_carriers_part_runs	-	-
 block	core-std#4	1cb038700030c8c4	run	piperine/book::core_std::the_latch_takes_its_input_at_the_rising_edge	-	-
 block	core-std#5	7dfd7bc254fb3c54	run	piperine/book::core_std::the_dac_ramp_scales_its_code_by_the_reference	-	-
@@ -386,7 +386,7 @@ claim	language~fb958b67	fb958b67704a4eb8	holds	piperine/book::language::blocks_i
 claim	language~b76ed779	b76ed779b06ebcf9	holds	piperine/book::language::blocks_ifs_and_matches_are_expressions_with_one_value	-	So { let s = x * 10.0; s + 1.0 } is a number.
 claim	language~67bae4f9	67bae4f9b20bad22	prose	-	-	For repetition the language has the loops for i in 0..n, while and loop with break and continue.
 claim	language~c87e9922	c87e992280216c08	prose	-	-	Its header gives each parameter with its type and, after ->, the type of the result.
-claim	language~9273ae3d	9273ae3d2225da3b	holds	piperine/book::language::the_prelude_gives_its_constants	-	The prelude gives you the constants Q, K_B, EPS0, PI, E and inf.
+claim	language~c8fc7254	c8fc725438da40c2	holds	piperine/book::language::the_prelude_gives_its_constants	-	The prelude gives you the constants PI, EULER_NUMBER, ELEMENTARY_CHARGE, BOLTZMANN_CONSTANT, PLANCK_CONSTANT, SPEED_OF_LIGHT, ELECTRIC_CONSTANT, MAGNETIC_CONSTANT, CELSIUS_TO_KELVIN and inf.
 claim	language~b0e5f677	b0e5f6778961d6b0	holds	piperine/book::language::constants_and_functions_compute_before_and_during_the_run	-	Running today: bool, integers of any width, f16, f32, f64 and f128, constants, functions, let and blocks, if, and match over literals.
 claim	language~2c6d293e	2c6d293ea5054968	holds	piperine/book::language::the_remainder_of_two_floats_runs	-	The remainder % of two f64 runs: it is the remainder of the division truncated toward zero, with the sign of the dividend, so 7.5 % 2.0 gives 1.5 and -7.5 % 2.0 gives -1.5.
 claim	language~5a0caae4	5a0caae4bb36aa05	holds	piperine/book::language::a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it	-	A model that uses it is stopped before the run with the code P0001 and a message that names the form, so nothing is ever computed by a rule other than the ones above.
@@ -552,6 +552,8 @@ claim	packages~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::packages::e0175_th
 claim	packages~64f2121d	64f2121dd48643ab	holds	piperine/book::packages::e0610_is_raised_for_include_str_in_a_module	-	E0610
 claim	packages~628751c4	628751c46bfd735c	prose	-	-	A path names an item through the namespaces that hold it, with :: between the segments. use gives an item a short name in the namespace that writes it, pub makes an item visible outside its namespace, and pub use passes a name on under the namespace that re-exports it. crate is the root of your crate, self is the current namespace and super the one above it.
 claim	core-std~ece4c57c	ece4c57c55119b14	holds	piperine/book::core_std::e0457_a_core_name_cannot_be_redefined	-	A core name needs no import and cannot be redefined: a namespace item with the same name is error E0457.
+claim	core-std~b042f295	b042f2955ef00e52	prose	-	-	What a nature can do: Potential<Q> gives its carriers a potential of the quantity Q and Flow<Q> a flow, each with its UNITS and ABSTOL; a nature that has a potential is Continuous.
+claim	core-std~46850319	4685031956ecb85c	prose	-	-	The engine gives them to each nature you declare.
 claim	core-std~c59252de	c59252de190bd867	holds	piperine/book::core_std::the_probes_have_the_short_names_the_nature_gives	-	Your nature gives them their short names, v and i.
 claim	core-std~e4393c2d	e4393c2d3f5c1cb5	holds	piperine/book::core_std::the_library_declares_the_noise_sources_and_the_monitors_only_report	-	Noise sources with a flat, a 1/f and a tabulated spectrum.
 claim	core-std~96074bac	96074bac5dd68cf8	holds	piperine/book::core_std::the_library_declares_the_noise_sources_and_the_monitors_only_report	-	Monitors only report: each is a module that calls require when the property it watches fails.
@@ -695,7 +697,7 @@ block	solver#12	fef80f23f68a3276	shown	-	-	-
 block	solver#13	b343a66514d5c572	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis pz --input v1 --output vout
 block	solver#14	08d4bb8ee0696a6d	shown	-	-	-
 block	solver#15	c211d7640710f7f2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis sens --wrt v1.dc --wrt r1.r --print vout
-block	solver#16	db00e134ba22d231	run	piperine/book::solver::the_noise_model_runs_and_its_density_is_the_resistors_shaped_by_the_filter	-	-
+block	solver#16	b4dba317a494ca23	run	piperine/book::solver::the_noise_model_runs_and_its_density_is_the_resistors_shaped_by_the_filter	-	-
 block	solver#17	cdcd861b458be80e	shown	-	-	-
 block	solver#18	564bfb8cf5036e94	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run hiss.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1
 block	solver#19	6f7e18a9dd9c3243	shown	-	-	-
@@ -885,7 +887,7 @@ claim	welcome~7238752c	7238752c36c36821	holds	piperine/book::welcome::the_rc_ste
 claim	welcome~e7b611bc	e7b611bc87f50e5a	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	The theory puts it at 1 µs · ln 2 = 693.147 ns; the solver locates the crossing to within its time tolerance, here 0.04 ns early.
 claim	welcome~f510779c	f510779cbb1f6161	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	The initial value. signal vout: Electrical = 0.0; makes a transient start with the output at 0 V, a discharged capacitor.
 claim	welcome~4ecc9f35	4ecc9f3574b7bae5	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	An operating point holds nothing, which is why op printed 1 V for the same node.
-claim	welcome~6c6cac8d	6c6cac8dc767660a	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The bench has a reaction of its own this time, on a crossing again, and E is the constant e: the record is written when vout rises through 63.2 % of the step.
+claim	welcome~f9be51d0	f9be51d00c66d5f0	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The bench has a reaction of its own this time, on a crossing again, and EULER_NUMBER is the constant e: the record is written when vout rises through 63.2 % of the step.
 claim	welcome~556d80ab	556d80abdc5e3cec	prose	-	-	Chapter 5 gives every rule of emit, and chapter 8 shows what it does inside analog, where the second rule is different on purpose.
 claim	modules~d3ff187c	d3ff187cb9877521	prose	-	-	For the ladder with a 1 V step, estimate when each tap passes 0.5 V before you look at the half stream.
 claim	modules~1a89f2ad	1a89f2adc283d8ec	holds	piperine/book::modules::the_rule_of_thumb_for_the_ladder_gives_the_three_times_the_book_lists	-	A rough rule for an RC ladder is 0.69 times the Elmore delay, which here is 3, 5 and 6 times r · c for the three taps: about 2.1, 3.5 and 4.1 µs after the step.

@@ -3,11 +3,11 @@
 //! rule 8), and the arguments of a generic `impl` read from the call (`impl<const N: usize> From<UInt<N>> for
 //! Logic<N>` meeting a `u4` gives `N = 4`), recorded as the instantiation of the `impl` the elaborator runs.
 
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyTypeId};
+use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyTypeId, DeclarationId, DeclarationKind, GenericArgumentNode, GenericArgumentsNode};
 
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
-use crate::types::{Instantiation, CheckedType};
+use crate::types::{CheckedType, GenericValue, Instantiation};
 
 impl ExpressionTyping<'_, '_> {
     /// The generic `impl` (one with parameters of its own) `function` is written in, when `function` has none of its own.
@@ -60,6 +60,7 @@ impl ExpressionTyping<'_, '_> {
         let (params, ret) = self.declared_signature(function)?;
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
+        self.learn_from_type_segment(&mut inference, callee, owner);
         self.generics().learn_from_arguments(&mut inference, &params, args);
         if let Some(expected) = self.state.values.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty) {
             inference.unify(&ret, &expected);
@@ -70,5 +71,26 @@ impl ExpressionTyping<'_, '_> {
         let params: Vec<CheckedType> = params.iter().map(|param| substitution.apply(param)).collect();
         let ret = substitution.apply(&ret);
         self.finish_call(expr, callee, function, params, ret, args)
+    }
+
+    /// What the type segment of the callee path writes (`Option::<u8>::default()`): its generic arguments are the arguments of the
+    /// type the `impl` `owner` is written for, so each one gives its parameter.
+    fn learn_from_type_segment(&mut self, inference: &mut Inference<'_>, callee: BodyExpressionId, owner: DeclarationId) {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return };
+        let segments = &design.path_node(*path).segments;
+        let Some(GenericArgumentsNode::Angle { arguments, .. }) = segments.len().checked_sub(2).and_then(|index| segments[index].arguments.clone()) else { return };
+        let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { return };
+        let declared_arguments: Vec<GenericValue> = match self.lower_type_quietly(data.self_value_type) {
+            Some(CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) => nominal.arguments,
+            Some(CheckedType::Option(payload)) => vec![GenericValue::Type(*payload)],
+            _ => return,
+        };
+        for (declared, written) in declared_arguments.iter().zip(arguments) {
+            let (GenericValue::Type(declared), GenericArgumentNode::Type(written)) = (declared, written) else { continue };
+            if let Some(written) = self.lower_type_quietly(written) {
+                inference.unify(declared, &written);
+            }
+        }
     }
 }

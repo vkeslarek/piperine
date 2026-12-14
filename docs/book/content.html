@@ -275,14 +275,14 @@ module Delayed() {
     let c1 = Capacitor(vout, gnd) { c: 1n };
 }
 digital for Delayed {
-    on cross(v(vout) - (1.0 - 1.0 / E)) {
+    on cross(v(vout) - (1.0 - 1.0 / EULER_NUMBER)) {
         emit("tau", t: now(), vout: v(vout));
     }
 }</pre>
 
 <p><code>StepSource</code> is a mixed-signal module, and a tiny one. It has a piece of digital state, <code>signal fired: Bit = false</code>: a one-bit register that starts low. Its reaction, <code>on at(t0) { fired &lt;- true; }</code>, means "when time reaches <code>t0</code>, set <code>fired</code>". The arrow <code>&lt;-</code> is a <strong>commit</strong>. Its <code>analog</code> block reads that bit directly: <code>v(p) +&gt; …</code> with one node means "from <code>p</code> to ground", and <code>fired</code> is a <code>bool</code>, so the <code>if</code> takes one branch or the other.</p>
 
-<p>The bench has a reaction of its own this time, on a crossing again, and <code>E</code> is the constant <em>e</em>: the record is written when <code>vout</code> rises through 63.2&nbsp;% of the step. A bench outside the manifest runs by its file name, with flags in place of the run table's keys:</p>
+<p>The bench has a reaction of its own this time, on a crossing again, and <code>EULER_NUMBER</code> is the constant <em>e</em>: the record is written when <code>vout</code> rises through 63.2&nbsp;% of the step. A bench outside the manifest runs by its file name, with flags in place of the run table's keys:</p>
 
 <pre data-lang="sh">piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6</pre>
 

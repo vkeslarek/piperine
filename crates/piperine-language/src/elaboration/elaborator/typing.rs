@@ -121,6 +121,13 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
+    /// Whether `function` runs for recorded arguments: it has generic parameters of its own, or it is a method of a generic `impl`.
+    pub(in crate::elaboration) fn runs_for_arguments(&self, function: DeclarationId) -> bool {
+        let design = self.state.design;
+        let in_generic_impl = design.declaration_data(function).parent.is_some_and(|owner| matches!(design.declaration_data(owner).kind, DeclarationKind::Impl(_)) && design.declaration_data(owner).generics_span.is_some());
+        design.declaration_data(function).generics_span.is_some() || in_generic_impl
+    }
+
     /// What the generic parameters of `function` are replaced by in the body of the instance with `arguments`: a
     /// type for a type parameter and a value for a const one; a closure or a function has no type to give yet.
     pub(in crate::elaboration) fn instance_substitution(&self, function: DeclarationId, arguments: &[ConcreteValue]) -> Substitution {

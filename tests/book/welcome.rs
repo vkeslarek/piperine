@@ -116,7 +116,7 @@ fn adding_or_removing_an_emit_gives_the_same_waveforms() {
 #[test]
 fn the_delayed_bench_steps_at_one_microsecond() {
     // welcome#17 (benches/delayed.msl added to the rc project); welcome~3afc3430 "on at(t0) {
-    // fired <- true; } means when time reaches t0, set fired"; welcome~6c6cac8d "the record is
+    // fired <- true; } means when time reaches t0, set fired"; welcome~f9be51d0 "the record is
     // written when vout rises through 63.2 % of the step"; welcome~174ddaf4 "The first line under the header is the record the bench wrote: one time constant after
     // the step: vout is 1 − 1/e to the digit, at 0.07 ns before 2 µs"
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(5e-6), print_step: Some(1e-6), ..RequestOverrides::default() };

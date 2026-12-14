@@ -139,7 +139,7 @@ fn constants_and_functions_compute_before_and_during_the_run() {
 
 #[test]
 fn the_prelude_gives_its_constants() {
-    // language~9273ae3d: "The prelude gives you the constants PI, EULER_NUMBER, ELEMENTARY_CHARGE, BOLTZMANN_CONSTANT, PLANCK_CONSTANT, SPEED_OF_LIGHT, ELECTRIC_CONSTANT, MAGNETIC_CONSTANT, CELSIUS_TO_KELVIN and inf"
+    // language~c8fc7254: "The prelude gives you the constants PI, EULER_NUMBER, ELEMENTARY_CHARGE, BOLTZMANN_CONSTANT, PLANCK_CONSTANT, SPEED_OF_LIGHT, ELECTRIC_CONSTANT, MAGNETIC_CONSTANT, CELSIUS_TO_KELVIN and inf"
     let c = ValueFile::written("", "emit(\"r\", q: ELEMENTARY_CHARGE, kb: BOLTZMANN_CONSTANT, eps0: ELECTRIC_CONSTANT, pi: PI, e: EULER_NUMBER, i: inf);");
     let real = |name: &str| Fields::real(&c, name);
     Printed::holds("1.602177e-19", real("q"), "ELEMENTARY_CHARGE");

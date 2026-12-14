@@ -57,7 +57,7 @@ impl ValueLowering<'_, '_, '_> {
     /// gives (`FunctionResult`) when the body returns early.
     pub(in crate::elaboration) fn lower_function_body(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, half: Half, file: FileId, body: &BlockNode) -> Option<LoweredExpr> {
         let declared = match &self.state.design.declaration_data(function).kind {
-            DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)),
+            DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
         };
         let payload = match &declared {
@@ -190,7 +190,7 @@ impl ValueLowering<'_, '_, '_> {
     /// its body must run once: see `lower_inlined_option_call`.
     pub(super) fn lower_option_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId) -> Option<Pair> {
         // a generic function runs for the arguments the checker recorded at the call, one instance of each half (§3.8.10)
-        let instance = if self.state.design.declaration_data(function).generics_span.is_some() { Some(self.functions().concrete_instance(expr)?) } else { None };
+        let instance = if self.runs_for_arguments(function) { Some(self.functions().concrete_instance(expr)?) } else { None };
         let arguments = instance.as_ref().map(|instance| instance.arguments.clone()).unwrap_or_default();
         if self.digital().is_inlined(function) {
             let Some(instance) = instance else { return self.lower_inlined_option_call(scope, expr, function) };
@@ -294,7 +294,7 @@ impl ValueLowering<'_, '_, '_> {
     /// types its signature gives, and the loop flag.
     fn declare_exit_slots(&mut self, function: DeclarationId, scope: &mut ElaboratorScope, span: Span, origin: &IrOrigin) -> Option<InlineExit> {
         let declared = match &self.state.design.declaration_data(function).kind {
-            DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)),
+            DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
         };
         let payload = match &declared {

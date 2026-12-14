@@ -240,3 +240,31 @@ fn an_associated_call_that_gives_no_const_argument_is_e0181_naming_its_function(
     let found = Subject::LIBRARY.outcome("", "let a = Logic::default() == Logic::from(true);");
     Verdict::assert_one(&found, "Logic::default()", "E0181", &["`N`", "`Logic::default`", "Logic::<..>::default"]);
 }
+
+/// An `Option` compared with a bare `None` and made by `Option::<u8>::default()`, each read from a reaction so that it is reached.
+struct OptionComparisons;
+
+impl OptionComparisons {
+    /// The codes the checker gives a function `f` with the body `body` called from a reaction, over the `Slots` struct.
+    fn codes(body: &str) -> Vec<String> {
+        let src = format!(
+            "#[derive(PartialEq, Default)]\nstruct Slots {{ a: Option<u8> }}\nfn f() -> bool {{ {body} }}\nmodule Rows(in clk: Bit) {{}}\n\
+             digital for Rows {{ on clk.rise() {{ let x = f(); }} }}\nmodule Top() {{ signal c: Bit = false; let r = Rows(c); }}\n"
+        );
+        piperine_language_fixtures::checked::CheckedSource::standard_outcome(&src).into_iter().map(|(code, message)| format!("{code} {message}")).collect()
+    }
+}
+
+#[test]
+fn an_option_is_compared_with_a_bare_none_and_defaulted_by_its_type_arguments() {
+    for body in [
+        "let a: Option<u8> = None; a == None",
+        "let a: Option<u8> = None; Some(3u8) != a",
+        "Option::<u8>::default() == None",
+        "Slots::default().a == None",
+        "Slots::default() == Slots { a: None }",
+        "Slots::default().a.unwrap_or(7) == 7",
+    ] {
+        assert_eq!(OptionComparisons::codes(body), Vec::<String>::new(), "{body}");
+    }
+}
