@@ -25,29 +25,9 @@ impl ConstEval<'_, '_> {
         // `W::GIVEN`: the constant the impl for the type `W` stands for gives (§3.7.1)
         let decl = self.parameter_constant(expr).unwrap_or(decl);
         match &self.design.declaration_data(decl).kind {
-            DeclarationKind::Const(_) if self.open_constants.contains(&decl) => Err(ConstFault::Cyclic { expression: expr, constant: decl }),
-            DeclarationKind::Const(_) => self.fold_constant(decl).map_err(|fault| match fault {
-                // A trait's `const` without a value is outside the subset; anywhere else it is `E0188`.
-                ConstFault::NoValue { declaration: decl } if self.is_trait_item(decl) => ConstFault::refused(expr, ConstantForm::ConstWithoutValue),
-                other => other,
-            }),
-            // a const parameter of the generic item being instantiated is bound to its argument (generics T33)
-            // a const parameter of the instance being evaluated is the argument the call gave it (§3.8.3)
-            DeclarationKind::GenericParam(_) => match (bindings.get(decl), self.substitution.get(decl)) {
-                (Some(bound), _) => Ok(bound),
-                (None, Some(GenericValue::Const(ConstTerm::Value(count)))) => Ok(TypeConstant::Integer(*count)),
-                (None, Some(GenericValue::Const(ConstTerm::Bool(flag)))) => Ok(TypeConstant::Bool(*flag)),
-                _ => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
-            },
-            DeclarationKind::Param(_) => match bindings.get(decl) {
-                // a composite param is an IR constant, which this evaluator's composites are not (`composite.rs`)
-                Some(TypeConstant::Aggregate(_)) => match bindings.tree(decl).cloned() {
-                    Some(tree) => Ok(self.adopt(&tree)),
-                    None => Err(ConstFault::refused(expr, ConstantForm::CompositeParamInConstExpression)),
-                },
-                Some(value) => Ok(value),
-                None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
-            },
+            DeclarationKind::Const(_) => self.constant_name(expr, decl),
+            DeclarationKind::GenericParam(_) => self.generic_parameter_name(expr, decl, bindings),
+            DeclarationKind::Param(_) => self.param_name(expr, decl, bindings),
             // a module's bare name is the template `Name {}`, every param at its default (§8.4.1 amendment)
             DeclarationKind::Module(_) => self.template_literal(expr, decl, &[], bindings),
             // an alias's bare name is the template `Alias {}` of its module, bound by its chain (§8.6.9)
@@ -56,20 +36,67 @@ impl ConstEval<'_, '_> {
             DeclarationKind::Struct(_) | DeclarationKind::Variant(_) if let Some(value) = self.unit_value(decl) => Ok(value),
             // A unit variant is its tag (§2 rule 5).
             DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
-            DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => match (self.locals.get(&decl).copied(), bindings.get(decl)) {
-                (Some(value), _) => Ok(value),
-                // the loop variable of an unrolled analog loop, or the parameter of an unrolled
-                // recursion, bound to its constant for this iteration or call (`unroll.rs`)
-                (None, Some(TypeConstant::Aggregate(_))) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueBoundFromOutsideEvaluation)),
-                (None, Some(value)) => Ok(value),
-                (None, None) => self.body_let(expr, decl, bindings),
-            },
-            // A value input the caller binds to a constant (`structural.rs`, a selector through an input).
-            DeclarationKind::Port(_) if let Some(TypeConstant::Aggregate(_)) = bindings.get(decl) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
-            DeclarationKind::Port(_) if let Some(value) = bindings.get(decl) => Ok(value),
-            DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
-            DeclarationKind::Port(_) | DeclarationKind::Signal(_) => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
+            DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_name(expr, decl, bindings),
+            DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.port_or_signal_name(expr, decl, bindings),
             _ => Err(ConstFault::refused(expr, ConstantForm::NameInConstExpression)),
+        }
+    }
+
+    /// A `const` item read at `expr`: its folded value, cyclic when it is being folded, `E0188` when a non-trait one has no value.
+    fn constant_name(&mut self, expr: BodyExpressionId, decl: DeclarationId) -> Result<TypeConstant, ConstFault> {
+        if self.open_constants.contains(&decl) {
+            return Err(ConstFault::Cyclic { expression: expr, constant: decl });
+        }
+        self.fold_constant(decl).map_err(|fault| match fault {
+            // A trait's `const` without a value is outside the subset; anywhere else it is `E0188`.
+            ConstFault::NoValue { declaration: decl } if self.is_trait_item(decl) => ConstFault::refused(expr, ConstantForm::ConstWithoutValue),
+            other => other,
+        })
+    }
+
+    /// A generic parameter read at `expr`: bound to its argument by the call or by the instance being evaluated (§3.8.3).
+    fn generic_parameter_name(&self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        match (bindings.get(decl), self.substitution.get(decl)) {
+            (Some(bound), _) => Ok(bound),
+            (None, Some(GenericValue::Const(ConstTerm::Value(count)))) => Ok(TypeConstant::Integer(*count)),
+            (None, Some(GenericValue::Const(ConstTerm::Bool(flag)))) => Ok(TypeConstant::Bool(*flag)),
+            _ => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
+        }
+    }
+
+    /// A param of the module read at `expr`: the constant the caller bound it to.
+    fn param_name(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        match bindings.get(decl) {
+            // a composite param is an IR constant, which this evaluator's composites are not (`composite.rs`)
+            Some(TypeConstant::Aggregate(_)) => match bindings.tree(decl).cloned() {
+                Some(tree) => Ok(self.adopt(&tree)),
+                None => Err(ConstFault::refused(expr, ConstantForm::CompositeParamInConstExpression)),
+            },
+            Some(value) => Ok(value),
+            None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
+        }
+    }
+
+    /// A function parameter or a binding read at `expr`.
+    fn local_name(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        match (self.locals.get(&decl).copied(), bindings.get(decl)) {
+            (Some(value), _) => Ok(value),
+            // the loop variable of an unrolled analog loop, or the parameter of an unrolled
+            // recursion, bound to its constant for this iteration or call (`unroll.rs`)
+            (None, Some(TypeConstant::Aggregate(_))) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueBoundFromOutsideEvaluation)),
+            (None, Some(value)) => Ok(value),
+            (None, None) => self.body_let(expr, decl, bindings),
+        }
+    }
+
+    /// A port or a signal read at `expr`: a value input the caller binds to a constant (`structural.rs`), else dynamic.
+    fn port_or_signal_name(&self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let is_port = matches!(self.design.declaration_data(decl).kind, DeclarationKind::Port(_));
+        match bindings.get(decl) {
+            Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
+            Some(value) if is_port => Ok(value),
+            _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
+            _ => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
         }
     }
 
