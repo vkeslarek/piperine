@@ -4615,7 +4615,8 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `traits::the_engine_traits_are_declared_in_std` passes (`lang-types-generics`)
+- [ ] `traits::the_engine_traits_are_declared_in_std` passes (`lang-types-generics`)
+  - Note: partial: the rest in the 4c remainder lane (the Opus lane ticks it when it lands).
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/traits.rs`
 **Gate**: Build; Run lang-types-generics
@@ -6075,6 +6076,7 @@ T461 -> T462
 
 - [ ] C82 (NAME-09 AC 1): `values::name09_ac1_resolve_min_max_bits_integer_types_epsilon` passes (`lang-elab-values`)
 
+**Note**: once `u8::MAX` and `f16::PI` resolve, test the associated constants' values at each width (Int MIN/MAX rely on wrapping shifts) (found by the 4c verifier, 2026-12-14).
 **Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`
 **Gate**: Build; Run lang-elab-values
 **Commit**: `feat(lang): associated constants`

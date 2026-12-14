@@ -126,17 +126,35 @@ impl BoundCheck<'_, '_> {
     }
 
     /// Whether `ty` implements `TableRow` (§22.6.4): the leaves by the impls of `std/io.msl`, and structurally (P1.12) a
-    /// tuple, an array and a struct whose every part has it.
+    /// tuple, an array and a struct whose every part has it. An `Option` of no leaf (`Option<[f64; 0]>`) is none: its `None`,
+    /// `none` in each of its columns, could never be written.
     pub(in crate::types) fn carries_table_row(&mut self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::TableRow),
+            CheckedType::Option(inner) if !self.has_table_leaf(inner) => false,
             CheckedType::Tuple(parts) => !parts.is_empty() && parts.iter().all(|part| self.carries_table_row(part)),
             CheckedType::Array(element, _) => self.carries_table_row(element),
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.expressions().fields_of(*decl) {
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
                 Some(fields) => fields.iter().all(|field| self.carries_table_row(&field.value_type)),
                 None => false,
             },
             other => self.std_impl_exists(LanguageItem::TableRow, other),
+        }
+    }
+
+    /// Whether a row part of type `ty` has at least one leaf, one column of the text: a tuple, a struct or an `Option` when a
+    /// part has one, an array when it is not empty and its element has one, every other type (a leaf, a parameter) itself.
+    fn has_table_leaf(&mut self, ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Unit => false,
+            CheckedType::Tuple(parts) => parts.iter().any(|part| self.has_table_leaf(part)),
+            CheckedType::Array(_, Length::Fixed(0)) => false,
+            CheckedType::Array(element, _) | CheckedType::Option(element) => self.has_table_leaf(element),
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
+                Some(fields) => fields.iter().any(|field| self.has_table_leaf(&field.value_type)),
+                None => false,
+            },
+            _ => true,
         }
     }
 
@@ -148,7 +166,7 @@ impl BoundCheck<'_, '_> {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
             CheckedType::Tuple(parts) if !parts.is_empty() => parts.iter().all(|part| self.record_part(part)),
             CheckedType::Array(element, _) | CheckedType::Option(element) => self.record_part(element),
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.expressions().fields_of(*decl) {
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
                 Some(fields) => fields.iter().all(|field| self.record_part(&field.value_type)),
                 None => false,
             },

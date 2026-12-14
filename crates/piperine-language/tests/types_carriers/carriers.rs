@@ -498,6 +498,7 @@ fn name16_ac2_nature_implements_both_neither_two_e0201() {
         ("two potentials", "nature N;\nimpl Potential<Volts> for N {}\nimpl Potential<Amps> for N {}\n"),
         ("two discretes", "nature N;\nimpl Discrete<bool> for N {}\nimpl Discrete<u8> for N {}\n"),
         ("flow alone", "nature N;\nimpl Flow<Amps> for N {}\n"),
+        ("two flows", "nature N;\nimpl Potential<Volts> for N {}\nimpl Flow<Volts> for N {}\nimpl Flow<Amps> for N {}\n"),
     ];
     for (label, body) in invalid {
         assert_eq!(CapabilityNatures::codes(&format!("{quantities}{body}")), ["E0201"], "{label}");

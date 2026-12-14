@@ -1361,29 +1361,39 @@ fn every_number_type_declares_its_constants() {
     }
 }
 
-/// The math constants of the float types, each the value of its width.
+/// The math constants of the float types, each the correctly rounded value of its width.
 #[test]
 fn name14_ac1_declare_pi_tau_e_associated_constants_float() {
+    use piperine_numbers::decimal::DecimalText;
+    use piperine_numbers::format::BinaryFormat;
     let source = include_str!("../../std/numbers.msl");
+    // each constant with fifty digits (longer than the 36 the library writes and than the 34 an `f128` holds) and the
+    // values of Rust's own `f32` and `f64` constants, which are correctly rounded
     let wanted = [
-        ("PI", std::f64::consts::PI),
-        ("TAU", std::f64::consts::TAU),
-        ("E", std::f64::consts::E),
-        ("SQRT_2", std::f64::consts::SQRT_2),
-        ("LN_2", std::f64::consts::LN_2),
-        ("LN_10", std::f64::consts::LN_10),
-        ("LOG2_E", std::f64::consts::LOG2_E),
-        ("LOG10_E", std::f64::consts::LOG10_E),
-        ("FRAC_1_SQRT_2", std::f64::consts::FRAC_1_SQRT_2),
+        ("PI", "3.14159265358979323846264338327950288419716939937510", std::f32::consts::PI, std::f64::consts::PI),
+        ("TAU", "6.28318530717958647692528676655900576839433879875021", std::f32::consts::TAU, std::f64::consts::TAU),
+        ("E", "2.71828182845904523536028747135266249775724709369995", std::f32::consts::E, std::f64::consts::E),
+        ("SQRT_2", "1.41421356237309504880168872420969807856967187537694", std::f32::consts::SQRT_2, std::f64::consts::SQRT_2),
+        ("LN_2", "0.69314718055994530941723212145817656807550013436025", std::f32::consts::LN_2, std::f64::consts::LN_2),
+        ("LN_10", "2.30258509299404568401799145468436420760110148862877", std::f32::consts::LN_10, std::f64::consts::LN_10),
+        ("LOG2_E", "1.44269504088896340735992468100189213742664595415298", std::f32::consts::LOG2_E, std::f64::consts::LOG2_E),
+        ("LOG10_E", "0.43429448190325182765112891891660508229439700580366", std::f32::consts::LOG10_E, std::f64::consts::LOG10_E),
+        ("FRAC_1_SQRT_2", "0.70710678118654752440084436210484903928483593768847", std::f32::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2),
     ];
-    for width in [16, 32, 64, 128] {
+    for (width, format) in [(16, BinaryFormat::HALF), (32, BinaryFormat::SINGLE), (64, BinaryFormat::DOUBLE), (128, BinaryFormat::QUAD)] {
         let start = source.find(&format!("impl Float<{width}> {{")).expect("the impl of the width");
         let block = &source[start..start + source[start..].find("\n}\n").expect("the end of the impl")];
-        for (name, value) in wanted {
+        for (name, reference, single, double) in wanted {
             let line = block.lines().find(|line| line.trim_start().starts_with(&format!("pub const {name}: Self = "))).unwrap_or_else(|| panic!("f{width} declares {name}"));
             let text = line.split('=').nth(1).expect("a value").trim().trim_end_matches(';');
-            let declared: f64 = text.parse().expect("a decimal literal");
-            assert_eq!(declared, value, "f{width}::{name} rounds to the f64 value");
+            let declared = DecimalText::nearest(text, format).expect("a decimal literal");
+            let correct = DecimalText::nearest(reference, format).expect("the reference");
+            assert_eq!(declared, correct, "f{width}::{name} is the correctly rounded value of its width");
+            match width {
+                32 => assert_eq!(declared, u128::from(single.to_bits()), "f32::{name} is Rust's"),
+                64 => assert_eq!(declared, u128::from(double.to_bits()), "f64::{name} is Rust's"),
+                _ => {}
+            }
         }
     }
 }
@@ -1472,6 +1482,13 @@ fn the_capability_traits_of_a_nature_are_declared() {
     for path in ["core::Potential", "core::Flow"] {
         let constants: Vec<String> = declared(path).items().into_iter().filter(|item| item.as_const().is_some()).filter_map(|item| item.name().map(String::from)).collect();
         assert_eq!(constants, ["UNITS", "ABSTOL"], "{path} declares its two constants with defaults");
+    }
+    // the defaults a nature without its own takes (Appendix C.2): no units, an absolute tolerance of 1u for a potential and 1p for a flow
+    let core = include_str!("../../std/core.msl");
+    for (header, tolerance) in [("pub trait Potential<", "const ABSTOL: f64 = 1u;"), ("pub trait Flow<", "const ABSTOL: f64 = 1p;")] {
+        let start = core.find(header).unwrap_or_else(|| panic!("core.msl declares `{header}`"));
+        let block = &core[start..start + core[start..].find("\n}\n").expect("the end of the trait")];
+        assert!(block.contains("const UNITS: str = \"\";") && block.contains(tolerance), "{header}: the defaults are no units and `{tolerance}`");
     }
     let continuous: BTreeSet<String> = OperatorImpls::self_types(&design, "core::Continuous");
     let conservative: BTreeSet<String> = OperatorImpls::self_types(&design, "core::Conservative");

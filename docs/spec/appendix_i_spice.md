@@ -12,7 +12,7 @@ The SPICE model library (§22.13): the devices of ngspice-47 as ordinary MSL mod
 
 ## I.2 `std::spice::constants`
 
-ngspice-47's physical constants (`src/include/ngspice/const.h`, `src/main.c`), with ngspice's digits: they differ from `std::constants` in the last places, and a thermal voltage computed from these is ngspice's. A model of the library reads these and never the constants of the prelude, and no name is in both: `use std::spice::constants::CHARGE;`.
+ngspice-47's physical constants (`src/include/ngspice/const.h`, `src/main.c`), with ngspice's digits: they differ from `std::constants` in the last places, and a thermal voltage computed from these is ngspice's. The constants of the library are the ones of ngspice's digits; the other constants a model uses (`PI`, `CELSIUS_TO_KELVIN`, ...) are `std`'s, and no name is in both: `use std::spice::constants::CHARGE;`.
 
 | Constant | Type | Value | Meaning |
 | --- | --- | --- | --- |

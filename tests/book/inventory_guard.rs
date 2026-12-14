@@ -259,6 +259,14 @@ fn the_book_reads_every_block() {
 }
 
 #[test]
+fn every_table_row_of_the_book_is_whole() {
+    // a splice once left `<`, `t` and `r>` in the rows of a table: each line that holds a row is one `<tr>` to `</tr>`
+    assert_eq!(Book::read().broken_table_rows(), Vec::<String>::new(), "the Book's table rows");
+    let planted = Book::from_html("<table>\n<tr><td>a</td></tr><\n<tr><td>b</td></tr>t\n</table>\n".to_string());
+    assert_eq!(planted.broken_table_rows().len(), 2, "a stray character after a row is found");
+}
+
+#[test]
 fn a_marked_file_joins_its_blocks() {
     // RE-02 AC 4: `clipper.msl` is the two blocks the Book marks with it, joined in order, each
     // followed by a newline
