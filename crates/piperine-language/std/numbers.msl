@@ -351,3 +351,61 @@ impl<const N: usize> Zero for Int<N> {
 impl<const N: usize> Zero for Float<N> {
     const ZERO: Self = 0.0;
 }
+
+/// The associated constants of the unsigned integers (H.1): the least and the greatest value and the width.
+impl<const N: usize> UInt<N> {
+    pub const MIN: Self = 0;
+    pub const MAX: Self = !0;
+    pub const BITS: u32 = N as u32;
+}
+
+/// The associated constants of the signed integers (H.1).
+impl<const N: usize> Int<N> {
+    pub const MIN: Self = 1 << (N - 1);
+    pub const MAX: Self = !(1 << (N - 1));
+    pub const BITS: u32 = N as u32;
+}
+
+/// The associated constants of `f16` (H.2).
+impl Float<16> {
+    pub const EPSILON: Self = 0.0009765625;
+    pub const MIN_POSITIVE: Self = 6.103515625e-5;
+    pub const MAX: Self = 65504.0;
+    pub const MIN: Self = -65504.0;
+    pub const INFINITY: Self = 1.0 / 0.0;
+    pub const NEG_INFINITY: Self = -1.0 / 0.0;
+    pub const NAN: Self = 0.0 / 0.0;
+}
+
+/// The associated constants of `f32` (H.2).
+impl Float<32> {
+    pub const EPSILON: Self = 1.1920929e-7;
+    pub const MIN_POSITIVE: Self = 1.17549435e-38;
+    pub const MAX: Self = 3.4028235e38;
+    pub const MIN: Self = -3.4028235e38;
+    pub const INFINITY: Self = 1.0 / 0.0;
+    pub const NEG_INFINITY: Self = -1.0 / 0.0;
+    pub const NAN: Self = 0.0 / 0.0;
+}
+
+/// The associated constants of `f64` (H.2).
+impl Float<64> {
+    pub const EPSILON: Self = 2.220446049250313e-16;
+    pub const MIN_POSITIVE: Self = 2.2250738585072014e-308;
+    pub const MAX: Self = 1.7976931348623157e308;
+    pub const MIN: Self = -1.7976931348623157e308;
+    pub const INFINITY: Self = 1.0 / 0.0;
+    pub const NEG_INFINITY: Self = -1.0 / 0.0;
+    pub const NAN: Self = 0.0 / 0.0;
+}
+
+/// The associated constants of `f128` (H.2).
+impl Float<128> {
+    pub const EPSILON: Self = 1.9259299443872358530559779425849273e-34;
+    pub const MIN_POSITIVE: Self = 3.3621031431120935062626778173217526e-4932;
+    pub const MAX: Self = 1.18973149535723176508575932662800702e4932;
+    pub const MIN: Self = -1.18973149535723176508575932662800702e4932;
+    pub const INFINITY: Self = 1.0 / 0.0;
+    pub const NEG_INFINITY: Self = -1.0 / 0.0;
+    pub const NAN: Self = 0.0 / 0.0;
+}

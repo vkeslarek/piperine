@@ -42,6 +42,18 @@ This appendix is normative. It is the closed catalogue of the library of the val
 7. `checked_add`, `checked_sub` and `checked_mul` are `Some` of the mathematical result when it fits the type, and `None` otherwise.
 8. `saturating_add`, `saturating_sub` and `saturating_mul` are the mathematical result when it fits the type, the greatest value of the type when it lies above, and the least when it lies below.
 
+### Associated constants (P1.13)
+
+The associated constants of the integer types are declared in their `std` impls and are items of the table:
+
+| Name | Declaration | Value |
+| --- | --- | --- |
+| `MIN` | `const MIN: Self` | `0` for `UInt<N>`, `-2^(N-1)` for `Int<N>` |
+| `MAX` | `const MAX: Self` | `2^N - 1` for `UInt<N>`, `2^(N-1) - 1` for `Int<N>` |
+| `BITS` | `const BITS: u32` | `N` |
+
+`u8::MAX`, `i16::MIN` and `u32::BITS` resolve (§1.1 Resolution, whose sentence "are paths that do not resolve" is removed).
+
 ## H.2 Float types
 
 `fN` and `Float<N>` for `N` in {16, 32, 64, 128}. The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl<const N: usize> Float<N>`.
@@ -100,6 +112,22 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 9. `rem_euclid` is the remainder `r = x - d · q`, with `q` the integer that makes `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN.
 10. `is_nan` is true for NaN. `is_infinite` is true for the two infinities. `is_finite` is true for every other value.
 11. **Float `%`.** `a % b` on floats is the remainder of the division truncated toward zero: `a - b · trunc(a / b)`, with the sign of `a`, NaN for `b = 0.0` and for an infinite `a`, and `a` for an infinite `b`; it is the function of `Rem` for the four float widths (H.10), and `a.rem_euclid(b)` (rule 9) is the other remainder. In `analog`, in a reaction and in a const context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`.
+
+### Associated constants (P1.13)
+
+| Name | Declaration | Value |
+| --- | --- | --- |
+| `EPSILON` | `const EPSILON: Self` | the difference between 1.0 and the next value of the format |
+| `MIN_POSITIVE` | `const MIN_POSITIVE: Self` | the least positive normal value |
+| `MAX` | `const MAX: Self` | the greatest finite value |
+| `MIN` | `const MIN: Self` | `-MAX` |
+| `INFINITY` | `const INFINITY: Self` | positive infinity |
+| `NEG_INFINITY` | `const NEG_INFINITY: Self` | negative infinity |
+| `NAN` | `const NAN: Self` | a NaN (its bits are implementation-defined, G.69) |
+
+`f64::EPSILON` resolves (§1.1 Resolution).
+
+---
 
 ## H.3 `bool`
 

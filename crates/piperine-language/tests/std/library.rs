@@ -1336,3 +1336,25 @@ fn reversible_is_declared_with_its_impls() {
     assert_eq!(OperatorImpls::self_types(&design, "traits::IntoIterator"), wanted(&["[T; N]", "Range<T>", "Iterator<T>"]));
     assert_eq!(OperatorImpls::self_types(&design, "traits::Zero"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]));
 }
+
+#[test]
+fn every_number_type_declares_its_constants() {
+    let design = StdDesign::embedded();
+    let constants_of = |self_type: &str| -> Vec<String> {
+        design
+            .std_crate()
+            .declarations()
+            .into_iter()
+            .filter_map(|declaration| declaration.as_impl().filter(|implementation| implementation.trait_path().is_none() && implementation.self_value_type().text() == self_type))
+            .flat_map(|implementation| implementation.items())
+            .filter(|item| item.as_const().is_some())
+            .filter_map(|item| item.name().map(String::from))
+            .collect()
+    };
+    for integer in ["UInt<N>", "Int<N>"] {
+        assert_eq!(constants_of(integer), ["MIN", "MAX", "BITS"], "{integer}");
+    }
+    for width in ["Float<16>", "Float<32>", "Float<64>", "Float<128>"] {
+        assert_eq!(constants_of(width), ["EPSILON", "MIN_POSITIVE", "MAX", "MIN", "INFINITY", "NEG_INFINITY", "NAN"], "{width}");
+    }
+}
