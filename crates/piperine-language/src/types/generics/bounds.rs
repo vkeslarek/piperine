@@ -125,7 +125,7 @@ impl BoundCheck<'_, '_> {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::TableRow),
             CheckedType::Tuple(parts) => !parts.is_empty() && parts.iter().all(|part| self.carries_table_row(part)),
             CheckedType::Array(element, _) => self.carries_table_row(element),
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.expressions().fields_of(*decl) {
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
                 Some(fields) => fields.iter().all(|field| self.carries_table_row(&field.value_type)),
                 None => false,
             },
@@ -141,7 +141,7 @@ impl BoundCheck<'_, '_> {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
             CheckedType::Tuple(parts) if !parts.is_empty() => parts.iter().all(|part| self.record_part(part)),
             CheckedType::Array(element, _) | CheckedType::Option(element) => self.record_part(element),
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.expressions().fields_of(*decl) {
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
                 Some(fields) => fields.iter().all(|field| self.record_part(&field.value_type)),
                 None => false,
             },

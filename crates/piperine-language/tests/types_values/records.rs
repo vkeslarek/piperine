@@ -23,3 +23,12 @@ fn name03_ac3_tuple_array_struct_enum_has_part_implementing() {
     }
     assert_eq!(RecordField::codes(items, "()"), ["E0606"], "`()` alone is no field");
 }
+
+#[test]
+fn a_generic_struct_is_a_record_field_under_its_arguments() {
+    // §3.2.13 and P1.12: a struct has `RecordValue` when its fields do under the arguments of the instance, so `Pair<u8>` and
+    // `Pair<str>` have it by their argument (the unsubstituted field type `T` gave `E0606`).
+    let items = "struct Pair<T> { a: T, b: T }\n";
+    assert_eq!(RecordField::codes(items, "Pair { a: 1u8, b: 2u8 }"), Vec::<String>::new(), "`Pair<u8>` is a record field");
+    assert_eq!(RecordField::codes(items, "Pair { a: \"x\", b: \"y\" }"), Vec::<String>::new(), "`Pair<str>` is a record field");
+}
