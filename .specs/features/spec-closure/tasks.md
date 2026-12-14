@@ -2818,7 +2818,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [x] `compatibility::the_ledger_has_a_row_per_row_of_the_spec` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/spec_structure/compatibility.rs`
@@ -3472,7 +3472,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -4105,7 +4105,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -4284,7 +4284,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 - [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
 - [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
@@ -4885,7 +4885,7 @@ T461 -> T462
 - [x] C405 (NAME-14 AC 2): `library::name14_ac2_declare_std_constants_names_values` passes (`lang-std`)
 - [x] C406 (NAME-14 AC 3): `resolve::name14_ac3_model_names_q_k_b_eps0_e` passes (`lang-pom`)
 - [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-std; Run lang-pom; Run lang-spec; Run book
@@ -4998,7 +4998,7 @@ T461 -> T462
 #### T472: `std::carriers` by capability
 
 **What**: `std/carriers.msl`: `nature Bit<T: Repr = bool>;`, `Electrical`, `Thermal`, `VSignal` with no body; the quantities `Voltage`, `Current`, `Temperature`, `Power` as unit structs; the impls of `Discrete<T>`, `Potential<Q>`, `Flow<Q>` with the units and tolerances the fields had; `v`, `i`, `temp`, `pwr` as functions bounded by their quantity; `Short<N: Continuous>`. `std/analog.msl` writes `State` by capability (`nature State;`, the quantities `Value` and `Rate`, the impls of `Potential<Value>` and `Flow<Rate>` with the tolerances its fields had, and `pos` and `rate` as functions bounded by them) (amendment A4, A4.7: the helper `potential_rate` of the first draft is withdrawn; `ddt(a, b)` is the derivative of a net from T497). The blanket impls of the carrier traits (T133) apply unchanged. No probe call site in `std` or `std::spice` changes. Lands the text of Part VII §22's `std::carriers`, §22.2.1's `State`, and of Part IV §11's `Short<N: Continuous>` (draft `amendment/a4-devices-and-instances.md`), held back from phase 0.
-**Note** (2026-12-14, found by the 4c implementer): the task as written needs one general mechanism the text did not list, and lands it: (a) a probe is a call of `potential`, of `flow`, or of a function whose body is one call of a probe over its own parameters in order (NAME-03 AC 5; `Design::probe_role`, `pom/capabilities.rs`), so `v`, `i`, `temp`, `pwr`, `pos`, `rate` and a model's `volts` are classified, checked and elaborated as probes, the bounds of the function's first parameter decide which natures it reads (a miss keeps today's `E0206`, or `E0413` for a flow contribution, until T475 makes it `E0187`), and `None` in the place of the second node is the reference; (b) a type parameter whose bound reaches `Nature` through supertraits (`N: Continuous`, `N: Potential<Q>`) stands for a nature, so `Short<N: Continuous>` and the probe functions check; (c) the value a discrete nature holds is the `V` of its `impl Discrete<V>`; (d) two natures connect by the identity of the types `Q` of `Potential<Q>` and `Flow<Q>` (the rule of T164, needed here because `VSignal` meets `Electrical` through it; a nature still written with fields compares by label until T474); (e) a parameter of a blanket impl's own list takes any argument in its bound (`impl<Q, N: Potential<Q>> Continuous for N`); (f) the IR access of a quantity is the name of the probe function that reads it (`v` for `Potential<Voltage>`), so the IR of every design is unchanged and T471's empty access is closed; (g) a bound's arguments are read and never held: a plain struct or enum in a bound is named by its declaration without typing its fields, so a struct named only in a bound (`Voltage` of `Potential<Voltage>`) adds no type to the IR; (h) `Short<N: Continuous>` is placed only through a parameter bounded by `Continuous` (the parity sources `generics/short.msl` and `stdlib_generic/short.msl` write `S: Continuous`, row 82 of `compat_ledger.tsv`). Until T474, the access name of a first argument's nature written with fields names its quantity before a prelude probe function of the same name.
+**Note** (2026-12-14, found by the 4c implementer): the task as written needs one general mechanism the text did not list, and lands it: (a) a probe is a call of `potential`, of `flow`, or of a function whose body is one call of a probe over its own parameters in order (NAME-03 AC 5; `Design::probe_role`, `pom/capabilities.rs`), so `v`, `i`, `temp`, `pwr`, `pos`, `rate` and a model's `volts` are classified, checked and elaborated as probes, the bounds of the function's first parameter decide which natures it reads (a miss keeps today's `E0206`, or `E0413` for a flow contribution, until T475 makes it `E0187`), and `None` in the place of the second node is the reference; (b) a type parameter whose bound reaches `Nature` through supertraits (`N: Continuous`, `N: Potential<Q>`) stands for a nature, so `Short<N: Continuous>` and the probe functions check; (c) the value a discrete nature holds is the `V` of its `impl Discrete<V>`; (d) two natures connect by the identity of the types `Q` of `Potential<Q>` and `Flow<Q>` (the rule of T164, needed here because `VSignal` meets `Electrical` through it; a nature still written with fields compares by label until T474); (e) a parameter of a blanket impl's own list takes any argument in its bound (`impl<Q, N: Potential<Q>> Continuous for N`); (f) the IR access of a quantity is the name of the probe function that reads it (`v` for `Potential<Voltage>`), so the IR of every design is unchanged and T471's empty access is closed; (g) a bound's arguments are read and never held, so a struct named only in a bound (`Voltage` of `Potential<Voltage>`) adds no type to the IR. Until T474, the access name of a first argument's nature written with fields names its quantity before a prelude probe function of the same name.
 **Where**: `crates/piperine-language/std/carriers.msl`
 **Depends on**: T471, T133
 **Requirement**: NAME-15
