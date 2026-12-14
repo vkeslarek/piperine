@@ -81,6 +81,39 @@ impl<const N: u32, const L: usize> WideUnsignedInteger<N, L> {
             None => Panic::raise(format!("`rem_euclid` by zero: UInt<{N}> {} rem_euclid 0", self.to_decimal_string())),
         }
     }
+
+    /// The zero bits above the highest set bit, among the `N` (H.1 rule 11).
+    pub fn leading_zeros(self) -> UnsignedInteger<32> {
+        UnsignedInteger::new(u64::from(self.count_leading_zeros()))
+    }
+
+    /// The zero bits below the lowest set bit, `N` for zero (H.1 rule 11).
+    pub fn trailing_zeros(self) -> UnsignedInteger<32> {
+        UnsignedInteger::new(u64::from(self.count_trailing_zeros()))
+    }
+
+    /// The set bits (H.1 rule 11).
+    pub fn count_ones(self) -> UnsignedInteger<32> {
+        UnsignedInteger::new(u64::from(self.count_set_bits()))
+    }
+
+    /// The `N` bits rotated `n` places toward the high end, `n` taken modulo `N` (H.1 rule 12).
+    pub fn rotate_left(self, n: UnsignedInteger<32>) -> Self {
+        self.rotated_left(n.get())
+    }
+
+    /// The `N` bits rotated `n` places toward the low end, `n` taken modulo `N` (H.1 rule 12).
+    pub fn rotate_right(self, n: UnsignedInteger<32>) -> Self {
+        self.rotated_right(n.get())
+    }
+
+    /// The Euclidean quotient (H.1 rule 13); a zero divisor panics naming the operation (§1 rule 11).
+    pub fn div_euclid(self, divisor: Self) -> Self {
+        match self.div_euclid_checked(divisor) {
+            Some(value) => value,
+            None => Panic::raise(format!("`div_euclid` by zero: UInt<{N}> {} div_euclid 0", self.to_decimal_string())),
+        }
+    }
 }
 
 impl<const N: u32, const L: usize> WideInteger<N, L> {
@@ -97,6 +130,39 @@ impl<const N: u32, const L: usize> WideInteger<N, L> {
         match self.rem_euclid_checked(divisor) {
             Some(value) => value,
             None => Panic::raise(format!("`rem_euclid` by zero: Int<{N}> {} rem_euclid 0", self.to_decimal_string())),
+        }
+    }
+
+    /// The zero bits above the highest set bit, among the `N` (H.1 rule 11).
+    pub fn leading_zeros(self) -> UnsignedInteger<32> {
+        UnsignedInteger::new(u64::from(self.count_leading_zeros()))
+    }
+
+    /// The zero bits below the lowest set bit, `N` for zero (H.1 rule 11).
+    pub fn trailing_zeros(self) -> UnsignedInteger<32> {
+        UnsignedInteger::new(u64::from(self.count_trailing_zeros()))
+    }
+
+    /// The set bits (H.1 rule 11).
+    pub fn count_ones(self) -> UnsignedInteger<32> {
+        UnsignedInteger::new(u64::from(self.count_set_bits()))
+    }
+
+    /// The `N` bits rotated `n` places toward the high end, `n` taken modulo `N` (H.1 rule 12).
+    pub fn rotate_left(self, n: UnsignedInteger<32>) -> Self {
+        self.rotated_left(n.get())
+    }
+
+    /// The `N` bits rotated `n` places toward the low end, `n` taken modulo `N` (H.1 rule 12).
+    pub fn rotate_right(self, n: UnsignedInteger<32>) -> Self {
+        self.rotated_right(n.get())
+    }
+
+    /// The Euclidean quotient (H.1 rule 13); a zero divisor panics naming the operation (§1 rule 11).
+    pub fn div_euclid(self, divisor: Self) -> Self {
+        match self.div_euclid_checked(divisor) {
+            Some(value) => value,
+            None => Panic::raise(format!("`div_euclid` by zero: Int<{N}> {} div_euclid 0", self.to_decimal_string())),
         }
     }
 }

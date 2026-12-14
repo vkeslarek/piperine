@@ -284,6 +284,97 @@ impl Evaluation {
 }
 
 impl Float128 {
+    /// The magnitude below which `exp_m1` and `ln_1p` are the argument itself, rounded: `2^-120`, whose first neglected term
+    /// is under `2^-121` of the result, below half a unit in the last place.
+    const SMALL_ARGUMENT: Float128 = Float128((16383u128 - 120) << 112);
+
+    /// The magnitude of `self` with the sign bit of `sign`, NaN included (H.2 rule 12).
+    pub fn copysign(self, sign: Self) -> Self {
+        Float128(Self::arithmetic().copysign(self.0, sign.0))
+    }
+
+    /// `self * a + b` rounded once (H.2 rule 12).
+    pub fn mul_add(self, a: Self, b: Self) -> Self {
+        Float128(Self::arithmetic().multiply_add(self.0, a.0, b.0))
+    }
+
+    /// The integer `q` of `self = d * q + r`, `0 <= r < |d|`, rounded once; NaN for a zero `d` (H.2 rule 14).
+    pub fn div_euclid(self, divisor: Self) -> Self {
+        Float128(Self::arithmetic().quotient_euclid(self.0, divisor.0))
+    }
+
+    /// The real cube root, correctly rounded (H.2 rule 13).
+    pub fn cbrt(self) -> Self {
+        Float128(Self::arithmetic().cube_root(self.0))
+    }
+
+    /// `180 / pi` correctly rounded to binary128.
+    pub fn degrees_per_radian() -> Float128 {
+        Evaluation::rounded(None, |precision| Interval::integer(false, 180, precision + Evaluation::GUARD_BITS).divide(&Evaluation::pi(precision)))
+    }
+
+    /// `pi / 180` correctly rounded to binary128.
+    pub fn radians_per_degree() -> Float128 {
+        Evaluation::rounded(None, |precision| Evaluation::pi(precision).divide(&Interval::integer(false, 180, precision + Evaluation::GUARD_BITS)))
+    }
+
+    /// The value times `180 / pi`, the constant correctly rounded to `f128` (H.2 rule 13).
+    pub fn to_degrees(self) -> Self {
+        self * Self::degrees_per_radian()
+    }
+
+    /// The value times `pi / 180`, the constant correctly rounded to `f128` (H.2 rule 13).
+    pub fn to_radians(self) -> Self {
+        self * Self::radians_per_degree()
+    }
+
+    /// `e^x - 1`, correctly rounded and accurate near zero (H.2 rule 13).
+    pub fn exp_m1(self) -> Float128 {
+        if self.is_nan() || self.is_zero() {
+            return self;
+        }
+        if self.is_infinite() {
+            return if self.is_sign_negative() { -Float128::ONE } else { self };
+        }
+        if self >= Evaluation::integer(false, 11_357) {
+            return Float128::INFINITY;
+        }
+        // `e^x` is under `2^-184` of 1 here, which rounds the difference to `-1`.
+        if self <= -Evaluation::integer(false, 128) {
+            return -Float128::ONE;
+        }
+        if self.abs() < Self::SMALL_ARGUMENT {
+            return self;
+        }
+        Evaluation::rounded(None, |precision| {
+            let exponential = ElementaryFunctions::exp(&Evaluation::point(self, precision)?)?;
+            Some(exponential.subtract(&Interval::integer(false, 1, exponential.precision())))
+        })
+    }
+
+    /// `ln(1 + x)`, correctly rounded and accurate near zero (`-inf` at `-1`, NaN below, H.2 rule 13).
+    pub fn ln_1p(self) -> Float128 {
+        let minus_one = -Float128::ONE;
+        if self.is_nan() || self.is_zero() || self == Float128::INFINITY {
+            return self;
+        }
+        if self < minus_one {
+            return Float128::NAN;
+        }
+        if self == minus_one {
+            return Float128::NEGATIVE_INFINITY;
+        }
+        if self.abs() < Self::SMALL_ARGUMENT {
+            return self;
+        }
+        Evaluation::rounded(None, |precision| {
+            let argument = Evaluation::point(self, precision)?;
+            ElementaryFunctions::ln(&Interval::integer(false, 1, argument.precision()).add(&argument))
+        })
+    }
+}
+
+impl Float128 {
     /// Whether the value is an integer, and whether that integer is odd.
     fn integer_parity(self) -> Option<bool> {
         let (_, significand, exponent) = super::format::BinaryFormat::QUAD.decode(self.to_bits())?;

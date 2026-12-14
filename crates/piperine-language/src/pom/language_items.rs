@@ -247,6 +247,22 @@ pub enum LanguageItem {
     FloatIsFinite,
     /// `std::numbers::Float::is_infinite`, whether the value is an infinity (H.2).
     FloatIsInfinite,
+    /// `std::numbers::Float::copysign`, the magnitude of the value with the sign of `s` (H.2).
+    FloatCopysign,
+    /// `std::numbers::Float::mul_add`, `self * a + b` rounded once (H.2).
+    FloatMulAdd,
+    /// `std::numbers::Float::to_degrees`, the value times `180 / pi` (H.2).
+    FloatToDegrees,
+    /// `std::numbers::Float::to_radians`, the value times `pi / 180` (H.2).
+    FloatToRadians,
+    /// `std::numbers::Float::div_euclid`, the integer `q` with `x = d * q + r`, `0 <= r < |d|` (H.2).
+    FloatDivEuclid,
+    /// `std::numbers::Float::cbrt`, the real cube root (H.2).
+    FloatCbrt,
+    /// `std::numbers::Float::exp_m1`, `exp(x) - 1`, accurate near zero (H.2).
+    FloatExpM1,
+    /// `std::numbers::Float::ln_1p`, `ln(1 + x)`, accurate near zero (H.2).
+    FloatLn1p,
     /// `std::numbers::UInt::min`, the lesser of the two (H.1).
     UnsignedMin,
     /// `std::numbers::UInt::max`, the greater of the two (H.1).
@@ -269,6 +285,26 @@ pub enum LanguageItem {
     UnsignedSaturatingSub,
     /// `std::numbers::UInt::saturating_mul`, the product, clamped at the bounds of the type (H.1).
     UnsignedSaturatingMul,
+    /// `std::numbers::UInt::abs_diff`, the distance of the two as `UInt<N>`, never wrapping (H.1).
+    UnsignedAbsDiff,
+    /// `std::numbers::UInt::wrapping_add`, the sum modulo `2^N` (H.1).
+    UnsignedWrappingAdd,
+    /// `std::numbers::UInt::wrapping_sub`, the difference modulo `2^N` (H.1).
+    UnsignedWrappingSub,
+    /// `std::numbers::UInt::wrapping_mul`, the product modulo `2^N` (H.1).
+    UnsignedWrappingMul,
+    /// `std::numbers::UInt::leading_zeros`, the zero bits above the highest set bit (H.1).
+    UnsignedLeadingZeros,
+    /// `std::numbers::UInt::trailing_zeros`, the zero bits below the lowest set bit (H.1).
+    UnsignedTrailingZeros,
+    /// `std::numbers::UInt::count_ones`, the set bits (H.1).
+    UnsignedCountOnes,
+    /// `std::numbers::UInt::rotate_left`, the `N` bits rotated toward the high end (H.1).
+    UnsignedRotateLeft,
+    /// `std::numbers::UInt::rotate_right`, the `N` bits rotated toward the low end (H.1).
+    UnsignedRotateRight,
+    /// `std::numbers::UInt::div_euclid`, the integer `q` with `x = q * d + r`, `0 <= r < |d|`; panics if `d` is zero (H.1).
+    UnsignedDivEuclid,
     /// `std::numbers::Int::abs`, the absolute value; the least value wraps to itself (H.1).
     SignedAbs,
     /// `std::numbers::Int::signum`, `-1`, `0` or `1`, by the sign of the value (H.1).
@@ -295,6 +331,26 @@ pub enum LanguageItem {
     SignedSaturatingSub,
     /// `std::numbers::Int::saturating_mul`, the product, clamped at the bounds of the type (H.1).
     SignedSaturatingMul,
+    /// `std::numbers::Int::abs_diff`, the distance of the two as `UInt<N>`, never wrapping (H.1).
+    SignedAbsDiff,
+    /// `std::numbers::Int::wrapping_add`, the sum modulo `2^N` (H.1).
+    SignedWrappingAdd,
+    /// `std::numbers::Int::wrapping_sub`, the difference modulo `2^N` (H.1).
+    SignedWrappingSub,
+    /// `std::numbers::Int::wrapping_mul`, the product modulo `2^N` (H.1).
+    SignedWrappingMul,
+    /// `std::numbers::Int::leading_zeros`, the zero bits above the highest set bit (H.1).
+    SignedLeadingZeros,
+    /// `std::numbers::Int::trailing_zeros`, the zero bits below the lowest set bit (H.1).
+    SignedTrailingZeros,
+    /// `std::numbers::Int::count_ones`, the set bits (H.1).
+    SignedCountOnes,
+    /// `std::numbers::Int::rotate_left`, the `N` bits rotated toward the high end (H.1).
+    SignedRotateLeft,
+    /// `std::numbers::Int::rotate_right`, the `N` bits rotated toward the low end (H.1).
+    SignedRotateRight,
+    /// `std::numbers::Int::div_euclid`, the integer `q` with `x = q * d + r`, `0 <= r < |d|`; panics if `d` is zero (H.1).
+    SignedDivEuclid,
     /// `std::numbers::bool::then`, `Some(f())` when true, `None` otherwise; `f` is called only when true (H.3).
     BoolThen,
     /// `std::numbers::bool::then_some`, `Some(v)` when true, `None` otherwise (H.3).
@@ -362,7 +418,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 170] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 198] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -478,6 +534,14 @@ impl LanguageItem {
         (LanguageItem::FloatIsNan, "numbers::Float::is_nan", ItemShape::Method),
         (LanguageItem::FloatIsFinite, "numbers::Float::is_finite", ItemShape::Method),
         (LanguageItem::FloatIsInfinite, "numbers::Float::is_infinite", ItemShape::Method),
+        (LanguageItem::FloatCopysign, "numbers::Float::copysign", ItemShape::Method),
+        (LanguageItem::FloatMulAdd, "numbers::Float::mul_add", ItemShape::Method),
+        (LanguageItem::FloatToDegrees, "numbers::Float::to_degrees", ItemShape::Method),
+        (LanguageItem::FloatToRadians, "numbers::Float::to_radians", ItemShape::Method),
+        (LanguageItem::FloatDivEuclid, "numbers::Float::div_euclid", ItemShape::Method),
+        (LanguageItem::FloatCbrt, "numbers::Float::cbrt", ItemShape::Method),
+        (LanguageItem::FloatExpM1, "numbers::Float::exp_m1", ItemShape::Method),
+        (LanguageItem::FloatLn1p, "numbers::Float::ln_1p", ItemShape::Method),
         (LanguageItem::UnsignedMin, "numbers::UInt::min", ItemShape::Method),
         (LanguageItem::UnsignedMax, "numbers::UInt::max", ItemShape::Method),
         (LanguageItem::UnsignedClamp, "numbers::UInt::clamp", ItemShape::Method),
@@ -489,6 +553,16 @@ impl LanguageItem {
         (LanguageItem::UnsignedSaturatingAdd, "numbers::UInt::saturating_add", ItemShape::Method),
         (LanguageItem::UnsignedSaturatingSub, "numbers::UInt::saturating_sub", ItemShape::Method),
         (LanguageItem::UnsignedSaturatingMul, "numbers::UInt::saturating_mul", ItemShape::Method),
+        (LanguageItem::UnsignedAbsDiff, "numbers::UInt::abs_diff", ItemShape::Method),
+        (LanguageItem::UnsignedWrappingAdd, "numbers::UInt::wrapping_add", ItemShape::Method),
+        (LanguageItem::UnsignedWrappingSub, "numbers::UInt::wrapping_sub", ItemShape::Method),
+        (LanguageItem::UnsignedWrappingMul, "numbers::UInt::wrapping_mul", ItemShape::Method),
+        (LanguageItem::UnsignedLeadingZeros, "numbers::UInt::leading_zeros", ItemShape::Method),
+        (LanguageItem::UnsignedTrailingZeros, "numbers::UInt::trailing_zeros", ItemShape::Method),
+        (LanguageItem::UnsignedCountOnes, "numbers::UInt::count_ones", ItemShape::Method),
+        (LanguageItem::UnsignedRotateLeft, "numbers::UInt::rotate_left", ItemShape::Method),
+        (LanguageItem::UnsignedRotateRight, "numbers::UInt::rotate_right", ItemShape::Method),
+        (LanguageItem::UnsignedDivEuclid, "numbers::UInt::div_euclid", ItemShape::Method),
         (LanguageItem::SignedAbs, "numbers::Int::abs", ItemShape::Method),
         (LanguageItem::SignedSignum, "numbers::Int::signum", ItemShape::Method),
         (LanguageItem::SignedMin, "numbers::Int::min", ItemShape::Method),
@@ -502,6 +576,16 @@ impl LanguageItem {
         (LanguageItem::SignedSaturatingAdd, "numbers::Int::saturating_add", ItemShape::Method),
         (LanguageItem::SignedSaturatingSub, "numbers::Int::saturating_sub", ItemShape::Method),
         (LanguageItem::SignedSaturatingMul, "numbers::Int::saturating_mul", ItemShape::Method),
+        (LanguageItem::SignedAbsDiff, "numbers::Int::abs_diff", ItemShape::Method),
+        (LanguageItem::SignedWrappingAdd, "numbers::Int::wrapping_add", ItemShape::Method),
+        (LanguageItem::SignedWrappingSub, "numbers::Int::wrapping_sub", ItemShape::Method),
+        (LanguageItem::SignedWrappingMul, "numbers::Int::wrapping_mul", ItemShape::Method),
+        (LanguageItem::SignedLeadingZeros, "numbers::Int::leading_zeros", ItemShape::Method),
+        (LanguageItem::SignedTrailingZeros, "numbers::Int::trailing_zeros", ItemShape::Method),
+        (LanguageItem::SignedCountOnes, "numbers::Int::count_ones", ItemShape::Method),
+        (LanguageItem::SignedRotateLeft, "numbers::Int::rotate_left", ItemShape::Method),
+        (LanguageItem::SignedRotateRight, "numbers::Int::rotate_right", ItemShape::Method),
+        (LanguageItem::SignedDivEuclid, "numbers::Int::div_euclid", ItemShape::Method),
         (LanguageItem::BoolThen, "numbers::bool::then", ItemShape::Method),
         (LanguageItem::BoolThenSome, "numbers::bool::then_some", ItemShape::Method),
         (LanguageItem::OptionIsSome, "option::Option::is_some", ItemShape::Method),

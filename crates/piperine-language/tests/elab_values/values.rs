@@ -491,6 +491,39 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
 }
 
 #[test]
+fn the_surveyed_methods_fold_over_constants() {
+    // NAME-07: H.1 rules 9 to 13 over narrow integer constants, on the pattern of the receiver's width (the floats and the
+    // wide integers fold in `number_widths`).
+    let integers: [(&str, &str, i128); 12] = [
+        ("u8", "3u8.abs_diff(250)", 247),
+        ("u8", "(-128i8).abs_diff(127)", 255),
+        ("i8", "127i8.wrapping_add(1)", -128),
+        ("u8", "16u8.wrapping_mul(17)", 16),
+        ("u32", "22u8.leading_zeros()", 3),
+        ("u32", "0u8.trailing_zeros()", 8),
+        ("u32", "(-1i8).count_ones()", 8),
+        ("u8", "129u8.rotate_left(1)", 3),
+        ("u8", "129u8.rotate_right(9)", 192),
+        ("i8", "(-7i8).div_euclid(2)", -4),
+        ("i8", "(-128i8).div_euclid(-1)", -128),
+        ("u8", "7u8.div_euclid(2)", 3),
+    ];
+    let mut source = String::new();
+    for (index, (ty, call, _)) in integers.iter().enumerate() {
+        source.push_str(&format!("fn k{index}() -> {ty} {{ {call} }}\n"));
+    }
+    let calls: Vec<String> = (0..integers.len()).map(|index| format!("k{index}()")).collect();
+    let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(&source, &calls), "Top");
+    let read = Read { ir: &ir };
+    for (index, (_, call, want)) in integers.iter().enumerate() {
+        assert_eq!(ir.expression(read.body_of(&format!("k{index}"))).clone(), Expression::Integer(*want), "{call}");
+    }
+    let err = SourceElaboration::run(&ElaborationForms::reaching("fn f() -> u8 { 7u8.div_euclid(0) }", &["f()"]), "Top").expect_err("div_euclid by zero");
+    assert_eq!(SourceElaboration::codes(&err), ["E0104"]);
+}
+
+#[test]
 fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closure_literal() {
     // §3.8.6, Appendix H: `F: Fn(T) -> U` admits a closure, a function's name and a closure variable, so the rows of
     // `Option`, `bool` and the iterators do. A literal is inlined; anything else is called as a function value, and no

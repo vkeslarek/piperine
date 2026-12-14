@@ -119,6 +119,9 @@ impl ConstEval<'_, '_> {
                         _ => Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)),
                     }
                 }
+                (CalleeMethod::AbsDiff | CalleeMethod::WrappingAdd | CalleeMethod::WrappingSub | CalleeMethod::WrappingMul | CalleeMethod::LeadingZeros | CalleeMethod::TrailingZeros | CalleeMethod::CountOnes | CalleeMethod::RotateLeft | CalleeMethod::RotateRight | CalleeMethod::DivEuclid, _) => {
+                    self.surveyed_integer_method(expr, recv, method, x, &ints)
+                }
                 _ => Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)),
             };
         }
@@ -143,9 +146,36 @@ impl ConstEval<'_, '_> {
             (CalleeMethod::Clamp, [lo, hi]) => x.clamp(*lo, *hi),
             (_, []) => return Ieee754::unary(x, method).map(|value| TypeConstant::Real(IrReal::new(value))).ok_or_else(|| ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
             (_, [other]) => return Ieee754::binary(x, method, *other).map(|value| TypeConstant::Real(IrReal::new(value))).ok_or_else(|| ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
+            (_, [first, second]) => return Ieee754::ternary(x, method, *first, *second).map(|value| TypeConstant::Real(IrReal::new(value))).ok_or_else(|| ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
             _ => return Err(ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
         };
         Ok(TypeConstant::Real(IrReal::new(result)))
+    }
+
+    /// The integer rows of the survey (H.1 rules 9 to 13) over an integer of at most 64 bits: `abs_diff` to `div_euclid`, each
+    /// computed on the pattern of the receiver's width, as the compiled code does.
+    fn surveyed_integer_method(&self, expr: BodyExpressionId, recv: BodyExpressionId, method: CalleeMethod, x: i128, ints: &[i128]) -> Result<TypeConstant, ConstFault> {
+        let Some(width) = self.width(recv) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)) };
+        let bits = width.bits;
+        let pattern = x.rem_euclid(1i128 << bits) as u128;
+        let rotated = |amount: u128| {
+            let places = (amount % u128::from(bits)) as u32;
+            width.wrap((((pattern << places) | (pattern >> (bits - places))) & ((1u128 << bits) - 1)) as i128)
+        };
+        match (method, ints) {
+            (CalleeMethod::AbsDiff, [y]) => Ok(TypeConstant::Integer((x - *y).abs())),
+            (CalleeMethod::WrappingAdd, [y]) => Ok(width.wrap(x + *y)),
+            (CalleeMethod::WrappingSub, [y]) => Ok(width.wrap(x - *y)),
+            (CalleeMethod::WrappingMul, [y]) => Ok(width.wrap(x.wrapping_mul(*y))),
+            (CalleeMethod::LeadingZeros, []) => Ok(TypeConstant::Integer(i128::from(pattern.leading_zeros() - (128 - bits)))),
+            (CalleeMethod::TrailingZeros, []) => Ok(TypeConstant::Integer(if pattern == 0 { i128::from(bits) } else { i128::from(pattern.trailing_zeros()) })),
+            (CalleeMethod::CountOnes, []) => Ok(TypeConstant::Integer(i128::from(pattern.count_ones()))),
+            (CalleeMethod::RotateLeft, [n]) => Ok(rotated(*n as u128)),
+            (CalleeMethod::RotateRight, [n]) => Ok(rotated(u128::from(bits) - (*n as u128) % u128::from(bits))),
+            (CalleeMethod::DivEuclid, [0]) => Err(ConstFault::Panic { expression: expr, what: "a `div_euclid` by zero".to_string() }),
+            (CalleeMethod::DivEuclid, [d]) => Ok(width.wrap(x.div_euclid(*d))),
+            _ => Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)),
+        }
     }
 
     /// The rows of Appendix H.2 that give an `f64` method a result that is no `f64`, or take an integer argument: the three

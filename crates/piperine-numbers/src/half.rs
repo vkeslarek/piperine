@@ -8,6 +8,7 @@
 use super::arithmetic::IeeeArithmetic;
 use super::format::{BinaryFormat, FloatClass};
 use super::limbs::ToLimbs;
+use super::quad::Float128;
 use core::cmp::Ordering;
 use core::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
@@ -248,6 +249,46 @@ impl Float16 {
     /// `self` raised to an integer (as `powf` of that integer, which `f64` evaluates accurately).
     pub fn powi(self, exponent: i32) -> Float16 {
         Float16::from_f64(self.to_f64().powf(f64::from(exponent)))
+    }
+
+    /// The magnitude of `self` with the sign bit of `sign`, NaN included (H.2 rule 12).
+    pub fn copysign(self, sign: Self) -> Self {
+        Self::from_pattern(Self::arithmetic().copysign(self.0 as u128, sign.0 as u128))
+    }
+
+    /// `self * a + b` rounded once (H.2 rule 12).
+    pub fn mul_add(self, a: Self, b: Self) -> Self {
+        Self::from_pattern(Self::arithmetic().multiply_add(self.0 as u128, a.0 as u128, b.0 as u128))
+    }
+
+    /// The integer `q` of `self = d * q + r`, `0 <= r < |d|`, rounded once; NaN for a zero `d` (H.2 rule 14).
+    pub fn div_euclid(self, divisor: Self) -> Self {
+        Self::from_pattern(Self::arithmetic().quotient_euclid(self.0 as u128, divisor.0 as u128))
+    }
+
+    /// The real cube root, correctly rounded (H.2 rule 13).
+    pub fn cbrt(self) -> Self {
+        Self::from_pattern(Self::arithmetic().cube_root(self.0 as u128))
+    }
+
+    /// The value times `180 / pi`, the constant correctly rounded to `f16` (H.2 rule 13).
+    pub fn to_degrees(self) -> Self {
+        self * Self::narrowed(BinaryFormat::QUAD, Float128::degrees_per_radian().to_bits())
+    }
+
+    /// The value times `pi / 180`, the constant correctly rounded to `f16` (H.2 rule 13).
+    pub fn to_radians(self) -> Self {
+        self * Self::narrowed(BinaryFormat::QUAD, Float128::radians_per_degree().to_bits())
+    }
+
+    /// `e^x - 1`, accurate near zero (H.2 rule 13).
+    pub fn exp_m1(self) -> Float16 {
+        self.through_f64(f64::exp_m1)
+    }
+
+    /// `ln(1 + x)`, accurate near zero (`-inf` at `-1`, NaN below, H.2 rule 13).
+    pub fn ln_1p(self) -> Float16 {
+        self.through_f64(f64::ln_1p)
     }
 
     /// `sqrt(x^2 + y^2)` without overflow in the squares, correctly rounded.

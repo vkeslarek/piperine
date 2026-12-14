@@ -143,6 +143,51 @@ impl<const N: u32, const L: usize> WideUnsignedInteger<N, L> {
         self.checked_remainder(divisor)
     }
 
+    /// `|self - other|`: the distance of two values, never wrapping (H.1 rule 9).
+    pub fn abs_diff(self, other: Self) -> Self {
+        if self >= other { self.wrapping_sub(other) } else { other.wrapping_sub(self) }
+    }
+
+    /// The zero bits above the highest set bit, among the `N` bits (H.1 rule 11).
+    pub fn count_leading_zeros(&self) -> u32 {
+        (u64::from(N) - self.0.bit_length()) as u32
+    }
+
+    /// The zero bits below the lowest set bit, `N` for zero (H.1 rule 11).
+    pub fn count_trailing_zeros(&self) -> u32 {
+        if self.0.is_zero_magnitude() { N } else { self.0.trailing_zero_bits() as u32 }
+    }
+
+    /// The set bits among the `N` bits (H.1 rule 11).
+    pub fn count_set_bits(&self) -> u32 {
+        self.0.iter().map(|limb| limb.count_ones()).sum()
+    }
+
+    /// The `N` bits rotated `amount` places toward the high end, `amount` taken modulo `N` (H.1 rule 12).
+    pub fn rotated_left(self, amount: u64) -> Self {
+        let places = amount % u64::from(N);
+        self.shift_left(places).bit_or(self.shift_right(u64::from(N) - places))
+    }
+
+    /// The `N` bits rotated `amount` places toward the low end, `amount` taken modulo `N` (H.1 rule 12).
+    pub fn rotated_right(self, amount: u64) -> Self {
+        self.rotated_left(u64::from(N) - amount % u64::from(N))
+    }
+
+    /// `self | other`.
+    fn bit_or(self, other: Self) -> Self {
+        let mut combined = self.0;
+        for (limb, extra) in combined.iter_mut().zip(other.0) {
+            *limb |= extra;
+        }
+        WideUnsignedInteger(combined)
+    }
+
+    /// The quotient: the integer `q` of `self = q * divisor + r` with `0 <= r < divisor`, `None` for a zero divisor (H.1 rule 13).
+    pub fn div_euclid_checked(self, divisor: Self) -> Option<Self> {
+        self.checked_divide(divisor)
+    }
+
     /// `clamp(lo, hi)` (H.1 rule 3), `None` when `lo > hi`.
     pub fn clamp_checked(self, lowest: Self, highest: Self) -> Option<Self> {
         if lowest > highest {
@@ -438,6 +483,45 @@ impl<const N: u32, const L: usize> WideInteger<N, L> {
         let remainder = self.magnitude().checked_remainder(divisor.magnitude())?;
         let adjusted = if self.is_negative() && remainder != WideUnsignedInteger::ZERO { divisor.magnitude().wrapping_sub(remainder) } else { remainder };
         Some(WideInteger(adjusted))
+    }
+
+    /// `|self - other|` as the unsigned integer of the same width: the distance never wraps (H.1 rule 9).
+    pub fn abs_diff(self, other: Self) -> WideUnsignedInteger<N, L> {
+        if self >= other { self.0.wrapping_sub(other.0) } else { other.0.wrapping_sub(self.0) }
+    }
+
+    /// The zero bits above the highest set bit, among the `N` bits (H.1 rule 11).
+    pub fn count_leading_zeros(&self) -> u32 {
+        self.0.count_leading_zeros()
+    }
+
+    /// The zero bits below the lowest set bit, `N` for zero (H.1 rule 11).
+    pub fn count_trailing_zeros(&self) -> u32 {
+        self.0.count_trailing_zeros()
+    }
+
+    /// The set bits among the `N` bits (H.1 rule 11).
+    pub fn count_set_bits(&self) -> u32 {
+        self.0.count_set_bits()
+    }
+
+    /// The `N` bits rotated `amount` places toward the high end, `amount` taken modulo `N` (H.1 rule 12).
+    pub fn rotated_left(self, amount: u64) -> Self {
+        WideInteger(self.0.rotated_left(amount))
+    }
+
+    /// The `N` bits rotated `amount` places toward the low end, `amount` taken modulo `N` (H.1 rule 12).
+    pub fn rotated_right(self, amount: u64) -> Self {
+        WideInteger(self.0.rotated_right(amount))
+    }
+
+    /// The integer `q` of `self = q * divisor + r` with `0 <= r < |divisor|` (H.1 rule 13), `None` for a zero divisor; the
+    /// least value over `-1` wraps to itself.
+    pub fn div_euclid_checked(self, divisor: Self) -> Option<Self> {
+        let (quotient, remainder) = self.magnitude().limbs().divide_with_remainder(divisor.magnitude().limbs())?;
+        let below = self.is_negative() && !remainder.is_zero_magnitude();
+        let magnitude = if below { quotient.plus(&1u64.to_limbs()) } else { quotient };
+        Some(Self::from_magnitude(self.is_negative() != divisor.is_negative(), WideUnsignedInteger::from_limbs(&magnitude)))
     }
 
     /// `|self|`; the least value wraps to itself (H.1 rule 1).

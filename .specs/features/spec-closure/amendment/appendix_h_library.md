@@ -62,7 +62,7 @@ declaration with an intrinsic body, and an integer method has no derivative row 
     0; `count_ones` is the number of bits equal to 1, among the `N`.
 12. `rotate_left(n)` moves each bit `n mod N` places toward the high end, the bits that leave entering at the low end;
     `rotate_right` is the opposite. A rotation by a multiple of `N` is the value.
-13. `div_euclid` is the integer `q` of the division `self = q · d + r` with `0 <= r < |d|`, the same `r` as `rem_euclid` (rule 5).
+13. `div_euclid` is the integer `q` of the division `self = q · d + r` with `0 <= r < |d|`, the same `r` as `rem_euclid` (rule 5). For the least value of `Int<N>` and `d = -1` it wraps to the least value, as `abs` does (rule 1).
     For the least value of `Int<N>` and `d = -1` it wraps to the least value, as `abs` does (rule 1).
 
 [NAME-09, CD-70; CD-15, open question 11 (a)]
@@ -148,10 +148,8 @@ by the same rule (P3.9). [EVAL-08; CD-15, CD-59]
     context it is one value, equal in the three. Under `ddx` its derivative is `da - db · trunc(a / b)`. [SM-16; P1.11, EVAL-08]
 12. `copysign(s)` is the magnitude of the value with the sign bit of `s`, NaN included. `mul_add(a, b)` is `self · a + b` rounded
     once. [CD-15]
-13. `to_degrees` is the value times `180.0 / PI` and `to_radians` the value times `PI / 180.0`, each constant computed in the
-    format. `cbrt` is the real cube root, odd (`cbrt(-8.0)` is `-2.0`). `exp_m1` is `exp(x) - 1` and `ln_1p` is `ln(1 + x)`, each
-    accurate when `x` is near 0 (rule 6 bounds both); `ln_1p(-1.0)` is `-inf`, and below `-1.0` it is NaN (rule 7). [CD-15]
-14. `div_euclid(d)` is the `q` of rule 9: `x = d · q + r`, `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN. [CD-15]
+13. `to_degrees` is the value times the constant `180 / π` and `to_radians` the value times `π / 180`, each constant correctly rounded to the format. `cbrt` is the real cube root, odd (`cbrt(-8.0)` is `-2.0`). `exp_m1` is `exp(x) - 1` and `ln_1p` is `ln(1 + x)`, each accurate when `x` is near 0 (rule 6 bounds both); `ln_1p(-1.0)` is `-inf`, and below `-1.0` it is NaN (rule 7). [CD-15]
+14. `div_euclid(d)` is the `q` of rule 9: `x = d · q + r`, `0 <= r < |d|`, rounded to the format; `d = 0.0` gives NaN, as does an infinite `x`. For an infinite `d` it is `0.0`, or the integer `-1.0` (`1.0` for a negative `d`) for a negative `x`. [CD-15]
 
 ### Associated constants (P1.13)
 

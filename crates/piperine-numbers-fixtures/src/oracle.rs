@@ -147,6 +147,60 @@ impl ExactOracle {
         self.result(&remainder, self.negative(left))
     }
 
+    /// The real cube root, odd (H.2 rule 13).
+    pub fn cube_root(&self, pattern: u128) -> u128 {
+        if self.is_nan(pattern) {
+            return pattern;
+        }
+        match self.value(pattern) {
+            None => pattern,
+            Some(value) if value.is_zero() => pattern,
+            Some(value) => value.magnitude_value().cube_root_nearest(self.format) | if value.is_negative() { self.format.sign_bit() } else { 0 },
+        }
+    }
+
+    /// `left * right + addend` rounded once (H.2 rule 12); an exact zero sum is `+0` unless both terms are negative zeros.
+    pub fn multiply_add(&self, left: u128, right: u128, addend: u128) -> u128 {
+        if self.is_nan(left) || self.is_nan(right) || self.is_nan(addend) {
+            return self.nan();
+        }
+        let negative = self.negative(left) != self.negative(right);
+        let infinite = self.is_infinite(left) || self.is_infinite(right);
+        if infinite {
+            let zero_factor = self.value(left).is_some_and(|x| x.is_zero()) || self.value(right).is_some_and(|y| y.is_zero());
+            let cancels = self.is_infinite(addend) && self.negative(addend) != negative;
+            return if zero_factor || cancels { self.nan() } else { self.format.infinity(negative) };
+        }
+        if self.is_infinite(addend) {
+            return addend;
+        }
+        let (Some(x), Some(y), Some(z)) = (self.value(left), self.value(right), self.value(addend)) else { return self.nan() };
+        let exact = x.times(&y).plus(&z);
+        let both_zero = x.times(&y).is_zero() && z.is_zero();
+        self.result(&exact, both_zero && negative && self.negative(addend))
+    }
+
+    /// The integer `q` of `x = d * q + r`, `0 <= r < |d|`, rounded once (H.2 rule 14).
+    pub fn quotient_euclid(&self, left: u128, right: u128) -> u128 {
+        if self.is_nan(left) || self.is_nan(right) || self.is_infinite(left) {
+            return self.nan();
+        }
+        let negative = self.negative(left) != self.negative(right);
+        let Some(d) = self.value(right) else {
+            // an infinite divisor: 0, or the opposite sign of the divisor for a negative dividend
+            let below = self.negative(left) && self.value(left).is_some_and(|x| !x.is_zero());
+            return if below { self.result(&ExactRational::integer(&BigInt::from(if self.negative(right) { 1 } else { -1 })), false) } else { self.zero(negative) };
+        };
+        let Some(x) = self.value(left) else { return self.nan() };
+        if d.is_zero() {
+            return self.nan();
+        }
+        let magnitude = ExactRational { numerator: BigInt::from(d.magnitude()), denominator: d.denominator.clone() };
+        let floor = x.divided_by(&magnitude).map(|ratio| ratio.floor()).unwrap_or_default();
+        let quotient = if d.is_negative() { -floor } else { floor };
+        self.result(&ExactRational::integer(&quotient), negative)
+    }
+
     /// The remainder of the division truncated toward zero (§1.5.22): `x - d * trunc(x / d)`, exact, with the sign of
     /// the dividend, and the special cases of Rust's `%`.
     pub fn remainder_truncated(&self, left: u128, right: u128) -> u128 {

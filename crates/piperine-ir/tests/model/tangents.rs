@@ -971,6 +971,14 @@ impl MethodRow {
             "signum" => MethodForm::Method(ValueMethod::Signum),
             "rem_euclid" => MethodForm::Method(ValueMethod::RemEuclid),
             "hypot" => MethodForm::Method(ValueMethod::Hypot),
+            "copysign" => MethodForm::Method(ValueMethod::Copysign),
+            "mul_add" => MethodForm::Method(ValueMethod::MulAdd),
+            "to_degrees" => MethodForm::Method(ValueMethod::ToDegrees),
+            "to_radians" => MethodForm::Method(ValueMethod::ToRadians),
+            "div_euclid" => MethodForm::Method(ValueMethod::DivEuclid),
+            "cbrt" => MethodForm::Method(ValueMethod::Cbrt),
+            "exp_m1" => MethodForm::Method(ValueMethod::ExpM1),
+            "ln_1p" => MethodForm::Method(ValueMethod::Ln1p),
             _ => return None,
         })
     }
@@ -981,6 +989,12 @@ impl MethodRow {
         let moving = |scale: f64, offset: f64| Operand::Moving { scale, offset };
         match self.name.as_str() {
             "rem_euclid" => vec![vec![moving(5.0, 0.0), Operand::Constant(1.5)], vec![Operand::Constant(3.5), moving(2.0, 0.0)], vec![moving(5.0, 0.0), moving(2.0, 0.0)]],
+            "mul_add" => vec![
+                vec![moving(1.0, 0.0), Operand::Constant(1.5), Operand::Constant(0.25)],
+                vec![Operand::Constant(1.5), moving(1.0, 0.0), Operand::Constant(0.25)],
+                vec![Operand::Constant(1.5), Operand::Constant(0.5), moving(1.0, 0.0)],
+                vec![moving(1.0, 0.0), moving(0.5, 0.3), moving(2.0, 1.0)],
+            ],
             "powi" => vec![vec![moving(1.0, 0.0), Operand::Integer(3)], vec![moving(1.0, 0.0), Operand::Integer(-2)]],
             "clamp" => vec![
                 vec![moving(1.0, 0.0), Operand::Constant(0.2), Operand::Constant(1.2)],
@@ -1071,6 +1085,32 @@ fn eval08_ac8_give_f64_method_appendix_h_derivative_column() {
             let bound = 1e-7 * closed.abs().max(1.0);
             assert!((actual - closed).abs() <= bound, "{}: tangent {actual}, central difference {closed}", row.name);
         }
+    }
+}
+
+#[test]
+fn every_float_method_has_a_derivative_row() {
+    // H.2: no float method is declared without its derivative. Every `extern "intrinsic"` method of `impl<const N: usize>
+    // Float<N>` in `std/numbers.msl` is a row of the table with a cell, and a row with an `f64` result is one the
+    // differentiator builds a tangent for.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-language/std/numbers.msl");
+    let text = std::fs::read_to_string(&path).expect("the std file of the number methods");
+    let start = text.find("impl<const N: usize> Float<N> {").expect("the impl of the floats");
+    let methods: Vec<&str> = text[start..].split("\n}\n").next().unwrap_or_default().lines().filter_map(|line| line.trim().strip_prefix("pub extern \"intrinsic\" fn ")).map(|rest| rest.split(['(', '<']).next().unwrap_or_default()).collect();
+    assert!(methods.len() >= 39, "the float impl declares its methods: {methods:?}");
+    let rows = MethodRow::table();
+    for name in &methods {
+        let row = rows.iter().find(|row| row.name == *name).unwrap_or_else(|| panic!("{name}: a float method of std has no row in the table of H.2"));
+        assert!(!row.derivative.is_empty(), "{name}: the derivative column has a cell");
+        if row.result != "bool" {
+            assert!(row.form().is_some(), "{name}: an f64 method has a derivative the differentiator builds");
+        }
+    }
+    for row in &rows {
+        assert!(methods.contains(&row.name.as_str()), "{}: a row of the table that std does not declare", row.name);
+    }
+    for survey in ["copysign", "mul_add", "to_degrees", "to_radians", "div_euclid", "cbrt", "exp_m1", "ln_1p"] {
+        assert!(methods.contains(&survey), "{survey}: the survey of CD-15 declares it on the floats");
     }
 }
 

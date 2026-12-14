@@ -7,6 +7,7 @@ use piperine_numbers_fixtures::oracle::ExactOracle;
 use piperine_numbers::format::BinaryFormat;
 use piperine_numbers::half::Float16;
 use piperine_numbers_fixtures::random::ShiftGenerator;
+use piperine_numbers_fixtures::pi::PiMultiples;
 use std::cmp::Ordering;
 use std::thread;
 
@@ -14,12 +15,16 @@ use std::thread;
 struct HalfScenario {
     /// The reference operations.
     oracle: ExactOracle,
+    /// `180 / pi` correctly rounded to `f16`, from the thousand digits of pi the vectors hold.
+    degrees: u128,
+    /// `pi / 180` correctly rounded to `f16`.
+    radians: u128,
 }
 
 impl HalfScenario {
     /// A scenario over binary16.
     fn new() -> Self {
-        HalfScenario { oracle: ExactOracle::new(BinaryFormat::HALF) }
+        HalfScenario { oracle: ExactOracle::new(BinaryFormat::HALF), degrees: PiMultiples::degrees_per_radian(BinaryFormat::HALF), radians: PiMultiples::radians_per_degree(BinaryFormat::HALF) }
     }
 
     /// Asserts two results are the same value: equal bits, or both NaN.
@@ -49,6 +54,9 @@ impl HalfScenario {
         self.same(self.oracle.truncate(pattern), value.trunc(), &note("trunc"));
         self.same(self.oracle.fraction(pattern), value.fract(), &note("fract"));
         self.same(self.oracle.signum(pattern), value.signum(), &note("signum"));
+        self.same(self.oracle.cube_root(pattern), value.cbrt(), &note("cbrt"));
+        self.same(self.oracle.multiply(pattern, self.degrees), value.to_degrees(), &note("to_degrees"));
+        self.same(self.oracle.multiply(pattern, self.radians), value.to_radians(), &note("to_radians"));
         let infinite = self.oracle.is_infinite(pattern);
         let nan = self.oracle.is_nan(pattern);
         assert_eq!((value.is_nan(), value.is_infinite(), value.is_finite()), (nan, infinite, !nan && !infinite), "predicates {bits:#06x}");
@@ -87,6 +95,8 @@ impl HalfScenario {
         self.same(self.oracle.divide(a, b), x / y, &note("div"));
         self.same(self.oracle.minimum(a, b), x.min(y), &note("min"));
         self.same(self.oracle.maximum(a, b), x.max(y), &note("max"));
+        self.same(self.oracle.quotient_euclid(a, b), x.div_euclid(y), &note("div_euclid"));
+        self.same((a & 0x7FFF) | (b & 0x8000), x.copysign(y), &note("copysign"));
         let order = self.oracle.compare(a, b);
         assert_eq!((x.partial_cmp(&y), x == y, x < y, x > y), (order, order == Some(Ordering::Equal), order == Some(Ordering::Less), order == Some(Ordering::Greater)), "{}", note("compare"));
         if full {
@@ -183,5 +193,43 @@ fn f16_remainder_is_exact_over_the_special_pairs_and_random_pairs() {
     for _ in 0..200_000 {
         let word = random.next_bits();
         scenario.check_remainder(word as u16, (word >> 32) as u16);
+    }
+}
+
+#[test]
+fn f16_mul_add_is_the_exact_sum_rounded_once() {
+    // H.2 rule 12: every triple of the special patterns, then pairs against a third operand that cancels or swamps
+    let scenario = HalfScenario::new();
+    let specials = HalfScenario::specials();
+    for &first in &specials {
+        for &second in &specials {
+            for &third in &specials {
+                let note = format!("mul_add({first:#06x}, {second:#06x}, {third:#06x})");
+                let actual = Float16::from_bits(first).mul_add(Float16::from_bits(second), Float16::from_bits(third));
+                scenario.same(scenario.oracle.multiply_add(first as u128, second as u128, third as u128), actual, &note);
+            }
+        }
+    }
+    let mut random = ShiftGenerator::new(1_642);
+    for _ in 0..400_000 {
+        let word = random.next_bits();
+        let (first, second, third) = (word as u16, (word >> 16) as u16, (word >> 32) as u16);
+        let note = format!("mul_add({first:#06x}, {second:#06x}, {third:#06x})");
+        let actual = Float16::from_bits(first).mul_add(Float16::from_bits(second), Float16::from_bits(third));
+        scenario.same(scenario.oracle.multiply_add(first as u128, second as u128, third as u128), actual, &note);
+    }
+}
+
+#[test]
+fn f16_exp_m1_and_ln_1p_are_the_correctly_rounded_functions_of_binary128() {
+    // the `f64` library functions the `f16` methods go through, against the correctly rounded `f128` ones, over all inputs
+    let to_quad = |value: Float16| piperine_numbers::quad::Float128::from_bits(piperine_numbers::convert::NumberConversion::float_to_float(BinaryFormat::HALF, value.to_bits() as u128, BinaryFormat::QUAD));
+    let narrow = |value: piperine_numbers::quad::Float128| Float16::from_bits(piperine_numbers::convert::NumberConversion::float_to_float(BinaryFormat::QUAD, value.to_bits(), BinaryFormat::HALF) as u16);
+    for bits in 0..=u16::MAX {
+        let value = Float16::from_bits(bits);
+        for (name, actual, reference) in [("exp_m1", value.exp_m1(), narrow(to_quad(value).exp_m1())), ("ln_1p", value.ln_1p(), narrow(to_quad(value).ln_1p()))] {
+            let both_nan = actual.is_nan() && reference.is_nan();
+            assert!(both_nan || actual.to_bits() == reference.to_bits(), "{name}({bits:#06x}): {:#06x} against {:#06x}", actual.to_bits(), reference.to_bits());
+        }
     }
 }

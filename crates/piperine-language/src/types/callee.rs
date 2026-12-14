@@ -88,6 +88,40 @@ pub enum CalleeMethod {
     CheckedSub,
     /// `a.checked_mul(b)` on integers.
     CheckedMul,
+    /// `a.abs_diff(b)` on integers: the distance as the unsigned type of the width.
+    AbsDiff,
+    /// `a.wrapping_add(b)` on integers.
+    WrappingAdd,
+    /// `a.wrapping_sub(b)` on integers.
+    WrappingSub,
+    /// `a.wrapping_mul(b)` on integers.
+    WrappingMul,
+    /// `x.leading_zeros()` on an integer: a `u32`.
+    LeadingZeros,
+    /// `x.trailing_zeros()` on an integer: a `u32`.
+    TrailingZeros,
+    /// `x.count_ones()` on an integer: a `u32`.
+    CountOnes,
+    /// `x.rotate_left(n: u32)` on an integer.
+    RotateLeft,
+    /// `x.rotate_right(n: u32)` on an integer.
+    RotateRight,
+    /// `x.div_euclid(d)` on an integer or a float.
+    DivEuclid,
+    /// `x.copysign(s)` on floats.
+    Copysign,
+    /// `x.mul_add(a, b)` on floats.
+    MulAdd,
+    /// `x.to_degrees()` on a float.
+    ToDegrees,
+    /// `x.to_radians()` on a float.
+    ToRadians,
+    /// `x.cbrt()` on a float.
+    Cbrt,
+    /// `x.exp_m1()` on a float.
+    ExpM1,
+    /// `x.ln_1p()` on a float.
+    Ln1p,
     /// `o.is_some()` on an `Option`.
     IsSome,
     /// `o.is_none()` on an `Option`.
@@ -223,6 +257,14 @@ impl IntrinsicBinding {
             LanguageItem::FloatIsNan => Some(CalleeMethod::IsNan),
             LanguageItem::FloatIsFinite => Some(CalleeMethod::IsFinite),
             LanguageItem::FloatIsInfinite => Some(CalleeMethod::IsInfinite),
+            LanguageItem::FloatCopysign => Some(CalleeMethod::Copysign),
+            LanguageItem::FloatMulAdd => Some(CalleeMethod::MulAdd),
+            LanguageItem::FloatToDegrees => Some(CalleeMethod::ToDegrees),
+            LanguageItem::FloatToRadians => Some(CalleeMethod::ToRadians),
+            LanguageItem::FloatDivEuclid => Some(CalleeMethod::DivEuclid),
+            LanguageItem::FloatCbrt => Some(CalleeMethod::Cbrt),
+            LanguageItem::FloatExpM1 => Some(CalleeMethod::ExpM1),
+            LanguageItem::FloatLn1p => Some(CalleeMethod::Ln1p),
             LanguageItem::UnsignedMin => Some(CalleeMethod::Min),
             LanguageItem::UnsignedMax => Some(CalleeMethod::Max),
             LanguageItem::UnsignedClamp => Some(CalleeMethod::Clamp),
@@ -234,6 +276,16 @@ impl IntrinsicBinding {
             LanguageItem::UnsignedSaturatingAdd => Some(CalleeMethod::SaturatingAdd),
             LanguageItem::UnsignedSaturatingSub => Some(CalleeMethod::SaturatingSub),
             LanguageItem::UnsignedSaturatingMul => Some(CalleeMethod::SaturatingMul),
+            LanguageItem::UnsignedAbsDiff => Some(CalleeMethod::AbsDiff),
+            LanguageItem::UnsignedWrappingAdd => Some(CalleeMethod::WrappingAdd),
+            LanguageItem::UnsignedWrappingSub => Some(CalleeMethod::WrappingSub),
+            LanguageItem::UnsignedWrappingMul => Some(CalleeMethod::WrappingMul),
+            LanguageItem::UnsignedLeadingZeros => Some(CalleeMethod::LeadingZeros),
+            LanguageItem::UnsignedTrailingZeros => Some(CalleeMethod::TrailingZeros),
+            LanguageItem::UnsignedCountOnes => Some(CalleeMethod::CountOnes),
+            LanguageItem::UnsignedRotateLeft => Some(CalleeMethod::RotateLeft),
+            LanguageItem::UnsignedRotateRight => Some(CalleeMethod::RotateRight),
+            LanguageItem::UnsignedDivEuclid => Some(CalleeMethod::DivEuclid),
             LanguageItem::SignedAbs => Some(CalleeMethod::IntegerAbs),
             LanguageItem::SignedSignum => Some(CalleeMethod::Signum),
             LanguageItem::SignedMin => Some(CalleeMethod::Min),
@@ -247,6 +299,16 @@ impl IntrinsicBinding {
             LanguageItem::SignedSaturatingAdd => Some(CalleeMethod::SaturatingAdd),
             LanguageItem::SignedSaturatingSub => Some(CalleeMethod::SaturatingSub),
             LanguageItem::SignedSaturatingMul => Some(CalleeMethod::SaturatingMul),
+            LanguageItem::SignedAbsDiff => Some(CalleeMethod::AbsDiff),
+            LanguageItem::SignedWrappingAdd => Some(CalleeMethod::WrappingAdd),
+            LanguageItem::SignedWrappingSub => Some(CalleeMethod::WrappingSub),
+            LanguageItem::SignedWrappingMul => Some(CalleeMethod::WrappingMul),
+            LanguageItem::SignedLeadingZeros => Some(CalleeMethod::LeadingZeros),
+            LanguageItem::SignedTrailingZeros => Some(CalleeMethod::TrailingZeros),
+            LanguageItem::SignedCountOnes => Some(CalleeMethod::CountOnes),
+            LanguageItem::SignedRotateLeft => Some(CalleeMethod::RotateLeft),
+            LanguageItem::SignedRotateRight => Some(CalleeMethod::RotateRight),
+            LanguageItem::SignedDivEuclid => Some(CalleeMethod::DivEuclid),
             LanguageItem::BoolThen => Some(CalleeMethod::Then),
             LanguageItem::BoolThenSome => Some(CalleeMethod::ThenSome),
             LanguageItem::OptionIsSome => Some(CalleeMethod::IsSome),

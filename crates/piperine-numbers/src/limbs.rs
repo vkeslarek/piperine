@@ -50,6 +50,8 @@ pub trait Limbs {
     fn shift_right_assign(&mut self, count: u64, fill: bool);
     /// The floor of the square root, and whether the root is exact.
     fn integer_square_root(&self) -> (Vec<u64>, bool);
+    /// The floor of the cube root, and whether the root is exact.
+    fn integer_cube_root(&self) -> (Vec<u64>, bool);
     /// The magnitude as decimal digits.
     fn to_decimal_string(&self) -> String;
     /// The magnitude as a `u128`, or `None` when it needs more than 128 bits.
@@ -295,6 +297,20 @@ impl Limbs for [u64] {
             root = next;
         }
         let exact = root.times(&root).compare_magnitude(&number) == Ordering::Equal;
+        (root, exact)
+    }
+
+    fn integer_cube_root(&self) -> (Vec<u64>, bool) {
+        let number = self.trimmed();
+        // The root has `ceil(bits / 3)` bits at most; each bit, from the top, stays if the cube still fits.
+        let mut root: Vec<u64> = Vec::new();
+        for bit in (0..number.bit_length().div_ceil(3)).rev() {
+            let candidate = root.plus(&1u64.to_limbs().shifted_left(bit));
+            if candidate.times(&candidate).times(&candidate).compare_magnitude(&number) != Ordering::Greater {
+                root = candidate;
+            }
+        }
+        let exact = root.times(&root).times(&root).compare_magnitude(&number) == Ordering::Equal;
         (root, exact)
     }
 

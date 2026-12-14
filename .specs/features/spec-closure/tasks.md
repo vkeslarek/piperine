@@ -4798,7 +4798,7 @@ T461 -> T462
 #### T142: The surveyed Rust methods
 
 **What**: Declare `abs_diff`, `wrapping_{add,sub,mul}`, `leading_zeros`, `trailing_zeros`, `count_ones`, `rotate_left`, `rotate_right`, `div_euclid` on the integers and `copysign`, `mul_add`, `to_degrees`, `to_radians`, `div_euclid`, `cbrt`, `exp_m1`, `ln_1p` on the floats (CD-15, open question 11), each with its derivative row in Appendix H. Lands the text of Appendix H.1 and H.2 for these methods, held back from phase 4a because the std catalogue guard counts the rows: the ten rows and rules 9 to 13 of H.1 and rules 12 to 14 of H.2 (draft `amendment/appendix_h_library.md`), and re-pins the row counts of `std_declarations.rs`, exactly, with the rows.
-**Where**: `crates/piperine-language/std/number_methods.msl`
+**Where**: `crates/piperine-language/std/numbers.msl`
 **Depends on**: T139
 **Requirement**: NAME-07
 **Touches**: front end
@@ -4806,8 +4806,8 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `library::the_surveyed_methods_are_declared` passes (`lang-std`)
-- [ ] `tangents::every_float_method_has_a_derivative_row` passes (`ir-model`)
+- [x] `library::the_surveyed_methods_are_declared` passes (`lang-std`)
+- [x] `tangents::every_float_method_has_a_derivative_row` passes (`ir-model`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std; Run ir-model
@@ -6224,6 +6224,7 @@ T461 -> T462
 #### T199: The surveyed methods run
 
 **What**: The runtime and the constant evaluator compute each surveyed method of T142 and `Zero`, `IntoIterator` on today's paths.
+**Note** (2026-12-14, at the merge of T142 into 4c): the test `every_surveyed_method_equals_its_rust_original` excludes the float `div_euclid`, because H.2 rule 14 is not Rust's method: Rust computes `(x / d).trunc()` and then corrects it, while rule 14 is the exact floor quotient rounded once, and a zero divisor gives NaN. The task adds a parity row that tells native Rust from rule 14 apart: `x = 3.924921247727865e16`, `d = -1.5273754171935228`, where the two differ, plus the zero divisor, which gives NaN.
 **Where**: `crates/piperine-transpile/src/runtime/number_methods.rs`
 **Depends on**: T142, T192
 **Requirement**: NAME-07

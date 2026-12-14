@@ -211,10 +211,10 @@ fn a_deferred_method_is_resolved() {
     assert_eq!(types.value_type(call), Some(&CheckedType::F64));
 
     // A method outside Appendix H.2 is `E0161` by name (CAT-01 AC 6).
-    let (src, d) = CheckedSource::body_diagnostics("fn p(a: f64) -> f64 { a.cbrt() }", "let x = p(1.0);");
+    let (src, d) = CheckedSource::body_diagnostics("fn p(a: f64) -> f64 { a.cot() }", "let x = p(1.0);");
     assert_eq!(CheckedSource::codes(&d), ["E0161"]);
-    assert!(d[0].diagnostic.message.contains("cbrt"), "{}", d[0].diagnostic.message);
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "cbrt");
+    assert!(d[0].diagnostic.message.contains("cot"), "{}", d[0].diagnostic.message);
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "cot");
 }
 
 #[test]
@@ -403,13 +403,13 @@ fn every_value_method_row_types_with_its_signature() {
 
 #[test]
 fn a_method_outside_value_method_on_f64_is_e0161() {
-    // CAT-01 AC 6: `cbrt` is not a row of Appendix H.2; the closed catalogue refuses it naming
+    // CAT-01 AC 6: `cot` is not a row of Appendix H.2; the closed catalogue refuses it naming
     // the method and `f64` (Appendix H rule 1).
-    let (src, d) = CheckedSource::body_diagnostics("", "let x = 0.5; let y = x.cbrt();");
+    let (src, d) = CheckedSource::body_diagnostics("", "let x = 0.5; let y = x.cot();");
     assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     let message = &d[0].diagnostic.message;
-    assert!(message.contains("cbrt") && message.contains("`f64`"), "{message}");
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "cbrt");
+    assert!(message.contains("cot") && message.contains("`f64`"), "{message}");
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "cot");
 }
 
 #[test]
