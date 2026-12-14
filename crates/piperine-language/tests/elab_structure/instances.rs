@@ -214,3 +214,15 @@ fn the_pom_keeps_the_placement_through_the_param_and_the_ir_the_module() {
     assert!(instance.body().name().starts_with("Cell"), "{}", instance.body().name());
     assert_eq!(ir.top().children().map(|c| c.path().to_string()).collect::<Vec<_>>(), ["Top.c1"]);
 }
+
+#[test]
+fn a_struct_operand_reads_its_fields_in_the_placed_body() {
+    // SM-19, CALL-06 AC 2: the operand of a struct type is bound by the call and its fields are read in the placed body
+    let source = "struct Environment { time: f64, hertz: f64 }\n\
+        module law(x: f64, environment: Environment) -> f64 { x * environment.time + environment.hertz }\n\
+        module Top(p: Electrical) { let a = law(1.0, Environment { time: 2.0, hertz: 3.0 }); }\n\
+        analog for Top { v(p) +> a; }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let text = ir.print_structural();
+    assert!(text.contains("b0.potential +> direct ((1.0 * ((Environment(2.0, 3.0) : t0).0 : f64)) + ((Environment(2.0, 3.0) : t0).1 : f64))"), "{text}");
+}

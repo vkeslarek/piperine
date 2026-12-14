@@ -148,6 +148,8 @@ impl CarrierTyping<'_, '_> {
             array @ CheckedType::Array(..) if array.is_carrier_element() => Some(array),
             // A value input: a port of a value type (§8.1.4), the expression the caller wrote.
             value @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Enum(_) | CheckedType::Option(_)) => Some(value),
+            // an operand of a composite value type: a struct, a tuple or an array of values (CALL-06 AC 2)
+            composite @ (CheckedType::Struct(_) | CheckedType::Tuple(_) | CheckedType::Array(..)) if composite.is_value() => Some(composite),
             other => {
                 self.checker.refuse_with(file, node.span, DigitalForm::ValueInputPortOfType, [other.name(self.checker.state.design).to_string()]);
                 None

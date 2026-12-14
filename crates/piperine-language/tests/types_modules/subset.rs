@@ -32,7 +32,8 @@ const ROWS: &[Row] = &[
     // `bundle` left this table when resolved-nets-bundles T6 typed it (`types_bundles`).
     // a bare template left this table when generics T84 typed it as a value (`types_templates::a_template_is_a_value_of_its_modules_type`).
     // a placement through a template value left this table when generics T86 typed it (`types_templates::a_placement_through_a_template_or_a_function_types_as_its_module`).
-    Row { construct: "value input of an unsupported type", source: "module Top(x: (f64, f64)) { }", names: "value input port" },
+    // a tuple input left this row with T517 (CALL-06 AC 2: any value type is an operand); a module is no value type.
+    Row { construct: "value input of an unsupported type", source: "module Cell() { }\nmodule Top(x: Cell) { }", names: "value input port" },
     Row { construct: "extern module", source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: E) { }\nmodule Top(a: E) { let x = X(a); }", names: "`extern` module" },
     // `delay`, `noise` and `simparam` left this table when analog-operators T23 typed them (`types_analog_operators`); the elaborator refuses each with `P0001` until its lowering task.
     // `ddx` left this table when analog-operators T22 typed it (`types_analog_operators`); the elaborator refuses it with `P0001` until T32.
