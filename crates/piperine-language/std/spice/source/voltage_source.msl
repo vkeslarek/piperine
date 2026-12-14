@@ -5,12 +5,16 @@
 
 use std::spice::constants::PI;
 
+use std::spice::source::waveform::{Waveform, no_waveform};
+
 /// An independent voltage source. In the operating point and a DC sweep it forces `dc` scaled by source stepping when
 /// `dc` is given; in every other case it forces the `waveform` value (its value at time 0 in the operating point of a
 /// transient), else `dc`, else 0. The small-signal stimulus is `acmag` at the angle `acphase` (degrees); `acmag`, left
 /// out while `acphase` is given, is 1.
 /// From ngspice-47 `src/spicelib/devices/vsrc/vsrcacld.c, src/spicelib/devices/vsrc/vsrcload.c, src/spicelib/devices/vsrc/vsrcpar.c, src/spicelib/devices/vsrc/vsrctemp.c`; see `std/spice/NOTICE`.
-pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) {
+pub module VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical, n: Electrical) {
+    /// The transient waveform: a template of `pulse`, `sine`, …, placed in `analog`; left out, `no_waveform`, none.
+    waveform: W = no_waveform {};
     /// DC value [V] of the operating point and the DC sweep, scaled by source stepping; left out, the waveform's value at time 0, else 0.
     /// In a transient the waveform replaces it: the `DC` an ngspice card writes beside `TRNOISE` or `TRRANDOM` is added to those
     /// waveforms, so a translation gives it as the `dc` of `transient_noise` or `transient_random`, not as this param, which a
@@ -22,7 +26,13 @@ pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) {
     acphase: Option<f64>;
 }
 
-analog for VoltageSource {
+analog<W> for VoltageSource<W> {
+    let wave = waveform();
+    let value = if W::GIVEN {
+        wave
+    } else {
+        dc.unwrap_or(0.0)
+    };
     let magnitude = acmag.unwrap_or(
         if acphase.is_some() {
             1.0
@@ -39,6 +49,6 @@ analog for VoltageSource {
         } else {
             1.0
         };
-        v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)) * stepped + ac_stim(magnitude, radians);
+        v(p, n) +> value * stepped + ac_stim(magnitude, radians);
     }
 }

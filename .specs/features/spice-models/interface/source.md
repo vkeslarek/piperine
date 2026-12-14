@@ -2,12 +2,13 @@
 
 The page of the family `source`: the independent sources, and (in later phases) the waveforms and the behavioural sources. Written by T20 from design §3, `interface-review.md` §4.1, `models/source.md`, `models/parameters.tsv` and the ngspice-47 files `vsrc/{vsrc,vsrcpar,vsrcload,vsrcacld,vsrctemp}.c`, `isrc/*`. Columns as in `passive.md`.
 
-## `VoltageSource(p, n, waveform: Option<f64>)`
+## `VoltageSource<W: Waveform + Fn() -> f64 = no_waveform>(p, n)`
 
-An independent voltage source. ngspice: element `V` (`vsrc/`). The third connection is the optional time-domain value, any `f64` expression; the eight waveform modules of ngspice's functions are results of this family (T33 to T35).
+An independent voltage source. ngspice: element `V` (`vsrc/`). The time-domain value is the template param `waveform`, one of the eight waveform modules of ngspice's functions (T33 to T35), each implementing the trait `Waveform`; left out, `no_waveform`, whose `Waveform::GIVEN` is false (spec-closure T518, §22.13 rule 15).
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
+| `waveform` | `pulse`, `sin`, `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom` | `W = no_waveform {}` | V | The time-domain waveform, a template placed in the source's `analog` block. | default (`no_waveform` is none) | none |
 | `dc` | `dc` | `Option<f64>` | V | DC value, used in the operating point and the DC sweep and scaled by source stepping. Left out with a waveform, the value in those analyses is the waveform at time 0; left out with none, 0. | option | none |
 | `acmag` | `acmag`, `ac` | `Option<f64>` | V | Small-signal magnitude. Left out while `acphase` is given, 1; left out with neither given, 0. | option (unresolved in the map: `vsrctemp.c` sets 1 when the AC group is given without a magnitude) | none |
 | `acphase` | `acphase`, `ac` | `Option<f64>` | degrees | Small-signal phase, converted to radians once. Left out, 0. | option (as `acmag`) | none |
@@ -16,20 +17,21 @@ The value the source forces is, by analysis (`vsrcload.c`): in the operating poi
 
 Read back: `i` (the branch current, A) and `p` (the power, W), as operating-point variables.
 
-## `CurrentSource(p, n, waveform: Option<f64>)`
+## `CurrentSource<W: Waveform + Fn() -> f64 = no_waveform>(p, n)`
 
 An independent current source, the same rules; the current flows from `p` through the source to `n`. ngspice: element `I` (`isrc/`).
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
+| `waveform` | `pulse`, `sin`, `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom` | `W = no_waveform {}` | A | The time-domain waveform, with the rules of `VoltageSource::waveform`. | default (`no_waveform` is none) | none |
 | `dc` | `dc` | `Option<f64>` | A | DC value, with the rules of `VoltageSource::dc`. | option | none |
 | `acmag` | `acmag`, `ac` | `Option<f64>` | A | Small-signal magnitude, with the rules of `VoltageSource::acmag`. | option | none |
 | `acphase` | `acphase`, `ac` | `Option<f64>` | degrees | Small-signal phase. | option | none |
 | `m` | `m` | `Option<f64>` | — | Parallel multiplier; left out, `multiplicity()`, else 1. Scales the DC, transient and small-signal values. | option | none |
 
-## The waveforms (the value input of a source)
+## The waveforms (the `waveform` template of a source)
 
-A waveform is a result module with params: `VoltageSource(a, b, pulse() { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n })`. Each is named as ngspice's function, written out (`vsrc/vsrcload.c`). A time before `td` gives the value ngspice gives, said per module. ngspice takes the default of several params from the `.tran` card (the print step `CKTstep` and the stop time `CKTfinalTime`); a library module does not know either, so each such param is **required** (where ngspice's default is the print step) or **left out means never** (where it is the stop time), as `interface-review.md` §4.1 decided. What C3 makes of each: a corner of a waveform that is a time point (`pulse`, `piecewise_linear`) is scheduled with `at`, as ngspice's breakpoints.
+A waveform is a result module with params that implements `Waveform`: `VoltageSource(a, b) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } }`. Each is named as ngspice's function, written out (`vsrc/vsrcload.c`). A time before `td` gives the value ngspice gives, said per module. ngspice takes the default of several params from the `.tran` card (the print step `CKTstep` and the stop time `CKTfinalTime`); a library module does not know either, so each such param is **required** (where ngspice's default is the print step) or **left out means never** (where it is the stop time), as `interface-review.md` §4.1 decided. What C3 makes of each: a corner of a waveform that is a time point (`pulse`, `piecewise_linear`) is scheduled with `at`, as ngspice's breakpoints.
 
 ### `pulse() -> f64`
 
@@ -161,7 +163,7 @@ ngspice element `B` (`asrc/`): a source whose value is an expression over node v
 
 | ngspice | Device | Row of design §3.9 |
 | --- | --- | --- |
-| `pulse`, `sin` (alias `sine`), `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom`, and `r`, `td` of a PWL | vsrc, isrc | `waveform`: the waveform modules, and the connection `waveform` |
+| `pulse`, `sin` (alias `sine`), `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom`, and `r`, `td` of a PWL | vsrc, isrc | `waveform`: the waveform modules, and the template param `waveform` |
 | `ac` (the vector) | vsrc, isrc | `ac-vector`: `acmag`, `acphase` |
 | `v`, `i` (the expression of a `B` card) | asrc | `expression`: the value input `value`. |
 | `distof1`, `distof2` | vsrc, isrc | `distortion`: refused, no `.disto` (§16.3) |

@@ -1,0 +1,19 @@
+//! SM-20 AC 3: the library's `VoltageSource` with its waveform template bound to a `pulse` (0 V to 1 V, 1 ns edges, no
+//! fall), over a 1 kOhm resistor to ground.
+
+use std::spice::source::{VoltageSource, pulse};
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module WaveformTemplateBench() {
+    signal a: Electrical;
+    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } };
+    let r1 = Resistor(a, gnd) { r: 1k };
+}

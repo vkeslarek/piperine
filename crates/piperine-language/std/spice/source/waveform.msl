@@ -2,9 +2,75 @@
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! The waveforms of the independent sources of ngspice (`PULSE`, `SIN`, `EXP`, `PWL`, `SFFM`, `AM`, `TRNOISE`, `TRRANDOM`):
-//! each a result module whose value is the third connection of a `VoltageSource` or a `CurrentSource`.
+//! each a result module that implements `Waveform` and is the `waveform` template of a `VoltageSource` or a `CurrentSource`.
 
 use std::spice::constants::PI;
+
+/// A waveform a `VoltageSource` or a `CurrentSource` places in its `analog` block as its `waveform` template (§22.13 rule 15).
+pub trait Waveform {
+    /// Whether the waveform gives the source's value: `false` only for `no_waveform`, whose source falls back to `dc`.
+    const GIVEN: bool;
+}
+
+/// No waveform: the default `waveform` of a source, which then forces `dc`, else 0. Its value is 0.
+/// From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+pub module no_waveform() -> f64 {
+    0.0
+}
+
+/// `no_waveform` gives no value: its source falls back to `dc`.
+impl Waveform for no_waveform {
+    /// No value is given.
+    const GIVEN: bool = false;
+}
+
+/// `pulse` gives the source's value.
+impl Waveform for pulse {
+    /// The value is given.
+    const GIVEN: bool = true;
+}
+
+/// `sine` gives the source's value.
+impl Waveform for sine {
+    /// The value is given.
+    const GIVEN: bool = true;
+}
+
+/// `exponential` gives the source's value.
+impl Waveform for exponential {
+    /// The value is given.
+    const GIVEN: bool = true;
+}
+
+/// `piecewise_linear` gives the source's value, whatever its count of points.
+impl<const N: usize> Waveform for piecewise_linear<N> {
+    /// The value is given.
+    const GIVEN: bool = true;
+}
+
+/// `frequency_modulated` gives the source's value.
+impl Waveform for frequency_modulated {
+    /// The value is given.
+    const GIVEN: bool = true;
+}
+
+/// `amplitude_modulated` gives the source's value.
+impl Waveform for amplitude_modulated {
+    /// The value is given.
+    const GIVEN: bool = true;
+}
+
+/// `transient_random` gives the source's value.
+impl Waveform for transient_random {
+    /// The value is given.
+    const GIVEN: bool = true;
+}
+
+/// `transient_noise` gives the source's value.
+impl Waveform for transient_noise {
+    /// The value is given.
+    const GIVEN: bool = true;
+}
 
 /// A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `tr`, `v2` for `pw`, a linear fall over
 /// `tf`, repeating every `per`, `np` times. `pw` left out, the pulse does not fall; `per` left out, it does not repeat.

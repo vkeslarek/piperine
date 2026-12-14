@@ -6,7 +6,7 @@ use std::spice::source::{VoltageSource, amplitude_modulated, frequency_modulated
 module PwlDelayedRepeat() {
     signal vin: Electrical;
     signal r#out: Electrical;
-    let v1 = VoltageSource { }(vin, gnd, Some(piecewise_linear::<4> { points: [(0.0, 0.0), (1u, 1.0), (2u, 0.5), (4u, 2.0)], r: Some(1u), td: 1.013u }()));
+    let v1 = VoltageSource(vin, gnd) { waveform: piecewise_linear::<4> { points: [(0.0, 0.0), (1u, 1.0), (2u, 0.5), (4u, 2.0)], r: Some(1u), td: 1.013u } };
     let r1 = Resistor { r: 1000.0 }(vin, r#out);
     let r2 = Resistor { r: 1000.0 }(r#out, gnd);
 }

@@ -1,7 +1,7 @@
 //! An instance placed with a value input (§8.3): the host reads its branch current by name, sweeps its param in a
 //! `dc` analysis and names it as the input of a transfer, as for a module with no value input. The design places
-//! `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);`, the source written here with the signature of `std::spice`'s
-//! on `main` (a value input `waveform: Option<f64>`, a param `dc: Option<f64>`).
+//! `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };`, the library's source with its waveform template left out (the
+//! fixture placed a copy of `main`'s before, whose waveform was a value input).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -10,11 +10,9 @@ use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableC
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
-/// `Top`: the source `v1` of `dc` volts and no waveform, from `a` to ground, over 1 kOhm then 3 kOhm to ground.
-const DESIGN: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-    pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) { dc: Option<f64>; }\n\
-    analog for VoltageSource { v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)); }\n\
-    module Top() {\n    signal a: Electrical;\n    signal mid: Electrical;\n    let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);\n    let r1 = Resistor(a, mid) { r: 1k };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
+/// `Top`: the library's source `v1` of `dc` volts and no waveform, from `a` to ground, over 1 kOhm then 3 kOhm to ground.
+const DESIGN: &str = "use std::spice::source::VoltageSource;\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    module Top() {\n    signal a: Electrical;\n    signal mid: Electrical;\n    let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };\n    let r1 = Resistor(a, mid) { r: 1k };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
 
 /// A run of `DESIGN`.
 struct ValueInputRun;
@@ -44,39 +42,53 @@ impl ValueInputRun {
         let row = table.rows.iter().find(|row| row[0] == TableCell::Text(name.into())).unwrap_or_else(|| panic!("no row {name} in {table:?}"));
         Self::real(&row[1])
     }
+
+    /// `DESIGN`'s source read, swept and named: `i(v1)` is 1 V over 4 kOhm, `mid` three quarters of `v1.dc` over a sweep, and the
+    /// transfer from `v1` to `mid` has gain 3/4.
+    fn reads_sweeps_and_names_the_source() {
+        // reads `i(v1)`: 1 V over 4 kOhm, 0.25 mA through the source (its flow from `p` to `n` inside it, so it is negative)
+        let op = RequestOverrides { analysis: Some("op".into()), print: vec!["i(v1)".into(), "mid".into()], ..RequestOverrides::default() };
+        let table = ValueInputRun::run(op).unwrap_or_else(|f| panic!("i(v1): {f}"));
+        assert!((ValueInputRun::value(&table, "i(Top.v1)") + 0.25e-3).abs() < 1e-12, "{table:?}");
+        assert!((ValueInputRun::value(&table, "Top.mid") - 0.75).abs() < 1e-9, "{table:?}");
+        // sweeps `v1.dc`: `mid` is three quarters of it
+        let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("v1.dc".into()), from: Some(0.0), to: Some(2.0), step: Some(1.0), print: vec!["mid".into()], ..RequestOverrides::default() };
+        let table = ValueInputRun::run(sweep).unwrap_or_else(|f| panic!("sweep v1.dc: {f}"));
+        assert_eq!(table.rows.len(), 3, "{table:?}");
+        for (row, dc) in table.rows.iter().zip([0.0, 1.0, 2.0]) {
+            let mid = ValueInputRun::real(row.last().expect("a cell"));
+            assert!((mid - 0.75 * dc).abs() < 1e-9, "mid = {mid} at dc {dc}");
+        }
+        // names `v1` as the input of a transfer: gain 3/4
+        let transfer = RequestOverrides { analysis: Some("tf".into()), input: Some("v1".into()), output: Some("mid".into()), ..RequestOverrides::default() };
+        let table = ValueInputRun::run(transfer).unwrap_or_else(|f| panic!("tf input v1: {f}"));
+        let gain = ValueInputRun::value(&table, "gain");
+        assert!((gain - 0.75).abs() < 1e-9, "gain = {gain}");
+    }
 }
 
 #[test]
 fn sm11_ac1_let_voltage_source_dc_some_1_0() {
-    // reads `i(v1)`: 1 V over 4 kOhm, 0.25 mA through the source (its flow from `p` to `n` inside it, so it is negative)
-    let op = RequestOverrides { analysis: Some("op".into()), print: vec!["i(v1)".into(), "mid".into()], ..RequestOverrides::default() };
-    let table = ValueInputRun::run(op).unwrap_or_else(|f| panic!("i(v1): {f}"));
-    assert!((ValueInputRun::value(&table, "i(Top.v1)") + 0.25e-3).abs() < 1e-12, "{table:?}");
-    assert!((ValueInputRun::value(&table, "Top.mid") - 0.75).abs() < 1e-9, "{table:?}");
-    // sweeps `v1.dc`: `mid` is three quarters of it
-    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("v1.dc".into()), from: Some(0.0), to: Some(2.0), step: Some(1.0), print: vec!["mid".into()], ..RequestOverrides::default() };
-    let table = ValueInputRun::run(sweep).unwrap_or_else(|f| panic!("sweep v1.dc: {f}"));
-    assert_eq!(table.rows.len(), 3, "{table:?}");
-    for (row, dc) in table.rows.iter().zip([0.0, 1.0, 2.0]) {
-        let mid = ValueInputRun::real(row.last().expect("a cell"));
-        assert!((mid - 0.75 * dc).abs() < 1e-9, "mid = {mid} at dc {dc}");
-    }
-    // names `v1` as the input of a transfer: gain 3/4
-    let transfer = RequestOverrides { analysis: Some("tf".into()), input: Some("v1".into()), output: Some("mid".into()), ..RequestOverrides::default() };
-    let table = ValueInputRun::run(transfer).unwrap_or_else(|f| panic!("tf input v1: {f}"));
-    let gain = ValueInputRun::value(&table, "gain");
-    assert!((gain - 0.75).abs() < 1e-9, "gain = {gain}");
+    // SM-11 AC 1: the placement `v1` is an instance the host reads, sweeps and names
+    ValueInputRun::reads_sweeps_and_names_the_source();
+}
+
+#[test]
+fn sm20_ac2_let_v1_voltagesource_a_gnd_dc_some() {
+    // SM-20 AC 2: `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };` of the library, two ports and no waveform, is read as
+    // `i(v1)`, swept as `v1.dc` and named as the input of a transfer
+    assert!(DESIGN.starts_with("use std::spice::source::VoltageSource;\n") && !DESIGN.contains("module VoltageSource"), "the library's source is placed");
+    assert!(DESIGN.contains("let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };"), "with the final signature");
+    ValueInputRun::reads_sweeps_and_names_the_source();
 }
 
 /// `Top`: a source of 1 V at `vin`, 1 kOhm to `mid` and 3 kOhm to ground, and a behavioural source at `y` whose value input
 /// reads the voltage across the first resistor, over 1 kOhm to ground. (A flow probe there, `2000.0 * i(vin, mid)`, is a
 /// legal value input too, §8.3.1; this design reads the voltage so the placement is inlined for the value input alone.)
-const SENSED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-    pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) { dc: Option<f64>; }\n\
-    analog for VoltageSource { v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)); }\n\
+const SENSED: &str = "use std::spice::source::VoltageSource;\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
     pub module BehavioralVoltageSource(p: Electrical, n: Electrical, value: f64) {}\nanalog for BehavioralVoltageSource { v(p, n) +> value; }\n\
     module Top() {\n    signal vin: Electrical;\n    signal mid: Electrical;\n    signal y: Electrical;\n\
-    \x20   let v1 = VoltageSource { dc: Some(1.0) }(vin, gnd, None);\n    let r1 = Resistor(vin, mid) { r: 1k };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n\
+    \x20   let v1 = VoltageSource(vin, gnd) { dc: Some(1.0) };\n    let r1 = Resistor(vin, mid) { r: 1k };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n\
     \x20   let b1 = BehavioralVoltageSource {}(y, gnd, 2.0 * v(vin, mid));\n    let r3 = Resistor(y, gnd) { r: 1k };\n}\n";
 
 #[test]
@@ -176,13 +188,10 @@ fn a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name() {
     }
 }
 
-/// `Top`: `DESIGN` with the source as `std::spice` writes it on `feature/spice-models-rest`: its potential contribution under
-/// an `if` over the analysis (a switch branch, §11 rule 2), so no contribution is unconditional.
-const CONDITIONAL_SOURCE: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-    pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) { dc: Option<f64>; }\n\
-    analog for VoltageSource {\n    if dc.is_some() && !analysis(Analysis::Transient) { v(p, n) +> dc.unwrap_or(0.0) * source_scale(); }\n\
-    \x20   else { v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)); }\n}\n\
-    module Top() {\n    signal a: Electrical;\n    signal mid: Electrical;\n    let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);\n    let r1 = Resistor(a, mid) { r: 1k };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
+/// `Top`: `DESIGN`'s library source, which writes its potential contribution under an `if` over the analysis (a switch
+/// branch, §11 rule 2), so no contribution is unconditional (the library's own; a copy of it before).
+const CONDITIONAL_SOURCE: &str = "use std::spice::source::VoltageSource;\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+    module Top() {\n    signal a: Electrical;\n    signal mid: Electrical;\n    let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };\n    let r1 = Resistor(a, mid) { r: 1k };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
 
 #[test]
 fn a_source_whose_potential_contribution_is_conditional_is_read_and_named_as_the_input_of_a_transfer() {

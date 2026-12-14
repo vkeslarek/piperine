@@ -341,9 +341,6 @@ spec-closure	C391	run lang-std names no test library::sm19_ac1_declare_behaviora
 spec-closure	C392	run parity-behavior names no test behavioral_sources::sm19_ac2_sensing_source_closure_reads_i_sp_sn
 spec-closure	C393	run parity-behavior names no test behavioral_sources::sm19_ac3_closure_over_two_controls_infer_v_2
 spec-closure	C394	run parity-twins names no test spice::sm19_ac4_twin_b_family_runs_match_ngspice_tolerancecontract
-spec-closure	C395	run lang-std names no test library::sm20_ac1_declare_voltagesource_currentsource_two_ports_template_param
-spec-closure	C396	run api-session names no test value_input_instances::sm20_ac2_let_v1_voltagesource_a_gnd_dc_some
-spec-closure	C397	run parity-behavior names no test waveform_templates::sm20_ac3_waveform_pulse_template_equals_main_sample_sample
 spec-closure	C398	run lang-std names no test library::sm21_ac1_keep_std_spice_constants_exactly_ten_names
 spec-closure	C399	run parity-values names no test constants::sm21_ac2_constant_left_std_spice_equals_ngspice_literal
 spec-closure	C400	run parity-twins names no test spice::sm21_ac3_parity_suite_runs_move_no_number_moves

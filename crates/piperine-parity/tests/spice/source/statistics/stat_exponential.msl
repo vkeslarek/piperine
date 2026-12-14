@@ -5,6 +5,6 @@ use std::spice::source::{RandomKind, VoltageSource, transient_noise, transient_r
 
 module StatExponential() {
     signal r#out: Electrical;
-    let v1 = VoltageSource { }(r#out, gnd, Some(transient_random { kind: RandomKind::Exponential, ts: 1u, param1: 3.0, param2: 1.0, seed: 9 }()));
+    let v1 = VoltageSource(r#out, gnd) { waveform: transient_random { kind: RandomKind::Exponential, ts: 1u, param1: 3.0, param2: 1.0, seed: 9 } };
     let r1 = Resistor { r: 1000.0 }(r#out, gnd);
 }

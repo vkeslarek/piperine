@@ -350,8 +350,9 @@ impl StructureLowering<'_, '_, '_> {
         };
         // through an alias, the bindings of its chain come first (§8.6.6)
         let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), &written);
-        // a generic module places an instance: its arguments folded under the caller's, its `where` discharged
-        let instance = if self.is_generic_module(module) { Some(self.module_instance(call, module)?) } else { None };
+        // a generic module places an instance: its arguments those of the template the call goes through (`waveform()` of a
+        // `piecewise_linear::<3> { .. }`, §8.4.3), else folded under the caller's; its `where` discharged
+        let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
         let substitution = instance.as_ref().map_or_else(|| self.state.constants.substitution().clone(), |instance| self.instance_substitution(instance.item, &instance.arguments));
         let outer = self.state.constants.set_substitution(substitution.clone());
         let caller_values = self.frame_bindings(parent).overlaid(&scope.values.unrolled);

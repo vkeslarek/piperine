@@ -284,3 +284,5 @@ steps	scales by the source-stepping factor
 stepped	scaled by the source-stepping factor
 hann	the Hann window, a raised cosine a sample sequence is weighted by before its transform
 nfmin	the lowest frequency the 1/f noise of transient_noise follows (its param)
+voltagesource	the module `VoltageSource` of `std::spice::source`, its name written as one word in the name of a check
+currentsource	the module `CurrentSource` of `std::spice::source`, its name written as one word in the name of a check

@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use piperine_language::pom::{Declaration, Design, Namespace, Reflect, ReflectedFunction, ReflectedModule};
+use piperine_language::pom::{Declaration, Design, Namespace, Reflect, ReflectedFunction, ReflectedModule, ReflectedTrait};
 
 use crate::on_demand::WholeLibrary;
 
@@ -58,6 +58,7 @@ impl AppendixI {
         }
         AppendixI::constants(page, namespace);
         AppendixI::functions(page, namespace);
+        AppendixI::traits(page, namespace);
         AppendixI::modules(page, namespace);
         for inner in namespace.submodules() {
             let name = inner.name().expect("a namespace has a name");
@@ -119,10 +120,47 @@ impl AppendixI {
         format!("fn {}({}){returned}", function.name().expect("a function has a name"), params.join(", "))
     }
 
-    /// One subsection per `pub` module of a namespace: its meaning, its ports and its params.
+    /// One subsection per `pub` trait of a namespace: its meaning, the table of its constants and the table of its `impl`s
+    /// with the value each gives them.
+    fn traits(page: &mut String, namespace: Namespace<'_>) {
+        for declaration in namespace.items().into_iter().filter(|item| item.is_pub()) {
+            let Some(found) = declaration.as_trait() else { continue };
+            page.push_str(&format!("### trait `{}`\n\n{}\n\n", declaration.name().expect("a trait has a name"), AppendixI::documentation(declaration)));
+            AppendixI::trait_constants(page, found);
+            AppendixI::trait_impls(page, found);
+        }
+    }
+
+    /// The table of the constants a trait declares.
+    fn trait_constants(page: &mut String, found: ReflectedTrait<'_>) {
+        page.push_str("| Constant | Type | Meaning |\n| --- | --- | --- |\n");
+        for constant in found.items().into_iter().filter_map(Declaration::as_const) {
+            page.push_str(&format!("| `{}` | `{}` | {} |\n", constant.name().expect("a constant has a name"), AppendixI::cell(constant.value_type().text()), AppendixI::cell(&AppendixI::documentation(constant))));
+        }
+        page.push('\n');
+    }
+
+    /// The table of the `impl`s of a trait: the type and the value it gives each constant.
+    fn trait_impls(page: &mut String, found: ReflectedTrait<'_>) {
+        page.push_str("| Implemented for | Constants |\n| --- | --- |\n");
+        for implementation in found.impls() {
+            let given: Vec<String> = implementation
+                .items()
+                .into_iter()
+                .filter_map(Declaration::as_const)
+                .map(|constant| format!("`{} = {}`", constant.name().expect("a constant has a name"), constant.value().map(|value| AppendixI::cell(value.text())).unwrap_or_default()))
+                .collect();
+            page.push_str(&format!("| `{}` | {} |\n", AppendixI::cell(implementation.self_value_type().text()), given.join(", ")));
+        }
+        page.push('\n');
+    }
+
+    /// One subsection per `pub` module of a namespace: its name with its generic parameters, its meaning, its ports and its params.
     fn modules(page: &mut String, namespace: Namespace<'_>) {
         for module in namespace.items().into_iter().filter_map(Declaration::as_module).filter(|module| module.is_pub()) {
-            page.push_str(&format!("### `{}`\n\n{}\n\n", module.name().expect("a module has a name"), AppendixI::documentation(module)));
+            let generics: Vec<String> = module.generics().iter().map(|generic| AppendixI::cell(generic.text())).collect();
+            let heading = if generics.is_empty() { String::new() } else { format!("<{}>", generics.join(", ")) };
+            page.push_str(&format!("### `{}{heading}`\n\n{}\n\n", module.name().expect("a module has a name"), AppendixI::documentation(module)));
             AppendixI::ports(page, module);
             AppendixI::params(page, module);
         }

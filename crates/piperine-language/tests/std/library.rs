@@ -1155,3 +1155,47 @@ fn last_accepted_is_declared_in_std_core_with_its_stage() {
     assert_eq!(module.ports().len(), 1, "one input, `x`");
     assert_eq!(design.declared_stage(found[0].id()), Some(DeclaredStage::Solve));
 }
+
+#[test]
+fn sm20_ac1_declare_voltagesource_currentsource_two_ports_template_param() {
+    // SM-20 AC 1: `VoltageSource` and `CurrentSource` have the two ports `p` and `n` and the template param `waveform: W`,
+    // `W: Waveform + Fn() -> f64 = no_waveform`, whose default `no_waveform {}` is none (the `GIVEN` of `Waveform` false)
+    let design = StdDesign::embedded();
+    for name in ["VoltageSource", "CurrentSource"] {
+        let module = design.std_crate().find(&format!("spice::source::{}::{name}", if name == "VoltageSource" { "voltage_source" } else { "current_source" })).and_then(|d| d.as_module()).unwrap_or_else(|| panic!("std declares {name}"));
+        let ports: Vec<(String, String)> = module.ports().iter().map(|port| (port.name().unwrap_or("").to_string(), port.value_type().text().to_string())).collect();
+        assert_eq!(ports, [("p".to_string(), "Electrical".to_string()), ("n".to_string(), "Electrical".to_string())], "{name} lists two carriers");
+        let generics = module.generics();
+        assert_eq!(generics.len(), 1, "{name} has one generic parameter");
+        assert_eq!(generics[0].name(), Some("W"));
+        let bounds: Vec<&str> = generics[0].bounds().iter().map(|bound| bound.text()).collect();
+        assert_eq!(bounds, ["Waveform", "Fn() -> f64"], "{name}'s template is a waveform with a value");
+        assert!(generics[0].text().ends_with("= no_waveform"), "{name}'s template defaults to none: {}", generics[0].text());
+        let waveform = module.param("waveform").unwrap_or_else(|| panic!("{name} has the param `waveform`"));
+        assert_eq!(waveform.value_type().text(), "W");
+        assert_eq!(waveform.default().map(|default| default.text()), Some("no_waveform {}"), "{name}'s waveform left out is none");
+        let params: Vec<&str> = module.params().iter().filter_map(|param| param.name()).collect();
+        assert!(["dc", "acmag", "acphase"].iter().all(|kept| params.contains(kept)), "{name} keeps its params: {params:?}");
+    }
+    // a placement that leaves the waveform out places `no_waveform`; one that binds `pulse` places `pulse`
+    let source = "use std::spice::source::{CurrentSource, VoltageSource, pulse};\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };\n    let i1 = CurrentSource(b, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } };\n}\n";
+    let ir = SourceElaboration::ir(source, "Top");
+    let placed: Vec<String> = ir.instances().map(|instance| format!("{} {}", instance.path(), instance.body().name())).collect();
+    let body = |path: &str| ir.instance_at(path).map(|instance| instance.body().name().to_string()).unwrap_or_else(|| panic!("no instance {path}: {placed:?}"));
+    assert!(body("Top.v1").contains("module `no_waveform`"), "a source with no waveform places none: {placed:?}");
+    assert!(body("Top.i1").contains("module `pulse`"), "a bound waveform is placed in its source: {placed:?}");
+}
+
+#[test]
+fn a_source_placed_with_its_waveform_as_a_third_connection_is_e0312() {
+    // COMPAT-01, the row of the sources' placements as written on `main`: `VoltageSource {}(a, gnd, None)` and
+    // `CurrentSource {}(a, gnd, Some(pulse { .. }()))` give a third connection to a source that lists two carriers (SM-20)
+    let source = "use std::spice::source::{CurrentSource, VoltageSource, pulse};\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);\n    let i1 = CurrentSource {}(b, gnd, Some(pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n }()));\n}\n";
+    let design = SourceElaboration::design(source);
+    let mut found: Vec<(String, String)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
+    if let Err(refused) = piperine_language::elaboration::Elaborator::new(&design).run("Top") {
+        found.extend(refused.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())));
+    }
+    let arity: Vec<&str> = found.iter().filter(|(code, _)| code == "E0312").map(|(_, message)| message.as_str()).collect();
+    assert_eq!(arity, ["`VoltageSource` has 2 port(s), found 3 connection(s)", "`CurrentSource` has 2 port(s), found 3 connection(s)"], "{found:?}");
+}

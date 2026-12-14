@@ -11,16 +11,14 @@ use crate::fusion_source::{CLOCK, FusionSource, SOURCE};
 struct ValueInputNames;
 
 impl ValueInputNames {
-    /// `Top`: today's `VoltageSource` (a value input `waveform: Option<f64>`, the signature of `std::spice`'s on `main`)
-    /// over a resistor, and a counter whose count a step scales by its value input `k`.
+    /// `Top`: the library's `VoltageSource` (its waveform template left out) over a resistor, and a counter whose count a step scales by its value input `k`.
     fn design() -> String {
         format!(
-            "pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\n\
-             pub module VoltageSource(p: Electrical, n: Electrical, waveform: Option<f64>) {{ dc: Option<f64>; }}\n\
-             analog for VoltageSource {{ v(p, n) +> waveform.unwrap_or(dc.unwrap_or(0.0)); }}\n\
+            "use std::spice::source::VoltageSource;\n\
+             pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\n\
              {CLOCK}{SOURCE}module Scale(in a: Bit<u32>, out y: Bit<u32>, k: u32) {{\n    y = a * k;\n}}\n\n\
              module Top() {{\n    signal a: Electrical;\n    signal clk: Bit;\n    signal n: Bit<u32>;\n    signal m: Bit<u32>;\n\
-             \x20   let v1 = VoltageSource {{ dc: Some(1.0) }}(a, gnd, None);\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n\
+             \x20   let v1 = VoltageSource(a, gnd) {{ dc: Some(1.0) }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n\
              \x20   let osc = Osc(clk);\n    let src = Src(clk, n);\n    let scale = Scale(n, m, 3);\n}}\n"
         )
     }
@@ -29,13 +27,16 @@ impl ValueInputNames {
 #[test]
 fn sm11_ac2_keep_path_branch_currents_instance_value_input() {
     let design = FusionSource::of(&ValueInputNames::design(), "Top");
-    // the source is an instance at its own path: its params, its value input among them, and its potential branch
+    // the source is an instance at its own path: the library's, its template `W` the default `no_waveform` (SM-20), its params
+    // with the waveform template among them (held as the template's number), and its branch, a switch branch since the library
+    // writes its potential contribution under an `if` over the analysis (§11 rule 2); re-pinned by T518 from the copy of
+    // `main`'s source, whose one unconditional contribution was a potential branch and whose value input was the param `waveform`
     let v1 = design.ir.instance_at("Top.v1").unwrap_or_else(|| panic!("no instance Top.v1"));
-    assert_eq!(v1.body().name(), "VoltageSource");
+    assert_eq!(v1.body().name(), "VoltageSource::<module `no_waveform`>~waveform=0");
     let params: Vec<&str> = v1.body().params().iter().map(|param| param.name.as_str()).collect();
-    assert_eq!(params, ["dc", "waveform"]);
+    assert_eq!(params, ["waveform", "dc", "acmag", "acphase"]);
     let branches: Vec<BranchKind> = v1.body().branches().iter().map(|branch| branch.kind).collect();
-    assert_eq!(branches, [BranchKind::Potential]);
+    assert_eq!(branches, [BranchKind::Switch]);
     // the step with a value input is an instance too, its value input the param it was given
     let scale = design.ir.instance_at("Top.scale").unwrap_or_else(|| panic!("no instance Top.scale"));
     assert_eq!(scale.body().params().iter().map(|param| param.name.as_str()).collect::<Vec<_>>(), ["k"]);

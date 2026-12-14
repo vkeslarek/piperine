@@ -21,4 +21,5 @@ mod partial;
 mod slew;
 mod spice_temperature;
 mod switch;
+mod waveform_templates;
 mod wraps;

@@ -1,0 +1,8 @@
+* a voltage source and a current source each given a waveform
+V1 vin 0 SIN(0.5 1 100k 2u)
+R1 vin 0 1000
+I1 0 out PULSE(0 2m 1u 1u 1u 3u 8u)
+R2 out 0 1000
+.options interp
+.tran 0.05u 12u 0 5n
+.end

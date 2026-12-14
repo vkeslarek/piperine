@@ -50,6 +50,13 @@ quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "a voltage source and a current source each given a waveform template"
+analysis = "tran"
+case = "waveform_templates"
+quantities = ["v(vin)", "v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
 condition = "source stepping"
 analysis = "op"
 reason = "the circuit that needs source stepping is a junction circuit (the first one that fails plain Newton is a diode with its series resistor, whose currents are T48); until the diode is in the library there is no twin of it that does not use a device of the cell's own"

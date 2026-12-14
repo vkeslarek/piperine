@@ -32,17 +32,17 @@ impl RefusedValues {
             (line("td", "    let t1 = LosslessTransmissionLine { z0: 50.0, td: Some({value}) }(a, gnd, b, gnd);"), "-1n", "1n"),
             (line("f", "    let t1 = LosslessTransmissionLine { z0: 50.0, f: {value} }(a, gnd, b, gnd);"), "-1.0", "1G"),
             (line("nl", "    let t1 = LosslessTransmissionLine { z0: 50.0, nl: {value} }(a, gnd, b, gnd);"), "-1.0", "0.5"),
-            (line("tr", "    let v1 = VoltageSource { }(a, gnd, Some(pulse { v1: 0.0, v2: 1.0, tr: {value}, tf: 1n }()));"), "0.0", "1n"),
-            (line("tf", "    let v1 = VoltageSource { }(a, gnd, Some(pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: {value} }()));"), "0.0", "1n"),
-            (line("freq", "    let v1 = VoltageSource { }(a, gnd, Some(sine { vo: 0.0, va: 1.0, freq: {value} }()));"), "0.0", "1k"),
-            (line("tau1", "    let v1 = VoltageSource { }(a, gnd, Some(exponential { v1: 0.0, v2: 1.0, tau1: {value}, td2: 1u, tau2: 1u }()));"), "0.0", "1u"),
-            (line("td2", "    let v1 = VoltageSource { }(a, gnd, Some(exponential { v1: 0.0, v2: 1.0, td1: 2u, tau1: 1u, td2: {value}, tau2: 1u }()));"), "1u", "3u"),
-            (line("tau2", "    let v1 = VoltageSource { }(a, gnd, Some(exponential { v1: 0.0, v2: 1.0, tau1: 1u, td2: 1u, tau2: {value} }()));"), "0.0", "1u"),
-            (line("points", "    let v1 = VoltageSource { }(a, gnd, Some(piecewise_linear::<2> { points: {value} }()));"), "[(1u, 0.0), (1u, 1.0)]", "[(0.0, 0.0), (1u, 1.0)]"),
-            (line("r", "    let v1 = VoltageSource { }(a, gnd, Some(piecewise_linear::<3> { points: [(0.0, 0.0), (1u, 1.0), (2u, 0.0)], r: Some({value}) }()));"), "0.5u", "1u"),
-            (line("fm", "    let v1 = VoltageSource { }(a, gnd, Some(frequency_modulated { vo: 0.0, va: 1.0, fc: 1k, fm: {value} }()));"), "0.0", "100.0"),
-            (line("ts", "    let v1 = VoltageSource { }(a, gnd, Some(transient_random { kind: RandomKind::Gaussian, ts: {value} }()));"), "0.0", "1u"),
-            (line("nt", "    let v1 = VoltageSource { }(a, gnd, Some(transient_noise { na: 1.0, nt: {value} }()));"), "0.0", "1u"),
+            (line("tr", "    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: {value}, tf: 1n } };"), "0.0", "1n"),
+            (line("tf", "    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: {value} } };"), "0.0", "1n"),
+            (line("freq", "    let v1 = VoltageSource(a, gnd) { waveform: sine { vo: 0.0, va: 1.0, freq: {value} } };"), "0.0", "1k"),
+            (line("tau1", "    let v1 = VoltageSource(a, gnd) { waveform: exponential { v1: 0.0, v2: 1.0, tau1: {value}, td2: 1u, tau2: 1u } };"), "0.0", "1u"),
+            (line("td2", "    let v1 = VoltageSource(a, gnd) { waveform: exponential { v1: 0.0, v2: 1.0, td1: 2u, tau1: 1u, td2: {value}, tau2: 1u } };"), "1u", "3u"),
+            (line("tau2", "    let v1 = VoltageSource(a, gnd) { waveform: exponential { v1: 0.0, v2: 1.0, tau1: 1u, td2: 1u, tau2: {value} } };"), "0.0", "1u"),
+            (line("points", "    let v1 = VoltageSource(a, gnd) { waveform: piecewise_linear::<2> { points: {value} } };"), "[(1u, 0.0), (1u, 1.0)]", "[(0.0, 0.0), (1u, 1.0)]"),
+            (line("r", "    let v1 = VoltageSource(a, gnd) { waveform: piecewise_linear::<3> { points: [(0.0, 0.0), (1u, 1.0), (2u, 0.0)], r: Some({value}) } };"), "0.5u", "1u"),
+            (line("fm", "    let v1 = VoltageSource(a, gnd) { waveform: frequency_modulated { vo: 0.0, va: 1.0, fc: 1k, fm: {value} } };"), "0.0", "100.0"),
+            (line("ts", "    let v1 = VoltageSource(a, gnd) { waveform: transient_random { kind: RandomKind::Gaussian, ts: {value} } };"), "0.0", "1u"),
+            (line("nt", "    let v1 = VoltageSource(a, gnd) { waveform: transient_noise { na: 1.0, nt: {value} } };"), "0.0", "1u"),
         ]
     }
 
@@ -62,7 +62,7 @@ fn a_where_of_the_library_refuses_its_value_and_allows_another() {
 
 #[test]
 fn a_list_of_one_corner_is_refused_by_the_where_on_its_length() {
-    let design = format!("{}module Top() {{\n    signal a: Electrical;\n{}{}}}\n", RefusedValues::USES, "    let v1 = VoltageSource { }(a, gnd, Some(piecewise_linear::<1> { points: [(0.0, 0.0)] }()));\n", "");
+    let design = format!("{}module Top() {{\n    signal a: Electrical;\n{}{}}}\n", RefusedValues::USES, "    let v1 = VoltageSource(a, gnd) { waveform: piecewise_linear::<1> { points: [(0.0, 0.0)] } };\n", "");
     let error = SourceElaboration::run(&design, "Top").expect_err("N >= 2 is false");
     assert!(!SourceElaboration::codes(&error).is_empty(), "a list of one corner is refused");
 }
@@ -71,7 +71,7 @@ fn a_list_of_one_corner_is_refused_by_the_where_on_its_length() {
 fn the_flicker_params_out_of_range_are_refused() {
     let source = |param: &str, value: &str| {
         let others: Vec<String> = [("nalpha", "1.0"), ("namp", "1.0"), ("nfmin", "30.0")].iter().filter(|(name, _)| *name != param).map(|(name, other)| format!("{name}: Some({other})")).collect();
-        format!("{}module Top() {{\n    signal a: Electrical;\n    let v1 = VoltageSource {{ }}(a, gnd, Some(transient_noise {{ na: 1.0, nt: 1u, {}, {param}: Some({value}) }}()));\n}}\n", RefusedValues::USES, others.join(", "))
+        format!("{}module Top() {{\n    signal a: Electrical;\n    let v1 = VoltageSource(a, gnd) {{ waveform: transient_noise {{ na: 1.0, nt: 1u, {}, {param}: Some({value}) }} }};\n}}\n", RefusedValues::USES, others.join(", "))
     };
     // at `nt` 1u, `nfmin` from 0.1 Hz (a run of 10^7 samples, the widest spacing the bank's bound holds) to under 500 kHz (Nyquist)
     for (param, value) in [("nalpha", "0.0"), ("nalpha", "2.0"), ("namp", "-1.0"), ("nfmin", "0.0"), ("nfmin", "0.05"), ("nfmin", "500k")] {
