@@ -129,7 +129,7 @@ argument, a generation range or condition, an array length, a param default and 
 **Static semantics: ports**
 
 - **§8.1.4** The type of a port decides its kind. A nature or an array of natures makes a carrier
-  port. A bundle type makes a bundle port. A value type makes an operand, and only in a module with
+  port: a port whose type implements `Nature` is a carrier port (§4). A bundle type makes a bundle port. A value type makes an operand, and only in a module with
   a result; a value type in the port list of a module with no result is `E0324`, and the message
   names what to write instead: a param, or a result. **A module with no result is placed: its list
   is a port list, and names the carriers it is wired to. A module with a result is called: its list
