@@ -5361,7 +5361,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 **Done when**:
 
 - [x] C413 (NAME-16 AC 2): `carriers::name16_ac2_nature_implements_both_neither_two_e0201` passes (`lang-types-carriers`)
-- [ ] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`), with the row of §8.1.4 released
+- [x] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`), with the row of §8.1.4 released
 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carriers.rs`
 **Gate**: Build; Run lang-types-carriers
@@ -9452,7 +9452,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`)
+- [x] `text_decisions::text01_ac1_feature_merges_docs_spec_state_text_decisions` passes (`lang-spec`)
 - [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
 - [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
