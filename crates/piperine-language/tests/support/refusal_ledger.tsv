@@ -44,7 +44,6 @@ Value	ClosureThatCapturesWhereFunctionPointerFn	control flow and let forms	imple
 Value	ClosureWithAnotherNumberOfParametersThan	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	Commit	syntax kinds not typed here	unreachable, deleted	6
 Value	ComparisonOfValuesThatAreNeitherFloatBoolNorInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6
-Value	ConstWithoutValue	syntax kinds not typed here	unreachable, deleted	6
 Value	ConstWithoutValueIn	syntax kinds not typed here	unreachable, deleted	6
 Value	Continue	syntax kinds not typed here	unreachable, deleted	6
 Value	Contribution	syntax kinds not typed here	unreachable, deleted	6
@@ -83,7 +82,7 @@ Value	IndexExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	IndexOfValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	InferredType	syntax kinds not typed here	unreachable, deleted	6
 Value	InflowOfPortOfModuleThatIs	types	implemented or the code of the type rule	4
-Value	InsideArray	syntax kinds not typed here	reachable; an array of nodes implemented (T515), a carrier or an event inside an array stays refused by name	6
+Value	InsideArray	syntax kinds not typed here	corrected in 3b: reachable; an array of nodes implemented (T515), a carrier or an event inside an array stays refused by name	6
 Value	InsideModule	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTuple	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6
@@ -320,7 +319,7 @@ Digital	MethodPrevOnThisReceiver	MethodPrev, MethodOthers on this receiver	imple
 Digital	OfConstArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	PartOfNestedArrayOfCarriersAs	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	TargetThatIsNotCarrierOfThis	unnamed by any sub-family (design D-1)	E0222 (T343)	8
-Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
+Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	corrected in 3b: a value type in a device's port list is E0324 (T522) and a composite operand of a module with a result is admitted (T517); the form stays for a type that is no value type; implemented; E0187	8
 Digital	WithGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	WithTheseGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	WithoutItsTypeArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
@@ -400,7 +399,7 @@ Constant	CompositeValueWhereScalarIsRequired	all	implemented; type errors E0180,
 Constant	CompositeValueWithDifferentNumberOfParts	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ConstArgumentOfTemplateThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ConstCompositeOfTypeWithNoConstant	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ConstWithoutValue	all	implemented; a trait const reads the impl's value through a bound, a bare trait path stays refused; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	ConstWithoutValue	all	corrected in 3b: implemented; a trait const reads the impl's value through a bound, a bare trait path stays refused; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ContainsOfValueThatIsNotRange	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	DefaultOfThisType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ElementIndexThatIsNotNonNegative	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6

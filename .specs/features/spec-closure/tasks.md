@@ -665,6 +665,8 @@ T522 -> T523
 
 **Merge point 3b**: after T523, every lane of 3b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge. If 4c (or a later sub-phase) merged first, 3b merges `feature/spec-closure` in, Appendix I is regenerated once, and the `Run` lines of both run on the result. 3b merges before sub-phase 6f starts.
 
+**Merge point 3b, notes at T523**: the lane's ledgers are closed. `Value ConstWithoutValue` is deleted with its form (no source raised it) and `unswept_count.txt` is 486; the other four rows the phase touched say "corrected in 3b". The outcome changes of the phase, with their pinning tests, are the last section of `compat/phase-3b.md`. The merger reconciles `forms.rs`, `refusal_ledger.tsv`, `unswept_count.txt` and `compat_ledger.tsv` by union and sums.
+
 ### Phase 4a: Phase 4 opens: census and text
 
 The census and the sections of Parts I, II, IV, VII and Appendices A, B, H that phase 4 implements.
@@ -4691,9 +4693,9 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
-- [ ] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
-- [ ] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
+- [x] `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] `the_unswept_count_only_shrinks` passes (`lang-refusals`)
+- [x] `the_ledger_names_every_row_of_the_table_once` passes (`lang-refusals`)
 
 **Tests**: the compatibility and refusal guards
 **Gate**: Build; Run lang-spec; Run lang-refusals

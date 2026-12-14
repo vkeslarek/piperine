@@ -128,3 +128,30 @@ None found.
 - A param declared in the block (`dc: Option<f64>;`) and a value type on the right of `in`/`out` of a carrier (`Bit<f64>`) are
   carriers or params, not a value port.
 - The numbers of every ngspice parity twin: each rewrite of a placement keeps its pinned values.
+
+## Closing the phase (T523): every outcome that changed, with its pinning test
+
+`compat_ledger.tsv` holds one row per row of the four tables of `spec.md` (the guard `the_ledger_has_a_row_per_row_of_the_spec`), so the
+changes below fall under the existing rows: the value type in a port list (`refused-after 3b`, pinned by
+`types_modules/ports.rs::call06_ac1_module_without_result_value_type_port_e0324`) and the placements of the sources (`refused-after 3b`).
+Each test is `crates/piperine-language/tests/<target>/<file>::<test>` unless it says otherwise.
+
+| Test | Outcome | Task |
+| --- | --- | --- |
+| `elab_digital/digital.rs::a_top_with_discrete_ports_gets_one_net_per_port`, `elab_values/entry_points.rs::a_top_value_input_is_e0811` | `E0811` to `E0324` for a top with no result; `E0811` stays for a top with a result | T522 |
+| `types_modules/modules.rs::ports_and_signals_are_nodes_and_gnd_fits_any` | `P0001` to `E0324` | T522 |
+| `elab_structure/refused_placements.rs::a_value_input_of_a_module_without_a_result_is_e0324`, `elab_structure/structure.rs::{a_selector_read_through_a_value_input_of_a_device_is_e0324, both_kinds_enabled_through_a_value_input_of_a_device_are_e0324, a_zero_potential_enabled_through_a_value_input_of_a_device_is_e0324}` | renamed; the device that lists a value type is `E0324` | T522 |
+| `types_modules/structure.rs::a_continuous_argument_read_by_a_callee_definition_is_e0336` | `["E0336"]` to `["E0324", "E0336"]`: the declaration is refused and the call is still judged | T522 |
+| `types_modules/structure.rs::a_discrete_argument_for_a_devices_value_input_is_e0324` | accepted to `E0324`; renamed | T522 |
+| `types_analog/value_inputs.rs::a_flow_probe_in_a_value_input_checks` | the device half is `E0324`; the operator half is clean | T522 |
+| `types_carriers/handles.rs::a_cycle_of_node_connections_through_any_depth_of_reach_is_hardware`, `a_module_body_is_typed_in_any_order` | census misses: the value is bound as a param; the second message is re-pinned to "the `let` `p` reads its own name (§8.2.16)" | T522 |
+| `types_generics/generic_modules.rs::a_param_of_a_type_parameter_is_typed_under_its_bounds` | census miss: `x: Electrical`; assertion unchanged | T522 |
+| `types_modules/structure.rs::doc_stands_where_a_doc_comment_attaches` | census miss: `x: Electrical`; assertion unchanged | T522 |
+| `types_modules/results.rs::an_analog_read_of_a_carrier_is_the_value` | census miss: `Amp` is an operator with its operand after the carrier; assertion unchanged | T522 |
+| `crates/piperine-parity/tests/source_behavior/flow_inputs.rs::sm10_ac1_device_form_that_lists_a_value_type_is_e0324` | the SM-10 device form is `E0324` (its numbers return with T481) | T522 |
+| `crates/piperine-api/tests/session/value_input_instances.rs::a_device_that_lists_a_value_type_is_e0324` | the sensed placement is `E0324` | T522 |
+| the doctest of `docs/pom/reflection.md` (`pom::guide::reflection`) | T521 left `Resistor { tc: .. }(a, b)`, which has no `param_bindings`; fixed in T522 as `Resistor(a, b) { tc: Some(0.5) }` | T521 (fixed in T522) |
+
+Refusal rows: `Value ConstWithoutValue` is empty (no source raises it) and is deleted with its form; `Value InsideArray` (an array of nodes, T515),
+`Constant ConstWithoutValue` (a trait const through a bound), `Digital ValueInputPortOfType` (T517, T522) and `Analog IndexOfValueThatIsNoArray` (T516) are
+corrected (the last one keeps its pinned outcome cell, `E0180 (T303)`, which `ref10_ac4` holds) and the others say so in `refusal_ledger.tsv`; `unswept_count.txt` is 486.
