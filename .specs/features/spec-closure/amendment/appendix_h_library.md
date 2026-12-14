@@ -63,7 +63,6 @@ declaration with an intrinsic body, and an integer method has no derivative row 
 12. `rotate_left(n)` moves each bit `n mod N` places toward the high end, the bits that leave entering at the low end;
     `rotate_right` is the opposite. A rotation by a multiple of `N` is the value.
 13. `div_euclid` is the integer `q` of the division `self = q · d + r` with `0 <= r < |d|`, the same `r` as `rem_euclid` (rule 5). For the least value of `Int<N>` and `d = -1` it wraps to the least value, as `abs` does (rule 1).
-    For the least value of `Int<N>` and `d = -1` it wraps to the least value, as `abs` does (rule 1).
 
 [NAME-09, CD-70; CD-15, open question 11 (a)]
 
