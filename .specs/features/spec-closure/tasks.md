@@ -4377,7 +4377,7 @@ A test that would change with no row stops the phase (COMPAT-01 AC 3) and is rep
 
 **Done when**:
 
-- [ ] compat/phase-3b.md lists each changing test with its row, each declaration with its form and task, and each placement of a source with its task, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] compat/phase-3b.md lists each changing test with its row, each declaration with its form and task, and each placement of a source with its task, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: the compatibility ledger's guard: `crates/piperine-language/tests/spec_structure/compatibility.rs`
 **Gate**: Build; Run lang-spec
