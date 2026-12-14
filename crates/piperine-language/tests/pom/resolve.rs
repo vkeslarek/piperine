@@ -842,6 +842,13 @@ fn name05_import_or_glob_never_shadows_the_reference_node() {
     assert!(PreludeDesign::with_code(&glob, "E0457").is_empty(), "{:?}", glob.diagnostics());
     let read = NameResolutions::one(&glob, "gnd");
     assert!(matches!(read[0], PomResolution::Builtin(_)), "{read:?}");
+    // a block-level glob brings the variant in, and a type generic is named `gnd`: the value read is still the reference node
+    for source in ["enum E { gnd, b }\nfn r() -> E { use E::*; gnd }\n", "fn tg<gnd>() -> f64 { let y = gnd; 0.0 }\n"] {
+        let built = PomSource::build(source);
+        assert!(PreludeDesign::with_code(&built, "E0457").is_empty(), "{source}: {:?}", built.diagnostics());
+        let read = NameResolutions::one(&built, "gnd");
+        assert!(matches!(read.last(), Some(PomResolution::Builtin(_))), "{source}: {read:?}");
+    }
 }
 
 #[test]

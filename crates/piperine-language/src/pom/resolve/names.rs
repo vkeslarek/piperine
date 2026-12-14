@@ -346,6 +346,11 @@ impl Names<'_, '_> {
 
     /// A single name seen from here.
     fn lookup(&self, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
+        let reference_node = super::super::builtin::BuiltinId::named(name).filter(|row| row.role() == super::super::builtin::BuiltinRole::Ground);
+        if let (Some(row), Prefer::Values) = (reference_node, prefer) {
+            // §6 rule 1: no declaration binds the reference node, so a bare `gnd` read as a value is it, before any frame
+            return Some(PomResolution::Builtin(row));
+        }
         let mut hidden = false;
         for frame in self.frames.iter().rev() {
             match frame {

@@ -274,11 +274,6 @@ impl ResolveContext<'_> {
     /// A single name seen from inside namespace `ns`: its items and imports,
     /// then the `pub` items of `std::prelude`, then the built-in table.
     pub(super) fn scope_lookup(&self, ns: DeclarationId, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
-        let reference_node = super::super::builtin::BuiltinId::named(name).filter(|row| row.role() == super::super::builtin::BuiltinRole::Ground);
-        if let (Some(row), Prefer::Values) = (reference_node, prefer) {
-            // §6 rule 1: no declaration binds the reference node, so the bare name is it, before imports, globs and dependencies
-            return Some(PomResolution::Builtin(row));
-        }
         if let Some((found, _)) = self.namespace_item(ns, name, prefer, Some(ns), visiting) {
             return Some(self.primitive_of(found));
         }
