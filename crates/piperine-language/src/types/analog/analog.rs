@@ -70,8 +70,10 @@ impl AnalogTyping<'_, '_> {
         let nodes: Vec<BodyExpressionId> = slots.iter().enumerate().filter_map(|(at, slot)| slot.filter(|value| at == 0 || !self.state.design.names_none(*value))).collect();
         // a function probes through a handle (§3 rule 7, §3.1.5), the optional second node of a probe function among them; a
         // probe of anything else is out of place
-        let operands: Vec<BodyExpressionId> = nodes.iter().copied().filter(|operand| !self.is_optional_handle(*operand)).collect();
-        let through_handles = self.state.values.context() == TypeCheckContext::Function && (operands.is_empty() && !nodes.is_empty() || self.modules().probes_only_handles(&operands));
+        let operands: Vec<BodyExpressionId> = nodes.iter().copied().filter(|operand| !self.is_optional_handle(*operand) && !self.is_reference_node(*operand)).collect();
+        // `gnd` is no handle: a probe of it alone has nothing to probe through, so it keeps the `E0450` of a probe in a function
+        let only_reference = nodes.iter().all(|node| self.is_reference_node(*node));
+        let through_handles = self.state.values.context() == TypeCheckContext::Function && !only_reference && (operands.is_empty() && !nodes.is_empty() || self.modules().probes_only_handles(&operands));
         if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) && !through_handles {
             self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
         }
