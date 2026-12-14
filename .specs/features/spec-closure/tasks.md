@@ -5068,6 +5068,7 @@ T461 -> T462
 
 **What**: `LanguageItem::PATHS` links each intrinsic declaration to its engine body by identity; `BUILTINS` and `BuiltinRole` (`pom/builtin.rs:26`) are deleted; a `std` item named by its short name, its full path or a re-export is one item.
 **Note** (2026-12-14, found by the 4c implementer): nothing of T132 is left to this task beyond its own text; `Nature`, `Potential`, `Flow`, `Discrete` and the carrier traits still resolve through `BuiltinRole::NatureBound` and the probe roles of `potential` and `flow` through `LanguageItem::probe_role`, which this task links by declaration identity.
+**Note** (2026-12-14, ruling of the orchestrator on the 4c implementer's finding): the built-in arm of the derive table (`types/traits/derives.rs`, `DerivedTrait::implements`: `Clone`, `Copy`, `Eq`, `Ord`, `Hash` and `Debug` of `bool`, the integers, the floats, `str` and `()`) contradicts H.8 rule 7, and the general rule wins: this task writes those impls in `std` (`std/numbers.msl`, or the `std` file that owns each type) and deletes the built-in arm, with the other compiler-given builtins it deletes.
 **Where**: `crates/piperine-language/src/pom/builtin.rs`
 **Depends on**: T131, T132, T133, T134, T135, T136, T137, T138, T139, T140, T141, T142, T143, T508
 **Requirement**: NAME-01
