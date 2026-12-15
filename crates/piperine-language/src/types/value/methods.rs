@@ -163,21 +163,28 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `E0164` for the call `expr` of `name`, which `candidates` (two or more, of one rank) all give `recv_ty`: it names
-    /// them and says the call is written by path (`Tr::f(x)`), which selects one.
-    fn ambiguous_method(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, candidates: &[DeclarationId]) {
+    /// each by its owner and says the call is written by path (`Tr::f(x)`), which selects one.
+    pub(in crate::types) fn ambiguous_method(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, candidates: &[DeclarationId]) {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         let named: Vec<String> = candidates.iter().map(|candidate| format!("`{}::{name}`", self.candidate_owner(*candidate))).collect();
-        let message = format!("`{name}` on `{}` is given by {}, both of one rank (§3.7.8)", recv_ty.name(self.state.design), named.join(" and "));
+        let (last, rest) = named.split_last().map_or((String::new(), &named[..0]), |(last, rest)| (last.clone(), rest));
+        let listed = if rest.is_empty() { last } else { format!("{} and {last}", rest.join(", ")) };
+        let message = format!("`{name}` on `{}` is given by {listed}, all of one rank (§3.7.8)", recv_ty.name(self.state.design));
         self.coded(file, "E0164", span, message, "write the call by path, `Tr::f(x)`, to select one");
     }
 
-    /// The name of the trait a candidate function belongs to: the trait that declares it, or that its `impl` implements; the
-    /// name of its `impl`'s type for an inherent one.
-    fn candidate_owner(&self, function: DeclarationId) -> String {
+    /// What a candidate function belongs to, for a message: the trait that declares it or that its `impl` implements, or
+    /// the type its inherent `impl` is written for.
+    fn candidate_owner(&mut self, function: DeclarationId) -> String {
         let design = self.state.design;
-        let trait_of = self.trait_of_function(function);
-        let named = trait_of.or_else(|| design.declaration_data(function).parent);
-        named.and_then(|owner| design.declaration_data(owner).name.as_ref().map(|name| name.text.clone())).unwrap_or_else(|| "impl".to_string())
+        if let Some(owner) = self.trait_of_function(function) {
+            return design.declaration_data(owner).name.as_ref().map_or_else(|| "a trait".to_string(), |name| name.text.clone());
+        }
+        let written = design.declaration_data(function).parent.and_then(|parent| match &design.declaration_data(parent).kind {
+            DeclarationKind::Impl(data) => Some(data.self_value_type),
+            _ => None,
+        });
+        written.and_then(|ty| self.expressions().lower_type(ty)).map_or_else(|| "an impl".to_string(), |ty| ty.source_name(design))
     }
 
     /// The trait whose function `function` is: the trait that declares it, or that the `impl` declaring it implements.

@@ -94,7 +94,7 @@ fn name06_ac2_x_reference_reads_value_type_v_event() {
     let clean = |src: &str| assert_eq!(CheckedSource::standard_findings(src), [], "{src}");
     // a reference's own ranks come first: `Tr` is implemented for the nature `Bit` (a `bool` result) and for the `bool` it
     // reads (a `u8` result), and the call is the nature's, so it commits to a `Bit`
-    let both = "trait Tr { fn f(self) -> bool; }\nimpl Tr for Bit { fn f(self) -> bool { true } }\nimpl Tr for bool { fn f(self) -> bool { false } }\n";
+    let both = "trait Tr { fn f(self) -> bool; }\ntrait Wide { fn f(self) -> u8; }\nimpl Tr for Bit { fn f(self) -> bool { true } }\nimpl Wide for bool { fn f(self) -> u8 { 0 } }\n";
     clean(&format!("{both}module Top() {{ signal c: Bit = false; signal d: Bit = false; }}\ndigital for Top {{ on c.rise() {{ d <- c.f(); }} }}\n"));
     // with no candidate in the nature's ranks, the ranks of the value it reads decide
     let value_only = "trait Wide { fn wide(self) -> f64; }\nimpl Wide for f64 { fn wide(self) -> f64 { self * 2.0 } }\n";
@@ -108,7 +108,7 @@ fn name06_ac2_x_reference_reads_value_type_v_event() {
 fn edge9_tr_f_x_written_x_carrier_tr() {
     // `Tr::f(x)` with `x` a carrier and `Tr` implemented for its nature and for its value: the nature's impl
     // (a `bool`, which a `Bit<f64>` commit accepts nowhere) is chosen
-    let both = "trait Tr { fn f(self) -> bool; }\nimpl Tr for Bit<f64> { fn f(self) -> bool { true } }\nimpl Tr for f64 { fn f(self) -> f64 { self } }\n";
+    let both = "trait Tr<R> { fn f(self) -> R; }\nimpl Tr<bool> for Bit<f64> { fn f(self) -> bool { true } }\nimpl Tr<f64> for f64 { fn f(self) -> f64 { self } }\n";
     let picked = format!("{both}module Top() {{ signal s: Bit<f64> = 1.0; signal d: Bit = false; }}\ndigital for Top {{ on s.changed() {{ d <- Tr::f(s); }} }}\n");
     assert_eq!(CheckedSource::standard_findings(&picked), [], "{picked}");
     let value = format!("{both}module Top() {{ signal s: Bit<f64> = 1.0; signal d: Bit<f64> = 1.0; }}\ndigital for Top {{ on s.changed() {{ d <- Tr::f(s); }} }}\n");
@@ -197,4 +197,50 @@ fn name06_ac6_encode_decode_width_used_concrete_type_implements() {
     let twice = format!("{flag}trait Pack {{ fn encode(self) -> u8; }}\nimpl Pack for Flag {{ fn encode(self) -> u8 {{ 1 }} }}\n");
     let found = types(&twice, "let f = Flag::On; let l = f.encode();", &["l"]).expect_err("two traits give `encode`");
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0164"], "{found:?}");
+}
+
+#[test]
+fn two_bounds_that_give_one_method_name_are_e0164_in_either_order() {
+    // a method on a type parameter has its bounds as rank 2 (§3.7.8): two traits that both give `f` are `E0164` whatever
+    // the order of the bounds, and a supertrait reached twice is one candidate
+    let items = "trait A { fn f(self) -> u8; }\ntrait B { fn f(self) -> f64; }\nstruct S { a: f64 }\n\
+                 impl A for S { fn f(self) -> u8 { 1 } }\nimpl B for S { fn f(self) -> f64 { self.a } }\n";
+    for (bounds, result) in [("A + B", "f64"), ("B + A", "u8")] {
+        let source = format!("{items}fn g<T: {bounds}>(x: T) -> {result} {{ x.f() }}\n");
+        assert_eq!(GenericSources::standard_codes(&source), ["E0164"], "{source}");
+    }
+    let diamond = "trait Base { fn f(self) -> u8; }\ntrait Left: Base {}\ntrait Right: Base {}\nfn g<T: Left + Right>(x: T) -> u8 { x.f() }\n";
+    assert_eq!(GenericSources::standard_codes(diamond), Vec::<String>::new(), "{diamond}");
+    let one = format!("{items}fn g<T: A>(x: T) -> u8 {{ x.f() }}\n");
+    assert_eq!(GenericSources::standard_codes(&one), Vec::<String>::new(), "{one}");
+}
+
+#[test]
+fn an_e0164_message_names_each_candidate_by_its_owner() {
+    // two inherent functions and a trait's: the owners are the types and the trait, and three are "all", not "both"
+    let source = "struct S { a: f64 }\nimpl S { fn f(self) -> u8 { 1 } }\nimpl S { fn f(self) -> u8 { 2 } }\n\
+                  fn g(s: S) -> u8 { s.f() }\n";
+    let found = GenericSources::standard_found(source);
+    let ambiguous: Vec<&str> = found.iter().filter(|d| d.diagnostic.code == "E0164").map(|d| d.diagnostic.message.as_str()).collect();
+    assert_eq!(ambiguous.len(), 1, "{found:?}");
+    assert!(ambiguous[0].contains("`S::f` and `S::f`") && ambiguous[0].contains("all of one rank"), "{}", ambiguous[0]);
+    let three = "trait A { fn f(self) -> u8; }\ntrait B { fn f(self) -> u8; }\ntrait C { fn f(self) -> u8; }\nstruct S { a: f64 }\n\
+                 impl A for S { fn f(self) -> u8 { 1 } }\nimpl B for S { fn f(self) -> u8 { 1 } }\nimpl C for S { fn f(self) -> u8 { 1 } }\n\
+                 fn g(s: S) -> u8 { s.f() }\n";
+    let found = GenericSources::standard_found(three);
+    let message = &found.iter().find(|d| d.diagnostic.code == "E0164").expect("E0164").diagnostic.message;
+    assert!(message.contains("`A::f`, `B::f` and `C::f`") && !message.contains("both"), "{message}");
+}
+
+#[test]
+fn overlapping_impls_are_found_by_check_as_by_check_model() {
+    // `Types::check(design, "Top")` holds every impl outside `std` to §3.1 and §3.7 as `check_model` does
+    let source = format!("{}struct S {{ a: f64 }}\nimpl S {{ fn f(self) -> u8 {{ 1 }} }}\nimpl S {{ fn f(self) -> u8 {{ 2 }} }}\n\
+                          trait Tr {{ fn g(self) -> u8; }}\nimpl Tr for S {{ fn g(self) -> u8 {{ 1 }} }}\nimpl Tr for S {{ fn g(self) -> u8 {{ 2 }} }}\n\
+                          module Top() {{ }}\n", GenericSources::HEAD);
+    let design = piperine_language::pom::Design::builder().source("top.msl", source).build();
+    let found = piperine_language::types::Types::check(&design, "Top").err().expect("overlaps are refused");
+    let mut codes = GenericSources::codes_of(&found);
+    codes.sort();
+    assert_eq!(codes, ["E0162", "E0187"], "{found:?}");
 }

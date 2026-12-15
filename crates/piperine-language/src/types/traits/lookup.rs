@@ -39,7 +39,7 @@ pub enum MethodCandidates {
 
 impl MethodCandidates {
     /// The result of one rank's candidates: none, one, or several.
-    fn of(mut candidates: Vec<DeclarationId>) -> MethodCandidates {
+    pub(in crate::types) fn of(mut candidates: Vec<DeclarationId>) -> MethodCandidates {
         match candidates.len() {
             0 => MethodCandidates::None,
             1 => MethodCandidates::One(candidates.remove(0)),

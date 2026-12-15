@@ -162,6 +162,9 @@ impl<'d> Checker<'d> {
         }
         self.reach(top);
         self.drain();
+        for found in Checker::new(self.state.design).impl_diagnostics() {
+            self.report(found.file, found.diagnostic);
+        }
         self.modules().report_unread_template_locals();
         self.modules().judge_node_choices();
         if !self.state.diagnostics.list.is_empty() {
@@ -188,6 +191,20 @@ impl<'d> Checker<'d> {
         }
         self.drain();
         self.generic_lists_of_types();
+        self.sorted_diagnostics()
+    }
+
+    /// The diagnostics of the rules of §3.1 and §3.7 for every `impl` written outside `std` (overlap among them), reached from
+    /// a top or not, as the whole-model check holds them: a header that overlaps another is a fault of the design, not of one
+    /// top. A checker of their own judges them, so the table of the top lists nothing they read.
+    fn impl_diagnostics(mut self) -> Vec<DesignDiagnostic> {
+        for index in 0..self.state.design.declaration_count() {
+            let decl = DeclarationId(index as u32);
+            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) && !self.state.design.is_declared_in_std(decl) {
+                self.reach(decl);
+            }
+        }
+        self.drain();
         self.sorted_diagnostics()
     }
 

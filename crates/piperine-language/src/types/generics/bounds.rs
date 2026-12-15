@@ -13,7 +13,7 @@ use crate::types::check::Checker;
 use super::GenericsSolver;
 use crate::types::traits::derives::DerivedTrait;
 use super::generics::{GenericBound, GenericSignature};
-use crate::types::{Capture, ConstTerm, GenericValue, Length, Nominal, Substitution, CheckedType};
+use crate::types::{Capture, ConstTerm, GenericValue, Length, MethodCandidates, Nominal, Substitution, CheckedType};
 
 /// Whether a type satisfies a bound (§3.8.7).
 pub(in crate::types) struct BoundCheck<'c, 'd> {
@@ -428,7 +428,16 @@ impl GenericsSolver<'_, '_> {
     /// typed, so the one mistake is one diagnostic.
     pub(in crate::types) fn parameter_method(&mut self, param: DeclarationId, name: &str, method_span: Span, args: &[BodyArgument], file: FileId, call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
         // a method a project trait gives: through a bound of the parameter, or the trait itself for its `Self`
-        if let Some((function, trait_arguments)) = self.trait_method_of(param, name) {
+        let candidates = self.trait_method_candidates(param, name);
+        let functions: Vec<DeclarationId> = candidates.iter().map(|(function, _)| *function).collect();
+        let chosen = match MethodCandidates::of(functions) {
+            MethodCandidates::Ambiguous(functions) => {
+                self.expressions().ambiguous_method(call.0, &CheckedType::Param(param), name, &functions);
+                candidates.into_iter().next()
+            }
+            _ => candidates.into_iter().next(),
+        };
+        if let Some((function, trait_arguments)) = chosen {
             // the arguments the bound writes for the trait's own parameters (`C: Convert<f64>`) replace them in the
             // signature, and the elaborator picks the `impl` of that argument list (GN-04)
             let wanted: Option<Vec<CheckedType>> = trait_arguments.iter().map(|argument| self.expressions().lower_type(*argument)).collect();
@@ -464,20 +473,27 @@ impl GenericsSolver<'_, '_> {
         None
     }
 
-    /// The function `name` a trait gives a value of the type parameter `param`: an item of a trait that
-    /// bounds it (supertraits included), or, when `param` is a trait's own `Self`, of that trait.
-    fn trait_method_of(&self, param: DeclarationId, name: &str) -> Option<(DeclarationId, Vec<BodyTypeId>)> {
+    /// The functions `name` the traits give a value of the type parameter `param`, one per trait: an item of a trait that
+    /// bounds it (supertraits included), or, when `param` is a trait's own `Self`, of that trait. These are the rank-2
+    /// candidates of §3.7.8 for a parameter; two of them are `E0164` at the caller. Each comes with the arguments the
+    /// bound writes for the trait.
+    fn trait_method_candidates(&self, param: DeclarationId, name: &str) -> Vec<(DeclarationId, Vec<BodyTypeId>)> {
         let own = matches!(self.state.design.declaration_data(param).kind, DeclarationKind::Trait(_)).then_some((param, Vec::new()));
         let bounded = self.bounds_of(param).into_iter().filter_map(|bound| if let GenericBound::Trait { declaration: decl, arguments } = bound { Some((decl, arguments)) } else { None });
-        let mut pending: Vec<(DeclarationId, Vec<BodyTypeId>)> = own.into_iter().chain(bounded).collect();
-        while let Some((tr, arguments)) = pending.pop() {
+        let mut pending: std::collections::VecDeque<(DeclarationId, Vec<BodyTypeId>)> = own.into_iter().chain(bounded).collect();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut found = Vec::new();
+        while let Some((tr, arguments)) = pending.pop_front() {
+            if !seen.insert(tr) {
+                continue;
+            }
             if let Some(item) = self.state.traits.item(tr, name).filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Fn(_))) {
-                return Some((item, arguments));
+                found.push((item, arguments));
             }
             // a supertrait's arguments are its own, not the bound's
             pending.extend(self.state.traits.supertraits(tr).into_iter().map(|supertrait| (supertrait, Vec::new())));
         }
-        None
+        found
     }
 
     /// `E0161` unless the bounds of `param` include `bound`; `Some(())` when they do.
