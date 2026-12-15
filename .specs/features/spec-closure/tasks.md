@@ -6131,11 +6131,11 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C225 (CALL-01 AC 3): `calls::call01_ac3_argument_does_not_unify_parameter_s_type` passes (`lang-types-values`)
-- [ ] C226 (CALL-01 AC 4): `calls::call01_ac4_argument_unifies_parameter_s_type_pass_not` passes (`lang-types-values`)
-- [ ] C227 (CALL-01 AC 5): `calls::call01_ac5_consult_lift_only_argument_call_connection_placement` passes (`lang-types-values`)
-- [ ] C228 (CALL-01 AC 6): `calls::call01_ac6_parameter_s_type_bare_type_parameter_argument` passes (`lang-types-values`)
-- [ ] C387 (edge case 11): `calls::edge11_fn_g_b_u8_called_g_some` passes (`lang-types-values`)
+- [x] C225 (CALL-01 AC 3): `calls::call01_ac3_argument_does_not_unify_parameter_s_type` passes (`lang-types-values`)
+- [x] C226 (CALL-01 AC 4): `calls::call01_ac4_argument_unifies_parameter_s_type_pass_not` passes (`lang-types-values`)
+- [x] C227 (CALL-01 AC 5): `calls::call01_ac5_consult_lift_only_argument_call_connection_placement` passes (`lang-types-values`)
+- [x] C228 (CALL-01 AC 6): `calls::call01_ac6_parameter_s_type_bare_type_parameter_argument` passes (`lang-types-values`)
+- [x] C387 (edge case 11): `calls::edge11_fn_g_b_u8_called_g_some` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/calls.rs` (a test per clause, R-16)
 **Gate**: Build; Run lang-types-values

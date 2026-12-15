@@ -62,6 +62,8 @@ pub struct Types<'d> {
     pub(super) somes: BTreeSet<BodyExpressionId>,
     /// The `omitted` function each parameter left out of a call takes its value from (§3.2.2), by the call and the slot.
     pub(super) omissions: BTreeMap<(BodyExpressionId, usize), Instantiation>,
+    /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
+    pub(super) lifts: BTreeMap<BodyExpressionId, Instantiation>,
     pub(super) carriers: BTreeMap<DeclarationId, CheckedType>,
     /// The array carriers whose element drives only the elaborator can judge, per instance (`DeferredCoverage`).
     pub(super) deferred_coverage: super::carrier::coverage::DeferredCoverage,
@@ -101,7 +103,7 @@ pub struct Types<'d> {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.defaults == other.defaults && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.defaults == other.defaults && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -118,6 +120,7 @@ impl<'d> Types<'d> {
             reached: Vec::new(),
             somes: BTreeSet::new(),
             omissions: BTreeMap::new(),
+            lifts: BTreeMap::new(),
             carriers: BTreeMap::new(),
             deferred_coverage: super::carrier::coverage::DeferredCoverage::default(),
             builtins: BTreeMap::new(),
@@ -194,6 +197,12 @@ impl<'d> Types<'d> {
     /// `Some` of it (§3.2.3).
     pub fn implicit_some(&self, expr: BodyExpressionId) -> bool {
         self.somes.contains(&expr)
+    }
+
+    /// The `lift` function the argument `expr` is passed through (§3.2.3), with the arguments of its `impl` when that is
+    /// generic: `None` for an argument passed as it is.
+    pub fn lifted(&self, expr: BodyExpressionId) -> Option<&Instantiation> {
+        self.lifts.get(&expr)
     }
 
     /// The value of the slot `slot` of the call `call` that the call leaves out (§3.2.2): the `omitted` function of the

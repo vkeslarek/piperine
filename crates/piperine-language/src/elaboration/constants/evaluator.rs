@@ -270,8 +270,20 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.scalar(expr, value)
     }
 
-    /// What `expr` folds to, a composite included: the evaluator's own recursion.
+    /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
+    /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        match self.types.lifted(expr).filter(|_| !self.types.implicit_some(expr)).map(|lift| lift.item) {
+            Some(lift) => {
+                let value = self.fold_written(expr, bindings)?;
+                self.apply_function(expr, lift, vec![control::ControlArgument { value: Some(value), function: None }])
+            }
+            None => self.fold_written(expr, bindings),
+        }
+    }
+
+    /// What `expr` folds to as it is written, before any lift.
+    fn fold_written(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let kind = self.design.expression_node(expr).kind.clone();
         match &kind {
             BodyExpressionKind::Literal(lit) => self.literal(expr, &lit.kind),

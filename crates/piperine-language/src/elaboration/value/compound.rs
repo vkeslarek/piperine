@@ -267,6 +267,16 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(kind, ty.clone(), origin))
     }
 
+    /// The argument `expr`, lowered as `written`, passed through the `lift` function the checker chose for it (§3.2.3), for the
+    /// arguments of that function's `impl`. `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_lift(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, lift: &crate::types::Instantiation, written: LoweredExpr) -> Option<LoweredExpr> {
+        let span = self.state.design.expression_node(expr).span;
+        let origin = self.expression_origin(expr);
+        let arguments = lift.arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
+        let (function, ret) = self.functions().request_instance(lift.item, arguments, crate::elaboration::functions::variants::Half::Whole)?;
+        Some(self.emit(Expression::Call { function, arguments: vec![written] }, ret, origin))
+    }
+
     /// The value of the slot `slot` that the call `call` leaves out (§3.2.2): a call of the `omitted` function of the
     /// parameter type's `Omittable` impl, the checker recorded, for the arguments of that `impl`. An `Option` parameter takes
     /// its two halves instead ([`Self::lower_option_slot`]), `None` being `(false, zero)`. `None` after a diagnostic.

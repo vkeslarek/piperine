@@ -24,17 +24,14 @@ impl ExpressionTyping<'_, '_> {
         self.check_as(expr, expected, "E0180");
     }
 
-    /// `check` of an argument: an `Option<T>` parameter takes a `T` as `Some` of it (§3.2.3).
+    /// `check` of an argument of a call, a connection of a placement or a value of a param block: one that does not unify
+    /// with `expected` is lifted by the one `Lift` impl that accepts it (§3.2.3, `lift.rs`).
     pub(in crate::types) fn check_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
-        if let CheckedType::Option(inner) = expected {
-            self.option_argument(expr, expected, inner);
-            return;
-        }
         if matches!(expected, CheckedType::Carrier { .. }) {
             self.modules().handle_argument(expr, expected);
             return;
         }
-        self.check(expr, expected);
+        self.lifted_argument(expr, expected);
     }
 
     /// `check`, where a mismatch of `expr` itself carries `code` (a rule of the specification

@@ -216,3 +216,114 @@ fn call01_ac2_optional_parameter_left_out_value_omittable_omitted() {
     let printed = ir.print_structural();
     assert!(printed.contains("omitted"), "the `analog` block calls the model's `omitted`:\n{printed}");
 }
+
+/// A function with an `Option` parameter, a model's own type that implements `Lift<f64>`, and a type that implements
+/// `Lift` from two integer types.
+const LIFTS: &str = "fn f(a: f64, b: f64?) -> f64 { a + b.unwrap_or(0.0) }
+pub struct W(f64);
+impl Lift<f64> for W { fn lift(x: f64) -> W { W(x * 2.0) } }
+fn g(w: W) -> f64 { w.0 }
+pub struct V(u16);
+impl Lift<u8> for V { fn lift(x: u8) -> V { V(1) } }
+impl Lift<u16> for V { fn lift(x: u16) -> V { V(2) } }
+fn v(x: V) -> u16 { x.0 }";
+
+impl BoundCalls {
+    /// For the argument written `argument` in the clean check, whether it is lifted, and when it is, whether by the impl of
+    /// `std` and the type that impl is written for.
+    fn lift_of(&self, argument: &str) -> Option<(bool, String)> {
+        let design = CheckedSource::design_of(&self.source);
+        let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("expected a clean check: {:?}\n{}", CheckedSource::codes(&found), self.source));
+        let expr = CheckedSource::expression_of(&design, &self.source, argument);
+        let lift = types.lifted(expr)?;
+        let owner = design.declaration_data(lift.item).parent.expect("an impl function has its impl");
+        Some((design.is_declared_in_std(lift.item), BoundCalls::implemented_for(&design, owner)))
+    }
+
+    /// The codes of the check of `body` over `items`, which must not check clean.
+    fn codes(items: &str, body: &str) -> Vec<String> {
+        CheckedSource::codes(&CheckedSource::body_diagnostics(items, body).1)
+    }
+}
+
+#[test]
+fn call01_ac3_argument_does_not_unify_parameter_s_type() {
+    // CALL-01 AC 3: an argument that does not unify with its parameter's type `P` is passed as `Lift::lift(x)` through the
+    // one impl `P: Lift<U>` that accepts it: `std`'s `impl<T> Lift<T> for T?` gives `Some(0.5)` for a `f64?`, and a model's
+    // own impl lifts its type the same way.
+    let calls = BoundCalls::of(LIFTS, "", "let x0 = f(1.0, 0.5); let x1 = g(1.5); let x2 = ac_stim(1.0, 0.25);");
+    assert_eq!(calls.lift_of("0.5"), Some((true, "T?".to_string())));
+    assert_eq!(calls.values("f(1.0, 0.5)"), ["1.0", "Some(0.5)"]);
+    assert_eq!(calls.lift_of("0.25"), Some((true, "T?".to_string())), "a core primitive's argument is lifted alike");
+    assert_eq!(calls.lift_of("1.5"), Some((false, "W".to_string())));
+    // the model's lift runs: in a param's const evaluation and in the code of the `analog` block
+    let source = format!("{LIFTS}\nmodule Top() {{ p: f64 = g(1.5); }}\nanalog for Top {{ let y = g(p); }}");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert_eq!(IrReading::default_of(&ir, "p"), TypeConstant::Real(3.0.into()));
+    let printed = ir.print_structural();
+    assert!(printed.contains("lift"), "the `analog` block calls the model's `lift`:\n{printed}");
+}
+
+#[test]
+fn call01_ac4_argument_unifies_parameter_s_type_pass_not() {
+    // CALL-01 AC 4: an argument that unifies with its parameter's type passes as it is and is not lifted: `Some(0.5)` and
+    // `None` for a `f64?`, a `W` for a `W`.
+    let calls = BoundCalls::of(LIFTS, "", "let x0 = f(1.0, Some(0.5)); let x1 = f(1.0, None); let x2 = g(W(1.0));");
+    assert_eq!(calls.lift_of("Some(0.5)"), None);
+    assert_eq!(calls.lift_of("None"), None);
+    assert_eq!(calls.lift_of("W(1.0)"), None);
+    assert_eq!(calls.values("f(1.0, Some(0.5))"), ["1.0", "Some(0.5)"]);
+    assert_eq!(calls.values("f(1.0, None)"), ["1.0", "None"]);
+}
+
+#[test]
+fn call01_ac5_consult_lift_only_argument_call_connection_placement() {
+    // CALL-01 AC 5: `Lift` is consulted at an argument of a call, a connection of a placement and a value of a param block,
+    // once and never in a chain; never at a receiver, an operand of an operator, a `let`, a result or a field.
+    let items = "module G(x: f64, k: f64?) -> f64 { x }
+module M() { o: f64? = None; }
+pub struct S { o: f64? }
+fn twice(b: Option<Option<f64>>) -> f64 { 0.0 }";
+    let calls = BoundCalls::of(items, "let g0 = G(1.0, 2.0); let m0 = M() { o: 3.0 };", "let s = 0.0;");
+    assert_eq!(calls.lift_of("2.0"), Some((true, "T?".to_string())), "a connection of a placement");
+    assert_eq!(calls.lift_of("3.0"), Some((true, "T?".to_string())), "a value of a param block");
+    for (body, code) in [
+        ("let y: f64? = 1.0;", "E0180"),
+        ("let s = S { o: 1.0 };", "E0180"),
+        ("let o: f64? = None; let e = o == 1.0;", "E0180"),
+        ("let r = 1.5.unwrap_or(2.0);", "E0161"),
+        ("let t = twice(1.0);", "E0180"),
+    ] {
+        let found = BoundCalls::codes(items, body);
+        assert!(found.contains(&code.to_string()), "{body}: {found:?}");
+    }
+    let found = BoundCalls::codes("fn r() -> f64? { 1.0 }", "let x = r();");
+    assert!(found.contains(&"E0180".to_string()), "a result: {found:?}");
+}
+
+#[test]
+fn call01_ac6_parameter_s_type_bare_type_parameter_argument() {
+    // CALL-01 AC 6: a parameter whose type is a bare type parameter is bound by its argument and nothing is lifted; two
+    // impls that accept one argument are `E0181`; none, the types differing, is `E0180`.
+    let items = format!("{LIFTS}\nfn k<T>(a: T, b: T) -> T {{ a }}");
+    let calls = BoundCalls::of(&items, "", "let x = k(Some(1.0), Some(2.0));");
+    assert_eq!(calls.lift_of("Some(2.0)"), None);
+    assert_eq!(BoundCalls::codes(&items, "let x = k(Some(1.0), 2.0);"), ["E0180"]);
+    assert_eq!(BoundCalls::codes(&items, "let x = v(3);"), ["E0181"]);
+    assert_eq!(BoundCalls::codes(&items, "let x = v(3.0);"), ["E0180"]);
+    let calls = BoundCalls::of(&items, "", "let x = v(3u8);");
+    assert_eq!(calls.lift_of("3u8"), Some((false, "V".to_string())), "one impl accepts a `u8`");
+}
+
+#[test]
+fn edge11_fn_g_b_u8_called_g_some() {
+    // Edge case 11: `Some(None)` for a parameter of type `Option<Option<u8>>`, and `None` for it, pass as they are: each
+    // unifies, so nothing is lifted, and `None` is never `Some(None)`.
+    let items = "fn g(b: Option<Option<u8>>) -> u8 { 0 }";
+    let calls = BoundCalls::of(items, "", "let x0 = g(Some(None));");
+    assert_eq!(calls.lift_of("Some(None)"), None);
+    assert_eq!(calls.values("g(Some(None))"), ["Some(None)"]);
+    let calls = BoundCalls::of(items, "", "let x1 = g(None);");
+    assert_eq!(calls.lift_of("None"), None);
+    assert_eq!(calls.values("g(None)"), ["None"]);
+}

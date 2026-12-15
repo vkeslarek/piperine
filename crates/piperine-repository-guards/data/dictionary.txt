@@ -593,6 +593,7 @@ conservation
 conservative
 conserved
 consistent
+consult
 consistently
 constant
 constants
@@ -1684,6 +1685,7 @@ life
 lifecycle
 lifetime
 lift
+lifts
 lifted
 like
 limb
@@ -3220,6 +3222,7 @@ unfused
 ungenerated
 uniform
 unify
+unifies
 unimplemented
 uninferred
 union

@@ -127,7 +127,12 @@ impl ValueLowering<'_, '_, '_> {
     /// has been reported is refused by name here, so no position (a statement, a definition, an event expression, a
     /// value input) can drop it silently.
     pub(in crate::elaboration) fn lower_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
-        let lowered = self.lower_expression_unchecked(scope, expr);
+        let lowered = match self.state.types.lifted(expr).filter(|_| !self.state.types.implicit_some(expr)).cloned() {
+            // an argument the checker lifted by a model's own `Lift` impl is that impl's `lift` of it (§3.2.3); the `Some` of
+            // an `Option` is its pair, read where the argument is
+            Some(lift) => self.lower_expression_unchecked(scope, expr).and_then(|written| self.lower_lift(scope, expr, &lift, written)),
+            None => self.lower_expression_unchecked(scope, expr),
+        };
         if lowered.is_none() && self.state.diagnostics.is_empty() {
             self.elaboration.refuse_silent_failure(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::ThisExpression);
         }

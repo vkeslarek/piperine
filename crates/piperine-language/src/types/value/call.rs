@@ -8,7 +8,7 @@ use std::ops::ControlFlow;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, Design, ExpressionNode, FileId, LanguageItem, BodyPatternKind, PomResolution};
+use crate::pom::{BodyArgument, BodyTypeKind, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, Design, ExpressionNode, FileId, LanguageItem, BodyPatternKind, PomResolution};
 use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
@@ -227,7 +227,12 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn bind_and_check(&mut self, expr: BodyExpressionId, parameters: &CallParameters, types: &[CheckedType], args: &[BodyArgument], receiver: Option<BodyExpressionId>) -> Option<Vec<Option<BodyExpressionId>>> {
         let binding = self.bind_arguments(expr, parameters, args);
         for (value, slot) in &binding.bound {
-            self.check_argument(*value, &types[*slot]);
+            // an argument binds a bare type parameter as it is: nothing is lifted into it (§3.2.3)
+            if parameters.bare[*slot] && !matches!(types[*slot], CheckedType::Carrier { .. }) {
+                self.check(*value, &types[*slot]);
+            } else {
+                self.check_argument(*value, &types[*slot]);
+            }
         }
         self.record_binding(expr, binding, receiver)
     }
@@ -732,6 +737,8 @@ pub(in crate::types) struct CallParameters {
     /// The `omitted` function of each parameter whose type implements `Omittable` (§3.2.2), the value it takes when left
     /// out; `None` for a parameter whose type does not.
     omitted: Vec<Option<Instantiation>>,
+    /// Whether each parameter is declared with a bare type parameter for its type, which no `Lift` is tried for (§3.2.3).
+    bare: Vec<bool>,
 }
 
 impl CallParameters {
@@ -755,24 +762,37 @@ impl CallParameters {
     /// [`Self::declared`] with the `omitted` function of each parameter whose type implements `Omittable`, `None` for one
     /// whose type does not.
     fn declared_with(design: &Design, declaration: DeclarationId, offset: usize, omitted: Vec<Option<Instantiation>>) -> CallParameters {
-        let names: Vec<Option<String>> = design
+        let declared: Vec<DeclarationId> = design
             .declaration_data(declaration)
             .children
             .iter()
-            .filter(|child| matches!(design.declaration_data(**child).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)))
+            .copied()
+            .filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)))
             .skip(offset)
+            .collect();
+        let names: Vec<Option<String>> = declared
+            .iter()
             .map(|child| design.declaration_data(*child).name.as_ref().map(|name| name.text.clone()))
             .chain(std::iter::repeat(None))
             .take(omitted.len())
             .collect();
+        let bare: Vec<bool> = declared.iter().map(|child| Self::is_bare_type_parameter(design, *child)).chain(std::iter::repeat(false)).take(omitted.len()).collect();
         let callee = design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let trailing = omitted.iter().rev().take_while(|omission| omission.is_some()).count();
-        CallParameters { callee, naming: ParameterNaming::ByName(names), count: omitted.len(), required: omitted.len() - trailing, counting: ArgumentCounting::Arguments, omitted }
+        CallParameters { callee, naming: ParameterNaming::ByName(names), count: omitted.len(), required: omitted.len() - trailing, counting: ArgumentCounting::Arguments, omitted, bare }
+    }
+
+    /// Whether the parameter `parameter` is declared with a bare type parameter for its type (`a: T`), which its argument
+    /// binds and no `Lift` is tried for (§3.2.3).
+    fn is_bare_type_parameter(design: &Design, parameter: DeclarationId) -> bool {
+        let Some(written) = design.declared_type(parameter) else { return false };
+        let BodyTypeKind::Path(path) = &design.type_node(written).kind else { return false };
+        matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::GenericParam(_)))
     }
 
     /// The parameters of a callable no argument names: `count` of them, every one required (§3.2.4).
     pub(in crate::types) fn positional(callee: String, count: usize, kind: PositionalCallee) -> CallParameters {
-        CallParameters { callee, naming: ParameterNaming::Positional(kind), count, required: count, counting: ArgumentCounting::Arguments, omitted: vec![None; count] }
+        CallParameters { callee, naming: ParameterNaming::Positional(kind), count, required: count, counting: ArgumentCounting::Arguments, omitted: vec![None; count], bare: vec![false; count] }
     }
 
     /// Where each argument of `args` goes (§3.2): an unnamed one to the parameter of its position, a named one to

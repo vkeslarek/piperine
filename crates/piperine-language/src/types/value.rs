@@ -17,6 +17,7 @@ pub(super) mod flow;
 mod functions;
 pub(super) mod intrinsic;
 mod iterators;
+mod lift;
 pub(super) mod lengths;
 mod literals;
 mod lowering;
