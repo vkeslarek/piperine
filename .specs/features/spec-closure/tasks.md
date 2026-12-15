@@ -6011,7 +6011,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `structure::an_attribute_on_a_match_arm_is_checked` passes (`lang-types-modules`)
+- [x] `structure::an_attribute_on_a_match_arm_is_checked` passes (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_modules/structure.rs`
 **Gate**: Build; Run lang-types-modules

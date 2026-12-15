@@ -3,7 +3,7 @@
 //! attributes are not an extension point).
 
 use crate::msl::Span;
-use crate::pom::{AttributeNode, DeclarationId, DeclarationKind, Design, FileId, BodyStatementId};
+use crate::pom::{AttributeNode, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, FileId, BodyStatementId};
 
 /// The kind of item an attribute of A.1's table may sit on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +84,17 @@ impl AttributeCatalogue {
     }
 }
 
+/// Where an attribute is written: on the item it belongs to, on a statement of a body, or on an arm of a `match` (B.3.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AttributeLocation {
+    /// On a declaration.
+    Item,
+    /// On a statement of a body.
+    Statement,
+    /// On an arm of a `match` expression: `match_arm ::= attrs pat ..`.
+    MatchArm,
+}
+
 /// An attribute on an item that A.1 does not allow it on, or one A.1 does not list: where it is and what is wrong.
 pub(super) struct MisplacedAttribute {
     /// The file the attribute is written in.
@@ -95,36 +106,44 @@ pub(super) struct MisplacedAttribute {
 }
 
 impl AttributeCatalogue {
-    /// One walk over every attribute of the design: each declaration's and each statement's. An attribute A.1 does not
-    /// list, or one on the wrong kind of item, is `E0904` naming both.
+    /// One walk over every attribute of the design: each declaration's, each statement's and each `match` arm's. An attribute
+    /// A.1 does not list, or one on the wrong kind of item, is `E0904` naming both.
     pub(super) fn misplaced(design: &Design) -> Vec<MisplacedAttribute> {
         let mut misplaced = Vec::new();
         for index in 0..design.declaration_count() {
             let decl = DeclarationId(index as u32);
             for attr in &design.declaration_data(decl).meta.attributes {
-                misplaced.extend(Self::fault_of(design, decl, attr, true));
+                misplaced.extend(Self::fault_of(design, decl, attr, AttributeLocation::Item));
             }
         }
         for index in 0..design.statement_count() {
             let node = design.statement_node(BodyStatementId(index as u32));
             for attr in &node.meta.attributes {
-                misplaced.extend(Self::fault_of(design, node.owner, attr, false));
+                misplaced.extend(Self::fault_of(design, node.owner, attr, AttributeLocation::Statement));
+            }
+        }
+        for index in 0..design.expression_count() {
+            let node = design.expression_node(BodyExpressionId(index as u32));
+            let BodyExpressionKind::Match { arms, .. } = &node.kind else { continue };
+            for attr in arms.iter().flat_map(|arm| &arm.meta.attributes) {
+                misplaced.extend(Self::fault_of(design, node.owner, attr, AttributeLocation::MatchArm));
             }
         }
         misplaced
     }
 
-    /// What is wrong with one attribute of `owner` (or of a statement in it, when `on_item` is false), when something is.
-    fn fault_of(design: &Design, owner: DeclarationId, attr: &AttributeNode, on_item: bool) -> Option<MisplacedAttribute> {
+    /// What is wrong with one attribute of `owner`, or of a statement or a `match` arm in it (by `location`), when something is.
+    fn fault_of(design: &Design, owner: DeclarationId, attr: &AttributeNode, location: AttributeLocation) -> Option<MisplacedAttribute> {
         let path = design.path_node(attr.path);
         let name = path.segments.iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::");
         let file = design.declaration_data(owner).file;
         let owner_name = design.declaration_data(owner).name.as_ref().map_or_else(|| "an item".to_string(), |n| format!("`{}`", n.text));
         let message = match Self::site(&name) {
             None => format!("the attribute `#[{name}]` is not one A.1 lists: attributes are not an extension point"),
-            Some(site) if on_item && !site.holds(design, owner) => format!("the attribute `#[{name}]` sits on {owner_name}, but A.1 allows it only on {}", site.describe()),
+            Some(site) if location == AttributeLocation::Item && !site.holds(design, owner) => format!("the attribute `#[{name}]` sits on {owner_name}, but A.1 allows it only on {}", site.describe()),
             Some(AttributeSite::DocComment) => return None,
-            Some(site) if !on_item => format!("the attribute `#[{name}]` sits on a statement of {owner_name}, but A.1 allows it only on {}", site.describe()),
+            Some(site) if location == AttributeLocation::Statement => format!("the attribute `#[{name}]` sits on a statement of {owner_name}, but A.1 allows it only on {}", site.describe()),
+            Some(site) if location == AttributeLocation::MatchArm => format!("the attribute `#[{name}]` sits on an arm of a `match` in {owner_name}, but A.1 allows it only on {}", site.describe()),
             Some(_) => return None,
         };
         Some(MisplacedAttribute { file, span: attr.span, message })
