@@ -221,8 +221,9 @@ fn a_resolve_bound_takes_one_or_two_arguments_and_a_nature() {
     }
 }
 
-/// The templates and the device the `Fn` bound over a const generic tests place.
-const FN_BOUND_ITEMS: &str = "module Bv<const V: usize, F: Fn([Electrical; V]) -> f64>(y: Electrical, gnd: Electrical, controls: [Electrical; V]) { }\n\
+/// The templates and the device the `Fn` bound over a const generic tests place. The device's second port is `reference`, not
+/// `gnd`: no port takes the name of the reference node (§6 rule 1, `E0457`), and the placements connect `gnd` to it.
+const FN_BOUND_ITEMS: &str = "module Bv<const V: usize, F: Fn([Electrical; V]) -> f64>(y: Electrical, reference: Electrical, controls: [Electrical; V]) { }\n\
                               module twice(nets: [Electrical; 2]) -> f64 { 2.0 }\n\
                               module triple(nets: [Electrical; 3]) -> f64 { 3.0 }\n";
 

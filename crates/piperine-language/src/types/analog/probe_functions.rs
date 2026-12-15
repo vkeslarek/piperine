@@ -62,4 +62,12 @@ impl AnalogTyping<'_, '_> {
             _ => false,
         }
     }
+
+    /// Whether `operand` is `gnd` itself, the reference node of every continuous nature (§6 rule 1): a probe function reads
+    /// it as it reads a handle, since it is no node of the function's own.
+    pub(super) fn is_reference_node(&self, operand: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(operand).kind else { return false };
+        matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground))
+    }
 }

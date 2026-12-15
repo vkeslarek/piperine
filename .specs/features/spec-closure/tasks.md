@@ -5570,7 +5570,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C59 (NAME-05 AC 2): `resolve::name05_ac2_item_any_kind_port_signal_let_param` passes (`lang-pom`)
+- [x] C59 (NAME-05 AC 2): `resolve::name05_ac2_item_any_kind_port_signal_let_param` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-pom
@@ -5589,9 +5589,9 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C58 (NAME-05 AC 1): `ground::name05_ac1_gnd_read_where_value_name_read_fn` passes (`lang-elab-analog`)
-- [ ] C61 (NAME-05 AC 4): `ground::name05_ac4_model_writes_v_gnd_give_negated_potential` passes (`lang-elab-analog`)
-- [ ] C62 (NAME-05 AC 5): `ground::name05_ac5_analog_design_has_node_no_path_gnd` passes (`api-analyses`)
+- [x] C58 (NAME-05 AC 1): `ground::name05_ac1_gnd_read_where_value_name_read_fn` passes (`lang-elab-analog`)
+- [x] C61 (NAME-05 AC 4): `ground::name05_ac4_model_writes_v_gnd_give_negated_potential` passes (`lang-elab-analog`)
+- [x] C62 (NAME-05 AC 5): `ground::name05_ac5_analog_design_has_node_no_path_gnd` passes (`api-analyses`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/ground.rs`, `crates/piperine-api/tests/analyses/ground.rs`
 **Gate**: Build; Run lang-elab-analog; Run api-analyses

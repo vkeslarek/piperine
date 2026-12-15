@@ -1,0 +1,42 @@
+//! `gnd` in the elaborator (§6 rule 1): the reference node of every continuous nature wherever a value name is read, in
+//! a `fn` included. A probe with `gnd` first is the negated potential of the other node, a probe of `gnd` alone reads 0.
+
+use piperine_language_fixtures::elaboration::SourceElaboration;
+
+/// The design `Reader` drives its output `o` with what `read` writes of its node `a`, placed by `Top`; `items` holds the
+/// declarations `read` names.
+struct GroundReader;
+
+impl GroundReader {
+    /// The IR text of the design.
+    fn ir(items: &str, read: &str) -> String {
+        let source = format!(
+            "{items}\nmodule Reader(a: Electrical, o: VSignal) {{ }}\nanalog for Reader {{ potential(o) +> {read}; }}\n\
+             module Top() {{ signal a: Electrical; signal o: VSignal; let r = Reader(a, o); }}\n"
+        );
+        SourceElaboration::ir(&source, "Top").to_string()
+    }
+}
+
+#[test]
+fn name05_ac1_gnd_read_where_value_name_read_fn() {
+    // a probe function that names `gnd` in its body probes the reference node: its call is the probe of the branch the
+    // arguments name against `gnd`, with no `E0450` for a probe of a `fn`
+    let helper = "fn against_ground<N: Potential<Voltage>>(a: N) -> f64 { potential(a, gnd) }\n\
+                  fn from_ground<N: Potential<Voltage>>(a: N) -> f64 { potential(gnd, a) }";
+    let against = GroundReader::ir(helper, "against_ground(a)");
+    assert!(against.contains("e0: f64 = probe n0 gnd"), "`gnd` second in a `fn` is the reference node: {against}");
+    let from = GroundReader::ir(helper, "from_ground(a)");
+    assert!(from.contains("e0: f64 = probe gnd n0"), "`gnd` first in a `fn` is the reference node: {from}");
+    // read where any value name is read, `gnd` held in a `let` is the reference node as well
+    let held = GroundReader::ir("", "{ let reference = gnd; potential(a, reference) }");
+    assert!(held.contains("probe n0 gnd"), "{held}");
+}
+
+#[test]
+fn name05_ac4_model_writes_v_gnd_give_negated_potential() {
+    let negated = GroundReader::ir("", "v(gnd, a)");
+    assert!(negated.contains("probe gnd n0"), "`v(gnd, a)` is the branch `(gnd, a)`, read as the negated potential of `a`: {negated}");
+    let zero = GroundReader::ir("", "v(gnd)");
+    assert!(zero.contains("e0: f64 = probe gnd gnd"), "`v(gnd)` is the probe of the branch `(gnd, gnd)`, which reads 0.0 (§6 rule 9): {zero}");
+}

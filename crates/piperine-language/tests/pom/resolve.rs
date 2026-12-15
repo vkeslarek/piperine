@@ -1042,6 +1042,67 @@ fn core_names_cannot_be_redeclared() {
 }
 
 #[test]
+fn name05_ac2_item_any_kind_port_signal_let_param() {
+    // NAME-05 AC 2, §6 rule 1: an item of any kind, a port, a signal, a `let`, a param, a function or closure parameter,
+    // a loop variable, a pattern binding, an import whose local name is `gnd` and a const generic parameter named `gnd`
+    // are `E0457`; a field, an enum variant and a type generic parameter keep the name
+    let src = "\
+const gnd: f64 = 1.0;
+struct gnd {}
+enum gnd {}
+mod src { pub const K: f64 = 1.0; pub fn h() {} }
+use src::K as gnd;
+use src::h as gnd;
+fn generic<const gnd: usize>() {}
+module Generic<const gnd: usize>() {}
+fn type_generic<gnd>(x: gnd) {}
+trait gnd {}
+mod gnd;
+fn gnd() {}
+fn takes(gnd: f64) {}
+module gnd(gnd: f64) {}
+module M(p: f64, gnd: f64) { let gnd = 1.0; }
+module N(q: f64) { gnd: f64; }
+fn bodies() {
+    let gnd = 1.0;
+    for gnd in 0..3 {}
+    let f = |gnd: f64| gnd;
+    match 1 { gnd => {} }
+}
+struct Fields { gnd: f64 }
+enum Variants { gnd }
+";
+    let design = PomSource::build(src);
+    let found = PreludeDesign::with_code(&design, "E0457");
+    let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
+    // re-pinned 16 to 20: the two imports and the two const generics are new rows; the type generic is not one
+    assert_eq!(at.len(), 20, "{:?}", design.diagnostics());
+    assert!(at.iter().all(|text| *text == "gnd"), "{at:?}");
+    let last_field = src.find("struct Fields").unwrap();
+    assert!(found.iter().all(|d| d.diagnostic.span().start < last_field), "a field and a variant keep the name: {:?}", design.diagnostics());
+}
+
+#[test]
+fn name05_import_or_glob_never_shadows_the_reference_node() {
+    // §6 rule 1: an import named `gnd` is `E0457` at the name, and a glob over an enum with a variant `gnd` does not
+    // bring the variant in: a bare `gnd` stays the reference node
+    let import = PomSource::build("mod m { pub const K: f64 = 5.0; }\nuse m::K as gnd;\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> gnd; }\n");
+    let found = PreludeDesign::with_code(&import, "E0457");
+    assert_eq!(found.iter().map(|d| PreludeDesign::primary_text(&import, d)).collect::<Vec<_>>(), ["gnd"], "{:?}", import.diagnostics());
+    let glob = PomSource::build("enum E { gnd, b }\nuse E::*;\nfn r() { let x = gnd; }\n");
+    assert!(PreludeDesign::with_code(&glob, "E0457").is_empty(), "{:?}", glob.diagnostics());
+    let read = NameResolutions::one(&glob, "gnd");
+    assert!(matches!(read[0], PomResolution::Ground), "{read:?}");
+    // a block-level glob brings the variant in, and a type generic is named `gnd`: the value read is still the reference node
+    for source in ["enum E { gnd, b }\nfn r() -> E { use E::*; gnd }\n", "fn tg<gnd>() -> f64 { let y = gnd; 0.0 }\n"] {
+        let built = PomSource::build(source);
+        assert!(PreludeDesign::with_code(&built, "E0457").is_empty(), "{source}: {:?}", built.diagnostics());
+        let read = NameResolutions::one(&built, "gnd");
+        assert!(matches!(read.last(), Some(PomResolution::Ground)), "{source}: {read:?}");
+    }
+}
+
+#[test]
 fn embedded_std_declares_no_core_name() {
     let design = Design::builder().source("top.msl", "").build();
     for namespace in design.std_crate().root().submodules() {

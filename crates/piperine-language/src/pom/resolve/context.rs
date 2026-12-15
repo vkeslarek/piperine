@@ -274,7 +274,8 @@ impl ResolveContext<'_> {
     }
 
     /// A single name seen from inside namespace `ns`: its items and imports, then the `pub` items of `std::prelude`,
-    /// then the prelude names of the number families (`u8`, `usize`; exception 7), then the contextual keyword `gnd`.
+    /// then the prelude names of the number families (`u8`, `usize`; exception 7). The contextual keyword `gnd` is read
+    /// before every scope, by `Names::lookup` (`reserved.rs`).
     pub(super) fn scope_lookup(&self, ns: DeclarationId, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
         if let Some((found, _)) = self.namespace_item(ns, name, prefer, Some(ns), visiting) {
             return Some(PomResolution::Declaration(found));
@@ -290,7 +291,7 @@ impl ResolveContext<'_> {
                 return Some(PomResolution::Declaration(found));
             }
         }
-        PreludeFamilyAnswer::new(self.design).of(name).or_else(|| (name == PomResolution::GROUND_KEYWORD).then_some(PomResolution::Ground))
+        PreludeFamilyAnswer::new(self.design).of(name)
     }
 
     /// Whether the members of `declaration` are left for inference: it is a type the checker holds as its own (`bool`,

@@ -14,6 +14,7 @@ mod names;
 mod output;
 mod prelude_family;
 mod privilege;
+mod reserved;
 mod scopes;
 mod shape;
 

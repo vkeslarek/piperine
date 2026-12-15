@@ -64,10 +64,6 @@ pub(super) struct Scopes {
     pub generics: BTreeMap<DeclarationId, Named>,
 }
 
-/// The one name the language provides with no declaration, which no model redefines (§14 rule 1, `E0457`): the node `gnd`.
-/// Every name `std` declares, `Nature`, `str` and `u8` included, shadows like any import.
-const REFERENCE_NODE: &str = "gnd";
-
 impl Scopes {
     /// Collects namespace, module member and generic parameter names from the design.
     pub fn build(design: &Design) -> Scopes {
@@ -95,23 +91,10 @@ impl Scopes {
         scopes
     }
 
-    /// `E0457` for a namespace item named like the reference node (`REFERENCE_NODE`), `E0330` for a
-    /// repeated member name. Every other name a model declares shadows the library's like any import (§3.4).
+    /// `E0330` for a repeated member name. Every name a model declares shadows the library's like any import (§3.4);
+    /// the reserved `gnd` is `reserved.rs`.
     pub fn diagnostics(&self, design: &Design) -> Vec<(FileId, Diagnostic)> {
         let mut out = Vec::new();
-        for (ns, table) in &self.namespaces {
-            let mut seen: BTreeSet<DeclarationId> = BTreeSet::new();
-            for (name, decl) in table.types.iter().chain(&table.values) {
-                if name == REFERENCE_NODE && !design.is_declared_in_std(*decl) && seen.insert(*decl) {
-                    let data = design.declaration_data(*decl);
-                    let span = data.name.as_ref().map_or(data.span, |n| n.span);
-                    let message = format!("`{name}` is the reference node and cannot be redefined (§14 rule 1)");
-                    out.push((design.declaration_data(*ns).file, Diagnostic::new("E0457", message, span, "reference node")));
-                }
-            }
-        }
-        // Source order across the namespaces' tables.
-        out.sort_by_key(|(_, d)| d.span().start);
         for (ns, table) in &self.namespaces {
             out.extend(ScopeCollector::new(design).duplicates(*ns, table));
         }
