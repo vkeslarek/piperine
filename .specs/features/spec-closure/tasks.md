@@ -5160,7 +5160,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] C43 (NAME-01 AC 3): `resolve::name01_ac3_extern_intrinsic_stage_written_outside_std_report` passes (`lang-pom`)
+- [x] C43 (NAME-01 AC 3): `resolve::name01_ac3_extern_intrinsic_stage_written_outside_std_report` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-pom
