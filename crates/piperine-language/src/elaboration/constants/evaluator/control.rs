@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
 
-use super::{Bindings, ConstEval, ConstFault, FaultExit};
+use super::{Bindings, CompositeKind, ConstEval, ConstFault, FaultExit};
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 
@@ -526,13 +526,7 @@ impl ConstEval<'_, '_> {
                 }
             },
         };
-        let mut arguments = Vec::new();
-        for arg in args {
-            arguments.push(match self.fn_value_of(*arg) {
-                Some(function) => ControlArgument { value: None, function: Some(function) },
-                None => ControlArgument { value: Some(self.fold(*arg, bindings)?), function: None },
-            });
-        }
+        let arguments = self.bound_arguments(expr, args, bindings)?;
         // a call of a generic function evaluates its body for the arguments the checker recorded, read under the
         // instance being evaluated: its const parameters are values in the body (GN-01, GN-14)
         let outer = match self.types.instantiation(expr).cloned() {
@@ -550,6 +544,32 @@ impl ConstEval<'_, '_> {
             crate::stack::Stack::wide(move || drop(inner));
         }
         result
+    }
+
+    /// The arguments of the call `expr`, one per parameter of its callee in order, from the slots the checker's one binder
+    /// recorded (§3.2), or from `written` in their order for a call it bound by position: a function value is
+    /// itself, any other argument its value, `Some` of it where the checker read a plain value for an `Option` (§3.2.3), and
+    /// a parameter left out is `None` (§3.2.2).
+    pub(super) fn bound_arguments(&mut self, expr: BodyExpressionId, written: &[BodyExpressionId], bindings: &Bindings) -> Result<Vec<ControlArgument>, ConstFault> {
+        let slots: Vec<Option<BodyExpressionId>> = match self.types.binding(expr) {
+            Some(slots) => slots.to_vec(),
+            None => written.iter().copied().map(Some).collect(),
+        };
+        let mut arguments = Vec::with_capacity(slots.len());
+        for slot in slots {
+            arguments.push(match slot {
+                None => ControlArgument { value: Some(self.make(CompositeKind::Option, Vec::new())), function: None },
+                Some(arg) => match self.fn_value_of(arg) {
+                    Some(function) => ControlArgument { value: None, function: Some(function) },
+                    None => {
+                        let value = self.fold(arg, bindings)?;
+                        let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
+                        ControlArgument { value: Some(value), function: None }
+                    }
+                },
+            });
+        }
+        Ok(arguments)
     }
 
     /// The body of the function `function` evaluated for `arguments`; a function reads no param of

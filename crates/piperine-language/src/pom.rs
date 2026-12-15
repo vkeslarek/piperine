@@ -32,7 +32,7 @@ pub mod guide;
 mod body; mod body_walk; mod bundles;
 mod aliases;
 mod capabilities;
-mod check; mod connections;
+mod check;
 mod crates;
 mod declaration;
 mod declared_stage;
@@ -48,7 +48,7 @@ mod source;
 mod standard_library;
 
 pub use body::*;
-pub use declaration::*; pub use declared_stage::DeclaredStage; pub(crate) use connections::PortArguments; pub(crate) use bundles::{BundleLeaf, BundlePlace, ElementNaming}; pub use bundles::BundleView;
+pub use declaration::*; pub use declared_stage::DeclaredStage; pub(crate) use bundles::{BundleLeaf, BundlePlace, ElementNaming}; pub use bundles::BundleView;
 pub use design::{DesignBuilder, DesignDiagnostic, SourceFileData, SourceFileRepr};
 pub use index::{ImplementationIndex, PomIndex, ReferenceId, WriterId}; pub use language_items::{CoreFunctionClass, ItemShape, LanguageItem, LanguageItems, NumberFamily, PrimitiveType}; pub use standard_library::StandardLibrary;
 pub use crates::{CrateData, CrateGraph, CrateNode, DependencyData, GraphError};

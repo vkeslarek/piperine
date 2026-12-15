@@ -138,10 +138,10 @@ impl AnalogLowering<'_, '_, '_> {
         Some(self.expand_under(scope, call, function, binding, None))
     }
 
-    /// The call `receiver.f(arguments)` of the method `function` inside a differentiated value, expanded for the
-    /// `impl` arguments `instance` the receiver's type gives. `None` after a diagnostic.
-    pub(in crate::elaboration) fn expand_method_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], instance: Vec<ConcreteValue>) -> Option<LoweredExpr> {
-        let slots: Vec<Option<BodyExpressionId>> = std::iter::once(receiver).chain(arguments.iter().copied()).map(Some).collect();
+    /// The call `receiver.f(arguments)` of the method `function` inside a differentiated value, its receiver and arguments in
+    /// the `slots` of its parameters, expanded for the `impl` arguments `instance` the receiver's type gives. `None` after a
+    /// diagnostic.
+    pub(in crate::elaboration) fn expand_method_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, instance: Vec<ConcreteValue>) -> Option<LoweredExpr> {
         let substitution = (!instance.is_empty()).then(|| self.instance_substitution(function, &instance));
         let before = self.state.diagnostics.len();
         let expanded = self.expand_under(scope, call, function, slots, substitution);

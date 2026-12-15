@@ -397,6 +397,10 @@ impl ValueLowering<'_, '_, '_> {
             // `o.map(|x| e)`, `o.and_then(|x| p)`, `a.or(b)`, `c.then(|| v)`, `c.then_some(v)` (H.3, H.4).
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if matches!(self.state.types.method(expr), Some(CalleeMethod::Map | CalleeMethod::AndThen | CalleeMethod::Or | CalleeMethod::Then | CalleeMethod::ThenSome)) => {
                 let method = self.state.types.method(expr)?;
+                // `o.or()` leaves its parameter out: it is `None` (§3.2.2), so the call is `o` itself
+                if method == CalleeMethod::Or && args.is_empty() {
+                    return self.lower_option(scope, *recv);
+                }
                 let [arg] = args.as_slice() else { return refused(self) };
                 self.lower_option_row(scope, method, *recv, arg.value, payload, origin)
             }

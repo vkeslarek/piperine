@@ -6092,8 +6092,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C223 (CALL-01 AC 1): `calls::call01_ac1_function_method_written_x_f_t_f` passes (`lang-types-values`)
-- [ ] C386 (edge case 10): `calls::edge10_fn_f_u8_b_u8_c_u8` passes (`lang-types-values`)
+- [x] C223 (CALL-01 AC 1): `calls::call01_ac1_function_method_written_x_f_t_f` passes (`lang-types-values`)
+- [x] C386 (edge case 10): `calls::edge10_fn_f_u8_b_u8_c_u8` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/calls.rs`
 **Gate**: Build; Run lang-types-values

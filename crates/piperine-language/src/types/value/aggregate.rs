@@ -13,6 +13,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 
 use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
+use super::call::{CallParameters, PositionalCallee};
 use crate::types::{ConstTerm, Length, Nominal, CheckedType};
 
 /// One typed field of a struct or of an enum variant, in declaration order.
@@ -301,22 +302,16 @@ impl ExpressionTyping<'_, '_> {
         }
         let positional: Vec<(usize, BodyExpressionId)> = args.iter().enumerate().filter(|(_, arg)| arg.name.is_none()).map(|(position, arg)| (position, arg.value)).collect();
         let (ty, layout) = if declared.len() == args.len() { self.generics().close_constructor(expr, open, declared, &positional, file, node.span)? } else { (open, declared) };
-        if layout.len() != args.len() {
-            let message = format!("{} takes {} argument{}, found {}", ty.name(self.state.design), layout.len(), if layout.len() == 1 { "" } else { "s" }, args.len());
-            self.mismatch_text(file, node.span, &format!("{} fields", layout.len()), &format!("{} arguments ({message})", args.len()));
-            for arg in args {
-                self.infer(arg.value);
-            }
-            return Some(ty);
-        }
+        // the fields are the constructor's parameters, bound by the one binder and named by no argument (§3.2.4)
+        let parameters = CallParameters::positional(ty.name(self.state.design), layout.len(), PositionalCallee::Constructor);
         for (arg, field) in args.iter().zip(&layout) {
             MemberVisibility::require(self, field.declaration, node.owner, file, arg.span);
-            if arg.name.is_some() {
-                self.refuse(file, arg.span, ValueForm::NamedArgumentOfConstructor);
-                continue;
-            }
-            self.check(arg.value, &field.value_type);
         }
+        let binding = self.bind_arguments(expr, &parameters, args);
+        for (value, slot) in &binding.bound {
+            self.check(*value, &layout[*slot].value_type);
+        }
+        self.record_binding(expr, binding, None);
         Some(ty)
     }
 

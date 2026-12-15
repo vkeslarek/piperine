@@ -5,7 +5,7 @@ use piperine_ir::{TypeConstant, IrReal};
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
 use crate::types::{Callee, CalleeMethod, CheckedType};
-use super::control::{ControlArgument, FnValue};
+use super::control::FnValue;
 use super::CompositeKind;
 use super::floats::Ieee754;
 
@@ -21,13 +21,8 @@ impl ConstEval<'_, '_> {
             _ => None,
         };
         if let Some(function) = called {
-            let mut arguments = Vec::new();
-            for operand in std::iter::once(&recv).chain(args) {
-                arguments.push(match self.fn_value_of(*operand) {
-                    Some(function) => ControlArgument { value: None, function: Some(function) },
-                    None => ControlArgument { value: Some(self.fold(*operand, bindings)?), function: None },
-                });
-            }
+            let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(args.iter().copied()).collect();
+            let arguments = self.bound_arguments(expr, &operands, bindings)?;
             return self.apply_value(expr, FnValue::Named(function), arguments, bindings);
         }
         if let Some(method) = self.types.method(expr) {

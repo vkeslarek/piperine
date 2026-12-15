@@ -16,7 +16,7 @@ use crate::types::CheckedType;
 
 impl ValueLowering<'_, '_, '_> {
     /// The call `receiver.f(arguments)` of the method `function`: the receiver and the arguments lowered
-    /// in order, a `Call` of the method's variant (for a function of a trait, the instance for the type
+    /// in the order of its parameters, a `Call` of the method's variant (for a function of a trait, the instance for the type
     /// of the receiver). `None` after a diagnostic.
     pub(super) fn lower_method_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
         // the `encode` of a built-in or a derived layout has no body: the engine moves the levels unchanged (§2 rule 8)
@@ -32,15 +32,20 @@ impl ValueLowering<'_, '_, '_> {
                 impl_arguments.push(self.functions().concrete_argument(value, scope.values.file, span)?);
             }
         }
+        // the receiver and the arguments in the slots of the method's parameters, by the checker's one binder (§3.2); an
+        // operator's operands, bound by position, when the call records none
+        let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
+            Some(slots) => slots.to_vec(),
+            None => std::iter::once(receiver).chain(arguments.iter().copied()).map(Some).collect(),
+        };
         // a method called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated {
             let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
-            return self.analog().expand_method_call(scope, expr, function, receiver, arguments, instance);
+            return self.analog().expand_method_call(scope, expr, function, slots, instance);
         }
         // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`handles.rs`)
         if self.digital().is_inlined(function) {
-            let mut all = vec![receiver];
-            all.extend_from_slice(arguments);
+            let all: Vec<BodyExpressionId> = slots.iter().copied().flatten().collect();
             return self.digital().inline_emitting_value(scope, function, &all, origin);
         }
         // an `Event` has no value in the IR yet: one passed as `self` to a method of an `impl` for `Event` is refused by its own
@@ -50,10 +55,8 @@ impl ValueLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, ValueForm::EventPassedAsSelf);
             return None;
         }
-        let mut lowered = vec![self.lower_expression(scope, receiver)?];
-        for argument in arguments {
-            lowered.push(self.lower_expression(scope, *argument)?);
-        }
+        // an `Option` parameter takes its two halves, one left out `(false, zero)`, as a function's does (`lower_arguments`)
+        let lowered = self.lower_slots(scope, expr, function, &slots)?;
         // a trait's own function runs for the type of its receiver, which is `Self` there
         let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
         let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;

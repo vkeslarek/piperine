@@ -78,7 +78,11 @@ impl FunctionLowering<'_, '_, '_> {
         } else {
             Vec::new()
         };
-        let slots: Vec<Option<BodyExpressionId>> = std::iter::once(receiver).chain(arguments).map(Some).collect();
+        // the receiver and the arguments in the slots of the parameters, by the checker's one binder (§3.2)
+        let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(call) {
+            Some(slots) => slots.to_vec(),
+            None => std::iter::once(receiver).chain(arguments).map(Some).collect(),
+        };
         let substitution = (!instance.is_empty()).then(|| self.instance_substitution(target, &instance));
         self.event_function_under(scope, call, target, slots, substitution)
     }

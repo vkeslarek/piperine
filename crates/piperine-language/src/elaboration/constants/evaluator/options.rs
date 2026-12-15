@@ -61,7 +61,11 @@ impl ConstEval<'_, '_> {
             }
             (CalleeMethod::Map | CalleeMethod::AndThen, None) => Ok(self.make(CompositeKind::Option, Vec::new())),
             (CalleeMethod::Or, Some(_)) => Ok(receiver),
-            (CalleeMethod::Or, None) => self.fold(args[0], bindings),
+            // `o.or()` leaves its parameter out: it is `None` (§3.2.2), and `None.or(None)` is `None`
+            (CalleeMethod::Or, None) => match args.first() {
+                Some(other) => self.fold(*other, bindings),
+                None => Ok(self.make(CompositeKind::Option, Vec::new())),
+            },
             _ => Err(ConstFault::refused(expr, ConstantForm::OptionRowInConstExpression)),
         }
     }

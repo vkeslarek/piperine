@@ -653,10 +653,17 @@ impl ValueLowering<'_, '_, '_> {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
             return None;
         };
+        self.lower_slots(scope, expr, function, &binding)
+    }
+
+    /// The arguments `slots` of the call `expr` of `function`, one per parameter in parameter order (the checker's binding,
+    /// §3.2), lowered: an `Option<T>` parameter takes two, its flag and its payload, a parameter left out `(false, zero)`.
+    /// `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_slots(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, slots: &[Option<BodyExpressionId>]) -> Option<Vec<LoweredExpr>> {
         let params: Vec<DeclarationId> = self.state.design.declaration_data(function).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
         let mut lowered = Vec::new();
         let mut ok = true;
-        for (param, slot) in params.iter().zip(binding) {
+        for (param, slot) in params.iter().zip(slots.iter().copied()) {
             match self.typed_local(*param) {
                 Some(CheckedType::Option(payload)) => match self.lower_option_slot(scope, slot, &payload, expr) {
                     Some(pair) => lowered.extend(pair),

@@ -10,6 +10,7 @@ use crate::pom::{BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKin
 use crate::types::generics::bounds::BoundCheck;
 use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
+use super::call::CallParameters;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
@@ -65,7 +66,8 @@ impl ExpressionTyping<'_, '_> {
         let mut inference = Inference::new(&signature);
         inference.unify(own, recv_ty);
         // a parameter of the `impl` the receiver leaves open is given by the arguments (`k` of `a.shl(k)`, §3.8.5)
-        self.generics().open_argument_types(&mut inference, rest, args);
+        let (aligned, given) = CallParameters::declared(self.state.design, function, 1, rest).aligned(rest, args);
+        self.generics().open_argument_types(&mut inference, &aligned, &given);
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
         // §3.8.7: the receiver's types satisfy the bounds of the `impl` (`impl<T: PartialEq, const N: usize> [T; N]`)
@@ -369,7 +371,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A call `recv.name(args)` of the method `function` of the project: the receiver is the `self`
-    /// argument, the arguments bind to the parameters after it, and the call records
+    /// argument, the arguments bind to the parameters after it by the one binder (§3.2), and the call records
     /// `Callee::Method(function)`. `None` after a refusal.
     pub(in crate::types) fn method_call_of(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let function = self.implementation_by_arguments(function, recv_ty, args);
@@ -400,9 +402,10 @@ impl ExpressionTyping<'_, '_> {
         let callee = if matches!(recv_ty, CheckedType::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
         self.state.result.callees.insert(expr, callee);
         let outer = self.state.generics.replace_length_under(under);
-        let applied = self.apply(expr, &rest, args);
+        let parameters = CallParameters::declared(self.state.design, function, 1, &rest);
+        let bound = self.bind_and_check(expr, &parameters, &rest, args, Some(recv));
         self.state.generics.replace_length_under(outer);
-        applied?;
+        bound?;
         Some(ret)
     }
 
@@ -430,9 +433,10 @@ impl ExpressionTyping<'_, '_> {
             None => (called.params, called.result, Vec::new()),
         };
         let outer = self.state.generics.replace_length_under(under);
-        let applied = self.apply(expr, &params, args);
+        let parameters = CallParameters::declared(self.state.design, function, 1, &params);
+        let bound = self.bind_and_check(expr, &parameters, &params, args, Some(recv));
         self.state.generics.replace_length_under(outer);
-        applied?;
+        bound?;
         self.state.result.methods.insert(expr, row);
         Some(match (result, row.result_can_run_backward(recv_ty)) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },

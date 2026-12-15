@@ -12,8 +12,7 @@ use super::AnalogTyping;
 use super::nature_rules::NatureRules;
 use crate::types::generics::generics::{GenericBound, GenericSignature};
 use crate::types::{Callee, CheckedType};
-use crate::types::value::ExpressionTyping;
-use crate::types::value::call::ArgumentShape;
+use crate::types::value::call::CallParameters;
 
 impl AnalogTyping<'_, '_> {
     /// The statement `lhs +> rhs;`: `lhs` is a probe of a branch (`E0410`), `rhs` is an `f64`
@@ -126,15 +125,9 @@ impl AnalogTyping<'_, '_> {
     fn probe_slots(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Vec<Option<BodyExpressionId>>> {
         let function = self.probe_function(callee)?;
         let (params, _) = self.expressions().declared_signature(function)?;
-        let shape = ArgumentShape { parameters: params.len(), required: ExpressionTyping::required_arguments(&params) };
-        let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let named = self.expressions().named_parameters(args);
-        let binding = self.expressions().argument_slots(expr, &name, shape, args, &named);
-        if !binding.fits {
-            return None;
-        }
-        self.state.result.bindings.insert(expr, binding.slots.clone());
-        Some(binding.slots)
+        let parameters = CallParameters::declared(self.state.design, function, 0, &params);
+        let binding = self.expressions().bind_arguments(expr, &parameters, args);
+        self.expressions().record_binding(expr, binding, None)
     }
 
     /// The function a probe's callee `callee` names: `potential`, `flow` or a probe function written in MSL.
@@ -262,12 +255,11 @@ impl AnalogTyping<'_, '_> {
         let class = self.core_class(module, &name, file, span)?;
         self.judge_core_place(&name, class, file, span);
         self.state.result.callees.insert(expr, Callee::CoreModule(item));
-        let required = self.expressions().checked_required_arguments(file, span, &params, args)?;
-        let named = self.expressions().named_parameters(args);
+        let parameters = CallParameters::declared(self.state.design, module, 0, &params);
         // `last_accepted`'s result has no direct dependence on its input (§14.15.3); every other core module's has (§8.3.6)
         let placement = if item == LanguageItem::LastAccepted { OpenPlacement::AcceptedPast } else { OpenPlacement::DirectCore };
         self.state.modules.begin_placement(placement);
-        let bound = self.expressions().bind_arguments(expr, &name, &params, required, args, &named);
+        let bound = self.expressions().bind_and_check(expr, &parameters, &params, args, None);
         self.state.modules.end_placement();
         bound?;
         if item == LanguageItem::At {
@@ -335,11 +327,10 @@ impl AnalogTyping<'_, '_> {
             _ => {}
         }
         let (params, result) = self.expressions().declared_signature(function)?;
-        let required = self.expressions().checked_required_arguments(file, span, &params, args)?;
-        let named = self.expressions().named_parameters(args);
+        let parameters = CallParameters::declared(self.state.design, function, 0, &params);
         let probes = self.probe_bounded_slots(function);
         self.state.modules.begin_placement(OpenPlacement::DirectCore);
-        let bound = self.bind_core_arguments(expr, &name, &params, required, args, &named, &probes);
+        let bound = self.bind_core_arguments(expr, &parameters, &params, args, &probes);
         self.state.modules.end_placement();
         bound?;
         Some(result)
@@ -363,10 +354,10 @@ impl AnalogTyping<'_, '_> {
             .collect()
     }
 
-    /// [`ExpressionTyping::bind_arguments`] for a core function: the arguments of the slots `probes` are checked against their
-    /// `P: Probe` bound, the others against their parameter's type.
-    fn bind_core_arguments(&mut self, expr: BodyExpressionId, name: &str, params: &[CheckedType], required: usize, args: &[BodyArgument], named: &[Option<usize>], probes: &[usize]) -> Option<()> {
-        let binding = self.expressions().argument_slots(expr, name, ArgumentShape { parameters: params.len(), required }, args, named);
+    /// [`crate::types::value::ExpressionTyping::bind_arguments`] for a core function: the arguments of the slots `probes` are checked against their
+    /// `P: Probe` bound, the others against their parameter's type in `params`.
+    fn bind_core_arguments(&mut self, expr: BodyExpressionId, parameters: &CallParameters, params: &[CheckedType], args: &[BodyArgument], probes: &[usize]) -> Option<Vec<Option<BodyExpressionId>>> {
+        let binding = self.expressions().bind_arguments(expr, parameters, args);
         for (value, slot) in &binding.bound {
             if probes.contains(slot) {
                 self.probe_bound_argument(*value);
@@ -374,11 +365,7 @@ impl AnalogTyping<'_, '_> {
                 self.expressions().check_argument(*value, &params[*slot]);
             }
         }
-        if !binding.fits {
-            return None;
-        }
-        self.state.result.bindings.insert(expr, binding.slots);
-        Some(())
+        self.expressions().record_binding(expr, binding, None)
     }
 
     /// The argument `value` checked against a `P: Probe` bound: a probe call of a potential or a flow of a branch of this

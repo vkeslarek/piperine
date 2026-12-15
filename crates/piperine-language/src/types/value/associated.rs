@@ -6,6 +6,7 @@
 use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyTypeId, DeclarationId, DeclarationKind, GenericArgumentNode, GenericArgumentsNode};
 
 use super::ExpressionTyping;
+use super::call::CallParameters;
 use crate::types::generics::inference::Inference;
 use crate::types::{CheckedType, GenericValue, Instantiation};
 
@@ -61,7 +62,8 @@ impl ExpressionTyping<'_, '_> {
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
         self.learn_from_type_segment(&mut inference, callee, owner);
-        self.generics().learn_from_arguments(&mut inference, &params, args);
+        let (aligned, given) = CallParameters::declared(self.state.design, function, 0, &params).aligned(&params, args);
+        self.generics().learn_from_arguments(&mut inference, &aligned, &given);
         if let Some(expected) = self.state.values.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty) {
             inference.unify(&ret, &expected);
         }

@@ -15,6 +15,7 @@ use crate::types::carrier::coverage::ElementCoverage;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
+use crate::types::value::call::CallParameters;
 
 impl ModuleTyping<'_, '_> {
     /// Whether `ty` is what a port or a signal records as its carrier type: a carrier, or an array of carriers, of nodes, or of a
@@ -341,14 +342,15 @@ impl ModuleTyping<'_, '_> {
             DeclarationKind::Port(p) => Some(p.direction),
             _ => None,
         }).collect();
-        let bound = crate::pom::PortArguments::bind(self.state.design, module, args);
+        // the slots the one binder gives the connections (§3.2), read without its diagnostics: the placement has its own
+        let slots = CallParameters::ports(self.state.design, module, &vec![None; outs.len()], true).slots(args);
         for (index, dir) in outs.into_iter().enumerate() {
-            let Some(arg) = bound.at(index) else { continue };
+            let Some(value) = slots.get(index).copied().flatten() else { continue };
             if dir != Some(crate::msl::ast::Direction::Out) {
                 continue;
             }
-            if let Some((decl, CheckedType::Carrier { .. })) = self.carriers().declared_port(arg.value) {
-                let (file, span) = (self.file_of_expression(arg.value), self.state.design.expression_node(arg.value).span);
+            if let Some((decl, CheckedType::Carrier { .. })) = self.carriers().declared_port(value) {
+                let (file, span) = (self.file_of_expression(value), self.state.design.expression_node(value).span);
                 // a placement is typed once per path that reaches it: it hands the carrier over once
                 if !self.state.carriers.is_handed_over_at(decl, span) {
                     self.state.carriers.hand_over(decl, crate::types::carrier::element_target::Element::Whole, span, file);
@@ -385,9 +387,9 @@ impl ModuleTyping<'_, '_> {
 
     /// The arguments of a placement against the ports of the module: a node by nature, a
     /// carrier or a discrete expression at an `in` port, a carrier the parent may hand over at
-    /// an `out` port, an expression of its type for a value input (§3.2). Their count is the port
-    /// count (`E0312`), or for a module with value inputs or a result, from the required ones to
-    /// all of them, a trailing `Option` input being left out as `None` (`E0141`).
+    /// an `out` port, an expression of its type for a value input (§3.2). They bind to the ports by the one binder
+    /// (§3.2): their count is the port count (`E0312`), or for a module with value inputs or a result, from the required
+    /// ones to all of them, a trailing `Option` input being left out as `None` (`E0141`).
     fn connections(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument], file: FileId) {
         let ports: Vec<(DeclarationId, BodyTypeId, Option<crate::msl::ast::Direction>)> = self.state.design.declaration_data(module).children.iter().filter_map(|c| match &self.state.design.declaration_data(*c).kind {
             DeclarationKind::Port(p) => Some((*c, p.value_type, p.direction)),
@@ -396,56 +398,47 @@ impl ModuleTyping<'_, '_> {
         // a bundle port has no type of its own: its fields are the leaves it stands for (`bundle.rs`)
         let kinds: Vec<Option<CheckedType>> = ports.iter().map(|(decl, ty, _)| if self.state.design.is_bundle_owner(*decl) { None } else { self.generics().port_type_under_placement(*ty) }).collect();
         let call_rule = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.return_type.is_some()) || ports.iter().any(|(d, _, _)| self.is_value_input(*d));
-        let optional = if call_rule { kinds.iter().rev().take_while(|k| matches!(k, Some(CheckedType::Option(_)))).count() } else { 0 };
-        let (min, max) = (ports.len() - optional, ports.len());
-        // a named connection that is no trailing `Option` input is `E0140` from the POM (`classify.rs`), before this check
-        let positional = args.iter().filter(|arg| arg.name.is_none()).count();
-        if positional < min || args.len() > max {
-            let span = self.state.design.expression_node(expr).span;
-            let name = self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            if call_rule {
-                let message = if min == max { format!("`{name}` takes {max} argument(s), found {}", args.len()) } else { format!("`{name}` takes {min} to {max} arguments, found {}", args.len()) };
-                self.coded(file, "E0141", span, message, "wrong number of arguments");
-            } else {
-                let message = format!("`{name}` has {} port(s), found {} connection(s)", ports.len(), args.len());
-                self.coded(file, "E0312", span, message, "wrong number of connections");
-            }
-            for arg in args {
-                self.expressions().infer(arg.value);
+        // the connections bind as the arguments of every call do (§3.2): a trailing `Option` operand may be left out, and a
+        // wrong count is `E0141`, or `E0312` for a module with no result and no operand
+        let parameters = CallParameters::ports(self.state.design, module, &kinds, !call_rule);
+        let binding = self.expressions().bind_arguments(expr, &parameters, args);
+        if !binding.fits {
+            for (value, _) in &binding.bound {
+                self.expressions().infer(*value);
             }
             return;
         }
-        let bound = crate::pom::PortArguments::bind(self.state.design, module, args);
+        let Some(slots) = self.expressions().record_binding(expr, binding, None) else { return };
         for (index, kind) in kinds.iter().cloned().enumerate() {
-            let Some(arg) = bound.at(index) else { continue };
+            let Some(value) = slots.get(index).copied().flatten() else { continue };
             let (port_decl, _, dir) = ports[index];
             if self.state.design.is_bundle_owner(port_decl) {
-                self.connect_bundle(arg.value, port_decl);
+                self.connect_bundle(value, port_decl);
                 continue;
             }
             match kind {
-                Some(carrier @ CheckedType::Carrier { .. }) => self.connect_carrier(arg.value, dir, &carrier),
-                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.connect_array(arg.value, dir, &array),
+                Some(carrier @ CheckedType::Carrier { .. }) => self.connect_carrier(value, dir, &carrier),
+                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.connect_array(value, dir, &array),
                 Some(expected @ CheckedType::Node(_)) => {
-                    let Some(found) = self.expressions().infer(arg.value) else { continue };
+                    let Some(found) = self.expressions().infer(value) else { continue };
                     let name = self.state.design.declaration_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                    self.connect(arg.value, &format!("the node port `{name}`"), &expected, &found);
+                    self.connect(value, &format!("the node port `{name}`"), &expected, &found);
                 }
                 // a nature parameter of the enclosing generic module, passed on to a placement: a node of that nature, or `gnd`
                 Some(expected) if self.is_nature_parameter(&expected) => {
-                    let Some(found) = self.expressions().infer(arg.value) else { continue };
+                    let Some(found) = self.expressions().infer(value) else { continue };
                     if found != expected && found != CheckedType::AnyNode {
-                        let span = self.state.design.expression_node(arg.value).span;
+                        let span = self.state.design.expression_node(value).span;
                         self.mismatch(file, span, &expected, &found);
                     }
                 }
                 // A value input: any expression of its type, a probe included (§8.1.13).
-                Some(value) => {
-                    self.expressions().check_argument(arg.value, &value);
-                    self.carriers().definition_value_input(expr, module, port_decl, arg.value);
+                Some(operand) => {
+                    self.expressions().check_argument(value, &operand);
+                    self.carriers().definition_value_input(expr, module, port_decl, value);
                 }
                 None => {
-                    self.expressions().infer(arg.value);
+                    self.expressions().infer(value);
                 }
             }
         }

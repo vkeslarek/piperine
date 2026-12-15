@@ -433,7 +433,9 @@ fn a_call_through_a_function_value_with_the_wrong_arity_is_e0141() {
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "f(1.0)");
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 0.5; let r = x.abs(1.0, 2.0);");
     assert_eq!(CheckedSource::codes(&d), ["E0141"], "{src}");
-    assert!(d[0].diagnostic.message.contains("expected 0 argument(s), found 2"), "{}", d[0].diagnostic.message);
+    // re-pinned when methods joined the one binder: a method binds by the one binder of every declared callable (CALL-01 AC 1), whose count names the
+    // callee as a function's and a probe's do; it was the positional check of a function value
+    assert!(d[0].diagnostic.message.contains("`abs` takes 0 argument(s), found 2"), "{}", d[0].diagnostic.message);
     // A probe with three nodes counts as a call does (PI-06 AC 6): it is a call of `v`, bound by the binder of every call.
     let src = "module Top(p: Electrical, q: Electrical) {\n    let a = v(p, q, p);\n}".to_string();
     let design = Design::builder().source("top.msl", &src).build();
