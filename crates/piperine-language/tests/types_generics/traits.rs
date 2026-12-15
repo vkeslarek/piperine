@@ -537,3 +537,39 @@ fn vis02_ac1_inherent_impl_written_outside_crate_declares_type() {
         assert!(foreign[0].diagnostic.message.contains("another crate"), "{found:?}");
     }
 }
+
+#[test]
+fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
+    // VIS-02 AC 2, §3.7.7: a crate implements a trait of another crate for its own module, nature, struct or alias
+    use piperine_language::pom::CrateGraph;
+    let mut graph = CrateGraph::new();
+    let app = graph.add_crate("app", "app/lib.msl").unwrap();
+    let util = graph.add_crate("util", "util/lib.msl").unwrap();
+    graph.add_dependency(app, "util", util).unwrap();
+    let lib = "pub trait Tr { fn f(self) -> f64; }\n";
+    let own_types = [
+        "module M(x: f64) { }\nimpl Tr for M { fn f(self) -> f64 { 1.0 } }\n",
+        "nature N;\nimpl Discrete<bool> for N {}\nimpl Tr for N { fn f(self) -> f64 { 1.0 } }\n",
+        "struct S { a: f64 }\nalias A = S;\nimpl Tr for A { fn f(self) -> f64 { 1.0 } }\n",
+    ];
+    for own in own_types {
+        let src = format!("use util::Tr;\n{own}");
+        let design = Design::builder().source("app/lib.msl", src.clone()).source("util/lib.msl", lib).crates(graph.clone()).build();
+        let found: Vec<_> = piperine_language::types::Types::check_model(&design).err().unwrap_or_default().into_iter().filter(|diagnostic| diagnostic.diagnostic.message.contains("declares neither the trait nor the type")).collect();
+        assert!(found.is_empty(), "{src}: {found:?}");
+    }
+}
+
+#[test]
+fn vis02_ac3_two_impls_one_trait_apply_some_type() {
+    // VIS-02 AC 3, §3.7.6: two impls of one trait that apply to some type are `E0187`, a default of the trait's parameters
+    // applied to their headers first
+    let tr = "trait Tr<T = bool> { fn f(self) -> bool; }\nstruct S { a: f64 }\n";
+    let body = "{ fn f(self) -> bool { true } }";
+    let codes = |impls: &str| GenericSources::standard_codes(&format!("{tr}{impls}"));
+    assert_eq!(codes(&format!("impl Tr for S {body}\nimpl Tr<bool> for S {body}\n")), ["E0187"], "a default is the argument written");
+    assert_eq!(codes(&format!("impl Tr for S {body}\nimpl Tr<u8> for S {body}\n")), Vec::<String>::new(), "another argument is another impl");
+    assert_eq!(codes(&format!("impl Tr for S {body}\nimpl Tr for S {body}\n")), ["E0187"]);
+    // two blanket impls of one trait always have a type in common
+    assert_eq!(codes(&format!("impl<T: Repr> Tr for T {body}\nimpl<T: Default> Tr for T {body}\n")), ["E0187"]);
+}

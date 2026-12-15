@@ -1,4 +1,4 @@
-//! Whose inherent `impl` it may be (part I §3.1.9, §3.7.7, VIS-02): an inherent `impl T { .. }` is written in the crate
+//! Whose inherent `impl` it may be (part I §3.1.9, §3.7.7): an inherent `impl T { .. }` is written in the crate
 //! that declares `T`, a nature included, so a crate adds no method to a type of another crate. An inherent `impl` on a
 //! primitive type or on a type form (an array, a tuple, an `Option`) belongs to `std` alone, which declares them. Anything
 //! else is `E0187`; a crate that wants a function on a foreign type writes a trait of its own and implements it (§3.7.4).

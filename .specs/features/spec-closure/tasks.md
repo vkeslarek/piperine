@@ -5953,8 +5953,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C293 (VIS-02 AC 2): `traits::vis02_ac2_crate_implements_trait_another_crate_own_module` passes (`lang-types-generics`)
-- [ ] C294 (VIS-02 AC 3): `traits::vis02_ac3_two_impls_one_trait_apply_some_type` passes (`lang-types-generics`)
+- [x] C293 (VIS-02 AC 2): `traits::vis02_ac2_crate_implements_trait_another_crate_own_module` passes (`lang-types-generics`)
+- [x] C294 (VIS-02 AC 3): `traits::vis02_ac3_two_impls_one_trait_apply_some_type` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/traits.rs`
 **Gate**: Build; Run lang-types-generics
