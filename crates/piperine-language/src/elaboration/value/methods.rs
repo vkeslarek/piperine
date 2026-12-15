@@ -10,7 +10,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr};
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::variants::Half;
-use crate::refusal::forms::GenericsForm;
+use crate::refusal::forms::{GenericsForm, ValueForm};
 use crate::pom::{DeclarationId, BodyExpressionId};
 use crate::types::CheckedType;
 
@@ -42,6 +42,13 @@ impl ValueLowering<'_, '_, '_> {
             let mut all = vec![receiver];
             all.extend_from_slice(arguments);
             return self.digital().inline_emitting_value(scope, function, &all, origin);
+        }
+        // an `Event` has no value in the IR yet: one passed as `self` to a method of an `impl` for `Event` is refused by its own
+        // row, owned by T279 (an `Event` bound, passed and returned like any value)
+        if matches!(self.typed(receiver), Some(CheckedType::Event)) {
+            let span = self.state.design.expression_node(receiver).span;
+            self.refuse(scope.values.file, span, ValueForm::EventPassedAsSelf);
+            return None;
         }
         let mut lowered = vec![self.lower_expression(scope, receiver)?];
         for argument in arguments {

@@ -52,6 +52,7 @@ Value	DeferredLetWhosePatternIsNotName	control flow and let forms	implemented; b
 Value	DriveOfChildCarrierThatIsNot	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	EmptyStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	EnumOfOneVariantWhoseTagHas	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	EventPassedAsSelf	elaboration values	implemented (T279)	6
 Value	ExpectWithMessageThatIsNotString	types	implemented or the code of the type rule	4
 Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	ExpressionTypeCheckerGaveNoValueType	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9

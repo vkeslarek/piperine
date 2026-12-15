@@ -959,3 +959,19 @@ fn a_carrier_method_called_by_its_path_lowers_as_the_method_call_does() {
     let by_path = SourceElaboration::ir(&EdgeSource::edges("on Changes::changed(c) { q <- Changes::prev(c); }"), "Top").print_structural();
     assert_eq!(by_path, by_method);
 }
+
+#[test]
+fn an_event_passed_as_self_to_a_method_is_refused_by_its_own_row() {
+    // §3.7.8 with C64: an `Event`'s own ranks come before those of the `bool` it reads as, so with `impl Tr for Event` and
+    // `impl Low for bool` both giving `g`, `c.rise().g()` calls `Event`'s; an `Event` has no value in the IR until T279, so
+    // its passing as `self` is `P0001` by its own row, not the row of an expression the checker left untyped
+    let source = "trait Tr { fn g(self) -> bool; }\n\
+                  impl Tr for Event { fn g(self) -> bool { false } }\n\
+                  trait Low { fn g(self) -> bool; }\n\
+                  impl Low for bool { fn g(self) -> bool { true } }\n\
+                  module Top() { signal c: Bit = false; signal d: Bit = false; }\n\
+                  digital for Top { on c.changed() { d <- c.rise().g(); } }\n";
+    let refused = SourceElaboration::run(source, "Top").expect_err("an `Event` passed as `self` is refused");
+    assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
+    assert!(refused[0].diagnostic.message.contains("an `Event` passed as `self` to a method of an `impl` for `Event`"), "{}", refused[0].diagnostic.message);
+}

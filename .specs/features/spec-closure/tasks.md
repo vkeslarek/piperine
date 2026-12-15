@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**522 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**525 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -139,7 +139,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4c | `std` declares the language; A4: constants, natures by capability | T131–T143, T465–T474, T508 | 24 |
 | 4d | Names by declaration identity | T144–T151 | 8 |
 | 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
-| 4f | The one binder and expected types | T169–T176, T503 | 9 |
+| 4f | The one binder and expected types | T525–T527, T169–T176, T503 | 12 |
 | 4g | Operators, casts and Appendix H as calls | T177–T195 | 19 |
 | 4h | Phase 4's forms on today's lowering | T196–T201, T504 | 7 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**522 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 100, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
+**525 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 103, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -871,7 +871,11 @@ T152 -> T509
 `bind_arguments` for every callable, `Omittable` and `Lift`, `E0140`, `E0141`, expected types inward, `_`, `E0181`.
 
 ```
-starts: T169
+starts: T525, T526, T527, T169
+T152 -> T525
+T475 -> T525
+T152 -> T526
+T152 -> T527
 T152 -> T169
 T138 -> T169
 T169 -> T170
@@ -886,7 +890,7 @@ T173 -> T503
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T169, T170, T171, T172, T173, T174, T175, T176, T503 | — |
+| front end: checker | T525, T526, T527, T169, T170, T171, T172, T173, T174, T175, T176, T503 | — |
 
 **Merge point 4f**: after T503, every lane of 4f is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -6020,6 +6024,63 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 ---
 ### Phase 4f: The one binder and expected types
 
+#### T525: A bound met through a supertrait compares its arguments
+
+**What**: `BoundCheck::satisfies_trait` (`types/generics/bounds.rs:89`) accepts a type parameter whose own bound reaches the asked trait through a supertrait (`supertrait_of_a_bound`, `bounds.rs:250`) whatever the arguments of either. The supertrait clause gives exact arguments: `pub trait Resolve<X: Repr, V: Repr = X>: Discrete<V>` (`std/traits.msl:99`) makes `W: Resolve<u16>` meet `Discrete<u16>` and nothing else. One rule: walking a bound's supertraits substitutes the bound's own arguments (a default included, `V = X`) into each supertrait clause, and the asked trait is met when one reached clause names it with arguments that fit (`argument_fits`, as `own_bound_fits` does for an own bound). Found by the verification of phase 4e round 3 (`v4e-main3`, finding (c)): the input `module In<T: Discrete<u8>>(in t: T, in clk: Bit, out q: Bit<u8> = 0) {}` with `digital<T> for In<T> { on clk.rise() { q <- t.prev() + 1; } }`, placed as `let i = In(w, clk, q);` inside `module Out<W: Nature + Resolve<u16>>(w: W, in clk: Bit, out q: Bit<u8> = 0)` (a nature `Uw` with `impl Discrete<u16>` and `impl Resolve<u16>` placed at the top), meets the bound `T: Discrete<u8>` falsely and is refused only later by a misleading `E0251` ("a carrier of `W` is connected to a port of `W`"); it must be `E0187` at the placement, naming `W` and the bound `Discrete<u8>`, with no `E0251`. The same walk gives the `V` of a supertrait to a blanket impl: the control `trait Q2<V> { fn zz(self) -> u8; }`, `impl<V, N: Discrete<V>> Q2<V> for N`, and `w.zz()` on `W: Nature + Resolve<Driven>` gives `E0181` "cannot infer `V`" on b968616bb; it is `E0161` again (no impl reaches `W` until the supertrait's `V` is read), or clean if the walk fixes `V = Driven`, whichever §3.7.8 and §3.8 give; the test states which and why.
+**Where**: `crates/piperine-language/src/types/generics/bounds.rs`
+**Depends on**: T152, T475
+**Requirement**: NAME-04
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `lookup::a_bound_met_through_a_supertrait_compares_its_arguments` passes: `In<T: Discrete<u8>>` placed in `Out<W: Nature + Resolve<u16>>` is `E0187` at the placement and no `E0251`; with `Resolve<u8>` it checks clean; `w.zz()` on the control is the code the test states (`lang-types-generics`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`
+**Gate**: Build; Run lang-types-generics
+**Commit**: `fix(lang): compare supertrait arguments when a bound is met`
+
+---
+
+#### T526: A bound argument that names a primitive is the primitive
+
+**What**: `BoundCheck::bound_argument` (`types/generics/bounds.rs:150-164`) reads a plain path to a declaration with no generics as `CheckedType::Struct(nominal)`, so that a bound names a type without typing its fields. Since T144 the primitives are declarations of `std` (`extern "intrinsic" struct bool`), so `Resolve<bool>` in a bound reads as the nominal struct `bool` and never equals the `CheckedType::Bool` an `impl Resolve<bool>` gives: the bound is never met. One rule: a path that resolves to a primitive's declaration reads as that primitive's type (the type `lower_type` gives the same path), in a bound and in an impl's trait arguments alike; the nominal shortcut stays for a user struct or enum. Found by the verification of phase 4e round 3 (`v4e-main3`, finding 3; the same on 8143741ce): `module Out<W: Nature + Resolve<bool>>(w: W) {}` with `pub nature Qw; impl Discrete<bool> for Qw {} impl Resolve<bool> for Qw { fn resolve<const N: usize>(drives: [bool; N]) -> bool { true } }`, placed with `signal n: Qw;`, gives "`Qw` does not satisfy the bound `Resolve<bool>`", where `Resolve<u8>`, `Resolve<u16>` and `Resolve<Driven>` pass. §4 rule 8's own `AndWire` (`part_ii_carriers.md:98-100`) placed under such a bound would be refused.
+**Where**: `crates/piperine-language/src/types/generics/bounds.rs`
+**Depends on**: T152
+**Requirement**: NAME-04
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `lookup::a_bound_argument_that_names_a_primitive_is_the_primitive` passes: `Qw` placed in `Out<W: Nature + Resolve<bool>>` checks clean, §4 rule 8's `AndWire` placed in the same `Out` checks clean, and a nature with `impl Resolve<u8>` placed there is `E0187` (`lang-types-generics`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`
+**Gate**: Build; Run lang-types-generics
+**Commit**: `fix(lang): a bound argument naming a primitive is the primitive`
+
+---
+
+#### T527: A carrier of a primitive with no initial value, generic or not
+
+**What**: The verification of phase 4e round 3 (`v4e-main3`, finding 4; the same on 8143741ce) reports a false `E0187` "`q` has no initial value and its type `u8` does not implement `Default`" for `out q: Bit<u8>` with no initial value in a generic module (`module In<T: Nature + Discrete<u8>>(in t: T, in clk: Bit, out q: Bit<u8>) {}` with `q <- t.prev() + 1` in a reaction), and asks that the primitives' `Default` be found. Where it comes from: `ModuleTyping::missing_initial_values` (`types/module/module.rs:712`) asks `TraitTyping::implements(u8, Default)` (`types/traits/derives.rs:101-105`), which asks `BoundCheck::impl_exists` (`types/generics/bounds.rs:174`) for an `impl Default` that applies to `u8`; `std` writes none (`std/numbers.msl` writes `PartialEq`, `PartialOrd`, `Eq`, `Ord`, `Debug`, `Hash` and the operators for `UInt<N>`, no `Default`), so none is found. The same `E0187` is given in a plain module (`module In(in t: Bit<u8>, in clk: Bit, out q: Bit<u8>) {}`, the same reaction): it is not a generic-module fault. Read against the spec it is not false either: §3.3.4 and Appendix H.8 rule 4 say "`bool`, `UInt<N>`, `Int<N>`, `Float<N>` and `str` do not implement `Default`" and "`u8::default()` is `E0187` naming the type"; a reaction's commit is a delayed definition, which §3.3.4 does not count as the initial value; the spec index row 36 says the same. So the code follows the spec, and finding the primitives' `Default` would be a spec amendment for the user, not a fix. This task pins the rule as the spec states it, so the reading cannot drift: the generic and the plain module give one `E0187` naming `q` and `Default`, `out q: Bit<u8> = 0` checks clean in both, and `u8::default()` is `E0187` naming `u8`. If the user amends H.8 rule 4 instead, this task becomes the `impl Default` of the primitives in `std/numbers.msl` with those amended rows.
+**Where**: `crates/piperine-language/tests/types_modules/model.rs`
+**Depends on**: T152
+**Requirement**: NAME-03
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `model::a_carrier_of_a_primitive_with_no_initial_value_is_e0187_generic_or_not` passes: the generic and the plain module each give one `E0187` naming `q` and `Default`, both are clean with `= 0`, and `u8::default()` is `E0187` naming `u8` (`lang-types-modules`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_modules/model.rs`
+**Gate**: Build; Run lang-types-modules
+**Commit**: `test(lang): a primitive carrier with no initial value is e0187`
+
+---
+
 #### T169: One binder for every call
 
 **What**: `bind_arguments` (`types/value/call.rs`) binds functions, methods by dot and by path, constructors, core primitives and connections: positional, then the optional parameters (the maximal trailing run whose type implements `Omittable`) by name or left out, a named one skipping earlier ones; `core_module_call`, `core_function_call` checks of binding go.
@@ -8334,6 +8395,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 #### T279: Elaboration values bound, passed, returned
 
 **What**: A bundle, an array of carriers, a template, a `str`, a range, an iterator, a closure or an `Event` is bound by a `let`, assigned, passed, returned, stored, matched or chosen by an `if`; `Range<T>` and `Iterator<T>` are types a model writes; `iterators.rs:47` and the chain-in-place tests go. An array of nodes written in place at an array port (`[a, b]`) landed with T515 (phase 3b); this task keeps the other forms and T515's tests green.
+**Note** (2026-12-15, from the verification of phase 4e round 3, `v4e-main3` finding (a), and the 4e merge point): with `trait Tr { fn g(self) -> bool; }`, `impl Tr for Event { fn g(self) -> bool { false } }`, `trait Low { fn g(self) -> bool; }` and `impl Low for bool { fn g(self) -> bool { true } }`, `d <- c.rise().g()` in a reaction now picks `Event`'s impl (C64: an `Event`'s own ranks before those of the `bool` it reads as), and elaboration gave `P0001` "an expression the type checker gave no value type" from the L86 row (`refusal/forms.rs:700`), which does not own it. This task owns lowering an `Event` passed as `self`: since the 4e merge the form is refused by its own row, `ValueForm::EventPassedAsSelf` ("an `Event` passed as `self` to a method of an `impl` for `Event`", owner `Task("T279")`, raised in `elaboration/value/methods.rs` `lower_method_call`; ledger outcome "implemented (T279)"), pinned by `digital::an_event_passed_as_self_to_a_method_is_refused_by_its_own_row` (`lang-elab-digital`). This task lowers it (Event's `g` runs, `d` takes `false`), deletes the row, and turns that test into the run of the form.
 **Where**: `crates/piperine-language/src/evaluation/bindings.rs`
 **Depends on**: T252, T515
 **Requirement**: ELAB-06
@@ -13893,8 +13955,8 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | SM-22 | 3 | C401–C403 | T483 | 7c |
 | NAME-01 | 5 | C41–C45 | T127, T144, T145, T147, T148, T151 | 4b, 4d |
 | NAME-02 | 2 | C46–C47 | T131, T146 | 4c, 4d |
-| NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474 | 4c, 4e |
-| NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475 | 4c, 4e |
+| NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
+| NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475, T525, T526 | 4c, 4e, 4f |
 | NAME-05 | 5 | C58–C62 | T129, T149, T150 | 4b, 4d |
 | NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524 | 4e |
 | NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T196, T197, T198, T199 | 4c, 4g, 4h |
