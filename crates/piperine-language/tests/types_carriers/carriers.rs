@@ -542,3 +542,41 @@ fn name04_ac5_nature_has_several_impl_resolve_x_v() {
     let codes: Vec<String> = CheckedSource::standard_findings(wide).into_iter().map(|(code, _)| code).collect();
     assert_eq!(codes, ["E0181"], "a literal two impls accept");
 }
+
+/// Two natures of one design, joined at a port, whose codes the check gives.
+struct NatureConnection;
+
+impl NatureConnection {
+    /// The codes of the check of a module `Top` that places `Sink(<port>)` on a signal of the nature `signal`, over `items`.
+    fn codes(items: &str, port: &str, signal: &str) -> Vec<String> {
+        let src = format!("{items}\nmodule Sink({port}) {{ }}\nmodule Top() {{ signal s: {signal}; let k = Sink(s); }}");
+        CheckedSource::standard_findings(&src).into_iter().map(|(code, _)| code).collect()
+    }
+}
+
+#[test]
+fn name16_ac3_two_continuous_natures_one_q_connect() {
+    // NAME-16 AC 3 (C414): two continuous natures that implement `Potential<Q>` for one `Q` (and `Flow<Q>` for one `Q` where
+    // both implement it) connect, in either direction; one that differs in `Q` or has a `Flow` the other lacks does not
+    let items = "struct Volts; struct Amps;\nnature A; impl Potential<Volts> for A {}\nnature B; impl Potential<Volts> for B {}\nnature C; impl Potential<Volts> for C {} impl Flow<Amps> for C {}\nnature D; impl Potential<Volts> for D {} impl Flow<Amps> for D {}\nnature E; impl Potential<Amps> for E {}\n";
+    assert_eq!(NatureConnection::codes(items, "p: A", "B"), Vec::<String>::new(), "one `Q`, no flow");
+    assert_eq!(NatureConnection::codes(items, "p: B", "A"), Vec::<String>::new(), "either way");
+    assert_eq!(NatureConnection::codes(items, "p: C", "D"), Vec::<String>::new(), "one `Q` of each of potential and flow");
+    assert_eq!(NatureConnection::codes(items, "p: A", "C"), Vec::<String>::new(), "a flow only one of them has does not tell them apart");
+    assert_eq!(NatureConnection::codes(items, "p: A", "E"), ["E0251"], "two `Q` of `Potential`");
+}
+
+#[test]
+fn exc01_ac3_connect_discrete_natures_name_continuous_natures_quantity() {
+    // EXC-01 AC 3 (C313, with the row of the compat ledger for two quantities declared apart): two discrete natures connect only
+    // when they are one nature, two continuous ones by the quantity `Q` of their impls, and two quantities declared apart are
+    // two types whatever their spelling, so their natures do not connect
+    let discrete = "nature Wire; impl Discrete<bool> for Wire {}\nnature Lead; impl Discrete<bool> for Lead {}\n";
+    assert_eq!(NatureConnection::codes(discrete, "in p: Wire", "Wire = false"), Vec::<String>::new(), "one nature");
+    assert_eq!(NatureConnection::codes(discrete, "in p: Wire", "Lead = false"), ["E0251"], "two discrete natures of one value type are two types");
+    let apart = "mod left { pub struct Volts; }\nmod right { pub struct Volts; }\nnature P; impl Potential<left::Volts> for P {}\nnature Q; impl Potential<right::Volts> for Q {}\nnature R; impl Potential<left::Volts> for R {}\n";
+    assert_eq!(NatureConnection::codes(apart, "p: P", "Q"), ["E0251"], "two quantities declared apart, spelt alike");
+    assert_eq!(NatureConnection::codes(apart, "p: P", "R"), Vec::<String>::new(), "one declared quantity");
+    assert_eq!(NatureConnection::codes("", "p: Electrical", "VSignal"), Vec::<String>::new(), "`std`'s `VSignal` meets `Electrical` by `Voltage`");
+    assert_eq!(NatureConnection::codes("", "p: Electrical", "Thermal"), ["E0251"], "another quantity");
+}

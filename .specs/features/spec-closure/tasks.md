@@ -5895,8 +5895,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C313 (EXC-01 AC 3): `carriers::exc01_ac3_connect_discrete_natures_name_continuous_natures_quantity` passes (`lang-types-carriers`)
-- [ ] C414 (NAME-16 AC 3): `carriers::name16_ac3_two_continuous_natures_one_q_connect` passes (`lang-types-carriers`)
+- [x] C313 (EXC-01 AC 3): `carriers::exc01_ac3_connect_discrete_natures_name_continuous_natures_quantity` passes (`lang-types-carriers`)
+- [x] C414 (NAME-16 AC 3): `carriers::name16_ac3_two_continuous_natures_one_q_connect` passes (`lang-types-carriers`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carriers.rs`
 **Gate**: Build; Run lang-types-carriers

@@ -8,7 +8,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 
 use super::GenericsSolver;
 use super::inference::Inference;
-use crate::types::analog::nature_rules::NatureRules;
+use crate::types::carrier::nature_identity::NatureIdentity;
 use crate::types::{GenericSignature, GenericValue, Instantiation, Nominal, Substitution, CheckedType};
 
 impl GenericsSolver<'_, '_> {
@@ -108,7 +108,7 @@ impl GenericsSolver<'_, '_> {
             };
             if let (Some(parameter), CheckedType::Node(nature) | CheckedType::Carrier { nature, .. }) = (declared_parameter, given.innermost()) {
                 match natures.iter().find(|(known, _)| known == parameter) {
-                    Some((_, first)) if !NatureRules::compatible(self.state.design, *first, *nature) => {
+                    Some((_, first)) if !NatureIdentity::compatible(self.state.design, *first, *nature) => {
                         let span = self.state.design.expression_node(arg.value).span;
                         self.mismatch(file, span, &CheckedType::Node(*first), &CheckedType::Node(*nature));
                         return None;

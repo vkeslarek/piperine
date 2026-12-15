@@ -464,7 +464,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         match (port, found) {
-            (CheckedType::Node(p), CheckedType::Node(f)) if NatureRules::compatible(self.state.design, *p, *f) => {}
+            (CheckedType::Node(p), CheckedType::Node(f)) if crate::types::carrier::nature_identity::NatureIdentity::compatible(self.state.design, *p, *f) => {}
             (_, CheckedType::AnyNode) => {}
             (CheckedType::Node(_), CheckedType::Node(_)) => {
                 let message = format!("expected {}, found {}", port.name(self.state.design), found.name(self.state.design));
@@ -604,7 +604,7 @@ impl ModuleTyping<'_, '_> {
     /// Whether the innermost elements of two arrays of one shape are the same carrier or compatible nodes.
     fn same_elements(&self, found: &CheckedType, port: &CheckedType) -> bool {
         match (found.innermost(), port.innermost()) {
-            (CheckedType::Node(f), CheckedType::Node(p)) => NatureRules::compatible(self.state.design, *p, *f),
+            (CheckedType::Node(f), CheckedType::Node(p)) => crate::types::carrier::nature_identity::NatureIdentity::compatible(self.state.design, *p, *f),
             (found, port) => found == port,
         }
     }
