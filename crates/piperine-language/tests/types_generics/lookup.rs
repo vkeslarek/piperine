@@ -167,6 +167,17 @@ fn name06_ac4_two_inherent_impl_s_whose_headers_overlap() {
     assert_eq!(codes("impl Bit<u8> { fn pulse(self) -> bool { true } }\nimpl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
     assert_eq!(codes("impl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\nimpl Bit<(u8, bool)> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
     assert_eq!(codes("impl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\nimpl Bit<[bool; 2]> { fn pulse(self) -> bool { false } }\n"), ["E0162"]);
+    // the value type is compared whole: the length of an array, the parts of a tuple and the argument of an `Option` tell two `impl`s apart
+    let pulse = |first: &str, second: &str| codes(&format!("impl Bit<{first}> {{ fn pulse(self) -> bool {{ true }} }}\nimpl Bit<{second}> {{ fn pulse(self) -> bool {{ false }} }}\n"));
+    for (first, second) in [("[bool; 2]", "[bool; 3]"), ("(u8, bool)", "(f64, f64)"), ("Option<u8>", "Option<u16>")] {
+        assert_eq!(pulse(first, second), Vec::<String>::new(), "{first} and {second} share no carrier");
+    }
+    for same in ["[bool; 2]", "(u8, bool)", "Option<u8>"] {
+        assert_eq!(pulse(same, same), ["E0162"], "{same} twice is one carrier type");
+    }
+    // an `impl` for `[bool; 2]` carriers is no `impl` for a carrier of `[u8; 4]`
+    let found = GenericSources::standard_found("impl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\nmodule Top(in clk: Bit, in n: Bit<[u8; 4]>) { }\ndigital for Top { on clk.rise() { let b = n.pulse(); } }\n");
+    assert_eq!(GenericSources::codes_of(&found), ["E0161"], "the impl for [bool; 2] does not apply to Bit<[u8; 4]>: {found:?}");
 }
 
 #[test]
@@ -273,4 +284,17 @@ fn a_carrier_trait_path_call_on_a_non_carrier_is_e0187() {
         let found = GenericSources::analog_types(items, body, &["a"]).expect_err("no impl");
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{body}: {found:?}");
     }
+}
+
+#[test]
+fn a_method_on_a_type_parameter_and_on_self_in_a_trait_body_is_found_by_the_one_candidate_collection() {
+    // §3.7.8: a type parameter's candidates and those of `self` in a trait body are the traits of its bounds, supertraits
+    // included, one per trait; two of them are `E0164` whichever way the receiver is written
+    let traits = "trait Base { fn f(self) -> u8; }\ntrait Sub: Base { fn f(self) -> u8; fn h(self) -> u8 { self.f() } }\n";
+    let in_body = GenericSources::standard_codes(traits);
+    assert_eq!(in_body, ["E0164"], "self.f() in the body of Sub names both");
+    let bounded = GenericSources::standard_codes(&format!("{traits}fn g<T: Sub>(x: T) -> u8 {{ x.f() }}\n"));
+    assert_eq!(bounded, ["E0164", "E0164"], "x.f() on T: Sub names both, as self.f() does");
+    let by_path = GenericSources::standard_codes("trait Base { fn f(self) -> u8; }\ntrait Sub: Base { fn f(self) -> u8; }\nfn g<T: Sub>(x: T) -> u8 { Base::f(x) }\n");
+    assert_eq!(by_path, Vec::<String>::new(), "the path form selects one");
 }

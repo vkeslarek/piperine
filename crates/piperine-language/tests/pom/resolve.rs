@@ -1708,8 +1708,8 @@ fn an_unlinked_member_keeps_its_slot() {
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     // A name no trait has.
     assert_eq!(PreludeDesign::member_resolution(&design, "p.nothing()"), PomResolution::Unresolved);
-    // A blanket bounded by a trait that is not `Repr` is not searched.
-    assert_eq!(PreludeDesign::member_resolution(&design, "p.two()"), PomResolution::Unresolved);
+    // A blanket bounded by any trait is a candidate (§3.7.8): the type check's one lookup confirms its bound or refuses it.
+    assert!(matches!(PreludeDesign::member_resolution(&design, "p.two()"), PomResolution::Declaration(found) if design.declaration_data(found).name.as_ref().is_some_and(|name| name.text == "two")));
     // A value receiver needs its type: no trait solving.
     assert_eq!(PreludeDesign::member_resolution(&design, "v.known()"), PomResolution::Deferred(piperine_language::pom::DeferReason::ReceiverTypeUnknown));
 }

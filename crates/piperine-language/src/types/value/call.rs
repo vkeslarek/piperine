@@ -13,7 +13,7 @@ use crate::types::generics::GenericsSolver;
 use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType};
+use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, MethodCandidates};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -392,22 +392,16 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, resolution: res, .. } = &node.kind else { return None };
-        let name = method.text.as_str();
+        let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, resolution: res, .. } = &node.kind else { return None };
         if self.refuse_forward(file, *recv, args) {
             return None;
         }
-        let carrier_method = match Builtin::resolved(self.state.design, *res) {
-            Some(method) => Some(method),
-            // a receiver whose type the resolver could not give (a param, §5.3.1): the name is still a method of the carrier
-            // traits of `std::core`
-            None => self.state.design.language_items().carrier_method(self.state.design, name).and_then(|declaration| self.state.design.language_items().item(declaration)).and_then(Builtin::of),
+        // §3.7.8: the carrier methods are trait functions of `std`, found by the one lookup beside every other candidate; the
+        // engine that reads one is chosen by the identity of the declaration the lookup gave
+        let carrier_method = match self.carrier_lookup(expr, &node, *res) {
+            ControlFlow::Break(()) => return None,
+            ControlFlow::Continue(found) => found.and_then(|function| self.carrier_builtin_of(function)),
         };
-        if carrier_method.is_some()
-            && let Some(taken) = self.method_written_for_carrier(expr, &node)
-        {
-            return taken;
-        }
         if carrier_method == Some(Builtin::Others) && self.carriers().others_on_one_driver(expr, *recv, args) {
             return None;
         }
@@ -415,7 +409,7 @@ impl ExpressionTyping<'_, '_> {
         if self.modules().untyped_template_receiver(*recv, args) {
             return None;
         }
-        let builtin = match self.method_builtin(expr, &node, file) {
+        let builtin = match self.method_builtin(expr, &node, file, carrier_method) {
             ControlFlow::Continue(builtin) => builtin,
             ControlFlow::Break(ty) => return ty,
         };
@@ -444,6 +438,12 @@ impl ExpressionTyping<'_, '_> {
         let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
         self.state.result.expressions[recv.index()] = Some(bundle.clone());
         let Some((function, _)) = self.method_of(expr, &bundle, method.text.as_str()) else {
+            // §7 rule 12: a carrier method applies to a field of the bundle, not to the bundle
+            if self.state.design.language_items().carrier_method(self.state.design, method.text.as_str()).is_some() {
+                let message = format!("the carrier method `{}` is applied to the bundle `{}`: it applies to a field of it (§7 rule 12, §5.1)", method.text, bundle.name(self.state.design));
+                self.coded(file, "E0211", method.span, message, "call it on a field");
+                return None;
+            }
             let message = format!("no method `{}` on `{}`", method.text, bundle.name(self.state.design));
             self.coded(file, "E0161", method.span, message, "a bundle has the functions of its `impl` and no others");
             return None;
@@ -451,17 +451,62 @@ impl ExpressionTyping<'_, '_> {
         self.method_call_of(expr, *recv, &bundle, function, args)
     }
 
-    /// §3.7.8: the carrier methods are the trait functions of `std`, found by the one lookup beside every other candidate. A
-    /// function written for the nature takes the call (or is `E0164` with the carrier's own); the carrier's own function is
-    /// the call when it alone is found, and then `None` here. `Some` holds the type of the call a written function made.
-    fn method_written_for_carrier(&mut self, expr: BodyExpressionId, node: &ExpressionNode) -> Option<Option<CheckedType>> {
-        let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
-        let carrier = self.modules().carrier_named(*recv)?;
-        let (function, receiver) = self.method_of(expr, &carrier, method.text.as_str()).filter(|(function, _)| !self.is_carrier_function(*function))?;
-        if self.infer(*recv).is_none() {
-            return Some(None);
+    /// The function the call `expr` of a method of a carrier names, by the one lookup of §3.7.8 on the carrier it is written
+    /// on (an array of carriers is looked up as its element, so the carrier method misapplied to it is told apart from an
+    /// unknown name). `Continue(None)` when the receiver is no carrier, or the lookup finds nothing and the name is no method
+    /// of the carrier traits; `Break` after the `E0164` of two candidates of one rank. A call on a param (§5.3.1) is no
+    /// carrier's and takes the history of the carrier traits' names; a nature that has no impl of the trait still gets the
+    /// refusal of the method's own row (`E0230`, `E0224`, `E0243`).
+    fn carrier_lookup(&mut self, expr: BodyExpressionId, node: &ExpressionNode, res: PomResolution) -> ControlFlow<(), Option<DeclarationId>> {
+        let BodyExpressionKind::MethodCall { receiver: recv, method, .. } = &node.kind else { return ControlFlow::Continue(None) };
+        if let PomResolution::Declaration(function) = res
+            && self.carrier_builtin_of(function).is_some()
+        {
+            return ControlFlow::Continue(Some(function));
         }
-        Some(self.method_call_of(expr, *recv, &receiver, function, args))
+        let name = method.text.as_str();
+        let named = self.state.design.language_items().carrier_method(self.state.design, name);
+        if self.modules().param_receiver(*recv).is_some() {
+            return ControlFlow::Continue(named);
+        }
+        if self.modules().bundle_named_type(*recv).is_some() {
+            return ControlFlow::Continue(None);
+        }
+        let Some(mut carrier) = self.modules().carrier_named(*recv) else { return ControlFlow::Continue(None) };
+        let mut on_array = false;
+        while let CheckedType::Array(element, _) = carrier {
+            carrier = *element;
+            on_array = true;
+        }
+        let lookup = std::rc::Rc::clone(&self.state.lookup);
+        let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
+        for receiver in crate::types::traits::reference_ranks::ReferenceRanks::of(&carrier) {
+            match lookup.candidates(&receiver, name, calling_crate, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+                MethodCandidates::One(_) if on_array => {
+                    self.array_of_carriers_method(expr, method);
+                    return ControlFlow::Break(());
+                }
+                MethodCandidates::One(function) => return ControlFlow::Continue(Some(function)),
+                MethodCandidates::Ambiguous(functions) => {
+                    self.ambiguous_method(expr, &receiver, name, &functions);
+                    return ControlFlow::Break(());
+                }
+                MethodCandidates::None => {}
+            }
+        }
+        if on_array && named.is_some() {
+            self.array_of_carriers_method(expr, method);
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(named)
+    }
+
+    /// `E0211` at the method `method` of the call `expr` when the lookup on the element of an array of carriers found
+    /// `function`: a function of a carrier applies to one carrier, so the call is written on an element, `lines[k].f()` (§5.1.7).
+    fn array_of_carriers_method(&mut self, expr: BodyExpressionId, method: &crate::pom::Name) {
+        let file = self.file_of_expression(expr);
+        let message = format!("the carrier method `{}` is applied to an array of carriers: it is written on an element, `lines[k].{}()` (§5.1.7)", method.text, method.text);
+        self.coded(file, "E0211", method.span, message, "index the array first");
     }
 
     /// A method call on an expression of type `declared` that reads a value of type `recv_ty` (the same but for a carrier): the methods the bounds of a type parameter give, then those of an
@@ -490,12 +535,12 @@ impl ExpressionTyping<'_, '_> {
 
     /// The built-in a stdlib item resolved to, or the built-in row of the language: `Continue` with it (`None` for a method
     /// typed from a signature or from the catalogue), or `Break` with the type of a call that is read or refused here.
-    fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId) -> ControlFlow<Option<CheckedType>, Option<Builtin>> {
+    fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, carrier_method: Option<Builtin>) -> ControlFlow<Option<CheckedType>, Option<Builtin>> {
         let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, resolution: res, .. } = &node.kind else { return ControlFlow::Continue(None) };
         let (recv, span) = (*recv, node.span);
         let builtin = match res {
             // a method of the carrier traits of `std::core`: its value is read from what the receiver is declared as
-            PomResolution::Declaration(_) if let Some(method) = Builtin::resolved(self.state.design, *res) => match method {
+            _ if let Some(method) = carrier_method.filter(|_| self.modules().param_receiver(recv).is_none()) => match method {
                 Builtin::Prev => Some(Builtin::Prev),
                 Builtin::Changed => Some(Builtin::Changed),
                 Builtin::Inflow => return ControlFlow::Break(self.analog().inflow_read(expr, recv, args)),

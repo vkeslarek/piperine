@@ -23,16 +23,6 @@ impl StandardTopCheck {
         assert!(found.iter().any(|(c, m)| c == code && m.contains(words)), "expected {code} naming `{words}`, got {found:?}\n{src}");
     }
 
-    /// The POM refuses `src` with `code`, and checking it adds no `P0001` (the refusal is never masked).
-    fn assert_pom_refusal(src: &str, code: &str) {
-        let design = piperine_language::pom::Design::builder().source("top.msl", src).build();
-        let codes: Vec<String> = design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect();
-        assert!(codes.iter().any(|c| c == code), "expected {code}, got {codes:?}\n{src}");
-        if let Err(found) = Types::check(&design, "Top") {
-            assert!(found.iter().all(|d| d.diagnostic.code != "P0001"), "P0001 masks {code}: {:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        }
-    }
-
     /// The source checks clean.
     fn assert_clean(src: &str) {
         let found = Self::found(src);
@@ -112,13 +102,19 @@ fn element_reads_history_and_probes_type_per_element() {
 
 #[test]
 fn a_carrier_method_on_a_whole_array_is_e0211() {
-    // CV-24 AC 3, §5.1.7: `.prev()`, `.changed()`, `.rise()` on a whole array of carriers is E0211 (raised where the
-    // POM walks the receiver), and the checker adds no P0001 that would mask it
-    for call in ["m.prev()", "m.changed()"] {
-        let src = format!("module Top(in clk: Bit) {{ signal m: [Bit<u8>; 4] = [0; 4]; }}\ndigital for Top {{ on clk.rise() {{ let a = {call}; }} }}");
-        StandardTopCheck::assert_pom_refusal(&src, "E0211");
+    // CV-24 AC 3, §5.1.7: `.prev()`, `.changed()`, `.others()`, `.rise()` on a whole array of carriers is E0211, raised once
+    // by the type check (the POM refuses nothing), and the checker adds no P0001 that would mask it
+    let count = |found: &[(String, String)], code: &str| found.iter().filter(|(c, _)| c == code).count();
+    for call in ["m.prev()", "m.changed()", "m.others()"] {
+        let src = format!("module Top(in clk: Bit) {{ signal m: [Bit<u8>; 2] = [0; 2]; }}\ndigital for Top {{ on clk.rise() {{ let a = {call}; }} }}");
+        let found = StandardTopCheck::found(&src);
+        assert_eq!(count(&found, "E0211"), 1, "{call} is E0211 once: {found:?}");
+        assert_eq!(count(&found, "P0001"), 0, "{call} is no P0001: {found:?}");
+        let design = piperine_language::pom::Design::builder().source("top.msl", &src).build();
+        assert!(design.diagnostics().iter().all(|d| d.diagnostic.code != "E0211"), "the POM refuses nothing: {:?}", design.diagnostics());
     }
-    StandardTopCheck::assert_pom_refusal("module Top() { signal l: [Bit; 4] = [false; 4]; }\ndigital for Top { on l.rise() { } }", "E0211");
+    let found = StandardTopCheck::found("module Top() { signal l: [Bit; 4] = [false; 4]; }\ndigital for Top { on l.rise() { } }");
+    assert_eq!(count(&found, "E0211"), 1, "`rise` on a whole array is E0211 once: {found:?}");
 }
 
 /// The module `Top` of the commit and definition tests: arrays of carriers, a struct-valued carrier and a carrier of

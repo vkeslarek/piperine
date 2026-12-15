@@ -81,11 +81,13 @@ impl TraitTyping<'_, '_> {
         Declaration::new(self.state.design, decl).as_struct().is_some_and(|declared| declared.is_bundle())
     }
 
-    /// Whether the carriers two `impl`s of one nature are written for have a value type in common: the same primitive or the
-    /// same struct, or an `impl` that names none and so is written for every carrier of the nature.
+    /// Whether the carriers two `impl`s of one nature are written for have a value type in common: the shapes they write
+    /// overlap, or an `impl` that names none is written for every carrier of the nature.
     fn carried_values_overlap(first: &ImplEntry, second: &ImplEntry) -> bool {
-        let names_none = |entry: &ImplEntry| entry.carried.is_none() && entry.carried_nominal.is_none() && entry.carried_shape.is_none();
-        names_none(first) || names_none(second) || (first.carried.is_some() && first.carried == second.carried) || (first.carried_nominal.is_some() && first.carried_nominal == second.carried_nominal) || (first.carried_shape.is_some() && first.carried_shape == second.carried_shape)
+        match (&first.carried, &second.carried) {
+            (Some(first), Some(second)) => first.overlaps(second),
+            _ => true,
+        }
     }
 
     /// The type the `impl` `decl` is written for.

@@ -1,5 +1,6 @@
 //! Typing of traits and `impl`s (§3.7): [`TraitTyping`] and the table it reads.
 
+mod carried_value;
 mod coherence;
 pub(super) mod inherent_overlap;
 mod intrinsic_impls;

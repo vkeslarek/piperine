@@ -139,12 +139,16 @@ fn a_bundle_declared_as_a_value_is_e0264() {
 
 #[test]
 fn a_carrier_method_on_a_whole_bundle_is_e0211() {
-    // §7 rule 12, §5.1: carrier methods apply to a field, not to the bundle; the message names the bundle and the method
-    let design = Bundles::design("struct Stream { out valid: Bit, in ready: Bit }\nmodule Top(tx: Stream, in clk: Bit) { let a = tx.valid.changed(); let b = tx.changed(); }\n");
-    assert_eq!(Bundles::spans(&design, "E0211"), ["changed"], "only the whole bundle: {:?}", design.diagnostics());
-    let message = &design.diagnostics().iter().find(|d| d.diagnostic.code == "E0211").expect("E0211").diagnostic.message;
-    assert!(message.contains("`changed`") && message.contains("`Stream`"), "names the method and the bundle: {message}");
+    // §7 rule 12, §5.1: carrier methods apply to a field, not to the bundle; the type check says it, once, naming the bundle and the method
+    let found = |src: &str| match piperine_language::types::Types::check(&Bundles::design(src), "Top") {
+        Ok(_) => Vec::new(),
+        Err(found) => found,
+    };
+    let whole = found("struct Stream { out valid: Bit, in ready: Bit }\nmodule Top(tx: Stream, in clk: Bit) { let a = tx.valid.changed(); let b = tx.changed(); }\n");
+    let at: Vec<&str> = whole.iter().filter(|d| d.diagnostic.code == "E0211").map(|d| d.diagnostic.message.as_str()).collect();
+    assert_eq!(at.len(), 1, "only the whole bundle: {whole:?}");
+    assert!(at[0].contains("`changed`") && at[0].contains("`Stream`"), "names the method and the bundle: {}", at[0]);
     // an `impl` of the bundle that declares the method is that method, not the carrier's
-    let design = Bundles::design("struct Stream { out valid: Bit, in ready: Bit }\nimpl Stream { fn changed(self) -> bool { true } }\nmodule Top(tx: Stream) { let b = tx.changed(); }\n");
-    assert!(Bundles::spans(&design, "E0211").is_empty(), "{:?}", design.diagnostics());
+    let own = found("struct Stream { out valid: Bit, in ready: Bit }\nimpl Stream { fn changed(self) -> bool { true } }\nmodule Top(tx: Stream) { let b = tx.changed(); }\n");
+    assert!(own.iter().all(|d| d.diagnostic.code != "E0211"), "{own:?}");
 }

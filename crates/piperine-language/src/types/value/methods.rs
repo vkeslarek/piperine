@@ -231,13 +231,14 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Whether `function` is one of the four methods of the carrier traits of `std::core` (`changed`, `prev`, `others`,
-    /// `inflow`): the trait's own, or the function of the `impl` that gives it.
-    pub(super) fn is_carrier_function(&self, function: DeclarationId) -> bool {
-        let Some(trait_declaration) = self.trait_of_function(function) else { return false };
-        let Some(name) = self.state.design.declaration_data(function).name.as_ref() else { return false };
-        let declared = self.state.traits.item(trait_declaration, &name.text);
-        declared.and_then(|declared| self.state.design.language_items().item(declared)).is_some_and(|item| item.is_carrier_method())
+    /// The engine of `function` when it is one of the four methods of the carrier traits of `std::core` (`changed`, `prev`,
+    /// `others`, `inflow`), the trait's own or the function of the `impl` that gives it: chosen by the identity of the
+    /// trait's declaration, never by the spelling of the name.
+    pub(super) fn carrier_builtin_of(&self, function: DeclarationId) -> Option<Builtin> {
+        let trait_declaration = self.trait_of_function(function)?;
+        let name = self.state.design.declaration_data(function).name.as_ref()?;
+        let declared = self.state.traits.item(trait_declaration, &name.text)?;
+        self.state.design.language_items().item(declared).filter(|item| item.is_carrier_method()).and_then(Builtin::of)
     }
 
     /// A call `recv.name(args)` of the method `function` of the project: the receiver is the `self`

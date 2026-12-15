@@ -37,7 +37,7 @@ impl<'d> ModelCheck<'d> {
     }
 
     /// Whether `decl` is a module, a function or a `const` of any crate, `std` too, outside a trait
-    /// (a trait function has no body to check), outside every generic item other than itself (a
+    /// (a trait function is seeded only for the default body it gives), outside every generic item other than itself (a
     /// generic function or a method of a generic `impl` is checked once at its definition, Q1 (c); a generic
     /// struct or enum is not).
     fn is_seed(&self, decl: DeclarationId) -> bool {
@@ -47,7 +47,17 @@ impl<'d> ModelCheck<'d> {
             return true;
         }
         let is_item = matches!(data.kind, DeclarationKind::Module(_) | DeclarationKind::Fn(_) | DeclarationKind::Const(_));
-        is_item && !self.is_generic_beyond_a_module(decl) && !data.parent.is_some_and(|p| matches!(self.design.declaration_data(p).kind, DeclarationKind::Trait(_)))
+        is_item && !self.is_generic_beyond_a_module(decl) && (!self.in_trait(decl) || Self::has_body(data))
+    }
+
+    /// Whether `decl` is declared directly in a trait.
+    fn in_trait(&self, decl: DeclarationId) -> bool {
+        self.design.declaration_data(decl).parent.is_some_and(|parent| matches!(self.design.declaration_data(parent).kind, DeclarationKind::Trait(_)))
+    }
+
+    /// Whether the declaration is a function with a body: the default a trait gives, which is checked once, in the trait.
+    fn has_body(data: &crate::pom::DeclarationData) -> bool {
+        matches!(&data.kind, DeclarationKind::Fn(function) if function.body.is_some())
     }
 
     /// Whether `decl` is a generic struct or enum, or sits inside one: those wait for their own phase. A generic function,

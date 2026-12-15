@@ -494,27 +494,14 @@ impl GenericsSolver<'_, '_> {
         None
     }
 
-    /// The functions `name` the traits give a value of the type parameter `param`, one per trait: an item of a trait that
-    /// bounds it (supertraits included), or, when `param` is a trait's own `Self`, of that trait. These are the rank-2
-    /// candidates of §3.7.8 for a parameter; two of them are `E0164` at the caller. Each comes with the arguments the
-    /// bound writes for the trait.
+    /// The functions `name` the traits give a value of the type parameter `param`, one per trait: the rank-2 candidates of
+    /// §3.7.8 for a parameter, collected by the one lookup from the traits that bound it, or from the trait itself when
+    /// `param` is a trait's own `Self`. Two of them are `E0164` at the caller. Each comes with the arguments the bound
+    /// writes for the trait.
     fn trait_method_candidates(&self, param: DeclarationId, name: &str) -> Vec<(DeclarationId, Vec<BodyTypeId>)> {
         let own = matches!(self.state.design.declaration_data(param).kind, DeclarationKind::Trait(_)).then_some((param, Vec::new()));
         let bounded = self.bounds_of(param).into_iter().filter_map(|bound| if let GenericBound::Trait { declaration: decl, arguments } = bound { Some((decl, arguments)) } else { None });
-        let mut pending: std::collections::VecDeque<(DeclarationId, Vec<BodyTypeId>)> = own.into_iter().chain(bounded).collect();
-        let mut seen = std::collections::BTreeSet::new();
-        let mut found = Vec::new();
-        while let Some((tr, arguments)) = pending.pop_front() {
-            if !seen.insert(tr) {
-                continue;
-            }
-            if let Some(item) = self.state.traits.item(tr, name).filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Fn(_))) {
-                found.push((item, arguments));
-            }
-            // a supertrait's arguments are its own, not the bound's
-            pending.extend(self.state.traits.supertraits(tr).into_iter().map(|supertrait| (supertrait, Vec::new())));
-        }
-        found
+        self.state.lookup.bound_candidates(own.into_iter().chain(bounded).collect(), name)
     }
 
     /// `E0161` unless the bounds of `param` include `bound`; `Some(())` when they do.

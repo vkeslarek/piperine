@@ -42,5 +42,7 @@ fn name04_ac3_carrier_method_called_receiver_no_impl_report() {
         let found = CheckedSource::standard_findings(source);
         assert!(found.iter().all(|(found_code, _)| found_code != "P0001"), "{what}: no refusal: {found:?}");
         assert!(found.iter().any(|(found_code, _)| found_code == code), "{what}: {code} in {found:?}");
+        // the code comes from the one lookup, once: a nature without the impl is refused by the method's own row and by no other
+        assert_eq!(found.iter().filter(|(found_code, _)| found_code == code).count(), 1, "{what}: {code} once in {found:?}");
     }
 }

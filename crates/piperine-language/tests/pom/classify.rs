@@ -582,14 +582,16 @@ module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair) {
         let items = design.root().children().into_iter().filter_map(|c| c.as_impl()).filter(|i| i.self_value_type().text() == owner).flat_map(|i| i.items());
         PomResolution::Declaration(items.into_iter().find(|f| f.name() == Some(name)).unwrap_or_else(|| panic!("`{name}` in an impl of {owner}")).id())
     };
+    // a method of a carrier trait of `std::core` is the trait's function, as a blanket `impl` gives it to every carrier
     let builtin = |name: &str| PomResolution::Declaration(design.language_items().carrier_method(&design, name).unwrap_or_else(|| panic!("`{name}` is a method of a carrier trait of `std::core`")));
     // `rise` is declared by the prelude's `impl Bit`.
     let rise = design.nature("Bit").unwrap().impls().into_iter().flat_map(|i| i.items()).find(|f| f.name() == Some("rise")).unwrap();
     let prelude_rise = PomResolution::Declaration(rise.id());
     assert_eq!(PreludeDesign::member_resolution(&design, "clk.rise()"), prelude_rise);
-    // The methods of the carrier traits of `std::core` come first: a user `impl Bit` cannot take `prev` or `changed`.
+    // The methods of the carrier traits of `std::core` are the functions of blanket `impl`s the checker's lookup confirms (§3.7.8).
     assert_eq!(PreludeDesign::member_resolution(&design, "s.changed()"), builtin("changed"));
-    assert_eq!(PreludeDesign::member_resolution(&design, "s.prev()"), builtin("prev"));
+    // a function written for the nature is an inherent candidate, which §3.7.8 ranks before the trait's: this `impl Bit` takes `prev`
+    assert_eq!(PreludeDesign::member_resolution(&design, "s.prev()"), impl_fn("Bit", "prev"));
     assert_eq!(PreludeDesign::member_resolution(&design, "s.others()"), builtin("others"));
     assert_eq!(PreludeDesign::member_resolution(&design, "p.inflow()"), builtin("inflow"));
     // Then the `impl`s of the nature or bundle, then those of the value type.
@@ -964,9 +966,9 @@ nature Disc; impl Discrete<f64> for Disc {}
     }
 }
 
-/// A carrier method called on an array of carriers is `E0211`
-/// and stays `Unresolved`; indexed to an element it resolves to the `impl`
-/// function; a name that is not a carrier method defers with no diagnostic.
+/// A carrier method called on an array of carriers is `E0211`, which the type check raises once (tested in
+/// `types_carriers`); the POM refuses nothing and leaves the member deferred. Indexed to an element it resolves to the `impl`
+/// function.
 #[test]
 fn carrier_method_on_an_array_is_e0211() {
     let src = "\
@@ -982,11 +984,9 @@ module M(arr: [Bit; 2], one: Bit, grid: [[Bit; 2]; 2]) {
 ";
     let design = PreludeDesign::with_prelude(src);
     let at: Vec<(&str, &str)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
-    assert_eq!(at, [("E0211", "rise"), ("E0211", "rise"), ("E0211", "changed")], "{:?}", design.diagnostics());
-    let starts: Vec<usize> = design.diagnostics().iter().map(|d| d.diagnostic.span().range().start).collect();
-    assert_eq!(starts, [src.find("arr.rise").unwrap() + 4, src.find("grid[1].rise").unwrap() + 8, src.find("arr.changed").unwrap() + 4]);
-    assert_eq!(PreludeDesign::member_resolution(&design, "arr.rise()"), PomResolution::Unresolved);
-    assert_eq!(PreludeDesign::member_resolution(&design, "grid[1].rise()"), PomResolution::Unresolved);
+    assert!(at.is_empty(), "the resolution refuses nothing: {:?}", design.diagnostics());
+    assert_eq!(PreludeDesign::member_resolution(&design, "arr.rise()"), PomResolution::Deferred(piperine_language::pom::DeferReason::ReceiverTypeUnknown));
+    assert_eq!(PreludeDesign::member_resolution(&design, "grid[1].rise()"), PomResolution::Deferred(piperine_language::pom::DeferReason::ReceiverTypeUnknown));
     assert_eq!(PreludeDesign::member_resolution(&design, "arr.len()"), PomResolution::Deferred(piperine_language::pom::DeferReason::ReceiverTypeUnknown));
     for call in ["arr[0].rise()", "grid[1][0].rise()", "one.rise()"] {
         assert!(matches!(PreludeDesign::member_resolution(&design, call), PomResolution::Declaration(_)), "{call}");

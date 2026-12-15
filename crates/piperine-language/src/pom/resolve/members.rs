@@ -10,7 +10,6 @@ use super::super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind,
 use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData};
 use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, BodyTypeId};
-use super::super::language_items::LanguageItem;
 use super::super::resolution::{CallClass, DeferReason, PomResolution};
 use crate::msl::Diagnostic;
 
@@ -20,17 +19,6 @@ pub(super) struct Members {
     /// `(field access or method call, what its member names)`.
     pub resolution: Vec<(BodyExpressionId, PomResolution)>,
     pub diagnostics: Vec<(FileId, Diagnostic)>,
-}
-
-/// Where a carrier method was applied that is no carrier (`E0211`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Misapplied {
-    /// The method is applied to a carrier, or to nothing a carrier method is refused on.
-    Nowhere,
-    /// The method is applied to an array of carriers.
-    OnArray,
-    /// The method is applied to this whole bundle.
-    OnBundle(DeclarationId),
 }
 
 /// What the type of a receiver is, as far as declarations say.
@@ -79,22 +67,8 @@ impl<'a> MemberResolution<'a> {
         for i in 0..design.expression_count() {
             let expr = BodyExpressionId(i as u32);
             if let BodyExpressionKind::MethodCall { receiver: recv, method, .. } = &design.expression_node(expr).kind {
-                let (res, misapplied) = reader.method(*recv, &method.text, design.expression_node(expr).owner);
+                let res = reader.method(*recv, &method.text, design.expression_node(expr).owner);
                 out.resolution.push((expr, res));
-                let owner = design.expression_node(expr).owner;
-                match misapplied {
-                    Misapplied::Nowhere => {}
-                    Misapplied::OnArray => {
-                        let message = format!("the carrier method `{}` is applied to an array of carriers", method.text);
-                        out.diagnostics.push((design.declaration_data(owner).file, Diagnostic::new("E0211", message, method.span, "index the array first")));
-                    }
-                    // §7 rule 12: carrier methods apply to a field, not to the bundle
-                    Misapplied::OnBundle(bundle) => {
-                        let name = design.declaration_data(bundle).name.as_ref().map_or("", |n| n.text.as_str());
-                        let message = format!("the carrier method `{}` is applied to the bundle `{name}`: it applies to a field of it (§7 rule 12, §5.1)", method.text);
-                        out.diagnostics.push((design.declaration_data(owner).file, Diagnostic::new("E0211", message, method.span, "call it on a field")));
-                    }
-                }
             }
             if let BodyExpressionKind::Field { expression: recv, name, .. } = &design.expression_node(expr).kind {
                 let (res, error) = reader.field(*recv, &name.text, design.expression_node(expr).owner);
@@ -184,61 +158,44 @@ impl<'a> MemberResolution<'a> {
         false
     }
 
-    /// The method `name` of the receiver: the carrier built-ins, then the
-    /// `impl`s of its nature or bundle, then those of the value it reads. The
-    /// second answer says whether a carrier method was applied to an array of carriers or to a whole bundle (`E0211`).
-    fn method(&self, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Misapplied) {
+    /// The method `name` of the receiver: the `impl`s of its nature or bundle, then those of the value it reads. The
+    /// methods the carrier traits of `std::core` give (`changed`, `prev`, `others`, `inflow`) are no business of the
+    /// resolution: they are `impl`s with a bound (`N: Discrete<V>`), found by the checker's one method lookup (§3.7.8).
+    fn method(&self, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> PomResolution {
         let design = self.design;
         let in_impls = |target: DeclarationId| design.impls_while_resolving(target).into_iter().find_map(|i| self.child_fn(i, name)).map(PomResolution::Declaration);
         let carrier_method = |nature: Option<DeclarationId>| -> Option<PomResolution> {
-            design.language_items().carrier_method(design, name).map(PomResolution::Declaration).or_else(|| {
-                let nature = nature?;
-                in_impls(nature).or_else(|| {
-                    let ty = design.discrete_value_while_resolving(nature)?.written;
-                    match design.type_resolution(ty) {
-                        PomResolution::Declaration(value) => in_impls(value),
-                        _ => None,
-                    }
-                })
-            })
+            nature.and_then(|nature| in_impls(nature).or_else(|| {
+                let ty = design.discrete_value_while_resolving(nature)?.written;
+                match design.type_resolution(ty) {
+                    PomResolution::Declaration(value) => in_impls(value),
+                    _ => None,
+                }
+            }))
             // Last: a blanket `impl<T: Repr> Tr for T`, which every carrier satisfies (§4).
             .or_else(|| self.blanket_method(name, owner).map(PomResolution::Declaration))
         };
         let found = match self.receiver(recv) {
             MemberReceiver::Carrier(nature) => carrier_method(nature),
-            MemberReceiver::CarrierArray(nature, _) => {
-                return match carrier_method(nature) {
-                    Some(_) => (PomResolution::Unresolved, Misapplied::OnArray),
-                    None => (PomResolution::Deferred(DeferReason::ReceiverTypeUnknown), Misapplied::Nowhere),
-                };
-            }
-            MemberReceiver::Struct(s) => match in_impls(s) {
-                Some(found) => Some(found),
-                // a method of the carrier traits of `std::core` on a whole bundle (§7 rule 12)
-                None if matches!(&design.declaration_data(s).kind, DeclarationKind::Struct(data) if data.bundle == Some(true)) && design.language_items().carrier_method(design, name).is_some() => {
-                    return (PomResolution::Unresolved, Misapplied::OnBundle(s));
-                }
-                None => None,
-            },
+            MemberReceiver::CarrierArray(..) | MemberReceiver::StructArray(_) | MemberReceiver::InstanceArray(_) | MemberReceiver::Unknown => return PomResolution::Deferred(DeferReason::ReceiverTypeUnknown),
+            MemberReceiver::Struct(s) => in_impls(s),
             MemberReceiver::Instance(_) => None,
-            MemberReceiver::StructArray(_) | MemberReceiver::InstanceArray(_) | MemberReceiver::Unknown => return (PomResolution::Deferred(DeferReason::ReceiverTypeUnknown), Misapplied::Nowhere),
         };
-        (found.unwrap_or(PomResolution::Unresolved), Misapplied::Nowhere)
+        found.unwrap_or(PomResolution::Unresolved)
     }
 
-    /// The method `name` of a trait that a blanket `impl<T: B> Tr for T` gives every carrier, `B`
-    /// absent or the core `Repr` (the value type of a nature is `Repr`). The impls are read in
-    /// declaration order (two visible ones: the first wins, G.67); only a trait in scope for the
-    /// code of `owner` counts; no trait is solved, so any other bound is left to a type checker.
+    /// The method `name` of a trait that a blanket `impl<T: B> Tr for T` gives every carrier, in the traits in scope for the
+    /// code of `owner`. The impls are read in declaration order (two visible ones: the first wins, G.67); no bound is
+    /// solved here, so the `impl` found is a candidate the type checker's one method lookup confirms or overrules (§3.7.8): the
+    /// methods of `Changes`, `Shared` and `Conserved` are such impls, with a bound a nature meets or does not.
     fn blanket_method(&self, name: &str, owner: DeclarationId) -> Option<DeclarationId> {
         let design = self.design;
         (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).find_map(|imp| {
             let DeclarationKind::Impl(i) = &design.declaration_data(imp).kind else { return None };
             let BodyTypeKind::Path(self_path) = &design.type_node(i.self_value_type).kind else { return None };
             let Some(PomResolution::Declaration(generic)) = design.path_node(*self_path).segments.last().map(|s| s.resolution) else { return None };
-            let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.declaration_data(generic).kind else { return None };
-            let only_repr = bounds.iter().all(|b| design.path_node(*b).segments.last().is_some_and(|s| design.language_items().names(s.resolution, LanguageItem::Repr)));
-            if !only_repr || design.declaration_data(generic).parent != Some(imp) {
+            let DeclarationKind::GenericParam(GenericParamData::Type { .. }) = &design.declaration_data(generic).kind else { return None };
+            if design.declaration_data(generic).parent != Some(imp) {
                 return None;
             }
             let Some(PomResolution::Declaration(tr)) = i.trait_.and_then(|t| design.path_node(t).segments.last().map(|s| s.resolution)) else { return None };
