@@ -6,6 +6,7 @@
 use piperine_language::pom::Design;
 use piperine_language::types::{Capture, CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
+use piperine_language_fixtures::generic_sources::GenericSources;
 use piperine_language_fixtures::pom::PomSource;
 
 // ---- T11: places, `let mut` and assignment -------------------------------------------------
@@ -400,6 +401,26 @@ fn an_underscore_in_the_signature_of_an_item_is_e0181() {
     for (items, body) in cases {
         let outcome = CheckedSource::outcome(&CheckedSource::source(items, body));
         assert_eq!(outcome, [("E0181".to_string(), UNDERSCORE.to_string())], "{items}");
+    }
+}
+
+#[test]
+fn an_underscore_in_a_trait_method_signature_is_e0181() {
+    // §1.2.12 and CALL-02: `_` is nowhere in the signature of an item, and a method a trait declares is one, as a `fn`, a method of
+    // an `impl`, a `const` and a field are: `E0181` with the message of an item signature, the trait used or not
+    const UNDERSCORE: &str = "`_` in the signature of an item: an item's types are written (§1.2.12)";
+    let cases = [
+        ("trait TU { fn m(self) -> _; }\nimpl TU for f64 { fn m(self) -> f64 { self } }", "let r = 1.0.m();"),
+        ("trait TU { fn m(self, k: _) -> f64; }\nimpl TU for f64 { fn m(self, k: f64) -> f64 { self } }", "let r = 1.0.m(2.0);"),
+    ];
+    for (items, body) in cases {
+        let outcome = CheckedSource::outcome(&CheckedSource::source(items, body));
+        assert_eq!(outcome, [("E0181".to_string(), UNDERSCORE.to_string())], "{items}");
+    }
+    // a trait nothing implements or calls is checked all the same (VIS-03), the `_` inside a type of its signature too
+    for item in ["trait TU { fn m(self) -> _; }", "trait TU { fn m(self) -> [_; 2]; }", "trait TU { fn m(self, k: Option<_>) -> f64; }"] {
+        let found = GenericSources::standard_found(&format!("{item}\nmodule Top() {{ }}"));
+        assert_eq!(found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>(), [("E0181".to_string(), UNDERSCORE.to_string())], "{item}");
     }
 }
 

@@ -5992,7 +5992,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `control::an_underscore_in_a_trait_method_signature_is_e0181` passes (`lang-types-patterns`)
+- [x] `control::an_underscore_in_a_trait_method_signature_is_e0181` passes (`lang-types-patterns`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_patterns/control.rs`
 **Gate**: Build; Run lang-types-patterns
