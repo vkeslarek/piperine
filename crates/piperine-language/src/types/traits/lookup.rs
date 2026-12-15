@@ -1,0 +1,164 @@
+//! Method lookup, stated once (part I §3.7.8, P1.9): the candidates of `x.f(..)` for a receiver of type `T`, taken rank
+//! by rank, the first rank with a candidate deciding. Rank 1 is the functions of the inherent `impl`s of `T`; rank 2 the
+//! functions of the traits implemented for `T` by an `impl` the crate of the call can see, the trait being in scope or
+//! not. Every receiver, a value of `std` or of the project, a nature, a carrier or a bundle, is looked up by this one
+//! rule; what a reference reads is a further receiver whose two ranks follow the reference's own.
+
+use std::rc::Rc;
+
+use crate::pom::{Crate, CrateId, Declaration, DeclarationId, DeclarationKind, Design, Reflect};
+
+use crate::types::CheckedType;
+
+use super::impl_table::{BoundOracle, ImplEntry, ImplTable};
+
+/// A rank of the lookup of §3.7.8, in the order the ranks are tried.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MethodRank {
+    /// The functions of the inherent `impl`s of the receiver's type.
+    Inherent,
+    /// The functions of the traits implemented for the receiver's type by an `impl` the calling crate can see.
+    Trait,
+}
+
+impl MethodRank {
+    /// The ranks in the order the lookup tries them.
+    pub const ORDER: [MethodRank; 2] = [MethodRank::Inherent, MethodRank::Trait];
+}
+
+/// What the lookup of a method name finds on one receiver type: the candidates of the first rank that has any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MethodCandidates {
+    /// No rank has a candidate: the name is no method of the type (`E0161`).
+    None,
+    /// The first rank with a candidate has exactly one: the function the call reaches.
+    One(DeclarationId),
+    /// The first rank with a candidate has several (`E0164`), in declaration order of their `impl`s.
+    Ambiguous(Vec<DeclarationId>),
+}
+
+impl MethodCandidates {
+    /// The result of one rank's candidates: none, one, or several.
+    fn of(mut candidates: Vec<DeclarationId>) -> MethodCandidates {
+        match candidates.len() {
+            0 => MethodCandidates::None,
+            1 => MethodCandidates::One(candidates.remove(0)),
+            _ => MethodCandidates::Ambiguous(candidates),
+        }
+    }
+}
+
+/// The crates each crate of a design can see: itself, every crate it depends on, directly or through another, and `std`,
+/// which every crate depends on implicitly.
+#[derive(Debug, Clone)]
+struct CrateVisibility {
+    /// For each crate by index, whether it sees the crate of each index.
+    sees: Vec<Vec<bool>>,
+}
+
+impl CrateVisibility {
+    /// The visibility of the crates of `design`, by a walk of each crate's dependency edges.
+    fn of(design: &Design) -> CrateVisibility {
+        let crates = design.crates();
+        let std = design.std_crate().id();
+        let sees = crates.iter().map(|from| Self::reached_from(&crates, from.id(), std)).collect();
+        CrateVisibility { sees }
+    }
+
+    /// Whether each of `crates` is reached from `start` along dependency edges, `start` and `std` included.
+    fn reached_from(crates: &[Crate<'_>], start: CrateId, std: CrateId) -> Vec<bool> {
+        let mut reached = vec![false; crates.len()];
+        let mut pending = vec![start, std];
+        while let Some(at) = pending.pop() {
+            if std::mem::replace(&mut reached[at.index()], true) {
+                continue;
+            }
+            pending.extend(crates[at.index()].dependencies().into_iter().map(|(_, dependency)| dependency.id()));
+        }
+        reached
+    }
+
+    /// Whether code written in `calling` can see an `impl` written in `written`.
+    fn sees(&self, calling: CrateId, written: CrateId) -> bool {
+        self.sees.get(calling.index()).and_then(|row| row.get(written.index())).copied().unwrap_or(false)
+    }
+}
+
+/// The one rule of method lookup (§3.7.8) over the trait table of a design.
+#[derive(Debug, Clone)]
+pub struct MethodLookup<'d> {
+    /// The design whose crates and declarations the lookup reads.
+    design: &'d Design,
+    /// The traits and `impl`s of the design.
+    table: Rc<ImplTable<'d>>,
+    /// Which crate sees which, for rank 2.
+    visibility: CrateVisibility,
+}
+
+impl<'d> MethodLookup<'d> {
+    /// The lookup of `design` over its trait table `table`.
+    pub fn new(design: &'d Design, table: Rc<ImplTable<'d>>) -> MethodLookup<'d> {
+        MethodLookup { design, table, visibility: CrateVisibility::of(design) }
+    }
+
+    /// The candidates of the method `name` on a receiver of type `receiver`, called from code of the crate
+    /// `calling_crate`: the first rank of [`MethodRank::ORDER`] that has one decides. `oracle` answers the bounds of a
+    /// blanket `impl`.
+    pub fn candidates(&self, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> MethodCandidates {
+        for rank in MethodRank::ORDER {
+            let found = self.rank_candidates(rank, receiver, name, calling_crate, oracle);
+            if !found.is_empty() {
+                return MethodCandidates::of(found);
+            }
+        }
+        MethodCandidates::None
+    }
+
+    /// The crate the declaration `declaration` is written in: the calling crate of a call in its body.
+    pub fn crate_of(&self, declaration: DeclarationId) -> CrateId {
+        Declaration::new(self.design, declaration).owning_crate().id()
+    }
+
+    /// The candidates of one rank, in declaration order of their `impl`s.
+    pub fn rank_candidates(&self, rank: MethodRank, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<DeclarationId> {
+        match rank {
+            MethodRank::Inherent => self.inherent_candidates(receiver, name),
+            MethodRank::Trait => self.trait_candidates(receiver, name, calling_crate, oracle),
+        }
+    }
+
+    /// Rank 1: the function `name` of each inherent `impl` written for `receiver`.
+    fn inherent_candidates(&self, receiver: &CheckedType, name: &str) -> Vec<DeclarationId> {
+        let inherent = self.table.impls().iter().filter(|entry| entry.trait_declaration.is_none() && self.table.targets(entry, receiver));
+        inherent.filter_map(|entry| self.function(entry.declaration, name)).collect()
+    }
+
+    /// Rank 2: for each trait implemented for `receiver` by an `impl` the calling crate sees, the function `name` that
+    /// `impl` gives, its own or the trait's. One candidate per trait: the `impl`s of one trait with other arguments
+    /// (`Resolve<A>`, `Resolve<B>`) give one function, taken from the first that applies.
+    fn trait_candidates(&self, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<DeclarationId> {
+        let mut traits = Vec::new();
+        let mut found = Vec::new();
+        for entry in self.table.impls() {
+            let Some(trait_declaration) = entry.trait_declaration else { continue };
+            if traits.contains(&trait_declaration) || !self.is_seen(entry, calling_crate) || !self.table.applies(entry, receiver, oracle) {
+                continue;
+            }
+            if let Some(function) = self.function(entry.declaration, name).or_else(|| self.function(trait_declaration, name)) {
+                traits.push(trait_declaration);
+                found.push(function);
+            }
+        }
+        found
+    }
+
+    /// Whether code of `calling_crate` sees the `impl` `entry`: it is written in that crate or in one it depends on.
+    fn is_seen(&self, entry: &ImplEntry, calling_crate: CrateId) -> bool {
+        self.visibility.sees(calling_crate, self.crate_of(entry.declaration))
+    }
+
+    /// The function `name` among the items of `owner`, an `impl` or a trait.
+    fn function(&self, owner: DeclarationId, name: &str) -> Option<DeclarationId> {
+        self.table.item(owner, name).filter(|item| matches!(self.design.declaration_data(*item).kind, DeclarationKind::Fn(_)))
+    }
+}

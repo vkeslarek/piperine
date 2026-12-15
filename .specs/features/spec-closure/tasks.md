@@ -5631,8 +5631,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C63 (NAME-06 AC 1): `lookup::name06_ac1_x_f_called_x_t_take_first` passes (`lang-types-generics`)
-- [ ] C69 (NAME-06 AC 7): `lookup::name06_ac7_trait_impl_exists_crate_calling_crate_does` passes (`lang-types-generics`)
+- [x] C63 (NAME-06 AC 1): `lookup::name06_ac1_x_f_called_x_t_take_first` passes (`lang-types-generics`)
+- [x] C69 (NAME-06 AC 7): `lookup::name06_ac7_trait_impl_exists_crate_calling_crate_does` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics

@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Declaration, DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, FileId, LanguageItem, Reflect};
+use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, FileId, LanguageItem};
 
 use super::attributes::AttributeCatalogue;
 use super::generics::tables::GenericsTables;
@@ -68,6 +68,8 @@ pub(super) struct CheckState<'d> {
     pub(super) generics: GenericsTables,
     /// The traits and `impl`s of the design (§3.7), built once.
     pub(super) traits: std::rc::Rc<super::ImplTable<'d>>,
+    /// Method lookup over `traits` (§3.7.8), built once with the crates each crate sees.
+    pub(super) lookup: std::rc::Rc<super::MethodLookup<'d>>,
     /// The tables the elaborator reads once the check is done: types, callees, layouts, instantiations.
     pub(super) result: Types<'d>,
 }
@@ -96,6 +98,7 @@ pub(super) struct Diagnostics {
 impl<'d> CheckState<'d> {
     /// The empty state of a check of `design`.
     fn new(design: &'d Design) -> Self {
+        let traits = std::rc::Rc::new(super::ImplTable::new(design));
         CheckState {
             design,
             diagnostics: Diagnostics::default(),
@@ -104,7 +107,8 @@ impl<'d> CheckState<'d> {
             analog: AnalogTables::new(design),
             carriers: CarrierTables::default(),
             generics: GenericsTables::default(),
-            traits: std::rc::Rc::new(super::ImplTable::new(design)),
+            traits: std::rc::Rc::clone(&traits),
+            lookup: std::rc::Rc::new(super::MethodLookup::new(design, traits)),
             result: Types::empty(design),
         }
     }
@@ -149,11 +153,6 @@ impl<'d> Checker<'d> {
     /// The view that types discrete carriers.
     pub(super) fn carriers(&mut self) -> CarrierTyping<'_, 'd> {
         CarrierTyping::new(self)
-    }
-
-    /// Whether the project itself defines a method called `name`, in an `impl` or a `trait`.
-    pub(super) fn project_defines(&self, name: &str) -> bool {
-        self.state.traits.defines_method(name, |decl| self.is_std(decl))
     }
 
     /// Check `top` and everything it reaches: the table, or the diagnostics in source order.
@@ -268,11 +267,6 @@ impl<'d> Checker<'d> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         self.refuse(file, span, form);
-    }
-
-    /// Whether `decl` is written in the standard library.
-    pub(super) fn is_std(&self, decl: DeclarationId) -> bool {
-        Declaration::new(self.state.design, decl).owning_crate().is_std()
     }
 
     /// The file the expression `expr` is written in.

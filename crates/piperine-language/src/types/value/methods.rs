@@ -11,7 +11,7 @@ use crate::types::generics::bounds::BoundCheck;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
-use crate::types::{Callee, GenericValue, Instantiation, CalleeMethod, Substitution, CheckedType};
+use crate::types::{Callee, GenericValue, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -116,15 +116,17 @@ impl ExpressionTyping<'_, '_> {
         self.generics().written_arguments_fit(function, written, file, span).then_some(())
     }
 
-    /// The function `name` that `recv_ty` has as a method: its inherent `impl`'s, else the one a trait
-    /// gives it (§3.7.8). `None` when the project writes none for the type.
-    pub(super) fn method_of(&mut self, recv_ty: &CheckedType, name: &str) -> Option<DeclarationId> {
-        if let Some(own) = self.state.traits.inherent(recv_ty, name) {
-            return Some(own);
+    /// The function `name` that `recv_ty` has as a method at the call `expr`, by the one lookup of §3.7.8: the first rank
+    /// with a candidate, rank 2 holding the trait `impl`s the crate of the call sees. Two candidates of one rank give the
+    /// first in declaration order (Appendix G.67). `None` when no rank has one.
+    pub(super) fn method_of(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str) -> Option<DeclarationId> {
+        let lookup = std::rc::Rc::clone(&self.state.lookup);
+        let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
+        match lookup.candidates(recv_ty, name, calling_crate, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)) {
+            MethodCandidates::One(function) => Some(function),
+            MethodCandidates::Ambiguous(functions) => functions.first().copied(),
+            MethodCandidates::None => None,
         }
-        let table = std::rc::Rc::clone(&self.state.traits);
-        let visible = table.visible(recv_ty, name, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound));
-        visible.into_iter().find(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Fn(_)))
     }
 
     /// A call `recv.name(args)` of the method `function` of the project: the receiver is the `self`

@@ -405,12 +405,6 @@ impl Length {
 }
 
 impl CheckedType {
-    /// Whether the methods of the type are a closed set (Appendix H rule 1): a name no `impl` of `std` gives such a type is
-    /// `E0161`, and on any other type the subset has not closed yet it is `P0001`.
-    pub fn has_closed_methods(&self) -> bool {
-        matches!(self, CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::Bool | CheckedType::Option(_) | CheckedType::Array(..) | CheckedType::Range { .. } | CheckedType::Iterator { .. })
-    }
-
     /// The array of `length` elements of `element`.
     pub fn array(element: CheckedType, length: u64) -> CheckedType {
         CheckedType::Array(Box::new(element), Length::Fixed(length))

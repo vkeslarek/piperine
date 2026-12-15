@@ -420,7 +420,7 @@ impl ExpressionTyping<'_, '_> {
         // §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`)
         if let Some(bundle) = self.modules().bundle_named_type(*recv) {
             self.state.result.expressions[recv.index()] = Some(bundle.clone());
-            let Some(function) = self.method_of(&bundle, name) else {
+            let Some(function) = self.method_of(expr, &bundle, name) else {
                 let message = format!("no method `{name}` on `{}`", bundle.name(self.state.design));
                 self.coded(file, "E0161", method.span, message, "a bundle has the functions of its `impl` and no others");
                 return None;
@@ -429,7 +429,7 @@ impl ExpressionTyping<'_, '_> {
         }
         // §3.1.7: a method of a carrier is the carrier's own (above), then the `impl`s of its nature, then the value's
         if let Some(carrier @ CheckedType::Carrier { .. }) = self.modules().carrier_named(*recv)
-            && let Some(function) = self.method_of(&carrier, name)
+            && let Some(function) = self.method_of(expr, &carrier, name)
         {
             self.infer(*recv)?;
             return self.method_call_of(expr, *recv, &carrier, function, args);
@@ -450,9 +450,9 @@ impl ExpressionTyping<'_, '_> {
         // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an
         // enum, and the intrinsic methods `std` declares (Appendix H); an integer range with both bounds also has the methods
         // of the iterator it is (H.6 rule 3)
-        let found = match self.method_of(&recv_ty, name) {
+        let found = match self.method_of(expr, &recv_ty, name) {
             Some(function) => Some((function, recv_ty.clone())),
-            None => recv_ty.range_iterator().and_then(|iterator| self.method_of(&iterator, name).map(|function| (function, iterator))),
+            None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name).map(|function| (function, iterator))),
         };
         let Some((function, receiver)) = found else { return self.method_not_found(node, &recv_ty, file) };
         match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
@@ -490,24 +490,17 @@ impl ExpressionTyping<'_, '_> {
         ControlFlow::Continue(builtin)
     }
 
-    /// A method no `impl` gives the type of its receiver: `E0161` naming it (Appendix H rule 1), or `P0001` on a type whose
-    /// methods the subset does not close yet, with the arguments typed all the same.
+    /// A method no rank of the lookup (§3.7.8) gives the type of its receiver, whatever the type: `E0161` naming it, with the
+    /// arguments typed all the same.
     pub(super) fn method_not_found(&mut self, node: &ExpressionNode, recv_ty: &CheckedType, file: FileId) -> Option<CheckedType> {
         let BodyExpressionKind::MethodCall { method, arguments: args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
         let type_name = recv_ty.name(self.state.design);
-        // a method the language took out (§1.4.6, §3.3) is no method of any type
-        let removed_help = if self.project_defines(name) { None } else { crate::msl::diagnostic::RemovedNames::method_help(name) };
-        // a struct or an enum has the project's methods and no others (§3.1.7), so a miss is absent
-        let own_only = matches!(recv_ty, CheckedType::Struct(_) | CheckedType::Enum(_));
-        // a carrier method (`changed`, `prev`, ..) is no method of a value's type either (Appendix H rule 1)
-        if removed_help.is_some() || own_only || (recv_ty.has_closed_methods() && !self.project_defines(name)) {
-            let message = format!("no method `{name}` on `{type_name}`");
-            let diagnostic = crate::msl::Diagnostic::new("E0161", message, method.span, format!("`{type_name}` has no such method (Appendix H)"));
-            self.report(file, removed_help.map_or(diagnostic.clone(), |help| diagnostic.with_help(help)));
-        } else {
-            self.refuse_with(file, method.span, ValueForm::MethodOn, [name.to_string(), type_name.to_string()]);
-        }
+        // a method the language took out (§1.4.6, §3.3) is no method of any type: the help names what replaced it
+        let removed_help = crate::msl::diagnostic::RemovedNames::method_help(name);
+        let message = format!("no method `{name}` on `{type_name}`");
+        let diagnostic = crate::msl::Diagnostic::new("E0161", message, method.span, format!("`{type_name}` has no such method (Appendix H)"));
+        self.report(file, removed_help.map_or(diagnostic.clone(), |help| diagnostic.with_help(help)));
         for arg in args {
             self.infer(arg.value);
         }

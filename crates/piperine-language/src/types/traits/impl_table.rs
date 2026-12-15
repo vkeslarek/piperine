@@ -1,7 +1,7 @@
 //! The traits and `impl`s of a design as one table (part I §3.1, §3.7): every trait
 //! with its items and supertraits, every inherent `impl`, every trait `impl` and every blanket
-//! `impl<T: B> Tr for T`. It answers four questions, each by one method: the inherent item `name`
-//! of a type; the trait item `name` visible on a type; the implementation of a trait item for a
+//! `impl<T: B> Tr for T`. It answers three questions, each by one method: whether an `impl` applies
+//! to a type (what method lookup, `lookup.rs`, asks of each `impl`); the implementation of a trait item for a
 //! concrete type, the `impl`'s own item or else the trait's default body; and whether a type
 //! implements a trait. A blanket `impl` applies to the types its bounds admit, which the table
 //! cannot decide alone, so each question that reaches one takes the check of a bound.
@@ -76,13 +76,6 @@ impl<'d> ImplTable<'d> {
         &self.impls
     }
 
-    /// Whether a project's own `impl` or trait (the standard library's left out) defines a function
-    /// called `name`: a method the checker must not answer from the Appendix H catalogue alone.
-    pub fn defines_method(&self, name: &str, is_std: impl Fn(DeclarationId) -> bool) -> bool {
-        let owners = self.impls.iter().map(|entry| entry.declaration).chain(self.traits.iter().copied());
-        owners.filter(|owner| !is_std(*owner)).any(|owner| self.design.declaration_data(owner).children.iter().any(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::Fn(_)) && self.design.declaration_data(*child).name.as_ref().is_some_and(|n| n.text == name)))
-    }
-
     /// The functions that implement the function `function` of a library trait (`BitAnd::bitand`, the language item
     /// `item`) in the `impl`s written for `ty` (`impl BitAnd for Logic`), in declaration order: each `impl`'s item of the
     /// function's name (§3.7.4). A blanket `impl` is not asked; none when `std` declares no such function.
@@ -132,33 +125,6 @@ impl<'d> ImplTable<'d> {
             let data = self.design.declaration_data(*child);
             matches!(data.kind, DeclarationKind::Fn(_) | DeclarationKind::Const(_)) && data.name.as_ref().is_some_and(|n| n.text == name)
         })
-    }
-
-    /// The item `name` of the inherent `impl` of `ty`, a function or a constant (`Logic::Z`).
-    pub fn inherent(&self, ty: &CheckedType, name: &str) -> Option<DeclarationId> {
-        self.impls.iter().filter(|entry| entry.trait_declaration.is_none() && self.targets(entry, ty)).find_map(|entry| self.item(entry.declaration, name))
-    }
-
-    /// The items called `name` that a trait gives `ty`: the `impl`'s own, else the trait's (a default
-    /// body or the declaration the `impl` inherits), in declaration order of the `impl`s. More than
-    /// one is two traits giving the name (G.67), which the caller reports.
-    pub fn visible(&self, ty: &CheckedType, name: &str, oracle: BoundOracle<'_>) -> Vec<DeclarationId> {
-        let mut found = Vec::new();
-        for entry in &self.impls {
-            // the items of an `impl Repr for T` are methods of `T` (`x.encode()`); the trait has no body to default to
-            if entry.language_trait.is_some() && self.targets(entry, ty) {
-                found.extend(self.item(entry.declaration, name));
-                continue;
-            }
-            let Some(trait_decl) = entry.trait_declaration else { continue };
-            if !self.applies(entry, ty, oracle) {
-                continue;
-            }
-            if let Some(item) = self.item(entry.declaration, name).or_else(|| self.item(trait_decl, name)) {
-                found.push(item);
-            }
-        }
-        found
     }
 
     /// The implementation of the trait item `trait_item` (a function or a constant of a trait) for
@@ -252,7 +218,7 @@ impl<'d> ImplTable<'d> {
     }
 
     /// Whether `entry` is written for `ty`, its bounds not asked: a blanket `impl` is written for every type.
-    fn targets(&self, entry: &ImplEntry, ty: &CheckedType) -> bool {
+    pub fn targets(&self, entry: &ImplEntry, ty: &CheckedType) -> bool {
         match (&entry.target, ty) {
             (ImplTarget::Declared(decl), CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) => nominal.declaration == *decl,
             (ImplTarget::Declared(decl), CheckedType::Node(nature)) => nature == decl,
@@ -274,7 +240,7 @@ impl<'d> ImplTable<'d> {
     }
 
     /// Whether `entry` applies to `ty`: written for it, or blanket with every bound satisfied.
-    fn applies(&self, entry: &ImplEntry, ty: &CheckedType, oracle: BoundOracle<'_>) -> bool {
+    pub fn applies(&self, entry: &ImplEntry, ty: &CheckedType, oracle: BoundOracle<'_>) -> bool {
         match &entry.target {
             ImplTarget::Blanket(bounds) => bounds.iter().all(|bound| oracle(ty, bound)),
             _ => self.targets(entry, ty),

@@ -10,7 +10,7 @@ use piperine_language_fixtures::pom::PomSource;
 const HEAD: &str = GenericSources::HEAD;
 
 use piperine_language::pom::{DeclarationId, DeclarationKind, Design, Reflect};
-use piperine_language::types::{ImplTable, CheckedType};
+use piperine_language::types::{ImplTable, CheckedType, MethodLookup, MethodRank};
 
 /// The declarations of a source, looked up by their owner and name.
 struct Items<'d> {
@@ -65,23 +65,28 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let items = Items { design: &design };
     let table = ImplTable::new(&design);
+    let lookup = MethodLookup::new(&design, std::rc::Rc::new(ImplTable::new(&design)));
+    let root = design.root_crate().id();
     let sq = items.structure("Sq");
     let admits = &mut |_: &CheckedType, _: &piperine_language::types::GenericBound| true;
     let refuses = &mut |_: &CheckedType, _: &piperine_language::types::GenericBound| false;
 
-    // inherent: the `impl Sq` items, a constant included; a trait item is not inherent
-    assert!(table.inherent(&sq, "make").is_some() && table.inherent(&sq, "KIND").is_some());
-    assert_eq!(table.inherent(&sq, "area"), None);
-    assert_eq!(table.inherent(&CheckedType::F64, "make"), None);
+    // rank 1 (inherent): the functions of `impl Sq`, an associated function included; a constant is no method (§3.7.8
+    // rank 1 holds functions, re-pinned with the lookup by rank from the table's `inherent`, which also answered `KIND`), and a trait
+    // item is not inherent
+    assert_eq!(lookup.rank_candidates(MethodRank::Inherent, &sq, "make", root, admits).len(), 1);
+    assert!(lookup.rank_candidates(MethodRank::Inherent, &sq, "KIND", root, admits).is_empty());
+    assert!(lookup.rank_candidates(MethodRank::Inherent, &sq, "area", root, admits).is_empty());
+    assert!(lookup.rank_candidates(MethodRank::Inherent, &CheckedType::F64, "make", root, admits).is_empty());
 
-    // visible: the `impl`'s own item, the trait's default, and a blanket `impl` only where its bound holds
-    let own = table.visible(&sq, "area", admits);
+    // rank 2 (traits): the `impl`'s own item, the trait's default, and a blanket `impl` only where its bound holds
+    let own = lookup.rank_candidates(MethodRank::Trait, &sq, "area", root, admits);
     assert_eq!(own.len(), 1);
     assert_ne!(own[0], items.trait_fn("Shape", "area"), "the impl's own `area`, not the declaration");
-    assert_eq!(table.visible(&sq, "sides", admits), [items.trait_fn("Shape", "sides")], "no override: the trait's default");
-    assert_eq!(table.visible(&sq, "known", admits), [items.trait_fn("Known", "known")], "the blanket impl");
-    assert_eq!(table.visible(&sq, "known", refuses), Vec::<DeclarationId>::new(), "a bound that fails leaves the blanket impl out");
-    assert_eq!(table.visible(&CheckedType::F64, "describe", refuses).len(), 1, "an impl for a scalar needs no bound");
+    assert_eq!(lookup.rank_candidates(MethodRank::Trait, &sq, "sides", root, admits), [items.trait_fn("Shape", "sides")], "no override: the trait's default");
+    assert_eq!(lookup.rank_candidates(MethodRank::Trait, &sq, "known", root, admits), [items.trait_fn("Known", "known")], "the blanket impl");
+    assert_eq!(lookup.rank_candidates(MethodRank::Trait, &sq, "known", root, refuses), Vec::<DeclarationId>::new(), "a bound that fails leaves the blanket impl out");
+    assert_eq!(lookup.rank_candidates(MethodRank::Trait, &CheckedType::F64, "describe", root, refuses).len(), 1, "an impl for a scalar needs no bound");
 
     // implementation: the `impl`'s item, else the default; nothing for a type that does not implement the trait
     assert_eq!(table.implementation(items.trait_fn("Shape", "area"), &sq, admits), Some(own[0]));
@@ -97,7 +102,6 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     assert!(table.supertraits(items.trait_("Shape")).is_empty());
     // the model's four traits, beside the library traits of `std`
     assert_eq!(table.traits().iter().filter(|tr| !design.declaration(**tr).owning_crate().is_std()).count(), 4);
-    assert!(table.defines_method("area", |_| false) && !table.defines_method("nothing", |_| false));
 }
 
 #[test]

@@ -4,5 +4,6 @@
 mod generation;
 mod generic_modules;
 mod generics;
+mod lookup;
 mod templates;
 mod traits;

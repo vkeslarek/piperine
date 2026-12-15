@@ -268,10 +268,11 @@ impl RefusalLedger {
     }
 
     /// How many rows of the table each family declares, in the order of the design's sum, less the two rows that left with the
-    /// nature body (the quantity of a nature among the items, the probe through an access name among the analog forms) and the
-    /// unreachable `ConstWithoutValue` of the values that phase 3b deleted.
+    /// nature body (the quantity of a nature among the items, the probe through an access name among the analog forms), the
+    /// unreachable `ConstWithoutValue` of the values that phase 3b deleted, and the `MethodOn` of the values that the lookup
+    /// by rank emptied (a method no rank of the lookup gives is `E0161` on every type).
     fn family_sums() -> [(&'static str, usize); 9] {
-        [("Value", 210), ("Constant", 99), ("Analog", 57), ("Structure", 42), ("Digital", 31), ("Pattern", 24), ("Item", 23), ("EventFunction", 11), ("Generics", 10)]
+        [("Value", 209), ("Constant", 99), ("Analog", 57), ("Structure", 42), ("Digital", 31), ("Pattern", 24), ("Item", 23), ("EventFunction", 11), ("Generics", 10)]
     }
 }
 
@@ -288,7 +289,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 507, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body and the one 3b deleted");
+    assert_eq!(ledger.rows.len(), 506, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted and the one T152 emptied");
 }
 
 #[test]
@@ -300,7 +301,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 507, "the nine sums add up to 507 = 210 + 99 + 57 + 42 + 31 + 24 + 23 + 11 + 10 (510 less the two rows of T474 and the one of 3b)");
+    assert_eq!(total, 506, "the nine sums add up to 506 = 209 + 99 + 57 + 42 + 31 + 24 + 23 + 11 + 10 (510 less the two rows of T474, the one of 3b and the one of T152)");
 }
 
 /// The twenty-one rows no sub-family of the design's refusal map names (design item D-1), each with the outcome and the task that

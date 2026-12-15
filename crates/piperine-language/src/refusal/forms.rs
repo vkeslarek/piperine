@@ -223,8 +223,6 @@ pub enum ValueForm {
     MatchWhoseLastArmHasGuard,
     /// method call
     MethodCall,
-    /// method `{}` on `{}`
-    MethodOn,
     /// a method on a nature that returns an `Option`
     MethodOnNatureThatReturnsOption,
     /// a method outside the catalogue
@@ -540,7 +538,6 @@ impl ValueForm {
         ValueForm::MatchExpressionOver,
         ValueForm::MatchWhoseLastArmHasGuard,
         ValueForm::MethodCall,
-        ValueForm::MethodOn,
         ValueForm::MethodOnNatureThatReturnsOption,
         ValueForm::MethodOutsideCatalogue,
         ValueForm::NameAsValue,
@@ -754,7 +751,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::MatchExpressionOver), text: "`match` expression over `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MatchWhoseLastArmHasGuard), text: "a `match` whose last arm has a guard", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodCall), text: "method call", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::MethodOn), text: "method `{}` on `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOnNatureThatReturnsOption), text: "a method on a nature that returns an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOutsideCatalogue), text: "a method outside the catalogue", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameAsValue), text: "this name as a value", owner: RefusalOwner::Unswept },
