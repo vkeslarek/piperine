@@ -125,7 +125,7 @@ impl AnalogTyping<'_, '_> {
     fn probe_slots(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Vec<Option<BodyExpressionId>>> {
         let function = self.probe_function(callee)?;
         let (params, _) = self.expressions().declared_signature(function)?;
-        let parameters = CallParameters::declared(self.state.design, function, 0, &params);
+        let parameters = CallParameters::declared(&mut self.expressions(), function, 0, &params);
         let binding = self.expressions().bind_arguments(expr, &parameters, args);
         self.expressions().record_binding(expr, binding, None)
     }
@@ -255,7 +255,7 @@ impl AnalogTyping<'_, '_> {
         let class = self.core_class(module, &name, file, span)?;
         self.judge_core_place(&name, class, file, span);
         self.state.result.callees.insert(expr, Callee::CoreModule(item));
-        let parameters = CallParameters::declared(self.state.design, module, 0, &params);
+        let parameters = CallParameters::declared(&mut self.expressions(), module, 0, &params);
         // `last_accepted`'s result has no direct dependence on its input (§14.15.3); every other core module's has (§8.3.6)
         let placement = if item == LanguageItem::LastAccepted { OpenPlacement::AcceptedPast } else { OpenPlacement::DirectCore };
         self.state.modules.begin_placement(placement);
@@ -327,7 +327,7 @@ impl AnalogTyping<'_, '_> {
             _ => {}
         }
         let (params, result) = self.expressions().declared_signature(function)?;
-        let parameters = CallParameters::declared(self.state.design, function, 0, &params);
+        let parameters = CallParameters::declared(&mut self.expressions(), function, 0, &params);
         let probes = self.probe_bounded_slots(function);
         self.state.modules.begin_placement(OpenPlacement::DirectCore);
         let bound = self.bind_core_arguments(expr, &parameters, &params, args, &probes);

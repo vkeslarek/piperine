@@ -91,6 +91,14 @@ pub enum LanguageItem {
     Integer,
     /// `std::traits::Default::default`, the default value (H.8 rule 4).
     DefaultFunction,
+    /// `std::traits::Omittable`, a type whose parameter may be left out (§3.2.2).
+    Omittable,
+    /// `std::traits::Omittable::omitted`, the value of a left-out parameter (§3.2.2).
+    OmittableOmitted,
+    /// `std::traits::Lift`, the one implicit conversion of an argument (§3.2.3).
+    Lift,
+    /// `std::traits::Lift::lift`, the parameter value an argument becomes (§3.2.3).
+    LiftLift,
     /// `std::traits::Resolve::resolve`, the function that combines the drives of a discrete net (§4 rule 8).
     ResolveFunction,
     /// `std::prelude`, the namespace whose `pub` items every file sees without a `use` (§3.4).
@@ -442,7 +450,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 210] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 214] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -480,6 +488,10 @@ impl LanguageItem {
         (LanguageItem::TableRow, "io::TableRow", ItemShape::Trait),
         (LanguageItem::Integer, "io::Integer", ItemShape::Trait),
         (LanguageItem::DefaultFunction, "traits::Default::default", ItemShape::Function),
+        (LanguageItem::Omittable, "traits::Omittable", ItemShape::Trait),
+        (LanguageItem::OmittableOmitted, "traits::Omittable::omitted", ItemShape::Function),
+        (LanguageItem::Lift, "traits::Lift", ItemShape::Trait),
+        (LanguageItem::LiftLift, "traits::Lift::lift", ItemShape::Function),
         (LanguageItem::ResolveFunction, "traits::Resolve::resolve", ItemShape::Function),
         (LanguageItem::Prelude, "prelude", ItemShape::Namespace),
         (LanguageItem::FromFunction, "traits::From::from", ItemShape::Function),

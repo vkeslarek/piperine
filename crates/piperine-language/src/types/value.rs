@@ -22,6 +22,7 @@ mod literals;
 mod lowering;
 mod loops;
 mod methods;
+mod omission;
 mod operators;
 mod plain;
 pub(super) mod tables;

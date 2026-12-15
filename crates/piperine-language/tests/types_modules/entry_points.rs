@@ -136,10 +136,12 @@ fn the_reachable_set_of_a_twin_is_typed() {
     assert_eq!(types.method(exp), Some(piperine_language::types::CalleeMethod::Exp));
     assert_eq!(types.value_type(exp), Some(&CheckedType::F64));
 
-    // For `DiodeIv` the reachable set is the three devices, the two library items they call and
-    // the constants those read: nothing generic.
+    // For `DiodeIv` the reachable set is the three devices, the two library items they call, the
+    // constants those read, and the `omitted` of `std`'s `impl<T> Omittable for T?` that an `Option`
+    // argument left out takes its value from (§3.2.2; re-pinned by T170, which made the value of a
+    // left-out parameter that function).
     let names: Vec<&str> = types.reached().iter().filter_map(|d| design.declaration_data(*d).name.as_ref().map(|n| n.text.as_str())).collect();
-    assert_eq!(names, ["DiodeIv", "Vsource", "Resistor", "Diode", "vt", "AMBIENT_TEMPERATURE", "pnjlim", "BOLTZMANN_CONSTANT", "ELEMENTARY_CHARGE"]);
+    assert_eq!(names, ["DiodeIv", "Vsource", "Resistor", "Diode", "omitted", "vt", "AMBIENT_TEMPERATURE", "pnjlim", "BOLTZMANN_CONSTANT", "ELEMENTARY_CHARGE"]);
 }
 
 #[test]

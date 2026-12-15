@@ -3,9 +3,12 @@
 //! parameters the checker records.
 
 
-use piperine_language::pom::Design;
+use piperine_ir::TypeConstant;
+use piperine_language::pom::{BodyTypeId, BodyTypeKind, DeclarationId, DeclarationKind, Design, LanguageItem};
 use piperine_language::types::Types;
 use piperine_language_fixtures::checked::CheckedSource;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::IrReading;
 
 /// The calls of one source, read back as the slots the one binder gave them.
 struct BoundCalls {
@@ -138,4 +141,78 @@ fn edge10_fn_f_u8_b_u8_c_u8() {
     assert_eq!(calls.values("f(1, 2)")[1..], ["Some(2)", "None"]);
     assert_eq!(calls.values("f(1, c: 3)")[1..], ["None", "Some(3)"]);
     assert_eq!(calls.values("f(1, None, Some(3))")[1..], ["None", "Some(3)"]);
+}
+
+/// A model's own type that implements `Omittable`, and a function whose trailing parameters are of it and of `f64?`.
+const OMITTABLE: &str = "pub struct W(f64);
+impl Omittable for W { fn omitted() -> W { W(2.0) } }
+pub struct V(f64);
+fn h(a: f64, w: W, b: f64?) -> f64 { w.0 + b.unwrap_or(0.0) }
+fn r(a: f64, v: V) -> f64 { a }";
+
+impl BoundCalls {
+    /// Where the `omitted` function the slot `slot` of the call `call` takes its value from is declared, after a clean
+    /// check: whether in `std`, and the type its `impl` is written for.
+    fn omitted(&self, call: &str, slot: usize) -> (bool, String) {
+        let design = CheckedSource::design_of(&self.source);
+        let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("expected a clean check: {:?}\n{}", CheckedSource::codes(&found), self.source));
+        let expr = CheckedSource::expression_of(&design, &self.source, call);
+        let omission = types.omitted(expr, slot).unwrap_or_else(|| panic!("no omission for slot {slot} of `{call}`"));
+        let owner = design.declaration_data(omission.item).parent.expect("an impl function has its impl");
+        (design.is_declared_in_std(omission.item), BoundCalls::implemented_for(&design, owner))
+    }
+
+    /// The type the `impl` block `owner` is written for, as written (`W`, `T?`).
+    fn implemented_for(design: &Design, owner: DeclarationId) -> String {
+        let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { panic!("not an impl") };
+        BoundCalls::type_text(design, data.self_value_type)
+    }
+
+    /// A written type of a path or of the form `T?`, as written.
+    fn type_text(design: &Design, ty: BodyTypeId) -> String {
+        match &design.type_node(ty).kind {
+            BodyTypeKind::Path(path) => design.path_node(*path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone()),
+            BodyTypeKind::Optional(inner) => format!("{}?", BoundCalls::type_text(design, *inner)),
+            other => panic!("an impl of `Omittable` for {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn call01_ac2_optional_parameter_left_out_value_omittable_omitted() {
+    // CALL-01 AC 2: a left-out optional parameter is `Omittable::omitted()` of its type, `None` for `T?`; the optional
+    // parameters are those whose type implements `Omittable`, whatever the type, so a model's own impl makes its type
+    // optional too, and `Option` is the one `std` type that implements it.
+    let calls = BoundCalls::of(OMITTABLE, "", "let x0 = h(1.0); let x1 = h(1.0, W(3.0)); let x2 = h(1.0, b: 4.0);");
+    assert_eq!(calls.slots("h(1.0)"), [BoundCalls::bound("1.0"), None, None]);
+    // the slot of `W` is the model's `omitted`, the slot of `f64?` the one `std` writes for `T?`
+    assert_eq!(calls.omitted("h(1.0)", 1), (false, "W".to_string()));
+    assert_eq!(calls.omitted("h(1.0)", 2), (true, "T?".to_string()));
+    assert_eq!(calls.omitted("h(1.0, b: 4.0)", 1), (false, "W".to_string()));
+    assert_eq!(calls.values("h(1.0, W(3.0))")[1..], ["W(3.0)", "None"]);
+    // a type with no impl of `Omittable` is required: leaving it out is the wrong count
+    let (_, found) = CheckedSource::body_diagnostics(OMITTABLE, "let y = r(1.0);");
+    assert_eq!(CheckedSource::codes(&found), ["E0141"]);
+
+    // `Option` is the one `std` type that implements `Omittable`
+    let design = CheckedSource::design_of("module Top() { }");
+    let impls: Vec<String> = (0..design.declaration_count() as u32)
+        .map(DeclarationId)
+        .filter(|declaration| design.is_declared_in_std(*declaration))
+        .filter(|declaration| match &design.declaration_data(*declaration).kind {
+            DeclarationKind::Impl(data) => data.trait_.is_some_and(|path| design.path_node(path).segments.last().is_some_and(|segment| design.language_items().names(segment.resolution, LanguageItem::Omittable))),
+            _ => false,
+        })
+        .map(|declaration| BoundCalls::implemented_for(&design, declaration))
+        .collect();
+    assert_eq!(impls, ["T?"]);
+
+    // the value of a left-out slot, folded and lowered: `W::omitted()` is `W(2.0)` and the left-out `f64?` is `None`, so
+    // `h(1.0)` is `2.0` in a param's const evaluation and in the code of the `analog` block
+    let source = format!("{OMITTABLE}\nmodule Top() {{ p: f64 = h(1.0); q: f64 = h(1.0, W(3.0), 4.0); }}\nanalog for Top {{ let x = h(p); }}");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert_eq!(IrReading::default_of(&ir, "p"), TypeConstant::Real(2.0.into()));
+    assert_eq!(IrReading::default_of(&ir, "q"), TypeConstant::Real(7.0.into()));
+    let printed = ir.print_structural();
+    assert!(printed.contains("omitted"), "the `analog` block calls the model's `omitted`:\n{printed}");
 }

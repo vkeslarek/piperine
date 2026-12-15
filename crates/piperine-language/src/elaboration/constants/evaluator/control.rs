@@ -549,16 +549,20 @@ impl ConstEval<'_, '_> {
     /// The arguments of the call `expr`, one per parameter of its callee in order, from the slots the checker's one binder
     /// recorded (§3.2), or from `written` in their order for a call it bound by position: a function value is
     /// itself, any other argument its value, `Some` of it where the checker read a plain value for an `Option` (§3.2.3), and
-    /// a parameter left out is `None` (§3.2.2).
+    /// a parameter left out is `Omittable::omitted()` of its type (§3.2.2).
     pub(super) fn bound_arguments(&mut self, expr: BodyExpressionId, written: &[BodyExpressionId], bindings: &Bindings) -> Result<Vec<ControlArgument>, ConstFault> {
         let slots: Vec<Option<BodyExpressionId>> = match self.types.binding(expr) {
             Some(slots) => slots.to_vec(),
             None => written.iter().copied().map(Some).collect(),
         };
         let mut arguments = Vec::with_capacity(slots.len());
-        for slot in slots {
+        for (index, slot) in slots.into_iter().enumerate() {
             arguments.push(match slot {
-                None => ControlArgument { value: Some(self.make(CompositeKind::Option, Vec::new())), function: None },
+                // a parameter left out is `Omittable::omitted()` of its type, which the checker named (§3.2.2)
+                None => match self.types.omitted(expr, index).map(|omission| omission.item) {
+                    Some(omitted) => ControlArgument { value: Some(self.apply_function(expr, omitted, Vec::new())?), function: None },
+                    None => return Err(ConstFault::refused(expr, ValueForm::CallWhoseArgumentsTypeCheckerDidNot)),
+                },
                 Some(arg) => match self.fn_value_of(arg) {
                     Some(function) => ControlArgument { value: None, function: Some(function) },
                     None => {

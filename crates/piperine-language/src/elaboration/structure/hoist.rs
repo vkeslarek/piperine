@@ -275,6 +275,15 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.frames.get(scope.values.frame).and_then(|f| f.inputs.get(&decl)).copied()
     }
 
+    /// A read of the value input `decl` of the frame `scope.frame` that its placement leaves out: `Omittable::omitted()` of
+    /// its type (§3.2.2), lowered in the caller's frame. `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_omitted_input(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId) -> Option<LoweredExpr> {
+        let frame = &self.state.structure.frames[scope.values.frame];
+        let (call, module) = (frame.call?, frame.module);
+        let slot = self.state.design.declaration_data(module).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_))).position(|port| *port == decl)?;
+        self.in_caller(scope, |this, scope| this.values().lower_omitted(scope, call, slot))
+    }
+
     /// Lower `expr`, the caller's expression of an input of the frame `scope.frame`, in the
     /// caller's frame, with `lower`.
     pub(in crate::elaboration) fn in_caller<T>(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<T>) -> Option<T> {

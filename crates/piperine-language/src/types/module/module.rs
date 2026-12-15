@@ -343,7 +343,7 @@ impl ModuleTyping<'_, '_> {
             _ => None,
         }).collect();
         // the slots the one binder gives the connections (§3.2), read without its diagnostics: the placement has its own
-        let slots = CallParameters::ports(self.state.design, module, &vec![None; outs.len()], true).slots(args);
+        let slots = CallParameters::ports(&mut self.expressions(), module, &vec![None; outs.len()], true).slots(args);
         for (index, dir) in outs.into_iter().enumerate() {
             let Some(value) = slots.get(index).copied().flatten() else { continue };
             if dir != Some(crate::msl::ast::Direction::Out) {
@@ -400,7 +400,7 @@ impl ModuleTyping<'_, '_> {
         let call_rule = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.return_type.is_some()) || ports.iter().any(|(d, _, _)| self.is_value_input(*d));
         // the connections bind as the arguments of every call do (§3.2): a trailing `Option` operand may be left out, and a
         // wrong count is `E0141`, or `E0312` for a module with no result and no operand
-        let parameters = CallParameters::ports(self.state.design, module, &kinds, !call_rule);
+        let parameters = CallParameters::ports(&mut self.expressions(), module, &kinds, !call_rule);
         let binding = self.expressions().bind_arguments(expr, &parameters, args);
         if !binding.fits {
             for (value, _) in &binding.bound {

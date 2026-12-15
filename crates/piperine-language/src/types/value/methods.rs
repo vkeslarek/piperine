@@ -66,7 +66,7 @@ impl ExpressionTyping<'_, '_> {
         let mut inference = Inference::new(&signature);
         inference.unify(own, recv_ty);
         // a parameter of the `impl` the receiver leaves open is given by the arguments (`k` of `a.shl(k)`, §3.8.5)
-        let (aligned, given) = CallParameters::declared(self.state.design, function, 1, rest).aligned(rest, args);
+        let (aligned, given) = CallParameters::declared(self, function, 1, rest).aligned(rest, args);
         self.generics().open_argument_types(&mut inference, &aligned, &given);
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
@@ -402,7 +402,7 @@ impl ExpressionTyping<'_, '_> {
         let callee = if matches!(recv_ty, CheckedType::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
         self.state.result.callees.insert(expr, callee);
         let outer = self.state.generics.replace_length_under(under);
-        let parameters = CallParameters::declared(self.state.design, function, 1, &rest);
+        let parameters = CallParameters::declared(self, function, 1, &rest);
         let bound = self.bind_and_check(expr, &parameters, &rest, args, Some(recv));
         self.state.generics.replace_length_under(outer);
         bound?;
@@ -433,7 +433,7 @@ impl ExpressionTyping<'_, '_> {
             None => (called.params, called.result, Vec::new()),
         };
         let outer = self.state.generics.replace_length_under(under);
-        let parameters = CallParameters::declared(self.state.design, function, 1, &params);
+        let parameters = CallParameters::declared(self, function, 1, &params);
         let bound = self.bind_and_check(expr, &parameters, &params, args, Some(recv));
         self.state.generics.replace_length_under(outer);
         bound?;

@@ -201,7 +201,6 @@ Value	UnitType	syntax kinds not typed here	unreachable, deleted	6
 Value	UnresolvedName	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	UsedAsType	syntax kinds not typed here	unreachable, deleted	6
 Value	UsedAsValue	syntax kinds not typed here	unreachable, deleted	6
-Value	ValueInputLeftOutReadAsValue	types	implemented or the code of the type rule	4
 Value	ValueParameterInWhereOfFn	six rows named with their codes	E0188	4
 Value	ValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	VariantOutsideItsEnum	types	implemented or the code of the type rule	4
@@ -326,7 +325,6 @@ Structure	ArrayOfTemplatesThatIsNotWritten	templates	implemented	7
 Structure	BoolInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	CallOfFunctionThatEmitsInsideDdx	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	CallOfFunctionWithNoBodyInside	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	CallThatLeavesOutArgumentInsideDdx	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	CallWhoseArgumentsTypeCheckerDidNot	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	ChoiceOfArraysOfTemplatesWithNo	templates	implemented	7
 Structure	CompositeInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8

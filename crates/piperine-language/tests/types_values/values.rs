@@ -150,9 +150,10 @@ fn a_call_takes_its_declared_result() {
     let (_, d) = CheckedSource::body_diagnostics(FUNCTIONS, "let a = half();");
     assert_eq!(CheckedSource::codes(&d), ["E0141"]);
 
-    // A function takes positional arguments only: the POM refuses a named one (`E0140`).
-    let named = PomSource::with_traits(&CheckedSource::source(FUNCTIONS, "let a = half(a: 1.0);"));
-    assert_eq!(PomSource::codes(&named), ["E0140"]);
+    // A required parameter takes its argument by position: a named one is `E0140`, which the checker's one binder reports
+    // (§3.2.9; the resolver links the name and judges nothing).
+    let (_, named) = CheckedSource::body_diagnostics(FUNCTIONS, "let a = half(a: 1.0);");
+    assert_eq!(CheckedSource::codes(&named), ["E0140"]);
 }
 
 #[test]
@@ -309,9 +310,10 @@ fn a_named_argument_that_is_not_optional_or_bound_is_e0140() {
         ("f(1.0, 2.0, y: 3.0)", "y", "already bound"),
         ("f(1.0, z: 2.0, z: 3.0)", "z", "already bound"),
     ] {
-        let design = PomSource::with_traits(&CheckedSource::source(OPTIONALS, &format!("let r = {call};")));
-        assert_eq!(PomSource::codes(&design), ["E0140"], "{call}");
-        let message = &design.diagnostics()[0].diagnostic.message;
+        // the checker's one binder judges a named argument (§3.2.9), as for a method
+        let (_, found) = CheckedSource::body_diagnostics(OPTIONALS, &format!("let r = {call};"));
+        assert_eq!(CheckedSource::codes(&found), ["E0140"], "{call}");
+        let message = &found[0].diagnostic.message;
         assert!(message.contains(&format!("`{name}`")) && message.contains(reason), "{call}: {message}");
     }
 }
@@ -342,7 +344,7 @@ fn an_option_before_a_required_parameter_is_positional_only() {
     // still unbound, E0141).
     let (src, d) = CheckedSource::body_diagnostics(items, "let r = g(a: 1.0);");
     assert!(CheckedSource::codes(&d).contains(&"E0140".to_string()), "{:?}", CheckedSource::codes(&d));
-    assert!(d.iter().any(|d| d.diagnostic.code == "E0140" && CheckedSource::snippet(&src, d) == "a: 1.0"), "at the named argument");
+    assert!(d.iter().any(|d| d.diagnostic.code == "E0140" && CheckedSource::snippet(&src, d) == "a"), "at the name of the named argument");
 }
 
 #[test]

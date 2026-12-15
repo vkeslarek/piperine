@@ -94,12 +94,18 @@ impl ExpressionTyping<'_, '_> {
         Some(RecordCall { bound, record: CheckedType::Record(record) })
     }
 
+    /// Whether the parameter `parameter` is optional: its type implements `Omittable` (§3.2.2).
+    fn is_optional_parameter(&mut self, parameter: DeclarationId) -> bool {
+        let Some(written) = self.state.design.declared_type(parameter) else { return false };
+        self.lower_type_quietly(written).is_some_and(|ty| self.omission(&ty).is_some())
+    }
+
     /// Where the argument `arg`, written neither `..name` nor after one, stands in a call of a function with a named
     /// variadic (§3.2.12): it binds a parameter when it names an optional one or is positional within the count of the
     /// other parameters (`within`); else it is a field, named or a bare identifier, and anything else is `E0145`.
     fn field_position(&mut self, file: FileId, arg: &BodyArgument, within: bool) -> FieldPosition {
         match (&arg.name, arg.resolution) {
-            (Some(_), PomResolution::Declaration(_)) => FieldPosition::Parameter,
+            (Some(_), PomResolution::Declaration(parameter)) if self.is_optional_parameter(parameter) => FieldPosition::Parameter,
             (Some(written), _) => FieldPosition::Field(written.text.clone()),
             (None, _) if within => FieldPosition::Parameter,
             (None, _) => match self.bare_identifier(arg.value) {

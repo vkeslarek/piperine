@@ -6112,7 +6112,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C224 (CALL-01 AC 2): `calls::call01_ac2_optional_parameter_left_out_value_omittable_omitted` passes (`lang-types-values`)
+- [x] C224 (CALL-01 AC 2): `calls::call01_ac2_optional_parameter_left_out_value_omittable_omitted` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/calls.rs`
 **Gate**: Build; Run lang-types-values

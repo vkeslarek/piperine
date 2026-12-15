@@ -167,7 +167,7 @@ impl GenericsSolver<'_, '_> {
         let args = record_call.as_ref().map_or(args, |record_call| record_call.bound.as_slice());
         self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
         // the arguments teach the parameters the one binder gives them (§3.2)
-        let (aligned, given) = CallParameters::declared(self.state.design, function, 0, &params).aligned(&params, args);
+        let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 0, &params).aligned(&params, args);
         self.argument_types(&mut inference, &aligned, &given);
         self.callable_arguments(&mut inference, &aligned, &given, &Substitution::new());
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {
@@ -201,7 +201,7 @@ impl GenericsSolver<'_, '_> {
             self.give_written_arguments(&mut inference, &signature, &nodes, function, (&Substitution::new(), file, span))?;
         }
         // the arguments after `self` teach the parameters the one binder gives them (§3.2)
-        let (aligned, given) = CallParameters::declared(self.state.design, function, 1, params).aligned(params, args);
+        let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 1, params).aligned(params, args);
         self.argument_types(&mut inference, &aligned, &given);
         self.callable_arguments(&mut inference, &aligned, &given, outer);
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {

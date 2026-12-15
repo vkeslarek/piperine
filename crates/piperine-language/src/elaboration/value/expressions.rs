@@ -477,10 +477,8 @@ impl ValueLowering<'_, '_, '_> {
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
             (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expression(scope, given)),
-            (None, Some(None)) => {
-                self.refuse(scope.values.file, span, ValueForm::ValueInputLeftOutReadAsValue);
-                None
-            }
+            // A value input its placement leaves out: `Omittable::omitted()` of its type (§3.2.2).
+            (None, Some(None)) => self.structure().lower_omitted_input(scope, decl),
             // a value input of an instance that keeps its own body: the param it is (`hoist.rs`)
             (None, None) if scope.values.frame == 0 && let Some(index) = scope.values.params.get(&decl).copied() => Some(self.emit(Expression::Param(index), ty, origin)),
             // an array of carriers of length 0 read whole is the empty array (§1.2.3)
@@ -657,19 +655,22 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The arguments `slots` of the call `expr` of `function`, one per parameter in parameter order (the checker's binding,
-    /// §3.2), lowered: an `Option<T>` parameter takes two, its flag and its payload, a parameter left out `(false, zero)`.
-    /// `None` after a diagnostic.
+    /// §3.2), lowered: an `Option<T>` parameter takes two, its flag and its payload, a parameter left out `(false, zero)`;
+    /// any other parameter left out is `Omittable::omitted()` of its type (§3.2.2). `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_slots(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, slots: &[Option<BodyExpressionId>]) -> Option<Vec<LoweredExpr>> {
         let params: Vec<DeclarationId> = self.state.design.declaration_data(function).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
         let mut lowered = Vec::new();
         let mut ok = true;
-        for (param, slot) in params.iter().zip(slots.iter().copied()) {
+        for (index, (param, slot)) in params.iter().zip(slots.iter().copied()).enumerate() {
             match self.typed_local(*param) {
                 Some(CheckedType::Option(payload)) => match self.lower_option_slot(scope, slot, &payload, expr) {
                     Some(pair) => lowered.extend(pair),
                     None => ok = false,
                 },
-                _ => match slot.and_then(|arg| self.lower_expression(scope, arg)) {
+                _ => match match slot {
+                    Some(arg) => self.lower_expression(scope, arg),
+                    None => self.lower_omitted(scope, expr, index),
+                } {
                     Some(arg) => lowered.push(arg),
                     None => ok = false,
                 },

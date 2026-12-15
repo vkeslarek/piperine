@@ -207,19 +207,16 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Each parameter of `function` with its argument evaluated where the call stands. `None` after a diagnostic.
     pub(in crate::elaboration) fn expanded_arguments(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, children: &[DeclarationId], slots: &[Option<BodyExpressionId>]) -> Option<Vec<ExpansionArgument>> {
-        let span = self.state.design.expression_node(call).span;
         let params: Vec<DeclarationId> = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
         let mut arguments = Vec::new();
-        for (param, slot) in params.iter().zip(slots) {
+        for (index, (param, slot)) in params.iter().zip(slots).enumerate() {
             let argument = match (self.typed_local(*param), *slot) {
                 (Some(CheckedType::Option(payload)), slot) => {
                     let [flag, payload] = self.values().lower_option_slot(scope, slot, &payload, call)?;
                     ExpansionArgument::Option { param: *param, flag, payload }
                 }
-                (_, None) => {
-                    self.refuse(scope.values.file, span, StructureForm::CallThatLeavesOutArgumentInsideDdx);
-                    return None;
-                }
+                // a parameter left out is `Omittable::omitted()` of its type (§3.2.2)
+                (_, None) => ExpansionArgument::Value { param: *param, value: self.values().lower_omitted(scope, call, index)?, folded: None },
                 (_, Some(arg)) if self.state.types.handle(*param) => ExpansionArgument::Handle { param: *param, target: self.functions().handle_argument_target(scope, arg) },
                 (Some(CheckedType::Str), Some(arg)) => match self.digital().text_of(scope, arg) {
                     Some(text) => ExpansionArgument::Text { param: *param, text },
