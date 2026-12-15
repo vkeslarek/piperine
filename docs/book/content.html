@@ -6759,7 +6759,7 @@ analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cub
 
 <h3>The standard library and the prelude</h3>
 
-<p><code>std</code> is a crate that ships inside Piperine. Every crate depends on it, no manifest names it, and no dependency may be called <code>std</code>. The <strong>prelude</strong>, the <code>pub</code> items of <code>std::prelude</code>, is implied in every file, which is why <code>Bit</code>, <code>Electrical</code>, <code>idt</code> and <code>above</code> need no <code>use</code>. A handful of <strong>core names</strong> need nothing at all: <code>gnd</code>, <code>Nature</code>, <code>m</code>, <code>dtemp</code>, <code>str</code> and the core primitives like <code>ddt</code> and <code>cross</code>. Chapter 13 tours both.</p>
+<p><code>std</code> is a crate that ships inside Piperine. Every crate depends on it, no manifest names it, and no dependency may be called <code>std</code>. The <strong>prelude</strong>, the <code>pub</code> items of <code>std::prelude</code>, is implied in every file, which is why <code>Bit</code>, <code>Electrical</code>, <code>idt</code> and <code>above</code> need no <code>use</code>. One name needs nothing at all: <code>gnd</code>, the reference node, the one name the language reserves. Everything else that looks built in, <code>Nature</code>, <code>str</code> and the core primitives like <code>ddt</code> and <code>cross</code>, is an ordinary item of <code>std</code> that reaches you through the prelude. Chapter 13 tours both.</p>
 
 <h3>When names collide</h3>
 
@@ -6769,9 +6769,10 @@ analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cub
 <li>the enclosing blocks and declarations;</li>
 <li>the items and imports of the enclosing namespace;</li>
 <li>the dependency names of the crate;</li>
-<li>the prelude;</li>
-<li>the reserved name <code>gnd</code>.</li>
+<li>the prelude.</li>
 </ol>
+
+<p>A bare <code>gnd</code> read as a value never takes these steps: it is the reference node before any of them, since no declaration can take its name.</p>
 
 <p>So in an ordinary path, a local item beats a dependency of the same name, silently. In a <code>use</code>, the same clash is an error, never a silent choice:</p>
 
@@ -6825,15 +6826,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 
 <h3>What is core</h3>
 
-<p>One name is reserved: <code>gnd</code>, the reference node. It needs no import and cannot be redefined: an item or a binding with that name is error E0457. Every other name the language gives is a declaration of <code>std::core</code> or of the prelude, and yours hides it. The list is short on purpose.</p>
-
-<div class="table-wrap"><table>
-<thead><tr><th>Name</th><th>What it is</th></tr></thead>
-<tbody>
-<tr><td><code>gnd</code></td><td>The reference node, the same net everywhere.</td></tr>
-<tr><td><code>Nature</code></td><td>The bound that makes a declaration a nature.</td></tr>
-<tr><td><code>str</code></td><td>The type of text. It is how a model reads a name or a file at elaboration.</td></tr>
-</tbody></table></div>
+<p>One name is reserved: <code>gnd</code>, the reference node, the same net everywhere. It needs no import and cannot be redefined: an item or a binding with that name is error E0457. Every other name the language gives is a declaration of <code>std::core</code> or of the prelude, and yours hides it. Two of them look as if they were part of the language and are not: <code>Nature</code>, the bound that makes a declaration a nature, and <code>str</code>, the type of text, how a model reads a name or a file at elaboration. Both are ordinary items of <code>std::core</code>, in the prelude like the rest.</p>
 
 <p>The core primitives come in kinds, and the kind says where each one may appear:</p>
 
@@ -9609,9 +9602,9 @@ let r2 = Kilo(a, mid) { m: 2.0 };      // placed as the module is
 let part = Kilo { m: 4.0 };            // and a template value</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
-<p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>; and, declared in <code>std::core</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>convolve</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
+<p><strong>Reserved</strong>, no import: <code>gnd</code>, the one reserved name. <strong>Core</strong>, declared in <code>std::core</code>: <code>Nature</code> <code>str</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>convolve</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
 <p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::records</code> <code>std::sequences</code> <code>std::option</code> <code>std::numbers</code>.</p>
-<p>Yours hides both, except <code>gnd</code> (E0457). Chapter 13.</p></div>
+<p>Yours hides both; nothing of yours takes <code>gnd</code> (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>
 <pre data-lang="msl">mod logic;                  // logic.msl or logic/mod.msl

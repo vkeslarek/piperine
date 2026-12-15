@@ -10,7 +10,9 @@ use crate::support;
 use piperine::{TableCell, RequestOverrides};
 use support::chapter::Chapter;
 use support::model::Model;
+use support::faulty::Faulty;
 use support::refusal::Refusal;
+use support::standard_library::StandardLibrary;
 
 /// The manifest of a package with one run, an operating point of `top`, and `extra` after it.
 struct Manifest;
@@ -117,6 +119,23 @@ fn a_function_named_like_a_dependency_does_not_clash_with_it() {
     // still reaches the crate": a `fn util` next to `use util::cells::Cell;` resolves to the dependency
     let root = "fn util() -> f64 { 1.0 }\nuse util::cells::Cell;\nmodule Top() { let c = Cell(gnd); }\n";
     WithDependency::model(root).run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("the value `util` does not shadow the crate: {failure}"));
+}
+
+#[test]
+fn nature_str_and_the_core_primitives_are_items_of_std_in_the_prelude() {
+    // packages~7694a927: "Everything else that looks built in, Nature, str and the core primitives like ddt and cross, is
+    // an ordinary item of std that reaches you through the prelude": `std::core` declares the four, the prelude re-exports
+    // `std::core`, and a crate's own `ddt` hides the library's as it hides any prelude name, where a `fn gnd` is `E0457`
+    let core = StandardLibrary::normalized(&["core.msl"]);
+    for declared in ["extern \"intrinsic\" struct str;", "extern \"intrinsic\" trait Nature {}", "extern \"intrinsic\" module ddt(", "extern \"intrinsic\" module cross("] {
+        assert!(core.contains(declared), "std::core declares `{declared}`");
+    }
+    assert!(StandardLibrary::normalized(&["prelude.msl"]).contains("use crate::core::*;"), "the prelude re-exports std::core");
+    let own = "fn ddt(x: f64) -> f64 { 42.0 }\nmodule Top() { signal a: Electrical; }\nanalog for Top { v(a) +> ddt(1.0); }\n";
+    let ran = Model::written("own.msl", own).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(ran.signal("Top.a"), 42.0, "this crate's ddt hides the library's");
+    let faulty = Faulty::elaborating("packages~7694a927", "fn gnd() {}\nmodule Top() { }\n", "Top");
+    assert_eq!(faulty.first("E0457").message, "`gnd` is the reference node and cannot be redefined (§14 rule 1)");
 }
 
 #[test]
