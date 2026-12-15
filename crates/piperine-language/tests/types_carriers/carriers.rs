@@ -8,6 +8,7 @@ use piperine_language::pom::{DeclarationId, DeclarationKind, Design, BodyExpress
 use piperine_language::types::{Builtin, CalleeMethod, CheckedType, Types};
 use piperine_language_fixtures::buck::BuckSource;
 use piperine_language_fixtures::checked::CheckedSource;
+use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// Lookups in a checked design of carriers: a declaration by kind and the method calls the checker reached.
 struct CarrierLookup;
@@ -518,4 +519,26 @@ fn name15_ac2_v_written_nature_without_potential_voltage_e0187() {
     let generic = "module Hold<N: Nature>(a: N, o: Electrical) { }\nanalog<N> for Hold<N> { v(o) +> v(a); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let h = Hold(a, o); }";
     let codes: Vec<String> = CheckedSource::standard_findings(generic).into_iter().map(|(code, _)| code).collect();
     assert_eq!(codes, ["E0187"], "a generic definition");
+}
+
+/// A project nature of two `impl Resolve`s, one taking `bool`, one `u8`, and a module driving it with each.
+const SEVERAL_RESOLVES: &str = "nature Counted; impl Discrete<u8> for Counted {}\nimpl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 0 } }\nimpl Resolve<u8> for Counted { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\nmodule Flag(c: Counted) { c = true; }\nmodule Byte(c: Counted) { c = 7u8; }\n";
+
+#[test]
+fn name04_ac5_nature_has_several_impl_resolve_x_v() {
+    // NAME-04 AC 5 (C57): with several `impl Resolve<X, V>` a drive picks the impl by the type it drives (each of the two
+    // modules checks clean and records its own pick), two driven types on one carrier are `E0225`, and a bare literal that
+    // several impls accept is `E0181`
+    let separate = format!("{SEVERAL_RESOLVES}module Top() {{ signal n: Counted; signal m: Counted; let a = Flag(n); let b = Byte(m); }}");
+    let design = Design::builder().source("top.msl", &separate).build();
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("a drive of one type per net is clean: {found:?}"));
+    let picks: Vec<DeclarationId> = (0..design.expression_count()).filter_map(|index| types.drive_impl(BodyExpressionId(index as u32))).collect();
+    assert_eq!(picks.len(), 2, "each drive picked an impl");
+    assert_ne!(picks[0], picks[1], "the `bool` drive and the `u8` drive picked two impls");
+    let clash = format!("{SEVERAL_RESOLVES}module Top() {{ signal n: Counted; let a = Flag(n); let b = Byte(n); }}");
+    let diagnostics = SourceElaboration::run(&clash, "Top").expect_err("two driven types on one carrier");
+    assert_eq!(SourceElaboration::codes(&diagnostics), ["E0225"]);
+    let wide = "nature Wide; impl Discrete<u8> for Wide {}\nimpl Resolve<u8> for Wide { fn resolve<const N: usize>(d: [u8; N]) -> u8 { 0 } }\nimpl Resolve<u16, u8> for Wide { fn resolve<const N: usize>(d: [u16; N]) -> u8 { 0 } }\nmodule Top(c: Wide) { c = 1; }\n";
+    let codes: Vec<String> = CheckedSource::standard_findings(wide).into_iter().map(|(code, _)| code).collect();
+    assert_eq!(codes, ["E0181"], "a literal two impls accept");
 }

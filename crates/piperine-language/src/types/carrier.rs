@@ -7,6 +7,7 @@ pub(super) mod definition;
 pub(super) mod element_target;
 mod event;
 mod reaction;
+pub(super) mod resolve_choice;
 pub(super) mod tables;
 
 use std::ops::{Deref, DerefMut};
