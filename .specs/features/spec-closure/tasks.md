@@ -5788,7 +5788,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C54 (NAME-04 AC 2): `carrier_methods::name04_ac2_changed_prev_called_field_element_discrete_carrier` passes (`lang-elab-digital`)
+- [x] C54 (NAME-04 AC 2): `carrier_methods::name04_ac2_changed_prev_called_field_element_discrete_carrier` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/carrier_methods.rs`
 **Gate**: Build; Run lang-elab-digital

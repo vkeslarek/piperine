@@ -3,6 +3,7 @@
 
 mod bundles;
 mod carrier_arrays;
+mod carrier_methods;
 mod digital;
 mod at_arguments;
 mod initial_values;
