@@ -142,9 +142,10 @@ fn an_impl_on_a_module_type_is_accepted() {
 
 #[test]
 fn a_method_named_like_a_carrier_method_is_e0131() {
-    // §3.1.3: `changed`, `prev`, `others` and `inflow` are the methods of every carrier
+    // §3.1.3: `E0131` is retired (the name of this test is what the proof ledger of the generics feature cites): `changed`, `prev`,
+    // `others` and `inflow` are free names in any `impl`, and the four below were `E0131` before
     let codes = GenericSources::standard_codes("struct S { a: f64 }\nimpl S { fn changed(self) -> bool { true } fn prev(self) -> f64 { 1.0 } fn others(self) -> f64 { 1.0 } fn inflow(self) -> f64 { 1.0 } fn fine(self) -> f64 { 1.0 } }\n");
-    assert_eq!(codes, ["E0131", "E0131", "E0131", "E0131"]);
+    assert_eq!(codes, Vec::<String>::new());
 }
 
 #[test]

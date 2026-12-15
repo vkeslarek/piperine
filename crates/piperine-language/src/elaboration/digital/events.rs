@@ -233,6 +233,10 @@ impl DigitalLowering<'_, '_, '_> {
     /// The disjuncts of the call `expr` with `args` as an event (a function returning `Event`, `cross`, `at`, a module with an
     /// `Event` result). `None` after a diagnostic.
     fn call_event_disjuncts(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[crate::pom::BodyArgument], origin: IrOrigin, span: crate::msl::Span) -> Option<Vec<Disjunct>> {
+        // `Changes::changed(c)`: the carrier method called by its path is the event the method call is
+        if let (Some(Builtin::Changed), Some(receiver)) = (self.state.types.builtin(expr), args.first()) {
+            return self.method_event_disjuncts(scope, expr, receiver.value, origin, span);
+        }
         match self.state.types.callee(expr) {
             // A function that returns `Event` (§13 rule 7): inlined, its body's event standing here (`event_functions.rs`).
             Some(Callee::Function(function)) if self.functions().is_event_function(function) => self.functions().event_function_disjuncts(scope, expr, function),

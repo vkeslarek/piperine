@@ -104,9 +104,9 @@ fn a_carrier_method_call_follows_the_lookup_order() {
     clean("impl Bit<f64> { fn abs(self) -> bool { true } }\nmodule Top() { signal s: Bit<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on s.changed() { d <- s.abs(); } }\n");
     // with no impl, the value's method answers
     clean("module Top() { signal s: Bit<f64> = 1.0; signal d: Bit<f64> = 1.0; }\ndigital for Top { on s.changed() { d <- s.abs(); } }\n");
-    // the carrier's own method is not shadowed: a project `prev` on a nature is `E0131`
+    // a project `prev` on a nature is legal (§3.1.3) and hides the carrier's own, which `Changes::prev(c)` still reaches
     let own = "impl Bit { fn prev(self) -> bool { true } }\nmodule Top() { signal c: Bit = false; }\n";
-    assert!(GenericSources::standard_codes(own).iter().any(|code| code == "E0131"), "{:?}", GenericSources::standard_codes(own));
+    assert_eq!(GenericSources::standard_codes(own), Vec::<String>::new());
 }
 
 #[test]

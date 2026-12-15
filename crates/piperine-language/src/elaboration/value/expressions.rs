@@ -551,6 +551,12 @@ impl ValueLowering<'_, '_, '_> {
     /// however many bodies call it), or of a core primitive or a probe (see `analog.rs`).
     fn lower_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // `Changes::prev(x)` and the like (§3.1.3): the carrier method called by its path reads as the method call does
+        if let Some(builtin) = self.state.types.builtin(expr)
+            && let Some(receiver) = args.first()
+        {
+            return self.digital().lower_builtin_read(scope, expr, builtin, *receiver, ty, origin);
+        }
         // a `fn` called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated && !self.state.design.call_is_probe(expr) && let Some(expanded) = self.analog().expand_function_call(scope, expr) {
             return expanded;

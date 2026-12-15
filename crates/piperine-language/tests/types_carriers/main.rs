@@ -3,5 +3,6 @@
 
 mod bundles;
 mod carrier_arrays;
+mod carrier_methods;
 mod carriers;
 mod handles;

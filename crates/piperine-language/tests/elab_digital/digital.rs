@@ -951,3 +951,11 @@ fn a_model_may_write_its_own_rise_on_its_own_nature() {
     let written = "nature Pulse; impl Discrete<bool> for Pulse {}\nmodule M(in p: Pulse, out q: Bit = false) { }\ndigital for M { on p.changed() && p { q <- true; } }";
     assert_eq!(SourceElaboration::ir(own, "M").print_structural(), SourceElaboration::ir(written, "M").print_structural());
 }
+
+#[test]
+fn a_carrier_method_called_by_its_path_lowers_as_the_method_call_does() {
+    // §3.1.3: `Changes::changed(c)` and `Changes::prev(c)` are the event and the previous value `c.changed()` and `c.prev()` are
+    let by_method = SourceElaboration::ir(&EdgeSource::edges("on c.changed() { q <- c.prev(); }"), "Top").print_structural();
+    let by_path = SourceElaboration::ir(&EdgeSource::edges("on Changes::changed(c) { q <- Changes::prev(c); }"), "Top").print_structural();
+    assert_eq!(by_path, by_method);
+}

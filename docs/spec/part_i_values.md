@@ -1115,7 +1115,7 @@ only reference a function holds, and it is not a value.
   (`impl<T> Stream<T>`).
 - **§3.1.3** A function named `changed`, `prev`, `others` or `inflow` is legal in any `impl`, of a value type too. On a nature
   it is an inherent function in rank 1 of the lookup of §3.7.8 and hides the carrier method of that name, which stays reachable by path
-  (`Changes::changed(x)`). `E0131` is retired.
+  (`Changes::changed(x)`).
 - **§3.1.4** A module type takes `impl Tr for M { … }` and an inherent `impl M { … }`. `self`
   is the template. Its functions are pure functions of the template: they read its params,
   compute, and return values or templates; they run at elaboration. A function that probes a
@@ -1175,7 +1175,6 @@ only reference a function holds, and it is not a value.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0131` | a method named `changed`, `prev`, `others` or `inflow`. Retired by §3.1.3: the four names are free in any `impl`; this row stays until the check goes (phase 4e) | elaboration |
 | `E0132` | an item other than a function in an `impl` on a nature or bundle | elaboration |
 | `E0133` | a handle returned, stored in a value, or written through; an `if`, `match` or block whose result is a node chosen by what the run computes (§1.4.7) | elaboration |
 | `E0134` | `impl Trait for` a bundle | elaboration |

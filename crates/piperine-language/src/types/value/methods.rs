@@ -12,7 +12,7 @@ use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
-use crate::types::{Callee, GenericValue, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
+use crate::types::{Builtin, Callee, GenericValue, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -85,6 +85,9 @@ impl ExpressionTyping<'_, '_> {
             self.refuse(file, span, GenericsForm::CallOfTraitFunctionWithNoReceiver);
             return None;
         };
+        if let Some(read) = self.carrier_trait_call(expr, function, first.value, rest) {
+            return read;
+        }
         let read_ty = self.infer(first.value)?;
         if matches!(read_ty, CheckedType::Param(_)) {
             return self.method_call_of(expr, first.value, &read_ty, function, rest);
@@ -102,6 +105,23 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         self.method_call_of(expr, first.value, &recv_ty, item, rest)
+    }
+
+    /// `Changes::changed(x)`, `Changes::prev(x)`, `Shared::others(x)` and `Conserved::inflow(x)` (§3.1.3): a carrier method called
+    /// by its path, which reads as the method call `x.f()` does, so a function a nature writes under the same name hides the
+    /// method and this form still reaches it. `None` when `function` is no carrier method; the type of the read otherwise.
+    fn carrier_trait_call(&mut self, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, rest: &[BodyArgument]) -> Option<Option<CheckedType>> {
+        let builtin = self.state.design.language_items().item(function).filter(|item| item.is_carrier_method()).and_then(Builtin::of)?;
+        if matches!(builtin, Builtin::Changed | Builtin::Prev) && self.modules().param_receiver(receiver).is_some() {
+            return Some(self.modules().param_history(expr, builtin == Builtin::Changed, receiver, rest));
+        }
+        Some(match builtin {
+            Builtin::Prev => self.carriers().prev_read(expr, receiver, rest),
+            Builtin::Changed => self.carriers().changed_read(expr, receiver, rest),
+            Builtin::Inflow => self.analog().inflow_read(expr, receiver, rest),
+            Builtin::Others if self.carriers().others_on_one_driver(expr, receiver, rest) => None,
+            Builtin::Others => self.carriers().others_read(expr, receiver, rest),
+        })
     }
 
     /// Whether `function` is a function written in an `impl` or a trait: a method of the project.

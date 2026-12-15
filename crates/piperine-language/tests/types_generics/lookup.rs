@@ -141,14 +141,11 @@ fn edge14_library_implements_trait_function_changed_bit_u8() {
     let library = "pub trait Edge { fn changed(self) -> bool; }\nimpl Edge for Bit<u8> { fn changed(self) -> bool { true } }\n";
     let app = "module Top() { signal c: Bit<u8> = 0; signal e: Bit = false; signal d: Bit = false; }\ndigital for Top { on e.changed() { d <- c.changed(); } }\n";
     let ambiguous = CrateSources::design(&[("app", app), ("library", library)], &[("app", "library")]);
-    // `E0131` (a method named like a carrier method, §3.1.3) still stands in the library until its retirement lands (it is no
-    // part of this rule), so it is set aside here
     let found = CrateSources::types(&ambiguous, &[]).expect_err("two candidates of one rank");
-    assert_eq!(found.into_iter().filter(|code| code != "E0131").collect::<Vec<_>>(), ["E0164"]);
+    assert_eq!(found, ["E0164"]);
     let path = app.replace("c.changed()", "Changes::changed(c)");
     let selected = CrateSources::design(&[("app", &path), ("library", library)], &[("app", "library")]);
-    let found = CrateSources::types(&selected, &[]).expect_err("only the library's `E0131` is left");
-    assert!(!found.contains(&"E0164".to_string()), "the path form selects one: {found:?}");
+    assert_eq!(CrateSources::types(&selected, &[]), Ok(vec![]), "the path form selects one");
     let apart = CrateSources::design(&[("app", app), ("library", library)], &[]);
     assert_eq!(CrateSources::types(&apart, &[]), Ok(vec![]), "a crate the app does not depend on gives no candidate");
 }
