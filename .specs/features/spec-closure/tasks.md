@@ -6054,7 +6054,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `lookup::a_bound_argument_that_names_a_primitive_is_the_primitive` passes: `Qw` placed in `Out<W: Nature + Resolve<bool>>` checks clean, §4 rule 8's `AndWire` placed in the same `Out` checks clean, and a nature with `impl Resolve<u8>` placed there is `E0187` (`lang-types-generics`)
+- [x] `lookup::a_bound_argument_that_names_a_primitive_is_the_primitive` passes: `Qw` placed in `Out<W: Nature + Resolve<bool>>` checks clean, §4 rule 8's `AndWire` placed in the same `Out` checks clean, and a nature with `impl Resolve<u8>` placed there is `E0187` (`lang-types-generics`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics

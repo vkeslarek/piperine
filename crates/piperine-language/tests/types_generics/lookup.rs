@@ -390,3 +390,15 @@ fn a_bound_met_through_a_supertrait_compares_its_arguments() {
                    module Top<W: Nature + Resolve<Driven>>(w: W) { let x = w.zz(); }\n";
     assert_eq!(GenericSources::standard_codes(control), ["E0181"], "{control}");
 }
+
+#[test]
+fn a_bound_argument_that_names_a_primitive_is_the_primitive() {
+    // §3.8.7, §4 rule 8: `Resolve<bool>` in a bound is the primitive `bool`, as `impl Resolve<bool>` writes it
+    let qw = "pub nature Qw;\nimpl Discrete<bool> for Qw {}\nimpl Resolve<bool> for Qw { fn resolve<const N: usize>(drives: [bool; N]) -> bool { true } }\n";
+    let out = "module Out<W: Nature + Resolve<bool>>(w: W) {}\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{qw}{out}module Top() {{ signal n: Qw; let o = Out(n); }}\n")), Vec::<String>::new());
+    let and_wire = "pub nature AndWire;\nimpl Discrete<bool> for AndWire {}\nimpl Resolve<bool> for AndWire {\n    fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) }\n}\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{and_wire}{out}module Top() {{ signal n: AndWire; let o = Out(n); }}\n")), Vec::<String>::new());
+    let other = "pub nature Zw;\nimpl Discrete<u8> for Zw {}\nimpl Resolve<u8> for Zw { fn resolve<const N: usize>(drives: [u8; N]) -> u8 { 0 } }\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{other}{out}module Top() {{ signal n: Zw; let o = Out(n); }}\n")), ["E0187"]);
+}

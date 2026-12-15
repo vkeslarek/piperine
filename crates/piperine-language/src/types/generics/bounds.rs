@@ -167,7 +167,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         {
             let nominal = Nominal { declaration, arguments: Vec::new() };
             match &design.declaration_data(declaration).kind {
-                DeclarationKind::Struct(data) if data.bundle != Some(true) && !design.declaration_data(declaration).children.iter().any(|child| matches!(&design.declaration_data(*child).kind, DeclarationKind::Field(field) if field.direction.is_some())) => return Some(CheckedType::Struct(nominal)),
+                DeclarationKind::Struct(data) if !data.is_intrinsic() && data.bundle != Some(true) && !design.declaration_data(declaration).children.iter().any(|child| matches!(&design.declaration_data(*child).kind, DeclarationKind::Field(field) if field.direction.is_some())) => return Some(CheckedType::Struct(nominal)),
                 DeclarationKind::Enum(_) => return Some(CheckedType::Enum(nominal)),
                 _ => {}
             }
