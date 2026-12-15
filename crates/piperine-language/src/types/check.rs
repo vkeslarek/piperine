@@ -184,7 +184,7 @@ impl<'d> Checker<'d> {
     }
 
     /// Check every declaration of `items`, and what they reach, and keep only the diagnostics, in
-    /// source order: the whole-model check (`whole_model.rs`), which builds no table.
+    /// source order: the whole-model check (`crate_check.rs`), which builds no table.
     pub(super) fn run_model(mut self, items: &[DeclarationId]) -> Vec<DesignDiagnostic> {
         for item in items {
             self.reach(*item);
@@ -285,6 +285,8 @@ impl<'d> Checker<'d> {
             DeclarationKind::Fn(_) => self.expressions().function(decl),
             DeclarationKind::Const(_) => self.expressions().constant(decl),
             DeclarationKind::Impl(_) => self.trait_typing().coherence(decl),
+            // a struct and an enum are typed where they are declared, used or not (VIS-03): its fields, variants, derives and repr
+            DeclarationKind::Struct(_) | DeclarationKind::Enum(_) => self.expressions().declared_type(decl),
             // an alias is checked at each placement and template written through it, with its bindings (§8.6.6, §8.6.9)
             DeclarationKind::Alias(_) => {}
             other => self.refuse_declaration(decl, RefusedForm::item(other)),

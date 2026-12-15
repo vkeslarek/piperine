@@ -188,7 +188,6 @@ spec-closure	C290	run api-session names no test project::diag04_ac5_e0705_report
 spec-closure	C292	run lang-types-generics names no test traits::vis02_ac1_inherent_impl_written_outside_crate_declares_type
 spec-closure	C293	run lang-types-generics names no test traits::vis02_ac2_crate_implements_trait_another_crate_own_module
 spec-closure	C294	run lang-types-generics names no test traits::vis02_ac3_two_impls_one_trait_apply_some_type
-spec-closure	C295	run lang-types-modules names no test model::vis03_ac1_crate_checked_check_declaration_used_not_report
 spec-closure	C296	run lang-elab-structure names no test generation::gen01_ac1_item_declared_under_generation_declare_array_keyed
 spec-closure	C297	run lang-elab-structure names no test generation::gen01_ac2_inner_elaborates_item_some_iterations_only_array
 spec-closure	C298	run lang-elab-structure names no test generation::gen01_ac3_element_was_not_elaborated_index_out_range

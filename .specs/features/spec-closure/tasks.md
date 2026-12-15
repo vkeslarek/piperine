@@ -5973,7 +5973,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C295 (VIS-03 AC 1): `model::vis03_ac1_crate_checked_check_declaration_used_not_report` passes (`lang-types-modules`)
+- [x] C295 (VIS-03 AC 1): `model::vis03_ac1_crate_checked_check_declaration_used_not_report` passes (`lang-types-modules`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_modules/model.rs`
 **Gate**: Build; Run lang-types-modules

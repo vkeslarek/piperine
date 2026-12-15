@@ -53,6 +53,27 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The struct or the enum `decl` typed where it is declared, whether or not anything uses it: the same typing its first use
+    /// gives it, and its diagnostics. A struct that holds carriers is a bundle, typed where a module names it.
+    pub(in crate::types) fn declared_type(&mut self, decl: DeclarationId) {
+        let data = self.state.design.declaration_data(decl);
+        let (file, span) = (data.file, data.span);
+        match &data.kind {
+            DeclarationKind::Struct(structure) if structure.bundle == Some(true) || self.holds_carriers(decl) => {}
+            DeclarationKind::Struct(_) => {
+                self.struct_type(decl, file, span);
+            }
+            _ => {
+                self.enum_type(decl, file, span);
+            }
+        }
+    }
+
+    /// Whether a field of the struct `decl` is a carrier (written with a direction): a bundle.
+    fn holds_carriers(&self, decl: DeclarationId) -> bool {
+        self.state.design.declaration_data(decl).children.iter().any(|c| matches!(&self.state.design.declaration_data(*c).kind, DeclarationKind::Field(f) if f.direction.is_some()))
+    }
+
     /// A type met again while its own fields are being typed: `E0186` (§1.3.8).
     pub(super) fn cyclic_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
         let kind = &self.state.design.declaration_data(decl).kind;
@@ -67,8 +88,7 @@ impl ExpressionTyping<'_, '_> {
     fn declare_struct(&mut self, decl: DeclarationId, file: FileId, span: Span) -> bool {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
-        let carries = data.children.iter().any(|c| matches!(&self.state.design.declaration_data(*c).kind, DeclarationKind::Field(f) if f.direction.is_some()));
-        if matches!(&data.kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) || carries {
+        if matches!(&data.kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) || self.holds_carriers(decl) {
             // the type of a handle: a bundle is named, never held (`bundle_handles.rs`)
             if self.state.modules.naming_bundle() {
                 return true;

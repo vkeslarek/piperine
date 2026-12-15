@@ -6,7 +6,7 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Reflect, BodyTypeId};
 
 use super::check;
-use super::whole_model::ModelCheck;
+use super::crate_check::CrateCheck;
 use super::callee::{Builtin, Callee, CalleeMethod};
 use super::{GenericValue, Nominal, CheckedType, Length};
 
@@ -162,7 +162,7 @@ impl<'d> Types<'d> {
         if !design.diagnostics().is_empty() {
             return Err(design.diagnostics().to_vec());
         }
-        ModelCheck::new(design).run()
+        CrateCheck::new(design).run()
     }
 
     /// The design the table was built over.

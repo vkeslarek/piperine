@@ -19,7 +19,7 @@ mod result_table;
 mod traits;
 mod checked_type;
 mod value;
-mod whole_model;
+mod crate_check;
 
 pub(crate) use self::carrier::coverage::ElementCoverage;
 pub use self::pattern::logic_pattern::{LogicPattern, PatternFault};
