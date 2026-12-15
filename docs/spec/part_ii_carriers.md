@@ -101,9 +101,10 @@ impl<Q, N: Flow<Q>> Conservative for N {}
       fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) }
   }
   ```
-- **§4 rule 11.** **`Nature`** is the bound that every nature satisfies. A module or function
-  generic over `N: Nature` is checked at each instantiation: a probe of a quantity that `N` does
-  not implement is an error there.
+- **§4 rule 11.** **`Nature`** is the bound that every nature satisfies; the capabilities a generic may ask of `N` are the
+  bounds `Continuous`, `Conservative`, `Potential<Q>`, `Flow<Q>` and `Discrete<V>`. A module or function generic over `N` is
+  checked once, in its definition, against the bounds of `N`: a probe or a carrier method that no bound of `N` gives is an
+  unsatisfied bound (`E0187`), at the definition and not at an instantiation.
 - **§4 rule 12.** A nature may have generic parameters with defaults:
   `nature Bit<T: Repr = bool>;`. `Bit` alone is `Bit<bool>`.
 - **§4 rule 13.** Two discrete natures connect only when they are the same nature with the same arguments. Two
@@ -124,7 +125,8 @@ impl<Q, N: Flow<Q>> Conservative for N {}
 > **Resolution.** Rules 3, 6, 7, 9 and 10 are retired and their numbers are not reused: the one kind of rule 6 and the
 > bound `V: Repr` of rule 7 are rule 1, and the quantity attributes of rules 3 and 9 are the associated constants of
 > rule 5. `E0205` is retired with rule 10 (§0.2: numbers are not reused): a nature has no `access` name, and a probe name
-> is a declared function ([§6](#6-continuous-carriers)).
+> is a declared function ([§6](#6-continuous-carriers)). `E0206` is retired with it: a probe on a nature without the capability is
+> an unsatisfied bound, `E0187` (§6 rule 10).
 
 > **Resolution.** The order of rule 2 is the lexicographic order of the hierarchical paths of
 > the instances that hold the drives, compared segment by segment: names by code point, array
@@ -154,7 +156,6 @@ impl<Q, N: Flow<Q>> Conservative for N {}
 | [§2](part_i_values.md#2-repr) | a `V` of `Discrete<V>` that does not implement `Repr` (`E0112`) | elaboration |
 | `E0203` | an `impl Resolve<X, V>` whose `V` is not the `V` of the nature's `Discrete<V>`, one for a continuous nature, or one whose `resolve` is not a pure function with one const parameter `N: usize` and the signature `fn([X; N]) -> V` | elaboration |
 | `E0204` | a `UNITS` of an impl of `Potential<Q>` or `Flow<Q>` that is not a string literal, or an `ABSTOL` that is not positive | elaboration |
-| `E0206` | a probe that the nature of its first argument does not declare | elaboration |
 
 **Examples**
 
@@ -467,12 +468,15 @@ the flow of a branch.
 
 **Syntax.** A node is declared by `signal_decl` ([§5](#5-discrete-carriers)) or as a port.
 
-| Probe | Reads |
-| --- | --- |
-| `potential(a, b)`, `flow(a, b)` | the generic probes, for code generic over a nature |
-| `v(a, b)`, `v(a)` | the nature's alias of `potential`; `b` is an `Option`, `gnd` when left out |
-| `i(a, b)`, `i(a)` | the alias of `flow`, from `a` to `b` through the module |
-| `p.inflow()` | flow entering the module at its port `p` (Verilog-AMS `I(<p>)`) |
+| Probe | Reads | Bound |
+| --- | --- | --- |
+| `potential(a, b)` | the potential of any continuous nature | `N: Continuous` |
+| `flow(a, b)` | the flow of a conservative nature | `N: Conservative` |
+| `v(a, b)`, `v(a)` | the voltage; `b` is an `Option`, `gnd` when left out | `N: Potential<Voltage>` |
+| `i(a, b)`, `i(a)` | the current, from `a` to `b` through the module | `N: Flow<Current>` |
+| `temp(a, b)` | the temperature of a thermal node | `N: Potential<Temperature>` |
+| `pwr(a, b)` | the power flow | `N: Flow<Power>` |
+| `p.inflow()` | flow entering the module at its port `p` (Verilog-AMS `I(<p>)`) | `N: Conservative`, a port (`E0243`) |
 
 **Static semantics**
 
@@ -486,8 +490,12 @@ the flow of a branch.
 - **§6 rule 3.** A module has one branch between two given nodes: every probe and contribution
   on `(a, b)` is that branch, and `(b, a)` is the same branch reversed. A second, independent
   branch between the same nodes goes through an internal node.
-- **§6 rule 4.** Every probe has the signature
-  `fn potential<N: Nature>(a: N, b: Option<N>) -> f64`.
+- **§6 rule 4.** Every probe is a function with a bound, and no name comes from an attribute. The two generic probes are
+  `fn potential<N: Continuous>(a: N, b: Option<N>) -> f64` and `fn flow<N: Conservative>(a: N, b: Option<N>) -> f64`, declared
+  `extern "intrinsic"` in `std::core`; `v`, `i`, `temp` and `pwr` are one-line functions of `std::carriers` over them,
+  `fn v<N: Potential<Voltage>>(a: N, b: Option<N>) -> f64 { potential(a, b) }`. A model declares its own probe function of any
+  name by the same form, and one function reads every nature whose quantity is the bound's `Q`: `Electrical`, `VSignal`
+  and a voltage nature the model declares.
 - **§6 rule 5.** `i(p)` is the flow of this module's branch `(p, gnd)`. `p.inflow()` is the
   total flow of all this module's branches at `p`; it needs a port (`E0243`): this is
   **exception** 9.
@@ -503,9 +511,11 @@ the flow of a branch.
   ([§6.1.3](#61-crossing-between-kinds)).
 - **§6 rule 9.** A branch is identified by the names of its nodes in the module, not by the
   nets they are connected to. A contribution to `(a, a)` is an error; a probe of it reads 0.
-- **§6 rule 10.** `inflow()` is the function of `Conserved` (P1.5) and applies to a port of a nature with `flow`
-  (`impl<N: Conservative> Conserved for N`): on anything that is not a port, the call is `E0243`, the one condition of a carrier method
-  that its trait bound cannot state (**exception** 9). `flow` and its alias apply to a nature with `flow`.
+- **§6 rule 10.** The bound is the capability: `potential` and its functions apply to `N: Continuous` and a function over
+  `Potential<Q>`, `flow` and its functions to `N: Conservative`. `inflow()` is the function of `Conserved` (P1.5) and applies to a
+  port of a nature with `flow` (`impl<N: Conservative> Conserved for N`): on anything that is not a port, the call is `E0243`, the
+  one condition of a carrier method that its trait bound cannot state (**exception** 9). A probe on a carrier whose nature lacks
+  the capability is an unsatisfied bound, `E0187`.
 - **§6 rule 11.** `gnd` is a contextual keyword (§6 rule 1). It may be passed as a connection and named in a branch. It has no
   initial value, no flow probe of its own and no `inflow()`.
 

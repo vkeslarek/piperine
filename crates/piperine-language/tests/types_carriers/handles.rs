@@ -144,13 +144,13 @@ fn a_solve_reading_call_in_a_const_context_is_e0122() {
 
 #[test]
 fn a_nature_generic_handle_function_type_checks_and_records_its_nature() {
-    // GN-11 AC 4, GN-10 AC 2: `fn f<N: Nature>(a: N)` types `a` as a handle of `N`: it is probed (`potential(a)`,
+    // GN-11 AC 4, GN-10 AC 2: `fn f<N: Potential<Voltage>>(a: N)` types `a` as a handle of `N`: it is probed (`v(a)`,
     // `temp(a)`), a bound such as `W: Nature + Drive` is satisfied by the nature's trait `impl`, and the call's nature is
     // inferred from the carrier passed and recorded in its instantiation
     // `level` scales its probe, so it is a generic function and no probe function (NAME-03 AC 5)
-    let probe = |nature: &str, probe: &str| format!("fn level<N: Nature>(a: N) -> f64 {{ 1.0 * {probe} }}\nmodule Top() {{ signal t: {nature}; signal o: Electrical; }}\nanalog for Top {{ v(o) +> level(t); }}\n");
-    let electrical = probe("Electrical", "potential(a)");
-    let thermal = probe("Thermal", "temp(a)");
+    let probe = |nature: &str, bound: &str, probe: &str| format!("fn level<N: {bound}>(a: N) -> f64 {{ 1.0 * {probe} }}\nmodule Top() {{ signal t: {nature}; signal o: Electrical; }}\nanalog for Top {{ v(o) +> level(t); }}\n");
+    let electrical = probe("Electrical", "Potential<Voltage>", "v(a)");
+    let thermal = probe("Thermal", "Potential<Temperature>", "temp(a)");
     for (src, nature) in [(electrical, "Electrical"), (thermal, "Thermal")] {
         let design = Design::builder().source("top.msl", src.clone()).build();
         assert_eq!(CheckedSource::standard_findings(&src), [], "{src}");
@@ -207,10 +207,10 @@ fn a_let_bound_to_a_node_is_a_contribution_target() {
 #[test]
 fn an_access_a_let_bound_nodes_nature_lacks_is_refused_as_for_the_node() {
     // §6 rule 4, §6 rule 10, §11 rule 11: through `let y = t;` the access is judged on `t`'s nature as it is for `t` named
-    // directly: `v(y)` on `Thermal` is `E0206`, and `i(y) +> ..` on a nature without `flow` is `E0413`
+    // directly: `v(y)` on `Thermal` is `E0187`, and `i(y) +> ..` on a nature without `flow` is `E0413`
     let signal_flow = "struct Te; nature Th; impl Potential<Te> for Th { const UNITS: str = \"K\"; const ABSTOL: f64 = 1u; } fn te<N: Potential<Te>>(a: N, b: Option<N>) -> f64 { potential(a, b) }\n";
     for (direct, alias, code) in [
-        ("i(p, gnd) +> v(t);", "let y = t; i(p, gnd) +> v(y);", "E0206"),
+        ("i(p, gnd) +> v(t);", "let y = t; i(p, gnd) +> v(y);", "E0187"),
         ("i(s) +> 1.0;", "let y = s; i(y) +> 1.0;", "E0413"),
     ] {
         for statement in [direct, alias] {

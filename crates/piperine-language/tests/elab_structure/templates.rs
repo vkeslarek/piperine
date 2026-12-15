@@ -360,7 +360,7 @@ fn a_param_default_dispatches_the_trait_of_a_template_param() {
 fn a_placement_through_a_template_of_a_nature_generic_module_places_its_instance() {
     // §8.4.3, §8.4.9: a template of `S<K>`, whose ports are typed by `K`, placed from a `const`, a param of type `S<Electrical>`
     // and a param bounded by `Fn(Electrical, Electrical)`, places the instance `S::<Electrical>(x, y) { r: 2.0 }` places
-    let module = "module S<K: Nature>(a: K, b: K) { r: f64 = 1.0; }\nanalog<K> for S<K> { flow(a, b) +> potential(a, b) / r; }\n";
+    let module = "module S<K: Conservative>(a: K, b: K) { r: f64 = 1.0; }\nanalog<K> for S<K> { flow(a, b) +> potential(a, b) / r; }\n";
     let direct = SourceElaboration::ir(&format!("{module}module Top() {{ signal x: Electrical; signal y: Electrical; let c = S::<Electrical>(x, y) {{ r: 2.0 }}; }}"), "Top");
     for (tail, path) in [
         ("const T: S<Electrical> = S::<Electrical> { r: 2.0 };\nmodule Top() { signal x: Electrical; signal y: Electrical; let c = T(x, y); }", "Top.c"),

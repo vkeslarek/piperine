@@ -26,7 +26,7 @@ module Bench() {
 }
 
 // A nature parameter with a default: nothing connected is typed by `S`, so `Cell(a)` places it at `Electrical`.
-module Cell<S: Nature = Electrical>(a: Electrical) { signal mid: S; level: f64 = 1.5; }
+module Cell<S: Continuous = Electrical>(a: Electrical) { signal mid: S; level: f64 = 1.5; }
 analog<S> for Cell<S> { potential(mid) +> level; potential(a) +> 0.5; }
 
 // A const generic of any count, zero included: each rail is driven to its own number.

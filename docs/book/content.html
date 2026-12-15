@@ -2483,7 +2483,7 @@ analog for SlowBuffer { v(b) +> lowpass(v(a), 1u); }</pre>
 
 <p>The last line, <code>y</code> with no semicolon, is the result. Every operator with memory in the language is built this way: <code>ddt</code>, <code>idt</code>, <code>delay</code>, <code>cross</code>, <code>transition</code>. The standard integrator itself is written in MSL:</p>
 
-<pre data-lang="msl">pub module idt<S: Nature = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
+<pre data-lang="msl">pub module idt<S: Conservative = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
     signal y: S;
     potential(y)                             // the result
 }

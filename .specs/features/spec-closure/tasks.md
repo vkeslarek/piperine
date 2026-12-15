@@ -5852,11 +5852,11 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C56 (NAME-04 AC 4): `generic_modules::name04_ac4_probe_carrier_method_checked_definition_bounds_n` passes (`lang-types-generics`)
-- [ ] C409 (NAME-15 AC 2): `carriers::name15_ac2_v_written_nature_without_potential_voltage_e0187` passes (`lang-types-carriers`)
-- [ ] C410 (NAME-15 AC 3): `generic_modules::name15_ac3_generic_module_n_continuous_checked_once_definition` passes (`lang-types-generics`)
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] C56 (NAME-04 AC 4): `generic_modules::name04_ac4_probe_carrier_method_checked_definition_bounds_n` passes (`lang-types-generics`)
+- [x] C409 (NAME-15 AC 2): `carriers::name15_ac2_v_written_nature_without_potential_voltage_e0187` passes (`lang-types-carriers`)
+- [x] C410 (NAME-15 AC 3): `generic_modules::name15_ac3_generic_module_n_continuous_checked_once_definition` passes (`lang-types-generics`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generic_modules.rs`, `crates/piperine-language/tests/types_carriers/carriers.rs`
 **Gate**: Build; Run lang-types-generics; Run lang-types-carriers; Run lang-spec

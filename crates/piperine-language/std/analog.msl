@@ -197,7 +197,7 @@ digital for last_crossing {
     }
 }
 
-pub module idt<S: Nature = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
+pub module idt<S: Conservative = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
     signal y: S;
     potential(y) // the result
 }
@@ -211,7 +211,7 @@ analog<S> for idt<S> {
     }
 }
 
-pub module idtmod<S: Nature = State>(x: f64, ic: Option<f64>, modulus: f64, offset: Option<f64>) -> f64 {
+pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64, offset: Option<f64>) -> f64 {
     signal base: Bit<Option<f64>>; // where the integral was last seated; None before the first wrap
     signal seat: Bit = false; // true for the one microstep that seats it
     let lo = offset.unwrap_or(0.0);

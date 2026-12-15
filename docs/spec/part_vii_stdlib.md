@@ -157,8 +157,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Resolve` | trait | §22.7 | §4 rule 8 |
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
 | `Analysis` | value type | §22.8.1 | §11.1.1 |
-| `Nature`, `Discrete`, `Conservative`, `Fn` | intrinsic trait | §22.8.1 | §3, §4 |
-| `Potential`, `Flow`, `Continuous` | trait | §22.8.1 | §4 |
+| `Nature`, `Fn` | intrinsic trait | §22.8.1 | §3, §4 |
+| `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | trait | §22.8.1 | §4 |
 | `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
 | `RecordFields` | intrinsic trait | §22.8.1 | §3.2.13 |
 | `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §5.1.7, §5.2.7, §6 rule 10 |
@@ -984,7 +984,7 @@ digital for last_crossing {
 The time integral of `x`, on a node whose nature gives the state its tolerance.
 
 ```rust
-pub module idt<S: Nature = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
+pub module idt<S: Conservative = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
     signal y: S;
     potential(y) // the result
 }
@@ -1039,7 +1039,7 @@ let absorbed = idt::<Heat>(pwr(t), 0.0, reset: ph != Phase::Boiling);
 The integral of `x` wrapped into `[lo, lo + modulus)`, with `lo = offset.unwrap_or(0.0)`.
 
 ```rust
-pub module idtmod<S: Nature = State>(x: f64, ic: Option<f64>, modulus: f64, offset: Option<f64>) -> f64 {
+pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64, offset: Option<f64>) -> f64 {
     signal base: Bit<Option<f64>>; // where the integral was last seated; None before the first wrap
     signal seat: Bit = false; // true for the one microstep that seats it
     let lo = offset.unwrap_or(0.0);
@@ -2765,10 +2765,10 @@ impl<const M: usize> As<Int<M>> for bool {
 /// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
 pub mod solve {
     /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
-    pub extern "intrinsic" fn potential<N: Nature>(a: N, b: Option<N>) -> f64;
+    pub extern "intrinsic" fn potential<N: Continuous>(a: N, b: Option<N>) -> f64;
 
     /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
-    pub extern "intrinsic" fn flow<N: Nature>(a: N, b: Option<N>) -> f64;
+    pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: Option<N>) -> f64;
 
     /// The time of the solve (§14.4).
     pub extern "intrinsic" fn now() -> f64;

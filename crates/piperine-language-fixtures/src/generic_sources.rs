@@ -51,6 +51,12 @@ impl GenericSources {
         Types::check_model(&design).err().unwrap_or_default()
     }
 
+    /// The diagnostics of the check of `top` in `src` over the embedded standard library: what a run of that top reaches.
+    pub fn reached_found(src: &str, top: &str) -> Vec<DesignDiagnostic> {
+        let design = Design::builder().source("top.msl", format!("{}{src}", Self::HEAD)).build();
+        Types::check(&design, top).err().unwrap_or_default()
+    }
+
     /// The codes of [`GenericSources::standard_found`].
     pub fn standard_codes(src: &str) -> Vec<String> {
         Self::codes_of(&Self::standard_found(src))

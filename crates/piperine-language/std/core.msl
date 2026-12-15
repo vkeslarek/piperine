@@ -144,10 +144,10 @@ pub extern "intrinsic" fn settle() -> Event;
 /// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
 pub mod solve {
     /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
-    pub extern "intrinsic" fn potential<N: Nature>(a: N, b: Option<N>) -> f64;
+    pub extern "intrinsic" fn potential<N: Continuous>(a: N, b: Option<N>) -> f64;
 
     /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
-    pub extern "intrinsic" fn flow<N: Nature>(a: N, b: Option<N>) -> f64;
+    pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: Option<N>) -> f64;
 
     /// The time of the solve (§14.4).
     pub extern "intrinsic" fn now() -> f64;

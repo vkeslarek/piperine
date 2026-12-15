@@ -181,7 +181,7 @@ fn a_param_default_reads_earlier_params_and_a_template_params_trait() {
 
 /// A module generic over a const and one generic over the nature of its ports.
 const GENERIC_MODULES: &str = "module G<const N: usize>(a: E) where N >= 1 { k: f64 = 1.0; }\n\
-    module S<K: Nature>(a: K, b: K) { r: f64 = 1.0; }\n";
+    module S<K: Conservative>(a: K, b: K) { r: f64 = 1.0; }\n";
 
 #[test]
 fn the_type_of_a_generic_template_carries_its_arguments() {

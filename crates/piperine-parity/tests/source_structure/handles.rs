@@ -29,7 +29,7 @@ fn impl_thermal_celsius_reads_temp_minus_273_15() {
 
 #[test]
 fn a_nature_generic_handle_function_instantiates_per_nature() {
-    // GN-11 AC 4: `level<N: Nature>` called with an `Electrical` node gives its potential, with a `Thermal` one its
+    // GN-11 AC 4: `level<N: Continuous>` called with an `Electrical` node gives its potential, with a `Thermal` one its
     // temperature; `diff(a, b)` is the solved difference of two nodes (GN-12 AC 1, from `analog`)
     let seen = RUN.operating_point("probing.msl", "AnalogBench", &["o1", "o2", "o3"]);
     for (found, wanted) in seen.iter().zip([3.0 - 1.25, 3.0, 321.0]) {

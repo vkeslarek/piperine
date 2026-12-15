@@ -2,7 +2,7 @@
 //! the expected values are computed by Rust in `source_handles.rs`.
 
 fn diff(a: Electrical, b: Electrical) -> f64 { v(a) - v(b) }
-fn level<N: Nature>(n: N) -> f64 { potential(n) }
+fn level<N: Continuous>(n: N) -> f64 { potential(n) }
 
 module Source(o: Electrical) { volts: f64 = 1.0; }
 analog for Source { v(o) +> volts; }

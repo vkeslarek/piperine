@@ -20,9 +20,9 @@ pub(super) enum ProbeVerdict {
 }
 
 impl AnalogTyping<'_, '_> {
-    /// Whether the probe function `function` may be called on a node of `nature`: its first parameter is of a type
-    /// parameter whose every bound `nature` satisfies, or of a nature `nature` connects to.
-    pub(super) fn probe_function_admits(&mut self, function: DeclarationId, nature: DeclarationId) -> ProbeVerdict {
+    /// Whether the probe function `function` may be called on `operand`, a node of a nature or a nature parameter: its first parameter is of a type
+    /// parameter whose every bound `operand` satisfies, or of a nature that `operand` connects to.
+    pub(super) fn probe_function_admits(&mut self, function: DeclarationId, operand: &CheckedType) -> ProbeVerdict {
         let design = self.state.design;
         let first = design.declaration_data(function).children.iter().copied().find(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::Named { .. })));
         let Some(ty) = first.and_then(|parameter| design.declared_type(parameter)) else { return ProbeVerdict::Admitted };
@@ -30,15 +30,16 @@ impl AnalogTyping<'_, '_> {
             PomResolution::Declaration(parameter) if matches!(design.declaration_data(parameter).kind, DeclarationKind::GenericParam(_)) => {
                 let signature = GenericSignature::of(design, function);
                 let bounds = signature.parameters().iter().find(|candidate| candidate.declaration == parameter).map(|candidate| candidate.bounds.clone()).unwrap_or_default();
-                let node = CheckedType::Node(nature);
-                let missed = bounds.iter().find(|bound| !BoundCheck::new(&mut *self.checker).satisfies(&node, bound)).cloned();
+                let missed = bounds.iter().find(|bound| !BoundCheck::new(&mut *self.checker).satisfies(operand, bound)).cloned();
                 match missed {
                     Some(missed) => ProbeVerdict::Refused(self.generics().bound_name(&missed)),
                     None => ProbeVerdict::Admitted,
                 }
             }
             PomResolution::Declaration(declared) if matches!(design.declaration_data(declared).kind, DeclarationKind::Nature(_)) => {
-                if NatureRules::compatible(design, declared, nature) {
+                // a nature parameter is opaque here: only a node has a nature to connect
+                let CheckedType::Node(nature) = operand else { return ProbeVerdict::Admitted };
+                if NatureRules::compatible(design, declared, *nature) {
                     ProbeVerdict::Admitted
                 } else {
                     ProbeVerdict::Refused(design.declaration_data(declared).name.as_ref().map_or_else(String::new, |name| name.text.clone()))

@@ -132,8 +132,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   reads it by path after an analysis (§21).
 - **§11 rule 7** An `analog` block has no reactions. Events on analog quantities are written in
   `digital` (§13).
-- **§11 rule 8** The left side of `+>` **MUST** be a call of `potential`, `flow` or a nature's
-  `access` alias (§6), with one or two node arguments. `p.inflow()` is not a contribution target.
+- **§11 rule 8** The left side of `+>` **MUST** be a call of `potential` or `flow`, or of a probe function over them (§6 rule 4), with one or two
+  node arguments. `p.inflow()` is not a contribution target.
   The right side is an `f64` expression.
 - **§11 rule 9** Each node of the left side **MUST** be `gnd`, a continuous port or signal of the
   module, a field or element of one, or a `pub` node of one of its instances (§8.2.8). The branch
@@ -205,7 +205,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0410` | the left side of `+>` is not a potential or flow probe of a branch (§11 rule 8) | elaboration |
-| §6 | a contribution node the module may not use (`E0244`) or that is not continuous (`E0206`); a branch from a node to itself (`E0241`) | elaboration |
+| §6 | a contribution node the module may not use (`E0244`) or whose nature misses the bound of the probe (`E0187`); a branch from a node to itself (`E0241`) | elaboration |
 | `E0413` | a flow contribution on a nature without `flow` (§11 rule 11) | elaboration |
 | `E0414` | a selector of a potential-capable branch depends on a probe (§11 rule 3) | elaboration |
 | `E0415` | potential and flow contributions to one branch both enabled, the selectors being params only (§11 rule 2) | elaboration |
@@ -763,7 +763,7 @@ library (§22), written in the language over this section.
 
 | Primitive | Kind | Meaning | Allowed in | § |
 | --- | --- | --- | --- | --- |
-| `potential`, `flow`, every `access` alias; `p.inflow()` | `fn` | probes (§6) | `analog`, events, reactions, body `let`s, value inputs | 14.1 |
+| `potential`, `flow`, every probe function; `p.inflow()` | `fn` | probes (§6) | `analog`, events, reactions, body `let`s, value inputs | 14.1 |
 | `ddx(e, probe)` | `fn` | partial derivative | `analog` | 14.2 |
 | `ac_stim(mag, phase: Option<f64>)` | `fn` | small-signal stimulus | `analog` | 14.3 |
 | `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | everywhere | 14.4 |
@@ -797,8 +797,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
   (`E0457`; P1.6). `Nature` and `str` are no longer core names: they are intrinsic declarations of `std::core` (P1.3) and a model
   shadows them as it shadows any prelude name (§3.4.8; P1.8). The functions and modules of the table are declared in `std::core`
   (§22.8) and are library items: a model's own item of the same name shadows one as it shadows any imported item (§3.4.8), with no
-  privilege lent to it by the name; the compiler knows a `std` item by the identity of its declaration, never by its spelling (P1.7). An `access` alias is declared by
-  its nature (§4).
+  privilege lent to it by the name; the compiler knows a `std` item by the identity of its declaration, never by its spelling (P1.7). A probe function is declared like any function (§6 rule 4).
 - **§14 rule 2** A core `fn` follows §3: a function that calls one is callable only where that
   primitive is allowed.
 - **§14 rule 3** A core module follows §8.3.1–§8.3.5 and no other rule (§8.3.6). It takes no param block of its own. It has no `pub` items.
@@ -842,8 +841,8 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 
 ### 14.1 Probes
 
-`fn potential<N: Nature>(a: N, b: Option<N>) -> f64` and `fn flow<N: Nature>(a: N, b: Option<N>) -> f64`
-read a branch (§6). A nature's `access` names are aliases. `p.inflow()` reads the total flow
+`fn potential<N: Continuous>(a: N, b: Option<N>) -> f64` and `fn flow<N: Conservative>(a: N, b: Option<N>) -> f64`
+read a branch (§6). `v`, `i`, `temp`, `pwr` and a model's own probe functions are functions over them (§6 rule 4). `p.inflow()` reads the total flow
 entering the module at its port `p`.
 
 **Static semantics**

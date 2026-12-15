@@ -20,17 +20,17 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether the module that declares the port `decl` has no result, so that its list holds carriers only.
-    fn lists_carriers_only(&self, decl: DeclarationId) -> bool {
+    pub(in crate::types) fn lists_carriers_only(&self, decl: DeclarationId) -> bool {
         let Some(parent) = self.state.design.declaration_data(decl).parent else { return false };
         matches!(&self.state.design.declaration_data(parent).kind, DeclarationKind::Module(module) if module.return_type.is_none())
     }
 
     /// Reports `E0324` for the port `decl` of the value type `lowered`.
-    fn value_type_in_device_list(&mut self, decl: DeclarationId, port: &PortData, file: FileId, lowered: &CheckedType) {
+    pub(in crate::types) fn value_type_in_device_list(&mut self, decl: DeclarationId, port: &PortData, file: FileId, lowered: &CheckedType) {
         let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let span = self.state.design.type_node(port.value_type).span;
         let type_name = lowered.name(self.state.design);
-        let message = format!("the port `{name}` has the value type `{type_name}`, and a module with no result lists carriers only (§8.1.4): declare `{name}` as a param in the block, or give the module a result (`-> T`) so that `{name}` is an operand");
+        let message = format!("the port `{name}` has the type `{type_name}`, which is no node or carrier, and a module with no result lists carriers only (§8.1.4): declare `{name}` as a param in the block, or give the module a result (`-> T`) so that `{name}` is an operand");
         self.coded(file, "E0324", span, message, "a value type in the port list of a module with no result");
     }
 }

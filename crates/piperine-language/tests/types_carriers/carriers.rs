@@ -504,3 +504,18 @@ fn name16_ac2_nature_implements_both_neither_two_e0201() {
         assert_eq!(CapabilityNatures::codes(&format!("{quantities}{body}")), ["E0201"], "{label}");
     }
 }
+
+#[test]
+fn name15_ac2_v_written_nature_without_potential_voltage_e0187() {
+    // NAME-15 AC 2 (C409): `v(a)` on a node whose nature does not implement `Potential<Voltage>` is `E0187`, at a use and in a
+    // generic definition alike; a nature that implements it, a user's own voltage nature included, reads clean
+    let own = "struct Volts; nature Rail; impl Potential<Volts> for Rail { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }\n";
+    for (nature, clean) in [("Electrical", true), ("VSignal", true), ("Thermal", false), ("Rail", false)] {
+        let src = format!("{own}module Top() {{ signal a: {nature}; signal o: Electrical; }}\nanalog for Top {{ v(o) +> v(a); }}");
+        let codes: Vec<String> = CheckedSource::standard_findings(&src).into_iter().map(|(code, _)| code).collect();
+        assert_eq!(codes, if clean { Vec::<String>::new() } else { vec!["E0187".to_string()] }, "{nature}");
+    }
+    let generic = "module Hold<N: Nature>(a: N, o: Electrical) { }\nanalog<N> for Hold<N> { v(o) +> v(a); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let h = Hold(a, o); }";
+    let codes: Vec<String> = CheckedSource::standard_findings(generic).into_iter().map(|(code, _)| code).collect();
+    assert_eq!(codes, ["E0187"], "a generic definition");
+}

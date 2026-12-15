@@ -870,7 +870,7 @@ fn a_generic_event_function_runs_for_the_nature_it_is_called_at() {
     // §3.8 with §13 rule 7 (UE-04 AC 1): `crossed<N>` is the `cross` of the potential of its argument, whose nature each
     // call instantiates: the same function is the electrical crossing for an `Electrical` node and the thermal one for a
     // `Thermal` node
-    let function = "fn crossed<N: Nature>(a: N) -> Event { cross(potential(a)) }\n";
+    let function = "fn crossed<N: Continuous>(a: N) -> Event { cross(potential(a)) }\n";
     let design = |head: &str| {
         let module = "module M(a: Electrical, t: Thermal, out q: Bit = false) { }\n";
         let top = "module Top() { signal n: Electrical; signal h: Thermal; signal q: Bit; let m = M(n, h, q); }";

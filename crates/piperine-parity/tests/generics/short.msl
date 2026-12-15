@@ -4,13 +4,13 @@
 
 struct Energy; nature Heat; impl Potential<Energy> for Heat { const UNITS: str = "J"; const ABSTOL: f64 = 1m; } impl Flow<Power> for Heat { const UNITS: str = "W"; const ABSTOL: f64 = 1n; } fn joules<N: Potential<Energy>>(a: N, b: Option<N>) -> f64 { potential(a, b) }
 
-module Drive<S: Nature>(p: S) { level: f64 = 1.0; }
+module Drive<S: Continuous>(p: S) { level: f64 = 1.0; }
 analog<S> for Drive<S> { potential(p) +> level; }
 
-module Link<S: Nature>(p: S, n: S) { r: f64 = 1k; }
+module Link<S: Conservative>(p: S, n: S) { r: f64 = 1k; }
 analog<S> for Link<S> { flow(p, n) +> potential(p, n) / r; }
 
-module Divider<S: Nature>(top: S, mid: S, low: S) {
+module Divider<S: Conservative>(top: S, mid: S, low: S) {
     r1: f64 = 1k;
     r2: f64 = 3k;
     let upper = Link(top, mid) { r: r1 };
@@ -18,8 +18,8 @@ module Divider<S: Nature>(top: S, mid: S, low: S) {
 }
 
 // the middle written as one node, and as two nodes the `Short` makes one
-module Whole<S: Nature>(top: S, mid: S) { let d = Divider(top, mid, gnd); }
-module Joined<S: Continuous>(top: S, mid: S) {
+module Whole<S: Conservative>(top: S, mid: S) { let d = Divider(top, mid, gnd); }
+module Joined<S: Conservative>(top: S, mid: S) {
     signal other: S;
     let u = Link(top, mid) { r: 1k };
     let l = Link(other, gnd) { r: 3k };

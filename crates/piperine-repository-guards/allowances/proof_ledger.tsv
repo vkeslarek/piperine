@@ -276,7 +276,6 @@ spec-closure	C387	run lang-types-values names no test calls::edge11_fn_g_b_u8_ca
 spec-closure	C388	run lang-elab-digital names no test digital::edge12_guard_reads_rise_b_changed_event_fire
 spec-closure	C389	run lang-types-values names no test operators::edge13_user_nature_implements_add_b_written_two
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
-spec-closure	C56	run lang-types-generics names no test generic_modules::name04_ac4_probe_carrier_method_checked_definition_bounds_n
 spec-closure	C57	run lang-types-carriers names no test carriers::name04_ac5_nature_has_several_impl_resolve_x_v
 spec-closure	C70	run lang-types-values names no test operators::name07_ac1_declare_add_sub_mul_div_rem_neg
 spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
@@ -312,8 +311,6 @@ spec-closure	C393	run parity-behavior names no test behavioral_sources::sm19_ac3
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice
 spec-closure	C402	run lang-std names no test library::sm22_ac2_device_without_instancemultiplicity_has_row_reason
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
-spec-closure	C409	run lang-types-carriers names no test carriers::name15_ac2_v_written_nature_without_potential_voltage_e0187
-spec-closure	C410	run lang-types-generics names no test generic_modules::name15_ac3_generic_module_n_continuous_checked_once_definition
 spec-closure	C414	run lang-types-carriers names no test carriers::name16_ac3_two_continuous_natures_one_q_connect
 spec-closure	C416	run lang-elab-analog names no test closure_params::elab12_ac1_module_calls_param_closure_type_analog_ports
 spec-closure	C417	run lang-elab-analog names no test closure_params::elab12_ac2_ddx_f_v_a_v_a_closure_param

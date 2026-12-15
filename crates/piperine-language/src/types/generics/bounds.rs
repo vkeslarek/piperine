@@ -81,6 +81,13 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         let Some(wanted) = wanted else { return false };
         // a parameter of a blanket impl's own list takes any argument (`impl<Q, N: Potential<Q>> Continuous for N`)
         let wanted: Vec<Option<CheckedType>> = wanted.into_iter().map(|argument| (!self.is_impl_parameter(&argument)).then_some(argument)).collect();
+        // a type parameter has the trait its own bound names, with the arguments the bound writes (`N: Potential<Voltage>`
+        // meets the `Potential<Q>` of a blanket impl)
+        if let CheckedType::Param(param) = ty
+            && self.own_bound_fits(*param, decl, &wanted)
+        {
+            return true;
+        }
         let table = std::rc::Rc::clone(&self.checker.state.traits);
         let checker = &mut *self.checker;
         let entries = table.implementing(ty, decl, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound));
@@ -90,6 +97,20 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 let given: Option<Vec<CheckedType>> = entry.trait_arguments.iter().map(|argument| BoundCheck::new(&mut *checker).bound_argument(*argument)).collect();
                 given.is_some_and(|given| given.len() == wanted.len() && given.iter().zip(&wanted).all(|(given, wanted)| wanted.as_ref().is_none_or(|wanted| given.fits(wanted))))
             }
+        })
+    }
+
+    /// Whether a bound written on the type parameter `param` is the trait `decl` with arguments that fit `wanted`, where `None`
+    /// stands for any argument.
+    fn own_bound_fits(&mut self, param: DeclarationId, decl: DeclarationId, wanted: &[Option<CheckedType>]) -> bool {
+        let bounds = self.checker.generics().bounds_of(param);
+        bounds.iter().any(|bound| {
+            let GenericBound::Trait { declaration, arguments } = bound else { return false };
+            if *declaration != decl {
+                return false;
+            }
+            let given: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.bound_argument(*argument)).collect();
+            given.is_some_and(|given| wanted.is_empty() || given.len() == wanted.len() && given.iter().zip(wanted).all(|(given, wanted)| wanted.as_ref().is_none_or(|wanted| given.fits(wanted))))
         })
     }
 

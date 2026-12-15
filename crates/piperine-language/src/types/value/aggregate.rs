@@ -396,7 +396,9 @@ impl ExpressionTyping<'_, '_> {
                 // the elements meet in the element type (§1.2.11)
                 let ty = self.infer(first).map(|found| self.opened(&found))?;
                 // an array of templates is a value of the elaboration (§8.4.1, GAPS L88); an array of nodes is a connection (§8.1.10)
-                if !ty.is_value() && !matches!(ty, CheckedType::Module(_) | CheckedType::Node(_)) {
+                // an array of arrays of nodes is a connection too (`[[a, b], [c, d]]`, §8.1.10)
+                let nodes = ty.is_carrier_element() && matches!(ty.innermost(), CheckedType::Node(_));
+                if !ty.is_value() && !nodes && !matches!(ty, CheckedType::Module(_) | CheckedType::Node(_)) {
                     let span = self.state.design.expression_node(first).span;
                     self.checker.refuse_with(file, span, ValueForm::InsideArray, [ty.name(self.checker.state.design).to_string()]);
                     return None;

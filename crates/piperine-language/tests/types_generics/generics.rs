@@ -463,9 +463,10 @@ fn a_form_a_later_phase_delivers_stays_p0001_by_name() {
     assert!(!RefusedForms::refuses(template, "module template"), "{:?}", CheckedSource::standard_findings(template));
     let through = "module Cell(a: Electrical) {}\nmodule Top(cell: Cell) { signal a: Electrical; let p = cell(a); }\n";
     // a placement through a value input of module type is refused by the input's type alone: the phase-C message
-    // "placement through a template value or a function" is gone (finding 35), and no cascade follows the refusal
-    assert!(RefusedForms::refuses(through, "value input port of type"), "{:?}", CheckedSource::standard_findings(through));
-    assert_eq!(CheckedSource::standard_findings(through).len(), 1, "{:?}", CheckedSource::standard_findings(through));
+    // "placement through a template value or a function" is gone (finding 35), and no cascade follows the refusal. Re-pinned by
+    // T475: the input is in the port list of a module with no result, so the refusal is `E0324` (§8.1.4), not `P0001`
+    let found = CheckedSource::standard_findings(through);
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0324"], "{found:?}");
     // a template parameter (`C: Fn(..)`, GN-23): a module whose ports differ from `P` is `E0360` (T88), and one left to inference is `E0181`
     let bound = "module Cell(a: Electrical) {}\nmodule Inner<C: Fn(f64)>() {}\nmodule Top() { let i = Inner::<Cell>(); }\n";
     assert!(CheckedSource::standard_findings(bound).iter().all(|(code, _)| code == "E0360"), "{:?}", CheckedSource::standard_findings(bound));

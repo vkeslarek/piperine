@@ -667,7 +667,7 @@ fn a_function_returning_event_is_the_result_of_a_module() {
 #[test]
 fn a_generic_function_returning_event_is_an_event_at_each_nature() {
     // UE-04 AC 1, §3.8: `crossed<N>` returns an `Event` whatever nature its argument has
-    let src = "fn crossed<N: Nature>(a: N) -> Event { cross(potential(a)) }\nmodule Top(a: Electrical, t: Thermal, out q: Bit = false) { }\ndigital for Top { on crossed(a) { q <- true; } on crossed(t) { q <- false; } }";
+    let src = "fn crossed<N: Continuous>(a: N) -> Event { cross(potential(a)) }\nmodule Top(a: Electrical, t: Thermal, out q: Bit = false) { }\ndigital for Top { on crossed(a) { q <- true; } on crossed(t) { q <- false; } }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     for call in ["crossed(a)", "crossed(t)"] {

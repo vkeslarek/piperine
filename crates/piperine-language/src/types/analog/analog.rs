@@ -46,6 +46,10 @@ impl AnalogTyping<'_, '_> {
         self.expressions().apply(expr, &[], args)?;
         let measured = match self.carriers().declared_port(recv) {
             Some((decl, CheckedType::Node(nature))) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) && NatureRules::of(self.state.design, nature).flow,
+            // a port of a nature parameter: the definition is judged by its bounds (§6 rule 10)
+            Some((decl, parameter @ CheckedType::Param(_))) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) && self.modules().is_nature_parameter(&parameter) => {
+                return self.inflow_of_parameter(expr, recv, &parameter, file);
+            }
             _ => false,
         };
         if !measured {
@@ -55,6 +59,23 @@ impl AnalogTyping<'_, '_> {
             return None;
         }
         self.expressions().infer(recv);
+        self.state.result.builtins.insert(expr, crate::types::Builtin::Inflow);
+        Some(CheckedType::F64)
+    }
+
+    /// `p.inflow()` on a port `p` of the nature parameter `parameter`: an `f64` when a bound of the parameter gives
+    /// `Conservative`, else `E0187` (an unsatisfied bound, §6 rule 10).
+    fn inflow_of_parameter(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, parameter: &CheckedType, file: crate::pom::FileId) -> Option<CheckedType> {
+        let span = self.state.design.expression_node(expr).span;
+        self.expressions().infer(recv);
+        // the trait that gives `inflow`, `Conserved`, which a nature parameter implements when it is `Conservative`
+        let owner = self.state.design.language_items().declaration(LanguageItem::ConservedInflow).and_then(|function| self.state.design.declaration_data(function).parent);
+        let bound = owner.map(|declaration| GenericBound::Trait { declaration, arguments: Vec::new() });
+        if !bound.is_some_and(|bound| crate::types::generics::bounds::BoundCheck::new(&mut *self.checker).satisfies(parameter, &bound)) {
+            let message = format!("`inflow()` applies to a port of a nature that implements `Conserved` (a `Conservative` nature), and `{}` does not satisfy that bound (§6 rule 10)", parameter.name(self.state.design));
+            self.coded(file, "E0187", span, message, "an unsatisfied bound");
+            return None;
+        }
         self.state.result.builtins.insert(expr, crate::types::Builtin::Inflow);
         Some(CheckedType::F64)
     }
@@ -78,25 +99,21 @@ impl AnalogTyping<'_, '_> {
         if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) && !through_handles {
             self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
         }
-        let natures = self.probe_natures(&nodes, file);
-        if let Some(function) = self.written_probe(*callee)
-            && let Some(first) = natures.first().copied()
+        let typed = self.probe_natures(&nodes, file);
+        let natures: Vec<DeclarationId> = typed.iter().filter_map(|operand| match operand {
+            CheckedType::Node(nature) => Some(*nature),
+            _ => None,
+        }).collect();
+        // the bounds of the probe's first parameter judge the first operand, a node of a nature or a nature parameter of the
+        // definition (§6 rule 10): a miss is an unsatisfied bound, `E0187`
+        if let Some(function) = self.probe_function(*callee)
+            && let Some(first) = typed.first()
             && !self.probe_function_reads(function, *callee, first, role, file, target)
         {
             return None;
         }
         if natures.windows(2).any(|w| w[0] != w[1]) {
             self.coded(file, "E0240", node.span, "the nodes of a probe have different natures".to_string(), "nodes of two natures");
-            return None;
-        }
-        // §11 rule 11, §6 rule 10: a node of a nature without `flow` has no flow to contribute to
-        // (`E0413`) or to probe (`E0206`).
-        if role == ProbeRole::Flow && !natures.is_empty() && natures.iter().all(|n| !NatureRules::of(self.state.design, *n).flow) {
-            if target {
-                self.coded(file, "E0413", node.span, "a flow contribution needs a nature with a `flow`: a signal-flow node takes potential contributions only (§11 rule 11)".to_string(), "no flow on this nature");
-            } else {
-                self.coded(file, "E0206", node.span, "a flow probe needs a nature with a `flow`: the nature of this node declares none (§6 rule 10)".to_string(), "no flow on this nature");
-            }
             return None;
         }
         // a flow probe is a value like a potential probe (§6 rule 5, SM-10): whether a solve gives it a value is elaboration's (`branch_flows.rs`)
@@ -129,16 +146,16 @@ impl AnalogTyping<'_, '_> {
         }
     }
 
-    /// The natures of the nodes `nodes` of a probe, in order, those a generic or optional handle leaves to its
-    /// instantiation left out; an operand that is no node is a mismatch.
-    fn probe_natures(&mut self, nodes: &[BodyExpressionId], file: crate::pom::FileId) -> Vec<DeclarationId> {
+    /// The type of each node `nodes` of a probe, in order: a node of its nature, or a nature parameter of the definition
+    /// (checked once, against its bounds). An operand that stands for no known nature (`gnd`, a handle generic over a nature
+    /// left to its caller, the optional second node) is left out; one that is no node is a mismatch.
+    fn probe_natures(&mut self, nodes: &[BodyExpressionId], file: crate::pom::FileId) -> Vec<CheckedType> {
         let mut natures = Vec::new();
         for value in nodes {
             match self.expressions().infer(*value) {
-                Some(CheckedType::Node(n)) => natures.push(n),
+                Some(node @ CheckedType::Node(_)) => natures.push(node),
                 Some(CheckedType::AnyNode) => {}
-                // a handle generic over a nature: its nature is the instantiation's, known there
-                Some(generic) if self.modules().is_nature_parameter(&generic) => {}
+                Some(generic) if self.modules().is_nature_parameter(&generic) => natures.push(generic),
                 // the optional second node of a probe function, `Option<N>`
                 Some(CheckedType::Option(inner)) if matches!(*inner, CheckedType::Node(_)) || self.modules().is_nature_parameter(&inner) => {}
                 Some(other) => {
@@ -151,34 +168,24 @@ impl AnalogTyping<'_, '_> {
         natures
     }
 
-    /// The probe function written in MSL the callee `callee` names (`v`, a model's `volts`), `None` for `potential`, `flow`
-    /// and any other name.
-    fn written_probe(&self, callee: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
-        let resolution = self.state.design.path_node(*path).segments.last()?.resolution;
-        match resolution {
-            PomResolution::Declaration(function) if self.state.design.names_written_probe(resolution) => Some(function),
-            _ => None,
-        }
-    }
-
-    /// Whether the probe function `function` reads a node of `nature`: the nature satisfies the bounds of its first
-    /// parameter. Otherwise a flow contribution to a
-    /// nature without `flow` is `E0413` (§11 rule 11) and any other probe `E0206` (§6 rule 10).
-    fn probe_function_reads(&mut self, function: DeclarationId, callee: BodyExpressionId, nature: DeclarationId, role: ProbeRole, file: crate::pom::FileId, target: bool) -> bool {
-        let super::probe_functions::ProbeVerdict::Refused(bound) = self.probe_function_admits(function, nature) else { return true };
+    /// Whether the probe function `function` reads a node of the type `operand` (a node or a nature parameter): it satisfies the
+    /// bounds of the function's first parameter. A miss is `E0187`, an unsatisfied bound (§6 rule 10); a flow contribution to a
+    /// nature without `flow` is `E0413` (§11 rule 11).
+    fn probe_function_reads(&mut self, function: DeclarationId, callee: BodyExpressionId, operand: &CheckedType, role: ProbeRole, file: crate::pom::FileId, target: bool) -> bool {
+        let super::probe_functions::ProbeVerdict::Refused(bound) = self.probe_function_admits(function, operand) else { return true };
         let span = self.state.design.expression_node(callee).span;
         let written = match &self.state.design.expression_node(callee).kind {
             BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone()),
             _ => String::new(),
         };
-        let nature_name = self.state.design.declaration_data(nature).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        if target && role == ProbeRole::Flow && !NatureRules::of(self.state.design, nature).flow {
+        let nature_name = operand.name(self.state.design);
+        let lacks_flow = matches!(operand, CheckedType::Node(nature) if !NatureRules::of(self.state.design, *nature).flow);
+        if target && role == ProbeRole::Flow && lacks_flow {
             let message = format!("a flow contribution needs a nature with a `flow`: `{nature_name}` has none, so `{written}` cannot be contributed to it (§11 rule 11)");
             self.coded(file, "E0413", span, message, "no flow on this nature");
         } else {
-            let message = format!("the nature of the first argument declares no access `{written}`");
-            self.coded(file, "E0206", span, message, &format!("`{written}` reads a node whose nature implements `{bound}`, and `{nature_name}` does not (§6 rule 10)"));
+            let message = format!("`{written}` reads a node whose nature implements `{bound}`, and `{nature_name}` does not satisfy that bound (§6 rule 10)");
+            self.coded(file, "E0187", span, message, "an unsatisfied bound");
         }
         false
     }

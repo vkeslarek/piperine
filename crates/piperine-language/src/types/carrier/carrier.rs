@@ -149,15 +149,41 @@ impl CarrierTyping<'_, '_> {
             nature @ CheckedType::Param(_) if self.modules().is_nature_parameter(&nature) => Some(nature),
             // an array of carriers, or of conservative nodes (CV-23)
             array @ CheckedType::Array(..) if array.is_carrier_element() => Some(array),
+            // an array of a nature parameter, at any depth: a carrier port, typed in the definition by the bounds of the parameter
+            array @ CheckedType::Array(..) if self.modules().is_nature_parameter(array.innermost()) => Some(array),
+            // a type parameter that is no nature: an operand of a module with a result, and in the port list of one with none a value
+            // type (`E0324`), as every other
+            parameter @ CheckedType::Param(_) => {
+                if self.refused_in_device_list(ty, &parameter) {
+                    return None;
+                }
+                Some(parameter)
+            }
             // A value input: a port of a value type (§8.1.4), the expression the caller wrote.
             value @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Enum(_) | CheckedType::Option(_)) => Some(value),
             // an operand of a composite value type: a struct, a tuple or an array of values (CALL-06 AC 2)
             composite @ (CheckedType::Struct(_) | CheckedType::Tuple(_) | CheckedType::Array(..)) if composite.is_value() => Some(composite),
             other => {
-                self.checker.refuse_with(file, node.span, DigitalForm::ValueInputPortOfType, [other.name(self.checker.state.design).to_string()]);
+                if !self.refused_in_device_list(ty, &other) {
+                    self.checker.refuse_with(file, node.span, DigitalForm::ValueInputPortOfType, [other.name(self.checker.state.design).to_string()]);
+                }
                 None
             }
         }
+    }
+
+    /// Reports `E0324` and returns `true` when `ty` is the type of a port in the port list of a module with no result, which lists
+    /// carriers only (§8.1.4), whatever the placement that reached the port: the list is judged in the definition.
+    fn refused_in_device_list(&mut self, ty: BodyTypeId, found: &CheckedType) -> bool {
+        let node = self.state.design.type_node(ty).clone();
+        let file = self.state.design.declaration_data(node.owner).file;
+        let DeclarationKind::Port(port) = &self.state.design.declaration_data(node.owner).kind else { return false };
+        let port = port.clone();
+        if !self.modules().lists_carriers_only(node.owner) {
+            return false;
+        }
+        self.modules().value_type_in_device_list(node.owner, &port, file, found);
+        true
     }
 
     /// The carrier a nature parameter bound by `Resolve<X, V>` stands for in a generic body: a carrier of the parameter that

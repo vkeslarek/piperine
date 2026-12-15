@@ -314,7 +314,7 @@ Digital	LetInsideDefinition	LetInsideDefinition, DriveValue, Field*, Element*, I
 Digital	OfConstArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	PartOfNestedArrayOfCarriersAs	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	TargetThatIsNotCarrierOfThis	unnamed by any sub-family (design D-1)	E0222 (T343)	8
-Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	corrected in 3b: a value type in a device's port list is E0324 (T522) and a composite operand of a module with a result is admitted (T517); the form stays for a type that is no value type; implemented; E0187	8
+Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	corrected in 3b: a type that is no node or carrier in a device's port list is E0324 whatever the placement (T522, T475), and a composite or type-parameter operand of a module with a result is admitted (T517, T475); the form stays for an operand of a module with a result that no value is (a module); implemented; E0187	8
 Digital	WithGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	WithTheseGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	WithoutItsTypeArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8

@@ -20,7 +20,7 @@ impl HandleDesigns {
 fn a_handle_call_lowers_to_its_written_out_body() {
     // GN-11 AC 1, GN-29 / D11: a handle function is no IR function; the call is its body over the node passed: the
     // probe is a probe of `a`, and `diff(a, gnd)` of `through` reads the same through two levels of handles
-    let items = "fn level(x: Electrical) -> f64 { v(x) }\nfn through(x: Electrical) -> f64 { level(x) * 2.0 }\nimpl Thermal { fn celsius(self) -> f64 { temp(self) - 273.15 } }\nfn generic<N: Nature>(n: N) -> f64 { potential(n) }";
+    let items = "fn level(x: Electrical) -> f64 { v(x) }\nfn through(x: Electrical) -> f64 { level(x) * 2.0 }\nimpl Thermal { fn celsius(self) -> f64 { temp(self) - 273.15 } }\nfn generic<N: Continuous>(n: N) -> f64 { potential(n) }";
     let ir = HandleDesigns::analog(items, "v(o) +> through(a) + t.celsius() + generic(a) + generic(t);");
     assert_eq!(ir.functions().count(), 0, "no IR function for a handle function: {:?}", ir.functions().map(|f| f.name().to_string()).collect::<Vec<_>>());
     let text = ir.to_string();
@@ -66,11 +66,12 @@ fn a_contribution_through_a_let_bound_to_a_node_is_the_nodes() {
 
 #[test]
 fn an_access_a_let_bound_nodes_nature_lacks_is_e0206() {
-    // §6 rule 4, §6 rule 10: `let y = t; v(y)` with `t: Thermal` is refused as `v(t)` is, `E0206` at the access
+    // (the name keeps its proof row; `E0206` is retired and the code is now `E0187`)
+    // §6 rule 4, §6 rule 10: `let y = t; v(y)` with `t: Thermal` is refused as `v(t)` is, `E0187` at the probe
     let src = "module Top() { signal t: Thermal; signal p: Electrical; }\nanalog for Top { let y = t; i(p, gnd) +> v(y); }";
-    let diagnostics = SourceElaboration::run(src, "Top").expect_err("`Thermal` declares no `v`");
-    assert_eq!(SourceElaboration::codes(&diagnostics), ["E0206"]);
-    assert!(diagnostics[0].diagnostic.message.contains("declares no access `v`"), "{diagnostics:?}");
+    let diagnostics = SourceElaboration::run(src, "Top").expect_err("`Thermal` does not implement `Potential<Voltage>`");
+    assert_eq!(SourceElaboration::codes(&diagnostics), ["E0187"]);
+    assert!(diagnostics[0].diagnostic.message.contains("does not satisfy that bound"), "{diagnostics:?}");
 }
 
 #[test]

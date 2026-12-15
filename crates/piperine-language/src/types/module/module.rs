@@ -17,13 +17,23 @@ use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
 
 impl ModuleTyping<'_, '_> {
+    /// Whether `ty` is what a port or a signal records as its carrier type: a carrier, or an array of carriers, of nodes, or of a
+    /// nature parameter (the parameter is a node of the nature a placement gives it, read under its substitution).
+    pub(in crate::types) fn is_carrier_port_type(&mut self, ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Carrier { .. } => true,
+            CheckedType::Array(..) => ty.is_carrier_element() || self.is_nature_parameter(ty.innermost()),
+            _ => false,
+        }
+    }
+
     /// `dir name: Nature;` — a node, or a carrier of `Bit<T>` that takes a direction (`E0310`).
     /// A default is the first commit of an `out` carrier (`E0210`); on any other port it is
     /// outside the subset.
     pub(in crate::types) fn port(&mut self, decl: DeclarationId, port: &PortData, file: FileId) {
         let ty = self.listed_port_type(decl, port, file);
-        if let Some(carrier) = ty.as_ref().filter(|t| matches!(t, CheckedType::Carrier { .. }) || (matches!(t, CheckedType::Array(..)) && t.is_carrier_element())) {
-            self.state.result.carriers.insert(decl, carrier.clone());
+        if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
+            self.state.result.carriers.insert(decl, carrier);
         }
         let span = self.state.design.type_node(port.value_type).span;
         // an array of carriers is directed as its element is (CV-23): the direction is the array's
@@ -132,8 +142,8 @@ impl ModuleTyping<'_, '_> {
     /// value reads a carrier or a probe (§5.1.5).
     pub(in crate::types) fn signal(&mut self, decl: DeclarationId, signal: &SignalData) {
         let ty = self.carriers().port_type(signal.value_type);
-        if let Some(carrier) = ty.as_ref().filter(|t| matches!(t, CheckedType::Carrier { .. }) || (matches!(t, CheckedType::Array(..)) && t.is_carrier_element())) {
-            let held = self.generated_type(decl, carrier.clone());
+        if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
+            let held = self.generated_type(decl, carrier);
             self.state.result.carriers.insert(decl, held);
         }
         // a generated node is an array of nodes, one level for each generation `for` around it (§8.2.23)

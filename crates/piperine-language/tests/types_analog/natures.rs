@@ -127,18 +127,19 @@ fn a_flow_contribution_to_a_signal_flow_node_is_e0413() {
     let source = Source::new("module Top(a: VSignal, o: VSignal) { }\nanalog for Top { v(o) +> 2.0 * v(a); }");
     source.checked();
     // RN-08 AC 4: any flow contribution to such a node is `E0413`, spelled with the probe function `i` as well, whose
-    // bound `Flow<Current>` the nature misses: the checker judges the call (`E0206` is reserved for reads).
+    // bound `Flow<Current>` the nature misses: the checker judges the call (a read is `E0187`).
     let spelled = Source::new("module Top(a: VSignal, o: VSignal) { }\nanalog for Top { i(o) +> v(a); }");
     assert_eq!(spelled.codes(), ["E0413"]);
 }
 
 #[test]
 fn a_flow_probe_of_a_signal_flow_node_is_e0206() {
-    // §6 rule 10: `flow` applies to a nature with a `flow`. Spelled `flow(..)` the checker raises
-    // `E0206`; spelled with the probe function `i` it raises it too, since `VSignal` misses the bound `Flow<Current>`.
+    // (the name keeps its proof row; `E0206` is retired and the code is now `E0187`)
+    // §6 rule 10: `flow` applies to a nature with a `flow`, a bound `N: Conservative` that `VSignal` misses (`E0187`; `E0206` is
+    // retired). Spelled with the probe function `i` it is `E0187` too, since `VSignal` misses the bound `Flow<Current>`.
     let source = Source::new("module Top(a: VSignal, o: VSignal) { }\nanalog for Top { v(o) +> flow(a, gnd); }");
-    assert_eq!(source.codes(), ["E0206"]);
-    assert_eq!(Source::new("module Top(a: VSignal, o: VSignal) { }\nanalog for Top { v(o) +> i(a); }").codes(), ["E0206"]);
+    assert_eq!(source.codes(), ["E0187"]);
+    assert_eq!(Source::new("module Top(a: VSignal, o: VSignal) { }\nanalog for Top { v(o) +> i(a); }").codes(), ["E0187"]);
 }
 
 /// A project nature resolved by summing its drives (`f64`).

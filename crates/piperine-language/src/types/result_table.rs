@@ -342,7 +342,12 @@ impl<'d> Types<'d> {
     /// The type of a port or signal declared as an array of nodes (`[Electrical; 4]`): an array whose innermost
     /// element is a `CheckedType::Node`.
     pub fn node_array(&self, decl: DeclarationId) -> Option<&CheckedType> {
-        self.carriers.get(&decl).filter(|ty| matches!(ty, CheckedType::Array(..)) && matches!(ty.innermost(), CheckedType::Node(_)))
+        self.carriers.get(&decl).filter(|ty| matches!(ty, CheckedType::Array(..)) && match ty.innermost() {
+            CheckedType::Node(_) => true,
+            // an array of a nature parameter is an array of the nodes of the nature a placement gives it
+            CheckedType::Param(param) => super::generics::generics::GenericSignature::is_nature_parameter(self.design, *param),
+            _ => false,
+        })
     }
 
     /// What a call or a placement refers to.
