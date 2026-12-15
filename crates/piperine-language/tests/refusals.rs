@@ -209,6 +209,21 @@ fn every_gap_owner_names_a_gaps_row() {
     }
 }
 
+/// A form owned by a task of the plan (`Task(id)`) names a task the plan of spec-closure has, and its row of the refusal ledger
+/// names that task in its outcome cell, in parentheses: the table and the ledger say one owner.
+#[test]
+fn every_task_owner_names_a_task_of_the_plan_and_its_ledger_row() {
+    let plan = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.specs/features/spec-closure/tasks.md")).expect("the plan is readable");
+    let ledger = RefusalLedger::read();
+    for (form, row) in RefusalTable::entries() {
+        let RefusalOwner::Task(id) = row.owner else { continue };
+        assert!(plan.contains(&format!("#### {id}:")), "{form:?} names the task `{id}`, which the plan of spec-closure does not have");
+        let key = RefusalLedger::key_of(&form);
+        let ledgered = ledger.rows.iter().find(|ledgered| format!("{}::{}", ledgered.family, ledgered.variant) == key).unwrap_or_else(|| panic!("the ledger has no row for {key}"));
+        assert!(ledgered.outcome.contains(&format!("({id})")), "{key} is owned by `{id}` in the table, and its ledger row's outcome `{}` does not name it", ledgered.outcome);
+    }
+}
+
 #[test]
 fn the_unswept_count_only_shrinks() {
     let swept = RefusalTable::entries().iter().filter(|(_, row)| row.owner == RefusalOwner::Unswept).count();

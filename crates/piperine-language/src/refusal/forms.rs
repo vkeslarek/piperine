@@ -1616,7 +1616,7 @@ impl GenericsForm {
 
     /// The rows of the family, one per form in declaration order.
     const ROWS: &[RefusalRow] = &[
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::CallOfTraitFunctionWithNoReceiver), text: "a call of a trait's function with no `self`", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Generics(GenericsForm::CallOfTraitFunctionWithNoReceiver), text: "a call of a trait's function with no `self`", owner: RefusalOwner::Task("T173") },
         RefusalRow { form: RefusedForm::Generics(GenericsForm::DiscriminantOfThatIsNotIntegerLiteral), text: "a discriminant of `{}` that is not an integer literal, a `const` or integer arithmetic of them", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Generics(GenericsForm::MethodCallThroughBoundThatNoImpl), text: "a method call through a bound that no impl gives for this type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Generics(GenericsForm::MethodOfGenericImplWhoseParametersReceiver), text: "a method of a generic impl whose parameters the receiver leaves open", owner: RefusalOwner::Unswept },

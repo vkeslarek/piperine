@@ -23,6 +23,8 @@ pub struct Refusal {
 pub enum RefusalOwner {
     /// A row of `GAPS.md` owns it (the id).
     Gap(&'static str),
+    /// A task of the plan of `spec-closure` owns it (the id of the task), whose What names the form.
+    Task(&'static str),
     /// Nobody has swept it yet (`spec-closure` does).
     Unswept,
 }
