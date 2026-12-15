@@ -1,8 +1,12 @@
-//! `impl Thermal { fn celsius(self) }` of §3.1 in a thermal circuit, and the same on a project nature (GN-10, GN-11): a
+//! `impl Celsius for Thermal { fn celsius(self) }` of §3.1 in a thermal circuit, and the same on a project nature (GN-10, GN-11): a
 //! node held at a temperature, read through the `impl`; the expected values are computed by Rust in `source_handles.rs`.
 
-impl Thermal {
-    pub fn celsius(self) -> f64 { temp(self) - 273.15 }
+trait Celsius {
+    fn celsius(self) -> f64;
+}
+
+impl Celsius for Thermal {
+    fn celsius(self) -> f64 { temp(self) - 273.15 }
 }
 
 /// A node held at `kelvin`.

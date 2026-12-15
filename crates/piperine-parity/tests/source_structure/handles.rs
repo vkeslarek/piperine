@@ -17,7 +17,7 @@ const VOLT: f64 = 1e-9;
 
 #[test]
 fn impl_thermal_celsius_reads_temp_minus_273_15() {
-    // §3.1, GN-10: `impl Thermal { fn celsius(self) }` gives `temp(self) - 273.15` at every point of a sweep of the held
+    // §3.1, GN-10: `impl Celsius for Thermal { fn celsius(self) }` gives `temp(self) - 273.15` at every point of a sweep of the held
     // temperature, and the `impl` of a project nature (`bar` of `Pressure`) runs the same way
     for (bench, kelvin) in [("Cold", 250.0), ("Room", 300.0), ("Warm", 350.0)] {
         let measured = RUN.operating_point("thermal.msl", bench, &["o"])[0];
