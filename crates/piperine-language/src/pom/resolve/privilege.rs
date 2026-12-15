@@ -1,5 +1,5 @@
-//! What only the crate `std` may write (§3 rule 10): `extern "intrinsic"` on a function, a module or a struct, and the
-//! `#[stage(S)]` that goes with it. Written elsewhere it is `E0125`, once per item.
+//! What only the crate `std` may write (§3 rule 10): `extern "intrinsic"` on any item, and the `#[stage(S)]` that goes
+//! with it. Written elsewhere it is `E0125`, once per item.
 
 use super::super::Design;
 use super::super::declaration::DeclarationKind;
@@ -23,16 +23,12 @@ impl<'design> StdPrivilege<'design> {
         self.design.is_declared_in_std(declaration)
     }
 
-    /// Whether `declaration` is an `extern "intrinsic"` function without a body, module or struct written outside `std`.
+    /// Whether `declaration` is written `extern "intrinsic"` outside `std`, whatever its kind (§3 rule 10). A function that
+    /// also has a body is left to the body rule's `E0125`, so the item is reported once.
     pub(super) fn is_written_outside_std(&self, declaration: DeclarationId) -> bool {
-        let intrinsic = match &self.design.declaration_data(declaration).kind {
-            // a function that also has a body is the body rule's `E0125`, reported once there
-            DeclarationKind::Fn(function) => function.is_intrinsic() && function.body.is_none(),
-            DeclarationKind::Module(module) => module.is_intrinsic(),
-            DeclarationKind::Struct(structure) => structure.is_intrinsic(),
-            _ => false,
-        };
-        intrinsic && !self.in_std(declaration)
+        let kind = &self.design.declaration_data(declaration).kind;
+        let bodied_function = matches!(kind, DeclarationKind::Fn(function) if function.body.is_some());
+        kind.is_intrinsic() && !bodied_function && !self.in_std(declaration)
     }
 
     /// The `E0125` of an `extern "intrinsic"` item written outside the crate `std`, naming the `#[stage]` of the item or

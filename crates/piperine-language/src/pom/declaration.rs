@@ -110,6 +110,18 @@ impl DeclarationKind {
         !matches!(self, DeclarationKind::FnParam(_))
     }
 
+    /// Whether the declaration is written `extern "intrinsic"` (§3 rule 10), whatever its kind: a function, a struct, a
+    /// trait or a module, the kinds the grammar lets carry an ABI string.
+    pub fn is_intrinsic(&self) -> bool {
+        match self {
+            DeclarationKind::Fn(function) => function.is_intrinsic(),
+            DeclarationKind::Struct(structure) => structure.is_intrinsic(),
+            DeclarationKind::Trait(declared) => declared.is_intrinsic(),
+            DeclarationKind::Module(module) => module.is_intrinsic(),
+            _ => false,
+        }
+    }
+
     /// The tables an imported declaration of this kind occupies: types, values.
     pub(crate) fn occupies(&self) -> (bool, bool) {
         match self {

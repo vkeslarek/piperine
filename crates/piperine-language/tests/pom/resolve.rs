@@ -244,15 +244,19 @@ fn a_probe_is_its_std_function_by_any_path() {
 
 #[test]
 fn name01_ac3_extern_intrinsic_stage_written_outside_std_report() {
-    // NAME-01 AC 3: `extern "intrinsic"` on a function, a module or a struct, with the `#[stage]` of the item or of its
-    // parameters, is one `E0125` per item outside `std`, at the item's name; the same text in `std` is clean.
+    // NAME-01 AC 3: `extern "intrinsic"` on any item (a function, a module, a struct or a trait, every kind the grammar
+    // lets carry an ABI string), with the `#[stage]` of the item or of its parameters, is one `E0125` per item outside
+    // `std`, at the item's name; the same text in `std` is clean. Re-pinned 5 rows to 6: the trait row is new, since the
+    // rule is one predicate over every intrinsic item, not a list of kinds (a trait was accepted silently before).
     let items = [
         ("extern \"intrinsic\" fn f(x: f64) -> f64;", "f"),
         ("#[stage(solve)]\nextern \"intrinsic\" fn g(#[stage(param)] x: f64) -> f64;", "g"),
         ("extern \"intrinsic\" fn h(#[stage(param)] x: f64) -> f64;", "h"),
         ("extern \"intrinsic\" module Mi(a: f64) -> f64 {}", "Mi"),
         ("extern \"intrinsic\" struct Si;", "Si"),
+        ("extern \"intrinsic\" trait Ti {}", "Ti"),
     ];
+    assert_eq!(items.len(), 6, "one row per kind and stage form");
     for (source, name) in items {
         let design = PomSource::build(&format!("{source}\n"));
         let found = PreludeDesign::with_code(&design, "E0125");
