@@ -406,7 +406,7 @@ This revision removes these special cases of earlier ones:
 | the `resolve` field of a nature, and the library nets `Wire`, `Tri` and `SumNet` | §4, §22.3 | the trait `Resolve<X, V>` that a nature implements (§4 rule 8); a net nature is declared by the model (Appendix F.4) |
 | "a loop of resolved drives that does not settle is not an error" | §8.2.3 | `E0511`: a conflict is a value, an instability is an error |
 
-Four codes are retired: `E0150`, `E0151` (§3.3), `E0906` and `E0908` (A.3). `E0134` is narrowed to a bundle, `E0187` gains the three `Default` conditions, `E0220` names the nature and `Resolve`, and `E0225` and `E0511` are new. Items G.28, G.29, G.45, G.46, G.55 and G.57 closed with the model they concerned.
+Four codes are retired: `E0150`, `E0151` (§3.3), `E0906` and `E0908` (A.3). `E0187` gains the three `Default` conditions, `E0220` names the nature and `Resolve`, and `E0225` and `E0511` are new. Items G.28, G.29, G.45, G.46, G.55 and G.57 closed with the model they concerned.
 
 The reference implementation meets this item in every layer: it carries no known byte in its IR, its plan, its layouts, its generated code or its device contract (the contract is major 1, minor 0, edited in place), runs no merge, writes no `maybe`, and stops a loop that does not settle with `E0511`. `Logic<N>`, `logic`, `matches_bits` and the operator traits that write them are library source (`std/logic.msl`). The edges of `Bit<Logic>` (§22.1.5) are `impl Bit<Logic>` in `std/values.msl`. The `Resolve` trait and the library nets run (C.2.3).
 For review: that no primitive numeric type implements `Default`, which differs from Rust on purpose (§3.3.4); and that a rise is a change that ends at true, so a carrier that starts high has not risen (§22.1.5).

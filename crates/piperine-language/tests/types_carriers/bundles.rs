@@ -162,10 +162,11 @@ fn a_write_through_a_bundle_handle_is_e0133() {
 
 #[test]
 fn a_trait_is_not_implemented_for_a_bundle() {
-    // §3.1.9 as `explicit-unknowns` narrowed it: only an inherent `impl` gives a bundle functions
+    // §3.1.9: `E0134` is retired (the name of this test is what the proof ledger cites); a trait `impl` for a bundle is no
+    // refusal of its own, and the bundle named as a type of the `impl` is refused by name (`P0001`)
     let source = "struct Diff { p: Electrical, n: Electrical }\ntrait Gap { fn gap(self) -> f64; }\nimpl Gap for Diff { fn gap(self) -> f64 { v(self.p, self.n) } }\nmodule Top(d: Diff) { }\nanalog for Top { i(d.p, d.n) +> d.gap(); }";
     let refused = BundleSource::refused(source);
-    assert_eq!(refused.first().map(|(code, _)| code.as_str()), Some("E0134"), "{refused:?}");
+    assert_eq!(refused.first().map(|(code, _)| code.as_str()), Some("P0001"), "{refused:?}");
 }
 
 #[test]

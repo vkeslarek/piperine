@@ -150,16 +150,20 @@ fn a_method_named_like_a_carrier_method_is_e0131() {
 
 #[test]
 fn a_non_function_item_in_an_impl_on_a_nature_is_e0132() {
-    // §3.1 Resolution: an `impl` on a nature or a bundle holds functions only; a value type may hold constants
-    assert_eq!(GenericSources::standard_codes("impl E { const K: u32 = 1; fn f(self) -> f64 { 1.0 } }\n"), ["E0132"]);
-    assert_eq!(GenericSources::standard_codes("struct Bn { out a: Bit }\nimpl Bn { const K: u32 = 1; }\n"), ["E0132"]);
+    // §3.1.9: `E0132` is retired (the name of this test is what the proof ledger cites): an `impl` holds any item its type
+    // allows, so a constant on a nature, a bundle or a value type is legal
+    assert_eq!(GenericSources::standard_codes("nature N;\nimpl Discrete<bool> for N {}\nimpl N { const K: u32 = 1; fn f(self) -> f64 { 1.0 } }\n"), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes("struct Bn { out a: Bit }\nimpl Bn { const K: u32 = 1; }\n"), Vec::<String>::new());
     assert_eq!(GenericSources::standard_codes("struct S { a: f64 }\nimpl S { const K: u32 = 1; }\n"), Vec::<String>::new());
 }
 
 #[test]
 fn impl_trait_for_a_bundle_is_e0134() {
-    // §3.1.9: a trait is not implemented for a bundle
-    assert_eq!(GenericSources::standard_codes("trait Tr { fn f(self) -> f64; }\nstruct Bn { out a: Bit }\nimpl Tr for Bn { fn f(self) -> f64 { 1.0 } }\n"), ["E0134"]);
+    // §3.1.9: `E0134` is retired (the name of this test is what the proof ledger cites): `impl Trait for` a bundle is an `impl`
+    // like any, so the `impl` is no `E0134`; the bundle used as a type is still refused by name (`P0001`)
+    let found = GenericSources::standard_found("trait Tr { fn f(self) -> f64; }\nstruct Bn { out a: Bit }\nimpl Tr for Bn { fn f(self) -> f64 { 1.0 } }\n");
+    assert_eq!(GenericSources::codes_of(&found), ["P0001"], "{found:?}");
+    assert!(found[0].diagnostic.message.contains("a bundle is not supported yet"), "{found:?}");
 }
 
 #[test]
@@ -495,4 +499,41 @@ fn name03_ac1_crate_other_than_std_writes_impl_intrinsic() {
     }
     // a trait of the model is no intrinsic trait, and `std` itself writes its impls of them
     assert_eq!(GenericSources::standard_codes("trait Tr {}\nstruct S { a: f64 }\nimpl Tr for S {}\n"), Vec::<String>::new());
+}
+
+#[test]
+fn vis02_ac1_inherent_impl_written_outside_crate_declares_type() {
+    // VIS-02 AC 1, §3.1.9, §3.7.7: an inherent `impl` is written in the crate that declares its type, a nature included; on a
+    // primitive type or on a type form it belongs to `std`
+    use piperine_language::pom::CrateGraph;
+    let own = "nature Own;\nimpl Discrete<bool> for Own {}\nstruct S { a: f64 }\nenum Mode { A, B }\nmodule M() { }\n";
+    let accepted = [own.to_string() + "impl S { fn f(self) -> f64 { 1.0 } }\nimpl Own { fn g(self) -> bool { true } }\nimpl Mode { fn h(self) -> bool { true } }\nimpl M { fn k(self) -> f64 { 1.0 } }\n"];
+    let refused = [
+        "impl f64 { fn f(self) -> f64 { 1.0 } }\n",
+        "impl u8 { fn f(self) -> f64 { 1.0 } }\n",
+        "impl [f64; 2] { fn f(self) -> f64 { 1.0 } }\n",
+        "impl<T> Option<T> { fn f(self) -> f64 { 1.0 } }\n",
+        "impl Electrical { fn f(self) -> f64 { 1.0 } }\n",
+        "impl Bit<f64> { fn f(self) -> f64 { 1.0 } }\n",
+    ];
+    let check = |text: &str| GenericSources::standard_codes(text);
+    for text in &accepted {
+        assert_eq!(check(text), Vec::<String>::new(), "{text}");
+    }
+    for text in refused {
+        assert_eq!(check(text), ["E0187"], "{text}");
+    }
+    // another crate's struct and enum, reached by `use`, are no type of this crate
+    let mut graph = CrateGraph::new();
+    let app = graph.add_crate("app", "app/lib.msl").unwrap();
+    let util = graph.add_crate("util", "util/lib.msl").unwrap();
+    graph.add_dependency(app, "util", util).unwrap();
+    let lib = "pub struct Cell { pub a: f64 }\npub enum Mode { A, B }\n";
+    for written in ["impl Cell { fn f(self) -> f64 { 1.0 } }\n", "impl Mode { fn f(self) -> f64 { 1.0 } }\n"] {
+        let design = PomSource::primitive_library(Design::builder()).source("app/lib.msl", format!("use util::{{Cell, Mode}};\n{written}")).source("util/lib.msl", lib).crates(graph.clone()).build();
+        let found = piperine_language::types::Types::check_model(&design).err().unwrap_or_default();
+        let foreign: Vec<_> = found.iter().filter(|diagnostic| diagnostic.diagnostic.code == "E0187").collect();
+        assert_eq!(foreign.len(), 1, "{written}: {found:?}");
+        assert!(foreign[0].diagnostic.message.contains("another crate"), "{found:?}");
+    }
 }

@@ -19,7 +19,7 @@ fn a_handle_is_read_probed_passed_on_and_has_carrier_methods_in_the_checker() {
     assert_eq!(CheckedSource::standard_findings(probed), []);
     let discrete = "fn held(a: Bit) -> bool { a }\nfn before(a: Bit) -> bool { a.prev() }\nfn both(a: Bit) -> bool { held(a) && before(a) }\nmodule Top() { signal c: Bit = false; signal d: Bit = false; }\ndigital for Top { on c.rise() { d <- both(c); } }\n";
     assert_eq!(CheckedSource::standard_findings(discrete), []);
-    let method = "impl Thermal { fn celsius(self) -> f64 { temp(self) - 273.15 } }\nmodule Top() { signal t: Thermal; signal o: Electrical; }\nanalog for Top { v(o) +> t.celsius(); }\n";
+    let method = "nature Warm;\nimpl Potential<Temperature> for Warm {}\nimpl Warm { fn celsius(self) -> f64 { temp(self) - 273.15 } }\nmodule Top() { signal t: Warm; signal o: Electrical; }\nanalog for Top { v(o) +> t.celsius(); }\n";
     assert_eq!(CheckedSource::standard_findings(method), []);
     let design = Design::builder().source("top.msl", probed).build();
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{found:?}"));
@@ -89,23 +89,23 @@ fn a_handle_returned_stored_or_written_is_e0133() {
 #[test]
 fn a_carrier_method_call_follows_the_lookup_order() {
     // GN-10 / §3.1.7: a method called on a carrier is the carrier's own, then the `impl`s of its nature (inherent and
-    // trait, a project nature or a prelude one, `impl Bit` being `impl Bit<bool>`), then the methods of the value read;
+    // trait, a project nature or a prelude one, `impl Pulse` being `impl Pulse<bool>`), then the methods of the value read;
     // `self` of such an `impl` is a handle
     let clean = |src: &str| assert_eq!(CheckedSource::standard_findings(src), [], "{src}");
     // a trait impl and an inherent impl on a prelude nature
     clean("trait Describe { fn tag(self) -> f64; }\nimpl Describe for Thermal { fn tag(self) -> f64 { temp(self) } }\nmodule Top() { signal t: Thermal; signal o: Electrical; }\nanalog for Top { v(o) +> t.tag(); }\n");
-    clean("impl Electrical { fn volts(self) -> f64 { v(self) } }\nmodule Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { v(o) +> a.volts(); }\n");
+    clean("nature Rail;\nimpl Potential<Voltage> for Rail {}\nimpl Rail { fn volts(self) -> f64 { v(self) } }\nmodule Top() { signal a: Rail; signal o: Electrical; }\nanalog for Top { v(o) +> a.volts(); }\n");
     // `impl Bit` is the carriers of `bool`, `impl Bit<f64>` the carriers of `f64`
-    clean("impl Bit { fn flipped(self) -> bool { !self } }\nmodule Top() { signal c: Bit = false; signal d: Bit = false; }\ndigital for Top { on c.rise() { d <- c.flipped(); } }\n");
-    clean("impl Bit<f64> { fn doubled(self) -> f64 { self * 2.0 } }\nmodule Top() { signal s: Bit<f64> = 1.0; signal d: Bit<f64> = 1.0; }\ndigital for Top { on s.changed() { d <- s.doubled(); } }\n");
-    let wrong_value = "impl Bit { fn flipped(self) -> bool { !self } }\nmodule Top() { signal s: Bit<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on s.changed() { d <- s.flipped(); } }\n";
-    assert!(!CheckedSource::standard_findings(wrong_value).is_empty(), "`impl Bit` is not written for a carrier of `f64`");
-    // the impl of the nature comes before the value's own method: the `abs` of `Bit<f64>` below gives a `bool`, which `f64::abs` never does
-    clean("impl Bit<f64> { fn abs(self) -> bool { true } }\nmodule Top() { signal s: Bit<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on s.changed() { d <- s.abs(); } }\n");
+    clean("nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\nimpl Pulse { fn flipped(self) -> bool { !self } }\nmodule Top() { signal c: Bit = false; signal p: Pulse = false; signal d: Bit = false; }\ndigital for Top { on c.rise() { d <- p.flipped(); } }\n");
+    clean("nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\nimpl Pulse<f64> { fn doubled(self) -> f64 { self * 2.0 } }\nmodule Top() { signal s: Pulse<f64> = 1.0; signal d: Pulse<f64> = 1.0; }\ndigital for Top { on s.changed() { d <- s.doubled(); } }\n");
+    let wrong_value = "nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\nimpl Pulse { fn flipped(self) -> bool { !self } }\nmodule Top() { signal s: Pulse<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on s.changed() { d <- s.flipped(); } }\n";
+    assert!(!CheckedSource::standard_findings(wrong_value).is_empty(), "`impl Pulse` is not written for a carrier of `f64`");
+    // the impl of the nature comes before the value's own method: the `abs` of `Pulse<f64>` below gives a `bool`, which `f64::abs` never does
+    clean("nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\nimpl Pulse<f64> { fn abs(self) -> bool { true } }\nmodule Top() { signal s: Pulse<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on s.changed() { d <- s.abs(); } }\n");
     // with no impl, the value's method answers
     clean("module Top() { signal s: Bit<f64> = 1.0; signal d: Bit<f64> = 1.0; }\ndigital for Top { on s.changed() { d <- s.abs(); } }\n");
     // a project `prev` on a nature is legal (§3.1.3) and hides the carrier's own, which `Changes::prev(c)` still reaches
-    let own = "impl Bit { fn prev(self) -> bool { true } }\nmodule Top() { signal c: Bit = false; }\n";
+    let own = "nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\nimpl Pulse { fn prev(self) -> bool { true } }\nmodule Top() { signal c: Pulse = false; }\n";
     assert_eq!(GenericSources::standard_codes(own), Vec::<String>::new());
 }
 

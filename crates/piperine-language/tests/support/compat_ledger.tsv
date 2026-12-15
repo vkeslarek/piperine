@@ -11,7 +11,7 @@ refused-after	5b		A continuous definition: `y = idt(1.0) > 0.5 after 1n;`
 refused-after	5c		Forms that pass today's constancy check of `delay` and `convolve` without being shown constant
 refused-after	8a		An initial value on a body node that an ideal source contradicts
 refused-after	8a		`= value` on a continuous port or on a bundle port
-refused-after	4e		An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature
+refused-after	4e	crates/piperine-language/tests/types_generics/traits.rs::vis02_ac1_inherent_impl_written_outside_crate_declares_type	An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature
 refused-after	4e		An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls
 refused-after	9b		`#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice
 refused-after	4e		A private field read, struct expression or struct pattern from outside; an unused declaration with an error
@@ -35,7 +35,7 @@ legal-after	6b		A literal index past the end of a commit target, `xs[7] <- 7;` (
 legal-after	4g		`()` as a record field (`E0606` today), as a carried type (`E0112`) and as a field of a `#[derive(Repr)]` struct (`E0110`)
 legal-after	6f		A reference to a discrete carrier bound, passed or returned where the type is written: `let c: Bit<u8> = a;`, `fn pass(c: Bit<u8>) -> Bit<u8>` (`E0133` today, probe `l3`)
 legal-after	6f		A `cross` or an `at` placed in an `analog` block (`E0443` today, probe `ca`)
-legal-after	4e		A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today)
+legal-after	4e	crates/piperine-language/tests/types_generics/traits.rs::a_non_function_item_in_an_impl_on_a_nature_is_e0132	A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today)
 legal-after	4g		`T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift`
 not-a-change	6b		`ddx`, `ac_stim` and `bound_step` in a body `let`, an operand or a `fn` are refused today and stay refused (CD-64).
 not-a-change	6b		A field or a variant named `gnd` is legal and stays legal;

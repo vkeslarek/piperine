@@ -1,58 +1,29 @@
-//! The declaration rules of `impl` blocks (part I §3.1, §3.7), checked on every
-//! `impl` the check sees (the whole-model check sees them all): an `impl` on a nature or a bundle holds functions only (`E0132`),
-//! `impl Trait for` a bundle is `E0134` while a nature takes trait impls (traits are capabilities,
-//! §3.1.9). A module type takes `impl`s too (§3.1.4), its functions pure (`E0122`).
+//! The declaration rules of `impl` blocks (part I §3.1, §3.7), checked on every `impl` the check sees (the whole-model
+//! check sees them all): an inherent `impl` is in the crate of its type, two `impl`s of one trait for one type are `E0187`,
+//! a trait `impl` is in the crate of the trait or of the type, and a module type takes `impl`s whose functions are pure
+//! (`E0122`, §3.1.4). An `impl` holds any item its trait or its type allows, and a trait is a capability of a nature, a
+//! bundle or a value type alike (§3.1.9).
 
 use crate::pom::{Declaration, DeclarationId, DeclarationKind, LanguageItem, Reflect, PomResolution};
 
 use super::TraitTyping;
 use crate::types::CheckedType;
 
-/// What an `impl` is written for, as far as its rules go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CoherenceSubject {
-    /// A nature.
-    Nature,
-    /// A struct with a carrier field.
-    Bundle,
-    /// A module type (§3.1.4): its `impl` functions are pure functions of the template.
-    Module,
-    /// Anything else: a value type, a generic parameter.
-    Other,
-}
-
 impl TraitTyping<'_, '_> {
-    /// Holds the `impl` `decl` to the rules of §3.1: `E0132` for an item that is not a function in an inherent `impl` on a nature or a bundle,
-    /// `E0134` for a trait `impl` on a bundle.
+    /// Holds the `impl` `decl` to the rules of §3.1 and §3.7.
     pub(in crate::types) fn coherence(&mut self, decl: DeclarationId) {
         let DeclarationKind::Impl(data) = &self.state.design.declaration_data(decl).kind else { return };
         let (self_ty, inherent) = (data.self_value_type, data.trait_.is_none());
-        let subject = self.subject(self_ty);
         if self.state.design.declaration_data(decl).generics_span.is_some() {
             self.generics().generic_names_are_distinct(decl);
         }
-        let children = self.state.design.declaration_data(decl).children.clone();
-        for child in children {
-            let item = self.state.design.declaration_data(child);
-            let (file, span) = (item.file, item.span);
-            let name = item.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            match &item.kind {
-                DeclarationKind::Const(_) if inherent && matches!(subject, CoherenceSubject::Nature | CoherenceSubject::Bundle) => {
-                    self.coded(file, "E0132", span, format!("`{name}` is a constant, and an `impl` on a nature or a bundle holds functions only (§3.1)"), "an item that is not a function");
-                }
-                _ => {}
-            }
-        }
-        if subject == CoherenceSubject::Module {
+        if self.is_module_type(self_ty) {
             self.module_impl_purity(decl);
         }
         if inherent {
+            self.inherent_crate_rule(decl);
             self.inherent_overlap_rule(decl);
-        }
-        if !inherent && subject == CoherenceSubject::Bundle {
-            let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.type_node(self_ty).span);
-            self.coded(file, "E0134", span, "`impl Trait for` a bundle is refused: a trait is a capability of a nature or a value type (§3.1.9)".to_string(), "a bundle");
-        } else if !inherent {
+        } else {
             self.intrinsic_impl_rule(decl);
             self.trait_impl_rules(decl);
             self.overlap_rule(decl);
@@ -249,16 +220,8 @@ impl TraitTyping<'_, '_> {
         joined
     }
 
-    /// What the self type `self_ty` of an `impl` names.
-    fn subject(&self, self_ty: crate::pom::BodyTypeId) -> CoherenceSubject {
-        match self.state.design.type_resolution(self_ty) {
-            PomResolution::Declaration(target) => match &self.state.design.declaration_data(target).kind {
-                DeclarationKind::Nature(_) => CoherenceSubject::Nature,
-                DeclarationKind::Struct(_) if Declaration::new(self.state.design, target).as_struct().is_some_and(|s| s.is_bundle()) => CoherenceSubject::Bundle,
-                DeclarationKind::Module(_) => CoherenceSubject::Module,
-                _ => CoherenceSubject::Other,
-            },
-            _ => CoherenceSubject::Other,
-        }
+    /// Whether the self type `self_ty` of an `impl` names a module (§3.1.4).
+    fn is_module_type(&self, self_ty: crate::pom::BodyTypeId) -> bool {
+        matches!(self.state.design.type_resolution(self_ty), PomResolution::Declaration(target) if matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Module(_)))
     }
 }

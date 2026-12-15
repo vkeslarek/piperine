@@ -153,7 +153,8 @@ fn edge14_library_implements_trait_function_changed_bit_u8() {
 #[test]
 fn name06_ac4_two_inherent_impl_s_whose_headers_overlap() {
     // two inherent `impl`s whose headers overlap that declare one function name are `E0162` at the second (§3.7.6)
-    let codes = |items: &str| GenericSources::standard_codes(items);
+    let own = "nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\n";
+    let codes = |items: &str| GenericSources::standard_codes(&format!("{own}{items}"));
     let wrapper = "struct W<T> { a: T }\n";
     assert_eq!(codes(&format!("{wrapper}impl<T> W<T> {{ fn f(self) -> f64 {{ 1.0 }} }}\nimpl W<u8> {{ fn f(self) -> f64 {{ 2.0 }} }}\n")), ["E0162"]);
     assert_eq!(codes("struct S { a: f64 }\nimpl S { fn f(self) -> f64 { 1.0 } }\nimpl S { fn f(self) -> f64 { 2.0 } }\n"), ["E0162"]);
@@ -161,14 +162,14 @@ fn name06_ac4_two_inherent_impl_s_whose_headers_overlap() {
     assert_eq!(codes(&format!("{wrapper}impl<T> W<T> {{ fn f(self) -> f64 {{ 1.0 }} }}\nimpl W<u8> {{ fn g(self) -> f64 {{ 2.0 }} }}\n")), Vec::<String>::new());
     assert_eq!(codes(&format!("{wrapper}impl W<u8> {{ fn f(self) -> f64 {{ 1.0 }} }}\nimpl W<u16> {{ fn f(self) -> f64 {{ 2.0 }} }}\n")), Vec::<String>::new());
     // one nature, two carried types: `std` writes `rise` for `Bit` and for `Bit<Logic>`
-    assert_eq!(codes("impl Bit { fn pulse(self) -> bool { true } }\nimpl Bit<Logic> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
-    assert_eq!(codes("impl Bit { fn pulse(self) -> bool { true } }\nimpl Bit { fn pulse(self) -> bool { false } }\n"), ["E0162"]);
+    assert_eq!(codes("impl Pulse { fn pulse(self) -> bool { true } }\nimpl Pulse<Logic> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
+    assert_eq!(codes("impl Pulse { fn pulse(self) -> bool { true } }\nimpl Pulse { fn pulse(self) -> bool { false } }\n"), ["E0162"]);
     // an argument that is an array or a tuple is no `impl` for every carrier: only the same shape overlaps
-    assert_eq!(codes("impl Bit<u8> { fn pulse(self) -> bool { true } }\nimpl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
-    assert_eq!(codes("impl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\nimpl Bit<(u8, bool)> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
-    assert_eq!(codes("impl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\nimpl Bit<[bool; 2]> { fn pulse(self) -> bool { false } }\n"), ["E0162"]);
+    assert_eq!(codes("impl Pulse<u8> { fn pulse(self) -> bool { true } }\nimpl Pulse<[bool; 2]> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
+    assert_eq!(codes("impl Pulse<[bool; 2]> { fn pulse(self) -> bool { true } }\nimpl Pulse<(u8, bool)> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
+    assert_eq!(codes("impl Pulse<[bool; 2]> { fn pulse(self) -> bool { true } }\nimpl Pulse<[bool; 2]> { fn pulse(self) -> bool { false } }\n"), ["E0162"]);
     // the value type is compared whole: the length of an array, the parts of a tuple and the argument of an `Option` tell two `impl`s apart
-    let pulse = |first: &str, second: &str| codes(&format!("impl Bit<{first}> {{ fn pulse(self) -> bool {{ true }} }}\nimpl Bit<{second}> {{ fn pulse(self) -> bool {{ false }} }}\n"));
+    let pulse = |first: &str, second: &str| codes(&format!("impl Pulse<{first}> {{ fn pulse(self) -> bool {{ true }} }}\nimpl Pulse<{second}> {{ fn pulse(self) -> bool {{ false }} }}\n"));
     for (first, second) in [("[bool; 2]", "[bool; 3]"), ("(u8, bool)", "(f64, f64)"), ("Option<u8>", "Option<u16>")] {
         assert_eq!(pulse(first, second), Vec::<String>::new(), "{first} and {second} share no carrier");
     }
@@ -176,8 +177,8 @@ fn name06_ac4_two_inherent_impl_s_whose_headers_overlap() {
         assert_eq!(pulse(same, same), ["E0162"], "{same} twice is one carrier type");
     }
     // an `impl` for `[bool; 2]` carriers is no `impl` for a carrier of `[u8; 4]`
-    let found = GenericSources::standard_found("impl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\nmodule Top(in clk: Bit, in n: Bit<[u8; 4]>) { }\ndigital for Top { on clk.rise() { let b = n.pulse(); } }\n");
-    assert_eq!(GenericSources::codes_of(&found), ["E0161"], "the impl for [bool; 2] does not apply to Bit<[u8; 4]>: {found:?}");
+    let found = GenericSources::standard_found(&format!("{own}impl Pulse<[bool; 2]> {{ fn pulse(self) -> bool {{ true }} }}\nmodule Top(in clk: Bit, in n: Pulse<[u8; 4]>) {{ }}\ndigital for Top {{ on clk.rise() {{ let b = n.pulse(); }} }}\n"));
+    assert_eq!(GenericSources::codes_of(&found), ["E0161"], "the impl for [bool; 2] does not apply to Pulse<[u8; 4]>: {found:?}");
 }
 
 #[test]

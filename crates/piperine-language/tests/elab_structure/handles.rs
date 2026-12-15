@@ -20,7 +20,7 @@ impl HandleDesigns {
 fn a_handle_call_lowers_to_its_written_out_body() {
     // GN-11 AC 1, GN-29 / D11: a handle function is no IR function; the call is its body over the node passed: the
     // probe is a probe of `a`, and `diff(a, gnd)` of `through` reads the same through two levels of handles
-    let items = "fn level(x: Electrical) -> f64 { v(x) }\nfn through(x: Electrical) -> f64 { level(x) * 2.0 }\nimpl Thermal { fn celsius(self) -> f64 { temp(self) - 273.15 } }\nfn generic<N: Continuous>(n: N) -> f64 { potential(n) }";
+    let items = "fn level(x: Electrical) -> f64 { v(x) }\nfn through(x: Electrical) -> f64 { level(x) * 2.0 }\ntrait Celsius { fn celsius(self) -> f64; }\nimpl Celsius for Thermal { fn celsius(self) -> f64 { temp(self) - 273.15 } }\nfn generic<N: Continuous>(n: N) -> f64 { potential(n) }";
     let ir = HandleDesigns::analog(items, "v(o) +> through(a) + t.celsius() + generic(a) + generic(t);");
     assert_eq!(ir.functions().count(), 0, "no IR function for a handle function: {:?}", ir.functions().map(|f| f.name().to_string()).collect::<Vec<_>>());
     let text = ir.to_string();

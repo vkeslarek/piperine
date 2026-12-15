@@ -1134,37 +1134,27 @@ only reference a function holds, and it is not a value.
   receiver like any, rank 1 decides, so an inherent function of a nature hides a carrier method of its name.
 - **§3.1.8** An `impl` on a nature with a defaulted type argument and no argument list is the
   `impl` of the default: `impl Bit` is `impl Bit<bool>`.
-- **§3.1.9** `impl Trait for Type` is accepted for a value type and for a nature. For a
-  nature, `self`, where a function has one, is a handle (rule 1), and the `impl` holds exactly
-  the items of the trait. A trait that a nature implements is a **capability** of every
+- **§3.1.9** `impl Trait for Type` is accepted for a value type, a nature, a bundle and a module type
+  ([§3.7.4](#37-traits)): the statements say the same. For a nature, `self`, where a function has one, is a handle (rule 1),
+  and the `impl` holds exactly the items of the trait. A trait that a nature implements is a **capability** of every
   carrier of that nature ([§3.7.13](#37-traits)): `Resolve` is the capability of taking
-  several drives ([§4](part_ii_carriers.md#4-natures) rule 8). `impl Trait for` a bundle is
-  `E0134`.
+  several drives ([§4](part_ii_carriers.md#4-natures) rule 8). `impl Trait for` a bundle is an `impl` like any;
+  `E0132` and `E0134` are retired. An `impl` holds any item its trait or its type allows, so an associated `const` of a
+  nature is legal. An inherent `impl T { .. }` is written in the crate that declares `T`, a nature included: one written
+  in another crate, or on a primitive type or a type form (an array, a tuple, an `Option`) outside `std`, is `E0187`. A
+  crate that wants a function on a type of another crate writes a trait and implements it for its own type or for that
+  one, as [§3.7.7](#37-traits) allows.
 - **§3.1.10** On a value type, `self` is a copy of the receiver
   ([§1.4.6](#14-typing-inference-and-conversion)) and, like every parameter, not a place
   ([§1.5.12](#15-expressions)). A method that changes a value returns the new one, and the
   caller assigns it: `s = s.step(x);`. There is no other receiver form and no shorthand for
   that assignment.
 
-> **Resolution.** [§3.7.7](#37-traits) says an inherent `impl T { .. }` is written in the crate that
-> declares `T`; that rule governs value types. An inherent `impl` on a nature may be written in any
-> crate: `impl Thermal { fn celsius(self) -> f64 { temp(self) - 273.15 } }` is a legal item of a
-> user crate although `Thermal` is a `std` nature (§3.1's own example). A trait `impl` on a nature
-> keeps the orphan rule of [§3.7.7](#37-traits): the trait or the nature is the crate's.
-
-> **Resolution.** An `impl` on a value type may hold associated `const` items
-> ([§3.9](#39-constants)), read as `Type::NAME` (`Logic::Z`,
-> [§22.1](part_vii_stdlib.md#221-values-and-bit)). On a nature or bundle an `impl` holds
-> functions only (`E0132`).
-
 > **Resolution.** Rules 5–9 define the handle and the lookup order, which the design uses
 > (`clk.rise()`, `ipk.max(x)`, `w.s`) without stating.
 
-> **Resolution.** An earlier revision refused every trait `impl` on a nature (`E0134`) because a
-> trait function's `self` was taken to be a copy of a value and a bound to stand for a value
-> type. A handle (rule 1) answers the first, and a parameter bound by `Nature`
-> ([§3.8.2](#38-generics-and-bounds)) may carry a further bound, `W: Nature + Resolve<Driven>`,
-> that the nature's `impl`s satisfy. Only a bundle, which is not a carrier, keeps the refusal.
+> **Resolution.** `E0132` is retired, and `E0134` is retired, with the refusals they stood for: an `impl` holds any item its
+> trait or its type allows, and a trait is a capability of a nature or a bundle as of a value type.
 
 > **Resolution.** Rule 10 gives a method no way to change its receiver in place. A parameter
 > that could be assigned would make `fn bump(self) { self.count += 1; }` legal and silent: the
@@ -1175,15 +1165,15 @@ only reference a function holds, and it is not a value.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0132` | an item other than a function in an `impl` on a nature or bundle | elaboration |
 | `E0133` | a handle returned, stored in a value, or written through; an `if`, `match` or block whose result is a node chosen by what the run computes (§1.4.7) | elaboration |
-| `E0134` | `impl Trait for` a bundle | elaboration |
 
 **Examples**
 
 ```rust,complete
-impl Thermal {
-    pub fn celsius(self) -> f64 { temp(self) - 273.15 }
+trait Celsius { fn celsius(self) -> f64; }
+
+impl Celsius for Thermal {
+    fn celsius(self) -> f64 { temp(self) - 273.15 }
 }
 ```
 
@@ -1741,7 +1731,6 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 | --- | --- | --- |
 | `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8) | elaboration |
 | `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4) | elaboration |
-| [§3.1](#31-impl) | `impl Tr for` a bundle (`E0134`) | elaboration |
 
 **Examples**
 

@@ -13,14 +13,14 @@ fn name06_ac5_function_named_changed_prev_others_inflow_declared() {
     clean("trait Past { fn prev(self) -> f64; }\nimpl Past for f64 { fn prev(self) -> f64 { self } }\nmodule Top() { signal o: Electrical; }\nanalog for Top { let x: f64 = 2.0; v(o) +> x.prev(); }\n");
     // on a nature the function hides the carrier method: `prev` of a `Bit<f64>` is the carrier's `f64`, which a `Bit` cannot
     // take, and the function written here gives the `bool` it can
-    let hidden = "impl Bit<f64> { fn prev(self) -> bool { true } }\nmodule Top() { signal s: Bit<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on s.changed() { d <- s.prev(); } }\n";
+    let hidden = "nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\nimpl Pulse<f64> { fn prev(self) -> bool { true } }\nmodule Top() { signal s: Pulse<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on s.changed() { d <- s.prev(); } }\n";
     clean(hidden);
-    let carrier_own = "module Top() { signal s: Bit<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on s.changed() { d <- s.prev(); } }\n";
+    let carrier_own = "nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\nmodule Top() { signal s: Pulse<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on s.changed() { d <- s.prev(); } }\n";
     assert!(!CheckedSource::standard_findings(carrier_own).is_empty(), "with no function of the name, `prev` is the carrier's `f64`");
     // the carrier's own stays callable by path
-    clean("impl Bit<f64> { fn prev(self) -> bool { true } }\nmodule Top() { signal s: Bit<f64> = 1.0; signal d: Bit<f64> = 1.0; }\ndigital for Top { on s.changed() { d <- Changes::prev(s); } }\n");
+    clean("nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\nimpl Pulse<f64> { fn prev(self) -> bool { true } }\nmodule Top() { signal s: Pulse<f64> = 1.0; signal d: Pulse<f64> = 1.0; }\ndigital for Top { on s.changed() { d <- Changes::prev(s); } }\n");
     // a function named `changed` hides the event too, and the path form is the event
-    clean("impl Bit<f64> { fn changed(self) -> bool { true } }\nmodule Top() { signal s: Bit<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on Changes::changed(s) { d <- s.changed(); } }\n");
+    clean("nature Pulse<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Pulse<T> {}\nimpl Pulse<f64> { fn changed(self) -> bool { true } }\nmodule Top() { signal s: Pulse<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on Changes::changed(s) { d <- s.changed(); } }\n");
 }
 
 #[test]
