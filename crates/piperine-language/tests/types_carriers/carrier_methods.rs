@@ -46,3 +46,37 @@ fn name04_ac3_carrier_method_called_receiver_no_impl_report() {
         assert_eq!(found.iter().filter(|(found_code, _)| found_code == code).count(), 1, "{what}: {code} once in {found:?}");
     }
 }
+
+#[test]
+fn a_carrier_method_on_a_nature_parameter_is_given_by_the_impls_its_bounds_reach() {
+    // §3.7.8, §4 rules 8 and 11: `Resolve<X, V>: Discrete<V>`, so a bound `Resolve<Driven>` reaches the blanket
+    // `impl<V, N: Discrete<V>> Changes<V> for N` and `impl<X, V, N: Resolve<X, V>> Shared<V> for N`: `prev`, `changed` and
+    // `others` check through those impls and by no spelling of their names
+    let nature = "pub nature Sda; impl Discrete<Driven> for Sda {}\nimpl Resolve<Driven> for Sda { fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) } }\n";
+    let placed = |bounds: &str, port: &str, body: &str| format!("module M<W: {bounds}>({port}, in clk: Bit) {{}}\ndigital<W> for M<W> {{ on clk.rise() {{ {body} }} }}\n{nature}module Top() {{ signal n: Sda; signal c: Bit = false; let m = M(n, c); }}\n");
+    for body in ["let x: Driven = w.prev();", "let x = w.changed();", "let x: Driven = w.others();"] {
+        assert_eq!(CheckedSource::standard_findings(&placed("Nature + Resolve<Driven>", "w: W", body)), [], "{body}");
+    }
+    // `Nature` alone gives none of the three: a capability no bound of `W` gives is an unsatisfied bound, at the definition
+    for body in ["let x: Driven = w.prev();", "let x = w.changed();", "let x: Driven = w.others();"] {
+        let found = CheckedSource::standard_findings(&placed("Nature", "w: W", body));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{body}: {found:?}");
+    }
+    // a parameter bounded by `Discrete<V>` is a nature whose carriers hold a `V` (§4 rule 11): a port of it takes a direction
+    // and `prev()` reads a `V`
+    let discrete = "module M<W: Discrete<u8>>(in w: W, in clk: Bit) {}\ndigital<W> for M<W> { on clk.rise() { let x: u8 = w.prev(); } }\nnature Ub; impl Discrete<u8> for Ub {}\nmodule Top() { signal n: Ub = 3; signal c: Bit = false; let m = M(n, c); }\n";
+    assert_eq!(CheckedSource::standard_findings(discrete), []);
+    // the library's `Keeper` reads `changed()` and `others()` of its nature parameter through the same impls
+    let keeper = format!("{}module Top() {{ signal n: TriBus; let k = Keeper(n); }}\n", nature.replace("Sda", "TriBus"));
+    assert_eq!(CheckedSource::standard_findings(&keeper), []);
+}
+
+#[test]
+fn a_carrier_method_on_a_param_is_looked_up_in_changes() {
+    // §3.7.7, §5.3.1: the engine gives a param its impl of `Changes<V>` and nothing else, so `changed()` and `prev()` read its
+    // history and `others()` is no method of its value
+    let with = |body: &str| format!("module Top() {{ r: f64 = 1.0; signal s: Bit<u8> = 0; }}\ndigital for Top {{ on r.changed() {{ {body} }} }}\n");
+    assert_eq!(CheckedSource::standard_findings(&with("let p: f64 = r.prev();")), []);
+    let found = CheckedSource::standard_findings(&with("let p: f64 = r.others();"));
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0161"], "{found:?}");
+}

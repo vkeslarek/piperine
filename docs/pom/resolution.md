@@ -158,7 +158,7 @@ A primitive name resolves to `PomResolution::Declaration` of its struct, and a f
 prelude found nothing, to `PomResolution::PreludeFamily { declaration, width }`: `u8` is the declaration of `UInt` with
 the width 8 (exception 7); `LanguageItems::primitive` reads either as a `PrimitiveType`. A design whose `std` does not
 declare a family leaves its names `Unresolved` (`E0161`). The methods `changed`, `prev`, `others` and `inflow` of a carrier
-resolve to the functions of the carrier traits (`LanguageItems::carrier_method`). The constants of §1 (`PI`,
+resolve to the functions of the blanket `impl`s of the carrier traits, which the checker's one method lookup confirms or overrules (§3.7.8). The constants of §1 (`PI`,
 `EULER_NUMBER`, `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `inf` and the others) are items of `std::constants`, found
 through the prelude like any library item. Standard-library modules such as `idt`, `transition` and `above` are declared in
 the standard library (Part VII of the specification), and a design that does not load them leaves them `Unresolved`. The
@@ -196,10 +196,10 @@ match &design.type_node(piperine_language::pom::BodyTypeId(0)).kind {
     }
     other => panic!("{other:?}"),
 }
-// `changed` is the function of the carrier trait `Changes` of `std::core`.
-let changed = items.carrier_method(&design, "changed").unwrap();
+// `changed` is the function of the carrier trait `Changes` of `std::core`, known by its language item.
+let changed = items.declaration(LanguageItem::ChangesChanged).unwrap();
 assert_eq!(items.item(changed), Some(LanguageItem::ChangesChanged));
-assert!(items.carrier_method(&design, "ddt").is_none());
+assert_eq!(design.declaration_data(changed).name.as_ref().map(|name| name.text.as_str()), Some("changed"));
 ```
 
 ## Classification

@@ -65,14 +65,24 @@ impl TraitTyping<'_, '_> {
             // for a library trait the one argument that tells two `impl`s apart is the `Rhs` (H.10 rule 2), or the source of a `From`
             // a trait argument left out is the parameter's default (§3.8.4): `impl Tr for S` beside `impl Tr<bool> for S` of a
             // `trait Tr<T = bool>` write one list
-            let defaults = if current.language_trait.is_none() { current.trait_declaration.map(|trait_decl| self.generics().generic_signature(trait_decl)) } else { None };
+            // of every trait, a trait of `std` included, each default read with `Self` the type the `impl` is written for
+            let defaults = current.trait_declaration.map(|trait_decl| (trait_decl, self.generics().generic_signature(trait_decl)));
             let mut arguments = |entry: &crate::types::ImplEntry| -> Option<Vec<CheckedType>> {
+                // a derive has no header: the trait it gives (`Repr`) takes no argument to default
+                let self_type = match &self.state.design.declaration_data(entry.declaration).kind {
+                    DeclarationKind::Impl(data) => Some(self.expressions().lower_type(data.self_value_type)?),
+                    _ => None,
+                };
                 let listed = if current.language_trait.is_some() { &entry.trait_arguments[..entry.trait_arguments.len().min(1)] } else { &entry.trait_arguments[..] };
                 let mut lowered: Vec<CheckedType> = listed.iter().map(|argument| self.expressions().lower_type(*argument)).collect::<Option<_>>()?;
                 let written = lowered.len();
-                for parameter in defaults.iter().flat_map(|signature| signature.parameters().iter().skip(written)) {
+                let mut own = crate::types::Substitution::new();
+                if let (Some((trait_decl, _)), Some(self_type)) = (&defaults, self_type) {
+                    own.bind(*trait_decl, crate::types::GenericValue::Type(self_type));
+                }
+                for parameter in defaults.iter().flat_map(|(_, signature)| signature.parameters().iter().skip(written)) {
                     match &parameter.default {
-                        Some(crate::types::generics::generics::ParameterDefault::Type(default)) => lowered.push(self.expressions().lower_type(*default)?),
+                        Some(crate::types::generics::generics::ParameterDefault::Type(default)) => lowered.push(own.apply(&self.expressions().lower_type(*default)?)),
                         _ => break,
                     }
                 }
@@ -144,7 +154,7 @@ impl TraitTyping<'_, '_> {
     fn impl_crate_rule(&mut self, decl: DeclarationId, trait_decl: DeclarationId, self_ty: crate::pom::BodyTypeId, head: &str, file: crate::pom::FileId, span: crate::msl::Span) {
         let krate = |item: DeclarationId| Declaration::new(self.state.design, item).owning_crate().id();
         let type_crate = match self.state.design.type_resolution(self_ty) {
-            PomResolution::Declaration(target) if matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Nature(_) | DeclarationKind::Module(_) | DeclarationKind::Alias(_)) => Some(krate(target)),
+            PomResolution::Declaration(target) if matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Nature(_) | DeclarationKind::Module(_)) => Some(krate(target)),
             _ => None,
         };
         if krate(decl) != krate(trait_decl) && type_crate != Some(krate(decl)) {

@@ -10,10 +10,12 @@ pub struct ReferenceRanks;
 
 impl ReferenceRanks {
     /// The receivers of an expression of type `declared`: the type itself, then what a read of it gives when that is
-    /// another type (a carrier reads its value); any other type is its own only receiver.
+    /// another type (a carrier reads its value, an `Event` a `bool`); any other type is its own only receiver.
     pub fn of(declared: &CheckedType) -> Vec<CheckedType> {
         match declared {
             CheckedType::Carrier { value, .. } => vec![declared.clone(), (**value).clone()],
+            // an `Event` in a guard or a reaction body reads as a `bool` (§13 rule 2): its own ranks first, then those of `bool`
+            CheckedType::Event => vec![CheckedType::Event, CheckedType::Bool],
             other => vec![other.clone()],
         }
     }

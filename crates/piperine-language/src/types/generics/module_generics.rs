@@ -56,7 +56,7 @@ impl GenericsSolver<'_, '_> {
         let span = self.state.design.expression_node(expr).span;
         let substitution = self.complete_arguments(&mut inference, signature, module, module, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
-        self.arguments_satisfy_bounds(signature, &arguments, module, file, span)?;
+        self.arguments_satisfy_bounds(signature, &arguments, (module, &Substitution::new()), file, span)?;
         self.state.result.instantiations.insert(expr, Instantiation { item: module, arguments });
         Some(substitution)
     }

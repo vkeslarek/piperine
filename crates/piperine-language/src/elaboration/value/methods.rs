@@ -70,11 +70,21 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn method_impl_arguments(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId) -> Option<Vec<ConcreteValue>> {
         let receiver_type = self.typed(receiver)?;
         let span = self.state.design.expression_node(expr).span;
-        let Some(values) = self.state.types.impl_arguments(function, &receiver_type) else {
+        let Some(values) = self.call_impl_arguments(expr, function, &receiver_type) else {
             self.refuse(scope.values.file, span, GenericsForm::MethodOfGenericImplWhoseParametersReceiver);
             return None;
         };
         values.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect()
+    }
+
+    /// The arguments of the generic `impl` of `function` at the call `expr` on a receiver of type `receiver_type`: what the
+    /// receiver gives, else the instantiation the check recorded for the call, whose arguments gave the parameters the receiver
+    /// leaves open (`M` of `a.shl(k)`, §3.8.5). `None` when neither gives every parameter.
+    pub(in crate::elaboration) fn call_impl_arguments(&self, expr: BodyExpressionId, function: DeclarationId, receiver_type: &CheckedType) -> Option<Vec<crate::types::GenericValue>> {
+        self.state.types.impl_arguments(function, receiver_type).or_else(|| {
+            let owner = self.state.design.declaration_data(function).parent?;
+            self.state.types.instantiation(expr).filter(|instantiation| instantiation.item == owner).map(|instantiation| instantiation.arguments.clone())
+        })
     }
 
     /// The call `receiver.f(arguments)` through a bound (`Callee::Bound { item }`, the trait's own function): the

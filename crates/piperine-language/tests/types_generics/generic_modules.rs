@@ -211,14 +211,17 @@ fn a_placement_on_a_nature_without_the_resolve_impl_is_e0187_naming_nature_and_b
 
 #[test]
 fn a_resolve_bound_takes_one_or_two_arguments_and_a_nature() {
-    // §4 rule 8: `Resolve` with no argument, with three, or on a parameter that is no nature is `E0187`
+    // §4 rule 8: `Resolve` with no argument or with three is `E0187`
     for (source, what) in [
         ("module M<W: Nature + Resolve>(w: W) { }\n", "no argument"),
         ("module M<W: Nature + Resolve<Driven, Driven, Driven>>(w: W) { }\n", "three arguments"),
-        ("module M<W: Resolve<Driven>>(w: W) { }\n", "no `Nature`"),
     ] {
         assert!(GenericModuleCheck::codes(source).iter().any(|code| code == "E0187"), "{what}: {:?}", GenericModuleCheck::pairs(source));
     }
+    // re-pinned (round 3 of 4e, B1): `Resolve<X, V>: Discrete<V>` and `Discrete<V>: Nature`, so a parameter bounded by
+    // `Resolve` alone is a nature by its supertraits (§3.7.3), as `N: Continuous` is, and needs no `Nature` written
+    let alone = "module M<W: Resolve<Driven>>(w: W) { }\n";
+    assert_eq!(GenericModuleCheck::codes(alone), Vec::<String>::new(), "{:?}", GenericModuleCheck::pairs(alone));
 }
 
 /// The templates and the device the `Fn` bound over a const generic tests place. The device's second port is `reference`, not

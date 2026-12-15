@@ -583,23 +583,23 @@ module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair) {
         PomResolution::Declaration(items.into_iter().find(|f| f.name() == Some(name)).unwrap_or_else(|| panic!("`{name}` in an impl of {owner}")).id())
     };
     // a method of a carrier trait of `std::core` is the trait's function, as a blanket `impl` gives it to every carrier
-    let builtin = |name: &str| PomResolution::Declaration(design.language_items().carrier_method(&design, name).unwrap_or_else(|| panic!("`{name}` is a method of a carrier trait of `std::core`")));
+    let builtin = |item: piperine_language::pom::LanguageItem| PomResolution::Declaration(design.language_items().declaration(item).unwrap_or_else(|| panic!("`{item:?}` is a method of a carrier trait of `std::core`")));
     // `rise` is declared by the prelude's `impl Bit`.
     let rise = design.nature("Bit").unwrap().impls().into_iter().flat_map(|i| i.items()).find(|f| f.name() == Some("rise")).unwrap();
     let prelude_rise = PomResolution::Declaration(rise.id());
     assert_eq!(PreludeDesign::member_resolution(&design, "clk.rise()"), prelude_rise);
     // The methods of the carrier traits of `std::core` are the functions of blanket `impl`s the checker's lookup confirms (§3.7.8).
-    assert_eq!(PreludeDesign::member_resolution(&design, "s.changed()"), builtin("changed"));
+    assert_eq!(PreludeDesign::member_resolution(&design, "s.changed()"), builtin(piperine_language::pom::LanguageItem::ChangesChanged));
     // a function written for the nature is an inherent candidate, which §3.7.8 ranks before the trait's: this `impl Bit` takes `prev`
     assert_eq!(PreludeDesign::member_resolution(&design, "s.prev()"), impl_fn("Bit", "prev"));
-    assert_eq!(PreludeDesign::member_resolution(&design, "s.others()"), builtin("others"));
-    assert_eq!(PreludeDesign::member_resolution(&design, "p.inflow()"), builtin("inflow"));
+    assert_eq!(PreludeDesign::member_resolution(&design, "s.others()"), builtin(piperine_language::pom::LanguageItem::SharedOthers));
+    assert_eq!(PreludeDesign::member_resolution(&design, "p.inflow()"), builtin(piperine_language::pom::LanguageItem::ConservedInflow));
     // Then the `impl`s of the nature or bundle, then those of the value type.
     assert_eq!(PreludeDesign::member_resolution(&design, "p.big()"), impl_fn("Electrical", "big"));
     assert_eq!(PreludeDesign::member_resolution(&design, "pr.vd()"), impl_fn("Pair", "vd"));
     assert_eq!(PreludeDesign::member_resolution(&design, "w.lowest()"), impl_fn("Level", "lowest"));
     // A carrier field is a carrier: `pr.a.changed()` is the built-in too.
-    assert_eq!(PreludeDesign::member_resolution(&design, "pr.a.changed()"), builtin("changed"));
+    assert_eq!(PreludeDesign::member_resolution(&design, "pr.a.changed()"), builtin(piperine_language::pom::LanguageItem::ChangesChanged));
     // A known receiver with no such method names nothing; an unknown receiver defers.
     assert_eq!(PreludeDesign::member_resolution(&design, "clk.nothere()"), PomResolution::Unresolved);
     assert_eq!(PreludeDesign::member_resolution(&design, "a.rise()"), PomResolution::Deferred(piperine_language::pom::DeferReason::ReceiverTypeUnknown));

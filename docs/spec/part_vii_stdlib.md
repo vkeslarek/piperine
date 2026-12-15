@@ -2481,7 +2481,7 @@ impl LogicalAnd<bool> for Event {
 ```rust
 /// The capability of a discrete nature to take several drives (§4 rule 8): `X` is the type a module drives, `V` the
 /// nature's value type.
-pub trait Resolve<X: Repr, V: Repr = X> {
+pub trait Resolve<X: Repr, V: Repr = X>: Discrete<V> {
     /// The value the drives combine into.
     fn resolve<const N: usize>(drives: [X; N]) -> V;
 }

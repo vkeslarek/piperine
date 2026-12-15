@@ -102,6 +102,15 @@ fn name06_ac2_x_reference_reads_value_type_v_event() {
     // an `Event` reads as a `bool` in a reaction body: the ranks of `bool` answer a call on it
     let flag = "trait Flag { fn flag(self) -> bool; }\nimpl Flag for bool { fn flag(self) -> bool { true } }\n";
     clean(&format!("{flag}module Top() {{ signal c: Bit = false; signal d: Bit = false; }}\ndigital for Top {{ on c.rise() {{ d <- c.changed().flag(); }} }}\n"));
+    // an `Event` is a value type and an impl target: its own ranks come before those of the `bool` it reads as (C64). With
+    // only `impl Tr for Event` the call resolves; with both, `Event`'s wins (its `u8`, which `bool`'s would not give)
+    let on_event = "trait Tr { fn g(self) -> u8; }\nimpl Tr for Event { fn g(self) -> u8 { 1 } }\n";
+    let reaction = "module Top() { signal c: Bit = false; signal d: Bit<u8> = 0; }\ndigital for Top { on c.changed() { d <- c.rise().g(); } }\n";
+    clean(&format!("{on_event}{reaction}"));
+    clean(&format!("{on_event}trait Low {{ fn g(self) -> bool; }}\nimpl Low for bool {{ fn g(self) -> bool {{ true }} }}\n{reaction}"));
+    let only_bool = "trait Low { fn g(self) -> bool; }\nimpl Low for bool { fn g(self) -> bool { true } }\n";
+    let found = CheckedSource::standard_findings(&format!("{only_bool}{reaction}"));
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0432"], "with only `bool`'s, the call is `bool`'s, whose `bool` a commit onto a `Bit<u8>` does not take: {found:?}");
 }
 
 #[test]
@@ -319,4 +328,43 @@ fn a_derive_is_an_impl_and_a_primitive_owns_its_functions() {
     let by_trait = GenericSources::standard_found("fn d(l: [bool; 8]) -> Option<u8> { Repr::decode(l) }\n");
     assert_eq!(GenericSources::codes_of(&by_trait), ["P0001"], "{by_trait:?}");
     assert!(by_trait[0].diagnostic.message.contains("trait's function with no `self`"), "{by_trait:?}");
+}
+
+#[test]
+fn an_impl_parameter_the_receiver_leaves_open_is_given_by_the_arguments() {
+    // §1.4.4, H.10, §3.8.5: `impl<const N: usize, const M: usize> Shl<UInt<M>> for UInt<N>` takes its `M` from the argument,
+    // and the argument picks among the impls of one trait for one type (`Shl<UInt<M>>`, `Shl<Int<M>>`), as `a << k` does
+    for amount in ["u3", "i3"] {
+        let src = format!("fn f() -> u8 {{ let a: u8 = 3; let k: {amount} = 1; a.shl(k) }}\n");
+        assert_eq!(GenericSources::standard_codes(&src), Vec::<String>::new(), "{src}");
+    }
+}
+
+#[test]
+fn a_bound_of_a_method_parameter_reads_the_impl_parameters_as_the_call_gives_them() {
+    // §3.8.7: the `T` of `U: Conv<T>` in a method of `impl<T> W<T>` is the receiver's argument at a call, and inside the
+    // `impl` it is one type, never any: only `impl Conv<u8> for u16` exists, so a `u16` meets `Conv<u8>` and no other
+    let head = "trait Conv<T> { fn c(self) -> f64; }\nimpl Conv<u8> for u16 { fn c(self) -> f64 { 1.0 } }\nstruct W<T> { t: T }\n";
+    let inside = format!("{head}impl<T> W<T> {{ fn f<U: Conv<T>>(self, u: U) -> f64 {{ 1.0 }} fn g(self) -> f64 {{ self.f(1u16) }} }}\n");
+    assert_eq!(GenericSources::standard_codes(&inside), ["E0187"], "{inside}");
+    let at = |receiver: &str| format!("{head}impl<T> W<T> {{ fn f<U: Conv<T>>(self, u: U) -> f64 {{ 1.0 }} }}\nfn g(w: W<{receiver}>) -> f64 {{ w.f(1u16) }}\n");
+    assert_eq!(GenericSources::standard_codes(&at("u8")), Vec::<String>::new(), "`u16: Conv<u8>`");
+    assert_eq!(GenericSources::standard_codes(&at("bool")), ["E0187"], "no `Conv<bool>` for `u16`");
+}
+
+#[test]
+fn an_impl_for_a_carrier_of_a_generic_value_type_applies_to_its_arguments() {
+    // §3.1.8, §3.7.8: `impl Sig<W<u8>>` is written for the carriers of a `W<u8>`, not those of a `W<u16>`
+    let head = "#[derive(Repr)] struct W<T: Repr> { t: T }\nnature Sig<T: Repr = bool>;\nimpl<T: Repr> Discrete<T> for Sig<T> {}\nimpl Sig<W<u8>> { fn pulse(self) -> bool { true } }\n";
+    let top = |held: &str| format!("{head}module Top() {{ signal n: Sig<W<{held}>> = W {{ t: 1{held} }}; signal d: Bit = false; }}\ndigital for Top {{ on n.changed() {{ d <- n.pulse(); }} }}\n");
+    assert_eq!(CheckedSource::standard_findings(&top("u8")), []);
+    let found = CheckedSource::standard_findings(&top("u16"));
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0161"], "{found:?}");
+}
+
+#[test]
+fn two_traits_that_give_a_primitive_one_function_are_e0164_by_its_path() {
+    // §3.7.8: `u8::mk()` is the lookup on `u8`, whose rank 2 holds `A::mk` and `B::mk`: `E0164`, as the method form gives
+    let src = "trait A { fn mk() -> u8; }\ntrait B { fn mk() -> u8; }\nimpl A for u8 { fn mk() -> u8 { 1 } }\nimpl B for u8 { fn mk() -> u8 { 2 } }\nfn f() -> u8 { u8::mk() }\n";
+    assert_eq!(GenericSources::standard_codes(src), ["E0164"]);
 }

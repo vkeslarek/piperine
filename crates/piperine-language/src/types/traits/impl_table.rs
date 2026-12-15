@@ -338,7 +338,7 @@ impl<'d> ImplTable<'d> {
                 PrimitiveType::Number { family: NumberFamily::Unsigned, width: None } => ImplTarget::Integer { signed: false },
                 PrimitiveType::Number { family: NumberFamily::Signed, width: None } => ImplTarget::Integer { signed: true },
                 PrimitiveType::Number { family: NumberFamily::Float, width: None } => ImplTarget::Float,
-                other => CheckedType::primitive(other).filter(|ty| *ty != CheckedType::Event).map_or(ImplTarget::Other, ImplTarget::Primitive),
+                other => CheckedType::primitive(other).map_or(ImplTarget::Other, ImplTarget::Primitive),
             },
             Some(PomResolution::Declaration(target)) => match &design.declaration_data(target).kind {
                 DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) if design.declaration_data(target).parent == Some(decl) => ImplTarget::Blanket(bounds.iter().filter_map(|bound| GenericSignature::bound(design, *bound)).collect()),

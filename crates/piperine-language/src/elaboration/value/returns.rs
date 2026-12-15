@@ -412,7 +412,7 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.expression_origin(expr);
         let receiver_type = self.typed(receiver)?;
         let instance = if self.is_generic_impl_item(function) {
-            let Some(values) = self.state.types.impl_arguments(function, &receiver_type) else {
+            let Some(values) = self.call_impl_arguments(expr, function, &receiver_type) else {
                 self.refuse(scope.values.file, span, GenericsForm::MethodOfGenericImplWhoseParametersReceiver);
                 return None;
             };

@@ -64,12 +64,19 @@ impl CarriedShape {
         match (self, value) {
             (CarriedShape::Open, _) => true,
             (CarriedShape::Primitive(primitive), other) => primitive == other,
-            (CarriedShape::Nominal(declaration, _), CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) => nominal.declaration == *declaration,
+            (CarriedShape::Nominal(declaration, arguments), CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) => nominal.declaration == *declaration && Self::arguments_hold(arguments, &nominal.arguments),
             (CarriedShape::Option(inner), CheckedType::Option(held)) => inner.holds(held),
             (CarriedShape::Array(element, length), CheckedType::Array(held, held_length)) => element.holds(held) && Self::length_fits(*length, held_length),
             (CarriedShape::Tuple(items), CheckedType::Tuple(held)) => items.len() == held.len() && items.iter().zip(held).all(|(item, held)| item.holds(held)),
             _ => false,
         }
+    }
+
+    /// Whether the type arguments a header writes after a struct or an enum (`W<u8>`) hold the type arguments of a value's
+    /// nominal type (`W<u16>` does not): a header that writes none is written for every instance.
+    fn arguments_hold(written: &[CarriedShape], held: &[crate::types::GenericValue]) -> bool {
+        let held: Vec<&CheckedType> = held.iter().filter_map(|value| if let crate::types::GenericValue::Type(ty) = value { Some(ty) } else { None }).collect();
+        written.is_empty() || written.len() == held.len() && written.iter().zip(held).all(|(written, held)| written.holds(held))
     }
 
     /// Whether a written length `written` (a number, or `None` when the header names no number) fits the length `held`.

@@ -172,7 +172,7 @@ impl GenericsSolver<'_, '_> {
         }
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &params, args, &substitution)).collect();
-        self.arguments_satisfy_bounds(&signature, &arguments, function, file, span)?;
+        self.arguments_satisfy_bounds(&signature, &arguments, (function, &Substitution::new()), file, span)?;
         self.state.result.instantiations.insert(expr, Instantiation { item: function, arguments });
         let params: Vec<CheckedType> = params.iter().map(|param| self.substitute(&substitution, param)).collect();
         let ret = self.substitute(&substitution, &ret);
@@ -204,7 +204,7 @@ impl GenericsSolver<'_, '_> {
         }
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, params, args, &substitution)).collect();
-        self.arguments_satisfy_bounds(&signature, &arguments, function, file, span)?;
+        self.arguments_satisfy_bounds(&signature, &arguments, (function, outer), file, span)?;
         Some((substitution, arguments))
     }
 
@@ -285,7 +285,7 @@ impl GenericsSolver<'_, '_> {
         self.give_written_arguments(&mut alias_inference, &alias_signature, &nodes, alias, (&Substitution::new(), file, span))?;
         let mut given = self.complete_arguments(&mut alias_inference, &alias_signature, alias, alias, file, span)?;
         let arguments: Vec<GenericValue> = alias_signature.parameters().iter().filter_map(|parameter| given.get(parameter.declaration).cloned()).collect();
-        self.arguments_satisfy_bounds(&alias_signature, &arguments, alias, file, span)?;
+        self.arguments_satisfy_bounds(&alias_signature, &arguments, (alias, &Substitution::new()), file, span)?;
         for link in self.state.design.alias_chain(alias) {
             let (DeclarationKind::Alias(data), Some(target)) = (&self.state.design.declaration_data(link).kind, self.state.design.alias_target(link)) else { return Some(()) };
             let nodes = Self::angle_arguments(self.state.design.path_node(data.target).segments.last().and_then(|segment| segment.arguments.clone()));
@@ -322,6 +322,20 @@ impl GenericsSolver<'_, '_> {
                 if let Some(given) = given {
                     inference.unify(declared, &given);
                 }
+            }
+        }
+    }
+
+    /// Unifies each of `params` that names a parameter `inference` has not found yet with the type of its argument: what
+    /// the arguments of a method call give the `impl`'s parameters its receiver leaves open (`M` of
+    /// `impl<const N: usize, const M: usize> Shl<UInt<M>> for UInt<N>`, §3.8.5).
+    pub(in crate::types) fn open_argument_types(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
+        for (arg, declared) in args.iter().zip(params) {
+            if !self.mentions_open_parameter(declared, inference) || self.callable_bound_of(declared).is_some() {
+                continue;
+            }
+            if let Some(given) = self.expressions().infer(arg.value) {
+                inference.unify(declared, &given);
             }
         }
     }

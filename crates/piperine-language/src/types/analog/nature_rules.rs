@@ -33,6 +33,10 @@ impl NatureRules {
             DeclarationKind::GenericParam(_) if GenericSignature::resolve_bound(design, nature).is_some() => {
                 return NatureRules { one_driver: false, signal_flow: false, resolved: true, flow: false, carries_values: true };
             }
+            // a nature parameter bound by `Discrete<V>` alone stands for a discrete nature of one drive (§4 rule 11)
+            DeclarationKind::GenericParam(_) if GenericSignature::discrete_bound(design, nature).is_some() => {
+                return NatureRules { one_driver: true, signal_flow: false, resolved: false, flow: false, carries_values: true };
+            }
             _ => NatureKind::Invalid,
         };
         match kind {

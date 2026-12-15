@@ -80,7 +80,7 @@ impl<Q, N: Flow<Q>> Conservative for N {}
   ([§3.7.13](part_i_values.md#37-traits)):
 
   ```rust
-  pub trait Resolve<X: Repr, V: Repr = X> {
+  pub trait Resolve<X: Repr, V: Repr = X>: Discrete<V> {
       fn resolve<const N: usize>(drives: [X; N]) -> V;
   }
   ```

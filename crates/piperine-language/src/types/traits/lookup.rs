@@ -180,6 +180,13 @@ impl<'d> MethodLookup<'d> {
         found
     }
 
+    /// The functions `name` that the traits code of `calling_crate` sees declare, whatever type implements them: on a miss,
+    /// the trait a call needed an impl of, whose own row of refusals then says why the receiver has none (§3.7.8).
+    pub fn declared_by_traits(&self, name: &str, calling_crate: CrateId) -> Vec<DeclarationId> {
+        let seen = self.table.traits().iter().filter(|trait_declaration| self.visibility.sees(calling_crate, self.crate_of(**trait_declaration)));
+        seen.filter_map(|trait_declaration| self.function(*trait_declaration, name)).collect()
+    }
+
     /// Whether code of `calling_crate` sees the `impl` `entry`: it is written in that crate or in one it depends on.
     fn is_seen(&self, entry: &ImplEntry, calling_crate: CrateId) -> bool {
         self.visibility.sees(calling_crate, self.crate_of(entry.declaration))

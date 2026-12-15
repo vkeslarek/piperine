@@ -990,10 +990,4 @@ impl LanguageItems {
             _ => None,
         }
     }
-
-    /// The method `name` of the carrier traits of `std::core` (`Changes`, `Shared`, `Conserved`): `changed`, `prev`,
-    /// `others` or `inflow`, by the declaration of the trait's function. `None` for any other name.
-    pub fn carrier_method(&self, design: &Design, name: &str) -> Option<DeclarationId> {
-        LanguageItem::all().filter(|item| item.is_carrier_method()).filter_map(|item| self.declaration(item)).find(|declaration| design.declaration_data(*declaration).name.as_ref().is_some_and(|written| written.text == name))
-    }
 }

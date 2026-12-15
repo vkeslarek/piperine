@@ -138,6 +138,17 @@ impl GenericSignature {
         })
     }
 
+    /// The value type `V` of the `Discrete<V>` bound of the nature parameter `param` (`W: Discrete<u8>`), as written; `None`
+    /// when no bound of it is `Discrete`. A carrier of such a parameter holds a `V` (§4 rule 11).
+    pub fn discrete_bound(design: &Design, param: DeclarationId) -> Option<BodyTypeId> {
+        let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.declaration_data(param).kind else { return None };
+        let discrete = design.language_items().declaration(LanguageItem::DiscreteCapability)?;
+        bounds.iter().find_map(|path| match Self::bound(design, *path) {
+            Some(GenericBound::Trait { declaration, arguments }) if declaration == discrete => arguments.first().copied(),
+            _ => None,
+        })
+    }
+
     /// The parameters, in source order.
     pub fn parameters(&self) -> &[GenericParameter] {
         &self.parameters
@@ -291,13 +302,10 @@ impl GenericsSolver<'_, '_> {
         }
     }
 
-    /// A `Resolve` bound names a nature and takes `<X>` or `<X, V>` (§4 rule 8): anything else is `E0187`.
+    /// A `Resolve` bound takes `<X>` or `<X, V>` (§4 rule 8): anything else is `E0187`. Its parameter is a nature by the
+    /// supertraits of `Resolve` (`Discrete<V>: Nature`).
     fn resolve_bound_rules(&mut self, parameter: &GenericParameter, arguments: &[BodyTypeId], file: FileId) {
-        let (at, nature) = (self.state.design.declaration_data(parameter.declaration).span, parameter.bounds.contains(&GenericBound::Nature));
-        if !nature {
-            let message = format!("`{}` has the bound `Resolve` and no `Nature`: only a nature can resolve (§4 rule 8)", parameter.name);
-            self.coded(file, "E0187", at, message, "add `Nature`");
-        }
+        let at = self.state.design.declaration_data(parameter.declaration).span;
         if !(1..=2).contains(&arguments.len()) {
             let message = format!("the bound `Resolve` of `{}` takes `<X>` or `<X, V>`: the type of a drive and the value (§4 rule 8)", parameter.name);
             self.coded(file, "E0187", at, message, "the arguments of `Resolve`");

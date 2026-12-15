@@ -40,6 +40,10 @@ impl StdCrate {
         let option = StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
         let numbers = StandardLibrary::file("std/numbers.msl").expect("the embedded library declares the methods of the numbers");
         let sequences = StandardLibrary::file("std/sequences.msl").expect("the embedded library declares the sequences");
+        // `Resolve` has the supertrait `Discrete` of the core: a core of the primitives alone takes it too
+        if self.namespaces.iter().any(|(name, text)| name == "core" && *text == PomSource::primitives()) {
+            self = self.with_namespace("core", &PomSource::primitives_under_traits());
+        }
         self.prelude.push_str("\npub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\n");
         self.with_namespace("traits", traits).with_namespace("option", option).with_namespace("numbers", numbers).with_namespace("sequences", sequences)
     }

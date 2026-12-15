@@ -37,13 +37,13 @@ impl CarrierTyping<'_, '_> {
 
     /// Whether an `Event` stands for a `bool` here: inside a guard (§13 rule 9) and in a
     /// reaction body (§13 rule 2).
-    fn reads_events(&self) -> bool {
+    pub(in crate::types) fn reads_events(&self) -> bool {
         self.state.values.in_guard() || self.state.values.context() == TypeCheckContext::Reaction
     }
 
     /// `expr`, an `Event`, read as a `bool`: whether it fired in this microstep (§13 rule 2). The
     /// read is recorded for the elaborator (`Types::event_read`).
-    pub(super) fn event_read_as_bool(&mut self, expr: BodyExpressionId) -> CheckedType {
+    pub(in crate::types) fn event_read_as_bool(&mut self, expr: BodyExpressionId) -> CheckedType {
         self.state.result.event_reads.insert(expr);
         CheckedType::Bool
     }

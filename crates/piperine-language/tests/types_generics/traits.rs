@@ -540,7 +540,8 @@ fn vis02_ac1_inherent_impl_written_outside_crate_declares_type() {
 
 #[test]
 fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
-    // VIS-02 AC 2, §3.7.7: a crate implements a trait of another crate for its own module, nature, struct or alias
+    // VIS-02 AC 2, §3.7.7: a crate implements a trait of another crate for its own module, nature or struct; an alias is no
+    // type (§8.6.11, §8.6.14), so an `impl` written for one is `E0382` and nothing else
     use piperine_language::pom::CrateGraph;
     let mut graph = CrateGraph::new();
     let app = graph.add_crate("app", "app/lib.msl").unwrap();
@@ -550,7 +551,7 @@ fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
     let own_types = [
         "module M(x: f64) { }\nimpl Tr for M { fn f(self) -> f64 { 1.0 } }\n",
         "nature N;\nimpl Discrete<bool> for N {}\nimpl Tr for N { fn f(self) -> f64 { 1.0 } }\n",
-        "struct S { a: f64 }\nalias A = S;\nimpl Tr for A { fn f(self) -> f64 { 1.0 } }\n",
+        "struct S { a: f64 }\nimpl Tr for S { fn f(self) -> f64 { 1.0 } }\n",
     ];
     for own in own_types {
         let src = format!("use util::Tr;\n{own}");
@@ -558,6 +559,10 @@ fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
         let found: Vec<_> = piperine_language::types::Types::check_model(&design).err().unwrap_or_default().into_iter().filter(|diagnostic| diagnostic.diagnostic.message.contains("declares neither the trait nor the type")).collect();
         assert!(found.is_empty(), "{src}: {found:?}");
     }
+    let src = "use util::Tr;\nmodule M() { }\nalias A = M;\nimpl Tr for A { fn f(self) -> f64 { 1.0 } }\n";
+    let design = Design::builder().source("app/lib.msl", src).source("util/lib.msl", lib).crates(graph.clone()).build();
+    let codes: Vec<String> = piperine_language::types::Types::check_model(&design).err().unwrap_or_default().into_iter().map(|diagnostic| diagnostic.diagnostic.code.to_string()).collect();
+    assert_eq!(codes, ["E0382"], "{src}");
 }
 
 #[test]
@@ -572,4 +577,9 @@ fn vis02_ac3_two_impls_one_trait_apply_some_type() {
     assert_eq!(codes(&format!("impl Tr for S {body}\nimpl Tr for S {body}\n")), ["E0187"]);
     // two blanket impls of one trait always have a type in common
     assert_eq!(codes(&format!("impl<T: Repr> Tr for T {body}\nimpl<T: Default> Tr for T {body}\n")), ["E0187"]);
+    // a trait of `std` takes its defaults the same way, `Self` read as the type the `impl` is written for: `Add` is
+    // `Add<Rhs = Self, Out = Self>`, so `impl Add for S` is `impl Add<S, S> for S`
+    let add = |rhs: &str, arm: &str| format!("struct S {{ a: f64 }}\nimpl Add for S {{ fn add(self, rhs: S) -> S {{ S {{ a: self.a }} }} }}\nimpl Add<{rhs}> for S {{ fn add(self, rhs: {rhs}) -> S {{ {arm} }} }}\n");
+    assert_eq!(GenericSources::standard_codes(&add("S", "S { a: rhs.a }")), ["E0187"], "`Add` and `Add<S>` for `S` are one impl");
+    assert_eq!(GenericSources::standard_codes(&add("f64", "S { a: rhs }")), Vec::<String>::new(), "`Add<f64>` is another impl");
 }

@@ -395,19 +395,18 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, resolution: res, .. } = &node.kind else { return None };
+        let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } = &node.kind else { return None };
         if self.refuse_forward(file, *recv, args) {
             return None;
         }
         // §3.7.8: the carrier methods are trait functions of `std`, found by the one lookup beside every other candidate; the
         // engine that reads one is chosen by the identity of the declaration the lookup gave
-        let carrier_method = match self.carrier_lookup(expr, &node, *res) {
+        let carrier_method = match self.carrier_lookup(expr, &node) {
             ControlFlow::Break(()) => return None,
-            ControlFlow::Continue(found) => found.and_then(|function| self.carrier_builtin_of(function)),
+            ControlFlow::Continue(CarrierCall::NoCarrier) => None,
+            ControlFlow::Continue(CarrierCall::Found(builtin)) => Some(builtin),
+            ControlFlow::Continue(CarrierCall::Missed(builtin)) => return self.carrier_method_missed(expr, *recv, args, builtin),
         };
-        if carrier_method == Some(Builtin::Others) && self.carriers().others_on_one_driver(expr, *recv, args) {
-            return None;
-        }
         // `c0.cs.abs()`: the receiver's type is the concrete item's, which nothing here gives (§8.4.8)
         if self.modules().untyped_template_receiver(*recv, args) {
             return None;
@@ -430,7 +429,7 @@ impl ExpressionTyping<'_, '_> {
             return self.bundle_method_call(expr, &node, bundle, file);
         }
         // §3.1.7: a method of a carrier is looked up as the carrier, then as the value it reads (§3.7.8)
-        let recv_ty = self.infer(*recv)?;
+        let recv_ty = self.method_receiver(*recv)?;
         let declared = self.modules().carrier_named(*recv).unwrap_or_else(|| recv_ty.clone());
         self.method_on_value(expr, &node, declared, recv_ty, file)
     }
@@ -442,7 +441,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.result.expressions[recv.index()] = Some(bundle.clone());
         let Some((function, _)) = self.method_of(expr, &bundle, method.text.as_str()) else {
             // §7 rule 12: a carrier method applies to a field of the bundle, not to the bundle
-            if self.state.design.language_items().carrier_method(self.state.design, method.text.as_str()).is_some() {
+            if self.carrier_trait_declaring(expr, method.text.as_str()).is_some() {
                 let message = format!("the carrier method `{}` is applied to the bundle `{}`: it applies to a field of it (§7 rule 12, §5.1)", method.text, bundle.name(self.state.design));
                 self.coded(file, "E0211", method.span, message, "call it on a field");
                 return None;
@@ -454,28 +453,24 @@ impl ExpressionTyping<'_, '_> {
         self.method_call_of(expr, *recv, &bundle, function, args)
     }
 
-    /// The function the call `expr` of a method of a carrier names, by the one lookup of §3.7.8 on the carrier it is written
-    /// on (an array of carriers is looked up as its element, so the carrier method misapplied to it is told apart from an
-    /// unknown name). `Continue(None)` when the receiver is no carrier, or the lookup finds nothing and the name is no method
-    /// of the carrier traits; `Break` after the `E0164` of two candidates of one rank. A call on a param (§5.3.1) is no
-    /// carrier's and takes the history of the carrier traits' names; a nature that has no impl of the trait still gets the
-    /// refusal of the method's own row (`E0230`, `E0224`, `E0243`).
-    fn carrier_lookup(&mut self, expr: BodyExpressionId, node: &ExpressionNode, res: PomResolution) -> ControlFlow<(), Option<DeclarationId>> {
-        let BodyExpressionKind::MethodCall { receiver: recv, method, .. } = &node.kind else { return ControlFlow::Continue(None) };
-        if let PomResolution::Declaration(function) = res
-            && self.carrier_builtin_of(function).is_some()
-        {
-            return ControlFlow::Continue(Some(function));
-        }
+    /// What the call `expr` of a method on a carrier reaches, by the one lookup of §3.7.8 on the carrier it is written on (an
+    /// array of carriers is looked up as its element, so the carrier method misapplied to it is told apart from an unknown
+    /// name). `Found` with the engine of the function the lookup gave; `Missed` when no rank gives the name and a carrier
+    /// trait declares it (the receiver has no impl of that trait); `NoCarrier` for any other receiver or name. `Break` after
+    /// the `E0164` of two candidates of one rank, or the `E0211` of an array. A call on a param (§5.3.1) looks the name up in
+    /// `Changes`, which the engine gives every param (§3.7.7).
+    fn carrier_lookup(&mut self, expr: BodyExpressionId, node: &ExpressionNode) -> ControlFlow<(), CarrierCall> {
+        let BodyExpressionKind::MethodCall { receiver: recv, method, .. } = &node.kind else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
         let name = method.text.as_str();
-        let named = self.state.design.language_items().carrier_method(self.state.design, name);
         if self.modules().param_receiver(*recv).is_some() {
-            return ControlFlow::Continue(named);
+            let changes = self.state.design.language_items().declaration(LanguageItem::ChangesChanged).and_then(|function| self.state.design.declaration_data(function).parent);
+            let found = changes.and_then(|changes| self.state.traits.item(changes, name)).and_then(|function| self.carrier_builtin_of(function));
+            return ControlFlow::Continue(found.map_or(CarrierCall::NoCarrier, CarrierCall::Found));
         }
         if self.modules().bundle_named_type(*recv).is_some() {
-            return ControlFlow::Continue(None);
+            return ControlFlow::Continue(CarrierCall::NoCarrier);
         }
-        let Some(mut carrier) = self.modules().carrier_named(*recv) else { return ControlFlow::Continue(None) };
+        let Some(mut carrier) = self.modules().carrier_named(*recv) else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
         let mut on_array = false;
         while let CheckedType::Array(element, _) = carrier {
             carrier = *element;
@@ -489,7 +484,7 @@ impl ExpressionTyping<'_, '_> {
                     self.array_of_carriers_method(expr, method);
                     return ControlFlow::Break(());
                 }
-                MethodCandidates::One(function) => return ControlFlow::Continue(Some(function)),
+                MethodCandidates::One(function) => return ControlFlow::Continue(self.carrier_builtin_of(function).map_or(CarrierCall::NoCarrier, CarrierCall::Found)),
                 MethodCandidates::Ambiguous(functions) => {
                     self.ambiguous_method(expr, &receiver, name, &functions);
                     return ControlFlow::Break(());
@@ -497,11 +492,60 @@ impl ExpressionTyping<'_, '_> {
                 MethodCandidates::None => {}
             }
         }
-        if on_array && named.is_some() {
+        let missed = self.carrier_trait_declaring(expr, name);
+        if on_array && missed.is_some() {
             self.array_of_carriers_method(expr, method);
             return ControlFlow::Break(());
         }
-        ControlFlow::Continue(named)
+        ControlFlow::Continue(missed.map_or(CarrierCall::NoCarrier, CarrierCall::Missed))
+    }
+
+    /// The engine of the carrier trait that declares `name` among the traits the code of the call `expr` sees: on a miss of
+    /// the lookup, the trait the receiver has no impl of, whose own row gives the refusal (`E0230`, `E0224`, `E0243`).
+    /// `None` when no carrier trait declares it.
+    fn carrier_trait_declaring(&mut self, expr: BodyExpressionId, name: &str) -> Option<Builtin> {
+        let lookup = std::rc::Rc::clone(&self.state.lookup);
+        let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
+        lookup.declared_by_traits(name, calling_crate).into_iter().find_map(|function| self.carrier_builtin_of(function))
+    }
+
+    /// The refusal of the carrier method `builtin` called on `recv`, which has no impl of the trait that declares it (§3.7.8):
+    /// on a carrier of a nature parameter it is a capability no bound gives (`E0187`, §4 rule 11); else the method's own row,
+    /// `E0230` for `changed` and `prev` (a node has no past), `E0224` for `others` (a one-driver carrier has no other drive),
+    /// `E0243` for `inflow` (no port of a nature with a flow). Always `None`.
+    pub(super) fn carrier_method_missed(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument], builtin: Builtin) -> Option<CheckedType> {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        let declared = self.carriers().declared_port(recv).map(|(_, ty)| ty);
+        if builtin == Builtin::Inflow {
+            return self.analog().inflow_read(expr, recv, args);
+        }
+        let (name, trait_name, code) = match builtin {
+            Builtin::Changed => ("changed", "Changes<V>", "E0230"),
+            Builtin::Prev => ("prev", "Changes<V>", "E0230"),
+            Builtin::Others | Builtin::Inflow => ("others", "Shared<V>", "E0224"),
+        };
+        if let Some(parameter) = declared.as_ref().and_then(|ty| self.nature_parameter_receiver(ty)) {
+            let message = format!("`{name}()` needs an impl of `{trait_name}`, and no bound of the nature parameter `{}` gives one (§4 rule 11)", parameter.name(self.state.design));
+            self.coded(file, "E0187", span, message, "an unsatisfied bound");
+            return None;
+        }
+        match (builtin, declared) {
+            (Builtin::Others, _) if self.carriers().others_on_one_driver(expr, recv, args) => None,
+            (Builtin::Changed | Builtin::Prev, Some(CheckedType::Node(_))) => {
+                self.coded(file, "E0230", span, format!("`{name}()` applies to a discrete carrier: a node has no past (§5.3.2)"), "a carrier method of a history on a node");
+                None
+            }
+            (_, declared) => self.carriers().no_carrier_impl((file, span), name, trait_name, code, declared),
+        }
+    }
+
+    /// The nature parameter `ty` is a carrier, a node or an element of (`w: W`, `ws: [W; 4]`), as a type parameter.
+    fn nature_parameter_receiver(&mut self, ty: &CheckedType) -> Option<CheckedType> {
+        match ty.innermost() {
+            CheckedType::Carrier { nature, .. } | CheckedType::Node(nature) if matches!(self.state.design.declaration_data(*nature).kind, DeclarationKind::GenericParam(_)) => Some(CheckedType::Param(*nature)),
+            parameter @ CheckedType::Param(_) if self.modules().is_nature_parameter(parameter) => Some(parameter.clone()),
+            _ => None,
+        }
     }
 
     /// `E0211` at the method `method` of the call `expr` when the lookup on the element of an array of carriers found
@@ -529,11 +573,29 @@ impl ExpressionTyping<'_, '_> {
             None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
         };
         let Some((function, receiver)) = found else { return self.method_not_found(node, &declared, file) };
+        // an `Event` whose method `bool` gave is read as that `bool` (§13 rule 2)
+        if declared == CheckedType::Event && receiver == CheckedType::Bool {
+            let read = self.carriers().event_read_as_bool(*recv);
+            self.state.result.expressions[recv.index()] = Some(read);
+        }
         match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
             Some(row) if row.is_typed_by_contract() => self.sequence_row(expr, function, row, &receiver, args),
             Some(row) => self.intrinsic_method_call(expr, *recv, &receiver, function, row, args),
             None => self.method_call_of(expr, *recv, &receiver, function, args),
         }
+    }
+
+    /// The type of the receiver `recv` of a method call. An `Event` where events are read (a guard, a reaction body) stays
+    /// an `Event` here, so the lookup tries its own ranks before those of the `bool` it reads as (§3.7.8, §13 rule 2).
+    fn method_receiver(&mut self, recv: BodyExpressionId) -> Option<CheckedType> {
+        if !self.carriers().reads_events() {
+            return self.infer(recv);
+        }
+        let saved = self.state.values.event_slot;
+        self.state.values.event_slot = Some(recv);
+        let found = self.infer(recv);
+        self.state.values.event_slot = saved;
+        found
     }
 
     /// The built-in a stdlib item resolved to, or the built-in row of the language: `Continue` with it (`None` for a method
@@ -679,4 +741,16 @@ pub(in crate::types) struct ArgumentBinding {
     pub(in crate::types) bound: Vec<(BodyExpressionId, usize)>,
     /// Whether every argument found its slot and every required slot is bound.
     pub(in crate::types) fits: bool,
+}
+
+/// What the lookup of a method on a carrier reaches (§3.7.8): the engine that reads it, or the carrier trait whose impl the
+/// receiver lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CarrierCall {
+    /// The receiver is no carrier, or the name is no method of the carrier traits.
+    NoCarrier,
+    /// The lookup gave a function of a carrier trait: the engine that reads it.
+    Found(Builtin),
+    /// The lookup gave nothing, and a carrier trait declares the name: the receiver has no impl of it.
+    Missed(Builtin),
 }

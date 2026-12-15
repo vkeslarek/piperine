@@ -77,10 +77,10 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 22 | `uN` / `iN` / `fN` | `PomResolution::PreludeFamily`; `LanguageItems::primitive` (`PrimitiveType::Number`), `NumberFamily::of_name` |
 | 23 | `Repr` | `LanguageItem::Repr`, the trait of `std::traits`; `LanguageItems::names` |
 | 24 | `Nature` | `LanguageItem::NatureBound`, the intrinsic trait of `std::core`; `LanguageItems::names`, `Design::bound_gives_nature` |
-| 25 | `changed` | `LanguageItem::ChangesChanged`; `LanguageItems::carrier_method`, `ReflectedExpression::resolution` |
-| 26 | `prev` | `LanguageItem::ChangesPrevious`; `LanguageItems::carrier_method`, `ReflectedExpression::resolution` |
-| 27 | `others` | `LanguageItem::SharedOthers`; `LanguageItems::carrier_method`, `ReflectedExpression::resolution` |
-| 28 | `inflow` | `LanguageItem::ConservedInflow`; `LanguageItems::carrier_method`, `ReflectedExpression::resolution` |
+| 25 | `changed` | `LanguageItem::ChangesChanged`; `LanguageItems::declaration`, `ReflectedExpression::resolution` |
+| 26 | `prev` | `LanguageItem::ChangesPrevious`; `LanguageItems::declaration`, `ReflectedExpression::resolution` |
+| 27 | `others` | `LanguageItem::SharedOthers`; `LanguageItems::declaration`, `ReflectedExpression::resolution` |
+| 28 | `inflow` | `LanguageItem::ConservedInflow`; `LanguageItems::declaration`, `ReflectedExpression::resolution` |
 | 29 | `at` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `at`; `ReflectedInstance::module` |
 | 30 | `cross` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `cross`; `ReflectedInstance::module` |
 | 31 | `settle` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `settle`; `ReflectedExpression::kind` |

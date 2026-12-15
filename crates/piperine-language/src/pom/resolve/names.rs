@@ -123,7 +123,12 @@ impl Names<'_, '_> {
                     self.path(t, Prefer::Types);
                 }
                 let self_res = match &design.type_node(i.self_value_type).kind {
-                    BodyTypeKind::Path(p) => self.path(*p, Prefer::Types),
+                    // the type an `impl` is written for is a type position: an alias there is `E0382` (§8.6.11, §8.6.14)
+                    BodyTypeKind::Path(p) => {
+                        let named = self.path(*p, Prefer::Types);
+                        self.no_alias_as_type(*p, named);
+                        named
+                    }
                     _ => {
                         self.value_type(i.self_value_type);
                         PomResolution::Unresolved

@@ -45,6 +45,14 @@ impl PomSource {
         text
     }
 
+    /// [`PomSource::primitives`] and `Discrete` of `std/core.msl`, the supertrait of the library's `Resolve`: the core of a test
+    /// library that declares the library traits and no `std/core.msl`.
+    pub fn primitives_under_traits() -> String {
+        let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core");
+        let discrete = core.lines().find(|line| line.starts_with("pub trait Discrete<")).expect("the core declares `Discrete`");
+        format!("{}{discrete}\n", PomSource::primitives())
+    }
+
     /// The same, over a standard library of the library traits, the `Option` their signatures name and the methods of the
     /// numbers, the arrays, ranges and iterators (`std/traits.msl`, `std/option.msl`, `std/numbers.msl` and
     /// `std/sequences.msl`, re-exported by the prelude with `Option`'s variants, beside [`PomSource::primitives`]): a source that names `Repr`, `PartialEq` or
@@ -61,7 +69,7 @@ impl PomSource {
             .std_source("option.msl", option)
             .std_source("numbers.msl", numbers)
             .std_source("sequences.msl", sequences)
-            .std_source("core.msl", PomSource::primitives())
+            .std_source("core.msl", PomSource::primitives_under_traits())
             .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\n")
             .source("top.msl", src)
             .build()

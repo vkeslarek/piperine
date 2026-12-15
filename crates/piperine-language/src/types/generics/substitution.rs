@@ -221,18 +221,19 @@ impl GenericsSolver<'_, '_> {
             substitution.bind(parameter.declaration, value.clone());
             arguments.push(value);
         }
-        self.arguments_satisfy_bounds(&signature, &arguments, decl, file, span)?;
+        self.arguments_satisfy_bounds(&signature, &arguments, (decl, &Substitution::new()), file, span)?;
         Some(arguments)
     }
 
     /// Every argument satisfies every bound of its parameter (§3.8.7); one that does not is `E0187`
     /// naming the argument and the bound. A template parameter (`C: Fn(..)`, phase D) takes a template of a module whose ports fit
     /// (§8.4.5) or a generic parameter of the caller bounded by the same `Fn` (the caller's template, forwarded); any other argument
-    /// of it is `P0001` naming it. `None` after a refusal.
-    pub(in crate::types) fn arguments_satisfy_bounds(&mut self, signature: &GenericSignature, arguments: &[GenericValue], item: DeclarationId, file: FileId, span: Span) -> Option<()> {
+    /// of it is `P0001` naming it. The arguments a bound writes are read under `outer` (the `impl` around a method) and the
+    /// arguments themselves (`B: Tr<A>`). `None` after a refusal.
+    pub(in crate::types) fn arguments_satisfy_bounds(&mut self, signature: &GenericSignature, arguments: &[GenericValue], (item, outer): (DeclarationId, &Substitution), file: FileId, span: Span) -> Option<()> {
         let item_name = self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let mut satisfied = true;
-        let mut device = Substitution::new();
+        let mut device = outer.clone();
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
             device.bind(parameter.declaration, argument.clone());
         }
@@ -245,7 +246,7 @@ impl GenericsSolver<'_, '_> {
                 } else if matches!(bound, GenericBound::Callable { .. }) && !matches!(ty, CheckedType::Param(_)) {
                     self.refuse_with(file, span, GenericsForm::TemplateParameterOfBoundedByFn, [parameter.name.to_string(), item_name.to_string()]);
                     satisfied = false;
-                } else if !BoundCheck::new(self).satisfies(ty, bound) {
+                } else if !BoundCheck::under(self, device.clone()).satisfies(ty, bound) {
                     let message = format!("`{}` does not satisfy the bound `{}` of `{}` in `{item_name}` (§3.8.7)", ty.source_name(self.state.design), self.bound_name(bound), parameter.name);
                     self.coded(file, "E0187", span, message, "an argument that does not satisfy its bound");
                     satisfied = false;

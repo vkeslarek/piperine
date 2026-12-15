@@ -5,10 +5,9 @@
 //! built-in operand types keep the §1.5 rules and never reach this module.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, FileId, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, FileId, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
-use crate::types::generics::inference::Inference;
 use crate::types::CheckedType;
 
 /// An operator whose meaning on a library type is a trait function (H.10).
@@ -114,7 +113,7 @@ impl ExpressionTyping<'_, '_> {
             ([], _) => None,
             (several, Some(rhs)) => {
                 let rhs_ty = self.infer(rhs);
-                several.iter().copied().find(|function| rhs_ty.as_ref().is_some_and(|rhs_ty| self.accepts_operand(*function, lhs_ty, rhs_ty)))
+                several.iter().copied().find(|function| rhs_ty.as_ref().is_some_and(|rhs_ty| self.accepts_arguments(*function, lhs_ty, std::slice::from_ref(rhs_ty))))
             }
             (_, None) => None,
         };
@@ -124,20 +123,6 @@ impl ExpressionTyping<'_, '_> {
         };
         let args: Vec<BodyArgument> = rhs.map(|value| BodyArgument { name: None, forward: false, value, resolution: PomResolution::Unresolved, span: self.state.design.expression_node(value).span }).into_iter().collect();
         self.method_call_of(whole, lhs, lhs_ty, function, &args)
-    }
-
-    /// Whether the second parameter of the `impl` function `function` takes a value of type `rhs_ty` once the
-    /// `impl`'s parameters are read from `lhs_ty` and `rhs_ty`.
-    fn accepts_operand(&mut self, function: DeclarationId, lhs_ty: &CheckedType, rhs_ty: &CheckedType) -> bool {
-        let Some((params, _)) = self.declared_signature(function) else { return false };
-        let [own, wanted, ..] = params.as_slice() else { return false };
-        let generic_owner = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(*owner).generics_span.is_some());
-        let Some(owner) = generic_owner else { return rhs_ty.fits(wanted) };
-        let signature = self.generics().generic_signature(owner);
-        let mut inference = Inference::new(&signature);
-        inference.unify(own, lhs_ty);
-        inference.unify(wanted, rhs_ty);
-        rhs_ty.fits(&inference.found().apply(wanted))
     }
 
     /// `E0180`: no `impl` of the operator's trait serves the operands. `missing` is true when the left type has

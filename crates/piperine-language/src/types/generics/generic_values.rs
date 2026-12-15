@@ -68,7 +68,7 @@ impl GenericsSolver<'_, '_> {
         }
         let substitution = self.complete_arguments(&mut inference, &signature, type_decl, type_decl, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
-        self.arguments_satisfy_bounds(&signature, &arguments, type_decl, file, span)?;
+        self.arguments_satisfy_bounds(&signature, &arguments, (type_decl, &Substitution::new()), file, span)?;
         let closed = Nominal { declaration: type_decl, arguments };
         let ty = if matches!(self.state.design.declaration_data(type_decl).kind, DeclarationKind::Enum(_)) { CheckedType::Enum(closed) } else { CheckedType::Struct(closed) };
         let fields = layout.into_iter().map(|field| FieldType { value_type: self.substitute(&substitution, &field.value_type), ..field }).collect();
