@@ -1674,7 +1674,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 - **§3.7.3** `trait A: B + C` makes `B` and `C` supertraits of `A`: a type that implements `A`
   **MUST** implement `B` and `C`, and the items of `B` and `C` may be used on `Self` inside
   `A`.
-- **§3.7.4** `impl Tr for T { … }` implements the trait `Tr` for the value type, nature or module type `T`
+- **§3.7.4** `impl Tr for T { … }` implements the trait `Tr` for the value type, nature, bundle or module type `T`
   ([§3.1.9](#31-impl)). It defines every item of the trait that has no default and may define
   the others; it defines no item the trait does not have. Each item has the signature the
   trait gives, with `Self` standing for `T`.
@@ -1688,8 +1688,8 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 - **§3.7.7** `impl Tr for T` is written in the crate that declares `Tr` or in the crate that declares `T`. `impl T { … }`,
   without a trait, is written in the crate that declares `T`, a nature included; arrays and tuples count as `std`'s. An **intrinsic
   trait** takes `impl`s in `std` alone; a written `impl` elsewhere is `E0187`. Its impls are written in `std` wherever MSL can write
-  them (P1.4); the engine gives an impl only where no MSL text can (exception 6): `Fn`, `RecordFields`, `Probe`, `Nature`,
-  `Discrete<V>` and `Conservative` from a `nature` declaration, `Changes<V>` for a param name and a field or element of a carrier,
+  them (P1.4); the engine gives an impl only where no MSL text can (exception 6): `Fn`, `RecordFields`, `Probe`, `Nature` for a
+  `nature` declaration, `Changes<V>` for a param name and a field or element of a carrier,
   `As<uN>` for an enum without fields, and `RecordValue` for a struct or an enum with no `#[derive]`.
 - **§3.7.8** **Method lookup, stated once** (P1.9). For `x.f(..)` with `x` of type `T`, the candidates are taken rank by
   rank and the first rank with a candidate decides: (1) the functions of the inherent `impl`s of `T`; (2) the functions of the
