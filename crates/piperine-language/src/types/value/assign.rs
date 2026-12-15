@@ -158,7 +158,7 @@ impl ExpressionTyping<'_, '_> {
                 BindingOrigin::BodyLet => "a body `let`",
                 BindingOrigin::GenerationFor => "a generation `for` binding",
             },
-            DeclarationKind::FnParam(_) if name == "self" => "`self`, a copy of the receiver",
+            DeclarationKind::FnParam(_) if name == crate::msl::words::PathWord::SELF_VALUE => "`self`, a copy of the receiver",
             DeclarationKind::FnParam(_) => "a function parameter",
             DeclarationKind::Param(_) => "a param",
             DeclarationKind::Port(_) if !self.state.result.carriers.contains_key(&decl) => "a port",

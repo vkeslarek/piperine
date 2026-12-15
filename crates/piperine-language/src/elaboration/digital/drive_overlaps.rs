@@ -65,6 +65,37 @@ pub(in crate::elaboration) enum DriveWay {
     Handed,
 }
 
+/// What two drives of one element are, the rule they break.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::elaboration) enum DriveConflict {
+    /// Two definitions.
+    TwoDefinitions,
+    /// A definition and a commit.
+    DefinitionAndCommit,
+    /// A carrier handed to an `out` port and driven a second time.
+    HandedAndDriven,
+}
+
+impl DriveConflict {
+    /// The diagnostic code of the rule.
+    fn code(self) -> &'static str {
+        match self {
+            DriveConflict::TwoDefinitions => "E0335",
+            DriveConflict::DefinitionAndCommit => "E0221",
+            DriveConflict::HandedAndDriven => "E0220",
+        }
+    }
+
+    /// The message and the label of the rule for the carrier `name` of `instance`.
+    fn text(self, name: &str, instance: &str) -> (String, &'static str) {
+        match self {
+            DriveConflict::TwoDefinitions => (format!("two definitions of `{name}` in `{instance}` share an element (§8.2.20)"), "defined twice"),
+            DriveConflict::DefinitionAndCommit => (format!("`{name}` has a definition and a commit in `{instance}`: an element is driven by one or the other (§5.2, §8.2.20)"), "definition and commit"),
+            DriveConflict::HandedAndDriven => (format!("`{name}` is handed to an `out` port and driven a second time in `{instance}`: a one-driver carrier has one drive (§5.2.1, §5.2.6)"), "a second drive"),
+        }
+    }
+}
+
 /// One drive of a carrier of the body, where it is written.
 #[derive(Clone, Debug)]
 pub(in crate::elaboration) struct DriveSite {
@@ -166,9 +197,9 @@ impl DigitalLowering<'_, '_, '_> {
             let of_carrier = by_carrier.remove(&carrier).unwrap_or_default();
             let mut earlier = EarlierSites::default();
             for (position, site) in of_carrier.iter().enumerate() {
-                let code = earlier.sharing(&of_carrier, position).into_iter().find_map(|at| Self::conflict(of_carrier[at].way, site.way));
-                if let Some(code) = code {
-                    self.report_overlap(decl, site, code, instance);
+                let conflict = earlier.sharing(&of_carrier, position).into_iter().find_map(|at| Self::conflict(of_carrier[at].way, site.way));
+                if let Some(conflict) = conflict {
+                    self.report_overlap(decl, site, conflict, instance);
                 }
                 earlier.add(site.reach, position);
             }
@@ -177,24 +208,20 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The code two drives of one element are, in the order written: none for two commits (a carrier is committed by any
     /// number of reactions, §12.1.2).
-    fn conflict(earlier: DriveWay, later: DriveWay) -> Option<&'static str> {
+    fn conflict(earlier: DriveWay, later: DriveWay) -> Option<DriveConflict> {
         match (earlier, later) {
             (DriveWay::Commit, DriveWay::Commit) => None,
-            (DriveWay::Definition, DriveWay::Definition) => Some("E0335"),
-            (DriveWay::Handed, _) | (_, DriveWay::Handed) => Some("E0220"),
-            _ => Some("E0221"),
+            (DriveWay::Definition, DriveWay::Definition) => Some(DriveConflict::TwoDefinitions),
+            (DriveWay::Handed, _) | (_, DriveWay::Handed) => Some(DriveConflict::HandedAndDriven),
+            _ => Some(DriveConflict::DefinitionAndCommit),
         }
     }
 
-    /// The diagnostic `code` at `site`, a drive of the carrier `decl` that shares an element with an earlier one.
-    fn report_overlap(&mut self, decl: DeclarationId, site: &DriveSite, code: &'static str, instance: &str) {
+    /// The diagnostic of `conflict` at `site`, a drive of the carrier `decl` that shares an element with an earlier one.
+    fn report_overlap(&mut self, decl: DeclarationId, site: &DriveSite, conflict: DriveConflict, instance: &str) {
         let name = self.shared_element_name(decl, site.reach);
-        let (message, label) = match code {
-            "E0335" => (format!("two definitions of `{name}` in `{instance}` share an element (§8.2.20)"), "defined twice"),
-            "E0221" => (format!("`{name}` has a definition and a commit in `{instance}`: an element is driven by one or the other (§5.2, §8.2.20)"), "definition and commit"),
-            _ => (format!("`{name}` is handed to an `out` port and driven a second time in `{instance}`: a one-driver carrier has one drive (§5.2.1, §5.2.6)"), "a second drive"),
-        };
-        self.report(site.file, Diagnostic::new(code, message, site.span, label));
+        let (message, label) = conflict.text(&name, instance);
+        self.report(site.file, Diagnostic::new(conflict.code(), message, site.span, label));
     }
 
     /// The carrier `decl` as the element `reach` names when it is one element of an array (`g[1][1]`), else its name.

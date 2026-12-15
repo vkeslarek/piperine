@@ -259,7 +259,7 @@ impl Names<'_, '_> {
         let design = self.context.design;
         for attr in &meta.attributes {
             let AttributeInputNode::List(args) = &attr.input else { continue };
-            if !matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == "derive") {
+            if !matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == crate::msl::words::AttributeWord::DERIVE) {
                 continue;
             }
             for arg in args {
@@ -391,13 +391,13 @@ impl Names<'_, '_> {
                         return Some(PomResolution::Declaration(c));
                     }
                 }
-                NameFrame::SelfType(res) if name == "Self" => {
+                NameFrame::SelfType(res) if name == crate::msl::words::PathWord::SELF_TYPE => {
                     return (*res != PomResolution::Unresolved).then_some(*res);
                 }
                 NameFrame::SelfType(_) => {}
             }
         }
-        if name == "Self" {
+        if name == crate::msl::words::PathWord::SELF_TYPE {
             return None;
         }
         self.context.scope_lookup(self.namespace, name, prefer, visiting)
@@ -655,7 +655,7 @@ impl Names<'_, '_> {
     fn block_clash(&self, segments: &[crate::pom::PathSegment]) -> bool {
         let Some(head) = segments.first() else { return false };
         let name = head.name.text.as_str();
-        if matches!(name, "crate" | "self" | "super") || !self.context.is_dependency_name(self.namespace, name) {
+        if crate::msl::words::PathWord::is_relative_head(name) || !self.context.is_dependency_name(self.namespace, name) {
             return false;
         }
         let in_block = self.frames.iter().any(|f| match f {

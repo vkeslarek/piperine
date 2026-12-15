@@ -3,6 +3,7 @@
 //! unit enum, `None`, `Some(value)` or a plain value of `T` for an `Option<T>`, a number, a flag.
 
 use super::StructureLowering;
+use crate::msl::words::LiteralWord;
 use piperine_ir::{AggregateData, TypeConstant, IrReal};
 
 use crate::pom::{DeclarationId, DeclarationKind};
@@ -19,11 +20,7 @@ impl LiteralText {
             Some(rest) => (true, rest),
             None => (false, text),
         };
-        let (radix, digits) = match (unsigned.strip_prefix("0x"), unsigned.strip_prefix("0b")) {
-            (Some(rest), _) => (16, rest),
-            (_, Some(rest)) => (2, rest),
-            _ => (10, unsigned),
-        };
+        let (radix, digits) = LiteralWord::radix_prefix(unsigned);
         if digits.is_empty() || digits.starts_with('_') || digits.ends_with('_') {
             return None;
         }
@@ -34,7 +31,7 @@ impl LiteralText {
     /// Whether the text of a float read as `bits` of `format` is out of the format's range: it rounded to an infinity and the text
     /// does not spell one (`inf`, `infinity`, signed or not). The one rule the elaborator and the host both apply.
     pub fn is_out_of_range(format: piperine_numbers::format::BinaryFormat, bits: u128, text: &str) -> bool {
-        let spelled_infinite = matches!(text.trim_start_matches(['+', '-']).to_ascii_lowercase().as_str(), "inf" | "infinity");
+        let spelled_infinite = LiteralWord::is_infinity(text);
         format.classify(bits) == piperine_numbers::format::FloatClass::Infinite && !spelled_infinite
     }
 }
@@ -51,11 +48,7 @@ impl StructureLowering<'_, '_, '_> {
     fn constant_as(&mut self, ty: &CheckedType, text: &str) -> Result<TypeConstant, String> {
         match ty {
             CheckedType::F64 => text.parse::<f64>().map(|value| TypeConstant::Real(IrReal::new(value))).map_err(|_| "it is not a number".to_string()),
-            CheckedType::Bool => match text {
-                "true" => Ok(TypeConstant::Bool(true)),
-                "false" => Ok(TypeConstant::Bool(false)),
-                _ => Err("a `bool` is `true` or `false`".to_string()),
-            },
+            CheckedType::Bool => LiteralWord::boolean(text).map(TypeConstant::Bool).ok_or_else(|| "a `bool` is `true` or `false`".to_string()),
             // A.8 rule 8: the nearest value of the type's own format, never through an `f64`; one past its range is refused
             CheckedType::F32 | CheckedType::F16 | CheckedType::F128 => {
                 let format = match ty {
@@ -83,10 +76,10 @@ impl StructureLowering<'_, '_, '_> {
             CheckedType::Enum(nominal) => self.variant_constant(ty, nominal.declaration, text),
             CheckedType::Option(inner) => {
                 let stored = self.values().stored_type(ty).ok_or_else(|| "its type has no value in the IR".to_string())?;
-                let parts = match (text, text.strip_prefix("Some(").and_then(|rest| rest.strip_suffix(')'))) {
-                    ("None", _) => Vec::new(),
-                    (_, Some(payload)) => vec![self.constant_as(inner, payload.trim())?],
-                    _ => vec![self.constant_as(inner, text)?],
+                let parts = match LiteralWord::some_payload(text) {
+                    _ if LiteralWord::is_none(text) => Vec::new(),
+                    Some(payload) => vec![self.constant_as(inner, payload.trim())?],
+                    None => vec![self.constant_as(inner, text)?],
                 };
                 if matches!(inner.as_ref(), CheckedType::Tuple(_) | CheckedType::Array(..) | CheckedType::Struct(_) | CheckedType::Option(_)) {
                     return Err("the payload is a composite: set its leaves".to_string());

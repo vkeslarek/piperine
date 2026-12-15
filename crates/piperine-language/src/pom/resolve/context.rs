@@ -13,6 +13,7 @@ use super::imports::{ImportEntry, Prefer, Visit, WalkError, Walked};
 use super::Output;
 use super::prelude_family::PreludeFamilyAnswer;
 use crate::msl::Diagnostic;
+use crate::msl::words::PathWord;
 
 /// The read-only state every stage shares.
 pub(super) struct ResolveContext<'a> {
@@ -126,7 +127,7 @@ impl ResolveContext<'_> {
     /// of its crate (§3.5 rule 5): the other half of an `E0163`, `None` when there is no clash.
     pub(super) fn clashing_item(&self, ns: DeclarationId, segments: &[PathSegment], visiting: &mut Vec<Visit>) -> Option<DeclarationId> {
         let name = segments.first()?.name.text.as_str();
-        if matches!(name, "crate" | "self" | "super") || !self.dependencies[self.crate_of(ns)].contains_key(name) {
+        if crate::msl::words::PathWord::is_relative_head(name) || !self.dependencies[self.crate_of(ns)].contains_key(name) {
             return None;
         }
         self.namespace_item(ns, name, Prefer::Head, Some(ns), visiting).map(|(item, _visible)| item)
@@ -314,9 +315,9 @@ impl ResolveContext<'_> {
         let Some(head) = segments.first() else { return walked };
         let head_name = head.name.text.as_str();
         let start = match head_name {
-            "crate" => Some(PomResolution::Declaration(self.crate_root(ns))),
-            "self" if segments.len() > 1 => Some(PomResolution::Declaration(ns)),
-            "super" => self.parent_namespace(ns).map(PomResolution::Declaration),
+            PathWord::CRATE => Some(PomResolution::Declaration(self.crate_root(ns))),
+            PathWord::SELF_VALUE if segments.len() > 1 => Some(PomResolution::Declaration(ns)),
+            PathWord::SUPER => self.parent_namespace(ns).map(PomResolution::Declaration),
             // A head that starts a longer path names a namespace, an enum or a type: only the
             // type namespace can (rustc looks `util::` up there, so a local `fn util` is no clash).
             _ => first(self, head_name, if segments.len() > 1 { Prefer::Head } else { last }, visiting),
@@ -365,7 +366,7 @@ impl ResolveContext<'_> {
     /// variant of an enum, or `super` again.
     fn member(&self, owner: DeclarationId, name: &str, prefer: Prefer, from: DeclarationId, visiting: &mut Vec<Visit>) -> Option<(PomResolution, bool)> {
         match &self.design.declaration_data(owner).kind {
-            DeclarationKind::Namespace(_) if name == "super" => self.parent_namespace(owner).map(|p| (PomResolution::Declaration(p), true)),
+            DeclarationKind::Namespace(_) if name == PathWord::SUPER => self.parent_namespace(owner).map(|p| (PomResolution::Declaration(p), true)),
             DeclarationKind::Namespace(_) => {
                 let (found, visible) = self.namespace_item(owner, name, prefer, Some(from), visiting)?;
                 Some((PomResolution::Declaration(found), visible))

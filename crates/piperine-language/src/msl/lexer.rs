@@ -933,6 +933,21 @@ impl<'text> NumberLiteral<'text> {
         self.integer_parts().2
     }
 
+    /// Whether the literal carries the float suffix `f32`.
+    pub fn has_single_suffix(&self) -> bool {
+        self.text.ends_with("f32")
+    }
+
+    /// Whether the literal carries the float suffix `f64`.
+    pub fn has_double_suffix(&self) -> bool {
+        self.text.ends_with("f64")
+    }
+
+    /// The text of the literal without its underscores and its `f32` or `f64` suffix.
+    pub fn plain_digits(&self) -> String {
+        self.text.trim_end_matches("f32").trim_end_matches("f64").chars().filter(|c| *c != '_').collect()
+    }
+
     /// The index after the run of digits and underscores that starts at `index`.
     fn skip_digits(bytes: &[u8], mut index: usize) -> usize {
         while index < bytes.len() && (bytes[index].is_ascii_digit() || bytes[index] == b'_') {

@@ -126,7 +126,7 @@ impl ModuleTyping<'_, '_> {
     /// Whether a mismatch that found `found` at `span` of `file` holds a read through a template that no context gave a type:
     /// `E0181` is reported for it instead of a mismatch.
     pub(in crate::types) fn untyped_template_read(&mut self, file: FileId, span: Span, found: &str) -> bool {
-        if found != "node" {
+        if found != CheckedType::AnyNode.name(self.state.design) {
             return false;
         }
         let Some(read) = self.state.modules.template_reads.iter().copied().find(|read| {

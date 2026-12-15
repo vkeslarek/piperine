@@ -5219,7 +5219,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-repository-guards` passes with both files deleted (the ratchets of `ownership` and `naming`)
+- [x] `cargo test -p piperine-repository-guards` passes with both files deleted (the ratchets of `ownership` and `naming`)
 
 **Tests**: the guards' ratchets
 **Gate**: Build; Run guards-suite

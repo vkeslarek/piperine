@@ -13,6 +13,7 @@ pub mod lexer;
 pub mod parser;
 pub mod print;
 pub mod span;
+pub mod words;
 
 pub use diagnostic::Diagnostic;
 pub use lexer::Lexer;

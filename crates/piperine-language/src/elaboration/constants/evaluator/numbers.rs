@@ -109,7 +109,7 @@ impl ConstEval<'_, '_> {
     /// `f64` the suffix scaled.
     fn float_literal(&self, expr: BodyExpressionId, kind: &LiteralKind, format: BinaryFormat) -> Result<TypeConstant, ConstFault> {
         let nearest = match kind {
-            LiteralKind::Float { value, raw } if !NumberLiteral::new(raw).float_suffix().is_empty() && NumberLiteral::new(raw).float_suffix() != "f32" => {
+            LiteralKind::Float { value, raw } if !NumberLiteral::new(raw).float_suffix().is_empty() && !NumberLiteral::new(raw).has_single_suffix() => {
                 Some(NumberConversion::float_to_float(BinaryFormat::DOUBLE, u128::from(value.to_bits()), format))
             }
             LiteralKind::Float { raw, .. } => DecimalText::nearest(&Self::digits(raw), format),
@@ -121,7 +121,7 @@ impl ConstEval<'_, '_> {
 
     /// The text of a number literal without its underscores and its `f32`/`f64` suffix.
     fn digits(text: &str) -> String {
-        text.trim_end_matches("f32").trim_end_matches("f64").chars().filter(|c| *c != '_').collect()
+        NumberLiteral::new(text).plain_digits()
     }
 
     /// A unary operator over a number width.
@@ -361,8 +361,8 @@ impl ConstEval<'_, '_> {
         match kind {
             LiteralKind::Float { value, .. } => known(TypeConstant::Real(IrReal::new(*value))),
             LiteralKind::Bool(b) => known(TypeConstant::Bool(*b)),
-            LiteralKind::Integer(text) if text.ends_with("f64") => {
-                let digits: String = text.trim_end_matches("f64").chars().filter(|c| *c != '_').collect();
+            LiteralKind::Integer(text) if NumberLiteral::new(text).has_double_suffix() => {
+                let digits = NumberLiteral::new(text).plain_digits();
                 match digits.parse::<f64>() {
                     Ok(value) => known(TypeConstant::Real(IrReal::new(value))),
                     Err(_) => Err(ConstFault::refused(expr, ConstantForm::IntegerLiteral)),

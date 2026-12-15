@@ -691,10 +691,6 @@ impl WrittenReason {
 struct GuardName;
 
 impl GuardName {
-    /// The builtin rows outside the closed set of primitives.
-    const BUILTINS: &'static str = "builtins_not_declared_in_std";
-    /// The comparisons with a string literal, by file.
-    const SPELLINGS: &'static str = "std_items_found_by_spelling";
     /// The rows of Appendix H with no declaration in `std`.
     const METHODS: &'static str = "appendix_h_methods_not_declared_in_std";
 }
@@ -712,9 +708,9 @@ impl LangAllowance {
 #[test]
 fn every_builtin_is_declared_in_std() {
     // CC-11 AC 1, NAME-01: the resolver returns no builtin; every item the compiler gives a meaning is a declaration of the
-    // embedded `std`, found as its language item, and the allowance is empty (T144 emptied it, T151 deletes the file).
+    // embedded `std`, found as its language item; no allowance holds a row (T144 emptied it, T151 deleted the file).
     let items: Vec<LanguageItem> = LanguageItem::all().collect();
-    LangAllowance::assert_clean(GuardName::BUILTINS, &BuiltinRows::undeclared(&Design::builder().source("top.msl", "").build(), &items));
+    assert_eq!(BuiltinRows::undeclared(&Design::builder().source("top.msl", "").build(), &items), Vec::<String>::new());
 }
 
 #[test]
@@ -722,7 +718,7 @@ fn no_std_item_is_found_by_its_spelling() {
     // CC-11 AC 2: the front end compares no name with a string literal outside `pom/language_items.rs`; today's
     // comparisons are the allowance, by file and count (every comparison with a literal counts: a test cannot tell a
     // name from other text).
-    LangAllowance::assert_clean(GuardName::SPELLINGS, &SpellingComparisons::in_workspace());
+    assert_eq!(SpellingComparisons::in_workspace(), Vec::<String>::new());
 }
 
 #[test]
@@ -759,11 +755,11 @@ fn every_language_item_is_found_by_its_declaration_and_no_path_is_on_two_items()
 
 #[test]
 fn a_new_builtin_row_fails_the_guard() {
-    // A language item a library does not declare is a finding the empty allowance does not list.
+    // A language item a library does not declare is a finding, and no allowance lists any.
     let bare = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "").source("top.msl", "").build();
     let found = BuiltinRows::undeclared(&bare, &[LanguageItem::Bool, LanguageItem::ChangesChanged]);
     assert_eq!(found, ["Bool core::bool", "ChangesChanged core::Changes::changed"]);
-    let verdict = Allowance::read("piperine-language", GuardName::BUILTINS).judge(&found);
+    let verdict = Allowance::parse("no builtin row is allowed", "").judge(&found);
     assert_eq!(verdict.unlisted, ["Bool core::bool\t1", "ChangesChanged core::Changes::changed\t1"]);
     assert!(verdict.stale.is_empty());
 }
@@ -805,7 +801,7 @@ fn a_new_string_comparison_fails_the_guard() {
     assert_eq!(found, ["crates/piperine-language/src/planted.rs"; 16]);
     let no_files: Vec<RustSource> = Vec::new();
     assert!(SpellingComparisons::in_files(&no_files).is_empty());
-    let verdict = Allowance::read("piperine-language", GuardName::SPELLINGS).judge(&found);
+    let verdict = Allowance::parse("no comparison is allowed", "").judge(&found);
     assert_eq!(verdict.unlisted, ["crates/piperine-language/src/planted.rs\t16"]);
 }
 
@@ -813,16 +809,7 @@ fn a_new_string_comparison_fails_the_guard() {
 fn a_stale_allowance_row_fails_each_guard() {
     // A listed row that is no longer found is stale: closing a finding deletes its row. With nothing found, every row of
     // each real allowance is stale; with one unlisted finding, that finding is the only unlisted row.
-    // the allowances of Appendix H and of the builtins are empty since T113 and T144, so their guards have no listed row to go
-    // stale
-    for guard in [GuardName::SPELLINGS] {
-        let rows = Allowance::read("piperine-language", guard);
-        let nothing_found = rows.judge(&[]);
-        assert!(!nothing_found.stale.is_empty(), "{guard}: today's allowance lists rows");
-        let one_found = rows.judge(&["a key no allowance lists".to_string()]);
-        assert_eq!(one_found.unlisted, ["a key no allowance lists\t1"], "{guard}");
-        assert_eq!(one_found.stale, nothing_found.stale, "{guard}");
-    }
+    // no real allowance of `piperine-language` is left (T113, T144 and T151 deleted them), so only a planted one can go stale
     let planted = Allowance::parse("planted", "crates/piperine-language/src/closed.rs\t2\n");
     assert_eq!(planted.judge(&[]).stale, ["crates/piperine-language/src/closed.rs\t2"]);
 }

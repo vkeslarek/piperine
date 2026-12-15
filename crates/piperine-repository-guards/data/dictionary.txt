@@ -2244,6 +2244,7 @@ primitives
 principle
 print
 printed
+privilege
 printer
 printing
 prints
@@ -2855,6 +2856,7 @@ stack
 stage
 stages
 staging
+staged
 stale
 stamp
 stamped

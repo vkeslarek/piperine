@@ -227,19 +227,19 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn initial_reads(&mut self, init: BodyExpressionId) {
         let node = self.state.design.expression_node(init).clone();
         let file = self.file_of_expression(init);
-        let what = match &node.kind {
+        let (what, is_probe) = match &node.kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => Some("a carrier"),
-                _ => None,
+                Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => (Some("a carrier"), false),
+                _ => (None, false),
             },
-            BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(init) => Some("a probe"),
-            _ => None,
+            BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(init) => (Some("a probe"), true),
+            _ => (None, false),
         };
         if let Some(what) = what {
             let message = format!("an initial value reads {what}: it is committed at (0, 0), before anything exists over time (§5.1.5)");
             self.report(file, Diagnostic::new("E0210", message, node.span, format!("{what} in an initial value")));
         }
-        if what != Some("a probe") {
+        if !is_probe {
             for child in crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind) {
                 self.initial_reads(child);
             }

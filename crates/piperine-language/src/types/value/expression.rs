@@ -592,7 +592,7 @@ impl ExpressionTyping<'_, '_> {
     fn literal(&mut self, kind: &LiteralKind, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         match kind {
             // §1.4.2: a suffix gives the type; an SI-suffixed literal is always an `f64` (A.2 rule 1)
-            LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix() == "f32" => {
+            LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).has_single_suffix() => {
                 self.check_float_literal(file, span, raw, &CheckedType::F32);
                 Some(CheckedType::F32)
             }
@@ -623,7 +623,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn integer_literal(&mut self, file: FileId, span: Span, text: &str, expected: Option<&CheckedType>, negated: bool) -> Option<CheckedType> {
         let suffix = NumberLiteral::new(text).integer_suffix_text();
         let ty = match suffix {
-            "" => expected.cloned().unwrap_or(CheckedType::Integer(32)),
+            _ if suffix.is_empty() => expected.cloned().unwrap_or(CheckedType::Integer(32)),
             _ => {
                 match NumberFamily::of_name(suffix) {
                     Some((NumberFamily::Unsigned, width)) => CheckedType::UnsignedInteger(u32::from(width)),

@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
+use crate::msl::words::SourceWord;
+
 /// Where the files of a tree come from.
 pub trait SourceProvider {
     /// The bytes of the file at `path`; none when it cannot be read.
@@ -39,7 +41,7 @@ impl MemorySources {
                 Component::CurDir => {}
                 Component::ParentDir => {
                     if !out.pop() {
-                        out.push("..");
+                        out.push(SourceWord::PARENT_DIRECTORY);
                     }
                 }
                 other => out.push(other.as_os_str()),
@@ -96,7 +98,7 @@ impl<'layout> ModLayout<'layout> {
     pub(crate) fn candidates(&self, name: &str) -> [PathBuf; 2] {
         let (declaring_file, is_root, inline_modules) = (self.declaring_file, self.is_root, self.inline_modules);
         let mut dir = declaring_file.parent().map(Path::to_path_buf).unwrap_or_default();
-        let owns_dir = is_root || declaring_file.file_name().is_some_and(|n| n == "mod.msl");
+        let owns_dir = is_root || declaring_file.file_name().is_some_and(|n| n == SourceWord::MODULE_FILE);
         if !owns_dir {
             if let Some(stem) = declaring_file.file_stem() {
                 dir.push(stem);

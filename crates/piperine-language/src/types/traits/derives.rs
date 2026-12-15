@@ -73,7 +73,7 @@ impl DerivedTrait {
     /// included): a model's own trait of the same name is another trait.
     pub(in crate::types) fn is_listed(design: &Design, decl: DeclarationId, item: LanguageItem) -> bool {
         design.declaration_data(decl).meta.attributes.iter().any(|attr| {
-            let is_derive = matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == "derive");
+            let is_derive = matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == crate::msl::words::AttributeWord::DERIVE);
             is_derive && matches!(&attr.input, AttributeInputNode::List(args) if args.iter().any(|arg| matches!(arg, AttributeArgumentNode::Path(p) if design.path_node(*p).segments.last().is_some_and(|s| design.language_items().names(s.resolution, item)))))
         })
     }
