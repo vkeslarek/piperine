@@ -246,9 +246,10 @@ fn e0250_discrete_and_continuous_never_connect() {
 
 #[test]
 fn e0206_a_probe_must_be_one_the_nature_declares() {
-    // natures~42b5621d: "E0206 temp(p) with p: Electrical": on Electrical the probes are v and i
-    let faulty = Faulty::elaborating("natures~42b5621d", "module Top() { signal p: Electrical; }\nanalog for Top { v(p) +> temp(p); }\n", "Top");
-    assert_eq!(faulty.first("E0206").message, "the nature of the first argument declares no access `temp`");
+    // natures~39ba3a1d: "E0187 temp(p) with p: Electrical": on Electrical the probes are v and i. The test keeps its name (the row of
+    // the inventory cites it); the code was E0206 until spec-closure amendment A4 made a probe a function bounded by a capability
+    let faulty = Faulty::elaborating("natures~39ba3a1d", "module Top() { signal p: Electrical; }\nanalog for Top { v(p) +> temp(p); }\n", "Top");
+    assert_eq!(faulty.first("E0187").message, "`temp` reads a node whose nature implements `Potential`, and `node of nature Electrical` does not satisfy that bound (§6 rule 10)");
 }
 
 #[test]

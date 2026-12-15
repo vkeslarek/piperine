@@ -2325,7 +2325,7 @@ digital<T> for Slice<T> {
   <tr><td>E0222</td><td><code>req &lt;- false;</code> where <code>req</code> is an <code>in</code> port</td><td>A module cannot drive its own input. Drive it from the module that owns it.</td></tr>
   <tr><td>E0310</td><td><code>module M(clk: Bit)</code></td><td>A one-driver port needs a direction: <code>in clk: Bit</code>. (And an <code>Electrical</code> port takes none.)</td></tr>
   <tr><td>E0250</td><td><code>Resistor(clk, gnd) { r: 1k }</code> with <code>clk: Bit</code></td><td>Discrete and continuous never connect. Place a <code>D2A</code> between them.</td></tr>
-  <tr><td>E0206</td><td><code>temp(p)</code> with <code>p: Electrical</code></td><td>A probe must be one the nature declares. On <code>Electrical</code> they are <code>v</code> and <code>i</code>.</td></tr>
+  <tr><td>E0187</td><td><code>temp(p)</code> with <code>p: Electrical</code></td><td>A probe must be one the nature has the capability for. <code>temp</code> asks <code>Potential&lt;Temperature&gt;</code>, which <code>Electrical</code> does not implement; on it the probes are <code>v</code> and <code>i</code>.</td></tr>
   <tr><td>E0240</td><td><code>v(p, t)</code> with <code>p: Electrical</code>, <code>t: Thermal</code></td><td>A branch joins two nodes of one nature.</td></tr>
   <tr><td>E0210</td><td><code>signal y: Bit&lt;u8&gt; = count;</code></td><td>An initial value is a constant; it cannot read a carrier. For "follows <code>count</code>", write a definition: <code>y = count;</code></td></tr>
   </tbody></table></div>

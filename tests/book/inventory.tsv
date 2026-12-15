@@ -114,7 +114,7 @@ block	modules#3	fd35830b4553e5ac	shown	-	-	-
 block	modules#4	d7b4e96dd3da2949	shown	-	-	-
 block	modules#5	05b6df933dfe08ff	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run ladder.msl --analysis op
 block	modules#6	7c3db491e9d50314	run	piperine/book::modules::the_lowpass_module_runs_over_the_generic_integrator	-	-
-block	modules#7	234d451155e66589	run	piperine/book::modules::the_book_shows_the_integrator_the_standard_library_gives	-	-
+block	modules#7	58f5b093516f7467	run	piperine/book::modules::the_book_shows_the_integrator_the_standard_library_gives	-	-
 block	modules#8	f26832ff2564dcd3	run	piperine/book::modules::the_pi_controller_runs_with_its_generic_idt	-	-
 block	modules#9	76ab743eefe57ede	run	piperine/book::modules::the_switched_capacitor_integrator_is_a_netlist_that_runs	-	-
 block	modules#10	6d51419f2d5b4317	run	piperine/book::modules::the_memory_bank_of_bundle_cells_runs	-	-
@@ -459,7 +459,7 @@ claim	natures~42ae761d	42ae761dc1399b4a	holds	piperine/book::natures::e0222_a_mo
 claim	natures~4bc8151d	4bc8151dc680ded8	holds	piperine/book::natures::e0310_a_one_driver_port_needs_a_direction	-	E0310
 claim	natures~42ab6e1d	42ab6e1dc13757db	holds	piperine/book::natures::e0250_discrete_and_continuous_never_connect	-	E0250
 claim	natures~b038d791	b038d791d9f119a7	holds	piperine/book::natures::e0250_discrete_and_continuous_never_connect	-	Resistor(clk, gnd) { r: 1k } with clk: Bit
-claim	natures~42b5621d	42b5621dc13f97fc	holds	piperine/book::natures::e0206_a_probe_must_be_one_the_nature_declares	-	E0206
+claim	natures~39ba3a1d	39ba3a1dbc121c32	holds	piperine/book::natures::e0206_a_probe_must_be_one_the_nature_declares	-	E0187
 claim	natures~42a7e81d	42a7e81dc1343e52	holds	piperine/book::natures::e0240_a_branch_joins_two_nodes_of_one_nature	-	E0240
 claim	natures~42b8e61d	42b8e61dc142ae1f	holds	piperine/book::natures::e0210_an_initial_value_cannot_read_a_carrier	-	E0210
 claim	modules~e1c9cfba	e1c9cfbaca0c7ca0	prose	-	-	By the end of this chapter you can build a design out of smaller modules: place instances, bind params, generate a row of stages with a loop, look inside a child from its parent, and write a module that returns a value, such as a filter you can call inside an expression.
