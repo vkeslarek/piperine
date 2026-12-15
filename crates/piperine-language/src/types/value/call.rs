@@ -24,6 +24,18 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The type of a call that its callee's declaration settles (a trait default, a parameter's decode, a probe), `None` when
+    /// the callee settles nothing.
+    fn call_by_declaration(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
+        if let Some(found) = self.trait_typing().default_call(expr, callee, args.len()) {
+            return Some(found);
+        }
+        if let Some(found) = self.generics().parameter_decode(expr, callee, args) {
+            return Some(found);
+        }
+        self.state.design.call_is_probe(expr).then(|| self.analog().probe(expr, false))
+    }
+
     /// The call `expr`: a call of a function, or of a name whose type is a function type.
     pub(super) fn call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
@@ -37,14 +49,8 @@ impl ExpressionTyping<'_, '_> {
         if self.callee_resolution(*callee).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) {
             return self.some(expr, args, None);
         }
-        if let Some(found) = self.trait_typing().default_call(expr, *callee, args.len()) {
+        if let Some(found) = self.call_by_declaration(expr, *callee, args) {
             return found;
-        }
-        if let Some(found) = self.generics().parameter_decode(expr, *callee, args) {
-            return found;
-        }
-        if self.state.design.call_is_probe(expr) {
-            return self.analog().probe(expr, false);
         }
         match class {
             CallClass::Function => {}
