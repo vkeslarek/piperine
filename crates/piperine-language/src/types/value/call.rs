@@ -154,6 +154,7 @@ impl ExpressionTyping<'_, '_> {
     /// the declared result as the type.
     fn function_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let function = self.overload_of(function, args);
+        self.require_visible_at(callee, function);
         self.function_arguments_fit(callee, function)?;
         // `include_str` is typed by its own rules, not as a call of its declaration (§20)
         if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {

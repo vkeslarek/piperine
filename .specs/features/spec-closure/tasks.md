@@ -5915,7 +5915,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C291 (VIS-01 AC 1): `visibility::vis01_ac1_private_field_read_written_struct_expression_named` passes (`lang-types-values`)
+- [x] C291 (VIS-01 AC 1): `visibility::vis01_ac1_private_field_read_written_struct_expression_named` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/visibility.rs`
 **Gate**: Build; Run lang-types-values

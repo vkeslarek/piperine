@@ -220,6 +220,7 @@ impl ExpressionTyping<'_, '_> {
     /// A function's name used as a value: reached, typed from its signature.
     fn function_value(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let decl = self.function_named(expr)?;
+        self.require_visible_at(expr, decl);
         self.reach(decl);
         let (params, ret) = self.signature(decl)?;
         Some(CheckedType::Fn(params, Box::new(ret), Capture::nothing()))
@@ -711,6 +712,7 @@ impl ExpressionTyping<'_, '_> {
                 let kind = self.state.design.declaration_data(decl).kind.clone();
                 match kind {
                     DeclarationKind::Const(c) => {
+                        self.require_visible_at(expr, decl);
                         self.reach(decl);
                         self.lower_type(c.value_type)
                     }

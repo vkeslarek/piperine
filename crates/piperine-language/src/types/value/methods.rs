@@ -240,11 +240,20 @@ impl ExpressionTyping<'_, '_> {
         declared.and_then(|declared| self.state.design.language_items().item(declared)).is_some_and(|item| item.is_carrier_method())
     }
 
+    /// `E0161` at the expression `expr` when it uses the member `member` and the member is private to the declaration that
+    /// owns `expr` (§3.4.13).
+    pub(in crate::types) fn require_visible_at(&mut self, expr: BodyExpressionId, member: DeclarationId) {
+        let (file, node) = (self.file_of_expression(expr), self.state.design.expression_node(expr));
+        let (user, span) = (node.owner, node.span);
+        self.require_visible(member, user, file, span);
+    }
+
     /// A call `recv.name(args)` of the method `function` of the project: the receiver is the `self`
     /// argument, the arguments bind to the parameters after it, and the call records
     /// `Callee::Method(function)`. `None` after a refusal.
     pub(in crate::types) fn method_call_of(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         self.method_arguments_fit(expr, function)?;
+        self.require_visible_at(expr, function);
         self.reach(function);
         if matches!(recv_ty, CheckedType::Param(_)) {
             let implementations = self.state.traits.implementations_of(function);

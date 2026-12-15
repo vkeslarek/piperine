@@ -84,7 +84,7 @@ impl PatternTyping<'_, '_> {
             BodyPatternKind::Or(alternatives) => self.or_pattern(file, node.span, alternatives, scrut),
             BodyPatternKind::Tuple(pats) => self.tuple_pattern(file, node.span, pats, scrut),
             BodyPatternKind::TupleStruct { path, patterns: pats } => self.constructor_pattern(file, node.span, *path, pats, scrut),
-            BodyPatternKind::Struct { path, fields, rest } => self.struct_pattern(file, node.span, *path, fields, *rest, scrut),
+            BodyPatternKind::Struct { path, fields, rest } => self.struct_pattern(file, node.owner, node.span, *path, fields, *rest, scrut),
             BodyPatternKind::Array(pats) => self.array_pattern(file, node.span, pats, scrut),
             other => {
                 self.refuse_with(file, node.span, PatternForm::AsPattern, [RefusedForm::pattern_name(other).to_string()]);

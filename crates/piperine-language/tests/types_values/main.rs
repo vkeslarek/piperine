@@ -8,3 +8,4 @@ mod operators;
 mod records;
 mod value_semantics;
 mod values;
+mod visibility;
