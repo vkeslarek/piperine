@@ -1,4 +1,4 @@
-//! The check of a crate (S3, VIS-03): every declaration of every crate, `std` included, is driven, reached from a top or
+//! The check of a crate (S3): every declaration of every crate, `std` included, is driven, reached from a top or
 //! not, so a library with no `[run]` and an item nothing places are checked as a run would check them: a module, a function,
 //! a `const`, an `impl`, a struct, an enum, and the functions and constants a trait declares.
 //!

@@ -1,4 +1,4 @@
-//! Visibility at every member access (VIS-01, part I §3.4.13): a field of a struct, a method and an associated item of an
+//! Visibility at every member access (part I §3.4.13): a field of a struct, a method and an associated item of an
 //! inherent `impl` are visible in the namespace that declares them and the namespaces nested in it, and elsewhere only with
 //! `pub`; a private one used from outside is `E0161` at the use, whichever way it is used.
 

@@ -299,6 +299,7 @@ m	the "minus" of `exp_m1`, the exponential less one that stays accurate near zer
 voltagesource	the module `VoltageSource` of `std::spice::source`, its name written as one word in the name of a check
 currentsource	the module `CurrentSource` of `std::spice::source`, its name written as one word in the name of a check
 elab	a requirement of elaboration that spec-closure meets (ELAB-13), the way the names of its checks cite it, as `sm` cites a need of spice-models
+vis	a requirement of visibility that spec-closure meets (VIS-01), the way the names of its checks cite it, as `elab` cites a requirement of elaboration
 tolerancecontract	the type `ToleranceContract` of `piperine-parity`, its name written as one word in the name of a check
 un	the `uN` of the prelude family names `uN`, `iN`, `fN` (exception 7), spelled in a test name
 f	the method of a call `x.f(..)`, as NAME-06 AC 1 writes it (part I §3.7.8)

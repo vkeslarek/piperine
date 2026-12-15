@@ -6,6 +6,7 @@ use crate::refusal::forms::PatternForm;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, FieldPatternNode, FileId, PatternId, BodyPatternKind, PathId, PomResolution};
 
+use crate::types::value::visibility::MemberVisibility;
 use super::PatternTyping;
 use super::cover::Covers;
 use super::patterns::{PatternBound, Matched};
@@ -73,7 +74,7 @@ impl PatternTyping<'_, '_> {
             };
             match at {
                 Some(i) if columns[i].is_none() => {
-                    self.require_visible(layout[i].declaration, user, file, field.span);
+                    MemberVisibility::require(self, layout[i].declaration, user, file, field.span);
                     columns[i] = Some(field);
                 }
                 Some(_) => {

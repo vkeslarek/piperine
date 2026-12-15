@@ -11,6 +11,7 @@ use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Name, PomResolution, BodyTypeId};
 
+use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
 use crate::types::{ConstTerm, Length, Nominal, CheckedType};
 
@@ -242,7 +243,7 @@ impl ExpressionTyping<'_, '_> {
                 continue;
             }
             seen.push(name);
-            self.require_visible(declared[position].declaration, node.owner, file, init.span);
+            MemberVisibility::require(self, declared[position].declaration, node.owner, file, init.span);
             values.push((position, init.value));
         }
         let (ty, layout) = self.generics().close_constructor(expr, open, declared, &values, file, node.span)?;
@@ -339,7 +340,7 @@ impl ExpressionTyping<'_, '_> {
                     Err(_) => layout.iter().find(|f| f.name.as_deref() == Some(name.text.as_str())),
                 };
                 match named {
-                    Some(field) => self.require_visible(field.declaration, node.owner, file, node.span).then(|| field.value_type.clone()),
+                    Some(field) => MemberVisibility::require(self, field.declaration, node.owner, file, node.span).then(|| field.value_type.clone()),
                     None => self.no_field(file, node.span, &found, name),
                 }
             }

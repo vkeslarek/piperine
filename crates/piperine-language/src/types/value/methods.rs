@@ -8,6 +8,7 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKind, BodyExpressionId, FileId, FnParamData};
 
 use crate::types::generics::bounds::BoundCheck;
+use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
@@ -245,7 +246,7 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn require_visible_at(&mut self, expr: BodyExpressionId, member: DeclarationId) {
         let (file, node) = (self.file_of_expression(expr), self.state.design.expression_node(expr));
         let (user, span) = (node.owner, node.span);
-        self.require_visible(member, user, file, span);
+        MemberVisibility::require(self, member, user, file, span);
     }
 
     /// A call `recv.name(args)` of the method `function` of the project: the receiver is the `self`

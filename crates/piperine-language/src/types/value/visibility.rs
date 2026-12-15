@@ -6,8 +6,8 @@
 
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, Design, FileId};
-
 use crate::types::check::Checker;
+
 
 /// The visibility rule of §3.4.13, asked of a design.
 pub(in crate::types) struct MemberVisibility<'d> {
@@ -24,7 +24,7 @@ impl<'d> MemberVisibility<'d> {
     /// The declaration that bounds the visibility of `member` when it is not `pub`: the namespace declaring its struct or its inherent
     /// `impl`, `Some(None)` for the root of the crate. `None` for a member the rule does not restrict (a variant field, an item of a
     /// trait or of a trait `impl`).
-    fn bounding_namespace(&self, member: DeclarationId) -> Option<Option<DeclarationId>> {
+    fn declaring_namespace(&self, member: DeclarationId) -> Option<Option<DeclarationId>> {
         let owner = self.design.declaration_data(member).parent?;
         let restricted = match (&self.design.declaration_data(member).kind, &self.design.declaration_data(owner).kind) {
             (DeclarationKind::Field(_), DeclarationKind::Struct(_)) => true,
@@ -46,25 +46,23 @@ impl<'d> MemberVisibility<'d> {
     }
 
     /// The sentence that says `member` is private to the use written in the declaration `user`, or `None` when it is visible there.
-    pub(in crate::types) fn breach(&self, member: DeclarationId, user: DeclarationId) -> Option<String> {
+    pub(in crate::types) fn message_when_private(&self, member: DeclarationId, user: DeclarationId) -> Option<String> {
         let data = self.design.declaration_data(member);
         if data.public {
             return None;
         }
-        let namespace = self.bounding_namespace(member)?;
+        let namespace = self.declaring_namespace(member)?;
         if self.is_inside(user, namespace, member) {
             return None;
         }
         let name = data.name.as_ref().map_or("", |name| name.text.as_str());
         Some(format!("`{name}` is private: without `pub` it is visible only in the namespace that declares it (§3.4.13)"))
     }
-}
 
-impl Checker<'_> {
-    /// `E0161` at `span` when `member` is private to the declaration `user` that uses it (§3.4.13). Whether it was visible.
-    pub(in crate::types) fn require_visible(&mut self, member: DeclarationId, user: DeclarationId, file: FileId, span: Span) -> bool {
-        let Some(message) = MemberVisibility::of(self.state.design).breach(member, user) else { return true };
-        self.coded(file, "E0161", span, message, "private member");
+    /// `E0161` at `span` of `file` when `member` is private to the declaration `user` that uses it (§3.4.13). Whether it was visible.
+    pub(in crate::types) fn require(checker: &mut Checker<'d>, member: DeclarationId, user: DeclarationId, file: FileId, span: Span) -> bool {
+        let Some(message) = MemberVisibility::of(checker.state.design).message_when_private(member, user) else { return true };
+        checker.coded(file, "E0161", span, message, "private member");
         false
     }
 }
