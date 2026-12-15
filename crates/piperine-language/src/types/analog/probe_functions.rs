@@ -6,7 +6,7 @@
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FnParamData, PomResolution};
 
 use super::AnalogTyping;
-use super::nature_rules::NatureRules;
+use crate::types::carrier::nature_identity::NatureIdentity;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::generics::GenericSignature;
 use crate::types::CheckedType;
@@ -39,7 +39,7 @@ impl AnalogTyping<'_, '_> {
             PomResolution::Declaration(declared) if matches!(design.declaration_data(declared).kind, DeclarationKind::Nature(_)) => {
                 // a nature parameter is opaque here: only a node has a nature to connect
                 let CheckedType::Node(nature) = operand else { return ProbeVerdict::Admitted };
-                if NatureRules::compatible(design, declared, *nature) {
+                if NatureIdentity::compatible(design, declared, *nature) {
                     ProbeVerdict::Admitted
                 } else {
                     ProbeVerdict::Refused(design.declaration_data(declared).name.as_ref().map_or_else(String::new, |name| name.text.clone()))

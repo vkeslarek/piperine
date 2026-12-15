@@ -2,7 +2,7 @@
 //! it has, whether an `impl Resolve` combines them, and whether its branches carry a flow.
 
 use crate::types::generics::generics::GenericSignature;
-use crate::pom::{DeclarationId, DeclarationKind, Design, NatureKind, ProbeRole};
+use crate::pom::{DeclarationId, DeclarationKind, Design, NatureKind};
 
 /// What a nature's kind decides for the rules of `types/`: the one owner of "what kind of carrier
 /// or node is this", so no rule matches on [`NatureKind`] itself.
@@ -48,20 +48,5 @@ impl NatureRules {
             NatureKind::Conservative => NatureRules { one_driver: false, signal_flow: false, resolved: false, flow: true, carries_values: false },
             NatureKind::Invalid => NatureRules { one_driver: false, signal_flow: false, resolved: false, flow: false, carries_values: false },
         }
-    }
-
-    /// Whether two continuous natures are compatible and so connect (§4 rule 13): the same nature, or the same quantity
-    /// `Q` of `Potential<Q>` and, where both implement one, the same `Q` of `Flow<Q>`. A quantity is a declared type, so two
-    /// quantities declared apart do not connect whatever their spelling. A signal-flow `VSignal` meets an `Electrical`
-    /// port this way.
-    pub(in crate::types) fn compatible(design: &Design, left: DeclarationId, right: DeclarationId) -> bool {
-        if left == right {
-            return true;
-        }
-        let same = |role: ProbeRole| match (design.quantity_identity(left, role), design.quantity_identity(right, role)) {
-            (Some(left), Some(right)) => Some(left.same(&right)),
-            _ => None,
-        };
-        same(ProbeRole::Potential) == Some(true) && same(ProbeRole::Flow) != Some(false)
     }
 }

@@ -204,7 +204,6 @@ spec-closure	C309	run lang-spec names no test codes::code01_ac3_raise_source_cod
 spec-closure	C310	run lang-spec names no test codes::code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162
 spec-closure	C311	run lang-spec names no test exceptions::exc01_ac1_spec_state_thirteen_exceptions_design_exception_section
 spec-closure	C312	run lang-spec names no test exceptions::exc01_ac2_spec_state_no_rule_own_option_event
-spec-closure	C313	run lang-types-carriers names no test carriers::exc01_ac3_connect_discrete_natures_name_continuous_natures_quantity
 spec-closure	C314	run lang-elab-values names no test constants::ref01_ac1_row_constant_family_reached_evaluate_form_type
 spec-closure	C315	run lang-types-patterns names no test patterns::ref02_ac1_row_pattern_family_reached_match_pattern_pattern
 spec-closure	C316	run lang-elab-digital names no test event_functions::ref03_ac1_function_returning_event_has_guarded_binding_match
@@ -273,7 +272,6 @@ spec-closure	C387	run lang-types-values names no test calls::edge11_fn_g_b_u8_ca
 spec-closure	C388	run lang-elab-digital names no test digital::edge12_guard_reads_rise_b_changed_event_fire
 spec-closure	C389	run lang-types-values names no test operators::edge13_user_nature_implements_add_b_written_two
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
-spec-closure	C57	run lang-types-carriers names no test carriers::name04_ac5_nature_has_several_impl_resolve_x_v
 spec-closure	C70	run lang-types-values names no test operators::name07_ac1_declare_add_sub_mul_div_rem_neg
 spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
 spec-closure	C72	run lang-types-values names no test operators::name07_ac3_operator_applied_operands_no_impl_report_e0180
@@ -308,7 +306,6 @@ spec-closure	C393	run parity-behavior names no test behavioral_sources::sm19_ac3
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice
 spec-closure	C402	run lang-std names no test library::sm22_ac2_device_without_instancemultiplicity_has_row_reason
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
-spec-closure	C414	run lang-types-carriers names no test carriers::name16_ac3_two_continuous_natures_one_q_connect
 spec-closure	C416	run lang-elab-analog names no test closure_params::elab12_ac1_module_calls_param_closure_type_analog_ports
 spec-closure	C417	run lang-elab-analog names no test closure_params::elab12_ac2_ddx_f_v_a_v_a_closure_param
 spec-closure	C418	run api-params names no test closure_environment::elab12_ac3_closure_captured_param_host_sets_recompute_environment

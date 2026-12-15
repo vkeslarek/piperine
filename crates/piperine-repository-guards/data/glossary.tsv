@@ -67,6 +67,7 @@ acos	arc cosine
 sinh	hyperbolic sine
 cosh	hyperbolic cosine
 tanh	hyperbolic tangent
+exc	exception, the prefix of the requirement ids that name a test
 exp	exponential
 ln	natural logarithm
 powf	float power

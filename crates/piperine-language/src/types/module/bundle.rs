@@ -4,7 +4,7 @@
 //! (`E0251`), and a bundle read as a value, or a literal written anywhere but a connection, is `E0264`.
 
 use super::ModuleTyping;
-use crate::types::analog::nature_rules::NatureRules;
+use crate::types::carrier::nature_identity::NatureIdentity;
 use crate::types::CheckedType;
 use crate::msl::ast::Direction;
 use crate::msl::Span;
@@ -95,7 +95,7 @@ impl ModuleTyping<'_, '_> {
         let Some(expected) = self.carriers().port_type(data.value_type) else { return };
         let given = self.carriers().declared_port(field.value);
         let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
-            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureRules::compatible(self.state.design, *wanted, *found),
+            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureIdentity::compatible(self.state.design, *wanted, *found),
             (wanted, Some(found)) => wanted == found,
             (_, None) => false,
         };
@@ -130,7 +130,7 @@ impl ModuleTyping<'_, '_> {
     fn connect_leaf(&mut self, given: &BundlePlace, target: &BundleLeaf, place: BodyExpressionId, file: FileId, span: Span) {
         let (Some(expected), Some(found)) = (self.placed_leaf_type(target.declaration), self.leaf_type(given.declaration).and_then(|ty| ty.element_at(given.elements.len()))) else { return };
         let same = match (expected.innermost(), found.innermost()) {
-            (CheckedType::Node(wanted), CheckedType::Node(found_nature)) => NatureRules::compatible(self.state.design, *wanted, *found_nature) && Self::same_levels(&found, &expected),
+            (CheckedType::Node(wanted), CheckedType::Node(found_nature)) => NatureIdentity::compatible(self.state.design, *wanted, *found_nature) && Self::same_levels(&found, &expected),
             _ => found.fits(&expected),
         };
         if !same {
@@ -199,7 +199,7 @@ impl ModuleTyping<'_, '_> {
         let Some(expected) = self.placed_leaf_type(leaf.declaration) else { return };
         let given = self.carriers().declared_port(field.value);
         let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
-            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureRules::compatible(self.state.design, *wanted, *found),
+            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureIdentity::compatible(self.state.design, *wanted, *found),
             (wanted, Some(found)) => wanted == found,
             (_, None) => false,
         };
