@@ -2,6 +2,7 @@
 
 mod coherence;
 pub(super) mod inherent_overlap;
+mod intrinsic_impls;
 pub(super) mod derives;
 mod repr;
 pub(super) mod impl_table;

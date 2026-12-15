@@ -473,3 +473,26 @@ fn an_impl_that_leaves_out_a_trait_constant_is_e0187() {
     assert_eq!(GenericSources::codes_of(&found), ["E0187"], "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     assert!(found[0].diagnostic.message.contains("GIVEN"), "{}", found[0].diagnostic.message);
 }
+
+/// An impl of an intrinsic trait written outside `std` is `E0187`, for each of the nine intrinsic traits §3.7.7 lists.
+#[test]
+fn name03_ac1_crate_other_than_std_writes_impl_intrinsic() {
+    let impls = [
+        ("Nature", "struct S { a: f64 }\nimpl Nature for S {}\n"),
+        ("Fn", "struct S { a: f64 }\nimpl Fn for S {}\n"),
+        ("Integer", "struct S { a: f64 }\nimpl Integer for S {}\n"),
+        ("RecordValue", "struct S { a: f64 }\nimpl RecordValue for S {}\n"),
+        ("TableRow", "struct S { a: f64 }\nimpl TableRow for S {}\n"),
+        ("As", "struct S { a: f64 }\nimpl As<f64> for S { fn cast(self) -> f64 { 1.0 } }\n"),
+        ("Changes", "struct S { a: f64 }\nimpl Changes<f64> for S {}\n"),
+        ("Shared", "struct S { a: f64 }\nimpl Shared<f64> for S {}\n"),
+        ("Conserved", "struct S { a: f64 }\nimpl Conserved for S {}\n"),
+    ];
+    for (name, source) in impls {
+        let messages = GenericSources::e0187_messages(source);
+        let needle = format!("`{name}` is an intrinsic trait and takes impls in `std` alone");
+        assert!(messages.iter().any(|message| message.contains(&needle)), "{name}: {messages:?}");
+    }
+    // a trait of the model is no intrinsic trait, and `std` itself writes its impls of them
+    assert_eq!(GenericSources::standard_codes("trait Tr {}\nstruct S { a: f64 }\nimpl Tr for S {}\n"), Vec::<String>::new());
+}

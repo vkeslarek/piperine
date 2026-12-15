@@ -53,6 +53,7 @@ impl TraitTyping<'_, '_> {
             let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.type_node(self_ty).span);
             self.coded(file, "E0134", span, "`impl Trait for` a bundle is refused: a trait is a capability of a nature or a value type (§3.1.9)".to_string(), "a bundle");
         } else if !inherent {
+            self.intrinsic_impl_rule(decl);
             self.trait_impl_rules(decl);
             self.overlap_rule(decl);
         }
