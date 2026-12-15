@@ -392,7 +392,7 @@ impl GenericsSolver<'_, '_> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
         let [owner, member] = self.state.design.path_node(*path).segments.as_slice() else { return None };
         let PomResolution::Declaration(parameter) = owner.resolution else { return None };
-        (self.state.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) && matches!(self.state.design.declaration_data(parameter).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. }))).then_some(parameter)
+        (self.state.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) && matches!(self.state.design.declaration_data(parameter).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. }) | DeclarationKind::Trait(_))).then_some(parameter)
     }
 
     /// Whether the const expression `expr` names a generic parameter anywhere in it, or the `WIDTH` of one.

@@ -368,6 +368,8 @@ impl ValueLowering<'_, '_, '_> {
             }
             // `T::decode(levels)` of a `T: Repr` parameter: the value the levels give, per instance (`levels.rs`).
             BodyExpressionKind::Call { callee, arguments: args, .. } if self.state.types.callee(expr).is_none() && let Some(decoded) = self.lower_parameter_decode(scope, expr, *callee, args, &origin) => decoded,
+            // `Type::decode(levels)` of a built-in or a derived type: the value the levels give (`levels.rs`).
+            BodyExpressionKind::Call { arguments: args, .. } if let Some(decoded) = self.lower_engine_decode(scope, expr, args, &origin) => decoded,
             // A call of a function that returns an `Option`: the pair of its two halves (`returns.rs`).
             BodyExpressionKind::Call { .. } if let Some(function) = self.calls_option_function(expr) => self.lower_option_call(scope, expr, function),
             // A method call whose function returns an `Option` (`x.to_bits()`): the pair of its two halves for the instance of its `impl`.

@@ -425,3 +425,28 @@ fn a_method_with_written_arguments_that_conflicts_with_the_argument_or_the_count
     let count = MethodWrittenArguments::found("fn many() -> f64 { let g = Gauge { gain: 2.0 }; g.pick::<f64, f64>(1.5) }", "v(o) +> many();");
     assert!(count.iter().any(|(code, message)| code == "E0187" && message.contains("takes at most 1 generic arguments, found 2")), "{count:?}");
 }
+
+#[test]
+fn encode_of_a_concrete_built_in_or_derived_value_lowers_as_a_parameter_does() {
+    // §2 rule 8 and NAME-06 AC 6: `x.encode()` and `Repr::encode(x)` on a `u8`, an `f64` and a derived struct are found by the
+    // lookup of the `impl Repr` of `std` or of the derive, and lower to the levels of the value as the call through `T: Repr` does
+    for (name, value, levels) in [("u8", "let x: u8 = 5u8;", 8), ("f64", "let x: f64 = 1.5;", 64), ("struct", "let x = Trio { a: 1u8, b: true, c: 2u8 };", 17)] {
+        for call in ["x.encode()", "Repr::encode(x)"] {
+            let source = format!(
+                "#[derive(Repr)]\nstruct Trio {{ a: u8, b: bool, c: u8 }}\nmodule Top(in clk: Bit, out d: Bit = false) {{ }}\n\
+                 digital for Top {{ on clk.rise() {{ {value} let l = {call}; d <- l[0]; }} }}\n"
+            );
+            let text = SourceElaboration::ir(&source, "Top").to_string();
+            assert!(text.contains(&format!("[bool; {levels}]")), "{name} through `{call}` holds its levels:\n{text}");
+        }
+    }
+}
+
+#[test]
+fn decode_through_the_name_of_a_derived_type_lowers_as_a_parameter_does() {
+    // `Trio::decode(levels)` of a type that derives `Repr` is the level cast of the levels to the type, as `T::decode` is
+    let source = "#[derive(Repr)]\nstruct Trio { a: u8, b: bool, c: u8 }\nmodule Top(in clk: Bit, out d: Bit = false) { }\n\
+                  digital for Top { on clk.rise() { let t = Trio { a: 1u8, b: true, c: 2u8 }; match Trio::decode(t.encode()) { Some(_) => { d <- true; } None => { d <- false; } } } }\n";
+    let text = SourceElaboration::ir(source, "Top").to_string();
+    assert!(text.contains("level_cast"), "the decode is a level cast:\n{text}");
+}

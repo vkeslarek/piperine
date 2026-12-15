@@ -157,6 +157,12 @@ impl<'d> MethodLookup<'d> {
                 found.push(function);
             }
         }
+        // a derive writes no `impl` block: the trait's own function is the one the derived impl gives (§2 rule 8)
+        for trait_declaration in self.table.derived_traits(receiver) {
+            if let Some(function) = self.function(trait_declaration, name).filter(|_| !traits.contains(&trait_declaration)) {
+                found.push(function);
+            }
+        }
         found
     }
 

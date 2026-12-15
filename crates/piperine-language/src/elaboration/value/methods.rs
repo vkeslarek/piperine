@@ -19,6 +19,11 @@ impl ValueLowering<'_, '_, '_> {
     /// in order, a `Call` of the method's variant (for a function of a trait, the instance for the type
     /// of the receiver). `None` after a diagnostic.
     pub(super) fn lower_method_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+        // the `encode` of a built-in or a derived layout has no body: the engine moves the levels unchanged (§2 rule 8)
+        if self.is_engine_repr_function(function, crate::pom::LanguageItem::ReprEncode) {
+            let (ty, result, span) = (self.typed(receiver)?, self.typed(expr), self.state.design.expression_node(expr).span);
+            return self.encode_levels(scope, receiver, &ty, result, span, origin);
+        }
         let mut impl_arguments = if self.is_generic_impl_item(function) { self.method_impl_arguments(scope, expr, function, receiver)? } else { Vec::new() };
         // a generic method runs for its own arguments too, after its `impl`'s (§3.8.5)
         if let Some(own) = self.state.types.method_arguments(expr).map(<[_]>::to_vec) {
@@ -46,6 +51,18 @@ impl ValueLowering<'_, '_, '_> {
         let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
         let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
+    }
+
+    /// Whether `function` is the function `item` (`encode` or `decode`) of `Repr` with no body of its own: the trait's (a derive
+    /// gives it) or the intrinsic one an `impl` of `std` writes for a built-in type (§2 rule 8).
+    pub(in crate::elaboration) fn is_engine_repr_function(&self, function: DeclarationId, item: crate::pom::LanguageItem) -> bool {
+        let data = self.state.design.declaration_data(function);
+        let bodiless = matches!(&data.kind, crate::pom::DeclarationKind::Fn(declared) if declared.body.is_none());
+        let owner_trait = data.parent.and_then(|parent| match &self.state.design.declaration_data(parent).kind {
+            crate::pom::DeclarationKind::Trait(_) => Some(parent),
+            _ => self.state.impls.trait_of_impl(parent),
+        });
+        bodiless && self.state.design.is_library_name(data.name.as_ref().map_or("", |name| name.text.as_str()), item) && owner_trait.is_some_and(|owner| self.state.design.language_items().item(owner) == Some(crate::pom::LanguageItem::Repr))
     }
 
     /// The arguments the generic `impl` of the method `function` takes from the type of `receiver`, concrete. `None`

@@ -12,7 +12,7 @@ use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
-use crate::types::{Builtin, Callee, GenericValue, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
+use crate::types::{Builtin, Callee, ConstTerm, GenericValue, Length, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -107,6 +107,31 @@ impl ExpressionTyping<'_, '_> {
         self.method_call_of(expr, first.value, &recv_ty, item, rest)
     }
 
+    /// `Type::f(args)` of a function the trait declares with no `self`, written through a struct or an enum that implements the
+    /// trait by a derive (`Pair::decode(levels)`): `Self` is that type. `None` when the call is no such one.
+    pub(super) fn trait_function_of_type(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
+        let trait_decl = self.state.design.declaration_data(function).parent?;
+        let takes_self = self.state.design.declaration_data(function).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
+        let segments = self.state.design.path_node(*path).segments.as_slice();
+        let [.., owner, _] = segments else { return None };
+        let crate::pom::PomResolution::Declaration(declared) = owner.resolution else { return None };
+        let own = match self.state.design.declaration_data(declared).kind {
+            DeclarationKind::Struct(_) => CheckedType::structure(declared),
+            DeclarationKind::Enum(_) => CheckedType::enumeration(declared),
+            _ => return None,
+        };
+        if takes_self || !self.state.traits.derives_trait(&own, trait_decl) {
+            return None;
+        }
+        let (params, ret) = self.declared_signature(function)?;
+        let mut substitution = Substitution::new();
+        substitution.bind(trait_decl, GenericValue::Type(own.clone()));
+        let params: Vec<CheckedType> = params.iter().map(|param| self.settle_repr_width(trait_decl, &own, substitution.apply(param))).collect();
+        let ret = self.settle_repr_width(trait_decl, &own, substitution.apply(&ret));
+        Some(self.finish_call(expr, callee, function, params, ret, args))
+    }
+
     /// `Changes::changed(x)`, `Changes::prev(x)`, `Shared::others(x)` and `Conserved::inflow(x)` (§3.1.3): a carrier method called
     /// by its path, which reads as the method call `x.f()` does, so a function a nature writes under the same name hides the
     /// method and this form still reaches it. `None` when `function` is no carrier method; the type of the read otherwise.
@@ -114,6 +139,16 @@ impl ExpressionTyping<'_, '_> {
         let builtin = self.state.design.language_items().item(function).filter(|item| item.is_carrier_method()).and_then(Builtin::of)?;
         if matches!(builtin, Builtin::Changed | Builtin::Prev) && self.modules().param_receiver(receiver).is_some() {
             return Some(self.modules().param_history(expr, builtin == Builtin::Changed, receiver, rest));
+        }
+        // a plain value is no carrier and has no impl of the trait: the path form is `E0187` like any trait function's (§3.7.8)
+        if self.carriers().declared_port(receiver).is_none() && self.modules().param_receiver(receiver).is_none() && self.modules().bundle_named_type(receiver).is_none() && let Some(read_ty) = self.infer(receiver).filter(CheckedType::is_value) {
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", read_ty.name(self.checker.state.design)), "a type that does not implement the trait");
+            for arg in rest {
+                self.infer(arg.value);
+            }
+            return Some(None);
         }
         Some(match builtin {
             Builtin::Prev => self.carriers().prev_read(expr, receiver, rest),
@@ -312,9 +347,27 @@ impl ExpressionTyping<'_, '_> {
         } else if !recv_ty.is_receiver_of(&substitution.apply(own)) {
             self.checker.mismatch(file, self.checker.state.design.expression_node(recv).span, own, recv_ty);
         }
-        let params: Vec<CheckedType> = rest.iter().map(|param| substitution.apply(param)).collect();
-        let result = substitution.apply(&ret);
+        let mut params: Vec<CheckedType> = rest.iter().map(|param| substitution.apply(param)).collect();
+        let mut result = substitution.apply(&ret);
+        // `[bool; Self::WIDTH]` of `Repr` at a concrete receiver is the levels of that type (§2)
+        if let CheckedType::Param(owner) = own {
+            result = self.settle_repr_width(*owner, recv_ty, result);
+            params = params.into_iter().map(|param| self.settle_repr_width(*owner, recv_ty, param)).collect();
+        }
         Some(CalledSignature { params, result, instantiation, substitution })
+    }
+
+    /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of the concrete `receiver` (§2): the
+    /// type stays as it is for a receiver that is a type parameter, whose width the instantiation gives.
+    fn settle_repr_width(&mut self, owner: DeclarationId, receiver: &CheckedType, ty: CheckedType) -> CheckedType {
+        match ty {
+            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) if parameter == owner && !matches!(receiver, CheckedType::Param(_)) => match self.trait_typing().repr_levels(receiver) {
+                Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
+                None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))),
+            },
+            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.settle_repr_width(owner, receiver, *inner))),
+            other => other,
+        }
     }
 }
 

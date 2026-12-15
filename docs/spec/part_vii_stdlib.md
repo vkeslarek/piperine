@@ -3819,6 +3819,34 @@ impl Float<128> {
     pub const LOG10_E: Self = 0.434294481903251827651128918916605082;
     pub const FRAC_1_SQRT_2: Self = 0.707106781186547524400844362104849039;
 }
+
+/// The levels of a `bool` (§2 rule 1): the value. The engine moves them unchanged (§2 rule 8).
+impl Repr for bool {
+    const WIDTH: u32 = 1;
+    extern "intrinsic" fn encode(self) -> [bool; 1];
+    extern "intrinsic" fn decode(levels: [bool; 1]) -> Option<Self>;
+}
+
+/// The levels of a `UInt<N>` (§2 rule 1): the bit pattern, least significant bit first.
+impl<const N: usize> Repr for UInt<N> {
+    const WIDTH: u32 = N as u32;
+    extern "intrinsic" fn encode(self) -> [bool; N];
+    extern "intrinsic" fn decode(levels: [bool; N]) -> Option<Self>;
+}
+
+/// The levels of an `Int<N>` (§2 rule 1): the bit pattern, least significant bit first.
+impl<const N: usize> Repr for Int<N> {
+    const WIDTH: u32 = N as u32;
+    extern "intrinsic" fn encode(self) -> [bool; N];
+    extern "intrinsic" fn decode(levels: [bool; N]) -> Option<Self>;
+}
+
+/// The levels of a `Float<N>` (§2 rule 1): the IEEE 754 bit pattern, least significant bit first.
+impl<const N: usize> Repr for Float<N> {
+    const WIDTH: u32 = N as u32;
+    extern "intrinsic" fn encode(self) -> [bool; N];
+    extern "intrinsic" fn decode(levels: [bool; N]) -> Option<Self>;
+}
 ```
 
 ### 22.13 The SPICE model library

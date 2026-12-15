@@ -29,7 +29,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The levels of `recv` (of type `ty`) as the `result` type `[bool; WIDTH]` the checker gave the call.
-    fn encode_levels(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, ty: &CheckedType, result: Option<CheckedType>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn encode_levels(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, ty: &CheckedType, result: Option<CheckedType>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(owner) = self.state.impls.hand_written_repr(ty).map(|entry| entry.declaration) {
             let item = self.state.impls.library_item(owner, LanguageItem::ReprEncode)?;
             let arguments = self.hand_written_arguments(owner, ty)?;
@@ -93,6 +93,19 @@ impl ValueLowering<'_, '_, '_> {
         let [owner, member] = segments.as_slice() else { return None };
         let PomResolution::Declaration(parameter) = owner.resolution else { return None };
         if !self.state.design.language_items().names(member.resolution, LanguageItem::ReprDecode) || self.state.constants.substitution().get(parameter).is_none() {
+            return None;
+        }
+        let Some(CheckedType::Option(target)) = self.typed(expr) else { return None };
+        let span = self.state.design.expression_node(expr).span;
+        let [levels] = args else { return None };
+        Some(self.decode_levels(scope, levels.value, &target, span, origin))
+    }
+
+    /// `Type::decode(levels)` of a built-in or a derived type, whose `decode` has no body (§2 rule 8): the pair of the value the
+    /// levels give. `None` when `expr` is no such call, with no diagnostic.
+    pub(super) fn lower_engine_decode(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyArgument], origin: &IrOrigin) -> Option<Option<Pair>> {
+        let Some(crate::types::Callee::Function(function)) = self.state.types.callee(expr) else { return None };
+        if !self.is_engine_repr_function(function, LanguageItem::ReprDecode) {
             return None;
         }
         let Some(CheckedType::Option(target)) = self.typed(expr) else { return None };

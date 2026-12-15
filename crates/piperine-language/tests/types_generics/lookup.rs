@@ -248,3 +248,29 @@ fn overlapping_impls_are_found_by_check_as_by_check_model() {
     codes.sort();
     assert_eq!(codes, ["E0162", "E0187"], "{found:?}");
 }
+
+#[test]
+fn name06_ac6_encode_decode_width_on_builtin_and_derived_types() {
+    // §2 rule 1 and rule 8: the built-in types and the types that derive `Repr` implement it, so `encode`, `decode` and `WIDTH`
+    // are found by the lookup of §3.7.8, by method, by path and as the constant
+    let types = |items: &str, body: &str, names: &[&str]| GenericSources::analog_types(items, body, names);
+    let built_in = "let x: u8 = 5; let l = x.encode(); let w = u8::WIDTH; let p = Repr::encode(x); let b = true.encode(); let e: i16 = 3; let m = e.encode(); let f: f64 = 1.0; let g = f.encode();";
+    assert_eq!(types("", built_in, &["l", "w", "p", "b", "m", "g"]), Ok(["l = [bool; 8]", "w = u32", "p = [bool; 8]", "b = [bool; 1]", "m = [bool; 16]", "g = [bool; 64]"].map(String::from).to_vec()));
+    let derived = "#[derive(Repr)] struct Pair { a: u3, b: bool }\n#[derive(Repr, PartialEq)] enum Mode { A, B }\n";
+    let used = "let s = Pair { a: 1, b: true }; let l = s.encode(); let w = Pair::WIDTH; let p = Repr::encode(s); let d = Pair::decode(l); let m = Mode::A; let n = m.encode();";
+    assert_eq!(types(derived, used, &["l", "w", "p", "d", "n"]), Ok(["l = [bool; 4]", "w = u32", "p = [bool; 4]", "d = Option<struct `Pair`>", "n = [bool; 1]"].map(String::from).to_vec()));
+    // a type that derives nothing has no `Repr`: the method is `E0161`, the path form `E0187`
+    let bare = "struct Plain { a: u8 }\n";
+    let found = types(bare, "let s = Plain { a: 1 }; let l = s.encode();", &["l"]).expect_err("no Repr");
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0161"], "{found:?}");
+}
+
+#[test]
+fn a_carrier_trait_path_call_on_a_non_carrier_is_e0187() {
+    // `Changes::prev(x)` and `Changes::changed(S { .. })` on a plain value: no impl of the trait, `E0187` (§3.7.8), never a refusal
+    let items = "struct S { a: f64 }\n";
+    for body in ["let x: f64 = 1.0; let a = Changes::prev(x);", "let a = Changes::changed(S { a: 1.0 });"] {
+        let found = GenericSources::analog_types(items, body, &["a"]).expect_err("no impl");
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{body}: {found:?}");
+    }
+}

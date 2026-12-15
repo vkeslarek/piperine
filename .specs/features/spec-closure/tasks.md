@@ -5829,8 +5829,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C68 (NAME-06 AC 6): `lookup::name06_ac6_encode_decode_width_on_builtin_and_derived_types` passes, `encode`, `decode` and `WIDTH` on a `u8` and on a derived struct, by method, by path and by `WIDTH` (`lang-types-generics`)
-- [ ] `lookup::a_carrier_trait_path_call_on_a_non_carrier_is_e0187` passes: `Changes::prev(x)` and `Changes::changed(S { .. })` are `E0187` (`lang-types-generics`)
+- [x] C68 (NAME-06 AC 6): `lookup::name06_ac6_encode_decode_width_on_builtin_and_derived_types` passes, `encode`, `decode` and `WIDTH` on a `u8` and on a derived struct, by method, by path and by `WIDTH` (`lang-types-generics`)
+- [x] `lookup::a_carrier_trait_path_call_on_a_non_carrier_is_e0187` passes: `Changes::prev(x)` and `Changes::changed(S { .. })` are `E0187` (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics

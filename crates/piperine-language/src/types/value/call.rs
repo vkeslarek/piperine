@@ -174,6 +174,9 @@ impl ExpressionTyping<'_, '_> {
         self.modules().emitting_call(expr, function);
         self.check_call_class(expr, function);
         if self.is_trait_function(function) {
+            if let Some(typed) = self.trait_function_of_type(expr, callee, function, args) {
+                return typed;
+            }
             return self.trait_path_call(expr, function, args);
         }
         // `emit` is typed as any function with a named variadic, then held to the rules of a record site (§19)
