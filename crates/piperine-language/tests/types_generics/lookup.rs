@@ -384,6 +384,26 @@ fn a_bound_met_through_a_supertrait_compares_its_arguments() {
     // the default `V = X` is read: `Resolve<u8>` is `Discrete<u8>`
     let met = outer("Resolve<u8>").replace("impl Resolve<u16> for Uw", "impl Resolve<u8> for Uw").replace("[u16; N]) -> u16", "[u8; N]) -> u8").replace("Discrete<u16> for Uw", "Discrete<u8> for Uw");
     assert_eq!(GenericSources::standard_codes(&met), Vec::<String>::new(), "{met}");
+    // a bound left short of its defaults is the bound written in full, on both sides, and `Self` is the bounded type
+    let chain = |defaults: &str, wanted: &str| format!("trait A<T, U = T> {{}}\ntrait B<T>: A<T{defaults}> {{}}\nfn need<X: A<{wanted}>>(x: X) -> u8 {{ 1 }}\nfn have<W: B<u8>>(w: W) -> u8 {{ need(w) }}\n");
+    assert_eq!(GenericSources::standard_codes(&chain("", "u8")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&chain("", "u8, u8")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&chain("", "u16")), ["E0187"]);
+    assert_eq!(GenericSources::standard_codes(&chain("", "u8, u16")), ["E0187"]);
+    let operators = |wanted: &str| format!("trait Num: Add {{}}\nfn g<T: {wanted}>(a: T) -> u8 {{ 1 }}\nfn h<T: Num>(a: T) -> u8 {{ g(a) }}\n");
+    for wanted in ["Add", "Add<T>"] {
+        assert_eq!(GenericSources::standard_codes(&operators(wanted)), Vec::<String>::new(), "{wanted}");
+    }
+    assert_eq!(GenericSources::standard_codes(&operators("Add<u8>")), ["E0187"]);
+    // a supertrait that is `Resolve` itself is read by the same walk (§3.7.3)
+    let wire = |held: &str| format!("pub nature Uw;\nimpl Discrete<u8> for Uw {{}}\nimpl Resolve<u8> for Uw {{ fn resolve<const N: usize>(drives: [u8; N]) -> u8 {{ 0 }} }}\n\
+        trait Wire<T: Repr>: Resolve<T> {{}}\nmodule In<T: Nature + Resolve<u8>>(t: T) {{}}\nmodule Out<W: Nature + Wire<{held}>>(w: W) {{ let i = In::<W>(w); }}\n");
+    assert_eq!(GenericSources::standard_codes(&wire("u8")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&wire("u16")), ["E0187"]);
+    // a const argument of a clause keeps the type arguments in place
+    let constant = |wanted: &str| format!("trait A<const N: usize, T> {{}}\ntrait B<T>: A<2, T> {{}}\nfn need<X: A<2, {wanted}>>(x: X) -> u8 {{ 1 }}\nfn have<W: B<u8>>(w: W) -> u8 {{ need(w) }}\n");
+    assert_eq!(GenericSources::standard_codes(&constant("u8")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&constant("u16")), ["E0187"]);
     // the control: a bound never fixes a generic argument (§1.4.4, §3.8.7: arguments and the expected type do), so the `V` of a
     // blanket impl's `Discrete<V>` is open at `w.zz()` and is `E0181`, as before the walk read the clause's `V`
     let control = "trait Q2<V> { fn zz(self) -> u8; }\nimpl<V, N: Discrete<V>> Q2<V> for N { fn zz(self) -> u8 { 1 } }\n\
