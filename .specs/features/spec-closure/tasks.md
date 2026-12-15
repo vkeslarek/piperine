@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**521 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**522 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -138,7 +138,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4b | Grammar | T127–T130 | 4 |
 | 4c | `std` declares the language; A4: constants, natures by capability | T131–T143, T465–T474, T508 | 24 |
 | 4d | Names by declaration identity | T144–T151 | 8 |
-| 4e | Method lookup and coherence | T152–T161, T163–T168, T475, T502, T509 | 19 |
+| 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
 | 4f | The one binder and expected types | T169–T176, T503 | 9 |
 | 4g | Operators, casts and Appendix H as calls | T177–T195 | 19 |
 | 4h | Phase 4's forms on today's lowering | T196–T201, T504 | 7 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**521 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 99, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
+**522 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 100, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -846,6 +846,7 @@ T133 -> T158
 T132 -> T159
 T156 -> T160
 T160 -> T161
+T157 -> T524
 T161 -> T475
 T473 -> T475
 T470 -> T164
@@ -861,7 +862,7 @@ T152 -> T509
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T152, T153, T154, T155, T156, T157, T158, T159, T160, T161, T475, T163, T164, T165, T166, T167, T168, T502, T509 | — |
+| front end: checker | T152, T153, T154, T155, T156, T157, T158, T159, T160, T161, T524, T475, T163, T164, T165, T166, T167, T168, T502, T509 | — |
 
 **Merge point 4e**: after T502 and T509, every lane of 4e is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -5814,6 +5815,26 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carrier_methods.rs`
 **Gate**: Build; Run lang-types-carriers
 **Commit**: `feat(lang): the codes of a carrier method with no impl`
+
+---
+
+#### T524: The built-in and derived types implement `Repr`
+
+**What**: Per §2 (the table and rule 8) and §22.7 rule 1, the built-in types and the types with `#[derive(Repr)]` implement `Repr`, but `x.encode()` on a `u8` or on a derived struct is `E0161`, and `Repr::encode(5u8)` is `E0187` with a false "does not implement" message (`u8::WIDTH` already types). One rule closes both: `std` writes `impl Repr` for `bool` and the numbers in MSL (as the H.8 impls T144 wrote in `std/numbers.msl`), and `#[derive(Repr)]` adds its impl to the impl table, so the one `MethodLookup` finds both, with no special arm. Also (the verifier's F2): `Changes::prev(x)` and `Changes::changed(S { .. })` on a non-carrier are `E0187` per §3.7.8, where today they are `P0001` (owner `Unswept`).
+**Where**: `crates/piperine-language/src/types/traits/repr_members.rs`
+**Depends on**: T157
+**Requirement**: NAME-06
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C68 (NAME-06 AC 6): `lookup::name06_ac6_encode_decode_width_on_builtin_and_derived_types` passes, `encode`, `decode` and `WIDTH` on a `u8` and on a derived struct, by method, by path and by `WIDTH` (`lang-types-generics`)
+- [ ] `lookup::a_carrier_trait_path_call_on_a_non_carrier_is_e0187` passes: `Changes::prev(x)` and `Changes::changed(S { .. })` are `E0187` (`lang-types-generics`)
+
+**Tests**: unit: `crates/piperine-language/tests/types_generics/lookup.rs`
+**Gate**: Build; Run lang-types-generics
+**Commit**: `feat(lang): built-in and derived types implement repr`
 
 ---
 
@@ -13875,7 +13896,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474 | 4c, 4e |
 | NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475 | 4c, 4e |
 | NAME-05 | 5 | C58–C62 | T129, T149, T150 | 4b, 4d |
-| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157 | 4e |
+| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524 | 4e |
 | NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T196, T197, T198, T199 | 4c, 4g, 4h |
 | NAME-08 | 4 | C78–C81 | T194, T195 | 4g |
 | NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508 | 4c, 4g |
