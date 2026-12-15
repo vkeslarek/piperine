@@ -5691,8 +5691,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C51 (NAME-03 AC 4): `generics::name03_ac4_generic_parameter_list_repeats_name_report_e0162` passes (`lang-types-generics`)
-- [ ] C66 (NAME-06 AC 4): `lookup::name06_ac4_two_inherent_impl_s_whose_headers_overlap` passes (`lang-types-generics`)
+- [x] C51 (NAME-03 AC 4): `generics::name03_ac4_generic_parameter_list_repeats_name_report_e0162` passes (`lang-types-generics`)
+- [x] C66 (NAME-06 AC 4): `lookup::name06_ac4_two_inherent_impl_s_whose_headers_overlap` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics

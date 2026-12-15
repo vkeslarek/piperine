@@ -151,3 +151,18 @@ fn edge14_library_implements_trait_function_changed_bit_u8() {
     let apart = CrateSources::design(&[("app", app), ("library", library)], &[]);
     assert_eq!(CrateSources::types(&apart, &[]), Ok(vec![]), "a crate the app does not depend on gives no candidate");
 }
+
+#[test]
+fn name06_ac4_two_inherent_impl_s_whose_headers_overlap() {
+    // two inherent `impl`s whose headers overlap that declare one function name are `E0162` at the second (§3.7.6)
+    let codes = |items: &str| GenericSources::standard_codes(items);
+    let wrapper = "struct W<T> { a: T }\n";
+    assert_eq!(codes(&format!("{wrapper}impl<T> W<T> {{ fn f(self) -> f64 {{ 1.0 }} }}\nimpl W<u8> {{ fn f(self) -> f64 {{ 2.0 }} }}\n")), ["E0162"]);
+    assert_eq!(codes("struct S { a: f64 }\nimpl S { fn f(self) -> f64 { 1.0 } }\nimpl S { fn f(self) -> f64 { 2.0 } }\n"), ["E0162"]);
+    // headers that overlap with no function name in common, and headers that do not overlap, are legal
+    assert_eq!(codes(&format!("{wrapper}impl<T> W<T> {{ fn f(self) -> f64 {{ 1.0 }} }}\nimpl W<u8> {{ fn g(self) -> f64 {{ 2.0 }} }}\n")), Vec::<String>::new());
+    assert_eq!(codes(&format!("{wrapper}impl W<u8> {{ fn f(self) -> f64 {{ 1.0 }} }}\nimpl W<u16> {{ fn f(self) -> f64 {{ 2.0 }} }}\n")), Vec::<String>::new());
+    // one nature, two carried types: `std` writes `rise` for `Bit` and for `Bit<Logic>`
+    assert_eq!(codes("impl Bit { fn pulse(self) -> bool { true } }\nimpl Bit<Logic> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
+    assert_eq!(codes("impl Bit { fn pulse(self) -> bool { true } }\nimpl Bit { fn pulse(self) -> bool { false } }\n"), ["E0162"]);
+}

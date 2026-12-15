@@ -370,6 +370,15 @@ pub enum Length {
 }
 
 impl Length {
+    /// Whether some length is both `self` and `other`, a length built from const parameters standing for any number.
+    pub fn overlaps(&self, other: &Length) -> bool {
+        match (self, other) {
+            (Length::Fixed(first), Length::Fixed(second)) => first == second,
+            (Length::Fixed(fixed), Length::Generic(term)) | (Length::Generic(term), Length::Fixed(fixed)) => term.overlaps(&ConstTerm::Value(i128::from(*fixed))),
+            (Length::Generic(first), Length::Generic(second)) => first.overlaps(second),
+        }
+    }
+
     /// Whether a value of length `self` may stand where one of length `expected` is wanted. Two
     /// numbers agree when equal and a parameter with itself; every other pair involves a length
     /// built from const parameters, which is compared by value when the item is instantiated (Q1 (c), §3.8.9), so
@@ -453,6 +462,15 @@ pub enum ConstTerm {
     /// `T::WIDTH` of a type parameter bound by `Repr` (§2): the number of levels of whatever `T` is
     /// instantiated with.
     Width(DeclarationId),
+}
+
+impl ConstTerm {
+    /// Whether some value is both `self` and `other`: a term built from const parameters stands for any value, a value for
+    /// itself alone.
+    pub fn overlaps(&self, other: &ConstTerm) -> bool {
+        let known = |term: &ConstTerm| matches!(term, ConstTerm::Value(_) | ConstTerm::Bool(_));
+        !(known(self) && known(other)) || self == other
+    }
 }
 
 impl CheckedType {

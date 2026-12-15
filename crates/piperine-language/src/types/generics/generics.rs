@@ -205,10 +205,12 @@ impl GenericSignature {
 impl GenericsSolver<'_, '_> {
     /// The generic parameter list of `item`, held to the rules of §3.8: a parameter with a default
     /// is never followed by one without (§3.8.4), a const parameter is an integer or a `bool`
-    /// (§3.8.3), and a bound names a trait (§3.8.6, `E0161`); a list that breaks one is `E0187`.
+    /// (§3.8.3), and a bound names a trait (§3.8.6, `E0161`); a list that breaks one is `E0187`. A list that repeats a name
+    /// is `E0162` at the second.
     pub(in crate::types) fn generic_signature(&mut self, item: DeclarationId) -> GenericSignature {
         let signature = GenericSignature::of(self.state.design, item);
         let mut defaulted: Option<&GenericParameter> = None;
+        self.repeated_names(&signature);
         for parameter in &signature.parameters {
             let data = self.state.design.declaration_data(parameter.declaration);
             let (file, span) = (data.file, data.span);
@@ -223,6 +225,24 @@ impl GenericsSolver<'_, '_> {
             self.parameter_rules(parameter, file);
         }
         signature
+    }
+
+    /// `E0162` at each parameter of the list of `item` that repeats the name of an earlier one (§3.8.1: one name per list), for
+    /// every kind of item that has a list: a function, a module, a struct, an enum, a trait and an `impl`.
+    pub(in crate::types) fn generic_names_are_distinct(&mut self, item: DeclarationId) {
+        let signature = GenericSignature::of(self.state.design, item);
+        self.repeated_names(&signature);
+    }
+
+    /// `E0162` at each parameter of `signature` that repeats the name of an earlier one.
+    fn repeated_names(&mut self, signature: &GenericSignature) {
+        for (position, parameter) in signature.parameters.iter().enumerate() {
+            let Some(first) = signature.parameters[..position].iter().find(|earlier| earlier.name == parameter.name) else { continue };
+            let (data, earlier) = (self.state.design.declaration_data(parameter.declaration), self.state.design.declaration_data(first.declaration));
+            let (file, span, first_span) = (data.file, data.span, earlier.span);
+            let diagnostic = crate::msl::Diagnostic::new("E0162", format!("the generic parameter `{}` is declared twice in one list", parameter.name), span, "defined again here").with_label(first_span, "first defined here");
+            self.report(file, diagnostic);
+        }
     }
 
     /// The per-parameter rules: a const parameter's type (§3.8.3) and the names of the bounds.

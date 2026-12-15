@@ -633,3 +633,13 @@ fn lengths_over_the_params_of_an_impl_are_one_type_only_token_for_token() {
     let same = format!("{head}impl<const N: usize> S<N> {{ fn f(self, x: [f64; N + 1]) -> [f64; N + 1] {{ x }} }}\n");
     assert_eq!(GenericSources::standard_codes(&same), Vec::<String>::new());
 }
+
+#[test]
+fn name03_ac4_generic_parameter_list_repeats_name_report_e0162() {
+    // a generic parameter list that repeats a name is `E0162` at the second: a function, an `impl` and a struct, a type
+    // parameter beside a const one included
+    for items in ["fn f<T, T>(x: T) -> T { x }\n", "fn f<N: Repr, const N: usize>() -> u8 { 1 }\n", "struct S<T, T> { a: f64 }\n", "struct W<T> { a: T }\nimpl<T, T> W<T> { fn f(self) -> f64 { 1.0 } }\n"] {
+        assert_eq!(GenericSources::standard_codes(items), ["E0162"], "{items}");
+    }
+    assert_eq!(GenericSources::standard_codes("fn f<T, U>(x: T, y: U) -> T { x }\n"), Vec::<String>::new());
+}

@@ -34,6 +34,9 @@ impl TraitTyping<'_, '_> {
         let DeclarationKind::Impl(data) = &self.state.design.declaration_data(decl).kind else { return };
         let (self_ty, inherent) = (data.self_value_type, data.trait_.is_none());
         let subject = self.subject(self_ty);
+        if self.state.design.declaration_data(decl).generics_span.is_some() {
+            self.generics().generic_names_are_distinct(decl);
+        }
         let children = self.state.design.declaration_data(decl).children.clone();
         for child in children {
             let item = self.state.design.declaration_data(child);
@@ -51,6 +54,9 @@ impl TraitTyping<'_, '_> {
         }
         if subject == CoherenceSubject::Module {
             self.module_impl_purity(decl);
+        }
+        if inherent {
+            self.inherent_overlap_rule(decl);
         }
         if !inherent && subject == CoherenceSubject::Bundle {
             let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.type_node(self_ty).span);

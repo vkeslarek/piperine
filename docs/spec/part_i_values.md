@@ -1482,7 +1482,7 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
 | --- | --- | --- |
 | [§10](part_iv_behavior.md#10-behavior-blocks) | a behavior block for a module declared in another file (`E0401`) | elaboration |
 | `E0161` | a path, `use` or `mod` that does not resolve, a first segment that names no dependency of the crate ([§3.5](#35-crates)), or a path that names a private item | elaboration |
-| `E0162` | a name declared twice in one table of one namespace or of one block; an explicit `use` whose name collides with an item or with another explicit `use` of the same table; a name that is used while only two glob imports provide it, for different declarations; a function declared by two inherent `impl`s whose headers overlap (§3.7.6) | elaboration |
+| `E0162` | a name declared twice in one table of one namespace or of one block; an explicit `use` whose name collides with an item or with another explicit `use` of the same table; a name that is used while only two glob imports provide it, for different declarations; a function declared by two inherent `impl`s whose headers overlap (§3.7.6); a generic parameter list that repeats a name (§3.8.1) | elaboration |
 
 ### 3.5 Crates
 
@@ -1788,7 +1788,7 @@ generic_arg    ::= type | literal | '-' literal | block
   have a generic parameter list. A parameter is a type parameter, `T`, or a const parameter,
   `const N: u32`. There are no lifetime parameters. A method is a `fn` and may have a list of its
   own beside its `impl`'s: a call takes the `impl`'s arguments from the receiver and the method's
-  from its arguments (§3.8.7), and the method runs for both lists.
+  from its arguments (§3.8.7), and the method runs for both lists. A list names each parameter once: a name repeated in one list is `E0162`.
 - **§3.8.2** A type parameter may have bounds, `T: Repr + PartialEq`, and a default, `T = bool`. It
   stands for a value type, or for a nature when it is bound by `Nature`
   ([§4](part_ii_carriers.md#4-natures) rule 11), or for a module when it is bound by `Fn(P)`

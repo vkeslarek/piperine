@@ -187,7 +187,20 @@ impl<'d> Checker<'d> {
             self.reach(*item);
         }
         self.drain();
+        self.generic_lists_of_types();
         self.sorted_diagnostics()
+    }
+
+    /// The generic parameter list of every struct, enum and trait names each parameter once (§3.8.1). These items are no
+    /// seed of the check, which reads a generic type where it is used, so their lists are judged here.
+    fn generic_lists_of_types(&mut self) {
+        for index in 0..self.state.design.declaration_count() {
+            let decl = DeclarationId(index as u32);
+            let data = self.state.design.declaration_data(decl);
+            if data.generics_span.is_some() && matches!(data.kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Trait(_)) {
+                self.generics().generic_names_are_distinct(decl);
+            }
+        }
     }
 
     /// Check the worklist until it is empty, then the conflicts between definitions and the coercions of a closure that captures to a
