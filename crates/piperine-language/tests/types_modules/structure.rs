@@ -216,6 +216,23 @@ fn a_listed_attribute_on_the_wrong_item_is_e0904() {
 }
 
 #[test]
+fn an_attribute_on_a_match_arm_is_checked() {
+    // B.3.7 and A.4 rule 1: the attributes of a `match` arm go through the check a declaration's and a statement's do: one A.1 does
+    // not list, and one whose row names no arm (`#[inline]`, `#[derive]`), is `E0904`; a doc comment or `#[doc]` on an arm is clean
+    for attribute in ["#[bogus]", "#[inline]", "#[derive(Repr)]"] {
+        let src = format!("fn f(a: i32) -> f64 {{ match a {{ {attribute} 0 => 1.0, _ => 2.0 }} }}\nmodule Top() {{ let v = f(0); }}");
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0904"], "{attribute}");
+        let named = if attribute.starts_with("#[derive") { "sits on an arm of a `match`" } else { "is not one A.1 lists" };
+        assert!(found[0].diagnostic.message.contains(named), "{}", found[0].diagnostic.message);
+    }
+    for written in ["#[doc = \"x\"]", "/// x"] {
+        let src = format!("fn f(a: i32) -> f64 {{ match a {{ {written}\n 0 => 1.0, _ => 2.0 }} }}\nmodule Top() {{ let v = f(0); }}");
+        CheckedSource::assert_standard_top_clean(&src, "Top");
+    }
+}
+
+#[test]
 fn an_attribute_other_than_stage_on_a_parameter_is_e0904() {
     // A.1, B.3.6: a parameter takes `#[stage(S)]` alone, and only on an `extern "intrinsic"` item; any other attribute
     // on a parameter is `E0904` (a doc comment there is `E0900`, at parse).

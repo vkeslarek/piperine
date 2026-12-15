@@ -128,14 +128,14 @@ fn a_generic_method_with_an_fn_bound_checks_and_elaborates() {
     let method = StdCrate::declaring("impl f64 { pub fn apply<F: Fn(f64) -> f64>(self, f: F) -> f64 { f(self) } }", &format!("{TOP}analog for Top {{ let g = |y: f64| y + 1.0; let x = 1.0.apply(g); }}"));
     assert_eq!(method.findings(), Vec::<(String, String)>::new());
     assert_eq!(StdElaboration::codes(&method), Vec::<String>::new());
-    let on_a_struct = StdCrate::declaring("pub struct Cell { a: f64 }\nimpl Cell { pub fn apply<F: Fn(f64) -> f64>(self, f: F) -> f64 { f(self.a) } }", &format!("{TOP}analog for Top {{ let c = Cell {{ a: 1.0 }}; let x = c.apply(|y| y + 1.0); }}"));
+    let on_a_struct = StdCrate::declaring("pub struct Cell { pub a: f64 }\nimpl Cell { pub fn apply<F: Fn(f64) -> f64>(self, f: F) -> f64 { f(self.a) } }", &format!("{TOP}analog for Top {{ let c = Cell {{ a: 1.0 }}; let x = c.apply(|y| y + 1.0); }}"));
     assert_eq!(on_a_struct.findings(), Vec::<(String, String)>::new());
     assert_eq!(StdElaboration::codes(&on_a_struct), Vec::<String>::new());
     let unbounded = StdCrate::declaring("impl f64 { pub fn pick<T>(self, t: T) -> T { t } }", &format!("{TOP}analog for Top {{ let x = 1.0.pick(2u8); }}"));
     assert_eq!(unbounded.findings(), Vec::<(String, String)>::new());
     assert_eq!(StdElaboration::codes(&unbounded), Vec::<String>::new());
     // a generic method of a generic `impl`: the `impl`'s parameter from the receiver, the method's from the closure
-    let both = StdCrate::declaring("pub struct Pair<T> { a: T, b: T }\nimpl<T> Pair<T> { pub fn fold_with<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A { f(f(init, self.a), self.b) } }", &format!("{TOP}analog for Top {{ let p = Pair {{ a: 1.0, b: 2.0 }}; let x: f64 = p.fold_with(0.5, |s, v| s + v); }}"));
+    let both = StdCrate::declaring("pub struct Pair<T> { pub a: T, pub b: T }\nimpl<T> Pair<T> { pub fn fold_with<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A { f(f(init, self.a), self.b) } }", &format!("{TOP}analog for Top {{ let p = Pair {{ a: 1.0, b: 2.0 }}; let x: f64 = p.fold_with(0.5, |s, v| s + v); }}"));
     assert_eq!(both.findings(), Vec::<(String, String)>::new());
     assert_eq!(StdElaboration::codes(&both), Vec::<String>::new());
     // a parameter nothing gives is `E0181`, an argument that breaks the bound `E0187`, as for a generic function

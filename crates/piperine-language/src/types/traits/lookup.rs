@@ -130,14 +130,15 @@ impl<'d> MethodLookup<'d> {
     /// The candidates of one rank, in declaration order of their `impl`s.
     pub fn rank_candidates(&self, rank: MethodRank, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<DeclarationId> {
         match rank {
-            MethodRank::Inherent => self.inherent_candidates(receiver, name),
+            MethodRank::Inherent => self.inherent_candidates(receiver, name, calling_crate),
             MethodRank::Trait => self.trait_candidates(receiver, name, calling_crate, oracle),
         }
     }
 
-    /// Rank 1: the function `name` of each inherent `impl` written for `receiver`.
-    fn inherent_candidates(&self, receiver: &CheckedType, name: &str) -> Vec<DeclarationId> {
-        let inherent = self.table.impls().iter().filter(|entry| entry.trait_declaration.is_none() && self.table.targets(entry, receiver));
+    /// Rank 1: the function `name` of each inherent `impl` written for `receiver` that the calling crate sees (code of `std`
+    /// never reaches a method a project wrote).
+    fn inherent_candidates(&self, receiver: &CheckedType, name: &str, calling_crate: CrateId) -> Vec<DeclarationId> {
+        let inherent = self.table.impls().iter().filter(|entry| entry.trait_declaration.is_none() && self.is_seen(entry, calling_crate) && self.table.targets(entry, receiver));
         inherent.filter_map(|entry| self.function(entry.declaration, name)).collect()
     }
 

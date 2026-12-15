@@ -5915,7 +5915,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C291 (VIS-01 AC 1): `visibility::vis01_ac1_private_field_read_written_struct_expression_named` passes (`lang-types-values`)
+- [x] C291 (VIS-01 AC 1): `visibility::vis01_ac1_private_field_read_written_struct_expression_named` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/visibility.rs`
 **Gate**: Build; Run lang-types-values
@@ -5973,7 +5973,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C295 (VIS-03 AC 1): `model::vis03_ac1_crate_checked_check_declaration_used_not_report` passes (`lang-types-modules`)
+- [x] C295 (VIS-03 AC 1): `model::vis03_ac1_crate_checked_check_declaration_used_not_report` passes (`lang-types-modules`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_modules/model.rs`
 **Gate**: Build; Run lang-types-modules
@@ -5992,7 +5992,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `control::an_underscore_in_a_trait_method_signature_is_e0181` passes (`lang-types-patterns`)
+- [x] `control::an_underscore_in_a_trait_method_signature_is_e0181` passes (`lang-types-patterns`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_patterns/control.rs`
 **Gate**: Build; Run lang-types-patterns
@@ -6011,7 +6011,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `structure::an_attribute_on_a_match_arm_is_checked` passes (`lang-types-modules`)
+- [x] `structure::an_attribute_on_a_match_arm_is_checked` passes (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_modules/structure.rs`
 **Gate**: Build; Run lang-types-modules

@@ -1441,7 +1441,7 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
   path is. The name an import binds is private unless the `use` is `pub`.
 - **§3.4.13** An item is visible in the namespace that declares it and in every namespace
   nested in that one. With `pub` it is visible wherever its namespace is. A field of a struct
-  follows the same rule, field by field; the variants of an enum and their fields, and the
+  follows the same rule, field by field. A pattern uses every field it writes a sub-pattern for, `_` included; the fields a `..` stands for are not used. The variants of an enum and their fields, and the
   items of a trait, are as visible as the enum or the trait. There is no other visibility:
   `pub` takes no argument.
 - **§3.4.14** The items of a namespace are visible in all of it: an item may be used before
