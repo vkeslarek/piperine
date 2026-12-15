@@ -56,10 +56,10 @@ impl PatternTyping<'_, '_> {
             return None;
         }
         let columns = self.positions(file, span, pats, layout.len())?;
-        // a position the pattern ignores (`_`, `..`) reads no field; any other reads it (§3.4.13)
+        // a pattern uses every field it writes a sub-pattern for, `_` included; the fields a `..` stands for are not used (§3.4.13)
         for (field, column) in layout.iter().zip(&columns) {
-            if let Some(pat) = column.filter(|pat| !matches!(self.state.design.pattern_node(*pat).kind, BodyPatternKind::Wild | BodyPatternKind::Rest)) {
-                let at = self.state.design.pattern_node(pat).span;
+            if let Some(pat) = column {
+                let at = self.state.design.pattern_node(*pat).span;
                 MemberVisibility::require(self, field.declaration, user, file, at);
             }
         }

@@ -5,7 +5,7 @@
 //! items of a trait, and the items of a trait `impl`, are as visible as the enum or the trait, so they are never private.
 
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, Design, FileId};
+use crate::pom::{BodyTypeKind, DeclarationData, DeclarationId, DeclarationKind, Design, FileId, FnParamData};
 use crate::types::check::Checker;
 
 
@@ -55,19 +55,43 @@ impl<'d> MemberVisibility<'d> {
         if self.is_inside(user, namespace, member) {
             return None;
         }
-        Some(format!("the field {} is private: without `pub` it is visible only in the namespace that declares it (§3.4.13)", self.describe(member)))
+        Some(format!("the {} is private: without `pub` it is visible only in the namespace that declares it (§3.4.13)", self.describe(member)))
     }
 
-    /// How a message names `member`: its name, or for a positional field its position and the struct that holds it.
+    /// How a message names `member`: its kind and name and the type that owns it (`the method `hidden` of `S``); a positional
+    /// field by its position.
     fn describe(&self, member: DeclarationId) -> String {
         let data = self.design.declaration_data(member);
-        if let Some(name) = &data.name {
-            return format!("`{}`", name.text);
-        }
         let owner = data.parent.map(|parent| self.design.declaration_data(parent));
-        let position = owner.map_or(0, |owner| owner.children.iter().take_while(|child| **child != member).filter(|child| matches!(self.design.declaration_data(**child).kind, DeclarationKind::Field(_))).count());
-        let holder = owner.and_then(|owner| owner.name.as_ref()).map_or("a tuple struct", |name| name.text.as_str());
-        format!("`{position}` of `{holder}`")
+        let holder = owner.map_or_else(|| "its type".to_string(), |owner| self.holder_name(owner));
+        let name = match &data.name {
+            Some(name) => format!("`{}`", name.text),
+            None => format!("`{}`", owner.map_or(0, |owner| owner.children.iter().take_while(|child| **child != member).filter(|child| matches!(self.design.declaration_data(**child).kind, DeclarationKind::Field(_))).count())),
+        };
+        let kind = match &data.kind {
+            DeclarationKind::Field(_) => "field",
+            DeclarationKind::Const(_) => "associated constant",
+            _ if self.takes_self(member) => "method",
+            _ => "associated function",
+        };
+        format!("{kind} {name} of `{holder}`")
+    }
+
+    /// Whether the function `member` has a `self` parameter.
+    fn takes_self(&self, member: DeclarationId) -> bool {
+        self.design.declaration_data(member).children.iter().any(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)))
+    }
+
+    /// The name of the type that owns a member: a struct's own, or the last segment of the type an `impl` is written for.
+    fn holder_name(&self, owner: &DeclarationData) -> String {
+        if let Some(name) = &owner.name {
+            return name.text.clone();
+        }
+        let DeclarationKind::Impl(data) = &owner.kind else { return "its type".to_string() };
+        match &self.design.type_node(data.self_value_type).kind {
+            BodyTypeKind::Path(path) => self.design.path_node(*path).segments.last().map_or_else(|| "its type".to_string(), |segment| segment.name.text.clone()),
+            _ => "its type".to_string(),
+        }
     }
 
     /// `E0161` at `span` of `file` when `member` is private to the declaration `user` that uses it (§3.4.13). Whether it was visible.
