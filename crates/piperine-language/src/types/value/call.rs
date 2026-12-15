@@ -420,27 +420,22 @@ impl ExpressionTyping<'_, '_> {
         // §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`)
         if let Some(bundle) = self.modules().bundle_named_type(*recv) {
             self.state.result.expressions[recv.index()] = Some(bundle.clone());
-            let Some(function) = self.method_of(expr, &bundle, name) else {
+            let Some((function, _)) = self.method_of(expr, &bundle, name) else {
                 let message = format!("no method `{name}` on `{}`", bundle.name(self.state.design));
                 self.coded(file, "E0161", method.span, message, "a bundle has the functions of its `impl` and no others");
                 return None;
             };
             return self.method_call_of(expr, *recv, &bundle, function, args);
         }
-        // §3.1.7: a method of a carrier is the carrier's own (above), then the `impl`s of its nature, then the value's
-        if let Some(carrier @ CheckedType::Carrier { .. }) = self.modules().carrier_named(*recv)
-            && let Some(function) = self.method_of(expr, &carrier, name)
-        {
-            self.infer(*recv)?;
-            return self.method_call_of(expr, *recv, &carrier, function, args);
-        }
+        // §3.1.7: a method of a carrier is looked up as the carrier, then as the value it reads (§3.7.8)
         let recv_ty = self.infer(*recv)?;
-        self.method_on_value(expr, &node, recv_ty, file)
+        let declared = self.modules().carrier_named(*recv).unwrap_or_else(|| recv_ty.clone());
+        self.method_on_value(expr, &node, declared, recv_ty, file)
     }
 
-    /// A method call on a value whose type is `recv_ty`: the methods the bounds of a type parameter give, then those of an
+    /// A method call on an expression of type `declared` that reads a value of type `recv_ty` (the same but for a carrier): the methods the bounds of a type parameter give, then those of an
     /// `impl` for the type (the project's, and `std`'s intrinsic ones of Appendix H).
-    fn method_on_value(&mut self, expr: BodyExpressionId, node: &ExpressionNode, recv_ty: CheckedType, file: FileId) -> Option<CheckedType> {
+    fn method_on_value(&mut self, expr: BodyExpressionId, node: &ExpressionNode, declared: CheckedType, recv_ty: CheckedType, file: FileId) -> Option<CheckedType> {
         let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
         // §3 rule 9: a value of a type parameter has the methods its bounds give
@@ -450,9 +445,9 @@ impl ExpressionTyping<'_, '_> {
         // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an
         // enum, and the intrinsic methods `std` declares (Appendix H); an integer range with both bounds also has the methods
         // of the iterator it is (H.6 rule 3)
-        let found = match self.method_of(expr, &recv_ty, name) {
-            Some(function) => Some((function, recv_ty.clone())),
-            None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name).map(|function| (function, iterator))),
+        let found = match self.method_of(expr, &declared, name) {
+            found @ Some(_) => found,
+            None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
         };
         let Some((function, receiver)) = found else { return self.method_not_found(node, &recv_ty, file) };
         match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {

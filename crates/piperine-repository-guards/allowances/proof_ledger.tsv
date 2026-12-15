@@ -271,7 +271,6 @@ spec-closure	C380	run lang-elab-structure names no test generation::edge4_genera
 spec-closure	C381	run lang-elab-structure names no test anonymous::edge5_module_holds_two_anonymous_placements_filter_x
 spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_holds_let_idt_under_anonymous_idt
 spec-closure	C383	run lang-elab-values names no test evaluation::edge7_recursion_s_type_const_arguments_grow_level
-spec-closure	C385	run lang-types-generics names no test lookup::edge9_tr_f_x_written_x_carrier_tr
 spec-closure	C386	run lang-types-values names no test calls::edge10_fn_f_u8_b_u8_c_u8
 spec-closure	C387	run lang-types-values names no test calls::edge11_fn_g_b_u8_called_g_some
 spec-closure	C388	run lang-elab-digital names no test digital::edge12_guard_reads_rise_b_changed_event_fire
@@ -285,7 +284,6 @@ spec-closure	C54	run lang-elab-digital names no test carrier_methods::name04_ac2
 spec-closure	C55	run lang-types-carriers names no test carrier_methods::name04_ac3_carrier_method_called_receiver_no_impl_report
 spec-closure	C56	run lang-types-generics names no test generic_modules::name04_ac4_probe_carrier_method_checked_definition_bounds_n
 spec-closure	C57	run lang-types-carriers names no test carriers::name04_ac5_nature_has_several_impl_resolve_x_v
-spec-closure	C64	run lang-types-generics names no test lookup::name06_ac2_x_reference_reads_value_type_v_event
 spec-closure	C65	run lang-types-generics names no test lookup::name06_ac3_one_rank_holds_two_candidates_report_e0164
 spec-closure	C66	run lang-types-generics names no test lookup::name06_ac4_two_inherent_impl_s_whose_headers_overlap
 spec-closure	C67	run lang-types-carriers names no test carrier_methods::name06_ac5_function_named_changed_prev_others_inflow_declared

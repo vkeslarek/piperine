@@ -4,6 +4,7 @@
 use piperine_language::pom::{CrateGraph, Design, Reflect};
 use piperine_language::types::Types;
 use piperine_language_fixtures::generic_sources::GenericSources;
+use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::pom::PomSource;
 
 /// Designs of several crates over the standard library of [`PomSource::with_core`], and the types of their bindings.
@@ -85,4 +86,30 @@ fn name06_ac7_trait_impl_exists_crate_calling_crate_does() {
     let middle = "pub fn twice(x: f64) -> f64 { 2.0 * x }\n";
     let through = CrateSources::design(&[("app", app), ("utility", UTILITY), ("middle", middle), ("faraway", faraway)], &[("app", "utility"), ("app", "middle"), ("middle", "faraway"), ("faraway", "utility")]);
     assert_eq!(CrateSources::types(&through, &["a"]), Ok(vec!["a = f64".to_string()]));
+}
+
+#[test]
+fn name06_ac2_x_reference_reads_value_type_v_event() {
+    let clean = |src: &str| assert_eq!(CheckedSource::standard_findings(src), [], "{src}");
+    // a reference's own ranks come first: `Tr` is implemented for the nature `Bit` (a `bool` result) and for the `bool` it
+    // reads (a `u8` result), and the call is the nature's, so it commits to a `Bit`
+    let both = "trait Tr { fn f(self) -> bool; }\nimpl Tr for Bit { fn f(self) -> bool { true } }\nimpl Tr for bool { fn f(self) -> bool { false } }\n";
+    clean(&format!("{both}module Top() {{ signal c: Bit = false; signal d: Bit = false; }}\ndigital for Top {{ on c.rise() {{ d <- c.f(); }} }}\n"));
+    // with no candidate in the nature's ranks, the ranks of the value it reads decide
+    let value_only = "trait Wide { fn wide(self) -> f64; }\nimpl Wide for f64 { fn wide(self) -> f64 { self * 2.0 } }\n";
+    clean(&format!("{value_only}module Top() {{ signal s: Bit<f64> = 1.0; signal d: Bit<f64> = 1.0; }}\ndigital for Top {{ on s.changed() {{ d <- s.wide(); }} }}\n"));
+    // an `Event` reads as a `bool` in a reaction body: the ranks of `bool` answer a call on it
+    let flag = "trait Flag { fn flag(self) -> bool; }\nimpl Flag for bool { fn flag(self) -> bool { true } }\n";
+    clean(&format!("{flag}module Top() {{ signal c: Bit = false; signal d: Bit = false; }}\ndigital for Top {{ on c.rise() {{ d <- c.changed().flag(); }} }}\n"));
+}
+
+#[test]
+fn edge9_tr_f_x_written_x_carrier_tr() {
+    // `Tr::f(x)` with `x` a carrier and `Tr` implemented for its nature and for its value: the nature's impl
+    // (a `bool`, which a `Bit<f64>` commit accepts nowhere) is chosen
+    let both = "trait Tr { fn f(self) -> bool; }\nimpl Tr for Bit<f64> { fn f(self) -> bool { true } }\nimpl Tr for f64 { fn f(self) -> f64 { self } }\n";
+    let picked = format!("{both}module Top() {{ signal s: Bit<f64> = 1.0; signal d: Bit = false; }}\ndigital for Top {{ on s.changed() {{ d <- Tr::f(s); }} }}\n");
+    assert_eq!(CheckedSource::standard_findings(&picked), [], "{picked}");
+    let value = format!("{both}module Top() {{ signal s: Bit<f64> = 1.0; signal d: Bit<f64> = 1.0; }}\ndigital for Top {{ on s.changed() {{ d <- Tr::f(s); }} }}\n");
+    assert!(!CheckedSource::standard_findings(&value).is_empty(), "the nature's `bool` is no `f64`: {value}");
 }

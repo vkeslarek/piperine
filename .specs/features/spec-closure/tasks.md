@@ -5651,8 +5651,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C64 (NAME-06 AC 2): `lookup::name06_ac2_x_reference_reads_value_type_v_event` passes (`lang-types-generics`)
-- [ ] C385 (edge case 9): `lookup::edge9_tr_f_x_written_x_carrier_tr` passes (`lang-types-generics`)
+- [x] C64 (NAME-06 AC 2): `lookup::name06_ac2_x_reference_reads_value_type_v_event` passes (`lang-types-generics`)
+- [x] C385 (edge case 9): `lookup::edge9_tr_f_x_written_x_carrier_tr` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics

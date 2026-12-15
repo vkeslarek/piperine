@@ -5,6 +5,7 @@ pub(super) mod derives;
 mod repr;
 pub(super) mod impl_table;
 pub(super) mod lookup;
+pub(super) mod reference_ranks;
 
 use std::ops::{Deref, DerefMut};
 

@@ -11,6 +11,7 @@ use crate::types::generics::bounds::BoundCheck;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
+use crate::types::traits::reference_ranks::ReferenceRanks;
 use crate::types::{Callee, GenericValue, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
@@ -84,15 +85,17 @@ impl ExpressionTyping<'_, '_> {
             self.refuse(file, span, GenericsForm::CallOfTraitFunctionWithNoReceiver);
             return None;
         };
-        let recv_ty = self.infer(first.value)?;
-        if matches!(recv_ty, CheckedType::Param(_)) {
-            return self.method_call_of(expr, first.value, &recv_ty, function, rest);
+        let read_ty = self.infer(first.value)?;
+        if matches!(read_ty, CheckedType::Param(_)) {
+            return self.method_call_of(expr, first.value, &read_ty, function, rest);
         }
+        // §3.7.8: the path form chooses among the trait's impls the nature's first, then the value's
+        let declared = self.modules().carrier_named(first.value).unwrap_or_else(|| read_ty.clone());
         let table = std::rc::Rc::clone(&self.state.traits);
-        let item = table.implementation(function, &recv_ty, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound));
-        let Some(item) = item else {
+        let found = ReferenceRanks::of(&declared).into_iter().find_map(|receiver| table.implementation(function, &receiver, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)).map(|item| (item, receiver)));
+        let Some((item, recv_ty)) = found else {
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", recv_ty.name(self.checker.state.design)), "a type that does not implement the trait");
+            self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", read_ty.name(self.checker.state.design)), "a type that does not implement the trait");
             for arg in rest {
                 self.infer(arg.value);
             }
@@ -116,10 +119,17 @@ impl ExpressionTyping<'_, '_> {
         self.generics().written_arguments_fit(function, written, file, span).then_some(())
     }
 
+    /// The function `name` that an expression of type `declared` has as a method at the call `expr`, with the receiver type
+    /// it was found on: the receivers of [`ReferenceRanks`] in order (a carrier, then its value; an `Event`, then a `bool`),
+    /// each by the one lookup of §3.7.8. `None` when no rank of any receiver has one.
+    pub(super) fn method_of(&mut self, expr: BodyExpressionId, declared: &CheckedType, name: &str) -> Option<(DeclarationId, CheckedType)> {
+        ReferenceRanks::of(declared).into_iter().find_map(|receiver| self.method_on(expr, &receiver, name).map(|function| (function, receiver)))
+    }
+
     /// The function `name` that `recv_ty` has as a method at the call `expr`, by the one lookup of §3.7.8: the first rank
     /// with a candidate, rank 2 holding the trait `impl`s the crate of the call sees. Two candidates of one rank give the
     /// first in declaration order (Appendix G.67). `None` when no rank has one.
-    pub(super) fn method_of(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str) -> Option<DeclarationId> {
+    fn method_on(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str) -> Option<DeclarationId> {
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
         match lookup.candidates(recv_ty, name, calling_crate, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)) {
