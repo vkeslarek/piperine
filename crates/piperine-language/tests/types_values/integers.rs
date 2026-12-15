@@ -53,7 +53,7 @@ impl CalleeLinks {
         for e in (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| in_reached(*e)) {
             let text = design.expression(e).text();
             match &design.expression_node(e).kind {
-                BodyExpressionKind::Call { callee, class: piperine_language::pom::CallClass::Probe, .. } => {
+                BodyExpressionKind::Call { callee, .. } if design.call_is_probe(e) => {
                     let BodyExpressionKind::Path(path) = &design.expression_node(*callee).kind else { panic!("a probe through a path") };
                     let res = design.path_node(*path).segments.last().map(|s| s.resolution);
                     assert!(matches!(res, Some(piperine_language::pom::PomResolution::Declaration(_))), "{text}");

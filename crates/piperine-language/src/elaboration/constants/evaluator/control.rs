@@ -508,7 +508,7 @@ impl ConstEval<'_, '_> {
             return self.logic_literal(expr, args);
         }
         // a probe, a probe function's call included, has its value from the run (§14.1)
-        if matches!(&self.design.expression_node(expr).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. }) {
+        if self.design.call_is_probe(expr) {
             return Err(ConstFault::Dynamic { expression: expr, what: "a probe".to_string() });
         }
         let function = match self.types.callee(expr) {

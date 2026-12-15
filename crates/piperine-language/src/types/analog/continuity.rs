@@ -98,7 +98,7 @@ impl AnalogTyping<'_, '_> {
     fn continuous_now(&mut self, expr: BodyExpressionId) -> bool {
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
-            BodyExpressionKind::Call { class: CallClass::Probe, .. } => return true,
+            BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(expr) => return true,
             // `p.inflow()` is a probe of the ammeter branch (§6 rule 5).
             BodyExpressionKind::MethodCall { resolution, .. } if Builtin::resolved(self.state.design, *resolution) == Some(Builtin::Inflow) => return true,
             BodyExpressionKind::Path(path) => {

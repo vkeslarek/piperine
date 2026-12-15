@@ -67,6 +67,15 @@ impl Design {
         self.probe_role(resolution).is_some()
     }
 
+    /// Whether the call `expression` is a probe: its callee is a path, written with any number of segments, that names a
+    /// probe function of `std` or a function that forwards to one (`potential`, `flow`, `v`, `i`). A probe is a call of
+    /// the function its path resolves to; it has no class of its own.
+    pub fn call_is_probe(&self, expression: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Call { callee, .. } = &self.expression_node(expression).kind else { return false };
+        let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return false };
+        self.path_node(*path).segments.last().is_some_and(|segment| self.names_probe(segment.resolution))
+    }
+
     /// Whether `resolution` names a probe function written in MSL, not `potential` or `flow` themselves.
     pub fn names_written_probe(&self, resolution: PomResolution) -> bool {
         self.names_probe(resolution) && self.language_items().probe_role(resolution).is_none()

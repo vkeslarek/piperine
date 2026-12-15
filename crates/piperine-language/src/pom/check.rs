@@ -122,7 +122,7 @@ impl Refs {
                 }
                 match class {
                     CallClass::Instance { module, via } => self.resolved.extend(module.iter().chain(via)),
-                    CallClass::Unclassified | CallClass::Function | CallClass::Probe => {}
+                    CallClass::Unclassified | CallClass::Function => {}
                 }
             }
             BodyExpressionKind::MethodCall { receiver: recv, generics, arguments: args, resolution: res, .. } => {

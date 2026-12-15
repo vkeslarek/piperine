@@ -130,7 +130,7 @@ impl ExpressionTyping<'_, '_> {
         for e in exprs {
             match &self.state.design.expression_node(*e).kind {
                 // a probe reads the solve: through a handle a function may write one (§3 rule 7, GN-12)
-                BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. } => class.solve_reading = true,
+                BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(*e) => class.solve_reading = true,
                 BodyExpressionKind::Call { callee, .. } => match self.callee_resolution(*callee) {
                     // a core function reads the solve when `std::core::solve` declares it (§3 table, §14.4); `analysis` and
                     // `temperature()` are constant during an analysis, so a function that reads only them is pure

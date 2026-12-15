@@ -65,8 +65,8 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 9 | `extern` (new use) | `ModuleData::abi`; `ReflectedModule::abi` |
 | 10 | `analog` | `BehaviorKind::Analog`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::analog_blocks` |
 | 11 | `digital` | `BehaviorKind::Digital`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::digital_blocks` |
-| 12 | `potential` | `BodyExpressionKind::Call` with `CallClass::Probe` of the `std` function `potential`; `Design::probe_role` (`ProbeRole::Potential`) |
-| 13 | `flow` | `BodyExpressionKind::Call` with `CallClass::Probe` of the `std` function `flow`; `Design::probe_role` (`ProbeRole::Flow`) |
+| 12 | `potential` | `BodyExpressionKind::Call` of the `std` function `potential` (`Design::call_is_probe`); `Design::probe_role` (`ProbeRole::Potential`) |
+| 13 | `flow` | `BodyExpressionKind::Call` of the `std` function `flow` (`Design::call_is_probe`); `Design::probe_role` (`ProbeRole::Flow`) |
 | 15 | `+>` | `BodyStatementKind::Contribution`; `Contribution`, `Behavior::contributions` |
 | 16 | `<-` | `BodyStatementKind::Commit`; `Commit`, `ReflectedReaction::commits` |
 | 17 | optional trailing parameters | `PortData::default`; `ReflectedPort::default`, `ReflectedInstance::connection` (none for a left-out argument) |

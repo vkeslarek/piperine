@@ -58,9 +58,6 @@ pub enum CallClass {
         /// The template through which the instance was written, if any.
         via: Option<DeclarationId>,
     },
-    /// A call whose callee is a nature quantity (`v(p, n)`) or the built-in
-    /// `potential` / `flow`.
-    Probe,
 }
 
 /// What a `Path { ... }` expression is.

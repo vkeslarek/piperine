@@ -43,6 +43,9 @@ impl ExpressionTyping<'_, '_> {
         if let Some(found) = self.generics().parameter_decode(expr, *callee, args) {
             return found;
         }
+        if self.state.design.call_is_probe(expr) {
+            return self.analog().probe(expr, false);
+        }
         match class {
             CallClass::Function => {}
             CallClass::Instance { module: Some(module), .. } => return self.modules().placement(expr, *module),
@@ -60,7 +63,6 @@ impl ExpressionTyping<'_, '_> {
             }
             // any other head is a value called by its type: a function, else `E0180` (§1.5)
             CallClass::Instance { module: None, .. } => return self.value_call(expr, *callee, args),
-            CallClass::Probe => return self.analog().probe(expr, false),
             CallClass::Unclassified => {
                 self.refuse(file, node.span, ValueForm::CallThatIsNotFunctionCall);
                 return None;

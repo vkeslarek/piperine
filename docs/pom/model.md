@@ -1100,7 +1100,6 @@ What a call expression is.
 | `Unclassified` | — | Not classified (before resolution, or in a place it does not run). |
 | `Function` | — | A call of a function. |
 | `Instance` | `{ module: Option<DeclarationId>, via: Option<DeclarationId> }` | A module instantiation; `via` is the template it was written through. |
-| `Probe` | — | A call of `potential`, of `flow`, or of a function whose body is one such call over its own parameters (`v(p, n)`). |
 
 ### `StructClass`
 
@@ -1375,6 +1374,7 @@ The declarations of the language items of one design, found once from `std`'s ow
 | `names(resolution, item)` | Whether a name resolved to the declaration of `item`. |
 | `core_function(resolution)` | The core function of `std::core` a name resolved to, `None` for any other resolution. |
 | `names_probe_function(resolution)` | Whether a name resolved to `potential` or `flow`. |
+| `call_is_probe(expression)` | Whether a call's callee path (any spelling) names `potential`, `flow` or a function that forwards to one. |
 | `probe_role(resolution)` | The quantity a call of `potential` or `flow` reads (`ProbeRole::Potential`, `ProbeRole::Flow`), `None` for any other name. |
 | `primitive(resolution)` | The `PrimitiveType` a name resolved to: one of the six intrinsic structs of `std::core`, or a prelude family name with its width; `None` for any other resolution. |
 | `prelude_family(name)` | What a prelude name of a family resolves to (`u8` is `PreludeFamily` of `UInt` with the width 8), `None` for any other name or when `std` declares no such family. |

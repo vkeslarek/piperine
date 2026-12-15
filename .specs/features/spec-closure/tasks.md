@@ -5141,7 +5141,7 @@ T461 -> T462
 
 **Done when**:
 
-- [ ] `resolve::a_probe_is_its_std_function_by_any_path` passes (`lang-pom`)
+- [x] `resolve::a_probe_is_its_std_function_by_any_path` passes (`lang-pom`)
 
 **Tests**: unit: `crates/piperine-language/tests/pom/resolve.rs`
 **Gate**: Build; Run lang-pom

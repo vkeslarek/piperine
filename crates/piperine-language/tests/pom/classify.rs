@@ -25,6 +25,15 @@ impl ClassReading {
             .collect()
     }
 
+    /// The text of every call of the root file that is a probe, in source order.
+    fn probe_texts(design: &Design) -> Vec<String> {
+        (0..design.expression_count())
+            .map(|i| design.expression(BodyExpressionId(i as u32)))
+            .filter(|e| !e.enclosing().file().owning_crate().is_std() && design.call_is_probe(e.id()))
+            .map(|e| e.text().to_string())
+            .collect()
+    }
+
     /// The class of every `Name { .. }` expression of the root file, with its text.
     fn struct_classes(design: &Design) -> Vec<(String, StructClass)> {
         (0..design.expression_count())
@@ -416,7 +425,13 @@ analog for M {
     // Every one of them is a probe; so is the built-in `potential`.
     let classes = ClassReading::call_classes(&design);
     for call in ["v(a)", "v(b)", "temp(t)", "i(a)", "v(q)", "potential(o)"] {
-        assert_eq!(classes.iter().find(|(t, _)| t == call).unwrap().1, CallClass::Probe, "{call}");
+        // T147: a probe has no class of its own: it is a call of its function, and the design knows it by its callee
+        let (_, class) = classes.iter().find(|(t, _)| t == call).unwrap();
+        assert_eq!(*class, CallClass::Function, "{call}");
+    }
+    let probes = ClassReading::probe_texts(&design);
+    for call in ["v(a)", "v(b)", "temp(t)", "i(a)", "v(q)", "potential(o)"] {
+        assert!(probes.iter().any(|t| t == call), "{call}");
     }
     // A name that is no alias is still reported once; an alias is not.
     assert_eq!(PomSource::codes(&design), ["E0161"]);

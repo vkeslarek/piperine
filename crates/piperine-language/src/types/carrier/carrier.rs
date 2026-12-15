@@ -232,7 +232,7 @@ impl CarrierTyping<'_, '_> {
                 Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => Some("a carrier"),
                 _ => None,
             },
-            BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. } => Some("a probe"),
+            BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(init) => Some("a probe"),
             _ => None,
         };
         if let Some(what) = what {

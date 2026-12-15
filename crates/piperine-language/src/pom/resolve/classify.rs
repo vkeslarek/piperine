@@ -666,16 +666,6 @@ impl<'design> Classifier<'design> {
 
 
 
-    /// A call of a probe (`potential`, `flow`, or a function whose body is one call of a probe over its parameters, as
-    /// `v` and `i` are, §14.1): the path of the callee and what it names. Which natures the probe reads is the checker's
-    /// question (the bounds of the probe function's first parameter).
-    fn probe_callee(&self, callee: BodyExpressionId) -> Option<(PathId, PomResolution)> {
-        let BodyExpressionKind::Path(path) = &self.design.expression_node(callee).kind else { return None };
-        let [segment] = self.design.path_node(*path).segments.as_slice() else { return None };
-        self.design.names_probe(segment.resolution).then_some((*path, segment.resolution))
-    }
-
-
     /// What the named arguments of a call name: an optional parameter (a port or a
     /// function parameter written `Option<..>`) that no earlier argument bound.
     /// Any other name is `E0140` and its slot stays unresolved (§3.2.9).
@@ -729,16 +719,6 @@ impl<'design> Classifier<'design> {
             let expr = BodyExpressionId(i as u32);
             let node = self.design.expression_node(expr);
             let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { continue };
-            if let Some((path, resolution)) = self.probe_callee(*callee) {
-                out.segments.push((path, 0, resolution));
-                // a probe is first a call of its function: its named arguments name that function's parameters (§3.2.9)
-                let arguments = match resolution {
-                    PomResolution::Declaration(function) => self.named_arguments(function, args, node.owner, out),
-                    _ => Vec::new(),
-                };
-                out.calls.push(CallFacts { expression: expr, class: CallClass::Probe, arguments, params: Vec::new() });
-                continue;
-            }
             let (class, target) = self.callee_class(*callee, templates);
             let from = node.owner;
             let facts = match target.map(|t| (t, &self.design.declaration_data(t).kind)) {

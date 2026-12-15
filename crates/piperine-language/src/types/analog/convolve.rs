@@ -3,7 +3,7 @@
 //! or a `let`, a function or a placement that reads one is later than `analysis`, and the argument is `E0458`. The judgement
 //! is the checker's continuity (`continuity.rs`), which follows a name to the expression that gave it its value.
 
-use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind};
+use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind};
 
 use super::AnalogTyping;
 
@@ -45,7 +45,7 @@ impl AnalogTyping<'_, '_> {
         }
         let mut below = Vec::new();
         BodyWalk::new(self.state.design).descendants_depth_first(argument, &mut below);
-        below.iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Call { class: CallClass::Probe, .. }))
+        below.iter().any(|e| self.state.design.call_is_probe(*e))
     }
 
     /// The name of the module whose `analog` block or body writes `expr`.

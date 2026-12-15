@@ -552,7 +552,7 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         // a `fn` called in a value that is differentiated is expanded where it stands (`expansion.rs`)
-        if scope.analog.differentiated && class != CallClass::Probe && let Some(expanded) = self.analog().expand_function_call(scope, expr) {
+        if scope.analog.differentiated && !self.state.design.call_is_probe(expr) && let Some(expanded) = self.analog().expand_function_call(scope, expr) {
             return expanded;
         }
         // a call of a generic function is typed (generics T20 to T23) and instantiated by T33 and T34: until
@@ -595,7 +595,7 @@ impl ValueLowering<'_, '_, '_> {
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
         match (class, self.state.types.callee(expr)) {
-            (CallClass::Probe, _) => self.analog().lower_probe(scope, expr, ty, origin),
+            _ if self.state.design.call_is_probe(expr) => self.analog().lower_probe(scope, expr, ty, origin),
             // A function that emits is no IR function: its call is inlined where it stands (§19 rule 10).
             (_, Some(Callee::Function(function))) if self.digital().is_inlined(function) => self.digital().inline_emitting_value(scope, function, args, origin),
             // A recursion reached from an `analog` block is expanded where it is called (§3 rule 12, `unroll.rs`).

@@ -211,8 +211,7 @@ its authored shape.
 | Shape | Slot | Value | When |
 | --- | --- | --- | --- |
 | `path(..)` | `BodyExpressionKind::Call::class` | `CallClass::Instance { module, via }` | the callee names a module, or a value that names one (`via` is that template, param, binding or function) |
-| | | `CallClass::Probe` | the callee is `potential`, `flow`, or a function whose body is one call of either over its own parameters (`v`, `i`, ..) |
-| | | `CallClass::Function` | otherwise |
+| | | `CallClass::Function` | otherwise; a probe is a call of `potential`, `flow` or a function that forwards to one, and `Design::call_is_probe` answers it from the callee's path |
 | `Path { .. }` | `BodyExpressionKind::Struct::class` | `StructClass::Template(decl)` | the path names a module |
 | | | `StructClass::BundleLiteral` | the path names a bundle |
 | | | `StructClass::StructLiteral` | otherwise |
@@ -247,7 +246,9 @@ let class = |name: &str| match top.named(name).unwrap().value().unwrap().kind() 
 };
 assert!(matches!(class("c"), CallClass::Instance { module: Some(_), .. }));
 assert_eq!(class("h"), CallClass::Function);
-assert_eq!(class("p"), CallClass::Probe);
+assert_eq!(class("p"), CallClass::Function);
+let probe = top.named("p").unwrap().value().unwrap();
+assert!(design.call_is_probe(probe.id()));
 ```
 
 ## Members

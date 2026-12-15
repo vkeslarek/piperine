@@ -224,6 +224,25 @@ fn name02_ac2_model_writes_un_fn_usize_isize_resolve() {
 }
 
 #[test]
+fn a_probe_is_its_std_function_by_any_path() {
+    // NAME-01 (T147): a probe is a call of the `std` function its path resolves to, written with any path, and has no class
+    // of its own; a model's own function named `flow` is no probe.
+    use piperine_language::pom::{BodyExpressionId, BodyExpressionKind, CallClass};
+    let src = "fn probes<N: Nature>(n: N) { potential(n); std::core::solve::potential(n); std::core::solve::flow(n); }\nfn flow(x: f64) -> f64 { x }\nfn plain() -> f64 { flow(1.0) }\n";
+    let design = PomSource::with_core(src);
+    let calls: Vec<_> = (0..design.expression_count())
+        .map(|i| design.expression(BodyExpressionId(i as u32)))
+        .filter(|e| !e.enclosing().file().owning_crate().is_std() && matches!(e.kind(), BodyExpressionKind::Call { .. }))
+        .collect();
+    let probes: Vec<bool> = calls.iter().map(|call| design.call_is_probe(call.id())).collect();
+    assert_eq!(probes, [true, true, true, false], "{:?}", design.diagnostics());
+    for call in calls {
+        let BodyExpressionKind::Call { class, .. } = call.kind() else { unreachable!() };
+        assert_eq!(*class, CallClass::Function, "a probe is an ordinary call of its function");
+    }
+}
+
+#[test]
 fn name01_ac4_std_item_named_short_name_full_path() {
     // NAME-01 AC 4: a `std` item named by its short name, by its full path or through a re-export is one item:
     // `potential(n)`, `std::core::solve::potential(n)` and `m::reads(n)` are the one probe, `bool` and `std::core::bool`
