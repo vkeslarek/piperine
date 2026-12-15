@@ -282,7 +282,6 @@ spec-closure	C54	run lang-elab-digital names no test carrier_methods::name04_ac2
 spec-closure	C55	run lang-types-carriers names no test carrier_methods::name04_ac3_carrier_method_called_receiver_no_impl_report
 spec-closure	C56	run lang-types-generics names no test generic_modules::name04_ac4_probe_carrier_method_checked_definition_bounds_n
 spec-closure	C57	run lang-types-carriers names no test carriers::name04_ac5_nature_has_several_impl_resolve_x_v
-spec-closure	C68	run lang-types-generics names no test lookup::name06_ac6_encode_decode_width_used_concrete_type_implements
 spec-closure	C70	run lang-types-values names no test operators::name07_ac1_declare_add_sub_mul_div_rem_neg
 spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
 spec-closure	C72	run lang-types-values names no test operators::name07_ac3_operator_applied_operands_no_impl_report_e0180

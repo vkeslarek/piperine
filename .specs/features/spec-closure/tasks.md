@@ -5731,7 +5731,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C68 (NAME-06 AC 6): `lookup::name06_ac6_encode_decode_width_used_concrete_type_implements` passes (`lang-types-generics`)
+- [x] C68 (NAME-06 AC 6): `lookup::name06_ac6_encode_decode_width_used_concrete_type_implements` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics

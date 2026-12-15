@@ -177,3 +177,24 @@ fn a_name_the_project_defines_is_no_removed_name() {
     assert_eq!(GenericSources::codes_of(&defined), ["E0161"]);
     assert_eq!(defined[0].diagnostic.help, None, "the project defines `high`, so the removed-name help would mislead: {defined:?}");
 }
+
+#[test]
+fn name06_ac6_encode_decode_width_used_concrete_type_implements() {
+    // `encode`, `decode` and `WIDTH` of a concrete type that implements `Repr` are the functions of `Repr`, found by the lookup of
+    // §3.7.8 like any other: rank 1 first, so an inherent function of the same name hides the trait's, which stays reachable by path
+    let types = |items: &str, body: &str, names: &[&str]| GenericSources::analog_types(items, body, names);
+    let flag = "#[derive(PartialEq)] enum Flag { Off, On }\n\
+                impl Repr for Flag { const WIDTH: u32 = 1; fn encode(self) -> [bool; 1] { [self == Flag::On] } fn decode(levels: [bool; 1]) -> Option<Flag> { if levels[0] { Some(Flag::On) } else { Some(Flag::Off) } } }\n";
+    let used = "let f = Flag::On; let l = f.encode(); let w = Flag::WIDTH; let d = Flag::decode(l); let p = Repr::encode(f);";
+    assert_eq!(types(flag, used, &["l", "w", "d", "p"]), Ok(vec!["l = [bool; 1]".to_string(), "w = u32".to_string(), "d = Option<Flag>".to_string(), "p = [bool; 1]".to_string()]));
+    // an inherent `encode` is rank 1 and hides the `Repr` one; the path form reaches it
+    let hidden = format!("{flag}impl Flag {{ fn encode(self) -> u8 {{ 7 }} }}\n");
+    assert_eq!(types(&hidden, "let f = Flag::On; let l = f.encode(); let p = Repr::encode(f);", &["l", "p"]), Ok(vec!["l = u8".to_string(), "p = [bool; 1]".to_string()]));
+    // a trait of the project that gives `encode` to a type with no `Repr` is a candidate for it
+    let own = "struct Raw { a: f64 }\ntrait Pack { fn encode(self) -> u8; }\nimpl Pack for Raw { fn encode(self) -> u8 { 1 } }\n";
+    assert_eq!(types(own, "let r = Raw { a: 1.0 }; let l = r.encode();", &["l"]), Ok(vec!["l = u8".to_string()]));
+    // two traits in one rank are `E0164` here as anywhere: `Flag` implements `Repr` and a project trait of its own
+    let twice = format!("{flag}trait Pack {{ fn encode(self) -> u8; }}\nimpl Pack for Flag {{ fn encode(self) -> u8 {{ 1 }} }}\n");
+    let found = types(&twice, "let f = Flag::On; let l = f.encode();", &["l"]).expect_err("two traits give `encode`");
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0164"], "{found:?}");
+}

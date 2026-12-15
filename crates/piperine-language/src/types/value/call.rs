@@ -165,7 +165,11 @@ impl ExpressionTyping<'_, '_> {
         if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.is_core_function()) {
             return self.analog().core_function_call(expr, function, item, args);
         }
-        self.reach(function);
+        // the function a path to a trait function reaches is the impl's own, chosen by the receiver (`trait_path_call`), not
+        // the trait's, whose signature may name `Self::WIDTH`
+        if !self.is_trait_function(function) {
+            self.reach(function);
+        }
         self.refuse_outside_class(expr, function);
         self.modules().emitting_call(expr, function);
         self.check_call_class(expr, function);
