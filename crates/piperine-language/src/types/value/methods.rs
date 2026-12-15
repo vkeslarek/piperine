@@ -81,8 +81,14 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn trait_path_call(&mut self, expr: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        let Some((first, rest)) = args.split_first() else {
+        let takes_self = self.state.design.declaration_data(function).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
+        // a function with no `self` has no first argument to be `Self`: it is called through a type, `T::f(..)`; written as
+        // `Tr::f(..)` its `Self` would come from the type expected, which this check does not carry, so it is refused by name
+        let (Some((first, rest)), true) = (args.split_first(), takes_self) else {
             self.refuse(file, span, GenericsForm::CallOfTraitFunctionWithNoReceiver);
+            for arg in args {
+                self.infer(arg.value);
+            }
             return None;
         };
         if let Some(read) = self.carrier_trait_call(expr, function, first.value, rest) {
@@ -107,22 +113,52 @@ impl ExpressionTyping<'_, '_> {
         self.method_call_of(expr, first.value, &recv_ty, item, rest)
     }
 
-    /// `Type::f(args)` of a function the trait declares with no `self`, written through a struct or an enum that implements the
-    /// trait by a derive (`Pair::decode(levels)`): `Self` is that type. `None` when the call is no such one.
+    /// The type a path writes before its last segment, when that is a type with items of its own: a struct or an
+    /// enum (`Pair`), a primitive (`u8`, §1.1.9) or a family with its width (`UInt::<8>`). `None` for any other owner.
+    pub(in crate::types) fn path_owner_type(&mut self, callee: BodyExpressionId) -> Option<CheckedType> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
+        let segments = self.state.design.path_node(*path).segments.clone();
+        let [.., owner, _] = segments.as_slice() else { return None };
+        let items = self.state.design.language_items();
+        if let Some(crate::pom::PrimitiveType::Number { family, width: None }) = items.primitive(owner.resolution) {
+            let written = GenericsSolver::angle_arguments(owner.arguments.clone());
+            let width = match written.first() {
+                Some(crate::pom::GenericArgumentNode::Const(expr)) => self.fold_length(*expr)?,
+                _ => return None,
+            };
+            return CheckedType::primitive(crate::pom::PrimitiveType::Number { family, width: Some(u8::try_from(width).ok()?) });
+        }
+        if let Some(primitive) = items.primitive(owner.resolution) {
+            return CheckedType::primitive(primitive);
+        }
+        let crate::pom::PomResolution::Declaration(declared) = owner.resolution else { return None };
+        match self.state.design.declaration_data(declared).kind {
+            DeclarationKind::Struct(_) => Some(CheckedType::structure(declared)),
+            DeclarationKind::Enum(_) => Some(CheckedType::enumeration(declared)),
+            _ => None,
+        }
+    }
+
+    /// `Type::f(args)` of a function a trait declares, written through the type (`Pair::decode(levels)`, `u8::decode(levels)`,
+    /// `u8::encode(x)`): the type is `Self`. A function with no `self` takes its `Self` from the type written, never from its
+    /// first argument; one with a `self` is called as `Tr::f(x)` is. `E0187` when the type does not implement the trait.
+    /// `None` when the call is written through no type.
     pub(super) fn trait_function_of_type(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
         let trait_decl = self.state.design.declaration_data(function).parent?;
+        let own = self.path_owner_type(callee)?;
         let takes_self = self.state.design.declaration_data(function).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
-        let segments = self.state.design.path_node(*path).segments.as_slice();
-        let [.., owner, _] = segments else { return None };
-        let crate::pom::PomResolution::Declaration(declared) = owner.resolution else { return None };
-        let own = match self.state.design.declaration_data(declared).kind {
-            DeclarationKind::Struct(_) => CheckedType::structure(declared),
-            DeclarationKind::Enum(_) => CheckedType::enumeration(declared),
-            _ => return None,
-        };
-        if takes_self || !self.state.traits.derives_trait(&own, trait_decl) {
+        if takes_self {
             return None;
+        }
+        let table = std::rc::Rc::clone(&self.state.traits);
+        if table.implementation(function, &own, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)).is_none() {
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", own.name(self.checker.state.design)), "a type that does not implement the trait");
+            for arg in args {
+                self.infer(arg.value);
+            }
+            return Some(None);
         }
         let (params, ret) = self.declared_signature(function)?;
         let mut substitution = Substitution::new();
@@ -130,6 +166,28 @@ impl ExpressionTyping<'_, '_> {
         let params: Vec<CheckedType> = params.iter().map(|param| self.settle_repr_width(trait_decl, &own, substitution.apply(param))).collect();
         let ret = self.settle_repr_width(trait_decl, &own, substitution.apply(&ret));
         Some(self.finish_call(expr, callee, function, params, ret, args))
+    }
+
+    /// `u8::decode(l)`, `u8::encode(x)`: a function of a trait named through a primitive, which the POM leaves for the checker
+    /// (the type is no declaration to search). The function is the one the lookup of §3.7.8 finds on the primitive, taken to
+    /// its trait's declaration, and the call is then typed as through any other type. `None` when the callee is no such path.
+    pub(in crate::types) fn primitive_owned_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
+        let last = self.state.design.path_node(*path).segments.last()?.clone();
+        if !matches!(last.resolution, crate::pom::PomResolution::Deferred(_)) {
+            return None;
+        }
+        let own = self.path_owner_type(callee)?;
+        let lookup = std::rc::Rc::clone(&self.state.lookup);
+        let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
+        let found = lookup.candidates(&own, &last.name.text, calling_crate, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound));
+        let MethodCandidates::One(function) = found else { return None };
+        let trait_declaration = self.trait_of_function(function)?;
+        let declared = self.state.traits.item(trait_declaration, &last.name.text)?;
+        if let Some(typed) = self.trait_function_of_type(expr, callee, declared, args) {
+            return Some(typed);
+        }
+        Some(self.trait_path_call(expr, declared, args))
     }
 
     /// `Changes::changed(x)`, `Changes::prev(x)`, `Shared::others(x)` and `Conserved::inflow(x)` (§3.1.3): a carrier method called

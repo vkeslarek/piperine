@@ -298,3 +298,24 @@ fn a_method_on_a_type_parameter_and_on_self_in_a_trait_body_is_found_by_the_one_
     let by_path = GenericSources::standard_codes("trait Base { fn f(self) -> u8; }\ntrait Sub: Base { fn f(self) -> u8; }\nfn g<T: Sub>(x: T) -> u8 { Base::f(x) }\n");
     assert_eq!(by_path, Vec::<String>::new(), "the path form selects one");
 }
+
+#[test]
+fn a_derive_is_an_impl_and_a_primitive_owns_its_functions() {
+    // §3.7.6, §22.7: a derive gives an impl, so a written one beside it is two impls of one trait for one type
+    let derived = "#[derive(Repr)] struct S { a: bool }\n";
+    assert_eq!(GenericSources::standard_codes(derived), Vec::<String>::new());
+    let twice = GenericSources::standard_codes(&format!("{derived}impl Repr for S {{ const WIDTH: usize = 1; fn encode(self) -> [bool; 1] {{ [self.a] }} fn decode(levels: [bool; 1]) -> Option<S> {{ Some(S {{ a: levels[0] }}) }} }}\n"));
+    assert_eq!(twice, ["E0187"], "a derive and a written impl of Repr for S");
+    // §3.7.8, §1.1.9: `T::f` with a primitive owner, as `u8::MAX`; `Self` of a function with no `self` comes from the type
+    for call in ["u8::decode(l)", "UInt::<8>::decode(l)"] {
+        let found = GenericSources::standard_found(&format!("fn d(l: [bool; 8]) -> Option<u8> {{ {call} }}\n"));
+        assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "{call}: {found:?}");
+    }
+    let encoded = GenericSources::standard_found("fn e(x: u8) -> [bool; 8] { u8::encode(x) }\n");
+    assert_eq!(GenericSources::codes_of(&encoded), Vec::<String>::new(), "{encoded:?}");
+    // `Repr::decode(l)` has no `self`: the first argument is never `Self` (the false `E0187` of `[bool; 8]` not implementing
+    // `Repr`); written with no type it is refused by name, and written through the type it is the call above
+    let by_trait = GenericSources::standard_found("fn d(l: [bool; 8]) -> Option<u8> { Repr::decode(l) }\n");
+    assert_eq!(GenericSources::codes_of(&by_trait), ["P0001"], "{by_trait:?}");
+    assert!(by_trait[0].diagnostic.message.contains("trait's function with no `self`"), "{by_trait:?}");
+}

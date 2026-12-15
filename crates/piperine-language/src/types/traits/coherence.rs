@@ -79,12 +79,15 @@ impl TraitTyping<'_, '_> {
         let table = std::rc::Rc::clone(&self.state.traits);
         let Some(position) = table.impls().iter().position(|entry| entry.declaration == decl) else { return };
         let current = table.impls()[position].clone();
-        // a hand-written `Repr` is held to its own rule (§2 rule 2), so only the declared traits are judged here
-        if current.trait_declaration.is_none() || current.language_trait == Some(LanguageItem::Repr) {
+        if current.trait_declaration.is_none() {
             return;
         }
+        // a hand-written `Repr` is held to its own rule (§2 rule 2), so it is judged here against a derive only: a derive
+        // is an `impl` too, and two of one trait for one type are `E0187` (§3.7.6)
+        let repr = current.language_trait == Some(LanguageItem::Repr);
         let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.declaration_data(decl).span);
-        for earlier in &table.impls()[..position] {
+        let others: Vec<_> = if repr { table.impls().iter().filter(|entry| entry.derived).cloned().collect() } else { table.impls()[..position].to_vec() };
+        for earlier in &others {
             if earlier.trait_declaration != current.trait_declaration || !table.overlap(earlier, &current, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
                 continue;
             }

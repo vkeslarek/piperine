@@ -36,7 +36,7 @@ impl ValueLowering<'_, '_, '_> {
             .state.impls
             .impls()
             .iter()
-            .filter(|entry| entry.language_trait == Some(crate::pom::LanguageItem::Repr))
+            .filter(|entry| entry.language_trait == Some(crate::pom::LanguageItem::Repr) && !entry.derived)
             .filter_map(|entry| match entry.target {
                 ImplTarget::Declared(decl) => Some((entry.declaration, decl)),
                 _ => None,

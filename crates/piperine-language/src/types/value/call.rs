@@ -33,6 +33,9 @@ impl ExpressionTyping<'_, '_> {
         if let Some(found) = self.generics().parameter_decode(expr, callee, args) {
             return Some(found);
         }
+        if let Some(found) = self.primitive_owned_call(expr, callee, args) {
+            return Some(found);
+        }
         self.state.design.call_is_probe(expr).then(|| self.analog().probe(expr, false))
     }
 

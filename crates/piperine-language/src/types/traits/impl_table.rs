@@ -55,6 +55,9 @@ pub struct ImplEntry {
     /// The value type the carriers are that the `impl` is written for, when it is written for a nature that takes one:
     /// `impl Bit` is `impl Bit<bool>` (§3.1.8), `impl Bit<[bool; 2]>` the carriers of two bools. `None` for every other `impl`.
     pub carried: Option<CarriedShape>,
+    /// Whether the entry is a `#[derive(..)]` and no `impl` block: `declaration` is then the struct or enum that writes
+    /// the derive, whose items are the trait's own (§2 rule 2).
+    pub derived: bool,
 }
 
 /// Every trait and `impl` of a design.
@@ -63,21 +66,31 @@ pub struct ImplTable<'d> {
     design: &'d Design,
     impls: Vec<ImplEntry>,
     traits: Vec<DeclarationId>,
-    /// The structs and enums that write `#[derive(Repr)]`: their impl of `Repr` is the derived one (§2 rule 2), which the
-    /// table holds beside the written `impl`s so that the lookup finds `encode`, `decode` and `WIDTH` on them.
-    derived_repr: Vec<DeclarationId>,
 }
 
 impl<'d> ImplTable<'d> {
+    /// The library traits a `#[derive(..)]` gives an `impl` of. The traits of H.8 (`PartialEq`, `Default`, ..) are held by
+    /// the checker's own rules of H.8, which a derive of them switches on; `Repr` is the one whose functions a call reaches.
+    const DERIVABLE: [LanguageItem; 1] = [LanguageItem::Repr];
+
     /// The table of `design`: its `impl`s in declaration order.
     pub fn new(design: &'d Design) -> ImplTable<'d> {
-        let impls = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter_map(|decl| Self::entry(design, decl)).collect();
+        let written = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter_map(|decl| Self::entry(design, decl));
+        let derived = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).flat_map(|decl| Self::derived_entries(design, decl));
+        let impls = written.chain(derived).collect();
         let traits = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Trait(_))).collect();
-        let derived_repr = (0..design.declaration_count())
-            .map(|i| DeclarationId(i as u32))
-            .filter(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_)) && DerivedTrait::is_listed(design, *decl, LanguageItem::Repr))
-            .collect();
-        ImplTable { design, impls, traits, derived_repr }
+        ImplTable { design, impls, traits }
+    }
+
+    /// The impls a struct or an enum gets from its `#[derive(..)]` (§2 rule 2): one entry for each derivable library trait
+    /// it lists, owned by the type, whose items are the trait's own. A derive writes no `impl` block, but it is an `impl`
+    /// all the same, so lookup, bounds and coherence read it as any other.
+    fn derived_entries(design: &Design, decl: DeclarationId) -> Vec<ImplEntry> {
+        if !matches!(design.declaration_data(decl).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_)) {
+            return Vec::new();
+        }
+        let listed = Self::DERIVABLE.into_iter().filter(|item| DerivedTrait::is_listed(design, decl, *item));
+        listed.filter_map(|item| design.language_items().declaration(item).map(|trait_decl| (item, trait_decl))).map(|(item, trait_decl)| ImplEntry { declaration: decl, trait_declaration: Some(trait_decl), trait_arguments: Vec::new(), language_trait: Some(item), target: ImplTarget::Declared(decl), carried: None, derived: true }).collect()
     }
 
     /// The `impl` blocks, in declaration order.
@@ -142,10 +155,11 @@ impl<'d> ImplTable<'d> {
     pub fn implementation(&self, trait_item: DeclarationId, ty: &CheckedType, oracle: BoundOracle<'_>) -> Option<DeclarationId> {
         let trait_decl = self.design.declaration_data(trait_item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_)))?;
         let name = self.design.declaration_data(trait_item).name.as_ref()?.text.clone();
-        let Some(entry) = self.impls.iter().find(|entry| entry.trait_declaration == Some(trait_decl) && self.applies(entry, ty, oracle)) else {
-            // a derive has no `impl` block: the trait's own function is the derived one
-            return self.derives_trait(ty, trait_decl).then_some(trait_item);
-        };
+        let entry = self.impls.iter().find(|entry| entry.trait_declaration == Some(trait_decl) && self.applies(entry, ty, oracle))?;
+        // a derive has no items of its own: the trait's own function is the derived one
+        if entry.derived {
+            return Some(trait_item);
+        }
         match self.item(entry.declaration, &name) {
             Some(own) => Some(own),
             None if self.has_default(trait_item) => Some(trait_item),
@@ -168,18 +182,7 @@ impl<'d> ImplTable<'d> {
 
     /// Whether `ty` implements the trait `trait_decl`, through an `impl` for it or a blanket one.
     pub fn implements(&self, ty: &CheckedType, trait_decl: DeclarationId, oracle: BoundOracle<'_>) -> bool {
-        !self.implementing(ty, trait_decl, oracle).is_empty() || self.derives_trait(ty, trait_decl)
-    }
-
-    /// Whether `ty` is a struct or an enum that writes `#[derive(Repr)]` and `trait_decl` is `Repr`: its impl is the derived one.
-    pub fn derives_trait(&self, ty: &CheckedType, trait_decl: DeclarationId) -> bool {
-        let is_repr = self.design.language_items().item(trait_decl) == Some(LanguageItem::Repr);
-        is_repr && matches!(ty, CheckedType::Struct(nominal) | CheckedType::Enum(nominal) if self.derived_repr.contains(&nominal.declaration))
-    }
-
-    /// The traits `ty` implements by a `#[derive]`, which has no `impl` block: `Repr` for a type that derives it.
-    pub fn derived_traits(&self, ty: &CheckedType) -> Vec<DeclarationId> {
-        self.design.language_items().declaration(LanguageItem::Repr).filter(|repr| self.derives_trait(ty, *repr)).into_iter().collect()
+        !self.implementing(ty, trait_decl, oracle).is_empty()
     }
 
     /// The `impl`s of the trait `trait_decl` that apply to `ty`, in declaration order: one for each
@@ -191,7 +194,7 @@ impl<'d> ImplTable<'d> {
     /// The `impl Repr for T` that lays out `ty` by hand (§2 rule 2), if the project writes one: the impls of `std` for the
     /// built-in types are the layouts of §2 rule 1, which the engine moves unchanged.
     pub fn hand_written_repr(&self, ty: &CheckedType) -> Option<&ImplEntry> {
-        self.impls.iter().find(|entry| entry.language_trait == Some(LanguageItem::Repr) && !self.design.is_declared_in_std(entry.declaration) && self.targets(entry, ty))
+        self.impls.iter().find(|entry| entry.language_trait == Some(LanguageItem::Repr) && !entry.derived && !self.design.is_declared_in_std(entry.declaration) && self.targets(entry, ty))
     }
 
     /// The traits `trait_decl` requires, as written after its name (§3.7.3).
@@ -294,7 +297,7 @@ impl<'d> ImplTable<'d> {
             None => (None, Vec::new()),
         };
         let language_trait = trait_decl.and_then(|trait_decl| design.language_items().item(trait_decl));
-        Some(ImplEntry { declaration: decl, trait_declaration: trait_decl, trait_arguments, language_trait, target: Self::target(design, decl, data.self_value_type), carried: Self::carried(design, data.self_value_type) })
+        Some(ImplEntry { declaration: decl, trait_declaration: trait_decl, trait_arguments, language_trait, target: Self::target(design, decl, data.self_value_type), carried: Self::carried(design, data.self_value_type), derived: false })
     }
 
     /// The type argument `self_ty` writes after a nature that takes one (`Logic` of `Bit<Logic>`), as a path's last segment
