@@ -55,17 +55,26 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The struct or the enum `decl` typed where it is declared, whether or not anything uses it: the same typing its first use
-    /// gives it, and its diagnostics. A struct that holds carriers is a bundle, typed where a module names it.
+    /// gives it, and its diagnostics. A struct that holds carriers is a bundle: its fields are typed as a module that names it types them.
     pub(in crate::types) fn declared_type(&mut self, decl: DeclarationId) {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         match &data.kind {
-            DeclarationKind::Struct(structure) if structure.bundle == Some(true) || self.holds_carriers(decl) => {}
+            DeclarationKind::Struct(structure) if structure.bundle == Some(true) || self.holds_carriers(decl) => self.declared_bundle(decl),
             DeclarationKind::Struct(_) => {
                 self.struct_type(decl, file, span);
             }
             _ => {
                 self.enum_type(decl, file, span);
+            }
+        }
+    }
+
+    /// The bundle `decl` typed where it is declared: the type each field writes, as a module that names the bundle types it.
+    fn declared_bundle(&mut self, decl: DeclarationId) {
+        for child in self.state.design.declaration_data(decl).children.clone() {
+            if let DeclarationKind::Field(field) = &self.state.design.declaration_data(child).kind {
+                self.modules().bundle_type(field.value_type);
             }
         }
     }
@@ -301,6 +310,7 @@ impl ExpressionTyping<'_, '_> {
             return Some(ty);
         }
         for (arg, field) in args.iter().zip(&layout) {
+            MemberVisibility::require(self, field.declaration, node.owner, file, arg.span);
             if arg.name.is_some() {
                 self.refuse(file, arg.span, ValueForm::NamedArgumentOfConstructor);
                 continue;
@@ -340,7 +350,11 @@ impl ExpressionTyping<'_, '_> {
                     Err(_) => layout.iter().find(|f| f.name.as_deref() == Some(name.text.as_str())),
                 };
                 match named {
-                    Some(field) => MemberVisibility::require(self, field.declaration, node.owner, file, node.span).then(|| field.value_type.clone()),
+                    // a private field is reported and still has its type, so what follows the access is typed as written
+                    Some(field) => {
+                        MemberVisibility::require(self, field.declaration, node.owner, file, node.span);
+                        Some(field.value_type.clone())
+                    }
                     None => self.no_field(file, node.span, &found, name),
                 }
             }

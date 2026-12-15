@@ -76,6 +76,21 @@ fn vis03_ac1_crate_checked_check_declaration_used_not_report() {
 }
 
 #[test]
+fn the_model_check_holds_an_unused_bundle_and_every_misplaced_attribute() {
+    // VIS-03: an unused bundle is typed field by field as a module that names it types it (`E0181`), once, whether it is used or not; an
+    // attribute A.1 does not allow is `E0904` in a library no top reaches, on a function and on the arm of a `match`
+    let (_, unused) = ModelCheck::errors("struct B { in a: Bit, b: [_; 2] }\nmodule Top() { }");
+    assert_eq!(CheckedSource::codes(&unused), ["E0181"]);
+    let (_, used) = ModelCheck::errors("struct B { in a: Bit, b: [_; 2] }\nmodule Top(p: B) { }");
+    assert_eq!(CheckedSource::codes(&used), ["E0181"], "the same diagnostic once the bundle is used, not two");
+    for (item, message) in [("#[bogus]\nfn g() -> f64 { 1.0 }", "is not one A.1 lists"), ("fn g(a: i32) -> f64 { match a { #[inline] 0 => 1.0, _ => 2.0 } }", "is not one A.1 lists")] {
+        let (_, found) = ModelCheck::errors(&format!("{item}\nmodule Top() {{ }}"));
+        assert_eq!(CheckedSource::codes(&found), ["E0904"], "{item}");
+        assert!(found[0].diagnostic.message.contains(message), "{}", found[0].diagnostic.message);
+    }
+}
+
+#[test]
 fn an_unreached_function_with_an_error_fails_the_model_check() {
     // GN-08 AC 3: `broken` is called by nothing, and the model check names it
     let (src, found) = ModelCheck::errors("fn broken(x: f64) -> bool { x + 1.0 }\nmodule Top() { }");

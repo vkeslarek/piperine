@@ -55,8 +55,19 @@ impl<'d> MemberVisibility<'d> {
         if self.is_inside(user, namespace, member) {
             return None;
         }
-        let name = data.name.as_ref().map_or("", |name| name.text.as_str());
-        Some(format!("`{name}` is private: without `pub` it is visible only in the namespace that declares it (§3.4.13)"))
+        Some(format!("the field {} is private: without `pub` it is visible only in the namespace that declares it (§3.4.13)", self.describe(member)))
+    }
+
+    /// How a message names `member`: its name, or for a positional field its position and the struct that holds it.
+    fn describe(&self, member: DeclarationId) -> String {
+        let data = self.design.declaration_data(member);
+        if let Some(name) = &data.name {
+            return format!("`{}`", name.text);
+        }
+        let owner = data.parent.map(|parent| self.design.declaration_data(parent));
+        let position = owner.map_or(0, |owner| owner.children.iter().take_while(|child| **child != member).filter(|child| matches!(self.design.declaration_data(**child).kind, DeclarationKind::Field(_))).count());
+        let holder = owner.and_then(|owner| owner.name.as_ref()).map_or("a tuple struct", |name| name.text.as_str());
+        format!("`{position}` of `{holder}`")
     }
 
     /// `E0161` at `span` of `file` when `member` is private to the declaration `user` that uses it (§3.4.13). Whether it was visible.

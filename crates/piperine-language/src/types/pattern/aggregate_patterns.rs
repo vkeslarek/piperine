@@ -48,7 +48,7 @@ impl PatternTyping<'_, '_> {
     }
 
     /// `P(a, b)` and `Tx::Data(a)` (§1.6.5): a tuple struct or a variant with positional fields.
-    pub(super) fn constructor_pattern(&mut self, file: FileId, span: Span, path: PathId, pats: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
+    pub(super) fn constructor_pattern(&mut self, file: FileId, user: DeclarationId, span: Span, path: PathId, pats: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
         let (owner, shape) = self.constructor_of(file, span, path, scrut)?;
         let layout = self.generics().instance_layout(owner, scrut)?;
         if layout.iter().any(|f| f.name.is_some()) {
@@ -56,6 +56,13 @@ impl PatternTyping<'_, '_> {
             return None;
         }
         let columns = self.positions(file, span, pats, layout.len())?;
+        // a position the pattern ignores (`_`, `..`) reads no field; any other reads it (§3.4.13)
+        for (field, column) in layout.iter().zip(&columns) {
+            if let Some(pat) = column.filter(|pat| !matches!(self.state.design.pattern_node(*pat).kind, BodyPatternKind::Wild | BodyPatternKind::Rest)) {
+                let at = self.state.design.pattern_node(pat).span;
+                MemberVisibility::require(self, field.declaration, user, file, at);
+            }
+        }
         let types: Vec<CheckedType> = layout.iter().map(|f| f.value_type.clone()).collect();
         let (parts, bound) = self.fields_matched(file, span, &columns, &types)?;
         Some(Matched::new(Self::product(&parts, shape), bound))

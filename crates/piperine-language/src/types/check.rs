@@ -155,11 +155,16 @@ impl<'d> Checker<'d> {
         CarrierTyping::new(self)
     }
 
-    /// Check `top` and everything it reaches: the table, or the diagnostics in source order.
-    pub(super) fn run(mut self, top: DeclarationId) -> Result<Types<'d>, Vec<DesignDiagnostic>> {
+    /// `E0904` for every attribute of the design that Appendix A.1 does not allow where it is written.
+    fn report_misplaced_attributes(&mut self) {
         for misplaced in AttributeCatalogue::misplaced(self.state.design) {
             self.coded(misplaced.file, "E0904", misplaced.span, misplaced.message, "an attribute A.1 does not allow here");
         }
+    }
+
+    /// Check `top` and everything it reaches: the table, or the diagnostics in source order.
+    pub(super) fn run(mut self, top: DeclarationId) -> Result<Types<'d>, Vec<DesignDiagnostic>> {
+        self.report_misplaced_attributes();
         self.reach(top);
         self.drain();
         for found in Checker::new(self.state.design).impl_diagnostics() {
@@ -186,6 +191,7 @@ impl<'d> Checker<'d> {
     /// Check every declaration of `items`, and what they reach, and keep only the diagnostics, in
     /// source order: the whole-model check (`crate_check.rs`), which builds no table.
     pub(super) fn run_model(mut self, items: &[DeclarationId]) -> Vec<DesignDiagnostic> {
+        self.report_misplaced_attributes();
         for item in items {
             self.reach(*item);
         }

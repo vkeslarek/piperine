@@ -35,3 +35,31 @@ fn vis01_ac1_private_field_read_written_struct_expression_named() {
         assert_eq!(Library::codes(use_site), Vec::<String>::new(), "`{use_site}` is `pub`");
     }
 }
+
+#[test]
+fn a_private_tuple_field_is_held_by_the_call_and_the_positional_pattern() {
+    // §3.4.13 field by field, §1.3.3 the call is the tuple form of the struct expression: `T(1.0, 2.0)` writes the private field 0 and
+    // `T(x, _)` reads it; a position the pattern ignores (`_`, `..`) reads nothing; the message names the field and its struct
+    let items = "mod lib { pub struct T(f64, pub f64); pub fn make_t() -> T { T(1.0, 2.0) } }\n";
+    let codes = |expression: &str| {
+        let src = format!("{items}module Top() {{ let v = {expression}; }}\n");
+        CheckedSource::standard_outcome(&src)
+    };
+    for expression in ["lib::T(1.0, 2.0)", "match lib::make_t() { lib::T(x, _) => x }", "match lib::make_t() { lib::T(x, y) => y }"] {
+        let found = codes(expression);
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0161"], "`{expression}`: {found:?}");
+        assert!(found[0].1.contains("`0` of `T`"), "the message names the position and the struct: {}", found[0].1);
+    }
+    assert_eq!(codes("lib::make_t().0")[0].1.contains("`0` of `T`"), true, "a read names it too");
+    for expression in ["match lib::make_t() { lib::T(_, y) => y }", "match lib::make_t() { lib::T(.., y) => y }", "lib::make_t().1"] {
+        assert_eq!(codes(expression), Vec::<(String, String)>::new(), "`{expression}` reads no private field");
+    }
+}
+
+#[test]
+fn a_write_to_a_private_field_reports_once_and_the_place_keeps_its_type() {
+    // the failed access still has the field's type, so `s` stays a `S` and nothing after it cascades into `E0186`
+    let src = format!("{}fn poke() -> f64 {{ let s = lib::make(); s.a = 2.0; s.b }}\nmodule Top() {{ let v = poke(); }}\n", Library::ITEMS);
+    let found = CheckedSource::standard_outcome(&src);
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0161"], "{found:?}");
+}
