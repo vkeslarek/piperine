@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, BuiltinKind, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
+use crate::pom::{NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 
 use crate::types::check::TypeCheckContext;
@@ -592,7 +592,7 @@ impl ExpressionTyping<'_, '_> {
     fn literal(&mut self, kind: &LiteralKind, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         match kind {
             // §1.4.2: a suffix gives the type; an SI-suffixed literal is always an `f64` (A.2 rule 1)
-            LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix() == "f32" => {
+            LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).has_single_suffix() => {
                 self.check_float_literal(file, span, raw, &CheckedType::F32);
                 Some(CheckedType::F32)
             }
@@ -623,13 +623,12 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn integer_literal(&mut self, file: FileId, span: Span, text: &str, expected: Option<&CheckedType>, negated: bool) -> Option<CheckedType> {
         let suffix = NumberLiteral::new(text).integer_suffix_text();
         let ty = match suffix {
-            "" => expected.cloned().unwrap_or(CheckedType::Integer(32)),
+            _ if suffix.is_empty() => expected.cloned().unwrap_or(CheckedType::Integer(32)),
             _ => {
-                let width = suffix[1..].parse::<u8>().unwrap_or(u8::MAX);
-                match (&suffix[..1], width) {
-                    ("u", 1..=128) => CheckedType::UnsignedInteger(u32::from(width)),
-                    ("i", 1..=128) => CheckedType::Integer(u32::from(width)),
-                    ("u" | "i", _) => {
+                match NumberFamily::of_name(suffix) {
+                    Some((NumberFamily::Unsigned, width)) => CheckedType::UnsignedInteger(u32::from(width)),
+                    Some((NumberFamily::Signed, width)) => CheckedType::Integer(u32::from(width)),
+                    _ if suffix.starts_with(['u', 'i']) => {
                         self.refuse_with(file, span, ValueForm::IntegerType, [suffix.to_string()]);
                         return None;
                     }
@@ -706,6 +705,8 @@ impl ExpressionTyping<'_, '_> {
                 self.report(file, Diagnostic::new("E0180", format!("mismatched types: {message}"), node.span, "`Option` of what?"));
                 None
             }
+            // a primitive type is no value (`bool`, `u8` below)
+            PomResolution::Declaration(_) if self.state.design.language_items().primitive(res).is_some() => self.primitive_as_value(*path, file, node.span),
             PomResolution::Declaration(decl) => {
                 let kind = self.state.design.declaration_data(decl).kind.clone();
                 match kind {
@@ -734,11 +735,8 @@ impl ExpressionTyping<'_, '_> {
                     }
                 }
             }
-            PomResolution::Builtin(id) if id.info().kind == BuiltinKind::Node => Some(CheckedType::AnyNode),
-            PomResolution::Builtin(id) => {
-                self.refuse_with(file, node.span, ValueForm::BuiltIn, [id.name().to_string()]);
-                None
-            }
+            PomResolution::Ground => Some(CheckedType::AnyNode),
+            PomResolution::PreludeFamily { .. } => self.primitive_as_value(*path, file, node.span),
             PomResolution::Deferred(_) => match self.carriers().width_read(expr) {
                 Some(width) => Some(width),
                 None => {
@@ -751,6 +749,13 @@ impl ExpressionTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// A primitive type written where a value goes (`u8`, `bool`): no value, `P0001` naming it as written.
+    fn primitive_as_value(&mut self, path: crate::pom::PathId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
+        let written = self.state.design.path_node(path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone());
+        self.refuse_with(file, span, ValueForm::BuiltIn, [written]);
+        None
     }
 
     /// `Owner::WIDTH`, the item `width` of `Repr` read through a type (§2): a `u32` known for every type with a `Repr`;

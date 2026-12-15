@@ -4,7 +4,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::Keyword;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BuiltinId, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, NumberFamily, PathId, PomResolution, BodyTypeId, BodyTypeKind};
+use crate::pom::{DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, NumberFamily, PathId, PrimitiveType, PomResolution, BodyTypeId, BodyTypeKind};
 
 use super::ExpressionTyping;
 use crate::types::analog::nature_rules::NatureRules;
@@ -33,17 +33,13 @@ impl ExpressionTyping<'_, '_> {
         false
     }
 
-    /// The type a built-in name written as a type stands for: a primitive or `Event`; any other built-in is
-    /// refused.
-    fn lower_builtin_type(&mut self, id: BuiltinId, path: PathId, file: FileId, span: Span) -> Option<CheckedType> {
-        if let Some(family) = id.number_family() {
-            return self.sized_type(file, span, path, family);
+    /// The type a primitive written as a type stands for (§1, `Event` §13): a family's own name takes its width argument
+    /// (`UInt<8>`), every other primitive is its type.
+    fn lower_primitive_type(&mut self, primitive: PrimitiveType, path: PathId, file: FileId, span: Span) -> Option<CheckedType> {
+        match primitive {
+            PrimitiveType::Number { family, width: None } => self.sized_type(file, span, path, family),
+            other => CheckedType::primitive(other),
         }
-        // §1: a primitive, `str` and `Event` (§13); any other built-in is refused
-        CheckedType::primitive(id).or_else(|| {
-            self.refuse_with(file, span, ValueForm::Type, [id.name().to_string()]);
-            None
-        })
     }
 
     /// The type node `Self` stands for when `ty` is written `Self` inside an `impl` (§1.2.13, §3.7.2): the `impl`'s own
@@ -74,7 +70,7 @@ impl ExpressionTyping<'_, '_> {
         }
         match &node.kind {
             BodyTypeKind::Path(path) => match self.state.design.type_resolution(ty) {
-                PomResolution::Builtin(id) => self.lower_builtin_type(id, *path, file, node.span),
+                resolution if let Some(primitive) = self.state.design.language_items().primitive(resolution) => self.lower_primitive_type(primitive, *path, file, node.span),
                 // §3.3: `Option<T>`, the enum of `std/option.msl`, is the checker's option type
                 PomResolution::Declaration(d) if self.state.design.language_items().item(d) == Some(LanguageItem::Option) => self.option_type(file, node.span, *path),
                 // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`

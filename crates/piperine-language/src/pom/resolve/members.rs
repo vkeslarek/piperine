@@ -7,7 +7,6 @@
 use std::collections::BTreeMap;
 
 use super::super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
-use super::super::builtin::BuiltinId;
 use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData};
 use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, BodyTypeId};
@@ -192,7 +191,7 @@ impl<'a> MemberResolution<'a> {
         let design = self.design;
         let in_impls = |target: DeclarationId| design.impls_while_resolving(target).into_iter().find_map(|i| self.child_fn(i, name)).map(PomResolution::Declaration);
         let carrier_method = |nature: Option<DeclarationId>| -> Option<PomResolution> {
-            BuiltinId::method_named(name).map(PomResolution::Builtin).or_else(|| {
+            design.language_items().carrier_method(design, name).map(PomResolution::Declaration).or_else(|| {
                 let nature = nature?;
                 in_impls(nature).or_else(|| {
                     let ty = design.discrete_value_while_resolving(nature)?.written;
@@ -215,8 +214,8 @@ impl<'a> MemberResolution<'a> {
             }
             MemberReceiver::Struct(s) => match in_impls(s) {
                 Some(found) => Some(found),
-                // a carrier method of the built-in catalogue on a whole bundle (§7 rule 12)
-                None if matches!(&design.declaration_data(s).kind, DeclarationKind::Struct(data) if data.bundle == Some(true)) && BuiltinId::method_named(name).is_some() => {
+                // a method of the carrier traits of `std::core` on a whole bundle (§7 rule 12)
+                None if matches!(&design.declaration_data(s).kind, DeclarationKind::Struct(data) if data.bundle == Some(true)) && design.language_items().carrier_method(design, name).is_some() => {
                     return (PomResolution::Unresolved, Misapplied::OnBundle(s));
                 }
                 None => None,

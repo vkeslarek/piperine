@@ -1,6 +1,6 @@
 //! What a call or a placement of the reachable set refers to: the row of a method, a built-in, a callee.
 
-use crate::pom::{CarrierMethod, DeclarationId, LanguageItem};
+use crate::pom::{DeclarationId, LanguageItem};
 
 use super::{Intrinsic, CheckedType};
 
@@ -359,14 +359,20 @@ pub enum Builtin {
 }
 
 impl Builtin {
-    /// The carrier method a method row of the builtin table is.
-    pub fn of(id: crate::pom::BuiltinId) -> Option<Builtin> {
-        match id.carrier_method()? {
-            CarrierMethod::Changed => Some(Builtin::Changed),
-            CarrierMethod::Previous => Some(Builtin::Prev),
-            CarrierMethod::Others => Some(Builtin::Others),
-            CarrierMethod::Inflow => Some(Builtin::Inflow),
+    /// The carrier method the language item `item` is: a method of the carrier traits of `std::core`.
+    pub fn of(item: LanguageItem) -> Option<Builtin> {
+        match item {
+            LanguageItem::ChangesChanged => Some(Builtin::Changed),
+            LanguageItem::ChangesPrevious => Some(Builtin::Prev),
+            LanguageItem::SharedOthers => Some(Builtin::Others),
+            LanguageItem::ConservedInflow => Some(Builtin::Inflow),
+            _ => None,
         }
+    }
+
+    /// The carrier method a method name resolved to, by the identity of its declaration.
+    pub fn resolved(design: &crate::pom::Design, resolution: crate::pom::PomResolution) -> Option<Builtin> {
+        design.language_items().resolved(resolution).and_then(Builtin::of)
     }
 }
 

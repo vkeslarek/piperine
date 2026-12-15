@@ -1,6 +1,6 @@
 //! The types of the supported subset, as data.
 
-use crate::pom::{BuiltinId, BuiltinRole, DeclarationId, Design, BodyExpressionId};
+use crate::pom::{DeclarationId, Design, BodyExpressionId, NumberFamily, PrimitiveType};
 
 /// A type of the subset. There is no inference variable but the capture of a function type ([`Capture`]): what is outside
 /// the subset is refused by the checker, never given a `CheckedType`. The one open type is [`CheckedType::Param`], a generic parameter of the
@@ -534,20 +534,20 @@ impl CheckedType {
         }
     }
 
-    /// The type a primitive entry of the built-in table is, by its row's role (not its spelling): a sized integer or float,
-    /// `bool`, `str`, `usize`, `isize` and `Event`. `None` for the families written with their width (`UInt<N>`), the bounds,
-    /// `gnd` and the carrier methods. The one place the primitive rows become types.
-    pub fn primitive(id: BuiltinId) -> Option<CheckedType> {
-        match (id.role(), id.width()) {
-            (BuiltinRole::SizedFloat, Some(width)) => CheckedType::float(u32::from(width)),
-            (BuiltinRole::SizedUnsigned, Some(width)) => Some(CheckedType::UnsignedInteger(u32::from(width))),
-            (BuiltinRole::SizedSigned, Some(width)) => Some(CheckedType::Integer(u32::from(width))),
-            (BuiltinRole::Bool, _) => Some(CheckedType::Bool),
-            (BuiltinRole::Str, _) => Some(CheckedType::Str),
-            (BuiltinRole::Usize, _) => Some(CheckedType::UnsignedInteger(64)),
-            (BuiltinRole::Isize, _) => Some(CheckedType::Integer(64)),
-            (BuiltinRole::Event, _) => Some(CheckedType::Event),
-            _ => None,
+    /// The type a primitive is, read from the intrinsic struct of `std::core` a name resolved to: a sized integer or float
+    /// (`u8`, `f64`, `usize`), `bool`, `str` and `Event`. `None` for a family written with its width argument (`UInt<N>`),
+    /// which the lowering of its arguments gives. The one place a primitive becomes a type.
+    pub fn primitive(primitive: PrimitiveType) -> Option<CheckedType> {
+        match primitive {
+            PrimitiveType::Bool => Some(CheckedType::Bool),
+            PrimitiveType::Str => Some(CheckedType::Str),
+            PrimitiveType::Event => Some(CheckedType::Event),
+            PrimitiveType::Number { family, width: Some(width) } => match family {
+                NumberFamily::Float => CheckedType::float(u32::from(width)),
+                NumberFamily::Unsigned => Some(CheckedType::UnsignedInteger(u32::from(width))),
+                NumberFamily::Signed => Some(CheckedType::Integer(u32::from(width))),
+            },
+            PrimitiveType::Number { width: None, .. } => None,
         }
     }
 

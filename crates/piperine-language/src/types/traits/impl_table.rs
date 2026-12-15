@@ -6,7 +6,7 @@
 //! implements a trait. A blanket `impl` applies to the types its bounds admit, which the table
 //! cannot decide alone, so each question that reaches one takes the check of a bound.
 
-use crate::pom::{BuiltinRole, DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NumberFamily, PomResolution, BodyTypeId, BodyTypeKind};
+use crate::pom::{DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NumberFamily, PomResolution, PrimitiveType, BodyTypeId, BodyTypeKind};
 
 use crate::types::generics::generics::{GenericBound, GenericSignature};
 use crate::types::CheckedType;
@@ -97,7 +97,7 @@ impl<'d> ImplTable<'d> {
     /// type itself (or left out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty`
     /// is defined only then.
     pub fn has_plain_partial_eq(&self, ty: &CheckedType) -> bool {
-        let is_bool = |argument: &BodyTypeId| matches!(self.design.type_resolution(*argument), PomResolution::Builtin(id) if id.role() == BuiltinRole::Bool);
+        let is_bool = |argument: &BodyTypeId| self.design.language_items().names(self.design.type_resolution(*argument), LanguageItem::Bool);
         let is_self = |entry: &ImplEntry, argument: &BodyTypeId| match (&entry.target, self.design.type_resolution(*argument)) {
             (ImplTarget::Declared(own), PomResolution::Declaration(named)) => *own == named,
             _ => false,
@@ -333,17 +333,17 @@ impl<'d> ImplTable<'d> {
             _ => return ImplTarget::Other,
         };
         match design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+            Some(resolution) if let Some(primitive) = design.language_items().primitive(resolution) => match primitive {
+                PrimitiveType::Number { family: NumberFamily::Unsigned, width: None } => ImplTarget::Integer { signed: false },
+                PrimitiveType::Number { family: NumberFamily::Signed, width: None } => ImplTarget::Integer { signed: true },
+                PrimitiveType::Number { family: NumberFamily::Float, width: None } => ImplTarget::Float,
+                other => CheckedType::primitive(other).filter(|ty| *ty != CheckedType::Event).map_or(ImplTarget::Other, ImplTarget::Primitive),
+            },
             Some(PomResolution::Declaration(target)) => match &design.declaration_data(target).kind {
                 DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) if design.declaration_data(target).parent == Some(decl) => ImplTarget::Blanket(bounds.iter().filter_map(|bound| GenericSignature::bound(design, *bound)).collect()),
                 DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Nature(_) | DeclarationKind::Module(_) => ImplTarget::Declared(target),
                 _ => ImplTarget::Other,
             },
-            Some(PomResolution::Builtin(id)) if let Some(family) = id.number_family() => match family {
-                NumberFamily::Unsigned => ImplTarget::Integer { signed: false },
-                NumberFamily::Signed => ImplTarget::Integer { signed: true },
-                NumberFamily::Float => ImplTarget::Float,
-            },
-            Some(PomResolution::Builtin(id)) => CheckedType::primitive(id).filter(|ty| *ty != CheckedType::Event).map_or(ImplTarget::Other, ImplTarget::Primitive),
             _ => ImplTarget::Other,
         }
     }

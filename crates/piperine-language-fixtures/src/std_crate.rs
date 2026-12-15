@@ -3,6 +3,8 @@
 use piperine_language::pom::{Design, StandardLibrary};
 use piperine_language::types::Types;
 
+use crate::pom::PomSource;
+
 /// A standard library of two files, `lib.msl` and `prelude.msl`, plus the namespaces a test adds, and the root crate
 /// that uses it.
 pub struct StdCrate {
@@ -15,14 +17,17 @@ pub struct StdCrate {
 }
 
 impl StdCrate {
-    /// A standard library whose prelude is `prelude`, and a root crate `root`.
+    /// A standard library whose prelude is `prelude`, and a root crate `root`. The library has the primitives of
+    /// `std/core.msl` ([`PomSource::primitives`]) in its namespace `core`, re-exported by the prelude: a name a model
+    /// writes, `f64` or `bool` among them, resolves to a declaration.
     pub fn declaring(prelude: &str, root: &str) -> Self {
-        Self { prelude: prelude.to_string(), namespaces: Vec::new(), root: root.to_string() }
+        Self { prelude: format!("pub use crate::core::*;\n{prelude}"), namespaces: vec![("core".to_string(), PomSource::primitives())], root: root.to_string() }
     }
 
     /// The same crates, the standard library also declaring the `pub` namespace `name` of the items `text` (its file
-    /// `<name>.msl`, named by a `pub mod` of the root of the standard library).
+    /// `<name>.msl`, named by a `pub mod` of the root of the standard library). A namespace of the same name is replaced.
     pub fn with_namespace(mut self, name: &str, text: &str) -> Self {
+        self.namespaces.retain(|(held, _)| held != name);
         self.namespaces.push((name.to_string(), text.to_string()));
         self
     }
@@ -40,12 +45,13 @@ impl StdCrate {
     }
 
     /// The same, with the core of the standard library and its carriers (`std/core.msl`, `std/carriers.msl`) over the
-    /// library traits: a prelude that declares a nature writes the impls of its capabilities.
+    /// library traits: a prelude that declares a nature writes the impls of its capabilities. The whole `std/core.msl`
+    /// takes the place of its primitives.
     pub fn with_core(self) -> Self {
         let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core");
         let carriers = StandardLibrary::file("std/carriers.msl").expect("the embedded library declares its carriers");
         let mut with = self.with_traits().with_namespace("core", core).with_namespace("carriers", carriers);
-        with.prelude.push_str("pub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\npub use crate::carriers::*;\n");
+        with.prelude.push_str("pub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\npub use crate::carriers::*;\n");
         with
     }
 

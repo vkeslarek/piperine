@@ -3,60 +3,305 @@
 //! resolution of every path in types, signatures and bodies, with the
 //! binding errors `E0161`, `E0330` and `E0457`.
 
-use piperine_language::pom::{BUILTINS, BuiltinKind, CoreFunctionClass, LanguageItem, BuiltinId};
+use piperine_language::pom::{CoreFunctionClass, DeclarationKind, LanguageItem, NumberFamily, PrimitiveType};
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::prelude_design::PreludeDesign;
 
 #[test]
-fn builtin_table_has_every_core_primitive() {
-    // Primitive types and the sized families.
-    for name in ["bool", "Event", "usize", "isize", "u1", "u8", "u128", "i1", "i64", "i128", "f16", "f32", "f64", "f128"] {
-        let id = BuiltinId::named(name).unwrap_or_else(|| panic!("`{name}` is a built-in"));
-        assert_eq!(id.info().kind, BuiltinKind::Type, "{name}");
-        assert_eq!(id.name(), name);
-    }
-    for name in ["u0", "u129", "i0", "i129", "f8", "f64x", "f", "u", "u01", "u+1"] {
-        assert!(BuiltinId::named(name).is_none(), "`{name}` is not a built-in");
-    }
-    // The prelude constants are items of `std::constants`, not rows (`the_constants_are_not_builtin`); `Option` and its
-    // variants are declared in `std/option.msl` (T111, S6).
-    for name in ["Option", "Some", "None"] {
-        assert!(BuiltinId::named(name).is_none(), "`{name}` is declared in `std::option`, not a row");
-    }
-    // Names that are standard library (section 14.13), not core, and the core primitives `std::core` declares: its
-    // functions, `Analysis`, its modules (T107) and `settle` (T107) have no row.
-    for name in ["idt", "transition", "above", "limexp", "discontinuity", "now", "temperature", "potential", "ddx", "analysis", "is_static", "Analysis"] {
-        assert!(BuiltinId::named(name).is_none(), "`{name}` is not core");
-    }
-    for name in ["ddt", "delay", "limit", "noise", "cross", "at", "settle", "bound_step"] {
-        assert!(BuiltinId::named(name).is_none(), "`{name}` is declared in `std::core`, not a row");
-    }
-}
-
-#[test]
-fn the_constants_are_not_builtin() {
-    // STD-15 AC 1: no row for the six constants of section 1.
-    for name in ["PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "Q", "K_B", "EPS0", "E"] {
-        assert!(BuiltinId::named(name).is_none(), "`{name}` is not a built-in");
-        assert!(BUILTINS.iter().all(|row| row.name != name), "the table has no row `{name}`");
-    }
-}
-
-#[test]
-fn the_core_rows_are_unchanged() {
-    // STD-15 AC 4: every other row is the row the table had before the constants left.
-    use BuiltinKind::*;
-    let rows = [
-        ("uN", Type, "§1"), ("iN", Type, "§1"), ("fN", Type, "§1"), ("bool", Type, "§1"), ("usize", Type, "§1"), ("isize", Type, "§1"),
-        ("UInt", Type, "§1"), ("Int", Type, "§1"), ("Float", Type, "§1"), ("Event", Type, "§13"),
-        ("Nature", Trait, "§4"), ("Fn", Trait, "§3"),
-        ("str", Type, "§1"), ("gnd", Node, "§6"),
-        ("changed", Method, "§14.9"), ("prev", Method, "§14.12"), ("others", Method, "§14.12"), ("inflow", Method, "§14.1"),
+fn every_primitive_name_resolves_to_its_declaration_in_std_core() {
+    // NAME-01, NAME-02: a primitive is an intrinsic struct of `std::core` the prelude names; `uN`, `iN`, `fN`, `usize` and
+    // `isize` are the prelude names of a family with their width (exception 7), and no other spelling is one.
+    let names = [
+        ("bool", PrimitiveType::Bool),
+        ("Event", PrimitiveType::Event),
+        ("str", PrimitiveType::Str),
+        ("usize", PrimitiveType::Number { family: NumberFamily::Unsigned, width: Some(64) }),
+        ("isize", PrimitiveType::Number { family: NumberFamily::Signed, width: Some(64) }),
+        ("u1", PrimitiveType::Number { family: NumberFamily::Unsigned, width: Some(1) }),
+        ("u8", PrimitiveType::Number { family: NumberFamily::Unsigned, width: Some(8) }),
+        ("u128", PrimitiveType::Number { family: NumberFamily::Unsigned, width: Some(128) }),
+        ("i1", PrimitiveType::Number { family: NumberFamily::Signed, width: Some(1) }),
+        ("i64", PrimitiveType::Number { family: NumberFamily::Signed, width: Some(64) }),
+        ("i128", PrimitiveType::Number { family: NumberFamily::Signed, width: Some(128) }),
+        ("f16", PrimitiveType::Number { family: NumberFamily::Float, width: Some(16) }),
+        ("f32", PrimitiveType::Number { family: NumberFamily::Float, width: Some(32) }),
+        ("f64", PrimitiveType::Number { family: NumberFamily::Float, width: Some(64) }),
+        ("f128", PrimitiveType::Number { family: NumberFamily::Float, width: Some(128) }),
     ];
-    let table: Vec<(&str, BuiltinKind, &str)> = BUILTINS.iter().map(|r| (r.name, r.kind, r.section)).collect();
-    assert_eq!(table, rows.to_vec());
+    let src: String = names.iter().enumerate().map(|(index, (name, _))| format!("fn f{index}(a: {name}) {{}}\n")).collect();
+    let design = PomSource::build(&src);
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    for (name, primitive) in names {
+        let resolution = NameResolutions::one(&design, name)[0];
+        assert_eq!(design.language_items().primitive(resolution), Some(primitive), "{name}");
+        let declaration = match resolution {
+            PomResolution::Declaration(declaration) | PomResolution::PreludeFamily { declaration, .. } => declaration,
+            other => panic!("`{name}` resolves to {other:?}"),
+        };
+        assert!(design.is_declared_in_std(declaration), "`{name}` is a declaration of `std`");
+    }
+    for name in ["u0", "u129", "i0", "i129", "f8", "f64x", "f", "u", "u01"] {
+        let design = PomSource::build(&format!("fn probe(a: {name}) {{}}\n"));
+        assert_eq!(PomSource::codes(&design), ["E0161"], "`{name}` names nothing");
+        assert_eq!(NameResolutions::one(&design, name), [PomResolution::Unresolved], "{name}");
+    }
 }
 
+#[test]
+fn the_constants_are_declarations_of_std() {
+    // STD-15 AC 1: the constants of §1 are items of `std::constants`, which the prelude names.
+    let names = ["PI", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT"];
+    let src: String = names.iter().enumerate().map(|(index, name)| format!("const C{index}: f64 = {name};\n")).collect();
+    let design = Design::builder().source("top.msl", &src).build();
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    for name in names {
+        let wanted = design.std_crate().find(&format!("constants::{name}")).unwrap_or_else(|| panic!("`{name}` is declared in `std::constants`"));
+        assert_eq!(NameResolutions::one(&design, name), [PomResolution::Declaration(wanted.id())], "{name}");
+    }
+}
+
+#[test]
+fn the_names_the_language_gave_are_language_items() {
+    // T144: the closed table of built-in names is gone; each name it held is a language item of `std::core`, found by its
+    // path once, and `gnd` is the one keyword that names a value.
+    let items = [
+        (LanguageItem::Bool, "core::bool"),
+        (LanguageItem::Str, "core::str"),
+        (LanguageItem::Event, "core::Event"),
+        (LanguageItem::UnsignedFamily, "core::UInt"),
+        (LanguageItem::SignedFamily, "core::Int"),
+        (LanguageItem::FloatFamily, "core::Float"),
+        (LanguageItem::NatureBound, "core::Nature"),
+        (LanguageItem::FnBound, "core::Fn"),
+        (LanguageItem::ChangesChanged, "core::Changes::changed"),
+        (LanguageItem::ChangesPrevious, "core::Changes::prev"),
+        (LanguageItem::SharedOthers, "core::Shared::others"),
+        (LanguageItem::ConservedInflow, "core::Conserved::inflow"),
+    ];
+    let design = Design::builder().source("top.msl", "").build();
+    for (item, path) in items {
+        assert_eq!(item.path(), path, "{item:?}");
+        let declared = design.std_crate().find(path).unwrap_or_else(|| panic!("`{path}` is declared"));
+        assert_eq!(design.language_items().declaration(item), Some(declared.id()), "{item:?}");
+    }
+    assert_eq!(PomResolution::GROUND_KEYWORD, "gnd");
+}
+
+#[test]
+fn name01_ac1_resolve_name_model_keyword_appendix_declaration_crate() {
+    // NAME-01 AC 1: every name of a model is a keyword of Appendix A or a declaration of a crate, `std` included: the
+    // primitives, the bounds, the carrier methods and the core primitives are declarations of `std`, and `gnd` is the
+    // keyword.
+    let src = "\
+nature Wire;
+impl Discrete<bool> for Wire {}
+module M(a: Wire, b: u8, s: str, e: Event, n: UInt<4>, x: f64) {
+    let c = a.changed();
+    let p = a.prev();
+}
+fn g<N: Nature, F: Fn(f64) -> f64>(node: N, f: F) -> usize { 0 }
+analog for M { let r = gnd; }
+";
+    let design = PomSource::with_core(src);
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    let mut seen = 0;
+    for index in 0..design.path_count() {
+        let path = design.path(PathId(index as u32));
+        if design.is_declared_in_std(path.enclosing().id()) {
+            continue;
+        }
+        for segment in path.segments() {
+            let declaration = match segment.resolution {
+                PomResolution::Declaration(declaration) | PomResolution::PreludeFamily { declaration, .. } => declaration,
+                PomResolution::Ground => {
+                    assert_eq!(segment.name.text, "gnd", "only the keyword `gnd` resolves to no declaration");
+                    seen += 1;
+                    continue;
+                }
+                other => panic!("`{}` resolves to {other:?}", segment.name.text),
+            };
+            assert!(design.declaration(declaration).name().is_some(), "{}", segment.name.text);
+            seen += 1;
+        }
+    }
+    assert!(seen > 10, "the model's paths were read: {seen}");
+    for (name, item) in [("bool", LanguageItem::Bool), ("str", LanguageItem::Str), ("Event", LanguageItem::Event), ("UInt", LanguageItem::UnsignedFamily), ("Nature", LanguageItem::NatureBound), ("Fn", LanguageItem::FnBound)] {
+        for segments in NameResolutions::resolutions(&design, name) {
+            assert!(design.language_items().names(segments[0], item), "`{name}`: {segments:?}");
+        }
+    }
+    for (call, item) in [("a.changed()", LanguageItem::ChangesChanged), ("a.prev()", LanguageItem::ChangesPrevious)] {
+        let resolution = PreludeDesign::member_resolution(&design, call);
+        assert!(design.language_items().names(resolution, item), "`{call}`: {resolution:?}");
+    }
+}
+
+#[test]
+fn name01_ac2_item_provided_engine_std_declare_extern_intrinsic() {
+    // NAME-01 AC 2: an item the engine provides is declared in `std` as `extern "intrinsic"` with its full signature: the
+    // primitive structs, the bounds, the core functions and modules, each found as its language item.
+    let design = Design::builder().source("top.msl", "").build();
+    let intrinsic = [
+        LanguageItem::Bool,
+        LanguageItem::Str,
+        LanguageItem::Event,
+        LanguageItem::UnsignedFamily,
+        LanguageItem::SignedFamily,
+        LanguageItem::FloatFamily,
+        LanguageItem::NatureBound,
+        LanguageItem::FnBound,
+        LanguageItem::Probe,
+        LanguageItem::RecordFields,
+        LanguageItem::Range,
+        LanguageItem::Iterator,
+    ];
+    let engine_given = intrinsic.into_iter().chain(LanguageItem::all().filter(|item| item.is_core_function() || item.is_core_module()));
+    let mut count = 0;
+    for item in engine_given {
+        let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`{}` is declared", item.path()));
+        assert!(design.is_declared_in_std(declaration), "{item:?}");
+        let is_intrinsic = match design.declaration_data(declaration).kind.clone() {
+            DeclarationKind::Struct(data) => data.is_intrinsic(),
+            DeclarationKind::Trait(data) => data.is_intrinsic(),
+            DeclarationKind::Fn(data) => data.is_intrinsic(),
+            DeclarationKind::Module(data) => data.is_intrinsic(),
+            other => panic!("`{}` is a {other:?}", item.path()),
+        };
+        assert!(is_intrinsic, "`{}` is `extern \"intrinsic\"`", item.path());
+        count += 1;
+    }
+    assert_eq!(count, 12 + 14 + 8, "the primitives and bounds, the 14 core functions and the 8 core modules");
+    // the methods of the carrier traits are the trait's own, implemented `extern "intrinsic"` by the impls of `std/core.msl`
+    for item in [LanguageItem::ChangesChanged, LanguageItem::ChangesPrevious, LanguageItem::SharedOthers, LanguageItem::ConservedInflow] {
+        let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`{}` is declared", item.path()));
+        let owner = design.declaration_data(declaration).parent.expect("a trait function has its trait");
+        assert!(matches!(design.declaration_data(owner).kind.clone(), DeclarationKind::Trait(data) if data.is_intrinsic()), "{item:?}");
+    }
+}
+
+#[test]
+fn name01_ac5_local_item_binding_has_name_prelude_item() {
+    // NAME-01 AC 5: a local item or binding named like a prelude item (`Nature`, `str`, `bool`, `u8`) shadows it, as any
+    // import does: its uses name the local, and no code is reported.
+    let src = "\
+struct Nature {}
+struct str {}
+struct bool {}
+struct u8 {}
+fn items(a: Nature, b: str, c: bool, d: u8) {}
+fn bindings() { let Nature = 1; let str = 2; let bool = 3; let u8 = 4; Nature; str; bool; u8; }
+";
+    let design = PomSource::build(src);
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    for name in ["Nature", "str", "bool", "u8"] {
+        let item = NameResolutions::declaration(&design, name);
+        let local = NameResolutions::local(&design, "bindings", name);
+        let uses = NameResolutions::resolutions(&design, name);
+        assert_eq!(uses.len(), 2, "`{name}`: one type use, one value use");
+        assert_eq!(uses[0], [item], "`{name}` in a signature is the local item");
+        assert_eq!(uses[1], [local], "`{name}` as a value is the local binding");
+        assert_eq!(design.language_items().primitive(item), None, "`{name}` is no primitive of std");
+    }
+}
+
+#[test]
+fn name02_ac2_model_writes_un_fn_usize_isize_resolve() {
+    // NAME-02 AC 2: `uN`, `iN`, `fN`, `usize` and `isize` resolve, as a link, to the declaration of `UInt`, `Int` or `Float` with
+    // their width (`usize` is `UInt<64>`, `isize` is `Int<64>`); the POM keeps the name as written.
+    let names = [("u8", LanguageItem::UnsignedFamily, 8), ("i16", LanguageItem::SignedFamily, 16), ("f32", LanguageItem::FloatFamily, 32), ("usize", LanguageItem::UnsignedFamily, 64), ("isize", LanguageItem::SignedFamily, 64)];
+    let src: String = names.iter().enumerate().map(|(index, (name, _, _))| format!("fn f{index}(a: {name}) {{}}\n")).collect();
+    let design = PomSource::build(&src);
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    for (name, item, width) in names {
+        let family = design.language_items().declaration(item).expect("`std` declares the family");
+        let resolutions = NameResolutions::resolutions(&design, name);
+        assert_eq!(resolutions, [[PomResolution::PreludeFamily { declaration: family, width }]], "{name}");
+        let written: Vec<_> = (0..design.path_count()).map(|i| design.path(PathId(i as u32))).filter(|p| !design.is_declared_in_std(p.enclosing().id())).flat_map(|p| p.segments().iter().map(|s| s.name.text.clone()).collect::<Vec<_>>()).collect();
+        assert!(written.iter().any(|text| text == name), "the POM keeps `{name}` as written: {written:?}");
+    }
+    let shadowed = PomSource::build("struct u8 {}\nfn g(a: u8) {}\n");
+    assert!(matches!(NameResolutions::one(&shadowed, "u8")[0], PomResolution::Declaration(_)), "a local `u8` wins over the family");
+}
+
+#[test]
+fn a_probe_is_its_std_function_by_any_path() {
+    // NAME-01 (T147): a probe is a call of the `std` function its path resolves to, written with any path, and has no class
+    // of its own; a model's own function named `flow` is no probe.
+    use piperine_language::pom::{BodyExpressionId, BodyExpressionKind, CallClass};
+    let src = "fn probes<N: Nature>(n: N) { potential(n); std::core::solve::potential(n); std::core::solve::flow(n); }\nfn flow(x: f64) -> f64 { x }\nfn plain() -> f64 { flow(1.0) }\n";
+    let design = PomSource::with_core(src);
+    let calls: Vec<_> = (0..design.expression_count())
+        .map(|i| design.expression(BodyExpressionId(i as u32)))
+        .filter(|e| !e.enclosing().file().owning_crate().is_std() && matches!(e.kind(), BodyExpressionKind::Call { .. }))
+        .collect();
+    let probes: Vec<bool> = calls.iter().map(|call| design.call_is_probe(call.id())).collect();
+    assert_eq!(probes, [true, true, true, false], "{:?}", design.diagnostics());
+    for call in calls {
+        let BodyExpressionKind::Call { class, .. } = call.kind() else { unreachable!() };
+        assert_eq!(*class, CallClass::Function, "a probe is an ordinary call of its function");
+    }
+}
+
+#[test]
+fn name01_ac3_extern_intrinsic_stage_written_outside_std_report() {
+    // NAME-01 AC 3: `extern "intrinsic"` on a function, a module or a struct, with the `#[stage]` of the item or of its
+    // parameters, is one `E0125` per item outside `std`, at the item's name; the same text in `std` is clean.
+    let items = [
+        ("extern \"intrinsic\" fn f(x: f64) -> f64;", "f"),
+        ("#[stage(solve)]\nextern \"intrinsic\" fn g(#[stage(param)] x: f64) -> f64;", "g"),
+        ("extern \"intrinsic\" fn h(#[stage(param)] x: f64) -> f64;", "h"),
+        ("extern \"intrinsic\" module Mi(a: f64) -> f64 {}", "Mi"),
+        ("extern \"intrinsic\" struct Si;", "Si"),
+    ];
+    for (source, name) in items {
+        let design = PomSource::build(&format!("{source}\n"));
+        let found = PreludeDesign::with_code(&design, "E0125");
+        assert_eq!(found.len(), 1, "`{name}`: {:?}", design.diagnostics());
+        assert_eq!(PreludeDesign::primary_text(&design, found[0]), name);
+        assert_eq!(design.diagnostics().len(), 1, "`{name}` reports once: {:?}", design.diagnostics());
+    }
+    let staged = PomSource::build("#[stage(solve)]\nextern \"intrinsic\" fn g(x: f64) -> f64;\n");
+    let help = PreludeDesign::with_code(&staged, "E0125")[0].diagnostic.help.clone().unwrap_or_default();
+    assert!(help.contains("#[stage]"), "{help}");
+    let inside = PomSource::with_core("");
+    assert!(PreludeDesign::with_code(&inside, "E0125").is_empty(), "{:?}", inside.diagnostics());
+}
+
+#[test]
+fn name01_ac4_std_item_named_short_name_full_path() {
+    // NAME-01 AC 4: a `std` item named by its short name, by its full path or through a re-export is one item:
+    // `potential(n)`, `std::core::solve::potential(n)` and `m::reads(n)` are the one probe, `bool` and `std::core::bool`
+    // the one type.
+    let src = "\
+mod m { pub use std::core::solve::potential as reads; }
+fn short(a: bool) -> bool { a }
+fn long(a: std::core::bool) -> std::core::bool { a }
+module P(n: Electrical) {}
+analog for P {
+    let a = potential(n);
+    let b = std::core::solve::potential(n);
+    let c = m::reads(n);
+}
+";
+    let design = PomSource::with_core(src);
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    let potential = design.language_items().declaration(LanguageItem::Potential).expect("`potential` is declared");
+    // `std::core::solve::potential` is written twice: in the `use` of `m` and in the call
+    let long_paths = NameResolutions::resolutions(&design, "std::core::solve::potential");
+    assert_eq!(long_paths.len(), 2);
+    let called = [NameResolutions::one(&design, "potential")[0], *NameResolutions::one(&design, "m::reads").last().unwrap()];
+    for resolution in called.into_iter().chain(long_paths.iter().map(|segments| *segments.last().unwrap())) {
+        assert_eq!(resolution, PomResolution::Declaration(potential));
+        assert_eq!(design.probe_role(resolution), Some(piperine_language::pom::ProbeRole::Potential));
+    }
+    let short = NameResolutions::resolutions(&design, "bool");
+    let long = NameResolutions::resolutions(&design, "std::core::bool");
+    assert_eq!((short.len(), long.len()), (2, 2));
+    for resolution in short.iter().map(|segments| segments[0]).chain(long.iter().map(|segments| *segments.last().unwrap())) {
+        assert_eq!(design.language_items().primitive(resolution), Some(PrimitiveType::Bool));
+        assert_eq!(resolution, short[0][0]);
+    }
+}
 
 use piperine_language::pom::{Design, DesignBuilder, PathId, Reflect, PomResolution};
 
@@ -121,16 +366,16 @@ impl NameResolutions {
     }
 }
 
-/// Reads the builtin catalogue against the specification.
-struct BuiltinCatalogue;
+/// Reads the library catalogue against the specification.
+struct LibraryCatalogue;
 
-impl BuiltinCatalogue {
-    /// The built-in kind a path of one segment resolved to, for every path spelled `name`.
-    fn builtin_kinds(design: &Design, name: &str) -> Vec<Option<BuiltinKind>> {
+impl LibraryCatalogue {
+    /// The primitive a path of one segment resolved to, for every path spelled `name`.
+    fn primitives(design: &Design, name: &str) -> Vec<Option<PrimitiveType>> {
         NameResolutions::resolutions(design, name)
             .into_iter()
             .map(|segments| match segments.as_slice() {
-                [PomResolution::Builtin(b)] => Some(b.info().kind),
+                [only] => design.language_items().primitive(*only),
                 _ => None,
             })
             .collect()
@@ -161,17 +406,18 @@ struct StdLibraryBuilder;
 impl StdLibraryBuilder {
     /// `items` as the `pub` content of `std::prelude` (what `.prelude(name, items)` used to register), beside the
     /// library traits of `std/traits.msl`, the `Option` of `std/option.msl` and the `Iterator` of `std/sequences.msl` their
-    /// signatures name, which the prelude re-exports. It is a second std file so the fixture's own `//!` comments stay legal.
+    /// signatures name and the primitives of `std/core.msl` (`PomSource::primitives`), which the prelude re-exports. It is a second std file so the fixture's own `//!` comments stay legal.
     fn std_lib(builder: DesignBuilder, items: &str) -> DesignBuilder {
         let traits = piperine_language::pom::StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
         let option = piperine_language::pom::StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
         let sequences = piperine_language::pom::StandardLibrary::file("std/sequences.msl").expect("the embedded library declares `Iterator`");
         builder
-            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod sequences;\n")
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod sequences;\npub mod core;\n")
             .std_source("traits.msl", traits)
             .std_source("option.msl", option)
             .std_source("sequences.msl", sequences)
-            .std_source("prelude.msl", format!("{items}\npub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\n"))
+            .std_source("core.msl", PomSource::primitives())
+            .std_source("prelude.msl", format!("{items}\npub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\n"))
     }
 }
 
@@ -189,9 +435,6 @@ fn a_model_item_named_like_a_core_primitive_of_std_shadows_it() {
 #[test]
 fn continuation_variables_are_core_functions() {
     // Spec 14.4.7: `gmin()` and `source_scale()` are core environment functions, declared in `std::core::solve`.
-    for name in ["gmin", "source_scale"] {
-        assert!(BuiltinId::named(name).is_none(), "`{name}` has no built-in row");
-    }
     let design = PomSource::with_core("fn g() -> f64 { gmin() * source_scale() }");
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     for (name, item) in [("gmin", LanguageItem::Gmin), ("source_scale", LanguageItem::SourceScale)] {
@@ -396,20 +639,25 @@ struct Holder<U: Tr = Pair> { u: U, e: Mode }
 }
 
 #[test]
-fn builtin_names_resolve_to_table_entries() {
+fn primitive_names_resolve_to_declarations_of_std_core() {
     let src = "fn f(a: f64, b: u8, d: [u128; 4]) {}\ntrait Tr<T: Nature> {}\n";
     let design = PomSource::build(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
-    for (name, section) in [("f64", "§1"), ("u8", "§1"), ("u128", "§1"), ("Nature", "§4")] {
+    let family = |item: LanguageItem| design.language_items().declaration(item).unwrap_or_else(|| panic!("`{}` is declared", item.path()));
+    let wanted = [
+        ("f64", PomResolution::PreludeFamily { declaration: family(LanguageItem::FloatFamily), width: 64 }),
+        ("u8", PomResolution::PreludeFamily { declaration: family(LanguageItem::UnsignedFamily), width: 8 }),
+        ("u128", PomResolution::PreludeFamily { declaration: family(LanguageItem::UnsignedFamily), width: 128 }),
+        ("Nature", PomResolution::Declaration(family(LanguageItem::NatureBound))),
+    ];
+    for (name, resolution) in wanted {
         let all = NameResolutions::resolutions(&design, name);
         assert!(!all.is_empty(), "`{name}` is written");
         for r in all {
-            let PomResolution::Builtin(id) = r[0] else { panic!("`{name}` is a built-in") };
-            assert_eq!(id.name(), name);
-            assert_eq!(id.info().section, section, "{name}");
+            assert_eq!(r[0], resolution, "{name}");
         }
     }
-    // A declaration shadows the table; so does an import.
+    // A declaration shadows the prelude; so does an import.
     // Core primitives are names of expressions too.
     let exprs = PomSource::with_core("fn g() -> f64 { ddt(temperature()) }");
     assert!(PreludeDesign::with_code(&exprs, "E0161").is_empty(), "{:?}", exprs.diagnostics());
@@ -751,7 +999,7 @@ module Top() {
 fn str_is_a_builtin_type() {
     let design = PomSource::build("const S: str = \"x\";\n");
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    assert_eq!(BuiltinCatalogue::builtin_kinds(&design, "str"), [Some(BuiltinKind::Type)]);
+    assert_eq!(LibraryCatalogue::primitives(&design, "str"), [Some(PrimitiveType::Str)]);
 }
 
 #[test]
@@ -763,7 +1011,8 @@ digital for M { on at(1.0) { let c = gnd; } }
 ";
     let design = PomSource::with_core(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    assert_eq!(BuiltinCatalogue::builtin_kinds(&design, "gnd"), [Some(BuiltinKind::Node); 3]);
+    let resolutions: Vec<Vec<PomResolution>> = NameResolutions::resolutions(&design, "gnd");
+    assert_eq!(resolutions, vec![vec![PomResolution::Ground]; 3]);
 }
 
 #[test]
@@ -778,17 +1027,18 @@ fn multiplicity_and_dtemp_are_ordinary_names() {
     let found = PreludeDesign::with_code(&design, "E0161");
     let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
     assert_eq!(at, ["dtemp", "m"], "{:?}", design.diagnostics());
-    assert!(BuiltinId::named("m").is_none() && BuiltinId::named("dtemp").is_none(), "no row for either name");
     assert_eq!(NameResolutions::one(&design, "dtemp"), [PomResolution::Unresolved]);
 }
 
 #[test]
 fn core_names_cannot_be_redeclared() {
+    // §14 rule 1 (S16): `gnd` is the one name no item takes; `Nature` and `str` are declarations of `std::core` and shadow
+    // like any prelude name (this test pinned all three as `E0457` before the spec retired the two).
     let src = "fn gnd() {}\ntrait Nature {}\nstruct str {}\n";
     let design = PomSource::build(src);
     let found = PreludeDesign::with_code(&design, "E0457");
     let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
-    assert_eq!(at, ["gnd", "Nature", "str"], "{:?}", design.diagnostics());
+    assert_eq!(at, ["gnd"], "{:?}", design.diagnostics());
 }
 
 #[test]
@@ -811,8 +1061,8 @@ const OPERATOR_TRAITS: [&str; 6] = ["BitAnd", "BitOr", "BitXor", "Not", "Shl", "
 
 #[test]
 fn catalogue_traits_and_types_resolve() {
-    let traits = BuiltinCatalogue::appendix_methods_names("## H.8");
-    let types = BuiltinCatalogue::appendix_methods_names("## H.9");
+    let traits = LibraryCatalogue::appendix_methods_names("## H.8");
+    let types = LibraryCatalogue::appendix_methods_names("## H.9");
     assert!(traits.len() >= 7 && types.len() >= 6, "{traits:?} {types:?}");
     // A derive name resolves like a bound: to the trait it names, a library trait of `std/traits.msl` or the model's own (D2).
     let derived = PomSource::with_traits("#[derive(Default)]\nstruct S { a: f64 }\n#[derive(PartialOrd, Debug, Hash, PartialEq, Repr)]\nstruct U;\ntrait Mine {}\n#[derive(Mine)]\nstruct V;\n");
@@ -850,42 +1100,42 @@ fn catalogue_traits_and_types_resolve() {
         let found = NameResolutions::resolutions(&design, t);
         assert!(!found.is_empty() && found.iter().all(|segments| segments.as_slice() == [PomResolution::Declaration(declared.id())]), "trait `{t}`: {found:?}");
     }
-    // `Option` is the enum of `std/option.msl` (T111, S6); the other types of H.9 are built-in
+    // `Option` is the enum of `std/option.msl` (T111, S6); the other types of H.9 are the primitive structs of `std::core`
     let option = design.std_crate().find("option::Option").expect("`Option` is declared").id();
     assert!(NameResolutions::resolutions(&design, "Option").iter().all(|segments| segments.as_slice() == [PomResolution::Declaration(option)]));
     for t in types.iter().filter(|t| t.as_str() != "Option") {
-        let kinds = BuiltinCatalogue::builtin_kinds(&design, t);
-        assert!(!kinds.is_empty() && kinds.iter().all(|k| *k == Some(BuiltinKind::Type)), "type `{t}`: {kinds:?}");
+        let kinds = LibraryCatalogue::primitives(&design, t);
+        assert!(!kinds.is_empty() && kinds.iter().all(Option::is_some), "type `{t}`: {kinds:?}");
     }
 }
 
 #[test]
-fn builtin_table_matches_appendix_methods() {
+fn the_library_traits_and_types_match_the_appendix() {
     use std::collections::BTreeSet;
-    let rows = |kind: BuiltinKind| -> BTreeSet<String> {
-        piperine_language::pom::BUILTINS.iter().filter(|b| b.kind == kind).map(|b| b.name.to_string()).collect()
-    };
     let own = |names: &[&str]| -> BTreeSet<String> { names.iter().map(|s| s.to_string()).collect() };
-    // Traits: the language keeps `Nature` and `Fn`; Appendix H's list, `Repr`, `Resolve` and the operator traits are
-    // declared in `std/traits.msl`.
-    assert_eq!(rows(BuiltinKind::Trait), own(&["Nature", "Fn"]));
-    let mut declared: BTreeSet<String> = BuiltinCatalogue::appendix_methods_names("## H.8").into_iter().collect();
+    // Traits: `Nature` and `Fn`, the language's own bounds, are intrinsic traits of `std::core`; Appendix H's list, `Repr`,
+    // `Resolve` and the operator traits are declared in `std/traits.msl`.
+    let design = PomSource::with_traits("");
+    for (name, item) in [("Nature", LanguageItem::NatureBound), ("Fn", LanguageItem::FnBound)] {
+        let found = design.std_crate().find(&format!("core::{name}")).unwrap_or_else(|| panic!("`{name}` is declared in `std::core`"));
+        assert!(found.as_trait().is_some(), "`{name}` is a trait");
+        assert_eq!(design.language_items().item(found.id()), Some(item), "{name}");
+    }
+    let mut declared: BTreeSet<String> = LibraryCatalogue::appendix_methods_names("## H.8").into_iter().collect();
     declared.extend(own(&["Repr", "Resolve"]));
     declared.extend(own(&OPERATOR_TRAITS));
-    let design = PomSource::with_traits("");
     for name in &declared {
         let found = design.std_crate().find(&format!("traits::{name}")).unwrap_or_else(|| panic!("`{name}` is declared in std"));
         assert!(found.as_trait().is_some(), "`{name}` is a trait");
     }
-    // Types: every H.9 type but `Option` has a row; the others are the sized families, `usize`/`isize` and `Event`
-    // (`Analysis` is declared in `std/core.msl`, `Option` in `std/option.msl`).
-    let types = rows(BuiltinKind::Type);
+    // Types: every H.9 type but `Option` is a primitive struct of `std::core` (`Option` is the enum of `std/option.msl`).
     assert!(design.std_crate().find("option::Option").is_some_and(|option| option.as_enum().is_some()), "`Option` is an enum of std");
-    let catalogue: BTreeSet<String> = BuiltinCatalogue::appendix_methods_names("## H.9").into_iter().filter(|name| name != "Option").collect();
-    assert!(catalogue.is_subset(&types), "missing: {:?}", catalogue.difference(&types).collect::<Vec<_>>());
-    let extra = own(&["uN", "iN", "fN", "usize", "isize", "Event"]);
-    let unexplained: Vec<_> = types.iter().filter(|t| !catalogue.contains(*t) && !extra.contains(*t)).collect();
-    assert!(unexplained.is_empty(), "{unexplained:?}");
+    let catalogue: BTreeSet<String> = LibraryCatalogue::appendix_methods_names("## H.9").into_iter().filter(|name| name != "Option").collect();
+    assert_eq!(catalogue, own(&["bool", "UInt", "Int", "Float", "str"]));
+    for name in &catalogue {
+        let found = design.std_crate().find(&format!("core::{name}")).unwrap_or_else(|| panic!("`{name}` is declared in `std::core`"));
+        assert!(design.language_items().item(found.id()).and_then(LanguageItem::primitive_type).is_some(), "`{name}` is a primitive");
+    }
 }
 
 // ---- `use a::{self}` and leaf spans (POL-17) ---------------------------------------------------
@@ -947,8 +1197,6 @@ fn repr_members_resolve_through_a_bound() {
     for width in NameResolutions::resolutions(&design, "A::WIDTH").into_iter().chain(NameResolutions::resolutions(&design, "B::WIDTH")) {
         assert_eq!(width[1], item("traits::Repr::WIDTH"), "{width:?}");
     }
-    // `encode` is a method on a value: it needs the receiver's type.
-    assert!(BuiltinId::named("Repr::WIDTH").is_none() && BuiltinId::named("WIDTH").is_none(), "a member is no built-in name");
 }
 
 #[test]

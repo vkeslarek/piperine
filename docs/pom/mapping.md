@@ -50,7 +50,7 @@ tree one level at a time.
 
 ## Constructs of B.1
 
-The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `PomResolution::Builtin`. `crates/piperine-language/tests/pom_docs.rs` (`every_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
+The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a declaration of `std`, found by its identity as a language item (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `PomResolution::Declaration` of it; `gnd`, the one keyword that names a value, carries `PomResolution::Ground`. `crates/piperine-language/tests/pom_docs.rs` (`every_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
 
 | # | Construct | POM |
 | --- | --- | --- |
@@ -65,22 +65,22 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 9 | `extern` (new use) | `ModuleData::abi`; `ReflectedModule::abi` |
 | 10 | `analog` | `BehaviorKind::Analog`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::analog_blocks` |
 | 11 | `digital` | `BehaviorKind::Digital`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::digital_blocks` |
-| 12 | `potential` | `BodyExpressionKind::Call` with `CallClass::Probe` of the `std` function `potential`; `Design::probe_role` (`ProbeRole::Potential`) |
-| 13 | `flow` | `BodyExpressionKind::Call` with `CallClass::Probe` of the `std` function `flow`; `Design::probe_role` (`ProbeRole::Flow`) |
+| 12 | `potential` | `BodyExpressionKind::Call` of the `std` function `potential` (`Design::call_is_probe`); `Design::probe_role` (`ProbeRole::Potential`) |
+| 13 | `flow` | `BodyExpressionKind::Call` of the `std` function `flow` (`Design::call_is_probe`); `Design::probe_role` (`ProbeRole::Flow`) |
 | 15 | `+>` | `BodyStatementKind::Contribution`; `Contribution`, `Behavior::contributions` |
 | 16 | `<-` | `BodyStatementKind::Commit`; `Commit`, `ReflectedReaction::commits` |
 | 17 | optional trailing parameters | `PortData::default`; `ReflectedPort::default`, `ReflectedInstance::connection` (none for a left-out argument) |
 | 18 | named arguments | `BodyArgument::name`; `ReflectedArgument::name`, `ReflectedExpression::arguments` |
 | 19 | SI suffixes | `LiteralKind::Float`; `Literal::suffix` |
-| 20 | `Event` | `BuiltinKind::Type`; `builtin`, `BuiltinId::info` |
-| 21 | `Analysis` | `BuiltinKind::Type`; `builtin`, `BuiltinId::info` |
-| 22 | `uN` / `iN` / `fN` | `BuiltinKind::Type`; `BuiltinId::width` |
-| 23 | `Repr` | `BuiltinKind::Trait`; `builtin`, `BuiltinId::info` |
-| 24 | `Nature` | `BuiltinKind::Trait`; `builtin`, `BuiltinId::info` |
-| 25 | `changed` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
-| 26 | `prev` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
-| 27 | `others` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
-| 28 | `inflow` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
+| 20 | `Event` | `LanguageItem::Event`, the intrinsic struct of `std::core`; `LanguageItems::primitive` (`PrimitiveType::Event`) |
+| 21 | `Analysis` | `LanguageItem::Analysis`, the enum of `std::core`; `LanguageItems::names` |
+| 22 | `uN` / `iN` / `fN` | `PomResolution::PreludeFamily`; `LanguageItems::primitive` (`PrimitiveType::Number`), `NumberFamily::of_name` |
+| 23 | `Repr` | `LanguageItem::Repr`, the trait of `std::traits`; `LanguageItems::names` |
+| 24 | `Nature` | `LanguageItem::NatureBound`, the intrinsic trait of `std::core`; `LanguageItems::names`, `Design::bound_gives_nature` |
+| 25 | `changed` | `LanguageItem::ChangesChanged`; `LanguageItems::carrier_method`, `ReflectedExpression::resolution` |
+| 26 | `prev` | `LanguageItem::ChangesPrevious`; `LanguageItems::carrier_method`, `ReflectedExpression::resolution` |
+| 27 | `others` | `LanguageItem::SharedOthers`; `LanguageItems::carrier_method`, `ReflectedExpression::resolution` |
+| 28 | `inflow` | `LanguageItem::ConservedInflow`; `LanguageItems::carrier_method`, `ReflectedExpression::resolution` |
 | 29 | `at` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `at`; `ReflectedInstance::module` |
 | 30 | `cross` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `cross`; `ReflectedInstance::module` |
 | 31 | `settle` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `settle`; `ReflectedExpression::kind` |
@@ -99,7 +99,7 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 44 | `#[derivative(f, …)]` | `AttributeNode`; `ReflectedAttribute`, `Reflect::attribute`, `ReflectedAttribute::paths` |
 | 45 | `#[derive(Repr)]` | `AttributeNode`; `ReflectedAttribute`, `Reflect::attribute`, `ReflectedAttribute::paths` |
 | 46 | `#[link(…)]` on an extern module | `AttributeNode`; `ReflectedAttribute`, `Reflect::attribute`, `ReflectedAttribute::named` |
-| 47 | `gnd` | `BuiltinKind::Node`; `builtin` |
+| 47 | `gnd` | `PomResolution::Ground`; `PomResolution::GROUND_KEYWORD` |
 | 48 | `"osdi"` | `ModuleData::abi`; `ReflectedModule::abi` |
 | 49 | `"cosim"` | `ModuleData::abi`; `ReflectedModule::abi` |
 | 50 | `sim` | `BodyExpressionKind::Call` of the `std` function `finish`; `ReflectedExpression::kind` |

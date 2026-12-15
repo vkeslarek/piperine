@@ -99,6 +99,21 @@ fn generic_parameter_lists_are_read_with_their_bounds_and_defaults() {
 }
 
 #[test]
+fn usize_and_u64_are_one_const_type() {
+    // `usize` is `UInt<64>` (§1 Resolution), so `const N: usize` and `const N: u64` are one const type, and `isize` is `i64`;
+    // a literal may be suffixed `usize` too (A.8).
+    let design = PomSource::with_core("fn f<const A: usize, const B: u64, const C: isize, const D: i64>() {}\nconst K: usize = 3usize + 1;\n");
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    let declarations = Declarations { design: &design };
+    let signature = GenericSignature::of(&design, declarations.item("f"));
+    let kinds: Vec<&ParameterKind> = signature.parameters().iter().map(|p| &p.kind).collect();
+    assert_eq!(kinds[0], kinds[1], "`usize` is `u64`");
+    assert_eq!(kinds[2], kinds[3], "`isize` is `i64`");
+    assert_ne!(kinds[0], kinds[2]);
+    assert_eq!(Types::check_model(&design), Ok(()), "a `usize` suffix is a literal of `UInt<64>`");
+}
+
+#[test]
 fn a_wrong_number_of_generic_arguments_is_e0187() {
     // §3.8.7: a use writes every parameter without a default and no more than the list has
     let found = GenericSources::model_errors("struct Pair<T, U = T> { a: T, b: U }\nfn too_many(p: Pair<f64, f64, f64>) -> f64 { 1.0 }\nfn too_few(p: Pair) -> f64 { 1.0 }\n");
@@ -566,9 +581,12 @@ fn two_lengths_with_a_path_of_two_segments_in_the_same_tokens_are_one_type() {
 
 #[test]
 fn a_cast_to_another_type_is_another_length() {
-    // the key reads the type, so `as usize` and `as u64` are two lengths
-    let source = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as u64 + 1] { a }\n";
+    // the key reads the type, so `as usize` and `as u32` are two lengths; `usize` is `UInt<64>` (§1.1.3, NAME-02), so
+    // `as usize` and `as u64` cast to one type and are one length
+    let source = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as u32 + 1] { a }\n";
     assert_eq!(GenericSources::standard_codes(source), ["E0180"]);
+    let same = "fn f<const N: u8>(a: [f64; N as usize + 1]) -> [f64; N as u64 + 1] { a }\n";
+    assert_eq!(GenericSources::standard_codes(same), Vec::<String>::new());
 }
 
 #[test]

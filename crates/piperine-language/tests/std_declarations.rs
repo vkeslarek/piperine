@@ -11,7 +11,7 @@
 use piperine_language::elaboration::Elaborator;
 use std::path::{Path, PathBuf};
 
-use piperine_language::pom::{BUILTINS, BuiltinInfo, BuiltinKind, BuiltinRole, Design, LanguageItem, Reflect, StandardLibrary};
+use piperine_language::pom::{Design, LanguageItem, Reflect, StandardLibrary};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::std_crate::StdCrate;
 use piperine_language_fixtures::spec_tables::SpecTables;
@@ -391,32 +391,14 @@ fn option_range_and_iterator_are_std_declarations() {
 
 // What the guards below judge, one type per finding; each takes its input as an argument, so a test can plant a violation.
 
-/// The primitive types and the two bounds the language keeps without a declaration (design.md S10 and S17): the closed
-/// set a builtin row may belong to.
-pub struct PrimitiveNames;
-
-impl PrimitiveNames {
-    /// The spellings of the closed set; `uN`, `iN` and `fN` stand for each width of the family.
-    pub const ALL: [&'static str; 14] = ["uN", "iN", "fN", "bool", "usize", "isize", "UInt", "Int", "Float", "str", "Event", "gnd", "Fn", "Nature"];
-
-    /// Whether `name` is in the closed set.
-    pub fn contains(name: &str) -> bool {
-        Self::ALL.contains(&name)
-    }
-}
-
-/// The rows of the builtin table a `std` declaration has not replaced yet.
+/// The language items a standard library leaves undeclared: every name the language gives is a declaration of `std`, so
+/// the embedded library declares each language item at its path.
 pub struct BuiltinRows;
 
 impl BuiltinRows {
-    /// One key per row of `rows` outside the closed set, as `Kind name`.
-    pub fn undeclared(rows: &[BuiltinInfo]) -> Vec<String> {
-        rows.iter().filter(|row| !PrimitiveNames::contains(row.name)).map(|row| format!("{:?} {}", row.kind, row.name)).collect()
-    }
-
-    /// A row of the kind and name, for a test that plants one.
-    pub fn planted(name: &'static str, kind: BuiltinKind) -> BuiltinInfo {
-        BuiltinInfo { name, kind, role: BuiltinRole::Ground, section: "planted" }
+    /// One key per language item of `items` that `design`'s `std` does not declare, as `Item path`.
+    pub fn undeclared(design: &Design, items: &[LanguageItem]) -> Vec<String> {
+        items.iter().filter(|item| design.language_items().declaration(**item).is_none()).map(|item| format!("{item:?} {}", item.path())).collect()
     }
 }
 
@@ -657,14 +639,14 @@ impl CatalogueRows {
 
 /// One special case the language keeps, and the id of the design.md case it is.
 pub struct KeptCase {
-    /// `S10`, `S17`, ...
+    /// `S19`, `S20`, ...
     pub identifier: &'static str,
     /// What is kept.
     pub subject: &'static str,
 }
 
-/// The reasons written in `std` for the cases the language keeps (design.md S10, S13, S17, S19 and S20; S18, the keys of a
-/// nature's quantities, left with the nature body).
+/// The reasons written in `std` for the cases the language keeps (design.md S19 and S20; S18, the keys of a nature's
+/// quantities, left with the nature body; S10, S13 and S17 went with the table of built-in names).
 pub struct WrittenReason;
 
 impl WrittenReason {
@@ -674,9 +656,6 @@ impl WrittenReason {
     /// The kept cases.
     pub fn cases() -> Vec<KeptCase> {
         vec![
-            KeptCase { identifier: "S10", subject: "`Fn` and `Nature`" },
-            KeptCase { identifier: "S13", subject: "the carrier methods `changed`, `prev`, `others` and `inflow`" },
-            KeptCase { identifier: "S17", subject: "the primitive types and `gnd`" },
             KeptCase { identifier: "S19", subject: "the closed `#[derive]` set" },
             KeptCase { identifier: "S20", subject: "`extern \"intrinsic\"` in `std` only" },
         ]
@@ -712,10 +691,6 @@ impl WrittenReason {
 struct GuardName;
 
 impl GuardName {
-    /// The builtin rows outside the closed set of primitives.
-    const BUILTINS: &'static str = "builtins_not_declared_in_std";
-    /// The comparisons with a string literal, by file.
-    const SPELLINGS: &'static str = "std_items_found_by_spelling";
     /// The rows of Appendix H with no declaration in `std`.
     const METHODS: &'static str = "appendix_h_methods_not_declared_in_std";
 }
@@ -732,9 +707,10 @@ impl LangAllowance {
 
 #[test]
 fn every_builtin_is_declared_in_std() {
-    // CC-11 AC 1: a name the resolver returns as a builtin is a primitive of the closed set (design.md S10, S17) or a row
-    // of the allowance, which each task of phases 15 to 17 shortens and T114 empties.
-    LangAllowance::assert_clean(GuardName::BUILTINS, &BuiltinRows::undeclared(BUILTINS));
+    // CC-11 AC 1, NAME-01: the resolver returns no builtin; every item the compiler gives a meaning is a declaration of the
+    // embedded `std`, found as its language item; no allowance holds a row (T144 emptied it, T151 deleted the file).
+    let items: Vec<LanguageItem> = LanguageItem::all().collect();
+    assert_eq!(BuiltinRows::undeclared(&Design::builder().source("top.msl", "").build(), &items), Vec::<String>::new());
 }
 
 #[test]
@@ -742,7 +718,7 @@ fn no_std_item_is_found_by_its_spelling() {
     // CC-11 AC 2: the front end compares no name with a string literal outside `pom/language_items.rs`; today's
     // comparisons are the allowance, by file and count (every comparison with a literal counts: a test cannot tell a
     // name from other text).
-    LangAllowance::assert_clean(GuardName::SPELLINGS, &SpellingComparisons::in_workspace());
+    assert_eq!(SpellingComparisons::in_workspace(), Vec::<String>::new());
 }
 
 #[test]
@@ -763,32 +739,28 @@ fn every_kept_special_case_has_its_written_reason() {
 }
 
 #[test]
-fn every_builtin_row_is_found_by_its_role_and_no_role_is_on_two_rows() {
-    // P16-3, P16-7: a reader of the table asks what a row is (its `role`), never its spelling or its index. A role names one row,
-    // and a name the table gives an id to has the role of the row it is.
-    for (index, row) in BUILTINS.iter().enumerate() {
-        assert_eq!(BUILTINS.iter().position(|other| other.role == row.role), Some(index), "`{}` shares its role {:?} with an earlier row", row.name, row.role);
+fn every_language_item_is_found_by_its_declaration_and_no_path_is_on_two_items() {
+    // P16-3, P16-7, NAME-01 AC 4: a reader asks what a declaration is (its language item), never its spelling. One path
+    // names one item, and the embedded `std` declares one declaration per item, each the item it is.
+    let items: Vec<(LanguageItem, &str)> = LanguageItem::PATHS.iter().map(|(item, path, _)| (*item, *path)).collect();
+    for (index, (item, path)) in items.iter().enumerate() {
+        assert_eq!(items.iter().position(|(_, other)| other == path), Some(index), "`{path}` of {item:?} is the path of an earlier item");
     }
-    for row in BUILTINS.iter().filter(|row| row.kind != BuiltinKind::Method && !matches!(row.role, BuiltinRole::SizedUnsigned | BuiltinRole::SizedSigned | BuiltinRole::SizedFloat)) {
-        assert_eq!(piperine_language::pom::BuiltinId::named(row.name).map(|id| id.role()), Some(row.role), "{}", row.name);
-    }
-    for (spelled, role) in [("u8", BuiltinRole::SizedUnsigned), ("i128", BuiltinRole::SizedSigned), ("f32", BuiltinRole::SizedFloat)] {
-        assert_eq!(piperine_language::pom::BuiltinId::named(spelled).map(|id| id.role()), Some(role), "{spelled}");
-    }
-    for (spelled, method) in [("changed", piperine_language::pom::CarrierMethod::Changed), ("prev", piperine_language::pom::CarrierMethod::Previous), ("others", piperine_language::pom::CarrierMethod::Others), ("inflow", piperine_language::pom::CarrierMethod::Inflow)] {
-        assert_eq!(piperine_language::pom::BuiltinId::method_named(spelled).and_then(|id| id.carrier_method()), Some(method), "{spelled}");
+    let design = Design::builder().source("top.msl", "").build();
+    for (item, path) in items {
+        let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`{path}` is declared"));
+        assert_eq!(design.language_items().item(declaration), Some(item), "{path}");
     }
 }
 
 #[test]
 fn a_new_builtin_row_fails_the_guard() {
-    // A row outside the closed set that the allowance (today's rows) does not list is unlisted; a primitive row is not a finding.
-    let mut rows = BUILTINS.to_vec();
-    rows.push(BuiltinRows::planted("Planted", BuiltinKind::Trait));
-    rows.push(BuiltinRows::planted("bool", BuiltinKind::Type));
-    let today = Allowance::parse("today", &Allowance::render(&BuiltinRows::undeclared(BUILTINS)));
-    let verdict = today.judge(&BuiltinRows::undeclared(&rows));
-    assert_eq!(verdict.unlisted, ["Trait Planted\t1"]);
+    // A language item a library does not declare is a finding, and no allowance lists any.
+    let bare = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "").source("top.msl", "").build();
+    let found = BuiltinRows::undeclared(&bare, &[LanguageItem::Bool, LanguageItem::ChangesChanged]);
+    assert_eq!(found, ["Bool core::bool", "ChangesChanged core::Changes::changed"]);
+    let verdict = Allowance::parse("no builtin row is allowed", "").judge(&found);
+    assert_eq!(verdict.unlisted, ["Bool core::bool\t1", "ChangesChanged core::Changes::changed\t1"]);
     assert!(verdict.stale.is_empty());
 }
 
@@ -829,7 +801,7 @@ fn a_new_string_comparison_fails_the_guard() {
     assert_eq!(found, ["crates/piperine-language/src/planted.rs"; 16]);
     let no_files: Vec<RustSource> = Vec::new();
     assert!(SpellingComparisons::in_files(&no_files).is_empty());
-    let verdict = Allowance::read("piperine-language", GuardName::SPELLINGS).judge(&found);
+    let verdict = Allowance::parse("no comparison is allowed", "").judge(&found);
     assert_eq!(verdict.unlisted, ["crates/piperine-language/src/planted.rs\t16"]);
 }
 
@@ -837,15 +809,7 @@ fn a_new_string_comparison_fails_the_guard() {
 fn a_stale_allowance_row_fails_each_guard() {
     // A listed row that is no longer found is stale: closing a finding deletes its row. With nothing found, every row of
     // each real allowance is stale; with one unlisted finding, that finding is the only unlisted row.
-    // the allowance of Appendix H is empty since T113, so its guard has no listed row to go stale
-    for guard in [GuardName::BUILTINS, GuardName::SPELLINGS] {
-        let rows = Allowance::read("piperine-language", guard);
-        let nothing_found = rows.judge(&[]);
-        assert!(!nothing_found.stale.is_empty(), "{guard}: today's allowance lists rows");
-        let one_found = rows.judge(&["a key no allowance lists".to_string()]);
-        assert_eq!(one_found.unlisted, ["a key no allowance lists\t1"], "{guard}");
-        assert_eq!(one_found.stale, nothing_found.stale, "{guard}");
-    }
+    // no real allowance of `piperine-language` is left (T113, T144 and T151 deleted them), so only a planted one can go stale
     let planted = Allowance::parse("planted", "crates/piperine-language/src/closed.rs\t2\n");
     assert_eq!(planted.judge(&[]).stale, ["crates/piperine-language/src/closed.rs\t2"]);
 }
@@ -867,12 +831,13 @@ fn a_missing_catalogue_declaration_is_found() {
 fn a_kept_case_without_a_reason_is_found() {
     // A bare name, a marker with a short reason and a marker in an ordinary comment are not reasons.
     let texts = vec![
-        "//! Kept S10: bounds on kinds of item, not traits a model implements.\n".to_string(),
-        "//! Kept S17: because\n".to_string(),
+        "//! Kept S20: because\n".to_string(),
         "// Kept S19: the closed derive set stays closed because there are no macros.\n".to_string(),
     ];
     let missing = WrittenReason::without_reason(&texts, &WrittenReason::cases());
-    assert_eq!(missing.iter().map(|case| &case[..3]).collect::<Vec<_>>(), ["S13", "S17", "S19", "S20"]);
+    assert_eq!(missing.iter().map(|case| &case[..3]).collect::<Vec<_>>(), ["S19", "S20"]);
+    let reasoned = vec!["//! Kept S19: the closed derive set stays closed because there are no macros.\n".to_string()];
+    assert_eq!(WrittenReason::without_reason(&reasoned, &WrittenReason::cases()).iter().map(|case| &case[..3]).collect::<Vec<_>>(), ["S20"]);
 }
 
 #[test]

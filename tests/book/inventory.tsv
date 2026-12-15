@@ -551,7 +551,8 @@ claim	packages~39a2cc1d	39a2cc1dbbfe8267	holds	piperine/book::packages::e0171_a_
 claim	packages~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::packages::e0175_the_crate_root_is_always_src_lib_msl	-	E0175
 claim	packages~64f2121d	64f2121dd48643ab	holds	piperine/book::packages::e0610_is_raised_for_include_str_in_a_module	-	E0610
 claim	packages~628751c4	628751c46bfd735c	prose	-	-	A path names an item through the namespaces that hold it, with :: between the segments. use gives an item a short name in the namespace that writes it, pub makes an item visible outside its namespace, and pub use passes a name on under the namespace that re-exports it. crate is the root of your crate, self is the current namespace and super the one above it.
-claim	core-std~ece4c57c	ece4c57c55119b14	holds	piperine/book::core_std::e0457_a_core_name_cannot_be_redefined	-	A core name needs no import and cannot be redefined: a namespace item with the same name is error E0457.
+claim	core-std~7ba6d22f	7ba6d22fc830c69e	holds	piperine/book::core_std::e0457_a_core_name_cannot_be_redefined	-	It needs no import and cannot be redefined: an item or a binding with that name is error E0457.
+claim	core-std~4a623316	4a62331612df89d9	prose	-	-	Every other name the language gives is a declaration of std::core or of the prelude, and yours hides it.
 claim	core-std~b042f295	b042f2955ef00e52	prose	-	-	What a nature can do: Potential<Q> gives its carriers a potential of the quantity Q and Flow<Q> a flow, each with its UNITS and ABSTOL; a nature that has a potential is Continuous.
 claim	core-std~46850319	4685031956ecb85c	prose	-	-	The engine gives them to each nature you declare.
 claim	core-std~c59252de	c59252de190bd867	holds	piperine/book::core_std::the_probes_have_the_short_names_the_nature_gives	-	Your nature gives them their short names, v and i.
@@ -880,7 +881,7 @@ claim	simulation~10fcbb44	10fcbb449738685a	prose	-	-	In step 2 the digital side 
 claim	simulation~72aa1cfc	72aa1cfcbb676de0	prose	-	-	It is the jump of step 5, with its short first step, and it is what closes the loop: the analog side raises the instant, the digital side answers in it, and the answer reaches the analog side in the step after.
 claim	simulation~ae949aba	ae949aba372a4557	prose	-	-	One operating point answers one question.
 claim	simulation~ebd92b3f	ebd92b3f8e22e5ce	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	The divider rule again, 5 V times r2 over r1 + r2: a half, four fifths, sixteen seventeenths.
-claim	cheatsheet~a9561024	a956102475bf9f2b	holds	piperine/book::cheat_sheet::a_name_of_yours_hides_the_library_but_not_the_core	-	Yours hides both, except a core name (E0457).
+claim	cheatsheet~3522b838	3522b83881c2a0b1	holds	piperine/book::cheat_sheet::a_name_of_yours_hides_the_library_but_not_the_core	-	Yours hides both, except gnd (E0457).
 claim	welcome~37aa8247	37aa824721bf86c4	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	At rest no current flows, so the output sits at the source's 1 V.
 claim	welcome~937d7801	937d7801efa02527	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	The second run is a transient of 5 µs, printed every microsecond:
 claim	welcome~566f4f37	566f4f373e49124b	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	That is a capacitor charging through a resistor: 63 % after one time constant r · c = 1 µs, 86 % after two.

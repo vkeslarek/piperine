@@ -332,7 +332,7 @@ impl StructureLowering<'_, '_, '_> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(arg).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution)? {
             PomResolution::Declaration(decl) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)).then_some(Some(decl)),
-            PomResolution::Builtin(builtin) if builtin.info().kind == crate::pom::BuiltinKind::Node => Some(None),
+            PomResolution::Ground => Some(None),
             _ => None,
         }
     }

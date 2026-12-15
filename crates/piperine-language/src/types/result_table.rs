@@ -183,7 +183,7 @@ impl<'d> Types<'d> {
     /// The integer type an integer literal of the reachable set was given: its suffix, the type
     /// its position expects, else `i32` (§1 rule 7). `None` for any other expression.
     pub fn literal(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
-        let is_integer_literal = matches!(&self.design.expression_node(expr).kind, BodyExpressionKind::Literal(lit) if matches!(&lit.kind, LiteralKind::Integer(text) if !text.ends_with("f64")));
+        let is_integer_literal = matches!(&self.design.expression_node(expr).kind, BodyExpressionKind::Literal(lit) if matches!(&lit.kind, LiteralKind::Integer(text) if !crate::msl::lexer::NumberLiteral::new(text).has_double_suffix()));
         self.value_type(expr).filter(|ty| is_integer_literal && ty.is_integer())
     }
 

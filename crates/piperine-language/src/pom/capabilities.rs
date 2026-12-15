@@ -6,7 +6,6 @@
 
 use super::Design;
 use super::body::{BodyExpressionKind, BodyStatementKind, BodyTypeKind, ProbeRole};
-use super::builtin::BuiltinRole;
 use super::declaration::{DeclarationKind, FnParamData, GenericParamData};
 use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId};
 use super::language_items::LanguageItem;
@@ -66,6 +65,15 @@ impl Design {
     /// Whether a call of what `resolution` names is a probe: `potential`, `flow` or a probe function.
     pub fn names_probe(&self, resolution: PomResolution) -> bool {
         self.probe_role(resolution).is_some()
+    }
+
+    /// Whether the call `expression` is a probe: its callee is a path, written with any number of segments, that names a
+    /// probe function of `std` or a function that forwards to one (`potential`, `flow`, `v`, `i`). A probe is a call of
+    /// the function its path resolves to; it has no class of its own.
+    pub fn call_is_probe(&self, expression: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Call { callee, .. } = &self.expression_node(expression).kind else { return false };
+        let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return false };
+        self.path_node(*path).segments.last().is_some_and(|segment| self.names_probe(segment.resolution))
     }
 
     /// Whether `resolution` names a probe function written in MSL, not `potential` or `flow` themselves.
@@ -130,7 +138,7 @@ impl Design {
         let mut seen = Vec::new();
         while let Some(resolution) = pending.pop() {
             match resolution {
-                PomResolution::Builtin(builtin) if builtin.role() == BuiltinRole::NatureBound => return true,
+                resolution if self.language_items().names(resolution, LanguageItem::NatureBound) => return true,
                 PomResolution::Declaration(declaration) if !seen.contains(&declaration) => {
                     seen.push(declaration);
                     if let DeclarationKind::Trait(data) = &self.declaration_data(declaration).kind {

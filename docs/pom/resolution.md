@@ -42,7 +42,8 @@ A single-segment name is looked up in this order; the first hit wins.
    and its glob imports.
 3. **The dependency names of the crate** that holds the path (`std` among them): the name resolves to the root namespace of that crate, so `util::cells::Cell` reads a module of the dependency `util`. In an ordinary path an item or an import of step 2 wins over a dependency of the same name, when it is in the type namespace (a `mod`, `struct`, `enum`, `nature`, `module` or `trait`, or an import of one): the first segment of a longer path is looked up there only, so a `fn` or `const` of that name hides nothing; the first segment of a `use` path that names both is `E0163`. `crate` is the root namespace of the crate that holds the path.
 4. **The prelude**: the `pub` items of the namespace `prelude` of the standard library (`std::prelude`) are visible in every file; a dependency name hides a prelude item.
-5. **The built-in table** (below).
+5. **The prelude families and `gnd`** (below): a name of a family of numbers (`u8`, `i32`, `f64`, `usize`, `isize`)
+   resolves to `PomResolution::PreludeFamily`, and the contextual keyword `gnd` to `PomResolution::Ground`.
 
 A multi-segment path resolves one segment at a time: the first as above (or `crate`, `self`,
 `super`), each next one inside what the previous named (a namespace's items, a module's
@@ -65,7 +66,7 @@ its file (`a::M`, `super::a::M`). A `signal` statement inside a block is only ev
 declaration stays in the tree, its name is in no scope, and no module lists it.
 
 **Identifier patterns.** A plain identifier pattern (no `mut`, `ref` or `@`) whose name resolves to a
-const, a unit variant, a unit struct or a built-in variant but `Some` is a path to it: `BodyPatternKind::Identifier::res`
+const, a unit variant, a unit struct or a variant of `std` but `Some` is a path to it: `BodyPatternKind::Identifier::res`
 holds the target, `ReflectedBinding::is_binding()` is `false`, the name enters no scope, and the pattern is
 listed in the target's `references()`. Every other identifier pattern is a binding. The `Binding`
 declaration and the pattern node stay, and `to_ast` still gives `BodyPatternKind::Identifier`.
@@ -122,7 +123,7 @@ let app = graph.add_crate("app", "app/lib.msl").unwrap();
 let util = graph.add_crate("util", "util/lib.msl").unwrap();
 graph.add_dependency(app, "util", util).unwrap();
 let design = Design::builder()
-    .std_source("lib.msl", "pub mod core { pub extern \"intrinsic\" trait Nature {} pub trait Discrete<V>: Nature {} }\npub mod prelude { pub nature Bit; impl crate::core::Discrete<bool> for Bit {} }")
+    .std_source("lib.msl", "pub mod core { pub extern \"intrinsic\" struct bool; pub extern \"intrinsic\" trait Nature {} pub trait Discrete<V>: Nature {} }\npub mod prelude { pub nature Bit; impl crate::core::Discrete<crate::core::bool> for Bit {} }")
     .source("app/lib.msl", "module Top(p: Bit) { let c = util::Cell(p); }")
     .source("util/lib.msl", "pub module Cell(p: Bit) {}")
     .crates(graph)
@@ -136,48 +137,69 @@ assert_eq!(cell.owning_crate().name(), "util");
 assert_eq!(top.port("p").unwrap().nature(), design.nature("Bit"));
 ```
 
-## The built-in table
+## Primitives and language items
 
-The names the language provides without a declaration. `BuiltinId::named(name)` finds a name;
-`BuiltinId::method_named(name)` finds a method row (methods are reached only as members, never as names).
-A built-in resolves as `PomResolution::Builtin(BuiltinId)`; `BuiltinId::info()` is its row and
-`BuiltinId::name()` its exact spelling (`u8` for the width-8 entry of the `uN` family).
+Every name a model writes resolves to a declaration of a crate, `std` included, or to the keyword `gnd` (NAME-01). No
+table of names stands beside `std`: the primitive types, the bounds and the carrier methods are declarations of
+`std::core`, and the compiler recognises each by the identity of its declaration, the language item
+`LanguageItem::PATHS` links to its path (`Design::language_items()`), never by its spelling or the length of the path
+written: `potential(n)`, `std::core::solve::potential(n)` and a re-export are one call, `bool` and `std::core::bool` one
+type.
 
-| Kind | Names (section) |
-| --- | --- |
-| `Type` | `str` (§1), `uN` (§1), `iN` (§1), `fN` (§1), `bool` (§1), `usize` (§1), `isize` (§1), `UInt` (§1), `Int` (§1), `Float` (§1), `Event` (§13) |
-| `Trait` | `Nature` (§4), `Fn` (§3) |
-| `Node` | `gnd` (§6) |
-| `Method` | `changed` (§14.9), `prev` (§14.12), `others` (§14.12), `inflow` (§14.1) |
+| What | Names | Declarations |
+| --- | --- | --- |
+| the primitive structs | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | `core::bool`, `core::str`, `core::Event`, `core::UInt`, `core::Int`, `core::Float` |
+| the bounds | `Nature`, `Fn` | `core::Nature`, `core::Fn` |
+| the carrier methods | `changed`, `prev`, `others`, `inflow` | `core::Changes::changed`, `core::Changes::prev`, `core::Shared::others`, `core::Conserved::inflow` |
+| the prelude families | `u1`..`u128`, `i1`..`i128`, `f16`, `f32`, `f64`, `f128`, `usize`, `isize` | `core::UInt`, `core::Int`, `core::Float`, with the width the name gives |
+| the keyword | `gnd` | none: `PomResolution::Ground` |
 
-The rows `uN`, `iN` and `fN` stand for every width (`u1`..`u128`, `i1`..`i128`, `f16`, `f32`,
-`f64`, `f128`). The constants of §1 (`PI`, `EULER_NUMBER`, `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `inf` and the others) are not rows: they are items of `std::constants`, found through the prelude like any library item. Standard-library modules such as `idt`, `transition` and `above` are *not*
-built in: they are declared in the standard library's `std::prelude` (Part VII of the
-specification), and a design that does not load them leaves them `Unresolved`. The library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) have no row: they are declared in `std::traits` and resolve through the prelude to their declarations, like any library item; the `Trait` rows are the two bounds of the language. The core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`, `now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an `extern "intrinsic" module`) and the enum `Analysis` have no row either: they are declared in `std::core` and resolve through the prelude; the variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is `is_static()`. `Option` and its variants `Some` and `None` have no row: the enum is declared in `std::option` and the prelude re-exports it and its variants, so `Some(x)` and `None` resolve to the variants' declarations. The `Type` rows are kept equal to the table H.9 of Appendix H but `Option` (plus the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`, `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace item named `gnd`, `Nature` or `str`, the core names of §14, is `E0457`; one named like a core function or module of `std::core` shadows it like any imported item.
+A primitive name resolves to `PomResolution::Declaration` of its struct, and a family name, after every scope and the
+prelude found nothing, to `PomResolution::PreludeFamily { declaration, width }`: `u8` is the declaration of `UInt` with
+the width 8 (exception 7); `LanguageItems::primitive` reads either as a `PrimitiveType`. A design whose `std` does not
+declare a family leaves its names `Unresolved` (`E0161`). The methods `changed`, `prev`, `others` and `inflow` of a carrier
+resolve to the functions of the carrier traits (`LanguageItems::carrier_method`). The constants of §1 (`PI`,
+`EULER_NUMBER`, `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `inf` and the others) are items of `std::constants`, found
+through the prelude like any library item. Standard-library modules such as `idt`, `transition` and `above` are declared in
+the standard library (Part VII of the specification), and a design that does not load them leaves them `Unresolved`. The
+library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) are declared in `std::traits`, the core functions of §14
+(`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`,
+`now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an
+`extern "intrinsic" module`) and the enum `Analysis` in `std::core`; each resolves through the prelude to its declaration.
+The variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is
+`is_static()`. `Option` and its variants `Some` and `None` are declared in `std::option`, and the prelude re-exports the
+enum and its variants, so `Some(x)` and `None` resolve to the variants' declarations. A method on a value needs its
+receiver's type and stays `Deferred(ReceiverTypeUnknown)`, and so does an associated item of a primitive (`u8::MAX`). An
+associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by
+(`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and
+`Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`,
+`PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace
+item named `gnd`, `Nature` or `str` is `E0457`; one named like a core function or module of `std::core` shadows it like any
+imported item.
 
 ```rust
-use piperine_language::pom::{BuiltinId, BuiltinKind, Design, PomResolution};
+use piperine_language::pom::{Design, LanguageItem, NumberFamily, PomResolution, PrimitiveType};
 
-assert_eq!(BuiltinId::named("u8").unwrap().width(), Some(8));
-assert_eq!(BuiltinId::named("u8").unwrap().name(), "u8");
-assert!(BuiltinId::named("Some").is_none()); // a variant of `std::option::Option`, not a row
-assert!(BuiltinId::named("ddt").is_none());                        // a core module is declared in `std::core`
-assert!(BuiltinId::named("changed").is_none());                    // a method row is not a name
-assert_eq!(BuiltinId::method_named("changed").unwrap().info().kind, BuiltinKind::Method);
-assert!(BuiltinId::named("u0").is_none() && BuiltinId::named("nothing").is_none());
+assert_eq!(NumberFamily::of_name("u8"), Some((NumberFamily::Unsigned, 8)));
+assert_eq!(NumberFamily::of_name("usize"), Some((NumberFamily::Unsigned, 64)));
+assert!(NumberFamily::of_name("u0").is_none() && NumberFamily::of_name("nothing").is_none());
 
-// A path to a built-in type resolves to the table, with no declaration.
+// A path to a family name resolves to the declaration of the family in `std::core`, with its width.
 let design = Design::builder().source("top.msl", "const K: u12 = 1;").build();
-let k = design.root().children()[0].as_const().unwrap();
-let _ = k;
-let id = design.type_node(piperine_language::pom::BodyTypeId(0));
-match &id.kind {
+let items = design.language_items();
+let unsigned = items.declaration(LanguageItem::UnsignedFamily).unwrap();
+match &design.type_node(piperine_language::pom::BodyTypeId(0)).kind {
     piperine_language::pom::BodyTypeKind::Path(p) => {
         let resolution = design.path_node(*p).segments[0].resolution;
-        assert!(matches!(resolution, PomResolution::Builtin(b) if b.name() == "u12"));
+        assert_eq!(resolution, PomResolution::PreludeFamily { declaration: unsigned, width: 12 });
+        assert_eq!(items.primitive(resolution), Some(PrimitiveType::Number { family: NumberFamily::Unsigned, width: Some(12) }));
     }
     other => panic!("{other:?}"),
 }
+// `changed` is the function of the carrier trait `Changes` of `std::core`.
+let changed = items.carrier_method(&design, "changed").unwrap();
+assert_eq!(items.item(changed), Some(LanguageItem::ChangesChanged));
+assert!(items.carrier_method(&design, "ddt").is_none());
 ```
 
 ## Classification
@@ -189,8 +211,7 @@ its authored shape.
 | Shape | Slot | Value | When |
 | --- | --- | --- | --- |
 | `path(..)` | `BodyExpressionKind::Call::class` | `CallClass::Instance { module, via }` | the callee names a module, or a value that names one (`via` is that template, param, binding or function) |
-| | | `CallClass::Probe` | the callee is `potential`, `flow`, or a function whose body is one call of either over its own parameters (`v`, `i`, ..) |
-| | | `CallClass::Function` | otherwise |
+| | | `CallClass::Function` | otherwise; a probe is a call of `potential`, `flow` or a function that forwards to one, and `Design::call_is_probe` answers it from the callee's path |
 | `Path { .. }` | `BodyExpressionKind::Struct::class` | `StructClass::Template(decl)` | the path names a module |
 | | | `StructClass::BundleLiteral` | the path names a bundle |
 | | | `StructClass::StructLiteral` | otherwise |
@@ -225,7 +246,9 @@ let class = |name: &str| match top.named(name).unwrap().value().unwrap().kind() 
 };
 assert!(matches!(class("c"), CallClass::Instance { module: Some(_), .. }));
 assert_eq!(class("h"), CallClass::Function);
-assert_eq!(class("p"), CallClass::Probe);
+assert_eq!(class("p"), CallClass::Function);
+let probe = top.named("p").unwrap().value().unwrap();
+assert!(design.call_is_probe(probe.id()));
 ```
 
 ## Members
@@ -242,7 +265,7 @@ slot only.
 | --- | --- | --- |
 | an instance of a known module | the module's item of that name: a port, param, signal or `let` | |
 | a value of a declared struct or bundle type (a port, signal or `let` with that annotated type) | the field | |
-| a carrier of a nature | | in order: the carrier built-ins (`changed`, `prev`, `others`, `inflow`), the `impl` blocks of the nature (or bundle), then the `impl` blocks of the nature's value type, then a blanket `impl<T: Repr> Tr for T` (or `impl<T> Tr for T`) of a trait that has the method and is in scope at the call |
+| a carrier of a nature | | in order: the methods of the carrier traits of `std::core` (`changed`, `prev`, `others`, `inflow`), the `impl` blocks of the nature (or bundle), then the `impl` blocks of the nature's value type, then a blanket `impl<T: Repr> Tr for T` (or `impl<T> Tr for T`) of a trait that has the method and is in scope at the call |
 | `self` in an `impl` | | a value of the impl's self type, then as above |
 | anything else | `Deferred` | `Deferred` |
 

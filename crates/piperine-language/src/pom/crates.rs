@@ -141,7 +141,7 @@ impl CrateGraph {
 
     /// Is `name` a crate or dependency name: one identifier, no keyword, not `std`.
     pub fn is_crate_name(name: &str) -> bool {
-        if name == "std" {
+        if name == crate::msl::words::SourceWord::STD_CRATE {
             return false;
         }
         let (tokens, diagnostics) = Lexer::tokenize(name);

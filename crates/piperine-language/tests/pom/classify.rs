@@ -25,6 +25,15 @@ impl ClassReading {
             .collect()
     }
 
+    /// The text of every call of the root file that is a probe, in source order.
+    fn probe_texts(design: &Design) -> Vec<String> {
+        (0..design.expression_count())
+            .map(|i| design.expression(BodyExpressionId(i as u32)))
+            .filter(|e| !e.enclosing().file().owning_crate().is_std() && design.call_is_probe(e.id()))
+            .map(|e| e.text().to_string())
+            .collect()
+    }
+
     /// The class of every `Name { .. }` expression of the root file, with its text.
     fn struct_classes(design: &Design) -> Vec<(String, StructClass)> {
         (0..design.expression_count())
@@ -416,7 +425,13 @@ analog for M {
     // Every one of them is a probe; so is the built-in `potential`.
     let classes = ClassReading::call_classes(&design);
     for call in ["v(a)", "v(b)", "temp(t)", "i(a)", "v(q)", "potential(o)"] {
-        assert_eq!(classes.iter().find(|(t, _)| t == call).unwrap().1, CallClass::Probe, "{call}");
+        // T147: a probe has no class of its own: it is a call of its function, and the design knows it by its callee
+        let (_, class) = classes.iter().find(|(t, _)| t == call).unwrap();
+        assert_eq!(*class, CallClass::Function, "{call}");
+    }
+    let probes = ClassReading::probe_texts(&design);
+    for call in ["v(a)", "v(b)", "temp(t)", "i(a)", "v(q)", "potential(o)"] {
+        assert!(probes.iter().any(|t| t == call), "{call}");
     }
     // A name that is no alias is still reported once; an alias is not.
     assert_eq!(PomSource::codes(&design), ["E0161"]);
@@ -567,12 +582,12 @@ module M(in clk: Bit, p: Electrical, w: Wire, pr: Pair) {
         let items = design.root().children().into_iter().filter_map(|c| c.as_impl()).filter(|i| i.self_value_type().text() == owner).flat_map(|i| i.items());
         PomResolution::Declaration(items.into_iter().find(|f| f.name() == Some(name)).unwrap_or_else(|| panic!("`{name}` in an impl of {owner}")).id())
     };
-    let builtin = |name: &str| PomResolution::Builtin(piperine_language::pom::BuiltinId::method_named(name).unwrap());
+    let builtin = |name: &str| PomResolution::Declaration(design.language_items().carrier_method(&design, name).unwrap_or_else(|| panic!("`{name}` is a method of a carrier trait of `std::core`")));
     // `rise` is declared by the prelude's `impl Bit`.
     let rise = design.nature("Bit").unwrap().impls().into_iter().flat_map(|i| i.items()).find(|f| f.name() == Some("rise")).unwrap();
     let prelude_rise = PomResolution::Declaration(rise.id());
     assert_eq!(PreludeDesign::member_resolution(&design, "clk.rise()"), prelude_rise);
-    // The carrier built-ins come first: a user `impl Bit` cannot take `prev` or `changed`.
+    // The methods of the carrier traits of `std::core` come first: a user `impl Bit` cannot take `prev` or `changed`.
     assert_eq!(PreludeDesign::member_resolution(&design, "s.changed()"), builtin("changed"));
     assert_eq!(PreludeDesign::member_resolution(&design, "s.prev()"), builtin("prev"));
     assert_eq!(PreludeDesign::member_resolution(&design, "s.others()"), builtin("others"));
@@ -810,8 +825,8 @@ module Top() {
     assert_eq!(top_file.to_ast(), parsed);
 }
 
-/// `Nature` is a core name, so a generic bounded by it is a
-/// carrier with no prelude registered and no diagnostic.
+/// `Nature` is the intrinsic trait of `std::core`, so a generic bounded by it is a
+/// carrier with no diagnostic.
 #[test]
 fn nature_bound_is_builtin_and_classifies_the_port() {
     let design = PomSource::build("module M<N: Nature>(g: N, ga: [N; 2]) {}");
@@ -822,7 +837,7 @@ fn nature_bound_is_builtin_and_classifies_the_port() {
         .map(|i| design.path(piperine_language::pom::PathId(i as u32)))
         .find(|p| p.segments().iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>() == ["Nature"])
         .expect("the bound path");
-    assert!(matches!(bound.segments()[0].resolution, PomResolution::Builtin(b) if b.info().kind == piperine_language::pom::BuiltinKind::Trait));
+    assert!(design.language_items().names(bound.segments()[0].resolution, piperine_language::pom::LanguageItem::NatureBound), "{:?}", bound.segments()[0].resolution);
 }
 
 /// On `E0403` each name of the block links to the module's

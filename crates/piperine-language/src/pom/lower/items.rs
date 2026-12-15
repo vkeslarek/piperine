@@ -183,7 +183,7 @@ impl Lowerer<'_> {
             (Some(first), Some(last)) => crate::msl::Span::new(first.span.start, last.span.end),
             _ => leaf.span,
         };
-        let takes_prefix = !glob && path.len() > 1 && leaf.path.last().is_some_and(|n| n.text == "self");
+        let takes_prefix = !glob && path.len() > 1 && leaf.path.last().is_some_and(|n| n.text == crate::msl::words::PathWord::SELF_VALUE);
         let kept = if takes_prefix { &path[..path.len() - 1] } else { path };
         let segments = kept
             .iter()

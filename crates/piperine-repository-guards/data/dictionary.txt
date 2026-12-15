@@ -591,6 +591,7 @@ connects
 consecutive
 conservation
 conservative
+conserved
 consistent
 consistently
 constant
@@ -2239,9 +2240,11 @@ press
 previous
 primary
 primitive
+primitives
 principle
 print
 printed
+privilege
 printer
 printing
 prints
@@ -2853,6 +2856,7 @@ stack
 stage
 stages
 staging
+staged
 stale
 stamp
 stamped

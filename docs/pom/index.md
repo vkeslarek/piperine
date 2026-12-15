@@ -125,7 +125,7 @@ assert_eq!(front.port("q").unwrap().writers().len(), 1); // the commit `q <- d;`
 | [Model](model.md) | the storage: every id, node, payload and slot, with its fields |
 | [Reflection](reflection.md) | the handles and every method, with the result and an example each |
 | [Mapping](mapping.md) | language construct → POM: which node, which handle, which query |
-| [Resolution](resolution.md) | the scope order, the built-in table, classifications, `Deferred`, every diagnostic code |
+| [Resolution](resolution.md) | the scope order, primitives and language items, classifications, `Deferred`, every diagnostic code |
 
 ## What the POM does not do
 

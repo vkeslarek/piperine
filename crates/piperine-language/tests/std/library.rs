@@ -6,8 +6,9 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_language::pom::{DeclaredStage, BUILTINS, BuiltinKind, Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language::pom::{DeclaredStage, Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::spec_tables::SpecTables;
 
 use crate::on_demand::WholeLibrary;
@@ -252,11 +253,7 @@ fn a_std_item_resolves_by_its_single_name() {
 #[test]
 fn no_export_has_a_core_name() {
     let design = StdDesign::embedded();
-    let core: BTreeSet<&str> = BUILTINS
-        .iter()
-        .map(|row| row.name)
-        .filter(|name| !StdItem::DECLARED_CORE_NAMES.contains(name))
-        .collect();
+    let core: BTreeSet<&str> = StdItem::LANGUAGE_NAMES.into_iter().collect();
     let mut clashes = Vec::new();
     for namespace in design.std_crate().root().submodules() {
         if namespace.name() == Some("prelude") {
@@ -329,10 +326,10 @@ fn a_replaced_std_without_an_item_is_e0161() {
 #[test]
 fn a_std_file_sees_another_namespace_through_the_prelude() {
     let design = Design::builder()
-        .std_source("std/lib.msl", "pub mod a;\npub mod b;\npub mod prelude;\n")
+        .std_source("std/lib.msl", format!("pub mod a;\npub mod b;\npub mod prelude;\n{}", PomSource::inline_core()))
         .std_source("std/a.msl", "pub const A: u32 = 1;\n")
         .std_source("std/b.msl", "pub const B: u32 = A;\n")
-        .std_source("std/prelude.msl", "pub use crate::a::*;\npub use crate::b::*;\n")
+        .std_source("std/prelude.msl", "pub use crate::a::*;\npub use crate::b::*;\npub use crate::core::*;\n")
         .source("top.msl", "const C: u32 = B;\n")
         .build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
@@ -379,12 +376,10 @@ fn pure_bodies_name_no_primitive() {
         let item = design.std_crate().find(name).unwrap_or_else(|| panic!("std declares {name}"));
         assert!(item.as_function().is_some_and(|f| f.body().is_some()), "{name} has a body");
         for expr in item.expressions() {
-            if let PomResolution::Builtin(id) = expr.resolution() {
-                let info = id.info();
-                let primitive = matches!(info.kind, BuiltinKind::Method | BuiltinKind::Node);
-                if primitive && info.name != "level" {
-                    named.push(format!("{name}: {}", info.name));
-                }
+            // a carrier method or `gnd`, which only a model's carriers and nodes give a value
+            let carrier_method = design.language_items().resolved(expr.resolution()).is_some_and(|item| item.is_carrier_method());
+            if carrier_method || expr.resolution() == PomResolution::Ground {
+                named.push(format!("{name}: {}", expr.text()));
             }
             // a core primitive `std::core` declares (`ddt`, `settle`) is named by its declaration
             if design.language_items().resolved(expr.resolution()).is_some_and(|item| item.is_core_function() || item.is_core_module()) {
@@ -861,7 +856,7 @@ fn every_index_item_is_pub() {
 #[test]
 fn std_declares_no_core_name() {
     let design = StdDesign::embedded();
-    let core: BTreeSet<&str> = BUILTINS.iter().map(|row| row.name).filter(|name| !StdItem::DECLARED_CORE_NAMES.contains(name)).collect();
+    let core: BTreeSet<&str> = StdItem::LANGUAGE_NAMES.into_iter().collect();
     let mut clashes = Vec::new();
     for namespace in design.std_crate().root().submodules() {
         for item in namespace.items() {
@@ -1163,8 +1158,9 @@ fn last_accepted_is_declared_in_std_core_with_its_stage() {
 struct StdItem;
 
 impl StdItem {
-    /// The primitive types and the two bounds `std::core` declares as intrinsic items: their names are declarations, no longer core names.
-    const DECLARED_CORE_NAMES: [&'static str; 8] = ["bool", "str", "Event", "UInt", "Int", "Float", "Nature", "Fn"];
+    /// The names no namespace item of `std` takes: the spellings of the prelude families (`uN`, `iN`, `fN`, `usize`, `isize`),
+    /// the keyword `gnd` and the methods of the carrier traits, which `std::core` declares inside its traits only.
+    const LANGUAGE_NAMES: [&'static str; 10] = ["uN", "iN", "fN", "usize", "isize", "gnd", "changed", "prev", "others", "inflow"];
 
     /// The generic parameter names of the struct `std::<path>`, and whether it is an intrinsic struct.
     fn intrinsic_struct(design: &Design, path: &str) -> (Vec<String>, bool) {

@@ -120,7 +120,7 @@ impl ValueLowering<'_, '_, '_> {
                 let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
                 self.test_named_value(scope, subject, res, origin)
             }
-            BodyPatternKind::Identifier { resolution: res @ (PomResolution::Declaration(_) | PomResolution::Builtin(_)), sub: None, .. } => self.test_named_value(scope, subject, *res, origin),
+            BodyPatternKind::Identifier { resolution: res @ (PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground), sub: None, .. } => self.test_named_value(scope, subject, *res, origin),
             _ => {
                 self.refuse(scope.values.file, node.span, PatternForm::ThisPattern);
                 None

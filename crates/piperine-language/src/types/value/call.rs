@@ -7,7 +7,7 @@ use std::ops::ControlFlow;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BuiltinId, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, ExpressionNode, FileId, LanguageItem, BodyPatternKind, PomResolution};
+use crate::pom::{BodyArgument, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, ExpressionNode, FileId, LanguageItem, BodyPatternKind, PomResolution};
 use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
@@ -24,6 +24,18 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The type of a call that its callee's declaration settles (a trait default, a parameter's decode, a probe), `None` when
+    /// the callee settles nothing.
+    fn call_by_declaration(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
+        if let Some(found) = self.trait_typing().default_call(expr, callee, args.len()) {
+            return Some(found);
+        }
+        if let Some(found) = self.generics().parameter_decode(expr, callee, args) {
+            return Some(found);
+        }
+        self.state.design.call_is_probe(expr).then(|| self.analog().probe(expr, false))
+    }
+
     /// The call `expr`: a call of a function, or of a name whose type is a function type.
     pub(super) fn call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
@@ -37,10 +49,7 @@ impl ExpressionTyping<'_, '_> {
         if self.callee_resolution(*callee).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) {
             return self.some(expr, args, None);
         }
-        if let Some(found) = self.trait_typing().default_call(expr, *callee, args.len()) {
-            return found;
-        }
-        if let Some(found) = self.generics().parameter_decode(expr, *callee, args) {
+        if let Some(found) = self.call_by_declaration(expr, *callee, args) {
             return found;
         }
         match class {
@@ -60,14 +69,13 @@ impl ExpressionTyping<'_, '_> {
             }
             // any other head is a value called by its type: a function, else `E0180` (§1.5)
             CallClass::Instance { module: None, .. } => return self.value_call(expr, *callee, args),
-            CallClass::Probe => return self.analog().probe(expr, false),
             CallClass::Unclassified => {
                 self.refuse(file, node.span, ValueForm::CallThatIsNotFunctionCall);
                 return None;
             }
         }
         match self.callee_resolution(*callee) {
-            Some(PomResolution::Builtin(id)) => self.builtin_call(expr, id),
+            Some(resolution) if self.names_primitive(resolution) => self.builtin_call(expr, *callee),
             Some(PomResolution::Declaration(decl)) => match &self.state.design.declaration_data(decl).kind {
                 DeclarationKind::Fn(_) => self.function_call(expr, *callee, decl, args),
                 // A local that is no function and hides the function of its name is `E0180` (§3.5.4).
@@ -85,10 +93,19 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// A call of a built-in name (`u8(1)`): a built-in type or bound is no function, `P0001` naming it.
-    fn builtin_call(&mut self, expr: BodyExpressionId, id: BuiltinId) -> Option<CheckedType> {
+    /// Whether a callee resolved to a type the checker holds as its own (`bool`, `u8`, `UInt`) or to `gnd`: no function.
+    fn names_primitive(&self, resolution: PomResolution) -> bool {
+        matches!(resolution, PomResolution::Ground) || self.state.design.language_items().primitive(resolution).is_some()
+    }
+
+    /// A call of a primitive type or of `gnd` (`u8(1)`): no function, `P0001` naming it as written.
+    fn builtin_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId) -> Option<CheckedType> {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-        self.refuse_with(file, span, ValueForm::PrimitiveWithNoSignatureRow, ["built-in".to_string(), id.name()]);
+        let written = match &self.state.design.expression_node(callee).kind {
+            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone()),
+            _ => String::new(),
+        };
+        self.refuse_with(file, span, ValueForm::PrimitiveWithNoSignatureRow, ["built-in".to_string(), written]);
         None
     }
 
@@ -373,10 +390,11 @@ impl ExpressionTyping<'_, '_> {
         if self.refuse_forward(file, *recv, args) {
             return None;
         }
-        let carrier_method = match res {
-            PomResolution::Builtin(id) => Builtin::of(*id),
-            // a receiver whose type the resolver could not give (a param, §5.3.1): the name is still a row of the table
-            _ => crate::pom::BuiltinId::method_named(name).and_then(Builtin::of),
+        let carrier_method = match Builtin::resolved(self.state.design, *res) {
+            Some(method) => Some(method),
+            // a receiver whose type the resolver could not give (a param, §5.3.1): the name is still a method of the carrier
+            // traits of `std::core`
+            None => self.state.design.language_items().carrier_method(self.state.design, name).and_then(|declaration| self.state.design.language_items().item(declaration)).and_then(Builtin::of),
         };
         if carrier_method == Some(Builtin::Others) && self.carriers().others_on_one_driver(expr, *recv, args) {
             return None;
@@ -450,22 +468,19 @@ impl ExpressionTyping<'_, '_> {
         let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, resolution: res, .. } = &node.kind else { return ControlFlow::Continue(None) };
         let (recv, span) = (*recv, node.span);
         let builtin = match res {
+            // a method of the carrier traits of `std::core`: its value is read from what the receiver is declared as
+            PomResolution::Declaration(_) if let Some(method) = Builtin::resolved(self.state.design, *res) => match method {
+                Builtin::Prev => Some(Builtin::Prev),
+                Builtin::Changed => Some(Builtin::Changed),
+                Builtin::Inflow => return ControlFlow::Break(self.analog().inflow_read(expr, recv, args)),
+                Builtin::Others => return ControlFlow::Break(self.carriers().others_read(expr, recv, args)),
+            },
             // a method written in an `impl` or a trait, the project's or `std`'s, is typed from its signature
             PomResolution::Declaration(f) if self.is_project_method(*f) => None,
-            PomResolution::Declaration(_) => {
+            PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground => {
                 self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
                 return ControlFlow::Break(None);
             }
-            PomResolution::Builtin(id) => match Builtin::of(*id) {
-                Some(Builtin::Prev) => Some(Builtin::Prev),
-                Some(Builtin::Changed) => Some(Builtin::Changed),
-                Some(Builtin::Inflow) => return ControlFlow::Break(self.analog().inflow_read(expr, recv, args)),
-                Some(Builtin::Others) => return ControlFlow::Break(self.carriers().others_read(expr, recv, args)),
-                None => {
-                    self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
-                    return ControlFlow::Break(None);
-                }
-            },
             PomResolution::Deferred(DeferReason::ReceiverTypeUnknown) | PomResolution::Unresolved => None,
             PomResolution::Deferred(_) => {
                 self.refuse(file, span, ValueForm::MethodOutsideCatalogue);

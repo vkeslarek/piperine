@@ -266,7 +266,8 @@ fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
     }
     let pat_texts: Vec<&str> = (0..design.pattern_count()).map(|i| design.pattern(PatternId(i as u32)).text()).collect();
     assert_eq!(pat_texts, ["a"]);
-    let ty_texts: Vec<&str> = (0..design.type_count()).map(|i| design.value_type(BodyTypeId(i as u32)).text()).collect();
+    // the library's own types (`usize` in `struct UInt<const N: usize>` of `std::core`) are the library's, not the source's
+    let ty_texts: Vec<&str> = (0..design.type_count()).map(|i| design.value_type(BodyTypeId(i as u32))).filter(|ty| !ty.enclosing().file().owning_crate().is_std()).map(|ty| ty.text()).collect();
     assert_eq!(ty_texts, ["u32"]);
 
     // A body inside a function is enclosed by the function, not the file.
@@ -279,7 +280,8 @@ fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
     let ty = (0..design.type_count()).map(|i| design.value_type(BodyTypeId(i as u32))).find(|t| t.text() == "u32" && t.enclosing() == param);
     assert!(ty.is_some(), "the parameter type is enclosed by the parameter");
 
-    // The audit: every node of every arena, nearest declaration that contains it.
+    // The audit: every node of every arena the source wrote, nearest declaration that contains it (the library's nodes,
+    // `usize` in `struct UInt<const N: usize>` of `std::core`, are in the library's files).
     let design = PomSource::build(AUDIT_SRC);
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let text = design.files().into_iter().filter(|f| !f.owning_crate().is_std()).last().unwrap().text();
@@ -297,6 +299,9 @@ fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
     let mut audited = 0;
     for i in 0..design.expression_count() {
         let e = design.expression(BodyExpressionId(i as u32));
+        if e.enclosing().file().owning_crate().is_std() {
+            continue;
+        }
         assert!(!e.span().is_empty(), "expression {i} has an empty span");
         assert_eq!(e.text(), &text[e.span().range()]);
         nearest(e.span(), e.enclosing().id());
@@ -304,24 +309,36 @@ fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
     }
     for i in 0..design.statement_count() {
         let s = design.statement(BodyStatementId(i as u32));
+        if s.enclosing().file().owning_crate().is_std() {
+            continue;
+        }
         assert_eq!(s.text(), &text[s.span().range()]);
         nearest(s.span(), s.enclosing().id());
         audited += 1;
     }
     for i in 0..design.pattern_count() {
         let p = design.pattern(PatternId(i as u32));
+        if p.enclosing().file().owning_crate().is_std() {
+            continue;
+        }
         assert_eq!(p.text(), &text[p.span().range()]);
         nearest(p.span(), p.enclosing().id());
         audited += 1;
     }
     for i in 0..design.type_count() {
         let t = design.value_type(BodyTypeId(i as u32));
+        if t.enclosing().file().owning_crate().is_std() {
+            continue;
+        }
         assert_eq!(t.text(), &text[t.span().range()]);
         nearest(t.span(), t.enclosing().id());
         audited += 1;
     }
     for i in 0..design.path_count() {
         let p = design.path(PathId(i as u32));
+        if p.enclosing().file().owning_crate().is_std() {
+            continue;
+        }
         assert_eq!(p.text(), &text[p.span().range()]);
         nearest(p.span(), p.enclosing().id());
         audited += 1;

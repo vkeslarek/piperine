@@ -190,7 +190,7 @@ fn the_files_card_runs() {
 
 #[test]
 fn a_name_of_yours_hides_the_library_but_not_the_core() {
-    // cheatsheet~a9561024: "Yours hides both, except a core name (E0457)": a `fn db20` of the crate is the one
+    // cheatsheet~3522b838: "Yours hides both, except gnd (E0457)": a `fn db20` of the crate is the one
     // its scope finds, where the library's `db20(10.0)` is 20 dB, and a `fn gnd` is `E0457`
     let own = "fn db20(x: f64) -> f64 { 42.0 }\nmodule Top() { signal a: Electrical; }\nanalog for Top { v(a) +> db20(10.0); }\n";
     let ran = Model::written("own.msl", own).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
@@ -198,8 +198,9 @@ fn a_name_of_yours_hides_the_library_but_not_the_core() {
     let library = "module Top() { signal a: Electrical; }\nanalog for Top { v(a) +> db20(10.0); }\n";
     let ran = Model::written("library.msl", library).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Top.a") - 20.0).abs() < 1e-9, "the library's db20 of 10 is 20 dB: {}", ran.signal("Top.a"));
-    let faulty = Faulty::elaborating("cheatsheet~a9561024", "fn gnd() {}\nmodule Top() { }\n", "Top");
-    assert_eq!(faulty.first("E0457").message, "`gnd` is a core primitive and cannot be redefined (§14 rule 1)");
+    // re-pinned by T145: `gnd` is the one reserved name, so its message names the reference node, not a core primitive
+    let faulty = Faulty::elaborating("cheatsheet~3522b838", "fn gnd() {}\nmodule Top() { }\n", "Top");
+    assert_eq!(faulty.first("E0457").message, "`gnd` is the reference node and cannot be redefined (§14 rule 1)");
 }
 
 #[test]

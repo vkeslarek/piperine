@@ -144,7 +144,7 @@ impl ExpressionTyping<'_, '_> {
     /// The `N` of `#[repr(uN)]` on `decl`: `None` without the attribute, `Some(None)` for another
     /// argument.
     pub(in crate::types) fn repr_width(&self, decl: DeclarationId) -> Option<Option<u32>> {
-        let attr = self.state.design.declaration_data(decl).meta.attributes.iter().find(|a| matches!(self.state.design.path_node(a.path).segments.as_slice(), [only] if only.name.text == "repr"))?;
+        let attr = self.state.design.declaration_data(decl).meta.attributes.iter().find(|a| matches!(self.state.design.path_node(a.path).segments.as_slice(), [only] if only.name.text == crate::msl::words::AttributeWord::REPR))?;
         let AttributeInputNode::List(args) = &attr.input else { return Some(None) };
         let [AttributeArgumentNode::Path(path)] = args.as_slice() else { return Some(None) };
         let word = self.state.design.path_node(*path).segments.last().map(|s| s.name.text.clone()).unwrap_or_default();

@@ -4,7 +4,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::builtin::BuiltinId;
 use super::ids::DeclarationId;
 
 /// What a name refers to.
@@ -15,10 +14,23 @@ pub enum PomResolution {
     Unresolved,
     /// A declaration of this design.
     Declaration(DeclarationId),
-    /// An entry of the built-in table.
-    Builtin(BuiltinId),
+    /// A prelude name of a family of number types (`u8`, `i32`, `f64`, `usize`; exception 7, P1.3): the intrinsic
+    /// struct `UInt`, `Int` or `Float` of `std::core` with the width the name gives.
+    PreludeFamily {
+        /// The declaration of the family in `std::core`.
+        declaration: DeclarationId,
+        /// The width the name gives: `8` for `u8`, `64` for `usize`.
+        width: u8,
+    },
+    /// The contextual keyword `gnd` (Appendix A rule 7): the reference node, which no declaration is.
+    Ground,
     /// Needs type inference; no diagnostic.
     Deferred(DeferReason),
+}
+
+impl PomResolution {
+    /// The spelling of the contextual keyword that resolves to [`PomResolution::Ground`] (Appendix A rule 7).
+    pub const GROUND_KEYWORD: &'static str = "gnd";
 }
 
 /// Why resolving a name must wait for type inference or classification.
@@ -46,9 +58,6 @@ pub enum CallClass {
         /// The template through which the instance was written, if any.
         via: Option<DeclarationId>,
     },
-    /// A call whose callee is a nature quantity (`v(p, n)`) or the built-in
-    /// `potential` / `flow`.
-    Probe,
 }
 
 /// What a `Path { ... }` expression is.

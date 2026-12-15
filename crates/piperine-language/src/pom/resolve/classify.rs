@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::builtin::BuiltinRole;
 use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyStatementKind, BodyTypeKind};
 use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData, Name};
 use super::super::Design;
@@ -279,7 +278,7 @@ impl<'design> Classifier<'design> {
         match self.design.type_resolution(ty) {
             PomResolution::Declaration(d) if bundles.contains(&d) => PortKind::Bundle,
             PomResolution::Declaration(d) if self.design.has_unresolved_bound(d) => PortKind::Unknown,
-            PomResolution::Declaration(_) | PomResolution::Builtin(_) => PortKind::ValueInput,
+            PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground => PortKind::ValueInput,
             PomResolution::Unresolved | PomResolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
                 // Tuples of values are values; `_` and a missing name tell nothing.
                 BodyTypeKind::Tuple(_) => PortKind::ValueInput,
@@ -464,7 +463,7 @@ impl<'design> Classifier<'design> {
     /// Is `generic` a generic parameter with an `Fn(..)` bound?
     fn is_fn_bounded(&self, generic: DeclarationId) -> bool {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.design.declaration_data(generic).kind else { return false };
-        bounds.iter().any(|b| matches!(self.design.bound_resolution(*b), PomResolution::Builtin(t) if t.role() == BuiltinRole::FnBound))
+        bounds.iter().any(|b| self.design.language_items().names(self.design.bound_resolution(*b), LanguageItem::FnBound))
     }
 
 
@@ -667,16 +666,6 @@ impl<'design> Classifier<'design> {
 
 
 
-    /// A call of a probe (`potential`, `flow`, or a function whose body is one call of a probe over its parameters, as
-    /// `v` and `i` are, §14.1): the path of the callee and what it names. Which natures the probe reads is the checker's
-    /// question (the bounds of the probe function's first parameter).
-    fn probe_callee(&self, callee: BodyExpressionId) -> Option<(PathId, PomResolution)> {
-        let BodyExpressionKind::Path(path) = &self.design.expression_node(callee).kind else { return None };
-        let [segment] = self.design.path_node(*path).segments.as_slice() else { return None };
-        self.design.names_probe(segment.resolution).then_some((*path, segment.resolution))
-    }
-
-
     /// What the named arguments of a call name: an optional parameter (a port or a
     /// function parameter written `Option<..>`) that no earlier argument bound.
     /// Any other name is `E0140` and its slot stays unresolved (§3.2.9).
@@ -730,16 +719,6 @@ impl<'design> Classifier<'design> {
             let expr = BodyExpressionId(i as u32);
             let node = self.design.expression_node(expr);
             let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { continue };
-            if let Some((path, resolution)) = self.probe_callee(*callee) {
-                out.segments.push((path, 0, resolution));
-                // a probe is first a call of its function: its named arguments name that function's parameters (§3.2.9)
-                let arguments = match resolution {
-                    PomResolution::Declaration(function) => self.named_arguments(function, args, node.owner, out),
-                    _ => Vec::new(),
-                };
-                out.calls.push(CallFacts { expression: expr, class: CallClass::Probe, arguments, params: Vec::new() });
-                continue;
-            }
             let (class, target) = self.callee_class(*callee, templates);
             let from = node.owner;
             let facts = match target.map(|t| (t, &self.design.declaration_data(t).kind)) {

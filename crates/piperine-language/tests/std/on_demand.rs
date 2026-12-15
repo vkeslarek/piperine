@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{CrateGraph, Design, Namespace, StandardLibrary};
+use piperine_language_fixtures::pom::PomSource;
 
 /// The elaboration the timing guard measures, in this process: the design built from its sources (read, parsed,
 /// resolved) and elaborated from its top (checked, then elaborated), as `piperine check` does for one run. Each design is
@@ -90,7 +91,7 @@ impl ElaborationTiming {
 struct SmallLibrary;
 
 impl SmallLibrary {
-    /// The root.
+    /// The root, beside the primitives of `core` (`PomSource::inline_core`), which the prelude re-exports.
     const ROOT: &str = "pub mod prelude;\npub mod reached;\npub mod spared;\n";
 
     /// The prelude, which reaches `reached` and nothing else.
@@ -113,8 +114,8 @@ impl SmallLibrary {
     /// A design of `top.msl` over this library, with `spared` the text given.
     fn design_with_spared(top: &str, spared: &str) -> Design {
         Design::builder()
-            .std_source("std/lib.msl", SmallLibrary::ROOT)
-            .std_source("std/prelude.msl", SmallLibrary::PRELUDE)
+            .std_source("std/lib.msl", format!("{}{}", SmallLibrary::ROOT, PomSource::inline_core()))
+            .std_source("std/prelude.msl", format!("{}pub use crate::core::*;\n", SmallLibrary::PRELUDE))
             .std_source("std/reached.msl", SmallLibrary::REACHED)
             .std_source("std/spared.msl", spared)
             .std_source("std/spared/inner.msl", SmallLibrary::INNER)

@@ -384,7 +384,7 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.constant_or_param(scope, *inner),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.constant_or_param(scope, *lhs) && self.constant_or_param(scope, *rhs),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Builtin(_)) => true,
+                Some(PomResolution::PreludeFamily { .. } | PomResolution::Ground) => true,
                 Some(PomResolution::Declaration(decl)) => match self.structure().input_of(scope, decl) {
                     Some(None) => false,
                     Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.digital().constant_or_param(scope, given))).unwrap_or(false),

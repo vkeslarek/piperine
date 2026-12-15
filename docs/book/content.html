@@ -6770,7 +6770,7 @@ analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cub
 <li>the items and imports of the enclosing namespace;</li>
 <li>the dependency names of the crate;</li>
 <li>the prelude;</li>
-<li>the core names.</li>
+<li>the reserved name <code>gnd</code>.</li>
 </ol>
 
 <p>So in an ordinary path, a local item beats a dependency of the same name, silently. In a <code>use</code>, the same clash is an error, never a silent choice:</p>
@@ -6825,10 +6825,10 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 
 <h3>What is core</h3>
 
-<p>A core name needs no import and cannot be redefined: a namespace item with the same name is error E0457. The list is short on purpose.</p>
+<p>One name is reserved: <code>gnd</code>, the reference node. It needs no import and cannot be redefined: an item or a binding with that name is error E0457. Every other name the language gives is a declaration of <code>std::core</code> or of the prelude, and yours hides it. The list is short on purpose.</p>
 
 <div class="table-wrap"><table>
-<thead><tr><th>Core name</th><th>What it is</th></tr></thead>
+<thead><tr><th>Name</th><th>What it is</th></tr></thead>
 <tbody>
 <tr><td><code>gnd</code></td><td>The reference node, the same net everywhere.</td></tr>
 <tr><td><code>Nature</code></td><td>The bound that makes a declaration a nature.</td></tr>
@@ -7244,7 +7244,7 @@ analog for Lowpass { v(b) +> y; }</pre>
 
 <h3>Replacing a library item</h3>
 
-<p>A library item has no privilege. Declare an item with the same name in your own namespace and yours is the one the names in that scope find; the library's stays untouched. Only the core names of this chapter are off limits.</p>
+<p>A library item has no privilege. Declare an item with the same name in your own namespace and yours is the one the names in that scope find; the library's stays untouched. Only <code>gnd</code> is off limits.</p>
 
 <pre data-lang="msl">pub fn vt(t: f64) -> f64 { 0.0259 }          // this crate's vt, fixed at room temperature</pre>
 
@@ -7253,7 +7253,7 @@ analog for Lowpass { v(b) +> y; }</pre>
   <div class="table-wrap"><table class="codes">
   <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
   <tbody>
-  <tr><td>E0457</td><td><code>fn gnd() { … }</code></td><td>A core name (<code>gnd</code>, <code>Nature</code>, <code>str</code>) cannot be redefined. Pick another name; every library item, the core primitives of <code>std::core</code> included, can be replaced.</td></tr>
+  <tr><td>E0457</td><td><code>fn gnd() { … }</code></td><td><code>gnd</code>, the reference node, is the one reserved name and cannot be redefined. Pick another name; every library item, the core primitives of <code>std::core</code> included, can be replaced.</td></tr>
   <tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares engine items. Write the function in MSL.</td></tr>
   <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle() { … }</code> or another reaction.</td></tr>
   <tr><td>E0603</td><td><code>emit("checks", name: 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
@@ -9611,7 +9611,7 @@ let part = Kilo { m: 4.0 };            // and a template value</pre></div>
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>; and, declared in <code>std::core</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>convolve</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
 <p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::records</code> <code>std::sequences</code> <code>std::option</code> <code>std::numbers</code>.</p>
-<p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
+<p>Yours hides both, except <code>gnd</code> (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>
 <pre data-lang="msl">mod logic;                  // logic.msl or logic/mod.msl

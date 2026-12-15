@@ -9,6 +9,7 @@ use super::super::declaration::{DeclarationKind, Direction, FieldData, DeclaredF
 use super::super::Design;
 use super::super::ids::{DeclarationId, FileId, BodyTypeId};
 use super::super::resolution::{NatureKind, PortKind, PomResolution};
+use super::privilege::StdPrivilege;
 use crate::msl::{Diagnostic, Span};
 
 /// The structural checks over declarations alone, for one design.
@@ -27,29 +28,28 @@ impl<'design> DeclarationShapeCheck<'design> {
         let design = self.design;
         let mut out = Vec::new();
         let bundles = BundleShape::new(design);
+        let privilege = StdPrivilege::new(design);
         for i in 0..design.declaration_count() {
             let id = DeclarationId(i as u32);
             let data = design.declaration_data(id);
             bundles.check(id, &mut out);
+            if privilege.is_written_outside_std(id) {
+                privilege.report(id, &mut out);
+                continue;
+            }
             match &data.kind {
                 DeclarationKind::Module(m) if m.is_intrinsic() => self.intrinsic_module(id, &mut out),
                 DeclarationKind::Module(m) if m.abi.is_some() => self.extern_module(id, &mut out),
                 DeclarationKind::Struct(s) if s.abi.is_some() => self.extern_struct(id, &mut out),
                 DeclarationKind::Fn(f) => {
                     let in_trait = data.parent.is_some_and(|p| matches!(design.declaration_data(p).kind, DeclarationKind::Trait(_)));
-                    let intrinsic_outside_std = f.is_intrinsic() && !self.in_std(id);
                     let message = match (f.abi.is_some(), f.body.is_some()) {
                         (true, true) => Some("an `extern` function cannot have a body"),
                         (false, false) if !in_trait => Some("this function has no body; only an `extern` function or a trait item may omit it"),
-                        (true, false) if intrinsic_outside_std => Some("`extern \"intrinsic\"` is accepted only in the standard library"),
                         _ => None,
                     };
                     if let (Some(message), Some(name)) = (message, &data.name) {
-                        let mut diagnostic = Diagnostic::new("E0125", message.to_string(), name.span, "here");
-                        if intrinsic_outside_std && f.body.is_none() {
-                            diagnostic = diagnostic.with_help("only the standard library declares intrinsic functions; write a body or use `extern \"C\"`");
-                        }
-                        out.push((data.file, diagnostic));
+                        out.push((data.file, Diagnostic::new("E0125", message.to_string(), name.span, "here")));
                     }
                 }
                 DeclarationKind::Nature(_) if design.nature_kind_while_resolving(id) == NatureKind::Invalid => {
@@ -64,27 +64,9 @@ impl<'design> DeclarationShapeCheck<'design> {
         out
     }
 
-    /// Whether the declaration `declaration` is written in the crate `std`.
-    fn in_std(&self, declaration: DeclarationId) -> bool {
-        self.design.is_declared_in_std(declaration)
-    }
-
-    /// The `E0125` of an `extern "intrinsic"` item written outside the crate `std` (§3 rule 10).
-    fn intrinsic_outside_std(&self, declaration: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let data = self.design.declaration_data(declaration);
-        let Some(name) = &data.name else { return };
-        let message = "`extern \"intrinsic\"` is accepted only in the standard library".to_string();
-        let diagnostic = Diagnostic::new("E0125", message, name.span, "here").with_help("only the standard library declares intrinsic items");
-        out.push((data.file, diagnostic));
-    }
-
     /// §8.5.8: an `extern "intrinsic"` module is a core module, declared in `std` only (`E0125`); its ports and result are its
     /// signature and its body is empty (`E0370`), the simulator providing it.
     fn intrinsic_module(&self, module: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
-        if !self.in_std(module) {
-            self.intrinsic_outside_std(module, out);
-            return;
-        }
         let design = self.design;
         let data = design.declaration_data(module);
         let DeclarationKind::Module(m) = &data.kind else { return };
@@ -106,10 +88,6 @@ impl<'design> DeclarationShapeCheck<'design> {
     fn extern_struct(&self, structure: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
         let data = self.design.declaration_data(structure);
         let (DeclarationKind::Struct(s), Some(name)) = (&data.kind, &data.name) else { return };
-        if s.is_intrinsic() && !self.in_std(structure) {
-            self.intrinsic_outside_std(structure, out);
-            return;
-        }
         let message = if !s.is_intrinsic() {
             "a struct accepts the ABI string `\"intrinsic\"` alone"
         } else if s.form != DeclaredFieldsForm::Unit {
@@ -202,7 +180,7 @@ impl<'design> BundleShape<'design> {
         match self.design.type_resolution(ty) {
             PomResolution::Declaration(d) if matches!(&self.design.declaration_data(d).kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) => TypeShape::Bundle,
             PomResolution::Declaration(d) if self.design.has_unresolved_bound(d) => TypeShape::Unknown,
-            PomResolution::Declaration(_) | PomResolution::Builtin(_) => TypeShape::Value,
+            PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground => TypeShape::Value,
             PomResolution::Unresolved | PomResolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
                 BodyTypeKind::Tuple(_) => TypeShape::Value,
                 _ => TypeShape::Unknown,

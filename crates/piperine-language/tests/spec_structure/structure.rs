@@ -231,10 +231,10 @@ fn error_code_rows_carry_a_code_and_a_replacement() {
     }
 }
 
-/// The special cases of the code-clarity inventory a revision removed, which §0.11 must name: S1 to S8, S11, S12 and S14 to S16.
-/// S10 and S17 to S20 are kept (the reasons are written in `std/lib.msl`); S9 belongs to the spec-closure feature; S13 stopped at
-/// four carrier methods (design.md, the decisions on the scalar methods and the four carrier rows, item 7) and removed nothing.
-const REMOVED_SPECIAL_CASES: [&str; 14] = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S11", "S12", "S14", "S15", "S16", "S11 (modules)"];
+/// The special cases of the code-clarity inventory a revision removed, which §0.11 must name: S1 to S8, S10 to S17. S18 to S20
+/// are kept (the reasons of S19 and S20 are written in `std/lib.msl`); S9 belongs to the spec-closure feature; S10, S13 and S17
+/// went with the table of built-in names.
+const REMOVED_SPECIAL_CASES: [&str; 17] = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S10", "S11", "S12", "S13", "S14", "S15", "S16", "S17", "S11 (modules)"];
 
 impl Specification {
     /// The anchor a heading line has on the rendered page: lower case, only letters, digits, `_` and `-`, a space a hyphen.

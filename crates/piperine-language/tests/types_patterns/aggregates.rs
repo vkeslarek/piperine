@@ -220,11 +220,12 @@ fn derived_traits_give_comparison_and_default() {
     // CV-12 AC 1, H.8 rules 2 to 4: a derived `PartialEq` gives `==` and `!=`, `PartialOrd` gives the
     // four orderings, `Default` gives `T::default()`; the built-in types implement them by rule 7
     // (tuples, arrays and `Option` per part).
-    let items = "#[derive(PartialEq, Eq, PartialOrd, Ord)]\nstruct Key { a: u8, b: bool }\n\
+    // `Key` orders by two integers: `bool` has no `PartialOrd` (H.8 rule 7), so a `bool` field breaks the ordering derive
+    let items = "#[derive(PartialEq, Eq, PartialOrd, Ord)]\nstruct Key { a: u8, b: i8 }\n\
                  #[derive(PartialEq, PartialOrd)]\nstruct Pt { x: f64, y: f64 }\n\
                  #[derive(Default)]\nstruct Slot { a: Option<u8> }\n\
                  #[derive(Repr, PartialEq, Eq, PartialOrd, Ord)]\nenum Mode { Off, On(u8) }";
-    let body = "let k = Key { a: 1, b: true }; let same = k == k; let other = k != Key { a: 0, b: false }; let before = k < Key { a: 2, b: false }; \
+    let body = "let k = Key { a: 1, b: 1 }; let same = k == k; let other = k != Key { a: 0, b: 0 }; let before = k < Key { a: 2, b: 0 }; \
                 let p = Pt { x: 0.0, y: 0.0 }; let near = p <= Pt { x: 0.0, y: 1.0 }; let slot = Slot::default(); \
                 let t = (1u8, 2.0) == (1u8, 2.0); let arr = [1u8, 2] < [1u8, 3]; let o = Some(1u8) == None; \
                 let m = Mode::On(1) > Mode::Off;";
@@ -236,6 +237,9 @@ fn derived_traits_give_comparison_and_default() {
     // H.8 rule 7: the default of an `Option` is `None` (no number has a default: `types_explicit`)
     let defaults = "let a: Option<u8> = Option::<u8>::default();";
     CheckedSource::assert_clean(&CheckedSource::source("", defaults));
+    // H.8 rule 7: `bool` has `PartialEq` and `Eq` by the impls of `std`, and no `PartialOrd`
+    CheckedSource::assert_clean(&CheckedSource::source("#[derive(PartialEq, Eq)]\nstruct Flag { b: bool }", "let f = Flag { b: true } == Flag { b: false };"));
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, PartialOrd)]\nstruct Flag { b: bool }", "let f = Flag { b: true };"), "E0180", "a field of type `bool` does not implement `PartialOrd`");
 }
 
 #[test]

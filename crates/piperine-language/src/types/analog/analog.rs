@@ -23,7 +23,7 @@ impl AnalogTyping<'_, '_> {
             return;
         }
         let target = self.state.design.expression_node(lhs).clone();
-        let is_probe = matches!(&target.kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. });
+        let is_probe = self.state.design.call_is_probe(lhs);
         if is_probe {
             self.state.result.expressions[lhs.index()] = self.probe(lhs, true);
         } else {
@@ -228,7 +228,7 @@ impl AnalogTyping<'_, '_> {
                 Some(role) => return Some(role),
                 None => AnalogForm::ProbeThroughThisName,
             },
-            PomResolution::Builtin(_) => AnalogForm::ProbeThroughThisName,
+            PomResolution::PreludeFamily { .. } | PomResolution::Ground => AnalogForm::ProbeThroughThisName,
             PomResolution::Deferred(_) | PomResolution::Unresolved => AnalogForm::ProbeThroughUnresolvedName,
         };
         self.refuse(file, span, form);
@@ -346,7 +346,7 @@ impl AnalogTyping<'_, '_> {
             return None;
         };
         self.expressions().check_argument(value.value, &CheckedType::F64);
-        let probe_call = matches!(&self.state.design.expression_node(variable.value).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. });
+        let probe_call = self.state.design.call_is_probe(variable.value);
         if !probe_call {
             let at = self.state.design.expression_node(variable.value).span;
             self.coded(file, "E0451", at, "the second argument of `ddx` must be a probe call of a potential or a flow of a branch of this module (§14.2.2); `p.inflow()` is not accepted".to_string(), "not a probe call");

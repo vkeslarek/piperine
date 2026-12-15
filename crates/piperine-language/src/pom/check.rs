@@ -122,7 +122,7 @@ impl Refs {
                 }
                 match class {
                     CallClass::Instance { module, via } => self.resolved.extend(module.iter().chain(via)),
-                    CallClass::Unclassified | CallClass::Function | CallClass::Probe => {}
+                    CallClass::Unclassified | CallClass::Function => {}
                 }
             }
             BodyExpressionKind::MethodCall { receiver: recv, generics, arguments: args, resolution: res, .. } => {
@@ -423,7 +423,7 @@ impl Design {
             if self.std_crate.index() != n - 1 {
                 problems.push(format!("the std crate is crate {}: it must be the last of {n}", self.std_crate.0));
             }
-            if self.crates[n - 1].name != "std" {
+            if self.crates[n - 1].name != crate::msl::words::SourceWord::STD_CRATE {
                 problems.push(format!("the last crate is named `{}`: it must be `std`", self.crates[n - 1].name));
             }
         }

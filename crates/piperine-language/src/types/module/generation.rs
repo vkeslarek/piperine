@@ -170,7 +170,7 @@ impl ModuleTyping<'_, '_> {
                 }
                 _ => None,
             },
-            BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. } => Some("a probe".to_string()),
+            BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(expr) => Some("a probe".to_string()),
             kind => crate::pom::BodyWalk::new(self.state.design).expression_children(kind).into_iter().find_map(|child| self.runtime_read(child)),
         }
     }
