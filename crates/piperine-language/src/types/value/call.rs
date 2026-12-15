@@ -516,7 +516,7 @@ impl ExpressionTyping<'_, '_> {
         let name = method.text.as_str();
         let type_name = recv_ty.name(self.state.design);
         // a method the language took out (§1.4.6, §3.3) is no method of any type: the help names what replaced it
-        let removed_help = crate::msl::diagnostic::RemovedNames::method_help(name);
+        let removed_help = if self.state.lookup.project_defines(name) { None } else { crate::msl::diagnostic::RemovedNames::method_help(name) };
         let message = format!("no method `{name}` on `{type_name}`");
         let diagnostic = crate::msl::Diagnostic::new("E0161", message, method.span, format!("`{type_name}` has no such method (Appendix H)"));
         self.report(file, removed_help.map_or(diagnostic.clone(), |help| diagnostic.with_help(help)));

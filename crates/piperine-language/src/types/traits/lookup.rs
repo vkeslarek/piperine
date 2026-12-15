@@ -48,8 +48,8 @@ impl MethodCandidates {
     }
 }
 
-/// The crates each crate of a design can see: itself, every crate it depends on, directly or through another, and `std`,
-/// which every crate depends on implicitly.
+/// The crates each crate of a design can see: itself, the crates its `[dependencies]` name, and `std`, which every crate
+/// depends on implicitly. A crate reached only through another is no dependency (§3.6.6), and code in `std` sees `std` alone.
 #[derive(Debug, Clone)]
 struct CrateVisibility {
     /// For each crate by index, whether it sees the crate of each index.
@@ -57,25 +57,23 @@ struct CrateVisibility {
 }
 
 impl CrateVisibility {
-    /// The visibility of the crates of `design`, by a walk of each crate's dependency edges.
+    /// The visibility of the crates of `design`, by each crate's own dependency edges.
     fn of(design: &Design) -> CrateVisibility {
         let crates = design.crates();
         let std = design.std_crate().id();
-        let sees = crates.iter().map(|from| Self::reached_from(&crates, from.id(), std)).collect();
+        let sees = crates.iter().map(|from| Self::seen_by(&crates, from, std)).collect();
         CrateVisibility { sees }
     }
 
-    /// Whether each of `crates` is reached from `start` along dependency edges, `start` and `std` included.
-    fn reached_from(crates: &[Crate<'_>], start: CrateId, std: CrateId) -> Vec<bool> {
-        let mut reached = vec![false; crates.len()];
-        let mut pending = vec![start, std];
-        while let Some(at) = pending.pop() {
-            if std::mem::replace(&mut reached[at.index()], true) {
-                continue;
-            }
-            pending.extend(crates[at.index()].dependencies().into_iter().map(|(_, dependency)| dependency.id()));
+    /// Whether each of `crates` is seen by `from`: `from` itself, a crate it names as a dependency, and `std`.
+    fn seen_by(crates: &[Crate<'_>], from: &Crate<'_>, std: CrateId) -> Vec<bool> {
+        let mut seen = vec![false; crates.len()];
+        seen[from.id().index()] = true;
+        seen[std.index()] = true;
+        for (_, dependency) in from.dependencies() {
+            seen[dependency.id().index()] = true;
         }
-        reached
+        seen
     }
 
     /// Whether code written in `calling` can see an `impl` written in `written`.
@@ -112,6 +110,16 @@ impl<'d> MethodLookup<'d> {
             }
         }
         MethodCandidates::None
+    }
+
+    /// Whether the project, any crate but `std`, declares a function `name` in an `impl` or a trait: a name some rank of the
+    /// lookup could give a receiver, which the language has not simply taken out (`RemovedNames`).
+    pub fn project_defines(&self, name: &str) -> bool {
+        (0..self.design.declaration_count()).map(|index| DeclarationId(index as u32)).any(|declaration| {
+            let data = self.design.declaration_data(declaration);
+            let in_owner = data.parent.is_some_and(|parent| matches!(self.design.declaration_data(parent).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
+            matches!(data.kind, DeclarationKind::Fn(_)) && in_owner && data.name.as_ref().is_some_and(|written| written.text == name) && !self.design.is_declared_in_std(declaration)
+        })
     }
 
     /// The crate the declaration `declaration` is written in: the calling crate of a call in its body.

@@ -82,10 +82,11 @@ fn name06_ac7_trait_impl_exists_crate_calling_crate_does() {
     let seen = CrateSources::design(&[("app", app), ("utility", UTILITY), ("faraway", faraway)], &[("app", "utility"), ("app", "faraway"), ("faraway", "utility")]);
     assert_eq!(CrateSources::types(&seen, &["a"]), Ok(vec!["a = f64".to_string()]));
 
-    // through a crate in between: what `app` reaches through `middle` it sees
+    // through a crate in between: a crate reached only through another is no dependency (§3.6.6), so `app`, which names
+    // `utility` and `middle` and not `faraway`, has no `Far` impl of `faraway` among its candidates and the call is `E0161`
     let middle = "pub fn twice(x: f64) -> f64 { 2.0 * x }\n";
     let through = CrateSources::design(&[("app", app), ("utility", UTILITY), ("middle", middle), ("faraway", faraway)], &[("app", "utility"), ("app", "middle"), ("middle", "faraway"), ("faraway", "utility")]);
-    assert_eq!(CrateSources::types(&through, &["a"]), Ok(vec!["a = f64".to_string()]));
+    assert_eq!(CrateSources::types(&through, &["a"]), Err(vec!["E0161".to_string()]));
 }
 
 #[test]
@@ -165,4 +166,17 @@ fn name06_ac4_two_inherent_impl_s_whose_headers_overlap() {
     // one nature, two carried types: `std` writes `rise` for `Bit` and for `Bit<Logic>`
     assert_eq!(codes("impl Bit { fn pulse(self) -> bool { true } }\nimpl Bit<Logic> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
     assert_eq!(codes("impl Bit { fn pulse(self) -> bool { true } }\nimpl Bit { fn pulse(self) -> bool { false } }\n"), ["E0162"]);
+}
+
+#[test]
+fn a_name_the_project_defines_is_no_removed_name() {
+    // `high` is a method the language took out, whose `E0161` carries the help of what replaced it; a project that declares a
+    // function `high` in an `impl` has a name some receiver could have, so the help would mislead and is left out
+    let call = "module Top() { }\nanalog for Top { let x: f64 = 1.0; let a = x.high(); }\n";
+    let removed = GenericSources::standard_found(call);
+    assert_eq!(GenericSources::codes_of(&removed), ["E0161"]);
+    assert!(removed[0].diagnostic.help.as_deref().is_some_and(|help| help.contains("no value is unknown")), "the removed name says what replaced it: {removed:?}");
+    let defined = GenericSources::standard_found(&format!("struct S {{ a: f64 }}\nimpl S {{ fn high(self) -> bool {{ true }} }}\n{call}"));
+    assert_eq!(GenericSources::codes_of(&defined), ["E0161"]);
+    assert_eq!(defined[0].diagnostic.help, None, "the project defines `high`, so the removed-name help would mislead: {defined:?}");
 }
