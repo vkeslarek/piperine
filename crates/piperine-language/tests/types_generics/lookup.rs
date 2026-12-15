@@ -368,3 +368,25 @@ fn two_traits_that_give_a_primitive_one_function_are_e0164_by_its_path() {
     let src = "trait A { fn mk() -> u8; }\ntrait B { fn mk() -> u8; }\nimpl A for u8 { fn mk() -> u8 { 1 } }\nimpl B for u8 { fn mk() -> u8 { 2 } }\nfn f() -> u8 { u8::mk() }\n";
     assert_eq!(GenericSources::standard_codes(src), ["E0164"]);
 }
+
+#[test]
+fn a_bound_met_through_a_supertrait_compares_its_arguments() {
+    // §3.7.3, §3.8.7: `Resolve<X, V = X>: Discrete<V>`, so `W: Resolve<u16>` meets `Discrete<u16>` and no other `Discrete`
+    let head = "pub nature Uw;\nimpl Discrete<u16> for Uw {}\nimpl Resolve<u16> for Uw { fn resolve<const N: usize>(drives: [u16; N]) -> u16 { 0 } }\n\
+                module In<T: Discrete<u8>>(in t: T, in clk: Bit, out q: Bit<u8> = 0) {}\n\
+                digital<T> for In<T> { on clk.rise() { q <- t.prev() + 1; } }\n";
+    let outer = |bound: &str| format!("{head}module Out<W: Nature + {bound}>(w: W, in clk: Bit, out q: Bit<u8>) {{ let i = In(w, clk, q); }}\n");
+    let refused = GenericSources::standard_found(&outer("Resolve<u16>"));
+    let codes: Vec<String> = refused.iter().map(|found| found.diagnostic.code.to_string()).collect();
+    assert_eq!(codes, ["E0187"], "{refused:?}");
+    let message = &refused[0].diagnostic.message;
+    assert!(message.contains('W') && message.contains("Discrete"), "{message}");
+    // the default `V = X` is read: `Resolve<u8>` is `Discrete<u8>`
+    let met = outer("Resolve<u8>").replace("impl Resolve<u16> for Uw", "impl Resolve<u8> for Uw").replace("[u16; N]) -> u16", "[u8; N]) -> u8").replace("Discrete<u16> for Uw", "Discrete<u8> for Uw");
+    assert_eq!(GenericSources::standard_codes(&met), Vec::<String>::new(), "{met}");
+    // the control: a bound never fixes a generic argument (§1.4.4, §3.8.7: arguments and the expected type do), so the `V` of a
+    // blanket impl's `Discrete<V>` is open at `w.zz()` and is `E0181`, as before the walk read the clause's `V`
+    let control = "trait Q2<V> { fn zz(self) -> u8; }\nimpl<V, N: Discrete<V>> Q2<V> for N { fn zz(self) -> u8 { 1 } }\n\
+                   module Top<W: Nature + Resolve<Driven>>(w: W) { let x = w.zz(); }\n";
+    assert_eq!(GenericSources::standard_codes(control), ["E0181"], "{control}");
+}

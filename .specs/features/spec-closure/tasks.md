@@ -6035,7 +6035,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `lookup::a_bound_met_through_a_supertrait_compares_its_arguments` passes: `In<T: Discrete<u8>>` placed in `Out<W: Nature + Resolve<u16>>` is `E0187` at the placement and no `E0251`; with `Resolve<u8>` it checks clean; `w.zz()` on the control is the code the test states (`lang-types-generics`)
+- [x] `lookup::a_bound_met_through_a_supertrait_compares_its_arguments` passes: `In<T: Discrete<u8>>` placed in `Out<W: Nature + Resolve<u16>>` is `E0187` at the placement and no `E0251`; with `Resolve<u8>` it checks clean; `w.zz()` on the control is the code the test states (`lang-types-generics`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics
