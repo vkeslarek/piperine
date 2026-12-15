@@ -5800,6 +5800,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **What**: A carrier method on a receiver with no impl is `E0230` (`changed`, `prev` on a node), `E0224` (`others` on a one-driver carrier), `E0243` (`inflow` on what is no port or has no flow), `E0211` (an array of carriers or a bundle); the `Method{Prev,Others}OnThisReceiver` rows are deleted.
 **Note** (2026-12-14, the T144 verifier): `LanguageItems::carrier_method` resolves `changed`, `prev`, `others` and `inflow` on any carrier, whether or not its nature implements `Changes`, `Shared` or `Conserved`; that is looser than §0.11 S13 ("which the impls of std give the natures that have it"). The lookup is tightened to the impls here.
+**Note** (2026-12-15, the T153 to T155 verifier, finding E): `ImplTable::carried` answers `None` for a nature argument that is not a primitive, a struct or an enum, which `applies` reads as "every carrier"; that is a false `E0162` for `impl Bit<u8>` beside `impl Bit<[bool; 2]>`. The root is fixed here.
 **Where**: `crates/piperine-language/src/types/carrier/missing_impls.rs`
 **Depends on**: T160
 **Requirement**: NAME-04, REF-06
