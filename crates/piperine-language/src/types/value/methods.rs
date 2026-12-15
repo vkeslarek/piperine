@@ -127,16 +127,55 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The function `name` that `recv_ty` has as a method at the call `expr`, by the one lookup of §3.7.8: the first rank
-    /// with a candidate, rank 2 holding the trait `impl`s the crate of the call sees. Two candidates of one rank give the
-    /// first in declaration order (Appendix G.67). `None` when no rank has one.
+    /// with a candidate, rank 2 holding the trait `impl`s the crate of the call sees. Two candidates of one rank are `E0164`
+    /// naming both; the call goes on with the first, so the one mistake is one diagnostic. `None` when no rank has one.
     fn method_on(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str) -> Option<DeclarationId> {
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
         match lookup.candidates(recv_ty, name, calling_crate, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)) {
             MethodCandidates::One(function) => Some(function),
-            MethodCandidates::Ambiguous(functions) => functions.first().copied(),
+            MethodCandidates::Ambiguous(functions) => {
+                self.ambiguous_method(expr, recv_ty, name, &functions);
+                functions.first().copied()
+            }
             MethodCandidates::None => None,
         }
+    }
+
+    /// `E0164` for the call `expr` of `name`, which `candidates` (two or more, of one rank) all give `recv_ty`: it names
+    /// them and says the call is written by path (`Tr::f(x)`), which selects one.
+    fn ambiguous_method(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, candidates: &[DeclarationId]) {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        let named: Vec<String> = candidates.iter().map(|candidate| format!("`{}::{name}`", self.candidate_owner(*candidate))).collect();
+        let message = format!("`{name}` on `{}` is given by {}, both of one rank (§3.7.8)", recv_ty.name(self.state.design), named.join(" and "));
+        self.coded(file, "E0164", span, message, "write the call by path, `Tr::f(x)`, to select one");
+    }
+
+    /// The name of the trait a candidate function belongs to: the trait that declares it, or that its `impl` implements; the
+    /// name of its `impl`'s type for an inherent one.
+    fn candidate_owner(&self, function: DeclarationId) -> String {
+        let design = self.state.design;
+        let trait_of = self.trait_of_function(function);
+        let named = trait_of.or_else(|| design.declaration_data(function).parent);
+        named.and_then(|owner| design.declaration_data(owner).name.as_ref().map(|name| name.text.clone())).unwrap_or_else(|| "impl".to_string())
+    }
+
+    /// The trait whose function `function` is: the trait that declares it, or that the `impl` declaring it implements.
+    pub(super) fn trait_of_function(&self, function: DeclarationId) -> Option<DeclarationId> {
+        let parent = self.state.design.declaration_data(function).parent?;
+        match self.state.design.declaration_data(parent).kind {
+            DeclarationKind::Trait(_) => Some(parent),
+            _ => self.state.traits.impls().iter().find(|entry| entry.declaration == parent).and_then(|entry| entry.trait_declaration),
+        }
+    }
+
+    /// Whether `function` is one of the four methods of the carrier traits of `std::core` (`changed`, `prev`, `others`,
+    /// `inflow`): the trait's own, or the function of the `impl` that gives it.
+    pub(super) fn is_carrier_function(&self, function: DeclarationId) -> bool {
+        let Some(trait_declaration) = self.trait_of_function(function) else { return false };
+        let Some(name) = self.state.design.declaration_data(function).name.as_ref() else { return false };
+        let declared = self.state.traits.item(trait_declaration, &name.text);
+        declared.and_then(|declared| self.state.design.language_items().item(declared)).is_some_and(|item| item.is_carrier_method())
     }
 
     /// A call `recv.name(args)` of the method `function` of the project: the receiver is the `self`

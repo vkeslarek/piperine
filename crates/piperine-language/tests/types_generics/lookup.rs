@@ -113,3 +113,41 @@ fn edge9_tr_f_x_written_x_carrier_tr() {
     let value = format!("{both}module Top() {{ signal s: Bit<f64> = 1.0; signal d: Bit<f64> = 1.0; }}\ndigital for Top {{ on s.changed() {{ d <- Tr::f(s); }} }}\n");
     assert!(!CheckedSource::standard_findings(&value).is_empty(), "the nature's `bool` is no `f64`: {value}");
 }
+
+#[test]
+fn name06_ac3_one_rank_holds_two_candidates_report_e0164() {
+    // two traits implemented for one type both give `f`: the one rank holds two candidates, `E0164` naming both, and the
+    // call written by path selects one
+    let items = "struct S { a: f64 }\n\
+                 trait First { fn f(self) -> u8; }\n\
+                 trait Second { fn f(self) -> f64; }\n\
+                 impl First for S { fn f(self) -> u8 { 1 } }\n\
+                 impl Second for S { fn f(self) -> f64 { self.a } }\n";
+    let found = GenericSources::analog_types(items, "let s = S { a: 2.0 }; let a = s.f();", &["a"]).expect_err("two candidates of one rank");
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0164"], "{found:?}");
+    assert!(found[0].1.contains("First::f") && found[0].1.contains("Second::f"), "the message names both candidates: {found:?}");
+    let by_path = GenericSources::analog_types(items, "let s = S { a: 2.0 }; let a = First::f(s); let b = Second::f(s);", &["a", "b"]);
+    assert_eq!(by_path, Ok(vec!["a = u8".to_string(), "b = f64".to_string()]));
+    // an inherent `f` is rank 1 and decides, so the same two traits are no ambiguity beside it
+    let inherent = format!("{items}impl S {{ fn f(self) -> bool {{ true }} }}\n");
+    assert_eq!(GenericSources::analog_types(&inherent, "let s = S { a: 2.0 }; let a = s.f();", &["a"]), Ok(vec!["a = bool".to_string()]));
+}
+
+#[test]
+fn edge14_library_implements_trait_function_changed_bit_u8() {
+    // a library implements a trait with a function `changed` for `Bit<u8>`: in a crate that depends on it, `x.changed()` has
+    // the carrier's `Changes::changed` and the library's in one rank (`E0164`); `Changes::changed(x)` selects the carrier's
+    let library = "pub trait Edge { fn changed(self) -> bool; }\nimpl Edge for Bit<u8> { fn changed(self) -> bool { true } }\n";
+    let app = "module Top() { signal c: Bit<u8> = 0; signal e: Bit = false; signal d: Bit = false; }\ndigital for Top { on e.changed() { d <- c.changed(); } }\n";
+    let ambiguous = CrateSources::design(&[("app", app), ("library", library)], &[("app", "library")]);
+    // `E0131` (a method named like a carrier method, §3.1.3) still stands in the library until its retirement lands (it is no
+    // part of this rule), so it is set aside here
+    let found = CrateSources::types(&ambiguous, &[]).expect_err("two candidates of one rank");
+    assert_eq!(found.into_iter().filter(|code| code != "E0131").collect::<Vec<_>>(), ["E0164"]);
+    let path = app.replace("c.changed()", "Changes::changed(c)");
+    let selected = CrateSources::design(&[("app", &path), ("library", library)], &[("app", "library")]);
+    let found = CrateSources::types(&selected, &[]).expect_err("only the library's `E0131` is left");
+    assert!(!found.contains(&"E0164".to_string()), "the path form selects one: {found:?}");
+    let apart = CrateSources::design(&[("app", app), ("library", library)], &[]);
+    assert_eq!(CrateSources::types(&apart, &[]), Ok(vec![]), "a crate the app does not depend on gives no candidate");
+}

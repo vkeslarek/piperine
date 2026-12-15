@@ -93,7 +93,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.64 | Implementation-defined numerics: spline end conditions; `normal` is fixed | Resolved provisionally |
 | G.65 | The `"cosim"` interface | Closed |
 | G.66 | Session parameter names of `simparam` | Open |
-| G.67 | Two blanket traits with one method name | Open |
+| G.67 | Two blanket traits with one method name | Closed |
 | G.68 | `Tran` passed to `analysis` names a module | Open |
 | G.69 | Implementation-defined float results: the bits of a NaN, the last place of the elementary functions | Resolved provisionally |
 | G.70 | The rules of the value language that were formerly taken from Rust | Resolved provisionally |
@@ -341,12 +341,6 @@ In force: the contract of §8.5, and §8.5.16 (a step receives and commits the b
 **Status: Open.**
 `simparam(name)` (§14.4) reads a session parameter as an `Option<f64>`. This specification names none, so no name is portable between hosts.
 
-### G.67 Two blanket traits with one method name
-
-**Status: Open.**
-A method call on a carrier links a trait method through a blanket `impl<T: Repr> Tr for T` of a trait in scope at the call (§22, STD-06). No section gives a code for two traits in scope that both have the method name.
-In force: the first in declaration order links, with no diagnostic. For review: report an ambiguity.
-
 ### G.68 `Tran` passed to `analysis` names a module
 
 **Status: Open.**
@@ -434,6 +428,7 @@ The keyword is `alias`, not `template`: a template is already a value, complete 
 | G.42 | How the solve tables read in a periodic analysis | the small-signal column is taken at each point of the trajectory, with `now()` its time. `zi_nd` is in its `delay` form there, on purpose. | §16.2, §16.3 |
 | G.43 | A hold that agrees with a potential contribution on the same node | always an error: a hold is a potential source, and a loop of potential contributions is singular whether or not the values agree | §16 |
 | G.44 | Host actions between two runs of a continued transient; the old stop time | a host `set` or drive is a commit collected at the resume instant. The old stop time remains a time point. | §16.4.1 |
+| G.67 | Two blanket traits in scope with one method name | method lookup is two ranks (the inherent `impl`s of the receiver's type, then the traits implemented for it, the trait in scope or not); two candidates in one rank are `E0164` naming both, and the call is written by path (`Tr::f(x)`), which chooses the nature's impl first and the value's after. The first-in-declaration-order rule and the "report an ambiguity" review note are gone | §3.7.8, §3.1.7, `E0164` |
 | D1 | Which forms a reader of Rust would expect are not in the language | Appendix B.3.6 is the complete list of what is removed: type aliases, associated types, `static` items, trait-bound `where`, `impl Trait`, qualified paths, restricted `pub(..)`, loop labels, pattern parameters, references and the markers `mut`, `ref` and `move` (V1, V2). In: function-pointer types `fn(T) -> U` and a negative literal as a const generic argument. | B.3.6, §1 rule 2, A.1 |
 | D2 | Which library names exist | a closed catalogue, every item of it declared in the standard library (§22.7 to §22.12): numeric methods of floats and integers, `Option` combinators, arrays, ranges, ten iterator adaptors, derivable traits. Everything else is `E0161`. (Superseded as "without a declaration" by S4 to S6, index.md §0.11: the names are `std` declarations since the method catalogue was declared.) | Appendix H, §3.4.2 |
 | D3 | `gnd`, `Nature` and `str` | `gnd` is a contextual keyword, the literal of the reference node, that no item and no binding takes (`E0457`); `Nature` and `str` are declarations of `std::core`, shadowed like any prelude name. | §6 rule 1, A.1 rule 6 and rule 8 |

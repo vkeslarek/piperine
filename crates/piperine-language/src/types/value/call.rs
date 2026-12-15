@@ -396,6 +396,11 @@ impl ExpressionTyping<'_, '_> {
             // traits of `std::core`
             None => self.state.design.language_items().carrier_method(self.state.design, name).and_then(|declaration| self.state.design.language_items().item(declaration)).and_then(Builtin::of),
         };
+        if carrier_method.is_some()
+            && let Some(taken) = self.method_written_for_carrier(expr, &node)
+        {
+            return taken;
+        }
         if carrier_method == Some(Builtin::Others) && self.carriers().others_on_one_driver(expr, *recv, args) {
             return None;
         }
@@ -417,20 +422,39 @@ impl ExpressionTyping<'_, '_> {
         if builtin == Some(Builtin::Changed) {
             return self.carriers().changed_read(expr, *recv, args);
         }
-        // §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`)
         if let Some(bundle) = self.modules().bundle_named_type(*recv) {
-            self.state.result.expressions[recv.index()] = Some(bundle.clone());
-            let Some((function, _)) = self.method_of(expr, &bundle, name) else {
-                let message = format!("no method `{name}` on `{}`", bundle.name(self.state.design));
-                self.coded(file, "E0161", method.span, message, "a bundle has the functions of its `impl` and no others");
-                return None;
-            };
-            return self.method_call_of(expr, *recv, &bundle, function, args);
+            return self.bundle_method_call(expr, &node, bundle, file);
         }
         // §3.1.7: a method of a carrier is looked up as the carrier, then as the value it reads (§3.7.8)
         let recv_ty = self.infer(*recv)?;
         let declared = self.modules().carrier_named(*recv).unwrap_or_else(|| recv_ty.clone());
         self.method_on_value(expr, &node, declared, recv_ty, file)
+    }
+
+    /// §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`): the bundle's
+    /// own `impl` functions and no others (`E0161`).
+    fn bundle_method_call(&mut self, expr: BodyExpressionId, node: &ExpressionNode, bundle: CheckedType, file: FileId) -> Option<CheckedType> {
+        let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
+        self.state.result.expressions[recv.index()] = Some(bundle.clone());
+        let Some((function, _)) = self.method_of(expr, &bundle, method.text.as_str()) else {
+            let message = format!("no method `{}` on `{}`", method.text, bundle.name(self.state.design));
+            self.coded(file, "E0161", method.span, message, "a bundle has the functions of its `impl` and no others");
+            return None;
+        };
+        self.method_call_of(expr, *recv, &bundle, function, args)
+    }
+
+    /// §3.7.8: the carrier methods are the trait functions of `std`, found by the one lookup beside every other candidate. A
+    /// function written for the nature takes the call (or is `E0164` with the carrier's own); the carrier's own function is
+    /// the call when it alone is found, and then `None` here. `Some` holds the type of the call a written function made.
+    fn method_written_for_carrier(&mut self, expr: BodyExpressionId, node: &ExpressionNode) -> Option<Option<CheckedType>> {
+        let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
+        let carrier = self.modules().carrier_named(*recv)?;
+        let (function, receiver) = self.method_of(expr, &carrier, method.text.as_str()).filter(|(function, _)| !self.is_carrier_function(*function))?;
+        if self.infer(*recv).is_none() {
+            return Some(None);
+        }
+        Some(self.method_call_of(expr, *recv, &receiver, function, args))
     }
 
     /// A method call on an expression of type `declared` that reads a value of type `recv_ty` (the same but for a carrier): the methods the bounds of a type parameter give, then those of an
@@ -449,7 +473,7 @@ impl ExpressionTyping<'_, '_> {
             found @ Some(_) => found,
             None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
         };
-        let Some((function, receiver)) = found else { return self.method_not_found(node, &recv_ty, file) };
+        let Some((function, receiver)) = found else { return self.method_not_found(node, &declared, file) };
         match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
             Some(row) if row.is_typed_by_contract() => self.sequence_row(expr, function, row, &receiver, args),
             Some(row) => self.intrinsic_method_call(expr, *recv, &receiver, function, row, args),

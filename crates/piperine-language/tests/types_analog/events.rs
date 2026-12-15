@@ -74,9 +74,11 @@ fn event_expressions_are_typed() {
         assert!(!found.is_empty() && found.iter().all(|e| types.value_type(*e) == Some(&CheckedType::Event)), "{head}: {found:?}");
     }
 
-    // `rise` and `fall` are the edges of a `Bit` of `bool` (`impl Bit` of `std`): another `Bit` is a receiver of the wrong type; a node has no `changed`.
+    // `rise` and `fall` are the edges of a `Bit` of `bool` (`impl Bit`) and of a `Bit<Logic>` (`std`): the lookup of §3.7.8 gives a `Bit<u8>` neither
+    // (an `impl Bit<Logic>` is written for the carriers of `Logic` alone), so the name is no method of it, `E0161`; it was `E0180` while the
+    // `impl Bit<Logic>` was read as written for every `Bit`. A node has no `changed`.
     let d = CheckedSource::standard_expected_diagnostics("module Top(in c: Bit<u8>) { let e = c.rise(); }");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert!(d[0].diagnostic.message.contains("Bit<u8>"), "{}", d[0].diagnostic.message);
     let src = "module Top(p: Electrical) { let e = p.changed(); }";
     let d = CheckedSource::standard_expected_diagnostics(src);

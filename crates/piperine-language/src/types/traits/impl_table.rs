@@ -53,6 +53,9 @@ pub struct ImplEntry {
     /// The type a carrier of the nature holds when the `impl` is written for a nature that takes one: `impl Bit` is
     /// `impl Bit<bool>` (§3.1.8), `impl Bit<f64>` the carriers of `f64`. `None` for every other `impl`.
     pub carried: Option<CheckedType>,
+    /// The struct or enum a carrier's value must be when the `impl` is written for a nature with one as its argument
+    /// (`impl Bit<Logic>`): the declaration of that type. `None` for every other `impl`.
+    pub carried_nominal: Option<DeclarationId>,
 }
 
 /// Every trait and `impl` of a design.
@@ -224,7 +227,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Declared(decl), CheckedType::Node(nature)) => nature == decl,
             // a module type is a template of the module (§3.1.4)
             (ImplTarget::Declared(decl), CheckedType::Module(module)) => module.declaration == *decl,
-            (ImplTarget::Declared(decl), CheckedType::Carrier { nature, value }) => nature == decl && entry.carried.as_ref().is_none_or(|carried| carried == &**value),
+            (ImplTarget::Declared(decl), CheckedType::Carrier { nature, value }) => nature == decl && entry.carried.as_ref().is_none_or(|carried| carried == &**value) && Self::holds_nominal(entry, value),
             (ImplTarget::Primitive(primitive), other) => primitive == other,
             (ImplTarget::Integer { signed: false }, CheckedType::UnsignedInteger(_) | CheckedType::GenericInteger { signed: false, .. }) => true,
             (ImplTarget::Integer { signed: true }, CheckedType::Integer(_) | CheckedType::GenericInteger { signed: true, .. }) => true,
@@ -265,13 +268,12 @@ impl<'d> ImplTable<'d> {
             None => (None, Vec::new()),
         };
         let language_trait = trait_decl.and_then(|trait_decl| design.language_items().item(trait_decl));
-        Some(ImplEntry { declaration: decl, trait_declaration: trait_decl, trait_arguments, language_trait, target: Self::target(design, decl, data.self_value_type), carried: Self::carried(design, data.self_value_type) })
+        Some(ImplEntry { declaration: decl, trait_declaration: trait_decl, trait_arguments, language_trait, target: Self::target(design, decl, data.self_value_type), carried: Self::carried(design, data.self_value_type), carried_nominal: Self::carried_nominal(design, data.self_value_type) })
     }
 
-    /// The value type of the carriers an `impl` for the nature `self_ty` names is written for: the first type
-    /// argument when it is a primitive, `bool` when the nature takes one and none is written (§3.1.8). `None` for
-    /// a type that is not a nature that takes one.
-    fn carried(design: &Design, self_ty: BodyTypeId) -> Option<CheckedType> {
+    /// The type argument `self_ty` writes after a nature that takes one (`Logic` of `Bit<Logic>`), as a path's last segment
+    /// resolves it: the nature and the written argument. `None` for a type that is not a nature that takes one.
+    fn carried_argument(design: &Design, self_ty: BodyTypeId) -> Option<(DeclarationId, Option<BodyTypeId>)> {
         let BodyTypeKind::Path(path) = &design.type_node(self_ty).kind else { return None };
         let segment = design.path_node(*path).segments.last()?;
         let PomResolution::Declaration(nature) = segment.resolution else { return None };
@@ -282,13 +284,34 @@ impl<'d> ImplTable<'d> {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args.iter().find_map(|arg| if let GenericArgumentNode::Type(ty) = arg { Some(*ty) } else { None }),
             _ => None,
         };
-        match written {
-            None => Some(CheckedType::Bool),
-            Some(ty) => match Self::target(design, nature, ty) {
+        Some((nature, written))
+    }
+
+    /// The value type of the carriers an `impl` for the nature `self_ty` names is written for: the first type
+    /// argument when it is a primitive, `bool` when the nature takes one and none is written (§3.1.8). `None` for
+    /// a type that is not a nature that takes one.
+    fn carried(design: &Design, self_ty: BodyTypeId) -> Option<CheckedType> {
+        match Self::carried_argument(design, self_ty)? {
+            (_, None) => Some(CheckedType::Bool),
+            (nature, Some(ty)) => match Self::target(design, nature, ty) {
                 ImplTarget::Primitive(primitive) => Some(primitive),
                 _ => None,
             },
         }
+    }
+
+    /// The struct or enum the first type argument of the nature `self_ty` names is, when it is one (`Logic` of `Bit<Logic>`).
+    fn carried_nominal(design: &Design, self_ty: BodyTypeId) -> Option<DeclarationId> {
+        let (nature, written) = Self::carried_argument(design, self_ty)?;
+        match Self::target(design, nature, written?) {
+            ImplTarget::Declared(declaration) => Some(declaration),
+            _ => None,
+        }
+    }
+
+    /// Whether the value type `value` of a carrier is the struct or enum `entry` is written for, when it is written for one.
+    fn holds_nominal(entry: &ImplEntry, value: &CheckedType) -> bool {
+        entry.carried_nominal.is_none_or(|declaration| matches!(value, CheckedType::Struct(nominal) | CheckedType::Enum(nominal) if nominal.declaration == declaration))
     }
 
     /// What the self type of the `impl` `decl` names.

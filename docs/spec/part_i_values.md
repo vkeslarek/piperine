@@ -1214,7 +1214,7 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   only at an argument of a call, a connection of a placement and a value of a param block; only after unification fails; in one
   step, never in a chain; never for a receiver, an operand of an operator or of `?`, a `let`, a result or a field; and never when
   the parameter's type is a bare type parameter. Two impls accepting one argument are `E0181`; none, with the types differing,
-  `E0180`. `Lift` does not enter method lookup. `Default` and `From` are not reused for these roles.
+  `E0180`. `Lift` does not enter method lookup, so it cannot make an `E0164`. `Default` and `From` are not reused for these roles.
 - **§3.2.4** After the positional arguments, optional parameters may be passed by name, `name: value`, which lets a call skip earlier
   ones. A function value (`fn(..) -> R`, an `Fn` bound, a closure) and a constructor have no parameter names: a named argument there
   is `E0140` and an omitted one `E0141`.
@@ -1705,7 +1705,9 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 - **§3.7.8** **Method lookup, stated once** (P1.9). For `x.f(..)` with `x` of type `T`, the candidates are taken rank by
   rank and the first rank with a candidate decides: (1) the functions of the inherent `impl`s of `T`; (2) the functions of the
   traits implemented for `T`, the trait being in scope or not, by an `impl` the crate of the call can see (one written in that
-  crate or in a crate it depends on). A function of a trait is also called by a path, `Tr::f(x)` or `T::f(x)`, where the trait
+  crate or in a crate it depends on). If `x` is a reference that reads a value of type `V`, the same two ranks follow for `V`.
+  An `Event` in a guard or a reaction body takes that second step as a reference does (the ranks of `Event`, then those of
+  `bool`). Two candidates in one rank are `E0164` naming both; the call is then written by path. A function of a trait is also called by a path, `Tr::f(x)` or `T::f(x)`, where the trait
   need not be in scope; the path form chooses among `Tr`'s impls the nature's first, then the value's. Rank 2 holds only what the
   calling crate can see, so `self.changed()` inside `std` has `std`'s candidates alone.
 - **§3.7.9** A function whose first parameter is `self` is a method. One without `self` is an
@@ -1738,6 +1740,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 
 | Code | Condition | Phase |
 | --- | --- | --- |
+| `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8) | elaboration |
 | `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4) | elaboration |
 | [§3.1](#31-impl) | `impl Tr for` a bundle (`E0134`) | elaboration |
 
