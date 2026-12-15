@@ -326,10 +326,7 @@ impl CarrierTyping<'_, '_> {
                 self.coded(file, "E0230", span, "`prev()` applies to a discrete carrier: a node has no past (§5.3.2)".to_string(), "`prev()` on a node");
                 None
             }
-            _ => {
-                self.refuse(file, span, DigitalForm::MethodPrevOnThisReceiver);
-                None
-            }
+            other => self.no_carrier_impl((file, span), "prev", "Changes<V>", "E0230", other.map(|(_, ty)| ty)),
         }
     }
 
@@ -345,10 +342,22 @@ impl CarrierTyping<'_, '_> {
                 self.expressions().infer(recv);
                 Some(*value)
             }
-            _ => {
-                self.refuse(file, span, DigitalForm::MethodOthersOnThisReceiver);
-                None
-            }
+            other => self.no_carrier_impl((file, span), "others", "Shared<V>", "E0224", other.map(|(_, ty)| ty)),
         }
+    }
+
+    /// The code of the carrier method `method` called on a receiver `receiver` that has no impl of the trait `needed`
+    /// (§5.1.7): `E0211` on an array of carriers (the call is written on an element), else `code`, the code the
+    /// method's own row gives (`E0230` for `changed` and `prev`, `E0224` for `others`). Always `None`.
+    pub(in crate::types) fn no_carrier_impl(&mut self, call: (crate::pom::FileId, crate::msl::Span), method: &str, needed: &str, code: &'static str, receiver: Option<CheckedType>) -> Option<CheckedType> {
+        let (file, span) = call;
+        if matches!(receiver, Some(CheckedType::Array(..))) {
+            let message = format!("`{method}()` applies to one carrier: on an array of carriers it is written on an element, `lines[k].{method}()` (§5.1.7)");
+            self.coded(file, "E0211", span, message, "a carrier method on an array of carriers");
+        } else {
+            let message = format!("`{method}()` needs a receiver with an impl of `{needed}`; this receiver has none (§5.1.7)");
+            self.coded(file, code, span, message, "a receiver with no impl of the trait of this method");
+        }
+        None
     }
 }

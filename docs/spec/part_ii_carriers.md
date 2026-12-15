@@ -401,7 +401,7 @@ On a node, the counterpart of a drive is the module's branches ([§6](#6-continu
 | `E0221` | a definition and a commit to the same carrier in one module | elaboration |
 | `E0222` | a definition or commit whose target the module may not drive ([§8.2.10](part_iii_structure.md#82-the-body)): an `in` port, a carrier it neither declares nor has as a port, a child's one-driver carrier, or anything that is not a discrete carrier | elaboration |
 | `E0223` | an initial value given by a module that does not hold the drive, or given twice: for an array, over every element handed to `out` ports | elaboration |
-| `E0224` | `others()` on a one-driver carrier | elaboration |
+| `E0224` | `others()` on a one-driver carrier, or on a receiver with no impl of `Shared<V>` (a node, a plain value) | elaboration |
 | `E0225` | two drives of one resolved carrier whose driven types differ | elaboration |
 
 ### 5.3 History

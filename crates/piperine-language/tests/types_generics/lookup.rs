@@ -163,6 +163,10 @@ fn name06_ac4_two_inherent_impl_s_whose_headers_overlap() {
     // one nature, two carried types: `std` writes `rise` for `Bit` and for `Bit<Logic>`
     assert_eq!(codes("impl Bit { fn pulse(self) -> bool { true } }\nimpl Bit<Logic> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
     assert_eq!(codes("impl Bit { fn pulse(self) -> bool { true } }\nimpl Bit { fn pulse(self) -> bool { false } }\n"), ["E0162"]);
+    // an argument that is an array or a tuple is no `impl` for every carrier: only the same shape overlaps
+    assert_eq!(codes("impl Bit<u8> { fn pulse(self) -> bool { true } }\nimpl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
+    assert_eq!(codes("impl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\nimpl Bit<(u8, bool)> { fn pulse(self) -> bool { true } }\n"), Vec::<String>::new());
+    assert_eq!(codes("impl Bit<[bool; 2]> { fn pulse(self) -> bool { true } }\nimpl Bit<[bool; 2]> { fn pulse(self) -> bool { false } }\n"), ["E0162"]);
 }
 
 #[test]

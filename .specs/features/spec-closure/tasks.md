@@ -5809,7 +5809,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C55 (NAME-04 AC 3): `carrier_methods::name04_ac3_carrier_method_called_receiver_no_impl_report` passes (`lang-types-carriers`)
+- [x] C55 (NAME-04 AC 3): `carrier_methods::name04_ac3_carrier_method_called_receiver_no_impl_report` passes (`lang-types-carriers`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carrier_methods.rs`
 **Gate**: Build; Run lang-types-carriers

@@ -22,3 +22,25 @@ fn name06_ac5_function_named_changed_prev_others_inflow_declared() {
     // a function named `changed` hides the event too, and the path form is the event
     clean("impl Bit<f64> { fn changed(self) -> bool { true } }\nmodule Top() { signal s: Bit<f64> = 1.0; signal d: Bit = false; }\ndigital for Top { on Changes::changed(s) { d <- s.changed(); } }\n");
 }
+
+#[test]
+fn name04_ac3_carrier_method_called_receiver_no_impl_report() {
+    // a carrier method on a receiver with no impl of its trait is a code of its own, never a refusal: `changed` and `prev` on a
+    // node `E0230` (a plain value has no such method, `E0161`: a value has no memory), `others` on a one-driver carrier `E0224`, `inflow` on what has no flow `E0243`, and any of
+    // them on an array of carriers `E0211`
+    let cases = [
+        ("changed on a node", "module Top() { signal o: Electrical; }\nanalog for Top { let a = o.changed(); }\n", "E0230"),
+        ("prev on a node", "module Top() { signal o: Electrical; }\nanalog for Top { let a = o.prev(); }\n", "E0230"),
+        ("prev on a plain value", "module Top() { signal s: Bit<u8> = 0; }\ndigital for Top { on s.changed() { let x: u8 = 1; let a = x.prev(); } }\n", "E0161"),
+        ("changed on a plain value", "module Top() { signal s: Bit<u8> = 0; }\ndigital for Top { on s.changed() { let x: u8 = 1; let a = x.changed(); } }\n", "E0161"),
+        ("others on a one-driver carrier", "module Top() { signal s: Bit<u8> = 0; }\ndigital for Top { on s.changed() { let a = s.others(); } }\n", "E0224"),
+        ("others on a plain value", "module Top() { signal s: Bit<u8> = 0; }\ndigital for Top { on s.changed() { let x: u8 = 1; let a = x.others(); } }\n", "E0161"),
+        ("inflow on a signal", "module Top() { signal o: Electrical; }\nanalog for Top { let a = o.inflow(); }\n", "E0243"),
+        ("changed on an array of carriers", "module Top() { signal m: [Bit<u8>; 2] = [0; 2]; }\ndigital for Top { on m[0].changed() { let a = m.changed(); } }\n", "E0211"),
+    ];
+    for (what, source, code) in cases {
+        let found = CheckedSource::standard_findings(source);
+        assert!(found.iter().all(|(found_code, _)| found_code != "P0001"), "{what}: no refusal: {found:?}");
+        assert!(found.iter().any(|(found_code, _)| found_code == code), "{what}: {code} in {found:?}");
+    }
+}

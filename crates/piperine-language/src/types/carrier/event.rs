@@ -7,7 +7,6 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
-use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyArgument, BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId};
 
 use crate::types::check::TypeCheckContext;
@@ -152,10 +151,7 @@ impl CarrierTyping<'_, '_> {
                 self.coded(file, "E0230", span, "`changed()` applies to a discrete carrier: a node has no change (§5.3.2)".to_string(), "`changed()` on a node");
                 None
             }
-            _ => {
-                self.refuse_with(file, span, AnalogForm::MethodOnThisReceiver, ["changed".to_string()]);
-                None
-            }
+            other => self.no_carrier_impl((file, span), "changed", "Changes<V>", "E0230", other.map(|(_, ty)| ty)),
         }
     }
 

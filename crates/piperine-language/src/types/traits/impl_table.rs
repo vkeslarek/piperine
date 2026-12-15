@@ -56,6 +56,20 @@ pub struct ImplEntry {
     /// The struct or enum a carrier's value must be when the `impl` is written for a nature with one as its argument
     /// (`impl Bit<Logic>`): the declaration of that type. `None` for every other `impl`.
     pub carried_nominal: Option<DeclarationId>,
+    /// The shape of the value type a carrier must have when the `impl` is written for a nature whose argument is an array
+    /// or a tuple (`impl Bit<[bool; 2]>`): such an `impl` is no `impl` for every carrier of the nature. `None` for every
+    /// other `impl`.
+    pub carried_shape: Option<CarriedShape>,
+}
+
+/// The shape of a value type written as the argument of a nature in an `impl` header, when it is neither a primitive nor a
+/// struct or an enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarriedShape {
+    /// `[T; N]`.
+    Array,
+    /// `(A, B)`.
+    Tuple,
 }
 
 /// Every trait and `impl` of a design.
@@ -227,7 +241,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Declared(decl), CheckedType::Node(nature)) => nature == decl,
             // a module type is a template of the module (§3.1.4)
             (ImplTarget::Declared(decl), CheckedType::Module(module)) => module.declaration == *decl,
-            (ImplTarget::Declared(decl), CheckedType::Carrier { nature, value }) => nature == decl && entry.carried.as_ref().is_none_or(|carried| carried == &**value) && Self::holds_nominal(entry, value),
+            (ImplTarget::Declared(decl), CheckedType::Carrier { nature, value }) => nature == decl && entry.carried.as_ref().is_none_or(|carried| carried == &**value) && Self::holds_nominal(entry, value) && Self::holds_shape(entry, value),
             (ImplTarget::Primitive(primitive), other) => primitive == other,
             (ImplTarget::Integer { signed: false }, CheckedType::UnsignedInteger(_) | CheckedType::GenericInteger { signed: false, .. }) => true,
             (ImplTarget::Integer { signed: true }, CheckedType::Integer(_) | CheckedType::GenericInteger { signed: true, .. }) => true,
@@ -268,7 +282,7 @@ impl<'d> ImplTable<'d> {
             None => (None, Vec::new()),
         };
         let language_trait = trait_decl.and_then(|trait_decl| design.language_items().item(trait_decl));
-        Some(ImplEntry { declaration: decl, trait_declaration: trait_decl, trait_arguments, language_trait, target: Self::target(design, decl, data.self_value_type), carried: Self::carried(design, data.self_value_type), carried_nominal: Self::carried_nominal(design, data.self_value_type) })
+        Some(ImplEntry { declaration: decl, trait_declaration: trait_decl, trait_arguments, language_trait, target: Self::target(design, decl, data.self_value_type), carried: Self::carried(design, data.self_value_type), carried_nominal: Self::carried_nominal(design, data.self_value_type), carried_shape: Self::carried_shape(design, data.self_value_type) })
     }
 
     /// The type argument `self_ty` writes after a nature that takes one (`Logic` of `Bit<Logic>`), as a path's last segment
@@ -307,6 +321,21 @@ impl<'d> ImplTable<'d> {
             ImplTarget::Declared(declaration) => Some(declaration),
             _ => None,
         }
+    }
+
+    /// The shape of the array or tuple the first type argument of the nature `self_ty` is, when it is one.
+    fn carried_shape(design: &Design, self_ty: BodyTypeId) -> Option<CarriedShape> {
+        let (_, written) = Self::carried_argument(design, self_ty)?;
+        match &design.type_node(written?).kind {
+            BodyTypeKind::Array { .. } => Some(CarriedShape::Array),
+            BodyTypeKind::Tuple(_) => Some(CarriedShape::Tuple),
+            _ => None,
+        }
+    }
+
+    /// Whether the value type `value` of a carrier has the shape `entry` is written for, when it is written for one.
+    fn holds_shape(entry: &ImplEntry, value: &CheckedType) -> bool {
+        entry.carried_shape.is_none_or(|shape| matches!((shape, value), (CarriedShape::Array, CheckedType::Array(..)) | (CarriedShape::Tuple, CheckedType::Tuple(_))))
     }
 
     /// Whether the value type `value` of a carrier is the struct or enum `entry` is written for, when it is written for one.

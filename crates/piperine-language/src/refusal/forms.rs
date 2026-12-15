@@ -1071,8 +1071,6 @@ pub enum AnalogForm {
     MatchesBitsSubjectThatIsNotLogic,
     /// this method as an event
     MethodAsEvent,
-    /// method `{}` on this receiver
-    MethodOnThisReceiver,
     /// this name as an event
     NameAsEvent,
     /// a name that is not a node of this module
@@ -1150,7 +1148,6 @@ impl AnalogForm {
         AnalogForm::LogicOfPatternThatIsNoLiteral,
         AnalogForm::MatchesBitsSubjectThatIsNotLogic,
         AnalogForm::MethodAsEvent,
-        AnalogForm::MethodOnThisReceiver,
         AnalogForm::NameAsEvent,
         AnalogForm::NameThatIsNotNodeOfThis,
         AnalogForm::NatureWithoutPotential,
@@ -1211,7 +1208,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicOfPatternThatIsNoLiteral), text: "`logic` of a pattern that is no literal where no `Logic<N>` is expected", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MatchesBitsSubjectThatIsNotLogic), text: "a `matches_bits` subject that is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MethodAsEvent), text: "this method as an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::MethodOnThisReceiver), text: "method `{}` on this receiver", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NameAsEvent), text: "this name as an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NameThatIsNotNodeOfThis), text: "a name that is not a node of this module", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NatureWithoutPotential), text: "nature `{}` without a potential", owner: RefusalOwner::Unswept },
@@ -1289,10 +1285,6 @@ pub enum DigitalForm {
     InitialValueOfNestedArrayOfCarriers,
     /// a `let` inside a definition
     LetInsideDefinition,
-    /// method `others` on this receiver
-    MethodOthersOnThisReceiver,
-    /// method `prev` on this receiver
-    MethodPrevOnThisReceiver,
     /// `{}` of a const argument
     OfConstArgument,
     /// a part of a nested array of carriers as a value: name an element
@@ -1334,8 +1326,6 @@ impl DigitalForm {
         DigitalForm::InitialValueOfArrayOfNodesThat,
         DigitalForm::InitialValueOfNestedArrayOfCarriers,
         DigitalForm::LetInsideDefinition,
-        DigitalForm::MethodOthersOnThisReceiver,
-        DigitalForm::MethodPrevOnThisReceiver,
         DigitalForm::OfConstArgument,
         DigitalForm::PartOfNestedArrayOfCarriersAs,
         DigitalForm::TargetThatIsNotCarrierOfThis,
@@ -1369,8 +1359,6 @@ impl DigitalForm {
         RefusalRow { form: RefusedForm::Digital(DigitalForm::InitialValueOfArrayOfNodesThat), text: "an initial value of an array of nodes that is not an `f64`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::InitialValueOfNestedArrayOfCarriers), text: "an initial value of a nested array of carriers other than `[x; K]`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::LetInsideDefinition), text: "a `let` inside a definition", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::MethodOthersOnThisReceiver), text: "method `others` on this receiver", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::MethodPrevOnThisReceiver), text: "method `prev` on this receiver", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::OfConstArgument), text: "`{}` of a const argument", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::PartOfNestedArrayOfCarriersAs), text: "a part of a nested array of carriers as a value: name an element", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::TargetThatIsNotCarrierOfThis), text: "a target that is not a carrier of this module", owner: RefusalOwner::Unswept },
