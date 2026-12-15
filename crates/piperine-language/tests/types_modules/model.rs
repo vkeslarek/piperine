@@ -144,3 +144,24 @@ fn an_unreached_generic_module_with_an_error_fails_the_model_check() {
     let clean = "module Hold<T: Repr + Default>(in d: Bit<T>) { }\nmodule Top() { }\n";
     assert!(GenericSources::standard_found(clean).is_empty(), "a clean generic module passes the model check");
 }
+
+#[test]
+fn a_carrier_of_a_primitive_with_no_initial_value_is_e0187_generic_or_not() {
+    // §3.3.4, H.8 rule 4: `UInt<N>` does not implement `Default`, and a reaction's commit is no initial value, so an
+    // `out q: Bit<u8>` with none is `E0187` naming `q` and `Default` in a generic module and in a plain one alike
+    let reaction = "digital<T> for In<T> { on clk.rise() { q <- t.prev() + 1; } }\n";
+    let plain_reaction = "digital for In { on clk.rise() { q <- t.prev() + 1; } }\n";
+    let generic = |initial: &str| format!("module In<T: Nature + Discrete<u8>>(in t: T, in clk: Bit, out q: Bit<u8>{initial}) {{}}\n{reaction}");
+    let plain = |initial: &str| format!("module In(in t: Bit<u8>, in clk: Bit, out q: Bit<u8>{initial}) {{}}\n{plain_reaction}");
+    for source in [generic(""), plain("")] {
+        let messages = GenericSources::e0187_messages(&source);
+        assert_eq!(messages.len(), 1, "{source}: {messages:?}");
+        assert!(messages[0].contains('q') && messages[0].contains("Default"), "{messages:?}");
+    }
+    for source in [generic(" = 0"), plain(" = 0")] {
+        assert_eq!(GenericSources::standard_codes(&source), Vec::<String>::new(), "{source}");
+    }
+    let messages = GenericSources::e0187_messages("fn f() -> u8 { u8::default() }\n");
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(messages[0].contains("u8"), "{messages:?}");
+}

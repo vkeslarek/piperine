@@ -6073,7 +6073,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `model::a_carrier_of_a_primitive_with_no_initial_value_is_e0187_generic_or_not` passes: the generic and the plain module each give one `E0187` naming `q` and `Default`, both are clean with `= 0`, and `u8::default()` is `E0187` naming `u8` (`lang-types-modules`)
+- [x] `model::a_carrier_of_a_primitive_with_no_initial_value_is_e0187_generic_or_not` passes: the generic and the plain module each give one `E0187` naming `q` and `Default`, both are clean with `= 0`, and `u8::default()` is `E0187` naming `u8` (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_modules/model.rs`
 **Gate**: Build; Run lang-types-modules
