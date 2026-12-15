@@ -5769,7 +5769,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C52 (NAME-03 AC 5): `analog::name03_ac5_probe_call_checked_against_p_probe_bound` passes (`lang-types-analog`)
+- [x] C52 (NAME-03 AC 5): `analog::name03_ac5_probe_call_checked_against_p_probe_bound` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/analog.rs`
 **Gate**: Build; Run lang-types-analog

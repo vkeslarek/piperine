@@ -288,3 +288,17 @@ fn last_accepted_is_refused_where_a_core_module_is() {
     let d = CheckedSource::standard_expected_diagnostics(src);
     assert_eq!(CheckedSource::codes(&d), ["E0350"], "{d:?}");
 }
+
+#[test]
+fn name03_ac5_probe_call_checked_against_p_probe_bound() {
+    // checked against the `P: Probe` bound of `ddx`, a probe call is the reference to its branch (a call of `potential`,
+    // `flow`, `v`, `i`, or of a function whose body is one such call); anywhere else it is its `f64` value
+    let items = "fn pr<N: Potential<Voltage>>(x: N) -> f64 { v(x) }";
+    let clean = CheckedSource::diagnostics(&ElectricalSource::source(items, "let x = ddx(v(a), v(b)); let y = ddx(v(a) * v(a), i(a, b)); let z = ddx(v(a), potential(a, b)); let w = ddx(v(a), pr(b));"));
+    assert_eq!(CheckedSource::codes(&clean), Vec::<String>::new(), "{:?}", clean.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    let value = ElectricalSource::local_types("", "let x = v(a); let y = x * 2.0;", &["x", "y"]);
+    assert_eq!(value, [CheckedType::F64, CheckedType::F64], "a probe call outside the bound is its value");
+    let (src, found) = ElectricalSource::diagnostics("", "let x = v(a); let e = ddx(v(a), x);");
+    assert_eq!(CheckedSource::codes(&found), ["E0451"], "{src}");
+    assert_eq!(CheckedSource::snippet(&src, &found[0]), "x");
+}

@@ -4,12 +4,13 @@
 
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, ProbeRole, PomResolution};
+use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, FnParamData, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
+use crate::types::generics::generics::{GenericBound, GenericSignature};
 use crate::types::{Callee, CheckedType};
 use crate::types::value::ExpressionTyping;
 use crate::types::value::call::ArgumentShape;
@@ -324,39 +325,66 @@ impl AnalogTyping<'_, '_> {
         self.state.result.callees.insert(expr, Callee::CoreFunction(item));
         match item {
             LanguageItem::AnalysisFunction => return self.analysis_call(expr, args),
-            LanguageItem::Ddx => return self.ddx_call(expr, args),
             _ => {}
         }
         let (params, result) = self.expressions().declared_signature(function)?;
         let required = self.expressions().checked_required_arguments(file, span, &params, args)?;
         let named = self.expressions().named_parameters(args);
+        let probes = self.probe_bounded_slots(function);
         self.state.modules.begin_placement(OpenPlacement::DirectCore);
-        let bound = self.expressions().bind_arguments(expr, &name, &params, required, args, &named);
+        let bound = self.bind_core_arguments(expr, &name, &params, required, args, &named, &probes);
         self.state.modules.end_placement();
         bound?;
         Some(result)
     }
 
-    /// `ddx(e, probe)` (§14.2): `e` is an `f64`, and the second argument is a probe call of a
-    /// potential or a flow of a branch of this module (`E0451`: `p.inflow()` is no probe call,
-    /// and neither is a value or a handle). Both are read as `f64`; the result is an `f64`.
-    fn ddx_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let [value, variable] = args else {
-            self.expressions().arity_mismatch(file, span, 2, args);
-            return None;
-        };
-        self.expressions().check_argument(value.value, &CheckedType::F64);
-        let probe_call = self.state.design.call_is_probe(variable.value);
-        if !probe_call {
-            let at = self.state.design.expression_node(variable.value).span;
-            self.coded(file, "E0451", at, "the second argument of `ddx` must be a probe call of a potential or a flow of a branch of this module (§14.2.2); `p.inflow()` is not accepted".to_string(), "not a probe call");
-            self.expressions().infer(variable.value);
+    /// The slots of the parameters of `function` whose type is a type parameter bounded by `Probe` (`ddx<P: Probe>`): an
+    /// argument checked against such a bound is the reference to its branch, and anywhere else a probe call is its `f64`
+    /// value (§14.2.2).
+    fn probe_bounded_slots(&mut self, function: DeclarationId) -> Vec<usize> {
+        let design = self.state.design;
+        let signature = GenericSignature::of(design, function);
+        let parameters = design.declaration_data(function).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::Named { .. })));
+        let is_probe_bound = |bound: &GenericBound| matches!(bound, GenericBound::Trait { declaration, .. } if design.language_items().item(*declaration) == Some(LanguageItem::Probe));
+        parameters
+            .enumerate()
+            .filter(|(_, parameter)| match design.declared_type(*parameter).map(|ty| design.type_resolution(ty)) {
+                Some(PomResolution::Declaration(generic)) => signature.parameters().iter().any(|candidate| candidate.declaration == generic && candidate.bounds.iter().any(is_probe_bound)),
+                _ => false,
+            })
+            .map(|(slot, _)| slot)
+            .collect()
+    }
+
+    /// [`ExpressionTyping::bind_arguments`] for a core function: the arguments of the slots `probes` are checked against their
+    /// `P: Probe` bound, the others against their parameter's type.
+    fn bind_core_arguments(&mut self, expr: BodyExpressionId, name: &str, params: &[CheckedType], required: usize, args: &[BodyArgument], named: &[Option<usize>], probes: &[usize]) -> Option<()> {
+        let binding = self.expressions().argument_slots(expr, name, ArgumentShape { parameters: params.len(), required }, args, named);
+        for (value, slot) in &binding.bound {
+            if probes.contains(slot) {
+                self.probe_bound_argument(*value);
+            } else {
+                self.expressions().check_argument(*value, &params[*slot]);
+            }
+        }
+        if !binding.fits {
             return None;
         }
-        self.state.result.expressions[variable.value.index()] = self.probe(variable.value, true);
-        Some(CheckedType::F64)
+        self.state.result.bindings.insert(expr, binding.slots);
+        Some(())
+    }
+
+    /// The argument `value` checked against a `P: Probe` bound: a probe call of a potential or a flow of a branch of this
+    /// module is the reference to that branch, and anything else (`p.inflow()`, a value, a handle) is `E0451`.
+    fn probe_bound_argument(&mut self, value: BodyExpressionId) {
+        if self.state.design.call_is_probe(value) {
+            self.state.result.expressions[value.index()] = self.probe(value, true);
+            return;
+        }
+        let file = self.file_of_expression(value);
+        let at = self.state.design.expression_node(value).span;
+        self.coded(file, "E0451", at, "an argument checked against a `Probe` bound must be a probe call of a potential or a flow of a branch of this module (§14.2.2); `p.inflow()` is not accepted".to_string(), "not a probe call");
+        self.expressions().infer(value);
     }
 
     /// `analysis(kind)` (§14.4): a `bool`. `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`
