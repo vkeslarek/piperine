@@ -128,7 +128,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The default of `own` through a `T: Default` bound at `expr` (H.8 rule 4): a call of the function of the written
-    /// `impl Default` of `own` (std's for an `Option`); else the default of each part, through its own `impl`, for a tuple,
+    /// `impl Default` of `own` (std's for an `Option`); else `()` for the unit type, the default of each part, through its own `impl`, for a tuple,
     /// an array and a struct that derives `Default`. A type with none of these passed the bound only by a defect of the
     /// checker: `P0004`, never a zero.
     fn lower_bound_default(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
@@ -141,6 +141,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let ty = self.stored_type(own)?;
         let kind = match (own, &ty) {
+            (CheckedType::Unit, _) => Expression::Unit,
             (CheckedType::Tuple(items), _) => Expression::Tuple(items.iter().map(|item| self.lower_bound_default(scope, expr, item, origin.clone())).collect::<Option<_>>()?),
             (CheckedType::Array(element, _), ValueType::Array(_, count)) => Expression::ArrayRepeat { element: self.lower_bound_default(scope, expr, element, origin.clone())?, count: *count },
             (CheckedType::Struct(nominal), ValueType::Struct(id)) if self.state.types.derives(nominal.declaration, LanguageItem::Default) => {

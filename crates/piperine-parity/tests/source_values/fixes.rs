@@ -432,6 +432,11 @@ fn a_trait_function_through_a_bound_runs_per_instance() {
     for top in ["PartsBodyBench", "PartsParamBench"] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 861.0, FixesReadings::source_op("trait_function_through_bound.msl", top));
     }
+    // H.8 rule 4: `()` implements `Default`, alone and as a part, in a body and in a param value: 0.5 (it was an internal error,
+    // P0004, and P0001 in a param value)
+    for top in ["UnitBodyBench", "UnitParamBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 0.5, FixesReadings::source_op("trait_function_through_bound.msl", top));
+    }
 }
 
 #[test]

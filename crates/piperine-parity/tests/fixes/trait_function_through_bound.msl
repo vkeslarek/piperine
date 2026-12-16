@@ -78,3 +78,26 @@ module PartsParamBench() {
     let s = PartsParamSource(a);
     let r = Resistor { r: 1k }(a, gnd);
 }
+
+/// The unit type implements `Default` (H.8 rule 4): `()` alone and as a part of a tuple and an array; 0.5.
+fn unit() -> f64 { let u: () = mk::<()>(); let w: ((), [(); 2]) = made::<((), [(); 2])>(); 0.5 }
+
+/// `unit()` in a body.
+module UnitBodySource(p: Electrical) {}
+analog for UnitBodySource { v(p, gnd) +> unit(); }
+
+/// `unit()` in a param value.
+module UnitParamSource(p: Electrical) { level: f64 = unit(); }
+analog for UnitParamSource { v(p, gnd) +> level; }
+
+module UnitBodyBench() {
+    signal a: Electrical;
+    let s = UnitBodySource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module UnitParamBench() {
+    signal a: Electrical;
+    let s = UnitParamSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}

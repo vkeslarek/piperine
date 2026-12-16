@@ -23,7 +23,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The default of `own` through a `T: Default` bound at `expr` (H.8 rule 4): the function of the written `impl Default` of
-    /// `own`; else `None` for an `Option`, and the default of each part, through its own `impl`, for a tuple, an array and a
+    /// `own`; else `()` for the unit type, `None` for an `Option`, and the default of each part, through its own `impl`, for a tuple, an array and a
     /// struct that derives `Default`. A type with none of these passed the bound only by a defect of the checker: an internal
     /// error, never a zero.
     fn bound_default(&mut self, expr: BodyExpressionId, own: &CheckedType, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
@@ -32,6 +32,8 @@ impl ConstEval<'_, '_> {
             return self.run_bound_target(expr, target, own.clone(), Vec::new(), bindings);
         }
         match own {
+            // `()` is a tuple of no item, as its value is written (H.8 rule 4)
+            CheckedType::Unit => Ok(self.make(CompositeKind::Tuple, Vec::new())),
             CheckedType::Option(_) => Ok(self.make(CompositeKind::Option, Vec::new())),
             CheckedType::Tuple(items) => {
                 let parts = items.iter().map(|item| self.bound_default(expr, item, bindings)).collect::<Result<Vec<_>, _>>()?;
