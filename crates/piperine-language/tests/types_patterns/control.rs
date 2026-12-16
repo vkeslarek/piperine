@@ -510,3 +510,24 @@ fn direct_and_mutual_recursion_type_check() {
                 module Top() { r: f64 = { let f = || q(3); f() }; }";
     CheckedSource::assert_clean(pure);
 }
+
+#[test]
+fn an_underscore_in_a_let_or_closure_annotation_is_inferred() {
+    // §1.2.12, §1.4.4: `_` in the annotation of a `let`, of a closure parameter and in the result of a closure asks for the type
+    // to be inferred, as if the annotation were left out (it was `P0001` "inferred type `_`")
+    let names = ["a", "b", "c", "d", "e"];
+    let body = "let x = 1.5; let a: _ = x; let b: [_; 2] = [x, x]; let c: Option<_> = Some(3u8); let f = |y: _| y * 2.0; let d = f(x); \
+                let g = |y: f64| -> _ { y }; let e = g(x);";
+    let found = CheckedSource::local_types("", body, &names);
+    assert_eq!(found, [CheckedType::F64, CheckedType::Array(Box::new(CheckedType::F64), piperine_language::types::Length::Fixed(2)), CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8))), CheckedType::F64, CheckedType::F64]);
+    // a `_` the initializer gives no part for is `E0181`, and the written part still has to fit what is found
+    const UNFILLED: &str = "`_` stands where nothing gives it a type: an initializer or a position that has the type fills it (§1.2.12, §1.4.4)";
+    for (body, code, message) in [
+        ("let y: _;", "E0181", UNFILLED),
+        ("let z: [_; 2] = 1.5;", "E0181", UNFILLED),
+        ("let z: [_; 3] = [1.5, 2.5];", "E0180", "mismatched types: expected `[f64; 3]`, found `[f64; 2]`"),
+    ] {
+        let outcome = CheckedSource::outcome(&CheckedSource::source("", body));
+        assert_eq!(outcome, [(code.to_string(), message.to_string())], "{body}");
+    }
+}
