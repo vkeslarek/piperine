@@ -191,6 +191,11 @@ impl ValueTables {
         self.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty)
     }
 
+    /// Hands the type the context expects of the call `expr` back, for the call that reads it after another read it.
+    pub(in crate::types) fn restore_expected_call_type(&mut self, expr: BodyExpressionId, expected: CheckedType) {
+        self.call_expected = Some((expr, expected));
+    }
+
     /// Start checking `decl`: it is the owner, with no control state yet.
     pub(in crate::types) fn begin_declaration(&mut self, decl: DeclarationId) {
         self.owner = Some(decl);

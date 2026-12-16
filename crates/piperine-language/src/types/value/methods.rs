@@ -179,6 +179,10 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         };
+        // the impl that is chosen reads the type expected too, when it has parameters to give from it
+        if let Some(expected) = expected {
+            self.state.values.restore_expected_call_type(expr, expected);
+        }
         self.trait_function_for(expr, callee, function, own, args)
     }
 
@@ -187,7 +191,7 @@ impl ExpressionTyping<'_, '_> {
     fn trait_function_for(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, own: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
         let trait_decl = self.state.design.declaration_data(function).parent?;
         let table = std::rc::Rc::clone(&self.state.traits);
-        if table.implementation(function, &own, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)).is_none() {
+        let Some(chosen) = table.implementation(function, &own, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)) else {
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", own.name(self.checker.state.design)), "a type that does not implement the trait");
@@ -195,13 +199,25 @@ impl ExpressionTyping<'_, '_> {
                 self.infer(arg.value);
             }
             return None;
+        };
+        // an impl with parameters of its own (`impl<T> Default for Option<T>`) is called as its associated function is, its
+        // parameters read from the type expected and the arguments (`associated_call`)
+        if chosen != function && let Some(owner) = self.generic_impl_of(chosen) {
+            self.reach(chosen);
+            return self.associated_call(expr, callee, chosen, owner, args);
         }
         let (params, ret) = self.declared_signature(function)?;
         let mut substitution = Substitution::new();
         substitution.bind(trait_decl, GenericValue::Type(own.clone()));
         let params: Vec<CheckedType> = params.iter().map(|param| self.settle_repr_width(trait_decl, &own, substitution.apply(param))).collect();
         let ret = self.settle_repr_width(trait_decl, &own, substitution.apply(&ret));
-        self.finish_call(expr, callee, function, params, ret, args)
+        let typed = self.finish_call(expr, callee, function, params, ret, args)?;
+        // the call runs the function of the impl the type chose, the one `Q::f(..)` names written through the impl (§3.7.8)
+        if chosen != function && self.state.design.declaration_data(chosen).parent.is_some_and(|owner| matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Impl(_))) {
+            self.reach(chosen);
+            self.state.result.callees.insert(expr, Callee::Function(chosen));
+        }
+        Some(typed)
     }
 
     /// `u8::decode(l)`, `u8::encode(x)`: a function of a trait named through a primitive, which the POM leaves for the checker

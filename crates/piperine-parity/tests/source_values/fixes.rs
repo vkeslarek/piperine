@@ -394,3 +394,14 @@ fn sm17_ac1_value_bound_param_placed_module_const_calls() {
     let committed = NetChanges::transient(&seen, "ShapedParamBench.held").pop().expect("the holder commits").1;
     assert_eq!(&committed[..8], &wanted[..], "the bound param is sin(2.5) + ln(2.5) bit for bit");
 }
+
+#[test]
+fn a_trait_function_with_no_receiver_runs_for_the_expected_type() {
+    // §1.4.4: `let q: Q = Default::default();` is the `default` of `impl Default for Q`, as `Q::default()` is: 0.75 V in a
+    // function body, written by either spelling, and in a param value
+    for top in ["BodyBench", "WrittenBench", "ParamBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 0.75, FixesReadings::source_op("expected_type_trait_function.msl", top));
+    }
+    // `let d: f64? = Default::default();` is the `None` of std's `impl Default for Option`
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("OptionBench", "v(a)", Coordinate::OperatingPoint), 0.25, FixesReadings::source_op("expected_type_trait_function.msl", "OptionBench"));
+}
