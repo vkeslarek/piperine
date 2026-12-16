@@ -511,6 +511,10 @@ impl ConstEval<'_, '_> {
         if self.design.call_is_probe(expr) {
             return Err(ConstFault::Dynamic { expression: expr, what: "a probe".to_string() });
         }
+        // `T::default()`: the impl the type of the bound's parameter chooses in this instance (`dispatch.rs`)
+        if let (Some(Callee::Bound { item }), Some(own)) = (self.types.callee(expr), self.bound_self(expr)) {
+            return self.bound_function_call(expr, item, own, args, bindings);
+        }
         let function = match self.types.callee(expr) {
             Some(Callee::Function(function)) => FnValue::Named(function),
             // a core function of `std/core.msl` has its value from the run (§14)

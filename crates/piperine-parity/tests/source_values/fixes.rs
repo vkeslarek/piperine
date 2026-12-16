@@ -415,3 +415,12 @@ fn an_argument_that_may_be_lifted_is_typed_once() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("argument_typed_once.msl", top));
     }
 }
+
+#[test]
+fn a_trait_function_through_a_bound_runs_per_instance() {
+    // §3.8.6, §1.4.4: `Default::default()` where a `T: Default` is wanted, and `T::default()`, run the impl the type of each
+    // instance has: a model's own (0.75), std's `None` for `Option` (0.25), a derived one (its `None` field, 0.25) and the one a
+    // generic impl reaches through its own parameter (`Bx<Q>`, 0.75); in a body and in a param value
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BodyBench", "v(a)", Coordinate::OperatingPoint), 333.25, FixesReadings::source_op("trait_function_through_bound.msl", "BodyBench"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("ParamBench", "v(a)", Coordinate::OperatingPoint), 828.25, FixesReadings::source_op("trait_function_through_bound.msl", "ParamBench"));
+}

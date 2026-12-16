@@ -109,6 +109,40 @@ impl ValueLowering<'_, '_, '_> {
         self.lower_method_call(scope, expr, target, receiver, arguments, origin)
     }
 
+    /// The call `expr` of the trait function `item` with no `self`, through a bound of the type parameter that is its `Self`
+    /// (`T::default()`): that parameter's type is concrete in the instance being lowered, so the call is the function the
+    /// `impl` for that type writes, with the `impl`'s arguments that type gives, or the trait's default body with `Self` bound
+    /// to it. `None` after a diagnostic.
+    pub(super) fn lower_bound_function_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: DeclarationId, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+        let span = self.state.design.expression_node(expr).span;
+        let own = self.state.constants.bound_self(expr)?;
+        let target = self.bound_implementation(expr, item, &own);
+        // a type whose `Default` is derived or the core's writes no function: its default is the IR's (H.8 rule 4)
+        if self.state.design.language_items().item(item) == Some(crate::pom::LanguageItem::DefaultFunction) && target.is_none_or(|target| target == item) {
+            let ty = self.value_type(&own)?;
+            return Some(self.emit(Expression::Default(ty.clone()), ty, origin));
+        }
+        let Some(target) = target else {
+            self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
+            return None;
+        };
+        let instance = if self.is_trait_function(target) {
+            vec![ConcreteValue::Type(own)]
+        } else if self.is_generic_impl_item(target) {
+            let Some(values) = self.state.types.impl_arguments_of_self(target, &own) else {
+                self.refuse(scope.values.file, span, GenericsForm::MethodOfGenericImplWhoseParametersReceiver);
+                return None;
+            };
+            values.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
+        let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
+        let lowered = self.lower_slots(scope, expr, target, &slots)?;
+        let (id, ret) = self.functions().request_instance(target, instance, Half::Whole)?;
+        Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
+    }
+
     /// The item that runs for the call `expr` of the trait function `item` through a bound on a receiver of type `receiver`
     /// (`consts/dispatch.rs`).
     pub(in crate::elaboration) fn bound_implementation(&mut self, expr: BodyExpressionId, item: DeclarationId, receiver: &CheckedType) -> Option<DeclarationId> {

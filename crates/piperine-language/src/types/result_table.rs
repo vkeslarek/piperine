@@ -88,6 +88,9 @@ pub struct Types<'d> {
     pub(super) resolve_tables: BTreeMap<DeclarationId, Vec<super::analog::nature::ResolveImpl>>,
     /// The arguments of the trait bound each call through a bound names (`bounds.rs`).
     pub(super) bound_arguments: BTreeMap<BodyExpressionId, Vec<CheckedType>>,
+    /// The `Self` of each call through a bound of a trait function with no `self` (`T::default()`): a type parameter, whose type in
+    /// an instance chooses the impl (`methods.rs`).
+    pub(super) bound_self_types: BTreeMap<BodyExpressionId, CheckedType>,
     pub(super) instantiations: BTreeMap<BodyExpressionId, Instantiation>,
     /// The arguments each call of a generic method gives the method's own parameters, after those of its `impl` (§3.8.5).
     pub(super) method_arguments: BTreeMap<BodyExpressionId, Vec<GenericValue>>,
@@ -136,6 +139,7 @@ impl<'d> Types<'d> {
             carrier_drive_impls: BTreeMap::new(),
             resolve_tables: BTreeMap::new(),
             bound_arguments: BTreeMap::new(),
+            bound_self_types: BTreeMap::new(),
             instantiations: BTreeMap::new(),
             method_arguments: BTreeMap::new(),
             record_arguments: BTreeMap::new(),
@@ -403,6 +407,12 @@ impl<'d> Types<'d> {
         self.bound_arguments.get(&call).map_or(&[], Vec::as_slice)
     }
 
+    /// The `Self` of the call `call` through a bound of a trait function with no `self` (`T::default()`), a type parameter;
+    /// `None` for any other expression.
+    pub fn bound_self(&self, call: BodyExpressionId) -> Option<&CheckedType> {
+        self.bound_self_types.get(&call)
+    }
+
     /// The `impl Resolve<X, V> for N` a definition or a commit to a carrier of the resolved nature `N`
     /// picked through the type of its value `value` (§5.2.15); `None` for any other expression.
     pub fn drive_impl(&self, value: BodyExpressionId) -> Option<DeclarationId> {
@@ -466,6 +476,19 @@ impl<'d> Types<'d> {
         let signature = super::GenericSignature::of(self.design, owner);
         let mut inference = super::generics::inference::Inference::new(&signature);
         inference.unify(self.local(first)?, receiver);
+        signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
+    }
+
+    /// The arguments of the generic `impl` that declares `function` when its `Self` is `own` (a call through a bound with no
+    /// receiver, `T::default()`): what the type the `impl` is written for gives each parameter when it meets `own`. `None` for a
+    /// function of no generic `impl`, or when `own` leaves a parameter open.
+    pub fn impl_arguments_of_self(&self, function: DeclarationId, own: &CheckedType) -> Option<Vec<GenericValue>> {
+        let owner = self.design.declaration_data(function).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
+        let crate::pom::DeclarationKind::Impl(data) = &self.design.declaration_data(owner).kind else { return None };
+        let written = self.written(data.self_value_type)?;
+        let signature = super::GenericSignature::of(self.design, owner);
+        let mut inference = super::generics::inference::Inference::new(&signature);
+        inference.unify(written, own);
         signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
     }
 

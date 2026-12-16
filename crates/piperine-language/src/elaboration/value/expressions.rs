@@ -629,6 +629,8 @@ impl ValueLowering<'_, '_, '_> {
             // A method of the project is typed (generics T25) and lowered by its own task (T35).
             // `Tr::f(x, ..)` by path: the first argument is the receiver
             (_, Some(Callee::Method(function))) if let Some((receiver, rest)) = args.split_first() => self.lower_method_call(scope, expr, function, *receiver, rest, origin),
+            // `T::default()`: a trait function with no `self` through the bound of its `Self`
+            (_, Some(Callee::Bound { item })) if self.state.types.bound_self(expr).is_some() => self.lower_bound_function_call(scope, expr, item, origin),
             (_, Some(Callee::Bound { item })) if let Some((receiver, rest)) = args.split_first() => self.lower_bound_call(scope, expr, item, *receiver, rest, origin),
             (_, Some(Callee::Method(_) | Callee::Bound { .. })) => {
                 self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);

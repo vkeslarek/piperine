@@ -140,6 +140,8 @@ impl ExpressionTyping<'_, '_> {
         match self.state.design.declaration_data(declared).kind {
             DeclarationKind::Struct(_) => Some(CheckedType::structure(declared)),
             DeclarationKind::Enum(_) => Some(CheckedType::enumeration(declared)),
+            // `T::default()`: a type parameter, whose bounds give its functions (§3.8.6)
+            DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { .. }) => Some(CheckedType::Param(declared)),
             _ => None,
         }
     }
@@ -188,8 +190,15 @@ impl ExpressionTyping<'_, '_> {
 
     /// The call `expr` of `function`, declared by a trait with no `self`, for `own` as its `Self`: the impl of `own` gives it,
     /// `E0187` when `own` does not implement the trait. `None` after a diagnostic.
-    fn trait_function_for(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, own: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
+    pub(in crate::types) fn trait_function_for(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, own: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
         let trait_decl = self.state.design.declaration_data(function).parent?;
+        // `Self` a type parameter whose bounds give the trait (`T::default()`, or `Default::default()` where a `T: Default` is
+        // wanted): the call goes through the bound, as a method of the parameter does
+        if let CheckedType::Param(parameter) = own
+            && BoundCheck::new(self).parameter_has_trait(parameter, trait_decl)
+        {
+            return self.trait_function_through_bound(expr, callee, function, own, args);
+        }
         let table = std::rc::Rc::clone(&self.state.traits);
         let Some(chosen) = table.implementation(function, &own, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)) else {
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
@@ -217,6 +226,25 @@ impl ExpressionTyping<'_, '_> {
             self.reach(chosen);
             self.state.result.callees.insert(expr, Callee::Function(chosen));
         }
+        Some(typed)
+    }
+
+    /// The call `expr` of `function`, declared by a trait with no `self`, for `Self` the type parameter `own` whose bounds give
+    /// the trait (§3.8.6): typed by the trait's signature with `Self` as `own`, and recorded as a call through the bound with
+    /// `own` as its `Self`; the function that runs is the one of the impl for the type `own` stands for, chosen where the
+    /// generic item is instantiated, so the function of every impl is reached, as for a method through a bound.
+    fn trait_function_through_bound(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, own: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
+        let trait_decl = self.state.design.declaration_data(function).parent?;
+        self.reach(function);
+        let implementations = self.state.traits.implementations_of(function);
+        implementations.into_iter().for_each(|item| self.reach(item));
+        let (params, ret) = self.declared_signature(function)?;
+        let mut substitution = Substitution::new();
+        substitution.bind(trait_decl, GenericValue::Type(own.clone()));
+        let params: Vec<CheckedType> = params.iter().map(|param| substitution.apply(param)).collect();
+        let typed = self.finish_call(expr, callee, function, params, substitution.apply(&ret), args)?;
+        self.state.result.callees.insert(expr, Callee::Bound { item: function });
+        self.state.result.bound_self_types.insert(expr, own);
         Some(typed)
     }
 

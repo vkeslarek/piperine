@@ -1,0 +1,44 @@
+//! A trait function with no `self` through the bound of a type parameter (§3.8.6, §1.4.4): in `fn mk<T: Default>() -> T`,
+//! `Default::default()` where a `T` is wanted, and `T::default()`, run per instance the `default` of the impl the type has:
+//! a model's own (`Q`, 0.75), std's for `Option` (`None`), a derived one (`D`, its field `None`), and the impl a generic impl
+//! chooses for its own parameter (`Bx<Q>`, through `T::default()` inside `impl<T: Default> Default for Bx<T>`).
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+struct Q(f64);
+impl Default for Q { fn default() -> Q { Q(0.75) } }
+
+#[derive(Default)]
+struct D(f64?);
+
+struct Bx<T>(T);
+impl<T: Default> Default for Bx<T> { fn default() -> Bx<T> { Bx(T::default()) } }
+
+fn mk<T: Default>() -> T { let x: T = Default::default(); x }
+fn made<T: Default>() -> T { T::default() }
+fn opt(o: f64?) -> f64 { if let Some(v) = o { v } else { 0.25 } }
+fn boxed() -> f64 { let b: Bx<Q> = Default::default(); b.0.0 }
+
+/// 0.75 + 10 * 0.75 + 100 * 0.75 + 1000 * 0.25 = 333.25 in a body.
+module BodySource(p: Electrical) {}
+analog for BodySource { v(p, gnd) +> mk::<Q>().0 + 10.0 * made::<Q>().0 + 100.0 * boxed() + 1000.0 * opt(made::<D>().0); }
+
+/// 0.75 + 10 * 0.25 + 100 * 0.75 + 1000 * 0.75 = 828.25 in a param value.
+module ParamSource(p: Electrical) { level: f64 = mk::<Q>().0 + 10.0 * opt(mk::<f64?>()) + 100.0 * made::<Q>().0 + 1000.0 * boxed(); }
+analog for ParamSource { v(p, gnd) +> level; }
+
+module BodyBench() {
+    signal a: Electrical;
+    let s = BodySource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module ParamBench() {
+    signal a: Electrical;
+    let s = ParamSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
