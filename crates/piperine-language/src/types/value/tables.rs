@@ -6,6 +6,7 @@ use crate::pom::{DeclarationId, BodyExpressionId};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::CheckedType;
+use super::waiting::WaitingForm;
 use super::assign::{Places, WrittenValue};
 use super::flow::{Assigned, ExitFrame, ValueFlow};
 use super::class::FunctionClass;
@@ -112,6 +113,19 @@ pub(in crate::types) struct LiftChoice {
 }
 
 impl LiftChoice {
+    /// The choice before any part is typed: the parameter's own type and each of `impls` impls may still take the argument.
+    pub(in crate::types) fn start(impls: usize) -> LiftChoice {
+        LiftChoice { own: true, impls: (0..impls).collect(), literal: false }
+    }
+
+    /// Narrows the choice by a literal with no suffix of `form` where it may take `alternatives`: the types it may become stay.
+    pub(in crate::types) fn narrow_by_form(&mut self, alternatives: &LiftAlternatives, form: &WaitingForm) {
+        let own = alternatives.own.as_ref().is_some_and(|own| form.fits(own));
+        self.own &= own;
+        self.impls.retain(|index| alternatives.accepted.iter().any(|(at, ty)| at == index && form.fits(ty)));
+        self.literal |= !own;
+    }
+
     /// Narrows the choice by a part typed `found` where it may take `alternatives`.
     pub(in crate::types) fn narrow(&mut self, alternatives: &LiftAlternatives, found: &CheckedType) {
         self.own &= alternatives.own.as_ref().is_some_and(|own| found.fits(own));

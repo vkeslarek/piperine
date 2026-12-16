@@ -68,16 +68,25 @@ impl ExpressionTyping<'_, '_> {
             return;
         }
         let alternatives = LiftAlternatives { own: Some(expected.clone()), accepted: candidates.iter().map(|candidate| candidate.accepts.clone()).enumerate().collect() };
-        let start = LiftChoice { own: true, impls: (0..candidates.len()).collect(), literal: false };
-        let outer = self.state.values.lift_choice.replace(start);
-        let typed = self.typed_at_lift_site(expr, alternatives);
-        let choice = std::mem::replace(&mut self.state.values.lift_choice, outer);
+        let outer = self.state.values.lift_choice.replace(LiftChoice::start(candidates.len()));
+        let reported = self.state.diagnostics.count();
+        let typed = self.typed_at_lift_site(expr, alternatives.clone());
+        self.state.values.lift_choice = outer;
         let Some(found) = typed else { return };
-        // a literal with no suffix, written as the argument or as the value of a part of it, that the types of two impls may
-        // take with every other part: the lift is ambiguous (§3.2.3)
-        if let Some(choice) = choice.filter(|choice| choice.literal && !choice.own && choice.impls.len() > 1) {
-            self.two_lifts(expr, expected, choice.impls.len());
-            return;
+        // every value part, of every branch and arm, read once the argument is typed, so their order decides nothing
+        let mut choice = LiftChoice::start(candidates.len());
+        self.narrow_by_parts(expr, &alternatives, &mut choice);
+        if choice.literal && !choice.own {
+            // a part refused while it was typed is the one diagnostic of the argument
+            if self.state.diagnostics.count() > reported {
+                return;
+            }
+            // a literal with no suffix, written as the argument or as the value of a part of it, that the types of two impls
+            // may take with every other part: the lift is ambiguous (§3.2.3)
+            if choice.impls.len() > 1 {
+                self.two_lifts(expr, expected, choice.impls.len());
+                return;
+            }
         }
         if self.generics().compatible(expr, &found, expected) {
             self.settle_checked(expr, Some(found), expected);
@@ -118,11 +127,51 @@ impl ExpressionTyping<'_, '_> {
         };
         self.state.result.expressions[expr.index()] = Some(found.clone().unwrap_or(expected));
         // `Some(e)` is narrowed by `e`, typed at the payloads of the alternatives that are an `Option` (`some_at_lift_site`)
-        let payloads = alternatives.types().iter().any(|alternative| matches!(alternative, CheckedType::Option(_)));
-        if payloads && self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) {
+        if self.payload_at_lift_site(expr, &alternatives) {
             return found;
         }
         self.narrowed(found, &alternatives)
+    }
+
+    /// Narrows `choice` by every value part of `expr`, an argument typed where it may take `alternatives`: a literal with no
+    /// suffix by the types it may become, any other part by the type it was found to be. Every branch of an `if` and every arm
+    /// of a `match` is read, whichever was typed first.
+    fn narrow_by_parts(&mut self, expr: BodyExpressionId, alternatives: &LiftAlternatives, choice: &mut LiftChoice) {
+        let node = self.state.design.expression_node(expr).clone();
+        match &node.kind {
+            BodyExpressionKind::Parenthesized(inner) => self.narrow_by_parts(*inner, alternatives, choice),
+            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) || self.bare_float_literal(expr) => match self.waiting_form(expr) {
+                Some(form) => choice.narrow_by_form(alternatives, &form),
+                None => self.narrow_by_type(expr, alternatives, choice),
+            },
+            BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => {
+                for (part, part_alternatives) in self.value_parts(&node.kind, alternatives) {
+                    self.narrow_by_parts(part, &part_alternatives, choice);
+                }
+            }
+            BodyExpressionKind::Call { arguments, .. } if arguments.len() == 1 && self.payload_at_lift_site(expr, alternatives) => {
+                let payloads = alternatives.part(|alternative| match alternative {
+                    CheckedType::Option(payload) => Some((**payload).clone()),
+                    _ => None,
+                });
+                self.narrow_by_parts(arguments[0].value, &payloads, choice);
+            }
+            _ => self.narrow_by_type(expr, alternatives, choice),
+        }
+    }
+
+    /// Narrows `choice` by the type `expr` was found to be, where it may take `alternatives`.
+    fn narrow_by_type(&self, expr: BodyExpressionId, alternatives: &LiftAlternatives, choice: &mut LiftChoice) {
+        if let Some(found) = &self.state.result.expressions[expr.index()] {
+            choice.narrow(alternatives, found);
+        }
+    }
+
+    /// Whether `expr` is `Some(e)` where one of `alternatives` is an `Option`: `e` is then typed at their payloads
+    /// (`some_at_lift_site`), and is what narrows the choice.
+    fn payload_at_lift_site(&self, expr: BodyExpressionId, alternatives: &LiftAlternatives) -> bool {
+        let payloads = alternatives.types().iter().any(|alternative| matches!(alternative, CheckedType::Option(_)));
+        payloads && self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome))
     }
 
     /// `found`, the type of a part of an argument typed where it may take `alternatives`, after it narrows the argument's

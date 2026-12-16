@@ -139,3 +139,37 @@ module LiftedFormBodyBench() {
     let r = Resistor { r: 1k }(a, gnd);
 }
 analog for LiftedFormBodyBench { v(a, gnd) +> ff(1.0, sole(2.0)) + 10.0 * (h(sole(4)) as f64) + 100.0 * (h(wrap(5, 6)) as f64) + 1000.0 * (h(idt(idt(7))) as f64); }
+
+/// Two impls of each shape: an `f64` one gives the first value, an `f32` one 20 more, so a wrong pick shows.
+pub struct Twin(f64);
+impl Lift<(f64, f64)> for Twin { fn lift(x: (f64, f64)) -> Twin { Twin(x.0) } }
+impl Lift<(f32, f32)> for Twin { fn lift(x: (f32, f32)) -> Twin { Twin(20.0 + (x.0 as f64)) } }
+impl Lift<[f64; 2]> for Twin { fn lift(x: [f64; 2]) -> Twin { Twin(x[0]) } }
+impl Lift<[f32; 2]> for Twin { fn lift(x: [f32; 2]) -> Twin { Twin(20.0 + (x[0] as f64)) } }
+impl Lift<f64?> for Twin { fn lift(x: f64?) -> Twin { Twin(x.unwrap_or(0.0)) } }
+impl Lift<f32?> for Twin { fn lift(x: f32?) -> Twin { Twin(20.0) } }
+fn tw(a: Twin) -> f64 { a.0 }
+pub struct Scalar(f64);
+impl Lift<f64> for Scalar { fn lift(x: f64) -> Scalar { Scalar(x) } }
+impl Lift<f32> for Scalar { fn lift(x: f32) -> Scalar { Scalar(20.0 + (x as f64)) } }
+fn sc(a: Scalar) -> f64 { a.0 }
+
+/// A literal in one branch or arm and a written type in another: every branch narrows the impls, in either order, so the
+/// `f64` impl is the one left. One digit each: 3, 4, 5, 6, 7, 8, 2, 9, 1.
+module BranchSource(p: Electrical) {
+    level: f64 = tw(if false { (1.5, 2.5) } else { (3.0f64, 0.5) }) + 10.0 * tw(if true { (4.0, 2.5) } else { (0.5f64, 0.5) }) + 100.0 * tw(match 1 { 0 => (1.5, 2.5), _ => (5.0f64, 0.5) }) + 1000.0 * tw(if false { [1.5, 2.5] } else { [6.0f64, 0.5] }) + 10000.0 * tw(if false { Some(1.5) } else { Some(7.0f64) }) + 100000.0 * sc(if false { 1.5 } else { 8.0f64 }) + 1000000.0 * tw(if true { (2.0f64, 0.5) } else { (1.5, 2.5) }) + 10000000.0 * sc(if true { 9.0f64 } else { 1.5 }) + 100000000.0 * tw(match 0 { 0 => (1.0f64, 0.5), _ => (1.5, 2.5) });
+}
+analog for BranchSource { v(p, gnd) +> level; }
+
+module BranchBench() {
+    signal a: Electrical;
+    let s = BranchSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+/// The same with no `Option`, in an analog body: 3, 4, 5, 6, 8, 2, 9, 1.
+module BranchBodyBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for BranchBodyBench { v(a, gnd) +> tw(if false { (1.5, 2.5) } else { (3.0f64, 0.5) }) + 10.0 * tw(if true { (4.0, 2.5) } else { (0.5f64, 0.5) }) + 100.0 * tw(match 1 { 0 => (1.5, 2.5), _ => (5.0f64, 0.5) }) + 1000.0 * tw(if false { [1.5, 2.5] } else { [6.0f64, 0.5] }) + 10000.0 * sc(if false { 1.5 } else { 8.0f64 }) + 100000.0 * tw(if true { (2.0f64, 0.5) } else { (1.5, 2.5) }) + 1000000.0 * sc(if true { 9.0f64 } else { 1.5 }) + 10000000.0 * tw(match 0 { 0 => (1.0f64, 0.5), _ => (1.5, 2.5) }); }

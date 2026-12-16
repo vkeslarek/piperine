@@ -326,6 +326,10 @@ fn call01_ac6_parameter_s_type_bare_type_parameter_argument() {
     for call in ["let x = tt((1.5, 2.5));", "let x = tt([1.5, 2.5]);", "let x = tt([1.5; 2]);", "let x = tt(Some(1.5));", "let x = tt({ (1.5, 2.5) });"] {
         assert_eq!(BoundCalls::codes(&parts, call), ["E0181"], "{call}");
     }
+    // the branches of an `if` narrow the impls together: two literal branches stay ambiguous, and a branch that no type of the
+    // other takes is the one mismatch (`E0180` alone)
+    assert_eq!(BoundCalls::codes(&parts, "let x = tt(if true { (1.5, 2.5) } else { (0.5, 0.5) });"), ["E0181"]);
+    assert_eq!(BoundCalls::codes(&parts, "let x = tt(if false { (1.5, 2.5) } else { (0.5f32, 0.5) });"), ["E0180"]);
     for (call, argument) in [("let x = tt((1.5f64, 2.5));", "(1.5f64, 2.5)"), ("let x = tt((2.5, 1.5f64));", "(2.5, 1.5f64)"), ("let x = tt([1.5f64, 2.5]);", "[1.5f64, 2.5]"), ("let x = tt(Some(1.5f64));", "Some(1.5f64)")] {
         assert_eq!(BoundCalls::of(&parts, "", call).lift_of(argument), Some((false, "TT".to_string())), "{call}");
     }

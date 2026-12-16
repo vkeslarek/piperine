@@ -415,10 +415,12 @@ fn an_argument_that_may_be_lifted_is_typed_once() {
     // (they were inferred as `i32` and refused, E0180); a generic call at the position learns from its own arguments first, in
     // any order, and a literal with no suffix or `None` takes the first type of the position it may become: one digit each
     // (`ff(1.0, idt(2.0))` and `gg(wrap(Some(3u8), Some(4u8)))` were refused, E0180, and `gg(idt(None))` E0181)
+    // A literal in one branch or arm and a written type in another narrow the impls together, in either order: the `f64` impl
+    // is left, one digit each in a param value and in a body (a later branch did not narrow: E0181)
     // A waiting argument whose own parameter is `T?` also fits the `T` it lifts from, and a generic call whose arguments wait
     // waits too (`ff(1.0, sole(2.0))`, `h(wrap(5, 6))`, `gg(sole(6u8))`, `h(idt(idt(7)))`): one digit each in a param value and
     // in a body (they were E0181 or E0180)
-    for (top, wanted) in [("CheckBench", 1.0), ("GetBench", 3.0), ("LiftBench", 3.0), ("ChildLetBench", 1.5), ("PartsBench", 67_643_413.0), ("LearntBench", 79_333.0), ("OrderBench", 91_337.0), ("LearntBodyBench", 333.0), ("LiftedFormBench", 76_543.0), ("LiftedFormBodyBench", 7_543.0)] {
+    for (top, wanted) in [("CheckBench", 1.0), ("GetBench", 3.0), ("LiftBench", 3.0), ("ChildLetBench", 1.5), ("PartsBench", 67_643_413.0), ("LearntBench", 79_333.0), ("OrderBench", 91_337.0), ("LearntBodyBench", 333.0), ("LiftedFormBench", 76_543.0), ("LiftedFormBodyBench", 7_543.0), ("BranchBench", 192_876_543.0), ("BranchBodyBench", 19_286_543.0)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("argument_typed_once.msl", top));
     }
 }
