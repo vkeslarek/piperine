@@ -1675,7 +1675,8 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   `E0164`. Each instance reads the constant of the one `impl` of the trait for the type whose arguments fit those the read
   gives the trait; an `impl` that leaves the constant out reads the trait's default instantiated for that `impl`, `Self` the
   type and the trait's parameters the `impl`'s arguments, so a default that reads `N` or `Self::OTHER` has one value per
-  `impl`, never the value of another. `Tr::NAME`, read through the trait itself, names no type for `Self` (`E0181`).
+  `impl`, never the value of another. Inside an `impl` of a trait, `Self::NAME` reads the `impl`'s own item first (§3.7.2).
+  `Tr::NAME`, read through the trait itself, names no type for `Self` (`E0181`).
 - **§3.7.2** Inside a trait and inside an `impl`, `Self` is the type the trait is implemented
   for, and `Self::NAME` one of its associated items. Inside an `impl` of a trait, `Self::NAME` reads the item the `impl` writes
   itself first, then the inherent items of the type, then the items of the trait the `impl` implements, and of its supertraits,
