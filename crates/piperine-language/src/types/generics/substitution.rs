@@ -280,8 +280,8 @@ impl GenericsSolver<'_, '_> {
         match (&parameter.kind, node) {
             (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Type(ty)) => self.expressions().lower_type(*ty).map(GenericValue::Type),
             (ParameterKind::Const(_), GenericArgumentNode::Const(expr)) => self.const_term(*expr, file).map(GenericValue::Const),
-            (ParameterKind::Const(_), GenericArgumentNode::Type(ty)) => match self.const_parameter_named_by(*ty) {
-                Some(named) => Some(GenericValue::Const(ConstTerm::Param(named))),
+            (ParameterKind::Const(_), GenericArgumentNode::Type(ty)) => match self.constant_term_named_by(*ty) {
+                Some(named) => Some(GenericValue::Const(named)),
                 None => {
                     self.checker.coded(file, "E0187", self.checker.state.design.type_node(*ty).span, format!("`{}` takes a constant here, found a type (§3.8.5)", parameter.name), "a constant");
                     None
@@ -316,6 +316,20 @@ impl GenericsSolver<'_, '_> {
         let DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { default: Some(default), .. }) = &self.state.design.declaration_data(parameter).kind else { return None };
         let default = *default;
         self.expressions().lower_type_quietly(default)
+    }
+
+    /// The constant a type node that is a single name spells (§3.8.5): a const parameter is itself (`N` in `Delay<u8, N>`), a
+    /// `const` item its value, folded where the checker folds it. `None` for a name of anything else.
+    pub(in crate::types) fn constant_term_named_by(&mut self, ty: BodyTypeId) -> Option<ConstTerm> {
+        let named = GenericSignature::constant_named_by(self.state.design, ty)?;
+        let data = self.state.design.declaration_data(named);
+        match &data.kind {
+            DeclarationKind::Const(item) => {
+                let (value, file) = (item.value?, data.file);
+                self.const_term(value, file)
+            }
+            _ => Some(ConstTerm::Param(named)),
+        }
     }
 
     /// The const parameter a type node spells: `N` in `Delay<u8, N>` reads as a type name.
