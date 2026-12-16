@@ -16,7 +16,7 @@ use crate::types::{CalleeMethod, Capture, CheckedType};
 impl ExpressionTyping<'_, '_> {
     /// The range expression `lo..hi` with some bounds missing: both bounds one integer or float
     /// type (§1.5.11); it is iterable (H.6 rule 3) when both bounds are there and the type is an
-    /// integer. `..` has no type to give the elements and is outside the subset.
+    /// integer. `..` takes its type from a range expected of it (`check`); with none it has no type to give the elements.
     pub(super) fn range_expression(&mut self, file: FileId, span: Span, lo: Option<BodyExpressionId>, hi: Option<BodyExpressionId>) -> Option<CheckedType> {
         let (first, second) = match (lo, hi) {
             (Some(lo), Some(hi)) => self.literal_last(lo, hi),

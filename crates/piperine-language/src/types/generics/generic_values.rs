@@ -58,13 +58,16 @@ impl GenericsSolver<'_, '_> {
         let type_decl = nominal.declaration;
         let signature = self.generic_signature(type_decl);
         let mut inference = Inference::new(&signature);
+        self.learn_from_expected(&mut inference, expr, &open);
+        let known = inference.found().clone();
         for (position, value) in values {
-            if let (Some(field), Some(given)) = (layout.get(*position), self.expressions().infer(*value)) {
+            let Some(field) = layout.get(*position) else { continue };
+            if Self::closed(&field.value_type, &known) {
+                continue;
+            }
+            if let Some(given) = self.expressions().infer(*value) {
                 inference.unify(&field.value_type, &given);
             }
-        }
-        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
-            inference.unify(&open, &expected);
         }
         let substitution = self.complete_arguments(&mut inference, &signature, type_decl, type_decl, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();

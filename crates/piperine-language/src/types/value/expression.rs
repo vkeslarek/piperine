@@ -99,6 +99,8 @@ impl ExpressionTyping<'_, '_> {
                 let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), &[]);
                 self.modules().template_value(expr, module, &fields, Some(expected))
             }
+            // `..` where a range is expected takes the range's element type (§1.4.4); with none it has no type to give (§1.5.11)
+            BodyExpressionKind::Range { low: None, high: None, .. } if matches!(expected, CheckedType::Range { .. }) => Some(expected.clone()),
             // `None` and `Some(e)` where an `Option<T>` is expected.
             BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => Some(expected.clone()),
             BodyExpressionKind::Call { arguments: args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match expected {
@@ -705,35 +707,7 @@ impl ExpressionTyping<'_, '_> {
             }
             // a primitive type is no value (`bool`, `u8` below)
             PomResolution::Declaration(_) if self.state.design.language_items().primitive(res).is_some() => self.primitive_as_value(*path, file, node.span),
-            PomResolution::Declaration(decl) => {
-                let kind = self.state.design.declaration_data(decl).kind.clone();
-                match kind {
-                    DeclarationKind::Const(c) => {
-                        self.require_visible_at(expr, decl);
-                        self.reach(decl);
-                        self.lower_type(c.value_type)
-                    }
-                    DeclarationKind::Param(p) => self.lower_type(p.value_type),
-                    // §3.8.3: a const parameter is a const expression of its declared type wherever it is in scope
-                    DeclarationKind::GenericParam(GenericParamData::Const { value_type: ty, .. }) => self.lower_type(ty),
-                    // a bundle is no value (§7 rule 9)
-                    DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.design.is_bundle_owner(decl) => self.modules().bundle_as_value(expr),
-                    DeclarationKind::Port(p) => self.carriers().read_type(decl, p.value_type),
-                    DeclarationKind::Signal(s) => self.carriers().read_type(decl, s.value_type).map(|read| self.modules().generated_read(expr, decl, read)),
-                    DeclarationKind::FnParam(FnParamData::Variadic { .. }) => self.variadic_read(file, node.span, decl),
-                    DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_read(expr, decl, file, node.span),
-                    DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_value(expr, decl, file, node.span),
-                    // §1.2.10: a function's name is a value of type `fn(T..) -> U`
-                    DeclarationKind::Fn(_) => self.function_value(expr),
-                    // §8.4.1 amendment: a module's name is the template `Name {}`, every param at its default
-                    DeclarationKind::Module(_) => self.modules().template_value(expr, decl, &[], None),
-                    DeclarationKind::Alias(_) => self.alias_template(expr, decl),
-                    other => {
-                        self.refuse_with(file, node.span, ValueForm::UsedAsValue, [RefusedForm::declaration_name(&other).to_string()]);
-                        None
-                    }
-                }
-            }
+            PomResolution::Declaration(decl) => self.declaration_value(expr, decl, file, node.span),
             PomResolution::Ground => Some(CheckedType::AnyNode),
             PomResolution::PreludeFamily { .. } => self.primitive_as_value(*path, file, node.span),
             PomResolution::Deferred(_) => match self.carriers().width_read(expr) {
@@ -745,6 +719,44 @@ impl ExpressionTyping<'_, '_> {
             },
             PomResolution::Unresolved => {
                 self.refuse(file, node.span, ValueForm::UnresolvedName);
+                None
+            }
+        }
+    }
+
+    /// The value the path `expr` reads when it names the declaration `decl`, at `span` of `file`: a `const`, a param, a carrier,
+    /// a local, a constructor, a function, a module's template; a name of another kind is no value. `None` after a diagnostic.
+    fn declaration_value(&mut self, expr: BodyExpressionId, decl: crate::pom::DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
+        let kind = self.state.design.declaration_data(decl).kind.clone();
+        match kind {
+            DeclarationKind::Const(c) => {
+                self.require_visible_at(expr, decl);
+                self.reach(decl);
+                self.lower_type(c.value_type)
+            }
+            DeclarationKind::Param(p) => self.lower_type(p.value_type),
+            // §3.8.3: a const parameter is a const expression of its declared type wherever it is in scope
+            DeclarationKind::GenericParam(GenericParamData::Const { value_type: ty, .. }) => self.lower_type(ty),
+            // a type parameter names a type: read where a value is, it has no value to give its position (§1.4.4)
+            DeclarationKind::GenericParam(GenericParamData::Type { .. }) => {
+                let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+                self.report(file, Diagnostic::new("E0180", format!("mismatched types: expected a value, found the type parameter `{name}`, which names a type"), span, "a type where a value is"));
+                None
+            }
+            // a bundle is no value (§7 rule 9)
+            DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.design.is_bundle_owner(decl) => self.modules().bundle_as_value(expr),
+            DeclarationKind::Port(p) => self.carriers().read_type(decl, p.value_type),
+            DeclarationKind::Signal(s) => self.carriers().read_type(decl, s.value_type).map(|read| self.modules().generated_read(expr, decl, read)),
+            DeclarationKind::FnParam(FnParamData::Variadic { .. }) => self.variadic_read(file, span, decl),
+            DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_read(expr, decl, file, span),
+            DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_value(expr, decl, file, span),
+            // §1.2.10: a function's name is a value of type `fn(T..) -> U`
+            DeclarationKind::Fn(_) => self.function_value(expr),
+            // §8.4.1 amendment: a module's name is the template `Name {}`, every param at its default
+            DeclarationKind::Module(_) => self.modules().template_value(expr, decl, &[], None),
+            DeclarationKind::Alias(_) => self.alias_template(expr, decl),
+            other => {
+                self.refuse_with(file, span, ValueForm::UsedAsValue, [RefusedForm::declaration_name(&other).to_string()]);
                 None
             }
         }

@@ -21,6 +21,13 @@ impl GenericsSolver<'_, '_> {
         let declared = self.module_port_types(module)?;
         let mut inference = Inference::new(&signature);
         self.explicit_arguments(&mut inference, &signature, callee, module, file, span)?;
+        // a module with a result takes the type its placement is expected to have, as a call does (§1.4.4)
+        let outer = std::mem::replace(&mut self.state.generics.generic_item, Some(module));
+        let result = self.modules().placement_type(module);
+        self.state.generics.generic_item = outer;
+        if let Some(result) = result {
+            self.learn_from_expected(&mut inference, expr, &result);
+        }
         self.learn_from_connections(&mut inference, &declared, args, file)?;
         self.learn_from_templates(&mut inference, module, fields)?;
         self.record_module_instantiation(expr, module, &signature, inference)
@@ -90,7 +97,12 @@ impl GenericsSolver<'_, '_> {
     /// carriers hold, the lengths of arrays. A nature parameter met by two natures that do not agree is `E0180`.
     fn learn_from_connections(&mut self, inference: &mut Inference<'_>, declared: &[CheckedType], args: &[BodyArgument], file: FileId) -> Option<()> {
         let mut natures: Vec<(DeclarationId, DeclarationId)> = Vec::new();
+        let known = inference.found().clone();
         for (arg, port) in args.iter().zip(declared) {
+            // a port the expected type closed teaches nothing more: its connection is checked against it (§1.4.4)
+            if Self::closed(port, &known) {
+                continue;
+            }
             // an empty array written in place, `[]`, at an array port gives the length 0 and no element type (§1.4.4)
             if let (BodyExpressionKind::Array(items), CheckedType::Array(element, _)) = (&self.state.design.expression_node(arg.value).kind, port)
                 && items.is_empty()

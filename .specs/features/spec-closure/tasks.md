@@ -6174,7 +6174,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C230 (CALL-02 AC 1): `expected_types::call02_ac1_literal_none_closure_parameter_generic_constructor_trait` passes (`lang-types-values`)
+- [x] C230 (CALL-02 AC 1): `expected_types::call02_ac1_literal_none_closure_parameter_generic_constructor_trait` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values

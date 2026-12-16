@@ -166,13 +166,11 @@ impl GenericsSolver<'_, '_> {
         };
         let args = record_call.as_ref().map_or(args, |record_call| record_call.bound.as_slice());
         self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
+        self.learn_from_expected(&mut inference, expr, &ret);
         // the arguments teach the parameters the one binder gives them (§3.2)
         let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 0, &params).aligned(&params, args);
         self.argument_types(&mut inference, &aligned, &given);
         self.callable_arguments(&mut inference, &aligned, &given, &Substitution::new());
-        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
-            inference.unify(&ret, &expected);
-        }
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
         self.arguments_satisfy_bounds(&signature, &arguments, (function, &Substitution::new()), file, span)?;
@@ -200,13 +198,11 @@ impl GenericsSolver<'_, '_> {
             let nodes = Self::angle_arguments(generics.clone());
             self.give_written_arguments(&mut inference, &signature, &nodes, function, (&Substitution::new(), file, span))?;
         }
+        self.learn_from_expected(&mut inference, expr, ret);
         // the arguments after `self` teach the parameters the one binder gives them (§3.2)
         let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 1, params).aligned(params, args);
         self.argument_types(&mut inference, &aligned, &given);
         self.callable_arguments(&mut inference, &aligned, &given, outer);
-        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
-            inference.unify(ret, &expected);
-        }
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
         self.arguments_satisfy_bounds(&signature, &arguments, (function, outer), file, span)?;
@@ -315,9 +311,10 @@ impl GenericsSolver<'_, '_> {
     /// Updates generic inference from argument types, leaving callable arguments to their own pass.
     /// Integer literals are considered after arguments whose types do not depend on context.
     pub(super) fn argument_types(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
+        let known = inference.found().clone();
         for open_literals in [false, true] {
             for (arg, declared) in args.iter().zip(params) {
-                if self.expressions().integer_literal_text(arg.value).is_some() != open_literals || self.callable_bound_of(declared).is_some() {
+                if self.expressions().integer_literal_text(arg.value).is_some() != open_literals || self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) {
                     continue;
                 }
                 if open_literals && !self.mentions_open_parameter(declared, inference) {
@@ -412,6 +409,22 @@ impl GenericsSolver<'_, '_> {
     fn callable_bound_of(&mut self, declared: &CheckedType) -> Option<CheckedType> {
         let CheckedType::Param(parameter) = declared else { return None };
         self.callable_of(*parameter)
+    }
+
+    /// What the type the context expects of the call `expr` teaches the parameters (§1.4.4): unified with `result`, the
+    /// callee's result type, before the arguments, so an argument of a parameter it closes is checked against that type
+    /// where the call is finished, not inferred on its own (`let p: Pair<f32> = Pair(1.5, 2.5)` types `1.5` as an `f32`).
+    pub(in crate::types) fn learn_from_expected(&mut self, inference: &mut Inference<'_>, expr: BodyExpressionId, result: &CheckedType) {
+        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
+            inference.unify(result, &expected);
+        }
+    }
+
+    /// Whether `declared` names a parameter and `known`, what the written arguments and the expected type gave before any
+    /// argument is read, closes every one it names: its argument teaches nothing more and is checked against the closed type
+    /// where the call is finished (§1.4.4).
+    pub(in crate::types) fn closed(declared: &CheckedType, known: &Substitution) -> bool {
+        declared.has_param() && !known.apply(declared).has_param()
     }
 
     /// Whether `declared` is, or holds, a parameter the inference has not found yet.

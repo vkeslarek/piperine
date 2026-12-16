@@ -122,6 +122,13 @@ impl GenericSignature {
         GenericSignature { parameters }
     }
 
+    /// The one parameter `Self` of the trait `trait_declaration`, which a `CheckedType::Param` of the trait names inside it: what
+    /// a call of a function the trait declares with no `self` learns from the type its result is expected to have (§1.4.4).
+    pub fn trait_self(design: &Design, trait_declaration: DeclarationId) -> GenericSignature {
+        let name = design.declaration_data(trait_declaration).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        GenericSignature { parameters: vec![GenericParameter { declaration: trait_declaration, name, kind: ParameterKind::Type, bounds: Vec::new(), default: None }] }
+    }
+
     /// Whether `param`, a generic parameter declaration, is bound by `Nature`: a type that names it is a node of the
     /// nature a use gives.
     pub fn is_nature_parameter(design: &Design, param: DeclarationId) -> bool {

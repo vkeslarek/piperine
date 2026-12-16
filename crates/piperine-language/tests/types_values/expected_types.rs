@@ -1,0 +1,70 @@
+//! Expected types flow inward (§1.4.4): every expression is checked against the type its position requires, so a
+//! literal, `None`, `[]`, `..`, a closure parameter, a generic constructor, a trait function with no `self` and the argument
+//! of a generic placement take their type from the position.
+
+use piperine_language::types::Types;
+use piperine_language_fixtures::checked::CheckedSource;
+
+/// The items the cases share: a generic tuple struct, a model's own `Default`, a type with no `Default`, a module with a
+/// result generic over its operand, one with an `f32` operand, and a function that takes a function value.
+const ITEMS: &str = "pub struct Pair<T>(T, T);
+pub struct Q(f64);
+impl Default for Q { fn default() -> Q { Q(0.5) } }
+pub struct Bare(f64);
+module Id<T>(x: T) -> T { x }
+module Use(x: f32) -> f32 { x }
+fn apply(f: fn(u8) -> u8) -> u8 { f(1) }";
+
+/// Reads a check of `ITEMS` and a module body over the embedded standard library.
+struct ExpectedTypes;
+
+impl ExpectedTypes {
+    /// The written type of each local of `names` in the clean check of `ITEMS` and the analog body `body`.
+    fn analog(body: &str, names: &[&str]) -> Vec<String> {
+        let src = CheckedSource::source(ITEMS, body);
+        let design = CheckedSource::standard_design_of(&src);
+        CheckedSource::standard_local_types(ITEMS, body, names).iter().map(|ty| ty.name(&design)).collect()
+    }
+
+    /// The written type of each local of `names` in the clean check of `ITEMS` and the module `Top` whose body is `body`.
+    fn module(body: &str, names: &[&str]) -> Vec<String> {
+        let src = format!("{ITEMS}\nmodule Top() {{ {body} }}");
+        let design = CheckedSource::standard_design_of(&src);
+        let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("expected a clean check: {:?}\n{src}", CheckedSource::messages(&found)));
+        names.iter().map(|name| types.local(CheckedSource::binding(&design, name)).unwrap_or_else(|| panic!("no type for `{name}`")).name(&design)).collect()
+    }
+
+    /// The codes of checking `ITEMS` and the analog body `body`, which must not check clean.
+    fn codes(body: &str) -> Vec<String> {
+        CheckedSource::codes(&CheckedSource::standard_body_diagnostics(ITEMS, body).1)
+    }
+}
+
+#[test]
+fn call02_ac1_literal_none_closure_parameter_generic_constructor_trait() {
+    // CALL-02 AC 1: each form takes its type from the position it is checked in: a literal, `None`, `[]`, `..`
+    let found = ExpectedTypes::analog("let x: u8 = 3; let y: f32 = 1.5; let n: u8? = None; let e: [f64; 0] = []; let r = 2u8..5; let s = if true { r } else { .. };", &["x", "y", "n", "e", "s"]);
+    assert_eq!(found, ["u8", "f32", "Option<u8>", "[f64; 0]", "Range<u8>"]);
+    // a closure parameter takes the parameter type of the function value expected, so `v + 1` is a `u8`
+    assert_eq!(ExpectedTypes::analog("let g: fn(u8) -> u8 = |v| v + 1; let a = apply(|w| w * 2);", &["g", "a"]), ["fn(u8) -> u8", "u8"]);
+    // a generic constructor takes its arguments from the type expected: `1.5` is an `f32` there, an `f64` with none
+    assert_eq!(ExpectedTypes::analog("let p: Pair<f32> = Pair(1.5, 2.5); let o = Pair(1.5, 2.5);", &["p", "o"]), ["struct `Pair<f32>`", "struct `Pair<f64>`"]);
+    // a trait function with no `self` runs for the type expected: a model's own impl, and std's `Option`
+    assert_eq!(ExpectedTypes::analog("let q: Q = Default::default(); let m: f64? = Default::default();", &["q", "m"]), ["struct `Q`", "Option<f64>"]);
+    // with no type expected `Self` is fixed by nothing (`E0181`); a type with no impl is `E0187`
+    assert_eq!(ExpectedTypes::codes("let z = Default::default();"), ["E0181"]);
+    assert_eq!(ExpectedTypes::codes("let b: Bare = Default::default();"), ["E0187"]);
+    // the argument of a generic placement takes the type the placement is expected to have: placed as the `f32` operand of
+    // `Use`, `Id` is `Id<f32>` and `1.5` an `f32`; placed with none, an `f64`
+    assert_eq!(ExpectedTypes::module("let u = Use(Id(1.5)); let w = Id(1.5);", &["u", "w"]), ["f32", "f64"]);
+}
+
+#[test]
+fn a_type_generic_read_as_a_value_is_refused() {
+    // §1.4.4 with §3.8: a type parameter names a type, not a value: read where a value is bound it has no value to give its
+    // position, so `let y = T;` is `E0180`, for every `T`, and so is a type parameter passed as an argument
+    let items = "fn tg<T>() -> f64 { let y = T; 0.0 }\nfn ta<T>(x: f64) -> f64 { ta::<T>(T) }";
+    let found = CheckedSource::standard_outcome(&CheckedSource::source(items, "let a = tg::<f64>(); let b = ta::<u8>(1.0);"));
+    let wanted = ("E0180".to_string(), "mismatched types: expected a value, found the type parameter `T`, which names a type".to_string());
+    assert_eq!(found, [wanted.clone(), wanted]);
+}

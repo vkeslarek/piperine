@@ -14,7 +14,7 @@ use super::call::CallParameters;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
-use crate::types::{Builtin, Callee, ConstTerm, GenericValue, Length, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
+use crate::types::{Builtin, Callee, ConstTerm, GenericSignature, GenericValue, Length, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -87,13 +87,13 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let takes_self = self.state.design.declaration_data(function).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
-        // a function with no `self` has no first argument to be `Self`: it is called through a type, `T::f(..)`; written as
-        // `Tr::f(..)` its `Self` would come from the type expected, which this check does not carry, so it is refused by name
-        let (Some((first, rest)), true) = (args.split_first(), takes_self) else {
-            self.refuse(file, span, GenericsForm::CallOfTraitFunctionWithNoReceiver);
-            for arg in args {
-                self.infer(arg.value);
-            }
+        // a function with no `self` has no first argument to be `Self`: written as `Tr::f(..)` its `Self` is the type the
+        // position expects (§1.4.4, `Default::default()`)
+        if !takes_self {
+            return self.trait_function_of_expected_type(expr, function, args);
+        }
+        let Some((first, rest)) = args.split_first() else {
+            self.arity_mismatch(file, span, 1, args);
             return None;
         };
         if let Some(read) = self.carrier_trait_call(expr, function, first.value, rest) {
@@ -149,12 +149,43 @@ impl ExpressionTyping<'_, '_> {
     /// first argument; one with a `self` is called as `Tr::f(x)` is. `E0187` when the type does not implement the trait.
     /// `None` when the call is written through no type.
     pub(super) fn trait_function_of_type(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
-        let trait_decl = self.state.design.declaration_data(function).parent?;
         let own = self.path_owner_type(callee)?;
         let takes_self = self.state.design.declaration_data(function).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
         if takes_self {
             return None;
         }
+        Some(self.trait_function_for(expr, callee, function, own, args))
+    }
+
+    /// `Tr::f(args)` of a function the trait `Tr` declares with no `self`: its `Self` is what the type the position expects of
+    /// the call gives the function's result (§1.4.4: `Self` of `let q: Q = Default::default()`, `u8` of `Repr::decode(l)` where
+    /// an `Option<u8>` is expected); with none, nothing fixes `Self` and the call is `E0181`.
+    fn trait_function_of_expected_type(&mut self, expr: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expr).kind else { return None };
+        let trait_declaration = self.state.design.declaration_data(function).parent?;
+        let (_, result) = self.declared_signature(function)?;
+        let expected = self.state.values.take_expected_call_type(expr);
+        let signature = GenericSignature::trait_self(self.state.design, trait_declaration);
+        let mut inference = Inference::new(&signature);
+        if let Some(expected) = &expected {
+            inference.unify(&result, expected);
+        }
+        let Some(GenericValue::Type(own)) = inference.found().get(trait_declaration).cloned() else {
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            self.coded(file, "E0181", span, format!("the type `Self` of `{name}` is fixed by no receiver and no type expected here: write the type, `T::{name}(..)`, or the type of the position (§1.4.4)"), "`Self` is not known");
+            for arg in args {
+                self.infer(arg.value);
+            }
+            return None;
+        };
+        self.trait_function_for(expr, callee, function, own, args)
+    }
+
+    /// The call `expr` of `function`, declared by a trait with no `self`, for `own` as its `Self`: the impl of `own` gives it,
+    /// `E0187` when `own` does not implement the trait. `None` after a diagnostic.
+    fn trait_function_for(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, own: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
+        let trait_decl = self.state.design.declaration_data(function).parent?;
         let table = std::rc::Rc::clone(&self.state.traits);
         if table.implementation(function, &own, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)).is_none() {
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
@@ -163,14 +194,14 @@ impl ExpressionTyping<'_, '_> {
             for arg in args {
                 self.infer(arg.value);
             }
-            return Some(None);
+            return None;
         }
         let (params, ret) = self.declared_signature(function)?;
         let mut substitution = Substitution::new();
         substitution.bind(trait_decl, GenericValue::Type(own.clone()));
         let params: Vec<CheckedType> = params.iter().map(|param| self.settle_repr_width(trait_decl, &own, substitution.apply(param))).collect();
         let ret = self.settle_repr_width(trait_decl, &own, substitution.apply(&ret));
-        Some(self.finish_call(expr, callee, function, params, ret, args))
+        self.finish_call(expr, callee, function, params, ret, args)
     }
 
     /// `u8::decode(l)`, `u8::encode(x)`: a function of a trait named through a primitive, which the POM leaves for the checker

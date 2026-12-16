@@ -288,9 +288,10 @@ impl RefusalLedger {
     /// by rank emptied (a method no rank of the lookup gives is `E0161` on every type), and the three `Method..OnThisReceiver`
     /// of the carrier methods, which became the codes of a receiver with no impl; less the value input left out and the call
     /// that leaves out an argument inside a `ddx`, whose value became `Omittable::omitted()` (§3.2.2); less the named argument
-    /// of a constructor, which became the `E0140` of every callee with no parameter names (§3.2.4).
+    /// of a constructor, which became the `E0140` of every callee with no parameter names (§3.2.4); less the call of a trait
+    /// function with no `self`, whose `Self` became the type expected (§1.4.4).
     fn family_sums() -> [(&'static str, usize); 9] {
-        [("Value", 208), ("Constant", 99), ("Analog", 56), ("Structure", 41), ("Digital", 29), ("Pattern", 24), ("Item", 23), ("EventFunction", 11), ("Generics", 10)]
+        [("Value", 208), ("Constant", 99), ("Analog", 56), ("Structure", 41), ("Digital", 29), ("Pattern", 24), ("Item", 23), ("EventFunction", 11), ("Generics", 9)]
     }
 }
 
@@ -307,7 +308,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 501, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted, the one T152 emptied, the three T161 emptied, the two T170 emptied (a value input and a `ddx` argument left out) and the one T172 emptied (a named argument of a constructor), plus the one the 4e merge gave T279 (an `Event` passed as `self`)");
+    assert_eq!(ledger.rows.len(), 500, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted, the one T152 emptied, the three T161 emptied, the two T170 emptied (a value input and a `ddx` argument left out), the one T172 emptied (a named argument of a constructor) and the one T173 emptied (a trait function with no `self`), plus the one the 4e merge gave T279 (an `Event` passed as `self`)");
 }
 
 #[test]
@@ -319,7 +320,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 501, "the nine sums add up to 501 = 208 + 99 + 56 + 41 + 29 + 24 + 23 + 11 + 10 (510 less the two rows of T474, the one of 3b, the one of T152, the three of T161, the two of T170 and the one of T172, plus the one of T279 the 4e merge added)");
+    assert_eq!(total, 500, "the nine sums add up to 500 = 208 + 99 + 56 + 41 + 29 + 24 + 23 + 11 + 9 (510 less the two rows of T474, the one of 3b, the one of T152, the three of T161, the two of T170, the one of T172 and the one of T173, plus the one of T279 the 4e merge added)");
 }
 
 /// The twenty rows (twenty-one before `MethodOnThisReceiver` was emptied) no sub-family of the design's refusal map names (design item D-1), each with the outcome and the task that
