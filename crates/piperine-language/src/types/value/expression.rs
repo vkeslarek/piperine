@@ -905,7 +905,10 @@ impl ExpressionTyping<'_, '_> {
                 self.state.values.poisoned.insert(*binding);
                 return;
             };
-            self.fill_placeholders(t, &found);
+            if !self.fill_checked(file, t, &found) {
+                self.state.values.poisoned.insert(*binding);
+                return;
+            }
         }
         let annotated = match ty {
             Some(t) => match self.lower_type(t).filter(|ty| {

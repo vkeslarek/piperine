@@ -21,33 +21,40 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Pairs each `_` written in type node `ty` with the part of `found` standing where it is written, so that lowering `ty`
-    /// gives that part for it. A part of the written type that has no counterpart in `found` pairs nothing, and the `_` in it
-    /// is `E0181` when lowered.
-    pub(super) fn fill_placeholders(&mut self, ty: BodyTypeId, found: &CheckedType) {
+    /// gives that part for it. A written shape that holds a `_` and that `found` does not have (`[_; 2]` against a float) is
+    /// a mismatch of types, `E0180` at it: the `_` cannot be filled by a value that is not of the shape written, which is no
+    /// unfilled placeholder. Whether `ty` was filled.
+    pub(super) fn fill_checked(&mut self, file: FileId, ty: BodyTypeId, found: &CheckedType) -> bool {
+        let Some(unfilled) = self.fill_placeholders(ty, found) else { return true };
+        let span = self.state.design.type_node(unfilled).span;
+        let shape = BodyTypeShape::of(&self.state.design.type_node(unfilled).kind);
+        let found = found.name(self.state.design);
+        self.mismatch_text(file, span, shape.written(), &found);
+        false
+    }
+
+    /// Pairs each `_` of `ty` with the part of `found` standing where it is written; the first written node that holds a `_` and
+    /// whose shape `found` does not have, `None` when every one is paired.
+    fn fill_placeholders(&mut self, ty: BodyTypeId, found: &CheckedType) -> Option<BodyTypeId> {
         let kind = self.state.design.type_node(ty).kind.clone();
         match (&kind, found) {
             (BodyTypeKind::Infer, _) => {
                 self.state.values.fills.insert(ty, found.clone());
+                None
             }
             (BodyTypeKind::Optional(inner), CheckedType::Option(payload)) => self.fill_placeholders(*inner, payload),
             (BodyTypeKind::Array { element, .. }, CheckedType::Array(payload, _)) => self.fill_placeholders(*element, payload),
-            (BodyTypeKind::Tuple(items), CheckedType::Tuple(parts)) if items.len() == parts.len() => items.iter().zip(parts).for_each(|(item, part)| self.fill_placeholders(*item, part)),
+            (BodyTypeKind::Tuple(items), CheckedType::Tuple(parts)) if items.len() == parts.len() => items.iter().zip(parts).filter_map(|(item, part)| self.fill_placeholders(*item, part)).next(),
             (BodyTypeKind::FnPointer { params, return_type }, CheckedType::Fn(parts, result, _)) if params.len() == parts.len() => {
-                params.iter().zip(parts).for_each(|(param, part)| self.fill_placeholders(*param, part));
-                if let Some(written) = return_type {
-                    self.fill_placeholders(*written, result);
-                }
+                let unfilled = params.iter().zip(parts).filter_map(|(param, part)| self.fill_placeholders(*param, part)).next();
+                unfilled.or_else(|| return_type.and_then(|written| self.fill_placeholders(written, result)))
             }
             (BodyTypeKind::Path(_), CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) => {
                 let arguments = nominal.arguments.iter().filter_map(|argument| if let GenericValue::Type(ty) = argument { Some(ty) } else { None });
-                self.types_inside(ty).into_iter().zip(arguments).for_each(|(written, part)| self.fill_placeholders(written, part));
+                self.types_inside(ty).into_iter().zip(arguments).filter_map(|(written, part)| self.fill_placeholders(written, part)).next()
             }
-            (BodyTypeKind::Path(_), CheckedType::Option(payload)) => {
-                if let Some(written) = self.types_inside(ty).first() {
-                    self.fill_placeholders(*written, payload);
-                }
-            }
-            _ => {}
+            (BodyTypeKind::Path(_), CheckedType::Option(payload)) => self.types_inside(ty).first().and_then(|written| self.fill_placeholders(*written, payload)),
+            _ => self.has_placeholder(ty).then_some(ty),
         }
     }
 
@@ -59,8 +66,8 @@ impl ExpressionTyping<'_, '_> {
         match (self.has_placeholder(annotation), known) {
             (true, None) => None,
             (true, Some(known)) => {
-                self.fill_placeholders(annotation, known);
-                self.lower_type(annotation).map(|ty| (annotation, ty))
+                let file = self.state.design.declaration_data(self.state.design.type_node(annotation).owner).file;
+                self.fill_checked(file, annotation, known).then(|| self.lower_type(annotation).map(|ty| (annotation, ty))).flatten()
             }
             (false, _) => self.lower_type(annotation).map(|ty| (annotation, ty)),
         }
@@ -70,10 +77,50 @@ impl ExpressionTyping<'_, '_> {
     /// the body, then held to the shape it writes (a mismatch where the two differ).
     pub(super) fn settle_open_annotation(&mut self, file: FileId, annotation: Option<BodyTypeId>, known: Option<&CheckedType>, found: &CheckedType) {
         let Some(annotation) = annotation.filter(|annotation| known.is_none() && !self.is_bare_placeholder(*annotation) && self.has_placeholder(*annotation)) else { return };
-        self.fill_placeholders(annotation, found);
+        if !self.fill_checked(file, annotation, found) {
+            return;
+        }
         if let Some(written) = self.lower_type(annotation).filter(|written| written != found) {
             let span = self.state.design.type_node(annotation).span;
             self.mismatch(file, span, &written, found);
+        }
+    }
+}
+
+/// What a written type node is, said in a mismatch of types: the shape that a `_` inside it cannot be filled across.
+enum BodyTypeShape {
+    /// `[T; N]`.
+    Array,
+    /// `T?`.
+    Optional,
+    /// `(A, B)`.
+    Tuple,
+    /// `fn(A) -> R`.
+    Function,
+    /// A named type with arguments, `Pair<_>`.
+    Named,
+}
+
+impl BodyTypeShape {
+    /// The shape of a written type of `kind`.
+    fn of(kind: &BodyTypeKind) -> BodyTypeShape {
+        match kind {
+            BodyTypeKind::Array { .. } => BodyTypeShape::Array,
+            BodyTypeKind::Optional(_) => BodyTypeShape::Optional,
+            BodyTypeKind::Tuple(_) => BodyTypeShape::Tuple,
+            BodyTypeKind::FnPointer { .. } => BodyTypeShape::Function,
+            _ => BodyTypeShape::Named,
+        }
+    }
+
+    /// How a mismatch says what was written: `[_; N]` for an array, and so on.
+    fn written(&self) -> &'static str {
+        match self {
+            BodyTypeShape::Array => "[_; N]",
+            BodyTypeShape::Optional => "_?",
+            BodyTypeShape::Tuple => "(_, ..)",
+            BodyTypeShape::Function => "fn(_) -> _",
+            BodyTypeShape::Named => "a type with a `_` argument",
         }
     }
 }

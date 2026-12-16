@@ -107,3 +107,18 @@ fn call02_ac4_written_type_let_closure_expression_s_generic() {
     let signature = CheckedSource::standard_outcome(&CheckedSource::source("fn bad(x: f64) -> _ { x }", "let a = bad(1.5);"));
     assert_eq!(signature, [("E0181".to_string(), "`_` in the signature of an item: an item's types are written (§1.2.12)".to_string())]);
 }
+
+#[test]
+fn a_placeholder_shape_the_value_cannot_fill_is_a_mismatch() {
+    // §1.2.12, §1.4.4: a `_` inside a written shape the value does not have is a type mismatch against the shape written, `E0180`,
+    // not an unfilled placeholder (`E0181`); one nothing at all gives a type stays `E0181`
+    for (body, wanted) in [
+        ("let z: [_; 2] = 1.5;", "mismatched types: expected `[_; N]`, found `f64`"),
+        ("let z: _? = 1.5;", "mismatched types: expected `_?`, found `f64`"),
+        ("let z: (_, u8) = 1.5;", "mismatched types: expected `(_, ..)`, found `f64`"),
+    ] {
+        let found = CheckedSource::messages(&CheckedSource::standard_body_diagnostics(ITEMS, body).1);
+        assert_eq!(found, [("E0180".to_string(), wanted.to_string())], "{body}");
+    }
+    assert_eq!(ExpectedTypes::analog("let a: [_; 2] = [1u8, 2u8]; let b: (_, u8) = (1.5, 2u8);", &["a", "b"]), ["[u8; 2]", "(f64, u8)"]);
+}
