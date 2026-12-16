@@ -1596,7 +1596,10 @@ fn the_sources_placed_as_written_on_main_are_refused() {
     assert_eq!(arity, ["`VoltageSource` has 2 port(s), found 3 connection(s)", "`CurrentSource` has 2 port(s), found 3 connection(s)"], "{found:?}");
     let length: Vec<&str> = found.iter().filter(|(code, _)| code == "E0181").map(|(_, message)| message.as_str()).collect();
     let wanted = "cannot infer the const parameter `V` of `BehavioralVoltageSource`: no argument or expected type gives it; write it as `BehavioralVoltageSource::<..>` (§3.8.7)";
-    assert_eq!(length, [wanted], "{found:?}");
+    // the third connection of `VoltageSource`, `None`, is read with no `Option` expected (§1.4.4, T175): its type is fixed by
+    // no position, `E0181`, after the count it breaks
+    let none = "the type of `None` is fixed by no position: write it where an `Option<T>` is expected, a later use does not give it one (§1.4.4)";
+    assert_eq!(length, [none, wanted], "{found:?}");
 }
 
 #[test]

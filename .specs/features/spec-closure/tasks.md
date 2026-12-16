@@ -6212,7 +6212,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C232 (CALL-02 AC 3): `expected_types::call02_ac3_type_none_float_literal_fixed_only_later` passes (`lang-types-values`)
+- [x] C232 (CALL-02 AC 3): `expected_types::call02_ac3_type_none_float_literal_fixed_only_later` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values

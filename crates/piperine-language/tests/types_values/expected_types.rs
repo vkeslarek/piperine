@@ -68,3 +68,23 @@ fn a_type_generic_read_as_a_value_is_refused() {
     let wanted = ("E0180".to_string(), "mismatched types: expected a value, found the type parameter `T`, which names a type".to_string());
     assert_eq!(found, [wanted.clone(), wanted]);
 }
+
+#[test]
+fn call02_ac3_type_none_float_literal_fixed_only_later() {
+    // §1.4.4: the type of `None`, `[]` or a float literal that only a later use fixes is `E0181`; the unsuffixed integer literal
+    // and the closure parameter stay inferred from later uses
+    let none = "the type of `None` is fixed by no position: write it where an `Option<T>` is expected, a later use does not give it one (§1.4.4)";
+    let empty = "an empty array has no element type: write the type where it is used (§1.4.4)";
+    let float = "the type of `x` is fixed only by a later use, as `f32`: a float literal has its default type `f64` (write the literal where `f32` is required, or type `x`, §1.4.4)";
+    for (body, code, message) in [
+        ("let n = None; let m: u8? = n;", "E0181", none),
+        ("let e = []; let f: [f64; 0] = e;", "E0181", empty),
+        ("let x = 1.5; let y: f32 = x;", "E0181", float),
+        ("let m: u8 = None;", "E0180", "mismatched types: expected `u8`, found `None`"),
+    ] {
+        let found = CheckedSource::messages(&CheckedSource::standard_body_diagnostics(ITEMS, body).1);
+        assert_eq!(found, [(code.to_string(), message.to_string())], "{body}");
+    }
+    // the integer literal and the closure parameter take the type a later use gives; a float literal used where `f64` is
+    assert_eq!(ExpectedTypes::analog("let k = 3; let w: u8 = k; let x = 1.5; let y: f64 = x; let c = |p| p; let z = c(true);", &["k", "x", "z"]), ["u8", "f64", "bool"]);
+}

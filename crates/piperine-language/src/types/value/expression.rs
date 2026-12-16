@@ -48,6 +48,11 @@ impl ExpressionTyping<'_, '_> {
                 self.state.result.expressions[expr.index()] = Some(expected.clone());
                 return;
             }
+            // A local bound to a bare float literal is an `f64`: another float type is not fixed by a later use (`E0181`).
+            if self.refuse_float_fixed_later(expr, expected) {
+                self.state.result.expressions[expr.index()] = Some(expected.clone());
+                return;
+            }
             // An item read through a template takes the value type the context wants (§8.4.8, `template_items.rs`).
             if self.modules().template_read_of(expr).is_some() && expected.is_value() {
                 self.infer(expr);
@@ -101,6 +106,11 @@ impl ExpressionTyping<'_, '_> {
             }
             // `..` where a range is expected takes the range's element type (§1.4.4); with none it has no type to give (§1.5.11)
             BodyExpressionKind::Range { low: None, high: None, .. } if matches!(expected, CheckedType::Range { .. }) => Some(expected.clone()),
+            // `None` where a type other than an `Option` is expected is a mismatch of its own
+            BodyExpressionKind::Path(_) if !matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => {
+                self.checker.mismatch_coded(file, node.span, code, &expected.name(self.checker.state.design), "None");
+                Some(expected.clone())
+            }
             // `None` and `Some(e)` where an `Option<T>` is expected.
             BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => Some(expected.clone()),
             BodyExpressionKind::Call { arguments: args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match expected {
@@ -701,8 +711,8 @@ impl ExpressionTyping<'_, '_> {
             PomResolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::ReprWidth) => self.repr_width_path(expr, decl, file, node.span),
             // `None` with no `Option<T>` expected: no type to give it
             PomResolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::OptionNone) => {
-                let message = "`None` has no type here: write it where an `Option<T>` is expected";
-                self.report(file, Diagnostic::new("E0180", format!("mismatched types: {message}"), node.span, "`Option` of what?"));
+                let message = "the type of `None` is fixed by no position: write it where an `Option<T>` is expected, a later use does not give it one (§1.4.4)";
+                self.report(file, Diagnostic::new("E0181", message.to_string(), node.span, "`Option` of what?"));
                 None
             }
             // a primitive type is no value (`bool`, `u8` below)
