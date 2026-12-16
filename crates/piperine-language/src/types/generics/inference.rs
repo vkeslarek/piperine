@@ -37,20 +37,26 @@ impl<'s> Inference<'s> {
 
     /// Learns what a call at a `Lift` position (§3.2.3) leaves open from the first of the types the position may take that
     /// agrees with what its arguments gave its result and with which the arguments still fit (`arguments_fit`, given what
-    /// would be found): the parameter's own type, else the type a `Lift` impl accepts. A type that agrees with none teaches
-    /// nothing; the position then judges the call's type.
+    /// would be found): the parameter's own type, else the type a `Lift` impl accepts. When the arguments fit none, the first
+    /// that agrees is learnt, so an argument that fits no type of the position is judged where it is (`E0180`); a type that
+    /// agrees with none teaches nothing, and the position then judges the call's type.
     pub(in crate::types) fn settle_deferred(&mut self, arguments_fit: &mut dyn FnMut(&Substitution) -> bool) {
         let Some((result, alternatives)) = self.deferred.take() else { return };
+        let before = self.found.clone();
+        let mut first = None;
         for alternative in &alternatives {
             if !self.agrees(&result, alternative) {
                 continue;
             }
-            let before = self.found.clone();
             self.unify(&result, alternative);
             if arguments_fit(&self.found) {
                 return;
             }
-            self.found = before;
+            first = first.or_else(|| Some(self.found.clone()));
+            self.found = before.clone();
+        }
+        if let Some(first) = first {
+            self.found = first;
         }
     }
 

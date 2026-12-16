@@ -330,6 +330,10 @@ fn call01_ac6_parameter_s_type_bare_type_parameter_argument() {
     // other takes is the one mismatch (`E0180` alone)
     assert_eq!(BoundCalls::codes(&parts, "let x = tt(if true { (1.5, 2.5) } else { (0.5, 0.5) });"), ["E0181"]);
     assert_eq!(BoundCalls::codes(&parts, "let x = tt(if false { (1.5, 2.5) } else { (0.5f32, 0.5) });"), ["E0180"]);
+    // a generic call whose argument fits no type the position may take learns the first that agrees, and the argument is the
+    // mismatch (`E0180`), not an open parameter (`E0181`)
+    let boxes = format!("{items}\npub struct Bx<T>(T);\nimpl<T> Lift<T> for Bx<T> {{ fn lift(x: T) -> Bx<T> {{ Bx(x) }} }}\nfn sb<T>(a: Bx<T>) -> Bx<T> {{ a }}\nfn gbx(b: Bx<f64>) -> f64 {{ b.0 }}");
+    assert_eq!(BoundCalls::codes(&boxes, "let x = gbx(sb(3u8));"), ["E0180"]);
     for (call, argument) in [("let x = tt((1.5f64, 2.5));", "(1.5f64, 2.5)"), ("let x = tt((2.5, 1.5f64));", "(2.5, 1.5f64)"), ("let x = tt([1.5f64, 2.5]);", "[1.5f64, 2.5]"), ("let x = tt(Some(1.5f64));", "Some(1.5f64)")] {
         assert_eq!(BoundCalls::of(&parts, "", call).lift_of(argument), Some((false, "TT".to_string())), "{call}");
     }
