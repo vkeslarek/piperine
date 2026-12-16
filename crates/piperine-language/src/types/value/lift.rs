@@ -21,6 +21,11 @@ struct LiftCandidate {
 }
 
 impl ExpressionTyping<'_, '_> {
+    /// Whether a `Lift` impl may lift a value into a parameter of type `declared` (§3.2.3), its parameters still open.
+    pub(in crate::types) fn may_lift_into(&mut self, declared: &CheckedType) -> bool {
+        !self.lifts_into(declared).is_empty()
+    }
+
     /// The impls `ty: Lift<U>` that apply to the parameter type `ty`, each with its `lift` function and its `U` read for
     /// `ty`: none for a bare type parameter, which an argument binds (§3.2.3).
     fn lifts_into(&mut self, ty: &CheckedType) -> Vec<LiftCandidate> {

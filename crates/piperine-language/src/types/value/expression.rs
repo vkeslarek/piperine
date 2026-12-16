@@ -707,12 +707,6 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Whether `expr` is an integer literal, or a float literal with no suffix, through parentheses: a literal whose type the
-    /// position may give (§1.4.2), read after the arguments whose type is their own.
-    pub(in crate::types) fn literal_waits_for_position(&self, expr: BodyExpressionId) -> bool {
-        self.integer_literal_text(expr).is_some() || self.bare_float_literal(expr)
-    }
-
     /// Whether `expr` is an integer literal with no suffix, through parentheses: its type is the one its position gives.
     pub(super) fn integer_literal_waits(&self, expr: BodyExpressionId) -> bool {
         self.integer_literal_text(expr).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty())

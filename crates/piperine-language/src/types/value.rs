@@ -31,6 +31,7 @@ mod plain;
 pub(super) mod tables;
 pub(super) mod variadic;
 pub(super) mod visibility;
+pub(super) mod waiting;
 pub(super) mod widths;
 use std::ops::{Deref, DerefMut};
 use crate::types::check::Checker;

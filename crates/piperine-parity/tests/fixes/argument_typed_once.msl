@@ -3,7 +3,9 @@
 //! position may take, so it is an `Option<u8>` lifted once into an `Option<Option<u8>>`: `Some(Some(3))`; `gg(Some(3u8))` lifts
 //! once; `ff(1.0, c.m)` reads the `let` of a child, checked ahead where the argument is typed, and lifts it into the `f64?`.
 //! The parts of a block, a branch, a `match`, a tuple or an array argument are typed at the same position: `h({ 3 })` is a
-//! `u8` lifted, `ht(Some((4, true)))` an `Option<(u8, bool)>` passed.
+//! `u8` lifted, `ht(Some((4, true)))` an `Option<(u8, bool)>` passed. A generic call there learns its type parameter from
+//! its own arguments first, whatever their order (`wrap` and `wrap2`); a literal with no suffix or `None` waits for the types
+//! the position may take and takes the first it may become (`ff(1.0, idt(2.0))` is an `f64` lifted, `gg(idt(None))` a `None`).
 
 /// Ideal resistor.
 module Resistor(p: Electrical, n: Electrical) {
@@ -80,3 +82,38 @@ module PartsBench() {
     let r = Resistor { r: 1k }(a, gnd);
 }
 analog for PartsBench { v(a, gnd) +> parts(true); }
+
+fn idt<T>(x: T) -> T { x }
+fn pair<T>(a: T, b: T) -> T { a }
+fn wrap2<T>(b: T, a: T?) -> T? { a }
+
+/// Each digit is a generic call at a lift position: 3, 3, 3, 9, 7.
+module LearntSource(p: Electrical) {
+    level: f64 = ff(1.0, idt(2.0)) + 10.0 * ff(1.0, pair(2.0, 3.0)) + 100.0 * (h(idt(3u8)) as f64) + 1000.0 * gg(idt(None)) + 10000.0 * gg(idt(Some(None)));
+}
+analog for LearntSource { v(p, gnd) +> level; }
+
+/// Each digit is a generic call at a lift position: 7, 3, 3, 1, 9.
+module OrderSource(p: Electrical) {
+    level: f64 = gg(Some(idt(None))) + 10.0 * gg(wrap(Some(3u8), Some(4u8))) + 100.0 * gg(wrap2(Some(4u8), Some(3u8))) + 1000.0 * ff(1.0, idt(None)) + 10000.0 * (h(idt(None)) as f64);
+}
+analog for OrderSource { v(p, gnd) +> level; }
+
+module LearntBench() {
+    signal a: Electrical;
+    let s = LearntSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module OrderBench() {
+    signal a: Electrical;
+    let s = OrderSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+/// The same calls whose result is no `Option`, in an analog body: 3, 3, 3.
+module LearntBodyBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for LearntBodyBench { v(a, gnd) +> ff(1.0, idt(2.0)) + 10.0 * ff(1.0, pair(2.0, 3.0)) + 100.0 * (h(idt(3u8)) as f64); }
