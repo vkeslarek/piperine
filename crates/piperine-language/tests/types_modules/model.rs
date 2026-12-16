@@ -144,3 +144,18 @@ fn an_unreached_generic_module_with_an_error_fails_the_model_check() {
     let clean = "module Hold<T: Repr + Default>(in d: Bit<T>) { }\nmodule Top() { }\n";
     assert!(GenericSources::standard_found(clean).is_empty(), "a clean generic module passes the model check");
 }
+
+#[test]
+fn an_unreached_generic_function_is_checked_once_in_its_own_context() {
+    // VIS-03, T168: a generic function nothing calls is checked at its definition, its type parameters opaque types, so each error
+    // of its body is reported once; called as well, the body is not reported a second time
+    let function = "fn tg<T>() { let y = T; let z: f64 = true; }\n";
+    let expected = [
+        ("E0180".to_string(), "mismatched types: expected a value, found the type parameter `T`, which names a type".to_string()),
+        ("E0180".to_string(), "mismatched types: expected `f64`, found `bool`".to_string()),
+    ];
+    let (_, unreached) = ModelCheck::errors(&format!("{function}module Top() {{ }}"));
+    assert_eq!(CheckedSource::messages(&unreached), expected);
+    let (_, reached) = ModelCheck::errors(&format!("{function}module Top() {{ }}\nanalog for Top {{ tg::<f64>(); }}"));
+    assert_eq!(CheckedSource::messages(&reached), expected);
+}
