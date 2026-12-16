@@ -61,10 +61,10 @@ impl DigitalLowering<'_, '_, '_> {
             // a call of a function that declares a named variadic is inlined for its record type (§3.2.14); one with a value
             // is lowered where its value is read, a tail included
             BodyExpressionKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(CheckedType::Unit)).then(|| self.inline_variadic(scope, out, expr)),
-            BodyExpressionKind::Call { arguments: args, .. } => match self.state.types.callee(expr) {
+            BodyExpressionKind::Call { .. } => match self.state.types.callee(expr) {
                 Some(Callee::Function(function)) if self.is_inlined(function) => {
-                    let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
-                    Some(self.inline_emitting(scope, out, function, &args))
+                    let slots = self.values().call_slots(expr);
+                    Some(self.inline_emitting(scope, out, (expr, &slots), function))
                 }
                 _ => None,
             },
@@ -326,10 +326,10 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A call of `function`, which reaches `emit`, inlined where it stands as statements of
-    /// `out`; its value, if any, ends them as an expression statement. `false` after a
-    /// diagnostic.
-    fn inline_emitting(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, function: DeclarationId, args: &[BodyExpressionId]) -> bool {
-        let Some((stmts, value)) = self.inline_emitting_parts(scope, function, args) else { return false };
+    /// `out`, for the call `call` and its binding `slots`; its value, if any, ends them as an expression
+    /// statement. `false` after a diagnostic.
+    fn inline_emitting(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId) -> bool {
+        let Some((stmts, value)) = self.inline_emitting_parts(scope, (call, slots), function) else { return false };
         out.extend(stmts);
         if let Some(value) = value {
             out.push(self.statement(Statement::Expression(value)));
@@ -339,33 +339,35 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// A call of `function`, which reaches `emit`, in a value position (`q <- noisy()`,
     /// `u && noisy()`): inlined as a block whose statements are the call's, so the `emit` runs
-    /// in the reaction where the call stands (§19 rule 10), and whose value is the function's.
-    /// `None` after a diagnostic.
-    pub(in crate::elaboration) fn inline_emitting_value(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    /// in the reaction where the call stands (§19 rule 10), and whose value is the function's. Its arguments are `slots`, the
+    /// call's `call` binding, one per parameter (`ValueLowering::call_slots`). `None` after a diagnostic.
+    pub(in crate::elaboration) fn inline_emitting_value(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
         if self.takes_handle(function) && self.analog().reaches_recursion(function) {
             let span = self.state.design.declaration_data(function).span;
             self.analog().unfoldable_recursion(scope, function, span, "a recursion through a function that takes a handle is not inlined");
             return None;
         }
-        let (stmts, value) = self.inline_emitting_parts(scope, function, args)?;
+        let (stmts, value) = self.inline_emitting_parts(scope, (call, slots), function)?;
         let ty = value.map_or(ValueType::Unit, |v| self.type_of(v));
         Some(self.emit(Expression::Block { statements: stmts, value }, ty, origin))
     }
 
-    /// The statements and the value of the body of `function` inlined for a call with `args`:
+    /// The statements and the value of the body of `function` inlined for the call `call`:
     /// each `&str` param bound to its text, each other param to a local holding its argument,
     /// then the body's statements. `None` after a diagnostic.
-    fn inline_emitting_parts(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, args: &[BodyExpressionId]) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
-        let (mut out, body) = self.bind_inlined_arguments(scope, function, args)?;
+    fn inline_emitting_parts(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+        let (mut out, body) = self.bind_inlined_arguments(scope, (call, slots), function)?;
         let (stmts, value) = self.values().lower_statements(scope, &body.statements)?;
         out.extend(stmts);
         Some((out, value))
     }
 
-    /// The `let`s that bind the params of `function` for a call with `args` (each `str` param to its
-    /// text, each other param to a local holding its argument), and the body to inline after them.
+    /// The `let`s that bind the params of `function` for the call `call` (each `str` param to its
+    /// text, each other param to a local holding its argument), and the body to inline after them. Each
+    /// param takes the argument of its slot in `slots`, the checker's binding (§3.2), so a named argument
+    /// binds the param it names and one left out takes `Omittable::omitted()` (§3.2.2) where it stands.
     /// `None` after a diagnostic.
-    pub(in crate::elaboration) fn bind_inlined_arguments(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, args: &[BodyExpressionId]) -> Option<(Vec<LoweredStmt>, BlockNode)> {
+    pub(in crate::elaboration) fn bind_inlined_arguments(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId) -> Option<(Vec<LoweredStmt>, BlockNode)> {
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(f) = &data.kind else { return None };
         let Some(body) = f.body.clone() else {
@@ -377,8 +379,11 @@ impl DigitalLowering<'_, '_, '_> {
         let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
         let mut out = Vec::new();
         let mut ok = true;
-        for (param, arg) in params.iter().zip(args) {
-            ok &= self.bind_inlined_argument(scope, &mut out, &name, *param, *arg);
+        for (index, (param, slot)) in params.iter().zip(slots.iter().copied()).enumerate() {
+            ok &= match slot {
+                Some(arg) => self.bind_inlined_argument(scope, &mut out, &name, *param, arg),
+                None => self.bind_inlined_omitted(scope, &mut out, &name, *param, (call, index)),
+            };
         }
         if !ok {
             return None;
@@ -400,6 +405,16 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let param_name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let Some(value) = self.values().lower_expression(scope, arg) else { return false };
+        let local = self.store_local(scope, out, format!("{function_name}.{param_name}"), value);
+        scope.values.local_index.insert(param, local);
+        true
+    }
+
+    /// Binds the parameter `param` of the inlined function `function_name`, which the call leaves out at the slot of `at`
+    /// (the call, the slot), to a local holding `Omittable::omitted()` of its type (§3.2.2). `false` after a diagnostic.
+    fn bind_inlined_omitted(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, function_name: &str, param: DeclarationId, (call, slot): (BodyExpressionId, usize)) -> bool {
+        let param_name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let Some(value) = self.values().lower_omitted(scope, call, slot) else { return false };
         let local = self.store_local(scope, out, format!("{function_name}.{param_name}"), value);
         scope.values.local_index.insert(param, local);
         true

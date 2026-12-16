@@ -304,7 +304,8 @@ fn a_function_name_is_a_function_value() {
     assert_eq!(CheckedSource::local_type(&src, "f"), CheckedType::Fn(vec![CheckedType::F64, CheckedType::F64], Box::new(CheckedType::F64), Capture::nothing()));
     assert_eq!(CheckedSource::local_type(&src, "r"), CheckedType::F64);
     // a call through the value is typed from its signature
-    CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let f = h; let r = f(1.0);"), "E0141", "expected 2 argument(s)");
+    // re-pinned by T172: a function value binds by the one binder, whose `E0141` names the callee and its count
+    CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let f = h; let r = f(1.0);"), "E0141", "`f` takes 2 argument(s), found 1");
     // a function of another signature is no `fn(f64) -> f64`
     CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let r = apply(h, 1.0);"), "E0180", "expected `fn(f64) -> f64`");
     // a parameter of function type is called

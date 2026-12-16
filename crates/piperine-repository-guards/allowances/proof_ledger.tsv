@@ -117,7 +117,6 @@ spec-closure	C219	run lang-types-analog names no test positions::pos04_ac3_expre
 spec-closure	C220	run lang-types-analog names no test positions::pos04_ac4_site_reached_analog_writes_sim_checks_report
 spec-closure	C221	run lang-types-analog names no test positions::pos04_ac5_written_block_wrong_kind_report_e0404_fn
 spec-closure	C222	run lang-types-analog names no test positions::pos04_ac6_function_called_body_admit_what_call_site
-spec-closure	C229	run lang-types-values names no test calls::call01_ac7_named_argument_given_function_value_fn_pointer
 spec-closure	C230	run lang-types-values names no test expected_types::call02_ac1_literal_none_closure_parameter_generic_constructor_trait
 spec-closure	C231	run lang-types-generics names no test generics::call02_ac2_infer_generic_const_arguments_arguments_param_block
 spec-closure	C232	run lang-types-values names no test expected_types::call02_ac3_type_none_float_literal_fixed_only_later

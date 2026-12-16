@@ -431,7 +431,8 @@ fn a_call_through_a_function_value_with_the_wrong_arity_is_e0141() {
     let design = CheckedSource::design_of(&src);
     let d = Types::check(&design, "Top").expect_err("expected diagnostics");
     assert_eq!(CheckedSource::codes(&d), ["E0141"], "{src}");
-    assert!(d[0].diagnostic.message.contains("expected 2 argument(s), found 1"), "{}", d[0].diagnostic.message);
+    // re-pinned by T172: a function value binds by the one binder, whose `E0141` names the callee and its count
+    assert_eq!(d[0].diagnostic.message, "`f` takes 2 argument(s), found 1");
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "f(1.0)");
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 0.5; let r = x.abs(1.0, 2.0);");
     assert_eq!(CheckedSource::codes(&d), ["E0141"], "{src}");

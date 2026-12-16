@@ -137,7 +137,7 @@ impl ExpressionTyping<'_, '_> {
     fn value_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         match self.infer(callee) {
             Some(CheckedType::Fn(params, result, _)) => {
-                self.apply(expr, &params, args)?;
+                self.apply_function_value(expr, "the function value".to_string(), &params, args)?;
                 Some(*result)
             }
             found => {
@@ -290,7 +290,7 @@ impl ExpressionTyping<'_, '_> {
                 }
                 // a callee whose parameters no argument names: the argument holds its place, refused by name
                 ArgumentPlace::Named(slot, callee) => {
-                    callee.refuse_named(self, file, at);
+                    callee.refuse_named(self, file, at, name);
                     if let Some(slot) = slot {
                         binding.slots[slot] = Some(arg.value);
                     }
@@ -370,9 +370,8 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Check each argument against its parameter, in order: a call of a function value (a closure, a `fn` pointer) and the
-    /// rows of the language that take their arguments by position. A declared callable binds by the one binder
-    /// (`bind_arguments`).
+    /// Check each argument against its parameter, in order: the rows of the language that take their arguments by position. A
+    /// declared callable and a function value bind by the one binder (`bind_arguments`).
     pub(in crate::types) fn apply(&mut self, expr: BodyExpressionId, params: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
@@ -901,19 +900,24 @@ pub(in crate::types) enum ParameterNaming {
     Positional(PositionalCallee),
 }
 
-/// A callee whose parameters no argument names, and what a named argument to it is.
+/// A callee whose parameters no argument names (§3.2.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::types) enum PositionalCallee {
     /// A struct's or a variant's constructor, whose fields are its parameters.
     Constructor,
+    /// A function value: a `fn` pointer, a value bounded by `Fn`, a closure (§3.2.16).
+    FunctionValue,
 }
 
 impl PositionalCallee {
-    /// The refusal of a named argument at `span` to this callee.
-    fn refuse_named(self, typing: &mut ExpressionTyping<'_, '_>, file: FileId, span: Span) {
-        match self {
-            PositionalCallee::Constructor => typing.refuse(file, span, ValueForm::NamedArgumentOfConstructor),
-        }
+    /// `E0140` at `span` for a named argument to this callee, named `callee`: it has no parameter names (§3.2.4).
+    fn refuse_named(self, typing: &mut ExpressionTyping<'_, '_>, file: FileId, span: Span, callee: &str) {
+        let what = match self {
+            PositionalCallee::Constructor => "a constructor",
+            PositionalCallee::FunctionValue => "a function value",
+        };
+        let message = format!("`{callee}` is {what}, which has no parameter names: its arguments are positional (§3.2.4)");
+        typing.coded(file, "E0140", span, message, "a named argument with no parameter of that name");
     }
 }
 

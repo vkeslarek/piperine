@@ -303,7 +303,9 @@ impl ExpressionTyping<'_, '_> {
         let positional: Vec<(usize, BodyExpressionId)> = args.iter().enumerate().filter(|(_, arg)| arg.name.is_none()).map(|(position, arg)| (position, arg.value)).collect();
         let (ty, layout) = if declared.len() == args.len() { self.generics().close_constructor(expr, open, declared, &positional, file, node.span)? } else { (open, declared) };
         // the fields are the constructor's parameters, bound by the one binder and named by no argument (§3.2.4)
-        let parameters = CallParameters::positional(ty.name(self.state.design), layout.len(), PositionalCallee::Constructor);
+        // named in the diagnostics as written: the struct's or the variant's own name
+        let callee = self.state.design.declaration_data(target).name.as_ref().map_or_else(|| ty.name(self.state.design), |name| name.text.clone());
+        let parameters = CallParameters::positional(callee, layout.len(), PositionalCallee::Constructor);
         for (arg, field) in args.iter().zip(&layout) {
             MemberVisibility::require(self, field.declaration, node.owner, file, arg.span);
         }

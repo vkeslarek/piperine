@@ -241,8 +241,6 @@ pub enum ValueForm {
     NameWhoseTypeIsUnknown,
     /// a name with no value here
     NameWithNoValueHere,
-    /// a named argument of a constructor
-    NamedArgumentOfConstructor,
     /// a node declared in generation of a module a parent reads through
     NodeDeclaredInGenerationOfModuleParent,
     /// a node of a child read as a value
@@ -547,7 +545,6 @@ impl ValueForm {
         ValueForm::NameWhoseTypeIsNotValueType,
         ValueForm::NameWhoseTypeIsUnknown,
         ValueForm::NameWithNoValueHere,
-        ValueForm::NamedArgumentOfConstructor,
         ValueForm::NodeDeclaredInGenerationOfModuleParent,
         ValueForm::NodeOfChildReadAsValue,
         ValueForm::NodeOfChildReadByItsParent,
@@ -760,7 +757,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsNotValueType), text: "a name whose type is not a value type", owner: RefusalOwner::Gap("L86") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsUnknown), text: "a name whose type is unknown", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWithNoValueHere), text: "a name with no value here", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NamedArgumentOfConstructor), text: "a named argument of a constructor", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeDeclaredInGenerationOfModuleParent), text: "a node declared in generation of a module a parent reads through", owner: RefusalOwner::Gap("L94") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadAsValue), text: "a node of a child read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadByItsParent), text: "a node of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },

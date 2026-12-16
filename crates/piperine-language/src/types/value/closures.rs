@@ -239,7 +239,8 @@ impl ExpressionTyping<'_, '_> {
         if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind {
             self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), result.clone(), capture));
         }
-        self.apply(expr, &params, args)?;
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        self.apply_function_value(expr, name, &params, args)?;
         Some(*result)
     }
 

@@ -327,3 +327,58 @@ fn edge11_fn_g_b_u8_called_g_some() {
     assert_eq!(calls.lift_of("None"), None);
     assert_eq!(calls.values("g(None)"), ["None"]);
 }
+
+/// A function pointer, a function generic over an `Fn` bound, and a tuple struct.
+const FUNCTION_VALUES: &str = "fn twice(x: f64) -> f64 { x * 2.0 }
+fn through<F: Fn(f64) -> f64>(f: F) -> f64 { f(x: 1.0) }
+fn short<F: Fn(f64) -> f64>(f: F) -> f64 { f() }
+pub struct P(f64);";
+
+impl BoundCalls {
+    /// The code and the written text of each diagnostic of checking `body` over `items`, which must not check clean.
+    fn findings(items: &str, body: &str) -> Vec<(String, String)> {
+        let (source, found) = CheckedSource::body_diagnostics(items, body);
+        found.iter().map(|diagnostic| (diagnostic.diagnostic.code.to_string(), source[diagnostic.diagnostic.span().range()].to_string())).collect()
+    }
+}
+
+#[test]
+fn call01_ac7_named_argument_given_function_value_fn_pointer() {
+    // CALL-01 AC 7: a function value (a `fn` pointer, a value bounded by `Fn`, a closure) and a constructor have no
+    // parameter names: a named argument there is `E0140`, at the name, and an argument left out is `E0141`.
+    let named = [
+        ("let p: fn(f64) -> f64 = twice; let y = p(x: 1.0);", "x"),
+        ("let c = |v: f64| v + 1.0; let y = c(v: 1.0);", "v"),
+        ("let s = P(a: 1.0);", "a"),
+    ];
+    for (body, name) in named {
+        assert_eq!(BoundCalls::findings(FUNCTION_VALUES, body).iter().filter(|(code, _)| code == "E0140").map(|(_, at)| at.as_str()).collect::<Vec<_>>(), [name], "{body}");
+    }
+    // the `Fn` bound: `f(x: 1.0)` in `through`, reached by its call
+    let found = BoundCalls::findings(FUNCTION_VALUES, "let y = through(twice);");
+    assert!(found.contains(&("E0140".to_string(), "x".to_string())), "{found:?}");
+    for body in ["let p: fn(f64) -> f64 = twice; let y = p();", "let c = |v: f64| v + 1.0; let y = c();", "let s = P();"] {
+        assert_eq!(BoundCalls::codes(FUNCTION_VALUES, body), ["E0141"], "{body}");
+    }
+    assert!(BoundCalls::findings(FUNCTION_VALUES, "let y = short(twice);").iter().any(|(code, at)| code == "E0141" && at == "f()"));
+    // the constructor is named as it is written
+    let (_, found) = CheckedSource::body_diagnostics(FUNCTION_VALUES, "let s = P();");
+    assert_eq!(found[0].diagnostic.message, "`P` takes 1 argument(s), found 0");
+}
+
+/// A function inlined at its call (it takes a handle), with two parameters whose type implements `Omittable`.
+const INLINED: &str = "pub struct W(f64);
+impl Omittable for W { fn omitted() -> W { W(5.0) } }
+fn scaled<N: Potential<Voltage>>(a: N, b: W, c: W) -> f64 { v(a) * b.0 + c.0 }
+module Top() { signal o: Electrical; }
+analog for Top { i(o) +> scaled(o, c: W(3.0)); }";
+
+#[test]
+fn an_inlined_call_binds_each_parameter_by_its_slot() {
+    // A function inlined at its call binds each parameter to the argument of its slot in the checker's binding (§3.2): the
+    // named `c: W(3.0)` binds `c`, not the next parameter by position, and the `b` left out is `Omittable::omitted()`.
+    let ir = SourceElaboration::ir(INLINED, "Top");
+    let printed = ir.print_structural();
+    assert!(printed.contains("let scaled.b = W.omitted(); let scaled.c = (W(3.0) : t0);"), "`b` is `Omittable::omitted()`, `c` the argument named for it:\n{printed}");
+    assert!(printed.contains("fn W.omitted() -> t0\n  (W(5.0) : t0)"), "{printed}");
+}

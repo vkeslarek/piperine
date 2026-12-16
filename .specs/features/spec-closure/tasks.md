@@ -6154,7 +6154,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C229 (CALL-01 AC 7): `calls::call01_ac7_named_argument_given_function_value_fn_pointer` passes (`lang-types-values`)
+- [x] C229 (CALL-01 AC 7): `calls::call01_ac7_named_argument_given_function_value_fn_pointer` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/calls.rs`
 **Gate**: Build; Run lang-types-values

@@ -45,8 +45,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`handles.rs`)
         if self.digital().is_inlined(function) {
-            let all: Vec<BodyExpressionId> = slots.iter().copied().flatten().collect();
-            return self.digital().inline_emitting_value(scope, function, &all, origin);
+            return self.digital().inline_emitting_value(scope, (expr, &slots), function, origin);
         }
         // an `Event` has no value in the IR yet: one passed as `self` to a method of an `impl` for `Event` is refused by its own
         // row, owned by T279 (an `Event` bound, passed and returned like any value)

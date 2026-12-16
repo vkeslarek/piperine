@@ -375,10 +375,11 @@ fn fn_bounds_take_closures_and_function_names() {
 
 #[test]
 fn a_call_through_an_fn_bound_is_positional_only() {
-    // §3.2.16: the arguments of `f(x)` through `F: Fn(f64) -> f64` are positional; a named one is E0140
+    // §3.2.16: the arguments of `f(x)` through `F: Fn(f64) -> f64` are positional; a named one is E0140. Re-pinned by T172:
+    // a function value binds by the one binder, whose `E0140` for a callee with no parameter names says it is positional
     let found = GenericSources::model_errors("fn twice<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(v: x) }\n");
     assert_eq!(GenericSources::codes_of(&found), ["E0140"], "{found:?}");
-    assert!(found[0].diagnostic.message.contains("by position"), "{:?}", found[0]);
+    assert_eq!(found[0].diagnostic.message, "`f` is a function value, which has no parameter names: its arguments are positional (§3.2.4)");
 }
 
 #[test]

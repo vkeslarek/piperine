@@ -585,7 +585,8 @@ impl ValueLowering<'_, '_, '_> {
             // a function generic over a nature takes handles: inlined for the nature it is instantiated at
             if self.digital().is_inlined(instance.item) {
                 let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
-                let inlined = self.digital().inline_emitting_value(scope, instance.item, args, origin);
+                let slots = self.call_slots(expr);
+                let inlined = self.digital().inline_emitting_value(scope, (expr, &slots), instance.item, origin);
                 self.state.constants.set_substitution(outer);
                 return inlined;
             }
@@ -606,7 +607,10 @@ impl ValueLowering<'_, '_, '_> {
         match (class, self.state.types.callee(expr)) {
             _ if self.state.design.call_is_probe(expr) => self.analog().lower_probe(scope, expr, ty, origin),
             // A function that emits is no IR function: its call is inlined where it stands (§19 rule 10).
-            (_, Some(Callee::Function(function))) if self.digital().is_inlined(function) => self.digital().inline_emitting_value(scope, function, args, origin),
+            (_, Some(Callee::Function(function))) if self.digital().is_inlined(function) => {
+                let slots = self.call_slots(expr);
+                self.digital().inline_emitting_value(scope, (expr, &slots), function, origin)
+            }
             // A recursion reached from an `analog` block is expanded where it is called (§3 rule 12, `unroll.rs`).
             (_, Some(Callee::Function(function))) if scope.analog.in_analog_block && self.analog().reaches_recursion(function) => self.analog().lower_expanded_call(scope, expr, function, origin),
             (_, Some(Callee::Function(function))) => {
@@ -657,6 +661,19 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         self.lower_slots(scope, expr, function, &binding)
+    }
+
+    /// The arguments of the call `expr`, one per parameter of its callee in parameter order: the checker's binding (§3.2), a
+    /// slot the call leaves out `None` where it stands; for a call the checker records no binding of, the arguments as
+    /// written, by position.
+    pub(in crate::elaboration) fn call_slots(&self, expr: BodyExpressionId) -> Vec<Option<BodyExpressionId>> {
+        if let Some(slots) = self.state.types.binding(expr) {
+            return slots.to_vec();
+        }
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Call { arguments, .. } => arguments.iter().map(|argument| Some(argument.value)).collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// The arguments `slots` of the call `expr` of `function`, one per parameter in parameter order (the checker's binding,
