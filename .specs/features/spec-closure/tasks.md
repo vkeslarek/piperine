@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**532 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T534, 2026-12-16; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**533 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T535, 2026-12-16; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -140,7 +140,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4d | Names by declaration identity | T144–T151 | 8 |
 | 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
 | 4f | The one binder and expected types | T525–T527, T169–T176, T503 | 12 |
-| 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T534 | 26 |
+| 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T535 | 27 |
 | 4h | Phase 4's forms on today's lowering | T196–T201, T504 | 7 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223 | 11 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**532 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 110, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
+**533 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 111, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -899,7 +899,7 @@ T173 -> T503
 Every operator a trait call (`||`, `&&` and `?` included), `As<T>`, associated constants, the structural derive, Appendix H typed from signatures, the trait in the IR function name.
 
 ```
-starts: T177, T191, T192, T194, T528, T529, T530, T531, T532, T534
+starts: T177, T191, T192, T194, T528, T529, T530, T531, T532, T534, T535
 T503 -> T528
 T503 -> T529
 T503 -> T530
@@ -907,6 +907,7 @@ T503 -> T531
 T503 -> T532
 T180 -> T533
 T503 -> T534
+T503 -> T535
 T139 -> T177
 T173 -> T177
 T177 -> T178
@@ -940,7 +941,7 @@ T194 -> T195
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T177, T178, T181, T182, T186, T188, T190, T191, T192, T193, T194, T528, T531, T532, T534 | — |
+| front end: checker | T177, T178, T181, T182, T186, T188, T190, T191, T192, T193, T194, T528, T531, T532, T534, T535 | — |
 | front end: elaboration | T179, T183, T184, T187, T195, T529, T530 | T177, T182, T186, T194 |
 | piperine-ir | T180, T533 | T177 |
 | the Book | T185 | T183 |
@@ -6795,6 +6796,31 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values
 **Commit**: `fix(lang): two fitting alternatives are e0181 at every site`
+
+---
+
+#### T535: A trait's items through a bound on a built-in trait
+
+**What**: Two refusals exist on the base (511dba5e8) and are still loud at merge point 4f (`v-merge-4f`, §1); both must check and run:
+- `T::from(x)` through a bound `T: From<f64>` is `P0001` "unresolved name";
+- `T::ZERO` through `T: Zero` is `E0180` "expected `T`, found `Zero`".
+
+A function with no `self` and a constant of a trait reached through a type parameter go through the one lookup of `associated_items.rs` (`item_through_bounds`), whatever trait the bound names, a built-in one included. The path is resolved, typed, dispatched in the instance to the impl of the parameter's type, and gives its value in a param value and in an analog body.
+**Where**: `crates/piperine-language/src/types/value/associated_items.rs`
+**Depends on**: T503
+**Requirement**: NAME-06
+**Touches**: front end
+**Owner**: front end: checker lane of 4g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `lookup::a_built_in_trait_item_through_a_bound_is_found` passes: `T::from(x)` through `T: From<f64>` and `T::ZERO` through `T: Zero` check clean, and a type parameter with no such bound is the code the lookup gives (`lang-types-generics`)
+- [ ] `bound_dispatch::a_built_in_trait_item_through_a_bound_runs_the_impl_of_the_instance` passes, with the values in a param value and in an analog body (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`, `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run lang-types-generics; Run api-session
+**Commit**: `fix(lang): a built-in trait's items through a bound`
 
 ---
 
@@ -14116,7 +14142,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
 | NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475, T525, T526 | 4c, 4e, 4f |
 | NAME-05 | 5 | C58–C62 | T129, T149, T150 | 4b, 4d |
-| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532 | 4e, 4g |
+| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535 | 4e, 4g |
 | NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199 | 4c, 4g, 4h |
 | NAME-08 | 4 | C78–C81 | T194, T195 | 4g |
 | NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508 | 4c, 4g |
