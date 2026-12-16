@@ -392,3 +392,42 @@ fn a_call_through_a_type_is_narrowed_by_its_arguments() {
         BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (sum, sum)), 91.0, 91.0);
     }
 }
+
+/// `impl S { fn z }` and `impl A for S { fn z }`: `S::z()` is the inherent `z` (5), rank 1 of the lookup, whichever `impl` is
+/// written first; both `z` run in one design, `S::z() + 10 S::w() + 10 g::<S>()` with `w` and `W::z` reaching `A`'s is 405 at
+/// the analog body and 205 at the param, which reads no `g` (§3.7.8).
+#[test]
+fn an_inherent_function_comes_before_a_trait_function_of_its_name_in_either_order() {
+    let (inherent, implemented) = ("impl S { fn z() -> f64 { 5.0 } }", "impl A for S { fn z() -> f64 { 20.0 } fn w() -> f64 { Self::z() } }");
+    for impls in [format!("{inherent}\n{implemented}"), format!("{implemented}\n{inherent}")] {
+        let items = format!("trait A {{ fn z() -> f64 {{ 99.0 }} fn w() -> f64; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}\nfn g<W: A>() -> f64 {{ W::z() }}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, ("S::z()", "S::z()")), 5.0, 5.0);
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, ("S::z() + 10.0 * S::w()", "S::z() + 10.0 * S::w() + 10.0 * g::<S>()")), 205.0, 405.0);
+    }
+}
+
+/// `impl S { const K }` and `impl A for S { const K }`: `S::K` is the inherent `K` (5) whichever `impl` is written first
+/// (§3.7.8).
+#[test]
+fn an_inherent_constant_comes_before_a_trait_constant_of_its_name_in_either_order() {
+    let (inherent, implemented) = ("impl S { const K: f64 = 5.0; }", "impl A for S { const K: f64 = 20.0; }");
+    for impls in [format!("{inherent}\n{implemented}"), format!("{implemented}\n{inherent}")] {
+        let items = format!("trait A {{ const K: f64 = 99.0; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, ("S::K", "S::K")), 5.0, 5.0);
+    }
+}
+
+/// Inside `impl A for S`, which writes `z` and `K`, `Self::z()` and `Self::K` are the `impl`'s own (20), before the inherent
+/// `z` and `K` of `impl S` (5), whichever `impl` is written first (§3.7.2).
+#[test]
+fn self_in_a_trait_impl_reads_the_impl_own_item_before_an_inherent_one() {
+    for (inherent, implemented, declared) in [
+        ("impl S { fn z() -> f64 { 5.0 } }", "impl A for S { fn z() -> f64 { 20.0 } fn w() -> f64 { Self::z() } }", "fn z() -> f64; fn w() -> f64;"),
+        ("impl S { const K: f64 = 5.0; }", "impl A for S { const K: f64 = 20.0; fn w() -> f64 { Self::K } }", "const K: f64; fn w() -> f64;"),
+    ] {
+        for impls in [format!("{inherent}\n{implemented}"), format!("{implemented}\n{inherent}")] {
+            let items = format!("trait A {{ {declared} }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}");
+            BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, ("S::w()", "S::w()")), 20.0, 20.0);
+        }
+    }
+}

@@ -20,8 +20,10 @@ use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, 
 enum AssociatedLookup {
     /// One candidate, which the instance dispatches.
     Read(AssociatedRead),
-    /// No trait gives the item through this type: it is read or called as the path names it (an inherent item, a free one).
+    /// No trait gives the item through this type: it is read or called as the path names it (a free item).
     AsNamed,
+    /// Rank 1 of the lookup: the item an inherent `impl` of the type writes, which no instance changes.
+    Inherent(DeclarationId),
     /// The lookup reported its diagnostic (`E0164`, `E0181`).
     Refused,
 }
@@ -72,6 +74,7 @@ impl ExpressionTyping<'_, '_> {
                 ControlFlow::Break(None)
             }
             AssociatedLookup::AsNamed => ControlFlow::Continue(function),
+            AssociatedLookup::Inherent(item) => ControlFlow::Continue(item),
             AssociatedLookup::Refused => ControlFlow::Break(None),
         }
     }
@@ -95,13 +98,21 @@ impl ExpressionTyping<'_, '_> {
         if owner.name.text == PathWord::SELF_TYPE || through_parameter {
             return None;
         }
-        self.own_function(read.implementation?, &member.name.text)
+        self.own_item(read.implementation?, AssociatedName::function(&member.name.text))
     }
 
-    /// The function `name` the `impl` `entry` writes itself, when it does.
-    fn own_function(&self, entry: DeclarationId, name: &str) -> Option<DeclarationId> {
+    /// The function or constant `name` the `impl` `entry` writes itself, when it does.
+    fn own_item(&self, entry: DeclarationId, name: AssociatedName<'_>) -> Option<DeclarationId> {
         let design = self.state.design;
-        design.declaration_data(entry).children.iter().copied().find(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Fn(_)) && design.declaration_data(*child).name.as_ref().is_some_and(|written| written.text == name))
+        design.declaration_data(entry).children.iter().copied().find(|child| {
+            let data = design.declaration_data(*child);
+            let kind = match data.kind {
+                DeclarationKind::Fn(_) => AssociatedKind::Function,
+                DeclarationKind::Const(_) => AssociatedKind::Constant,
+                _ => return false,
+            };
+            kind == name.kind && data.name.as_ref().is_some_and(|written| written.text == name.text)
+        })
     }
 
     /// `E0187` for the call `expr` whose callee path `callee` names a trait's function through a type that does not implement
@@ -165,8 +176,10 @@ impl ExpressionTyping<'_, '_> {
         let Some(receiver) = self.lower_type_quietly(self_value_type) else { return AssociatedLookup::AsNamed };
         let implemented = written.and_then(|path| design.path_node(path).segments.last().map(|segment| segment.resolution));
         let Some(PomResolution::Declaration(trait_declaration)) = implemented else { return self.item_through_type(expr, &receiver, name, arguments) };
-        if !matches!(receiver, CheckedType::Param(_)) && self.inherent_item(&receiver, expr, name) {
-            return AssociatedLookup::AsNamed;
+        // the `impl`'s own item first, then the inherent items of the type, then the trait's (§3.7.2)
+        let writes_it = self.own_item(owner, name).is_some();
+        if !writes_it && !matches!(receiver, CheckedType::Param(_)) && let Some(item) = self.inherent_item(&receiver, expr, name) {
+            return AssociatedLookup::Inherent(item);
         }
         let Some((_, header)) = BoundCheck::new(self).impl_header(owner, trait_declaration, &receiver) else { return AssociatedLookup::AsNamed };
         let candidates = self.generics().seeded_candidates(vec![(trait_declaration, Some(TraitArguments { values: header, through: Substitution::new() }))], &receiver, name);
@@ -183,11 +196,11 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Whether the inherent `impl`s of `receiver` give the item `name`: rank 1 of the lookup, read as it is named.
-    fn inherent_item(&mut self, receiver: &CheckedType, expr: BodyExpressionId, name: AssociatedName<'_>) -> bool {
+    /// The item `name` the inherent `impl`s of `receiver` give, when they give one: rank 1 of the lookup.
+    fn inherent_item(&mut self, receiver: &CheckedType, expr: BodyExpressionId, name: AssociatedName<'_>) -> Option<DeclarationId> {
         let calling_crate = self.state.lookup.crate_of(self.state.design.expression_node(expr).owner);
         let entries = BoundCheck::new(self).member_entries(receiver, name, calling_crate);
-        entries.first().is_some_and(|(entry, _)| self.state.traits.trait_of_impl(*entry).is_none() && matches!(self.state.design.declaration_data(*entry).kind, DeclarationKind::Impl(_)))
+        entries.first().filter(|(entry, _)| self.state.traits.trait_of_impl(*entry).is_none() && matches!(self.state.design.declaration_data(*entry).kind, DeclarationKind::Impl(_))).map(|(_, item)| *item)
     }
 
     /// `W::NAME` at `expr`, `parameter` a type parameter or a trait's own `Self`: the item of the trait that bounds it, or of a
@@ -223,6 +236,9 @@ impl ExpressionTyping<'_, '_> {
     /// named; one `impl` of a trait in rank 2, once a call's arguments `arguments` narrowed them, is the read's; two are `E0164`,
     /// naming each `impl` by its trait's arguments.
     fn item_through_type(&mut self, expr: BodyExpressionId, owner_type: &CheckedType, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
+        if let Some(item) = self.inherent_item(owner_type, expr, name) {
+            return AssociatedLookup::Inherent(item);
+        }
         let calling_crate = self.state.lookup.crate_of(self.state.design.expression_node(expr).owner);
         let entries = BoundCheck::new(self).member_entries(owner_type, name, calling_crate);
         let reads: Vec<AssociatedRead> = entries.iter().filter_map(|(entry, item)| {
@@ -273,7 +289,7 @@ impl ExpressionTyping<'_, '_> {
     /// From<UInt<N>> for Logic<N>` takes a `u4`).
     fn takes_arguments(&mut self, read: &AssociatedRead, given: &[CheckedType]) -> bool {
         let name = self.state.design.declaration_data(read.item).name.as_ref().map(|written| written.text.clone()).unwrap_or_default();
-        let own = read.implementation.and_then(|entry| self.own_function(entry, &name));
+        let own = read.implementation.and_then(|entry| self.own_item(entry, AssociatedName::function(&name)));
         let params = match own {
             Some(function) => self.declared_signature(function).map(|(params, _)| params),
             None => self.associated_signature(read).map(|(params, _)| params),

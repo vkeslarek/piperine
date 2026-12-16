@@ -452,8 +452,8 @@ impl ResolveContext<'_> {
         self.associated(repr, name)
     }
 
-    /// The associated constant or function `name` of `owner`: an item of one
-    /// of its `impl` blocks, or of the trait itself; else the item of a trait one of its `impl`s implements, its default
+    /// The associated constant or function `name` of `owner`: an item of the trait itself, or of one of its `impl` blocks, the
+    /// inherent ones before those of a trait (§3.7.8); else the item of a trait one of its `impl`s implements, its default
     /// (§3.7.1). The link names a declaration of that name; which `impl` gives the item is the check's to judge.
     fn associated(&self, owner: DeclarationId, name: &str) -> Option<DeclarationId> {
         let design = self.design;
@@ -463,7 +463,10 @@ impl ResolveContext<'_> {
         };
         let own = matches!(design.declaration_data(owner).kind, DeclarationKind::Trait(_)).then_some(owner);
         let impls = self.impls.get(&owner).map_or(&[][..], Vec::as_slice);
-        own.iter().chain(impls).find_map(|holder| design.declaration_data(*holder).children.iter().copied().find(named))
+        // the ranks of §3.7.8: the inherent `impl`s of the type before the `impl`s of its traits, whatever their order
+        let inherent = |holder: &&DeclarationId| matches!(&design.declaration_data(**holder).kind, DeclarationKind::Impl(data) if data.trait_.is_none());
+        let ranked = impls.iter().filter(inherent).chain(impls.iter().filter(|holder| !inherent(holder)));
+        own.iter().chain(ranked).find_map(|holder| design.declaration_data(*holder).children.iter().copied().find(named))
             .or_else(|| impls.iter().filter_map(|holder| self.implemented_trait(*holder)).find_map(|implemented| self.through_supertraits(implemented, name, &mut Vec::new())))
     }
 

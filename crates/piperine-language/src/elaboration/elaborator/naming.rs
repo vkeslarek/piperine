@@ -29,6 +29,12 @@ impl<'d, 't> Elaboration<'d, 't> {
             return own;
         }
         let suffix = self.trait_arguments_suffix(parent);
+        // a trait `impl`'s item beside an inherent item of its name on the same type (`S::z` and `<S as A>::z`) is named by its
+        // trait too, so the two print apart
+        let own = match self.inherent_twin_trait(parent, &own) {
+            Some(trait_name) => format!("{trait_name}.{own}"),
+            None => own,
+        };
         // the type as written, under no substitution: the name of an instance is the same wherever it is asked
         match self.state.constants.written_as_declared(owner.self_value_type) {
             Some(ty) => format!("{}.{own}{suffix}", ty.source_name(self.state.design)),
@@ -37,6 +43,19 @@ impl<'d, 't> Elaboration<'d, 't> {
                 None => own,
             },
         }
+    }
+
+    /// The name of the trait the `impl` `owner` implements, when an inherent `impl` for the same type also writes an item named
+    /// `name`; `None` for an inherent `impl`, and for a trait `impl` whose item has no inherent twin.
+    fn inherent_twin_trait(&self, owner: DeclarationId, name: &str) -> Option<String> {
+        let design = self.state.design;
+        let impls = self.state.impls.impls();
+        let entry = impls.iter().find(|entry| entry.declaration == owner && !entry.derived)?;
+        let trait_declaration = entry.trait_declaration?;
+        let twin = impls.iter().filter(|other| other.trait_declaration.is_none() && !other.derived && other.target == entry.target).any(|other| {
+            design.declaration_data(other.declaration).children.iter().any(|child| design.declaration_data(*child).name.as_ref().is_some_and(|written| written.text == name))
+        });
+        twin.then(|| design.declaration_data(trait_declaration).name.as_ref().map_or_else(String::new, |written| written.text.clone()))
     }
 
     /// The name of the item a closure is written in: two items each have a `closure$0`, so the instance names the item too.
