@@ -250,6 +250,10 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type of `expr` from the expression alone; `None` after a diagnostic.
     pub(in crate::types) fn infer(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        // a value part of a form typed at a `Lift` position is typed at that position
+        if let Some(alternatives) = self.state.values.lift_parts.remove(&expr) {
+            return self.typed_at_lift_site(expr, alternatives);
+        }
         Stack::deep(|| {
             let in_event_position = self.state.values.event_slot == Some(expr);
             let mut ty = self.infer_kind(expr);

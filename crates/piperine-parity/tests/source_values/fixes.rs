@@ -410,8 +410,10 @@ fn a_trait_function_with_no_receiver_runs_for_the_expected_type() {
 fn an_argument_that_may_be_lifted_is_typed_once() {
     // §3.2.3: the argument is typed once and its type decides. `wrap(Some(3u8), 3u8)` takes `T = u8` from its own arguments, so it
     // is lifted once: `chk` sees `Some(Some(3))`, 1.0, and `gg` of it is 3; `gg(Some(3u8))` lifts once: 3; `ff(1.0, c.m)` reads
-    // the child's `let` (0.5) and lifts it: 1.5 (a second reading of the argument once refused it)
-    for (top, wanted) in [("CheckBench", 1.0), ("GetBench", 3.0), ("LiftBench", 3.0), ("ChildLetBench", 1.5)] {
+    // the child's `let` (0.5) and lifts it: 1.5 (a second reading of the argument once refused it); the parts of a block, an
+    // `if`, a `match`, a tuple and an array argument are typed at its position: one digit each, 3, 1, 4, 3, 14, 5, 7, 6
+    // (they were inferred as `i32` and refused, E0180)
+    for (top, wanted) in [("CheckBench", 1.0), ("GetBench", 3.0), ("LiftBench", 3.0), ("ChildLetBench", 1.5), ("PartsBench", 67_643_413.0)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("argument_typed_once.msl", top));
     }
 }

@@ -44,7 +44,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The expression whose value is the value of `block`: its last statement, an expression with no `;`.
-    fn block_value(&self, block: &crate::pom::BlockNode) -> Option<BodyExpressionId> {
+    pub(super) fn block_value(&self, block: &crate::pom::BlockNode) -> Option<BodyExpressionId> {
         match &self.state.design.statement_node(*block.statements.last()?).kind {
             crate::pom::BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
             _ => None,

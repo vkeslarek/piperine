@@ -61,6 +61,10 @@ pub(in crate::types) struct ValueTables {
     /// A generic call that is such an argument: its generic arguments learn from the types it may take after its arguments
     /// (`learn_from_expected`), so the arguments decide and the alternatives only fill what they leave open.
     pub(super) deferred_call: Option<LiftSite>,
+    /// The value parts of a form typed at a `Lift` position (a block's value, the branches of an `if`, the arms of a `match`,
+    /// the items of a tuple or an array), each with the types it may take there: inferring one types it at that position
+    /// (`typed_at_lift_site`), so the form's type is read from parts typed once.
+    pub(super) lift_parts: BTreeMap<BodyExpressionId, Vec<CheckedType>>,
     /// The enums whose variants are typed (`enums.rs`).
     pub(super) declared: BTreeSet<DeclarationId>,
     /// The structs and enums whose fields are being typed: meeting one again is a type that
@@ -96,6 +100,7 @@ impl Default for ValueTables {
             open_literals: BTreeMap::new(),
             defaulted_floats: BTreeSet::new(),
             float_defaults: BTreeSet::new(),
+            lift_parts: BTreeMap::new(),
             fills: BTreeMap::new(),
             deferred: BTreeSet::new(),
             flow: ValueFlow::default(),

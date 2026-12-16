@@ -85,21 +85,82 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The type of `expr`, typed once where a `Lift` position (§3.2.3) wants one of `alternatives`: the parameter's type
-    /// first, then the type each `Lift` impl of it accepts. A form that takes its type from its position (a literal, `None`,
-    /// `..`, a path, a call or a constructor generic over its result, `Some(e)`, whose `e` is typed the same way) is typed
-    /// against the first, and a generic call learns from all of them after its own arguments (`learn_from_expected`); a form
-    /// whose type is read from its parts (a block, a branch, a `match`, a loop, a closure, a tuple, an array) is inferred.
-    /// Nothing is reported when the type found is not the first: the position judges it. Recorded as found.
+    /// first, then the type each `Lift` impl of it accepts. A form that takes its type from its position (`None`, `..`, a
+    /// path, a call or a constructor generic over its result, `Some(e)`, whose `e` is typed the same way) is typed against
+    /// the first, and a generic call learns from all of them after its own arguments (`learn_from_expected`); a literal with
+    /// no suffix takes the one alternative of its kind; a form whose type is read from its parts (a block, a branch, a
+    /// `match`, a tuple, an array) is inferred with each value part typed at the position (`lift_parts`); a loop and a
+    /// closure are inferred. Nothing is reported when the type found is not the first: the position judges it. Recorded as
+    /// found.
     pub(in crate::types) fn typed_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: Vec<CheckedType>) -> Option<CheckedType> {
         let Some(expected) = alternatives.first().cloned() else { return self.infer(expr) };
         let node = self.state.design.expression_node(expr).clone();
         let found = match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.typed_at_lift_site(*inner, alternatives),
-            BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => return self.infer(expr),
+            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) || self.bare_float_literal(expr) => return self.literal_at_lift_site(expr, &alternatives),
+            BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => return self.parts_at_lift_site(expr, &node.kind, &alternatives),
+            BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } => return self.infer(expr),
             _ => self.position_typed_at_lift_site(expr, &expected, alternatives),
         };
         self.state.result.expressions[expr.index()] = Some(found.clone().unwrap_or(expected));
         found
+    }
+
+    /// `typed_at_lift_site` of a literal with no suffix: the one alternative of its kind (an integer type for an integer
+    /// literal, a float type for a float one) is its type; with none, or with more than one, it has its default type, which
+    /// the position then judges.
+    fn literal_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: &[CheckedType]) -> Option<CheckedType> {
+        let integer = self.integer_literal_waits(expr);
+        let fitting: Vec<&CheckedType> = alternatives.iter().filter(|alternative| if integer { alternative.is_integer() } else { alternative.is_float() }).collect();
+        match fitting[..] {
+            [only] => {
+                let only = only.clone();
+                self.check(expr, &only);
+                Some(only)
+            }
+            _ => self.infer(expr),
+        }
+    }
+
+    /// `typed_at_lift_site` of a form whose type is read from its parts: the form is inferred, each of its value parts
+    /// typed at the position with the types it may take there (`value_parts`).
+    fn parts_at_lift_site(&mut self, expr: BodyExpressionId, kind: &BodyExpressionKind, alternatives: &[CheckedType]) -> Option<CheckedType> {
+        let parts = self.value_parts(kind, alternatives);
+        for (part, part_alternatives) in &parts {
+            self.state.values.lift_parts.insert(*part, part_alternatives.clone());
+        }
+        let found = self.infer(expr);
+        for (part, _) in parts {
+            self.state.values.lift_parts.remove(&part);
+        }
+        found
+    }
+
+    /// The value parts of the form `kind` at a position that wants one of `alternatives`, each with the types it may take: a
+    /// block's value, the two branches of an `if`, each arm of a `match` take `alternatives`; the items of a tuple take the
+    /// item at their index of each tuple alternative of that length, the items of an array the item type of each array
+    /// alternative. A part no alternative reaches is left out, and is inferred as it is.
+    fn value_parts(&self, kind: &BodyExpressionKind, alternatives: &[CheckedType]) -> Vec<(BodyExpressionId, Vec<CheckedType>)> {
+        let items: Vec<CheckedType> = alternatives.iter().filter_map(|alternative| match alternative {
+            CheckedType::Array(item, _) => Some((**item).clone()),
+            _ => None,
+        }).collect();
+        let parts: Vec<(BodyExpressionId, Vec<CheckedType>)> = match kind {
+            BodyExpressionKind::Block(block) => self.block_value(block).map(|value| (value, alternatives.to_vec())).into_iter().collect(),
+            BodyExpressionKind::If { then, else_: Some(otherwise), .. } => self.block_value(then).into_iter().chain([*otherwise]).map(|branch| (branch, alternatives.to_vec())).collect(),
+            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| (arm.body, alternatives.to_vec())).collect(),
+            BodyExpressionKind::Tuple(elements) => elements.iter().enumerate().map(|(index, element)| {
+                let at_index = alternatives.iter().filter_map(|alternative| match alternative {
+                    CheckedType::Tuple(types) if types.len() == elements.len() => Some(types[index].clone()),
+                    _ => None,
+                }).collect();
+                (*element, at_index)
+            }).collect(),
+            BodyExpressionKind::Array(elements) => elements.iter().map(|element| (*element, items.clone())).collect(),
+            BodyExpressionKind::ArrayRepeat { element, .. } => vec![(*element, items)],
+            _ => Vec::new(),
+        };
+        parts.into_iter().filter(|(_, part_alternatives)| !part_alternatives.is_empty()).collect()
     }
 
     /// `typed_at_lift_site` of a form that takes its type from its position: typed against `expected`, the first of

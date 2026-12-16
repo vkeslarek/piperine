@@ -2,6 +2,8 @@
 //! and nothing is typed a second time. `wrap(Some(3u8), 3u8)` learns `T = u8` from its own arguments before the types the
 //! position may take, so it is an `Option<u8>` lifted once into an `Option<Option<u8>>`: `Some(Some(3))`; `gg(Some(3u8))` lifts
 //! once; `ff(1.0, c.m)` reads the `let` of a child, checked ahead where the argument is typed, and lifts it into the `f64?`.
+//! The parts of a block, a branch, a `match`, a tuple or an array argument are typed at the same position: `h({ 3 })` is a
+//! `u8` lifted, `ht(Some((4, true)))` an `Option<(u8, bool)>` passed.
 
 /// Ideal resistor.
 module Resistor(p: Electrical, n: Electrical) {
@@ -54,3 +56,27 @@ module LiftBench() {
     let s = LiftSource(a);
     let r = Resistor { r: 1k }(a, gnd);
 }
+
+fn h(o: Option<u8>) -> u8 { o.unwrap_or(9) }
+fn ht(o: Option<(u8, bool)>) -> u8 { match o { Some((n, true)) => n, _ => 1 } }
+fn ha(o: Option<[u8; 2]>) -> u8 { match o { Some(a) => a[0] + a[1], None => 0 } }
+fn hp(o: (u8, bool)?) -> u8 { match o { Some((n, _)) => n, None => 0 } }
+
+/// Each digit is one argument whose parts are typed at its lift position.
+fn parts(c: bool) -> f64 {
+    let a = h({ 3 });
+    let b = h(if c { 1 } else { 2 });
+    let d = ht(Some((4, true)));
+    let e = ha(Some([1, 2]));
+    let f = ha(Some([7; 2]));
+    let g = hp((5, true));
+    let i = ha([3, 4]);
+    let j = h(match c { true => 6, false => 7 });
+    (a as f64) + 10.0 * (b as f64) + 100.0 * (d as f64) + 1000.0 * (e as f64) + 10000.0 * (f as f64) + 100000.0 * (g as f64) + 1000000.0 * (i as f64) + 10000000.0 * (j as f64)
+}
+
+module PartsBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for PartsBench { v(a, gnd) +> parts(true); }
