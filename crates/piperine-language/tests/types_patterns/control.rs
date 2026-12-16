@@ -520,11 +520,13 @@ fn an_underscore_in_a_let_or_closure_annotation_is_inferred() {
                 let g = |y: f64| -> _ { y }; let e = g(x);";
     let found = CheckedSource::local_types("", body, &names);
     assert_eq!(found, [CheckedType::F64, CheckedType::Array(Box::new(CheckedType::F64), piperine_language::types::Length::Fixed(2)), CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8))), CheckedType::F64, CheckedType::F64]);
-    // a `_` the initializer gives no part for is `E0181`, and the written part still has to fit what is found
+    // a `_` the initializer gives no part for is `E0181`; a written shape the value does not have is the mismatch `E0180` against
+    // that shape (re-pinned from `E0181`: the `_` of `[_; 2]` is not unfilled, the float is not an array); the written part still
+    // has to fit what is found
     const UNFILLED: &str = "`_` stands where nothing gives it a type: an initializer or a position that has the type fills it (§1.2.12, §1.4.4)";
     for (body, code, message) in [
         ("let y: _;", "E0181", UNFILLED),
-        ("let z: [_; 2] = 1.5;", "E0181", UNFILLED),
+        ("let z: [_; 2] = 1.5;", "E0180", "mismatched types: expected `[_; N]`, found `f64`"),
         ("let z: [_; 3] = [1.5, 2.5];", "E0180", "mismatched types: expected `[f64; 3]`, found `[f64; 2]`"),
     ] {
         let outcome = CheckedSource::outcome(&CheckedSource::source("", body));
