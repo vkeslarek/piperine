@@ -8807,6 +8807,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 - [ ] `option_unwrap::*` pass (`transpile-analog`)
 - [ ] `options::*` pass (`lang-elab-values`)
+- [ ] `opt(mk::<f64?>())` runs in an analog body
 
 **Tests**: every target of `piperine-language` and `transpile-analog`
 **Gate**: Build; Run lang-elab-values; Run transpile-analog
