@@ -29,6 +29,14 @@ impl ConstEval<'_, '_> {
         GenericSignature::of(self.design, chosen).parameters().iter().map(|parameter| found.get(parameter.declaration).cloned()).collect()
     }
 
+    /// The arguments of the trait `trait_decl` that the `impl` the call `expr` runs on `receiver` gives it, read under what the
+    /// comparison bound its parameters to: the trait's own parameters in a default body that call runs (`impl A<3, u8>` gives
+    /// `[3, u8]`). Empty when no `impl` is chosen or the check read no header for it.
+    pub(in crate::elaboration) fn trait_arguments_of_call(&self, expr: BodyExpressionId, trait_decl: DeclarationId, receiver: &CheckedType) -> Vec<GenericValue> {
+        let Some((chosen, found)) = self.chosen_impl(trait_decl, receiver, self.types.bound_arguments(expr)) else { return Vec::new() };
+        self.types.impl_header(chosen).map_or_else(Vec::new, |header| header.trait_arguments.iter().map(|value| found.folded_value(self.design, value)).collect())
+    }
+
     /// The `const` that `W::GIVEN` reads in an instance, `W` a type parameter bound by the trait that declares `GIVEN` (§3.7.1): the
     /// one the `impl` of the trait for the type the substitution gives `W` writes, chosen by the arguments the bound of `W` gives
     /// the trait as a call through the bound chooses it, or the trait's own value when that `impl` leaves it out. `None` when

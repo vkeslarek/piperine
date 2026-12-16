@@ -3,8 +3,8 @@
 use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::{TypeConstant, IrReal};
 use crate::refusal::forms::{ConstantForm, ValueForm};
-use crate::pom::{BodyExpressionId, BodyExpressionKind};
-use crate::types::{Callee, CalleeMethod, CheckedType};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
+use crate::types::{Callee, CalleeMethod, CheckedType, GenericSignature, GenericValue, Substitution};
 use super::control::{ControlArgument, FnValue};
 use super::CompositeKind;
 use super::floats::Ieee754;
@@ -21,6 +21,9 @@ impl ConstEval<'_, '_> {
             _ => None,
         };
         if let Some(function) = called {
+            // a trait's own body runs with `Self` the receiver's type and the trait's parameters the chosen `impl`'s arguments
+            let own = self.trait_body_substitution(expr, function, recv);
+            let outer = own.map(|own| self.set_substitution(own));
             let mut arguments = Vec::new();
             for operand in std::iter::once(&recv).chain(args) {
                 arguments.push(match self.fn_value_of(*operand) {
@@ -28,7 +31,11 @@ impl ConstEval<'_, '_> {
                     None => ControlArgument { value: Some(self.fold(*operand, bindings)?), function: None },
                 });
             }
-            return self.apply_value(expr, FnValue::Named(function), arguments, bindings);
+            let result = self.apply_value(expr, FnValue::Named(function), arguments, bindings);
+            if let Some(outer) = outer {
+                self.set_substitution(outer);
+            }
+            return result;
         }
         if let Some(method) = self.types.method(expr) {
             // the rows over arrays, ranges, iterators and `Option`s take closures and composites (`composite.rs`)
@@ -55,6 +62,18 @@ impl ConstEval<'_, '_> {
         };
         let (receiver, values) = (receiver?, values.into_iter().collect::<Result<Vec<_>, _>>()?);
         self.known_method(expr, recv, args, method, receiver, values)
+    }
+
+    /// What the body of `function` reads its generic parameters as when it is a trait's own function the call `expr` runs on
+    /// `recv`: `Self` the receiver's type, and the trait's own parameters the arguments the chosen `impl` gives the trait
+    /// (§3.7.8). `None` for any other function, or a receiver with no type.
+    fn trait_body_substitution(&self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId) -> Option<Substitution> {
+        let owner = self.design.declaration_data(function).parent.filter(|owner| matches!(self.design.declaration_data(*owner).kind, DeclarationKind::Trait(_)))?;
+        let receiver = self.typed(recv)?;
+        let arguments = self.trait_arguments_of_call(expr, owner, &receiver);
+        let mut substitution = Substitution::of(&GenericSignature::of(self.design, owner), &arguments);
+        substitution.bind(owner, GenericValue::Type(receiver));
+        Some(substitution)
     }
 
     /// `x.encode()` of a `T: Repr` parameter at `bool`, an integer or `f64` (§2 rules 2 and 3): the levels of the receiver,

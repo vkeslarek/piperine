@@ -17,7 +17,6 @@ use super::control::ValueLoopFrame;
 use super::compound::Pair;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::variants::Half;
-use crate::elaboration::functions::instances::ConcreteValue;
 use crate::refusal::forms::{GenericsForm, ValueForm};
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyStatementKind};
@@ -418,7 +417,7 @@ impl ValueLowering<'_, '_, '_> {
             };
             values.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?
         } else if self.is_trait_function(function) {
-            vec![ConcreteValue::Type(receiver_type)]
+            self.trait_function_instance(scope, expr, function, receiver)?
         } else {
             Vec::new()
         };

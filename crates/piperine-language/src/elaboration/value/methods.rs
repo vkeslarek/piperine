@@ -34,7 +34,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         // a method called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated {
-            let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
+            let instance = if self.is_trait_function(function) { self.trait_function_instance(scope, expr, function, receiver)? } else { impl_arguments };
             return self.analog().expand_method_call(scope, expr, function, receiver, arguments, instance);
         }
         // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`handles.rs`)
@@ -55,7 +55,7 @@ impl ValueLowering<'_, '_, '_> {
             lowered.push(self.lower_expression(scope, *argument)?);
         }
         // a trait's own function runs for the type of its receiver, which is `Self` there
-        let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
+        let instance = if self.is_trait_function(function) { self.trait_function_instance(scope, expr, function, receiver)? } else { impl_arguments };
         let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
     }
@@ -82,6 +82,22 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         values.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect()
+    }
+
+    /// The instance of the trait's own function `function` (a default body) the call `expr` runs on `receiver`: `Self` is the
+    /// receiver's type and the trait's own parameters are the arguments of the `impl` the call chose (`impl A<3, u8>` runs the
+    /// default with `N = 3`, `T = u8`), so a call through `Self` in the body picks the `impl` of those arguments (§3.7.8).
+    /// `None` after a diagnostic.
+    pub(in crate::elaboration) fn trait_function_instance(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId) -> Option<Vec<ConcreteValue>> {
+        let receiver_type = self.typed(receiver)?;
+        let span = self.state.design.expression_node(expr).span;
+        let trait_declaration = self.state.design.declaration_data(function).parent?;
+        let arguments = self.state.constants.trait_arguments_of_call(expr, trait_declaration, &receiver_type);
+        let mut instance = vec![ConcreteValue::Type(receiver_type)];
+        for value in &arguments {
+            instance.push(self.functions().concrete_argument(value, scope.values.file, span)?);
+        }
+        Some(instance)
     }
 
     /// The arguments of the generic `impl` of `function` at the call `expr` on a receiver of type `receiver_type`: what the

@@ -732,10 +732,19 @@ impl GenericsSolver<'_, '_> {
     /// §3.7.8 for a parameter, collected by the one lookup from the traits that bound it, or from the trait itself when
     /// `param` is a trait's own `Self`. Two of them are `E0164` at the caller. Each comes with the arguments the bound gives
     /// the trait, types and constants, the defaults filled; a supertrait's are those its clause writes under them (`X: B<2, u8>`
-    /// with `B<const M: usize, T>: A<{ M + 1 }, T>` gives `A` the arguments `3, u8`). A trait's own `Self` has none known.
+    /// with `B<const M: usize, T>: A<{ M + 1 }, T>` gives `A` the arguments `3, u8`). A trait's own `Self` has the trait's own parameters.
     fn trait_method_candidates(&mut self, param: DeclarationId, name: &str) -> Vec<(DeclarationId, Option<Vec<GenericValue>>)> {
         let this = CheckedType::Param(param);
-        let mut seeds: Vec<(DeclarationId, Option<Vec<GenericValue>>)> = matches!(self.state.design.declaration_data(param).kind, DeclarationKind::Trait(_)).then_some((param, None)).into_iter().collect();
+        // inside a trait, `Self` has the trait with the trait's own parameters (`Self: A<N, T>`): the instance of a default body
+        // gives them the arguments of the `impl` it runs for
+        let own = matches!(self.state.design.declaration_data(param).kind, DeclarationKind::Trait(_)).then(|| {
+            let parameters = GenericSignature::of(self.state.design, param).parameters().to_vec();
+            (param, Some(parameters.iter().map(|parameter| match parameter.kind {
+                super::generics::ParameterKind::Const(_) => GenericValue::Const(ConstTerm::Param(parameter.declaration)),
+                super::generics::ParameterKind::Type | super::generics::ParameterKind::Nature => GenericValue::Type(CheckedType::Param(parameter.declaration)),
+            }).collect()))
+        });
+        let mut seeds: Vec<(DeclarationId, Option<Vec<GenericValue>>)> = own.into_iter().collect();
         for bound in self.bounds_of(param) {
             if let GenericBound::Trait { declaration, arguments } = bound {
                 let values = BoundCheck::new(self).written_values(declaration, &arguments, &this);

@@ -18,9 +18,15 @@ struct BoundDispatchDesign;
 impl BoundDispatchDesign {
     /// The design whose second `impl` of `A` for `S` is `second`, with `prelude` written before it.
     fn with(prelude: &str, second: &str) -> String {
+        Self::calling(prelude, second, "f")
+    }
+
+    /// The design whose second `impl` of `A` for `S` is `second`, with `prelude` written before it, where `g` and `h` call the
+    /// method `called` through their bounds: `f`, or the default method `d` of `A`, which returns `self.f() + 100.0`.
+    fn calling(prelude: &str, second: &str, called: &str) -> String {
         format!(
-            "trait A<const N: usize, T> {{ fn f(self) -> f64; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{prelude}\nimpl A<2, u8> for S {{ fn f(self) -> f64 {{ 2.0 }} }}\n{second}\n\
-             fn g<X: A<3, u8>>(x: X) -> f64 {{ x.f() }}\nfn h<X: A<2, u8>>(x: X) -> f64 {{ x.f() }}\n\
+            "trait A<const N: usize, T> {{ fn f(self) -> f64; fn d(self) -> f64 {{ self.f() + 100.0 }} }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{prelude}\nimpl A<2, u8> for S {{ fn f(self) -> f64 {{ 2.0 }} }}\n{second}\n\
+             fn g<X: A<3, u8>>(x: X) -> f64 {{ x.{called}() }}\nfn h<X: A<2, u8>>(x: X) -> f64 {{ x.{called}() }}\n\
              pub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}\nanalog for Vsource {{ v(p, n) +> dc; }}\n\
              pub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ v(p, n) +> g(S {{ a: 0.0 }}) + 10.0 * h(S {{ a: 0.0 }}); }}\n\
              module Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: g(S {{ a: 0.0 }}) }};\n    let b1 = Body(b, gnd);\n}}\n"
@@ -43,19 +49,24 @@ impl BoundDispatchDesign {
     /// Asserts that `g` gives 3.0 and `h` 2.0: `a` is 3 V and `b` is 3 + 10 * 2 = 23 V, at the operating point and at the end of
     /// a transient.
     fn assert_three_and_two(design: &str) {
+        Self::assert_values(design, 3.0, 23.0);
+    }
+
+    /// Asserts that `a` is `a_volts` and `b` is `b_volts`, at the operating point and at the end of a transient.
+    fn assert_values(design: &str, a_volts: f64, b_volts: f64) {
         let operating_point = Self::run(design, "op");
         let real = |cell: &TableCell| match cell {
             TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),
         };
         let row = |name: &str| operating_point.rows.iter().find(|row| row[0] == TableCell::Text(name.into())).map(|row| real(&row[1])).unwrap_or_else(|| panic!("no row {name} in {operating_point:?}"));
-        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(a)", Coordinate::OperatingPoint), 3.0, row("Top.a"));
-        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(b)", Coordinate::OperatingPoint), 23.0, row("Top.b"));
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(a)", Coordinate::OperatingPoint), a_volts, row("Top.a"));
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(b)", Coordinate::OperatingPoint), b_volts, row("Top.b"));
         let transient = Self::run(design, "transient");
         let last = transient.rows.last().unwrap_or_else(|| panic!("no row in {transient:?}"));
         let time = real(&last[0]);
-        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(a)", Coordinate::Time(time)), 3.0, real(&last[1]));
-        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(b)", Coordinate::Time(time)), 23.0, real(&last[2]));
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(a)", Coordinate::Time(time)), a_volts, real(&last[1]));
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(b)", Coordinate::Time(time)), b_volts, real(&last[2]));
     }
 }
 
@@ -76,4 +87,12 @@ fn a_call_through_a_bound_runs_the_impl_whose_free_parameter_takes_the_bound_arg
 #[test]
 fn a_call_through_a_bound_reads_a_const_item_of_an_impl_header_as_its_value() {
     BoundDispatchDesign::assert_three_and_two(&BoundDispatchDesign::with("const K: usize = 3;", "impl A<K, u8> for S { fn f(self) -> f64 { 3.0 } }"));
+}
+
+/// A default method of `A` calling `self.f()` runs for the `impl` the bound chose, with the trait's own parameters that `impl`'s
+/// arguments (`Self: A<N, T>` in the body, §3.7.8): through `A<3, u8>` it gives 3 + 100 and through `A<2, u8>` 2 + 100, so `a`
+/// is 103 V and `b` is 103 + 10 * 102 = 1123 V.
+#[test]
+fn a_default_method_calls_through_self_the_impl_the_bound_chose() {
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::calling("", "impl A<3, u8> for S { fn f(self) -> f64 { 3.0 } }", "d"), 103.0, 1123.0);
 }
