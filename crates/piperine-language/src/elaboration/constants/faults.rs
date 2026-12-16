@@ -84,6 +84,13 @@ pub enum ConstFault {
         /// The diagnostic message naming the binding.
         message: String,
     },
+    /// An invariant the checker and the elaborator share is broken (`P0004`): a bug of the elaborator, not of the model.
+    Internal {
+        /// The expression the invariant broke at.
+        expression: BodyExpressionId,
+        /// What broke.
+        what: String,
+    },
     /// A `break`, `continue` or `return` on its way to the loop or function it leaves; the value it
     /// carries waits in the evaluator. Never reaches a caller of [`ConstEval::value`].
     Leaves {
@@ -120,7 +127,7 @@ impl ConstFault {
     /// The expression the fault sits on; none for a `const` item without a value.
     pub fn expression(&self) -> Option<BodyExpressionId> {
         match self {
-            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Refused { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Table { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } => Some(*expr),
+            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Refused { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Table { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } | ConstFault::Internal { expression: expr, .. } => Some(*expr),
             ConstFault::NoValue { .. } => None,
         }
     }

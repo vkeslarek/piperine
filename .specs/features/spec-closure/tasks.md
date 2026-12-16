@@ -6035,7 +6035,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `lookup::a_bound_met_through_a_supertrait_compares_its_arguments` passes: `In<T: Discrete<u8>>` placed in `Out<W: Nature + Resolve<u16>>` is `E0187` at the placement and no `E0251`; with `Resolve<u8>` it checks clean; `w.zz()` on the control is the code the test states (`lang-types-generics`)
+- [x] `lookup::a_bound_met_through_a_supertrait_compares_its_arguments` passes: `In<T: Discrete<u8>>` placed in `Out<W: Nature + Resolve<u16>>` is `E0187` at the placement and no `E0251`; with `Resolve<u8>` it checks clean; `w.zz()` on the control is the code the test states (`lang-types-generics`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics
@@ -6054,7 +6054,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `lookup::a_bound_argument_that_names_a_primitive_is_the_primitive` passes: `Qw` placed in `Out<W: Nature + Resolve<bool>>` checks clean, §4 rule 8's `AndWire` placed in the same `Out` checks clean, and a nature with `impl Resolve<u8>` placed there is `E0187` (`lang-types-generics`)
+- [x] `lookup::a_bound_argument_that_names_a_primitive_is_the_primitive` passes: `Qw` placed in `Out<W: Nature + Resolve<bool>>` checks clean, §4 rule 8's `AndWire` placed in the same `Out` checks clean, and a nature with `impl Resolve<u8>` placed there is `E0187` (`lang-types-generics`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics
@@ -6073,7 +6073,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `model::a_carrier_of_a_primitive_with_no_initial_value_is_e0187_generic_or_not` passes: the generic and the plain module each give one `E0187` naming `q` and `Default`, both are clean with `= 0`, and `u8::default()` is `E0187` naming `u8` (`lang-types-modules`)
+- [x] `model::a_carrier_of_a_primitive_with_no_initial_value_is_e0187_generic_or_not` passes: the generic and the plain module each give one `E0187` naming `q` and `Default`, both are clean with `= 0`, and `u8::default()` is `E0187` naming `u8` (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_modules/model.rs`
 **Gate**: Build; Run lang-types-modules

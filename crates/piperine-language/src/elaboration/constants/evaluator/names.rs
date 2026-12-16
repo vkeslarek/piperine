@@ -22,8 +22,10 @@ impl ConstEval<'_, '_> {
         let PomResolution::Declaration(decl) = res else {
             return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
         };
-        // `W::GIVEN`: the constant the impl for the type `W` stands for gives (§3.7.1)
-        let decl = self.parameter_constant(expr).unwrap_or(decl);
+        // `W::GIVEN`: the constant of the `impl` the type `W` stands for chooses, or its trait's default for that `impl` (§3.7.1)
+        if let Some(read) = self.associated_item(expr)? {
+            return self.associated_value(expr, read);
+        }
         match &self.design.declaration_data(decl).kind {
             DeclarationKind::Const(_) => self.constant_name(expr, decl),
             DeclarationKind::GenericParam(_) => self.generic_parameter_name(expr, decl, bindings),
@@ -52,6 +54,14 @@ impl ConstEval<'_, '_> {
             ConstFault::NoValue { declaration: decl } if self.is_trait_item(decl) => ConstFault::refused(expr, ConstantForm::ConstWithoutValue),
             other => other,
         })
+    }
+
+    /// The value of the constant `read` names at `expr`, its value folded under the substitution the read gives it.
+    pub(in crate::elaboration) fn associated_value(&mut self, expr: BodyExpressionId, read: super::dispatch::AssociatedItem) -> Result<TypeConstant, ConstFault> {
+        let outer = self.set_substitution(read.substitution);
+        let value = self.constant_name(expr, read.item);
+        self.set_substitution(outer);
+        value
     }
 
     /// A generic parameter read at `expr`: bound to its argument by the call or by the instance being evaluated (§3.8.3).

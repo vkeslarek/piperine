@@ -34,12 +34,13 @@ pub enum ConstType {
 /// One bound of a type parameter (§3.8.6).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GenericBound {
-    /// A trait of the design, with the arguments it is written with (`Resolve<Driven>`), as written.
+    /// A trait of the design, with the arguments it is written with (`Convert<f64>`, `A<2, u8>`), as written.
     Trait {
         /// The trait.
         declaration: DeclarationId,
-        /// The generic arguments written after its name.
-        arguments: Vec<BodyTypeId>,
+        /// The generic arguments written after its name, types and constants, in the order of the trait's parameters
+        /// (§3.8.5).
+        arguments: Vec<GenericArgumentNode>,
     },
     /// A trait of Appendix H.8, by its language item (`PartialEq`, `Default`): the core gives it to the built-in types,
     /// a derive or an `impl` to a struct or an enum.
@@ -144,7 +145,10 @@ impl GenericSignature {
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.declaration_data(param).kind else { return None };
         let discrete = design.language_items().declaration(LanguageItem::DiscreteCapability)?;
         bounds.iter().find_map(|path| match Self::bound(design, *path) {
-            Some(GenericBound::Trait { declaration, arguments }) if declaration == discrete => arguments.first().copied(),
+            Some(GenericBound::Trait { declaration, arguments }) if declaration == discrete => match arguments.first() {
+                Some(GenericArgumentNode::Type(value)) => Some(*value),
+                _ => None,
+            },
             _ => None,
         })
     }
@@ -180,10 +184,11 @@ impl GenericSignature {
     /// H.8) is the bound of its language item; any other trait, the operator traits among them, is a trait bound.
     pub(in crate::types) fn bound(design: &Design, path: PathId) -> Option<GenericBound> {
         let segment = design.path_node(path).segments.last()?;
-        let written = || match &segment.arguments {
-            Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args.iter().filter_map(|arg| if let GenericArgumentNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
+        let all = || match &segment.arguments {
+            Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args.clone(),
             _ => Vec::new(),
         };
+        let written = || all().into_iter().filter_map(|arg| if let GenericArgumentNode::Type(ty) = arg { Some(ty) } else { None }).collect();
         match segment.resolution {
             PomResolution::Declaration(decl) if matches!(design.declaration_data(decl).kind, DeclarationKind::Trait(_)) => match design.language_items().item(decl) {
                 Some(LanguageItem::NatureBound) => Some(GenericBound::Nature),
@@ -194,10 +199,22 @@ impl GenericSignature {
                 Some(LanguageItem::Repr) => Some(GenericBound::Repr),
                 Some(LanguageItem::Resolve) => Some(GenericBound::Resolve { arguments: written() }),
                 Some(item) if DerivedTrait::of_item(item).is_some() => Some(GenericBound::Library(item)),
-                _ => Some(GenericBound::Trait { declaration: decl, arguments: written() }),
+                _ => Some(GenericBound::Trait { declaration: decl, arguments: all() }),
             },
             _ => None,
         }
+    }
+
+    /// The constant a type node spells when it is a single name (§3.8.5): `M` of `A<M, u8>` naming a const parameter, or
+    /// `K` naming a `const` item. The parser reads a lone name as a type; it is a const argument all the same.
+    pub fn constant_named_by(design: &Design, ty: BodyTypeId) -> Option<DeclarationId> {
+        let crate::pom::BodyTypeKind::Path(path) = &design.type_node(ty).kind else { return None };
+        let segment = design.path_node(*path).segments.last()?;
+        if segment.arguments.is_some() {
+            return None;
+        }
+        let PomResolution::Declaration(decl) = segment.resolution else { return None };
+        matches!(design.declaration_data(decl).kind, DeclarationKind::GenericParam(GenericParamData::Const { .. }) | DeclarationKind::Const(_)).then_some(decl)
     }
 
     /// The type of a const parameter, `None` when it is neither an integer type nor `bool`.
@@ -272,8 +289,16 @@ impl GenericsSolver<'_, '_> {
                     self.default_satisfies_bounds(parameter, file);
                 }
                 for path in bounds {
-                    if let Some(GenericBound::Resolve { arguments }) = GenericSignature::bound(self.state.design, path) {
-                        self.resolve_bound_rules(parameter, &arguments, file);
+                    match GenericSignature::bound(self.state.design, path) {
+                        Some(GenericBound::Resolve { arguments }) => self.resolve_bound_rules(parameter, &arguments, file),
+                        // a bound is no expression: an argument it leaves out takes its default, and one with none is missing (§3.8.7)
+                        Some(GenericBound::Trait { declaration, arguments }) => {
+                            let at = self.state.design.path_node(path).span;
+                            if self.generic_argument_count(declaration, arguments.len(), file, at) {
+                                super::bounds::BoundCheck::new(self).record_bound(parameter.declaration, declaration, &arguments);
+                            }
+                        }
+                        _ => {}
                     }
                     if GenericSignature::bound(self.state.design, path).is_none() {
                         let node = self.state.design.path_node(path);

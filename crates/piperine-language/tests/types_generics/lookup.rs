@@ -324,10 +324,11 @@ fn a_derive_is_an_impl_and_a_primitive_owns_its_functions() {
     let encoded = GenericSources::standard_found("fn e(x: u8) -> [bool; 8] { u8::encode(x) }\n");
     assert_eq!(GenericSources::codes_of(&encoded), Vec::<String>::new(), "{encoded:?}");
     // `Repr::decode(l)` has no `self`: the first argument is never `Self` (the false `E0187` of `[bool; 8]` not implementing
-    // `Repr`); written with no type it is refused by name, and written through the type it is the call above
+    // `Repr`); written through the trait it names no type for `Self` (`E0181`, §3.7.1), and written through the type it is the
+    // call above
     let by_trait = GenericSources::standard_found("fn d(l: [bool; 8]) -> Option<u8> { Repr::decode(l) }\n");
-    assert_eq!(GenericSources::codes_of(&by_trait), ["P0001"], "{by_trait:?}");
-    assert!(by_trait[0].diagnostic.message.contains("trait's function with no `self`"), "{by_trait:?}");
+    assert_eq!(GenericSources::codes_of(&by_trait), ["E0181"], "{by_trait:?}");
+    assert!(by_trait[0].diagnostic.message.contains("names no type for `Self`"), "{by_trait:?}");
 }
 
 #[test]
@@ -367,4 +368,351 @@ fn two_traits_that_give_a_primitive_one_function_are_e0164_by_its_path() {
     // §3.7.8: `u8::mk()` is the lookup on `u8`, whose rank 2 holds `A::mk` and `B::mk`: `E0164`, as the method form gives
     let src = "trait A { fn mk() -> u8; }\ntrait B { fn mk() -> u8; }\nimpl A for u8 { fn mk() -> u8 { 1 } }\nimpl B for u8 { fn mk() -> u8 { 2 } }\nfn f() -> u8 { u8::mk() }\n";
     assert_eq!(GenericSources::standard_codes(src), ["E0164"]);
+}
+
+#[test]
+fn a_bound_met_through_a_supertrait_compares_its_arguments() {
+    // §3.7.3, §3.8.7: `Resolve<X, V = X>: Discrete<V>`, so `W: Resolve<u16>` meets `Discrete<u16>` and no other `Discrete`
+    let head = "pub nature Uw;\nimpl Discrete<u16> for Uw {}\nimpl Resolve<u16> for Uw { fn resolve<const N: usize>(drives: [u16; N]) -> u16 { 0 } }\n\
+                module In<T: Discrete<u8>>(in t: T, in clk: Bit, out q: Bit<u8> = 0) {}\n\
+                digital<T> for In<T> { on clk.rise() { q <- t.prev() + 1; } }\n";
+    let outer = |bound: &str| format!("{head}module Out<W: Nature + {bound}>(w: W, in clk: Bit, out q: Bit<u8>) {{ let i = In(w, clk, q); }}\n");
+    let refused = GenericSources::standard_found(&outer("Resolve<u16>"));
+    let codes: Vec<String> = refused.iter().map(|found| found.diagnostic.code.to_string()).collect();
+    assert_eq!(codes, ["E0187"], "{refused:?}");
+    let message = &refused[0].diagnostic.message;
+    assert!(message.contains('W') && message.contains("Discrete"), "{message}");
+    // the default `V = X` is read: `Resolve<u8>` is `Discrete<u8>`
+    let met = outer("Resolve<u8>").replace("impl Resolve<u16> for Uw", "impl Resolve<u8> for Uw").replace("[u16; N]) -> u16", "[u8; N]) -> u8").replace("Discrete<u16> for Uw", "Discrete<u8> for Uw");
+    assert_eq!(GenericSources::standard_codes(&met), Vec::<String>::new(), "{met}");
+    // a bound left short of its defaults is the bound written in full, on both sides, and `Self` is the bounded type
+    let chain = |defaults: &str, wanted: &str| format!("trait A<T, U = T> {{}}\ntrait B<T>: A<T{defaults}> {{}}\nfn need<X: A<{wanted}>>(x: X) -> u8 {{ 1 }}\nfn have<W: B<u8>>(w: W) -> u8 {{ need(w) }}\n");
+    assert_eq!(GenericSources::standard_codes(&chain("", "u8")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&chain("", "u8, u8")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&chain("", "u16")), ["E0187"]);
+    assert_eq!(GenericSources::standard_codes(&chain("", "u8, u16")), ["E0187"]);
+    let operators = |wanted: &str| format!("trait Num: Add {{}}\nfn g<T: {wanted}>(a: T) -> u8 {{ 1 }}\nfn h<T: Num>(a: T) -> u8 {{ g(a) }}\n");
+    for wanted in ["Add", "Add<T>"] {
+        assert_eq!(GenericSources::standard_codes(&operators(wanted)), Vec::<String>::new(), "{wanted}");
+    }
+    assert_eq!(GenericSources::standard_codes(&operators("Add<u8>")), ["E0187"]);
+    // `Num: Add<u8>` is `Add<u8, Self>`; a bound with no arguments is its defaults, `Add<T, T>`
+    let narrow = |wanted: &str| operators(wanted).replace("trait Num: Add ", "trait Num: Add<u8> ");
+    for (wanted, codes) in [("Add<u8>", &[][..]), ("Add<u8, T>", &[]), ("Add<T>", &["E0187"]), ("Add<u8, u8>", &["E0187"]), ("Add", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&narrow(wanted)), codes, "{wanted}");
+    }
+    let two = |wanted: &str| operators(wanted).replace("trait Num: Add ", "trait Num: Mul + Sub ");
+    for (wanted, codes) in [("Sub<T>", &[][..]), ("Mul<u8>", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&two(wanted)), codes, "{wanted}");
+    }
+    // a clause that writes the default out of place, a default of `Self`, a chain of two, and a clause over a defaulted parameter
+    for (defaults, wanted, codes) in [(", u16", "u8", &["E0187"][..]), (", u16", "u8, u16", &[])] {
+        assert_eq!(GenericSources::standard_codes(&chain(defaults, wanted)), codes, "{defaults} against {wanted}");
+    }
+    let selfish = |wanted: &str| format!("trait A<T = Self> {{}}\ntrait B: A {{}}\nfn need<X: A<{wanted}>>(x: X) -> u8 {{ 1 }}\nfn have<W: B>(w: W) -> u8 {{ need(w) }}\n");
+    assert_eq!(GenericSources::standard_codes(&selfish("X")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&selfish("u8")), ["E0187"]);
+    let long = |wanted: &str| format!("trait A<T> {{}}\ntrait B<T>: A<T> {{}}\ntrait C<T>: B<T> {{}}\nfn need<X: A<{wanted}>>(x: X) -> u8 {{ 1 }}\nfn have<W: C<u8>>(w: W) -> u8 {{ need(w) }}\n");
+    assert_eq!(GenericSources::standard_codes(&long("u8")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&long("u16")), ["E0187"]);
+    let shifted = |held: &str, wanted: &str| format!("trait A<T> {{}}\ntrait B<T, U = T>: A<U> {{}}\nfn need<X: A<{wanted}>>(x: X) -> u8 {{ 1 }}\nfn have<W: B<{held}>>(w: W) -> u8 {{ need(w) }}\n");
+    for (held, wanted, codes) in [("u8", "u8", &[][..]), ("u8", "u16", &["E0187"]), ("u8, u16", "u16", &[]), ("u8, u16", "u8", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&shifted(held, wanted)), codes, "{held} against {wanted}");
+    }
+    // a supertrait that is `Resolve` itself is read by the same walk (§3.7.3)
+    let wire = |held: &str| format!("pub nature Uw;\nimpl Discrete<u8> for Uw {{}}\nimpl Resolve<u8> for Uw {{ fn resolve<const N: usize>(drives: [u8; N]) -> u8 {{ 0 }} }}\n\
+        trait Wire<T: Repr>: Resolve<T> {{}}\nmodule In<T: Nature + Resolve<u8>>(t: T) {{}}\nmodule Out<W: Nature + Wire<{held}>>(w: W) {{ let i = In::<W>(w); }}\n");
+    assert_eq!(GenericSources::standard_codes(&wire("u8")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&wire("u16")), ["E0187"]);
+    // a const argument of a clause keeps the type arguments in place
+    let constant = |wanted: &str| format!("trait A<const N: usize, T> {{}}\ntrait B<T>: A<2, T> {{}}\nfn need<X: A<2, {wanted}>>(x: X) -> u8 {{ 1 }}\nfn have<W: B<u8>>(w: W) -> u8 {{ need(w) }}\n");
+    assert_eq!(GenericSources::standard_codes(&constant("u8")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&constant("u16")), ["E0187"]);
+    // the control: a bound never fixes a generic argument (§1.4.4, §3.8.7: arguments and the expected type do), so the `V` of a
+    // blanket impl's `Discrete<V>` is open at `w.zz()` and is `E0181`, as before the walk read the clause's `V`
+    let control = "trait Q2<V> { fn zz(self) -> u8; }\nimpl<V, N: Discrete<V>> Q2<V> for N { fn zz(self) -> u8 { 1 } }\n\
+                   module Top<W: Nature + Resolve<Driven>>(w: W) { let x = w.zz(); }\n";
+    assert_eq!(GenericSources::standard_codes(control), ["E0181"], "{control}");
+}
+
+#[test]
+fn a_bound_compares_its_const_arguments_at_every_bound_site() {
+    // §3.8.5, §3.8.7, §3.8.10: a bound compares every argument by position, types and constants, with the defaults filled; a
+    // single name of a const parameter or a `const` item is a const argument, never a type
+    let traits = "trait A<const N: usize, T> {}\ntrait Q {}\n";
+    // the supertrait walk: `B<const M: usize, T>: A<M, T> + Q` written `B<2, u8>`
+    let walk = |clause: &str, wanted: &str| format!("{traits}{clause}fn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn have<W: B<2, u8>>(w: W) -> u8 {{ need(w) }}\n");
+    let parameter = "trait B<const M: usize, T>: A<M, T> + Q {}\n";
+    for (wanted, codes) in [("Q", &[][..]), ("A<2, u8>", &[]), ("A<2, u16>", &["E0187"]), ("A<3, u8>", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&walk(parameter, wanted)), codes, "{wanted}");
+    }
+    // a bound is no expression (§3.8.7): `X: A` leaves out `N` and `T`, which have no default, so it writes the wrong number of
+    // arguments, `E0187` at the bound, once
+    let short = walk(parameter, "A");
+    assert_eq!(GenericSources::standard_codes(&short), ["E0187"], "{short}");
+    // a `const` item in a clause is its value: `B<T>: A<K, T>` with `K = 2` is `A<2, T>`
+    let item = |wanted: &str| format!("{traits}const K: usize = 2;\ntrait B<T>: A<K, T> {{}}\nfn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn have<W: B<u8>>(w: W) -> u8 {{ need(w) }}\n");
+    for (wanted, codes) in [("A<2, u8>", &[][..]), ("A<3, u8>", &["E0187"]), ("A<2, u16>", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&item(wanted)), codes, "{wanted}");
+    }
+    // a direct bound: `W: A<2, u8>` meets `A<2, u8>` and not `A<3, u8>`; a const parameter `M` is a constant, the same `M` alone
+    let direct = |held: &str, wanted: &str| format!("{traits}fn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn have<const M: usize, W: {held}>(w: W) -> u8 {{ need(w) }}\n");
+    for (held, wanted, codes) in [("A<2, u8>", "A<2, u8>", &[][..]), ("A<2, u8>", "A<3, u8>", &["E0187"]), ("A<M, u8>", "A<2, u8>", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&direct(held, wanted)), codes, "{held} against {wanted}");
+    }
+    let own = |given: &str| format!("{traits}fn need<const N: usize, X: A<N, u8>>(x: X) -> u8 {{ 1 }}\nfn have<const M: usize, W: A<M, u8>>(w: W) -> u8 {{ need::<{given}, W>(w) }}\n");
+    assert_eq!(GenericSources::standard_codes(&own("M")), Vec::<String>::new(), "{:?}", GenericSources::standard_found(&own("M")));
+    assert_eq!(GenericSources::standard_codes(&own("2")), ["E0187"]);
+    // impl matching: `impl A<2, u8> for S` meets `A<2, u8>` and not `A<3, u8>`; an `impl` whose self type fixes its constant
+    // gives the constant of the type it is met by
+    let implemented = |header: &str, ty: &str, wanted: &str| format!("{traits}struct S {{}}\nstruct W<const N: usize> {{}}\n{header} {{}}\nfn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn f(x: {ty}) -> u8 {{ need(x) }}\n");
+    for (header, ty, wanted, codes) in [
+        ("impl A<2, u8> for S", "S", "A<2, u8>", &[][..]),
+        ("impl A<2, u8> for S", "S", "A<3, u8>", &["E0187"]),
+        ("impl<const N: usize> A<N, u8> for W<N>", "W<2>", "A<2, u8>", &[]),
+        ("impl<const N: usize> A<N, u8> for W<N>", "W<2>", "A<3, u8>", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&implemented(header, ty, wanted)), codes, "{header}: {ty} against {wanted}");
+    }
+}
+
+#[test]
+fn a_block_argument_of_a_supertrait_clause_folds_under_the_bound() {
+    // §3.8.5, §3.8.9: `{ M + 1 }` in the clause of `B<const M: usize, T>` is a constant over `M`; `W: B<2, u8>` gives `M = 2`,
+    // so the clause is `A<3, u8>`, compared by value with what `need` asks
+    let walk = |wanted: &str| format!("trait A<const N: usize, T> {{}}\ntrait B<const M: usize, T>: A<{{ M + 1 }}, T> {{}}\nfn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn have<W: B<2, u8>>(w: W) -> u8 {{ need(w) }}\n");
+    for (wanted, codes) in [("A<3, u8>", &[][..]), ("A<{ 2 + 1 }, u8>", &[]), ("A<4, u8>", &["E0187"]), ("A<3, u16>", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&walk(wanted)), codes, "{wanted}");
+    }
+}
+
+#[test]
+fn two_impls_overlap_only_when_their_arguments_constants_included_can_be_one() {
+    // §3.7.6, §3.8.10: `A<2, u8>` and `A<3, u8>` are two instances of `A`, so an `impl` of each for one type is no overlap; two
+    // of one list are, and so are a generic `impl` whose parameter can take the other's argument; a single name of a const
+    // parameter or a `const` item in an `impl` header is a const argument (§3.8.5), never a type (no P0001)
+    let traits = "trait A<const N: usize, T> {}\ntrait C<T> {}\nstruct S {}\nconst K: usize = 3;\n";
+    for (impls, codes) in [
+        ("impl A<2, u8> for S {}\nimpl A<3, u8> for S {}\n", &[][..]),
+        ("impl A<2, u8> for S {}\nimpl A<2, u8> for S {}\n", &["E0187"]),
+        ("impl<const N: usize> A<N, u8> for S {}\n", &[]),
+        ("impl A<2, u8> for S {}\nimpl A<K, u8> for S {}\n", &[]),
+        ("impl A<3, u8> for S {}\nimpl A<K, u8> for S {}\n", &["E0187"]),
+        ("impl<const N: usize> A<N, u8> for S {}\nimpl A<2, u8> for S {}\n", &["E0187"]),
+        ("impl A<2, u8> for S {}\nimpl<T> A<2, T> for S {}\n", &["E0187"]),
+        ("impl A<2, u8> for S {}\nimpl<T> A<3, T> for S {}\n", &[]),
+        ("impl<T> C<T> for S {}\nimpl C<u8> for S {}\n", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{traits}{impls}")), codes, "{impls}");
+    }
+    // the `const` item's `impl` is the one `A<3, u8>` finds
+    let met = |wanted: &str| format!("{traits}impl A<2, u8> for S {{}}\nimpl A<K, u8> for S {{}}\nfn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn f(s: S) -> u8 {{ need(s) }}\n");
+    for (wanted, codes) in [("A<3, u8>", &[][..]), ("A<2, u8>", &[]), ("A<4, u8>", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&met(wanted)), codes, "{wanted}");
+    }
+}
+
+#[test]
+fn an_impl_parameter_its_self_type_leaves_free_takes_the_argument_a_bound_asks() {
+    // §3.7.6, §3.8.7: `impl<T> C<T> for S` gives `S` the trait `C` for every `T`, so `S` meets `C<u8>`, as a free const parameter
+    // meets any constant; `impl<T> A<3, T>` meets `A<3, u8>` and not `A<2, u8>`
+    let traits = "trait A<const N: usize, T> {}\ntrait C<T> {}\nstruct S {}\n";
+    let met = |header: &str, wanted: &str| format!("{traits}{header} {{}}\nfn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn f(s: S) -> u8 {{ need(s) }}\n");
+    for (header, wanted, codes) in [
+        ("impl<T> C<T> for S", "C<u8>", &[][..]),
+        ("impl<T: PartialOrd> C<T> for S", "C<u8>", &[]),
+        ("impl<T> A<3, T> for S", "A<3, u8>", &[]),
+        ("impl<T> A<3, T> for S", "A<2, u8>", &["E0187"]),
+        ("impl<const N: usize> A<N, u8> for S", "A<5, u8>", &[]),
+        ("impl<const N: usize> A<N, u8> for S", "A<5, u16>", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&met(header, wanted)), codes, "{header} against {wanted}");
+    }
+}
+
+#[test]
+fn an_impl_gives_its_trait_only_to_the_type_its_self_type_fits() {
+    // §3.7.6, §3.8.10: `W<2>` and `W<3>` are two types, so `impl C<u8> for W<2>` beside `impl C<u8> for W<3>` is no overlap, and
+    // `impl<const N: usize> C<u8> for W<N>` beside `impl C<u8> for W<2>` is one (`N = 2`)
+    let types = "trait C<T> {}\nstruct W<const M: usize> { a: u8 }\n";
+    for (impls, codes) in [
+        ("impl C<u8> for W<2> {}\nimpl C<u8> for W<3> {}\n", &[][..]),
+        ("impl C<u8> for W<2> {}\nimpl C<u8> for W<2> {}\n", &["E0187"]),
+        ("impl<const N: usize> C<u8> for W<N> {}\nimpl C<u8> for W<2> {}\n", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{types}{impls}")), codes, "{impls}");
+    }
+    // an `impl` for `W<2>` gives `W<3>` nothing: the bound is met through the `impl` whose self type fits
+    let met = |impls: &str, ty: &str, wanted: &str| format!("{types}{impls}fn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn f(x: {ty}) -> u8 {{ need(x) }}\n");
+    let two = "impl C<u8> for W<2> {}\nimpl C<u16> for W<3> {}\n";
+    for (impls, ty, wanted, codes) in [
+        ("impl C<u8> for W<2> {}\n", "W<2>", "C<u8>", &[][..]),
+        ("impl C<u8> for W<2> {}\n", "W<3>", "C<u8>", &["E0187"]),
+        (two, "W<3>", "C<u16>", &[]),
+        (two, "W<3>", "C<u8>", &["E0187"]),
+        (two, "W<2>", "C<u16>", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&met(impls, ty, wanted)), codes, "{impls}: {ty} against {wanted}");
+    }
+}
+
+#[test]
+fn a_const_item_given_for_a_type_parameter_is_e0187() {
+    // §3.8.5: a single name of a `const` item or a const parameter is a constant, and a type parameter takes a type: `E0187`
+    // naming the parameter, not `P0001`
+    let item = "struct Foo<T> { a: u8 }\nconst K: usize = 4;\nfn f(x: Foo<K>) -> u8 { 1 }\n";
+    assert_eq!(GenericSources::standard_codes(item), ["E0187"]);
+    let found = GenericSources::standard_found(item);
+    assert!(found.iter().any(|d| d.diagnostic.message.contains("`T` takes a type here, found the constant `K`")), "{found:?}");
+    let parameter = "struct Foo<T> { a: u8 }\nfn f<const N: usize>(x: Foo<N>) -> u8 { 1 }\n";
+    assert_eq!(GenericSources::standard_codes(parameter), ["E0187"]);
+}
+
+#[test]
+fn a_bound_argument_that_names_a_primitive_is_the_primitive() {
+    // §3.8.7, §4 rule 8: `Resolve<bool>` in a bound is the primitive `bool`, as `impl Resolve<bool>` writes it
+    let qw = "pub nature Qw;\nimpl Discrete<bool> for Qw {}\nimpl Resolve<bool> for Qw { fn resolve<const N: usize>(drives: [bool; N]) -> bool { true } }\n";
+    let out = "module Out<W: Nature + Resolve<bool>>(w: W) {}\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{qw}{out}module Top() {{ signal n: Qw; let o = Out(n); }}\n")), Vec::<String>::new());
+    let and_wire = "pub nature AndWire;\nimpl Discrete<bool> for AndWire {}\nimpl Resolve<bool> for AndWire {\n    fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) }\n}\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{and_wire}{out}module Top() {{ signal n: AndWire; let o = Out(n); }}\n")), Vec::<String>::new());
+    let other = "pub nature Zw;\nimpl Discrete<u8> for Zw {}\nimpl Resolve<u8> for Zw { fn resolve<const N: usize>(drives: [u8; N]) -> u8 { 0 } }\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{other}{out}module Top() {{ signal n: Zw; let o = Out(n); }}\n")), ["E0187"]);
+}
+
+#[test]
+fn a_block_argument_that_reads_an_unbound_parameter_overlaps_whatever_the_order() {
+    // §3.7.6, §3.8.10: `{ N + 1 }` reads `N`, which the second argument binds to 2, so `impl<const N: usize> D<{ N + 1 }, N>`
+    // gives `D<3, 2>` as `impl D<3, 2>` does, in either order; a self type `W<{ N + 1 }>` meets `W<3>` alike. A block whose
+    // parameter no argument binds may still be equal, so it overlaps; one bound to a value that differs does not
+    let traits = "trait D<const N: usize, const M: usize> {}\ntrait A<T> {}\nstruct S {}\nstruct W<const M: usize> { a: f64 }\n";
+    for (impls, codes) in [
+        ("impl<const N: usize> D<{ N + 1 }, N> for S {}\nimpl D<3, 2> for S {}\n", &["E0187"][..]),
+        ("impl D<3, 2> for S {}\nimpl<const N: usize> D<{ N + 1 }, N> for S {}\n", &["E0187"]),
+        ("impl<const N: usize> D<{ N + 1 }, N> for S {}\nimpl D<4, 2> for S {}\n", &[]),
+        ("impl D<4, 2> for S {}\nimpl<const N: usize> D<{ N + 1 }, N> for S {}\n", &[]),
+        ("impl<const N: usize> A<u8> for W<{ N + 1 }> {}\nimpl A<u8> for W<3> {}\n", &["E0187"]),
+        ("impl A<u8> for W<3> {}\nimpl<const N: usize> A<u8> for W<{ N + 1 }> {}\n", &["E0187"]),
+        ("impl<const N: usize> D<{ N + 1 }, 7> for S {}\nimpl D<3, 7> for S {}\n", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{traits}{impls}")), codes, "{impls}");
+    }
+}
+
+#[test]
+fn a_parameter_bound_to_another_carries_the_bounds_of_both_whatever_the_order() {
+    // §3.7.6: `impl<U: Q> C2<U, u8>` beside `impl<T> C2<T, T>` meet only where `U = T = u8`, and `u8` has no `Q`, so neither order
+    // overlaps; with `impl Q for u8` both orders do
+    let traits = "trait Q {}\ntrait C2<T, U> {}\nstruct S {}\n";
+    for (impls, codes) in [
+        ("impl<U: Q> C2<U, u8> for S {}\nimpl<T> C2<T, T> for S {}\n", &[][..]),
+        ("impl<T> C2<T, T> for S {}\nimpl<U: Q> C2<U, u8> for S {}\n", &[]),
+        ("impl Q for u8 {}\nimpl<U: Q> C2<U, u8> for S {}\nimpl<T> C2<T, T> for S {}\n", &["E0187"]),
+        ("impl Q for u8 {}\nimpl<T> C2<T, T> for S {}\nimpl<U: Q> C2<U, u8> for S {}\n", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{traits}{impls}")), codes, "{impls}");
+    }
+}
+
+#[test]
+fn two_impls_of_one_trait_for_a_receiver_are_two_candidates() {
+    // §3.7.8: `impl A<2, u8> for S` and `impl A<3, u8> for S` give `S` two `f`s of one rank, `E0164` by the method form, in a
+    // function and by the path form alike; two bounds of one trait on a parameter are two candidates too. One `impl` for the
+    // receiver's own arguments (`W<2>`, `W<3>`) is one candidate, and a bound that writes the arguments picks one
+    let traits = "trait A<const N: usize, T> { fn f(self) -> f64; }\ntrait B<T> { fn f(self) -> f64; }\nstruct S { a: f64 }\nstruct W<const M: usize> { a: f64 }\n";
+    let impls = "impl A<2, u8> for S { fn f(self) -> f64 { 2.0 } }\nimpl A<3, u8> for S { fn f(self) -> f64 { 3.0 } }\nimpl B<u16> for S { fn f(self) -> f64 { 2.0 } }\nimpl B<u8> for W<2> { fn f(self) -> f64 { 2.0 } }\nimpl B<u8> for W<3> { fn f(self) -> f64 { 3.0 } }\n";
+    for (function, codes) in [
+        ("fn k(s: S) -> f64 { s.f() }", &["E0164"][..]),
+        ("fn k(s: S) -> f64 { A::f(s) }", &["E0164"]),
+        ("fn k<X: A<3, u8> + A<2, u8>>(x: X) -> f64 { x.f() }", &["E0164"]),
+        ("fn k<X: B<u8> + B<u16>>(x: X) -> f64 { x.f() }", &["E0164"]),
+        ("fn k<X: A<3, u8>>(x: X) -> f64 { x.f() }", &[]),
+        ("fn k(w: W<3>) -> f64 { w.f() + B::f(w) }", &[]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{traits}{impls}{function}\n")), codes, "{function}");
+    }
+}
+
+#[test]
+fn two_impls_apart_only_by_bounds_no_type_meets_together_overlap() {
+    // §3.7.6: `T` of `impl<T: P> C<T>` and of `impl<T: Q> C<T>` stands for any type, one written later included, so no type
+    // having both `P` and `Q` today does not keep the two apart
+    let source = "trait P {}\ntrait Q {}\ntrait C<T> {}\nstruct S {}\nimpl P for u8 {}\nimpl Q for u16 {}\nimpl<T: P> C<T> for S {}\nimpl<T: Q> C<T> for S {}\n";
+    assert_eq!(GenericSources::standard_codes(source), ["E0187"]);
+}
+
+#[test]
+fn a_trait_constant_read_through_two_bounds_of_its_trait_is_e0164() {
+    // §3.7.8: `W: A<2, u8> + A<3, u8>` gives `W::GIVEN` two candidates of one rank, as `w.f()` has; one bound, or the same bound
+    // written twice, is one, and a supertrait's clause counts as a bound
+    let items = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\ntrait B: A<3, u8> {}\n";
+    for (function, codes) in [
+        ("fn g<W: A<2, u8> + A<3, u8>>() -> f64 { W::GIVEN }", &["E0164"][..]),
+        ("fn g<W: A<2, u8> + B>() -> f64 { W::GIVEN }", &["E0164"]),
+        ("fn g<W: A<3, u8> + A<3, u8>>() -> f64 { W::GIVEN }", &[]),
+        ("fn g<W: A<3, u8> + B>() -> f64 { W::GIVEN }", &[]),
+        ("fn g<W: B>() -> f64 { W::GIVEN }", &[]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{items}{function}\n")), codes, "{function}");
+    }
+}
+
+#[test]
+fn a_trait_constant_read_through_a_type_with_two_impls_of_its_trait_is_e0164() {
+    // §3.7.1, §3.7.8: `S::GIVEN` reads as `S::f()` is called: two `impl`s of `A` for `S` are two candidates of one rank in either
+    // order, with constant or type arguments; one `impl`, or an inherent `GIVEN` (rank 1), is one
+    let read = "fn g() -> f64 { S::GIVEN }\n";
+    for (items, codes) in [
+        ("trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\n", &["E0164"][..]),
+        ("trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\n", &["E0164"]),
+        ("trait A<T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<u16> for S { const GIVEN: f64 = 20.0; }\nimpl A<u8> for S {}\n", &["E0164"]),
+        ("trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<3, u8> for S {}\n", &[]),
+        ("trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl S { const GIVEN: f64 = 1.0; }\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\n", &[]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{items}{read}")), codes, "{items}");
+    }
+}
+
+#[test]
+fn a_trait_constant_read_through_its_trait_is_e0181() {
+    // §3.7.1: `A::GIVEN` names no type for `Self`, so no `impl` gives the constant; `S::GIVEN` does
+    let items = "trait A { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A for S { const GIVEN: f64 = 20.0; }\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ A::GIVEN }}\n")), ["E0181"]);
+    assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ S::GIVEN }}\n")), Vec::<&str>::new());
+}
+
+#[test]
+fn a_trait_that_requires_one_supertrait_twice_gives_its_constant_twice() {
+    // §3.7.3, §3.7.8: each supertrait clause is its own requirement, so `trait B<const M: usize>: A<{ M + 1 }, u8> + A<M, u8>`
+    // gives `GIVEN` two candidates of one rank, read through `Self` in `B` or through `W: B<2>`; the same clause written twice
+    // is one, and a body that does not read `GIVEN` is clean
+    let items = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\nimpl B<2> for S {}\n";
+    for (written, codes) in [
+        ("trait B<const M: usize>: A<{ M + 1 }, u8> + A<M, u8> { fn d(self) -> f64 { Self::GIVEN } }\n", &["E0164"][..]),
+        ("trait B<const M: usize>: A<{ M + 1 }, u8> + A<M, u8> {}\nfn g<W: B<2>>() -> f64 { W::GIVEN }\n", &["E0164"]),
+        ("trait B<const M: usize>: A<{ M + 1 }, u8> + A<{ M + 1 }, u8> { fn d(self) -> f64 { Self::GIVEN } }\n", &[]),
+        ("trait B<const M: usize>: A<{ M + 1 }, u8> + A<M, u8> { fn d(self) -> f64 { 5.0 } }\n", &[]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{items}{written}")), codes, "{written}");
+    }
+}
+
+#[test]
+fn a_trait_function_called_through_a_type_with_two_impls_of_its_trait_is_e0164() {
+    // §3.7.8, §3.7.9: `S::z()` is looked up as `S::GIVEN` is read: two `impl`s of `A` for `S` are two candidates of one rank in
+    // either order, which arguments that both take leave two; arguments that one takes narrow them to it; `A::z()` names no
+    // type for `Self`
+    let two = "trait A<const N: usize> { fn z() -> f64 { 99.0 } fn q(x: f64) -> f64 { x } }\nstruct S {}\nimpl A<2> for S { fn z() -> f64 { 20.0 } }\nimpl A<3> for S { fn z() -> f64 { 30.0 } }\n";
+    let swapped = "trait A<const N: usize> { fn z() -> f64 { 99.0 } fn q(x: f64) -> f64 { x } }\nstruct S {}\nimpl A<3> for S { fn z() -> f64 { 30.0 } }\nimpl A<2> for S { fn z() -> f64 { 20.0 } }\n";
+    let narrowed = "trait A<T> { fn q(x: T) -> f64; }\nstruct S {}\nimpl A<f64> for S { fn q(x: f64) -> f64 { x } }\nimpl A<bool> for S { fn q(x: bool) -> f64 { 1.0 } }\n";
+    for (items, call, codes) in [
+        (two, "S::z()", &["E0164"][..]),
+        (swapped, "S::z()", &["E0164"]),
+        (two, "S::q(1.0)", &["E0164"]),
+        (narrowed, "S::q(1.0)", &[]),
+        (narrowed, "S::q(true)", &[]),
+        (two, "A::z()", &["E0181"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ {call} }}\n")), codes, "{call}: {items}");
+    }
 }

@@ -15,7 +15,6 @@
 use super::FunctionLowering;
 use crate::elaboration::digital::events::Disjunct;
 use crate::elaboration::analog::expansion::Environment;
-use super::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::patterns::PatternSubject;
 use crate::elaboration::analog::symbolic::{ExpandedBody, SymbolicFlow, SymbolicStep};
@@ -72,7 +71,7 @@ impl FunctionLowering<'_, '_, '_> {
             named
         };
         let instance = if self.is_trait_function(target) {
-            vec![ConcreteValue::Type(receiver_type)]
+            self.values().trait_function_instance(scope, call, target, receiver)?
         } else if self.is_generic_impl_item(target) {
             self.values().method_impl_arguments(scope, call, target, receiver)?
         } else {

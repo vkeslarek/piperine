@@ -557,6 +557,16 @@ impl ValueLowering<'_, '_, '_> {
         {
             return self.digital().lower_builtin_read(scope, expr, builtin, *receiver, ty, origin);
         }
+        // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function the instance dispatches to, for its instance (`methods.rs`)
+        if let Some(dispatched) = self.associated_function(scope, expr) {
+            let (function, instance) = dispatched?;
+            if scope.analog.differentiated {
+                return self.analog().expand_associated_call(scope, expr, function, instance);
+            }
+            let lowered = self.lower_arguments(scope, expr, function)?;
+            let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
+            return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
+        }
         // a `fn` called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated && !self.state.design.call_is_probe(expr) && let Some(expanded) = self.analog().expand_function_call(scope, expr) {
             return expanded;
@@ -954,6 +964,21 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// The read `expr` of the `const` item `decl`, folded under the substitution in force: a composite one written out where it
+    /// is read (`consts/imported.rs`).
+    fn lower_constant(&mut self, scope: &mut ElaboratorScope, decl: crate::pom::DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.state.constants.is_composite_constant(decl) {
+            return self.lower_composite_constant(scope, decl, expr, ty, origin);
+        }
+        match self.state.constants.constant(decl) {
+            Ok(value) => Some(self.constant_expression(value, ty, origin)),
+            Err(fault) => {
+                self.const_fault(&fault, "a `const`");
+                None
+            }
+        }
+    }
+
     /// A name: a `const` (folded), a param of the body (a read), a local.
     fn lower_path(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
@@ -966,16 +991,23 @@ impl ValueLowering<'_, '_, '_> {
             self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
             return None;
         };
+        // `W::GIVEN`: the constant of the `impl` the type `W` stands for chooses, or its trait's default for that `impl` (§3.7.1),
+        // as the constant evaluator reads it
+        match self.state.constants.associated_item(expr) {
+            Ok(Some(read)) => {
+                let outer = self.state.constants.set_substitution(read.substitution);
+                let lowered = self.lower_constant(scope, read.item, expr, ty, origin);
+                self.state.constants.set_substitution(outer);
+                return lowered;
+            }
+            Ok(None) => {}
+            Err(fault) => {
+                self.const_fault(&fault, "a `const`");
+                return None;
+            }
+        }
         match &self.state.design.declaration_data(decl).kind {
-            // A composite `const` is written out where it is read (`consts/imported.rs`).
-            DeclarationKind::Const(_) if self.state.constants.is_composite_constant(decl) => self.lower_composite_constant(scope, decl, expr, ty, origin),
-            DeclarationKind::Const(_) => match self.state.constants.constant(decl) {
-                Ok(value) => Some(self.constant_expression(value, ty, origin)),
-                Err(fault) => {
-                    self.const_fault(&fault, "a `const`");
-                    None
-                }
-            },
+            DeclarationKind::Const(_) => self.lower_constant(scope, decl, expr, ty, origin),
             // A unit variant is a value of its enum (§1.3.5).
             DeclarationKind::Variant(_) => match (EnumLayout::variant_tag(self.state.design, decl), &ty) {
                 (Some(position), ValueType::Enum(id)) => Some(self.emit(Expression::VariantOf { value_type: *id, variant: position as u32, fields: Vec::new() }, ty, origin)),

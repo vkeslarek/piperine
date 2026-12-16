@@ -45,8 +45,9 @@ pub struct ImplEntry {
     pub declaration: DeclarationId,
     /// The trait it implements, `None` for an inherent `impl`.
     pub trait_declaration: Option<DeclarationId>,
-    /// The arguments the trait is written with, as written (`impl Resolve<Driven> for Wire`).
-    pub trait_arguments: Vec<BodyTypeId>,
+    /// The arguments the trait is written with, as written, types and constants by position (`impl Resolve<Driven> for
+    /// Wire`, `impl A<2, u8> for S`).
+    pub trait_arguments: Vec<GenericArgumentNode>,
     /// The library trait of `std` it implements (`Repr`, `PartialEq`, an operator trait), whose meaning the core gives:
     /// the language item of `trait_decl`. `None` for an inherent `impl` and a model's own trait.
     pub language_trait: Option<LanguageItem>,
@@ -112,9 +113,9 @@ impl<'d> ImplTable<'d> {
     /// type itself (or left out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty`
     /// is defined only then.
     pub fn has_plain_partial_eq(&self, ty: &CheckedType) -> bool {
-        let is_bool = |argument: &BodyTypeId| self.design.language_items().names(self.design.type_resolution(*argument), LanguageItem::Bool);
-        let is_self = |entry: &ImplEntry, argument: &BodyTypeId| match (&entry.target, self.design.type_resolution(*argument)) {
-            (ImplTarget::Declared(own), PomResolution::Declaration(named)) => *own == named,
+        let is_bool = |argument: &GenericArgumentNode| matches!(argument, GenericArgumentNode::Type(ty) if self.design.language_items().names(self.design.type_resolution(*ty), LanguageItem::Bool));
+        let is_self = |entry: &ImplEntry, argument: &GenericArgumentNode| match (&entry.target, argument) {
+            (ImplTarget::Declared(own), GenericArgumentNode::Type(ty)) => self.design.type_resolution(*ty) == PomResolution::Declaration(*own),
             _ => false,
         };
         self.impls.iter().filter(|entry| entry.language_trait == Some(LanguageItem::PartialEq) && self.targets(entry, ty)).any(|entry| {
@@ -153,18 +154,24 @@ impl<'d> ImplTable<'d> {
     /// `ty`: the item of the `impl` of that trait for `ty`, else the trait's own when it has a
     /// body or a value. `None` when `ty` does not implement the trait.
     pub fn implementation(&self, trait_item: DeclarationId, ty: &CheckedType, oracle: BoundOracle<'_>) -> Option<DeclarationId> {
-        let trait_decl = self.design.declaration_data(trait_item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_)))?;
-        let name = self.design.declaration_data(trait_item).name.as_ref()?.text.clone();
-        let entry = self.impls.iter().find(|entry| entry.trait_declaration == Some(trait_decl) && self.applies(entry, ty, oracle))?;
-        // a derive has no items of its own: the trait's own function is the derived one
-        if entry.derived {
-            return Some(trait_item);
-        }
-        match self.item(entry.declaration, &name) {
+        self.implementations(trait_item, ty, oracle).into_iter().next().map(|(_, item)| item)
+    }
+
+    /// What each `impl` of the trait of `trait_item` that applies to `ty` gives for it, in declaration order, with the `impl`:
+    /// its own item, else the trait's default (a derive's is the trait's own function). Two `impl`s of one trait with other
+    /// arguments (`impl A<2, u8> for S`, `impl A<3, u8> for S`) give two, even when both take the default.
+    pub fn implementations(&self, trait_item: DeclarationId, ty: &CheckedType, oracle: BoundOracle<'_>) -> Vec<(DeclarationId, DeclarationId)> {
+        let Some(trait_decl) = self.design.declaration_data(trait_item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_))) else { return Vec::new() };
+        let Some(name) = self.design.declaration_data(trait_item).name.as_ref().map(|name| name.text.clone()) else { return Vec::new() };
+        let applying: Vec<&ImplEntry> = self.impls.iter().filter(|entry| entry.trait_declaration == Some(trait_decl) && self.applies(entry, ty, oracle)).collect();
+        let given = |entry: &ImplEntry| match self.item(entry.declaration, &name) {
+            // a derive has no items of its own: the trait's own function is the derived one
+            _ if entry.derived => Some(trait_item),
             Some(own) => Some(own),
             None if self.has_default(trait_item) => Some(trait_item),
             None => None,
-        }
+        };
+        applying.into_iter().filter_map(|entry| given(entry).map(|item| (entry.declaration, item))).collect()
     }
 
     /// What every `impl` of the trait of `trait_item` gives for it: the `impl`s' own items. A call through a bound
@@ -286,7 +293,7 @@ impl<'d> ImplTable<'d> {
             Some(path) => {
                 let segment = design.path_node(path).segments.last()?;
                 let arguments = match &segment.arguments {
-                    Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args.iter().filter_map(|arg| if let GenericArgumentNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
+                    Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args.clone(),
                     _ => Vec::new(),
                 };
                 match segment.resolution {

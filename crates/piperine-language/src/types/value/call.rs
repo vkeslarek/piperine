@@ -155,8 +155,13 @@ impl ExpressionTyping<'_, '_> {
 
     /// A call of a function of the reachable set: arguments against the declared parameters,
     /// the declared result as the type.
-    fn function_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
-        let function = self.overload_of(function, args);
+    pub(in crate::types) fn function_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        // `W::f(..)`, `Self::f(..)`, `S::f(..)` of a trait's function with no `self`: the lookup a trait's constant is read by
+        // (`associated_items.rs`), which leaves the function a named type's one `impl` writes, or the call it types itself
+        let function = match self.trait_item_call(expr, callee, function, args) {
+            ControlFlow::Break(typed) => return typed,
+            ControlFlow::Continue(function) => function,
+        };
         self.require_visible_at(callee, function);
         self.function_arguments_fit(callee, function)?;
         // `include_str` is typed by its own rules, not as a call of its declaration (§20)
@@ -178,9 +183,6 @@ impl ExpressionTyping<'_, '_> {
         self.modules().emitting_call(expr, function);
         self.check_call_class(expr, function);
         if self.is_trait_function(function) {
-            if let Some(typed) = self.trait_function_of_type(expr, callee, function, args) {
-                return typed;
-            }
             return self.trait_path_call(expr, function, args);
         }
         // `emit` is typed as any function with a named variadic, then held to the rules of a record site (§19)
@@ -480,7 +482,7 @@ impl ExpressionTyping<'_, '_> {
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
         for receiver in crate::types::traits::reference_ranks::ReferenceRanks::of(&carrier) {
-            match lookup.candidates(&receiver, name, calling_crate, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+            match crate::types::generics::bounds::BoundCheck::new(self).method_candidates(&receiver, name, calling_crate) {
                 MethodCandidates::One(_) if on_array => {
                     self.array_of_carriers_method(expr, method);
                     return ControlFlow::Break(());

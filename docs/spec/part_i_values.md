@@ -471,7 +471,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
-| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None`, `[]` or a float literal fixed only by a later use (§1.4.4); two impls of `Lift` that accept one argument (§3.2.3) | elaboration |
+| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None`, `[]` or a float literal fixed only by a later use (§1.4.4); two impls of `Lift` that accept one argument (§3.2.3); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
 | `E0182` | an `as` with no `As` impl for the pair, that is no row of §1.4.5 | elaboration |
 | `E0183` | a variable read before it was assigned ([§1.7.5](#17-statements-and-blocks)); an assignment to something that is not a place ([§1.5.12](#15-expressions)) | elaboration |
 
@@ -1669,8 +1669,19 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 
 - **§3.7.1** A trait holds functions and constants. A function may have a body, its default,
   or end in `;`. A constant may have a value, its default, or none. A trait holds no type.
+  A constant of a trait is read through a type, `S::NAME`, `W::NAME` or `Self::NAME`, as a function of its trait with no
+  parameter is called: the lookup of §3.7.8 gives its candidates (a bound's trait with the arguments the bound writes, a
+  supertrait with those its clause writes under them, the ranks of a named type), and two candidates left in one rank are
+  `E0164`. Each instance reads the constant of the one `impl` of the trait for the type whose arguments fit those the read
+  gives the trait; an `impl` that leaves the constant out reads the trait's default instantiated for that `impl`, `Self` the
+  type and the trait's parameters the `impl`'s arguments, so a default that reads `N` or `Self::OTHER` has one value per
+  `impl`, never the value of another. `Tr::NAME`, read through the trait itself, names no type for `Self` (`E0181`).
 - **§3.7.2** Inside a trait and inside an `impl`, `Self` is the type the trait is implemented
-  for, and `Self::NAME` one of its associated items.
+  for, and `Self::NAME` one of its associated items. Inside an `impl` of a trait, `Self::NAME` reads the item the `impl` writes
+  itself first, then the inherent items of the type, then the items of the trait the `impl` implements, and of its supertraits,
+  with the arguments the `impl` writes, as a bound `Self: Tr<..>` gives them: the trait's default for that `impl`. Through a
+  named type, `S::NAME` reads an inherent item of that name before any trait's, whatever order the `impl`s are written in
+  (§3.7.8).
 - **§3.7.3** `trait A: B + C` makes `B` and `C` supertraits of `A`: a type that implements `A`
   **MUST** implement `B` and `C`, and the items of `B` and `C` may be used on `Self` inside
   `A`.
@@ -1681,7 +1692,12 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 - **§3.7.5** An `impl` may be generic, and its type may be a generic parameter:
   `impl<T: Repr> Describe for T {}` implements `Describe` for every type that implements `Repr`.
 - **§3.7.6** For one trait and one type at most one `impl` applies. Two `impl`s of a trait
-  that both apply to some type are an error, whether or not that type is used. Two inherent `impl`s whose headers overlap
+  that both apply to some type are an error, whether or not that type is used. A parameter left open by both `impl`s stands
+  for any type, one written later included, so bounds that no type written today meets together do not keep two `impl`s apart
+  (`impl<T: P> C<T> for S` beside `impl<T: Q> C<T> for S` is an error); a named type is judged by the `impl`s written for it. A parameter bound to a use of a generic named type (`W<T2>`, `W<{ N + 1 }>`)
+  is judged the same way, by the `impl`s written for `W`, each self type's arguments compared with the use's by the one comparison
+  of §3.8.10.
+  Two inherent `impl`s whose headers overlap
   (the test of this rule) that both declare a function `f` are `E0162` at the second: `impl Bit { fn rise }` beside
   `impl Bit<Logic> { fn rise }` (one nature, two types) stays legal and `impl<T> W<T> { fn f }` beside `impl W<u8> { fn f }` is
   refused.
@@ -1696,12 +1712,18 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   traits implemented for `T`, the trait being in scope or not, by an `impl` the crate of the call can see (one written in that
   crate or in a crate it depends on). If `x` is a reference that reads a value of type `V`, the same two ranks follow for `V`.
   An `Event` in a guard or a reaction body takes that second step as a reference does (the ranks of `Event`, then those of
-  `bool`). Two candidates in one rank are `E0164` naming both; the call is then written by path. A function of a trait is also called by a path, `Tr::f(x)` or `T::f(x)`, where the trait
+  `bool`). The candidates that several `impl`s of one trait give
+  are first narrowed by the call's arguments, as an operator's right operand chooses its `impl` (`Shl<UInt<M>>`, `Shl<Int<M>>`);
+  two candidates left in one rank are `E0164` naming both; the call is then written by path. A function of a trait is also called by a path, `Tr::f(x)` or `T::f(x)`, where the trait
   need not be in scope; the path form chooses among `Tr`'s impls the nature's first, then the value's. Rank 2 holds only what the
   calling crate can see, so `self.changed()` inside `std` has `std`'s candidates alone.
 - **§3.7.9** A function whose first parameter is `self` is a method. One without `self` is an
   associated function and is called by a path, `Logic::wired(d)`. `self` is written first and
-  only in an `impl` or a trait.
+  only in an `impl` or a trait. A trait's associated function is called through a type, `S::f(..)`, `W::f(..)` or
+  `Self::f(..)`, by the lookup, the dispatch and the instance a trait's constant is read by (§3.7.1): the candidates the
+  call's arguments leave, two of them `E0164`, and in each instance the function of the one `impl` chosen or the trait's
+  default for it. `Tr::f(..)`, called through the trait itself, takes `Self` from the type its position expects, as
+  `Default::default()` does (§1.4.4), and is `E0181` where the position gives no type.
 - **§3.7.10** A trait is named in three places: after a generic parameter as a bound
   ([§3.8](#38-generics-and-bounds)), after `impl` in `impl Tr for T`, and inside
   `#[derive(…)]`. A trait is not a type: a trait named where a type stands is `E0189`.
@@ -1729,7 +1751,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8) | elaboration |
+| `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8), or of a constant read or an associated function called through a type or a type parameter (§3.7.1, §3.7.9): two `impl`s of one trait for a named type, two bounds (or two supertrait clauses) that give one trait other arguments | elaboration |
 | `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4) | elaboration |
 
 **Examples**
@@ -1806,7 +1828,13 @@ generic_arg    ::= type | literal | '-' literal | block
   `[f64; N + 1]`, is compared by value there. Inside the item, a value of a type parameter
   offers what the bounds of the parameter offer.
 - **§3.8.10** Two uses of a generic item with equal arguments are the same instance, and a
-  generic type with equal arguments is the same type.
+  generic type with equal arguments is the same type. Every rule that asks whether written arguments fit given ones (two
+  `impl`s that overlap, §3.7.6; a bound met by an `impl`, §3.8.7; the `impl` a call, a bound or a constant read chooses,
+  §3.7.1 and §3.7.8) compares them by one comparison: a type fits the same type and a constant the same value once folded;
+  a parameter left open (one of an `impl`'s own, or one the rule names free) fits any argument its bounds admit, the same
+  argument at every place it is written; a constant expression over such a parameter (`W<{ N + 1 }>` against `W<K>`) fits
+  once the parameter has its argument, and until then is undecided: §3.7.6 counts an undecided pair as an overlap, and no
+  choice is made by one.
 
 **Errors**
 

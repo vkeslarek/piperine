@@ -23,8 +23,9 @@ use super::{ResolveContext, Output};
 enum NameFrame {
     /// The generic parameters that are children of this declaration.
     Generics(DeclarationId),
-    /// What `Self` names here.
-    SelfType(PomResolution),
+    /// What `Self` names here, the trait the `impl` it is written in implements (none in a trait or an inherent `impl`), and that
+    /// `impl` (none in a trait).
+    SelfType(PomResolution, Option<PomResolution>, Option<DeclarationId>),
     /// The members of this module: its ports, params, signals and body `let`s.
     Module(DeclarationId),
     /// Names bound one after another (a block's `let`s, a binder's pattern,
@@ -114,14 +115,12 @@ impl Names<'_, '_> {
                 for p in &t.supertraits {
                     self.path(*p, Prefer::Types);
                 }
-                self.frames.push(NameFrame::SelfType(PomResolution::Declaration(id)));
+                self.frames.push(NameFrame::SelfType(PomResolution::Declaration(id), None, None));
                 self.children(id);
                 self.frames.pop();
             }
             DeclarationKind::Impl(i) => {
-                if let Some(t) = i.trait_ {
-                    self.path(t, Prefer::Types);
-                }
+                let implemented = i.trait_.map(|t| self.path(t, Prefer::Types));
                 let self_res = match &design.type_node(i.self_value_type).kind {
                     // the type an `impl` is written for is a type position: an alias there is `E0382` (§8.6.11, §8.6.14)
                     BodyTypeKind::Path(p) => {
@@ -134,7 +133,7 @@ impl Names<'_, '_> {
                         PomResolution::Unresolved
                     }
                 };
-                self.frames.push(NameFrame::SelfType(self_res));
+                self.frames.push(NameFrame::SelfType(self_res, implemented, Some(id)));
                 self.children(id);
                 self.frames.pop();
             }
@@ -412,10 +411,10 @@ impl Names<'_, '_> {
                         return Some(PomResolution::Declaration(c));
                     }
                 }
-                NameFrame::SelfType(res) if name == crate::msl::words::PathWord::SELF_TYPE => {
+                NameFrame::SelfType(res, ..) if name == crate::msl::words::PathWord::SELF_TYPE => {
                     return (*res != PomResolution::Unresolved).then_some(*res);
                 }
-                NameFrame::SelfType(_) => {}
+                NameFrame::SelfType(..) => {}
             }
         }
         if name == crate::msl::words::PathWord::SELF_TYPE {
@@ -434,10 +433,23 @@ impl Names<'_, '_> {
     fn path(&mut self, id: PathId, prefer: Prefer) -> PomResolution {
         let ctx = self.context;
         let node = ctx.design.path_node(id);
-        let walked = {
+        let mut walked = {
             let this = &*self;
             ctx.walk(&node.segments, this.namespace, prefer, &mut Vec::new(), &mut |_, name, prefer, visiting| this.lookup(name, prefer, visiting))
         };
+        // `Self::NAME` in an `impl` of a trait: the `impl`'s own item first, then what the type gives (its inherent items first),
+        // then the trait's (§3.7.2)
+        if let [head, member] = node.segments.as_slice()
+            && head.name.text == crate::msl::words::PathWord::SELF_TYPE
+            && walked.resolution.len() == 2
+        {
+            let own = self.own_implementation_item(&member.name.text);
+            let implemented = matches!(walked.error, Some(WalkError::Missing { at: 1 })).then(|| self.implemented_item(&member.name.text)).flatten();
+            if let Some(item) = own.or(implemented) {
+                walked.resolution[1] = PomResolution::Declaration(item);
+                walked.error = None;
+            }
+        }
         for (i, res) in walked.resolution.iter().enumerate() {
             self.out.segments.push((id, i, *res));
         }
@@ -459,6 +471,35 @@ impl Names<'_, '_> {
             }
         }
         walked.resolution.last().copied().unwrap_or(PomResolution::Unresolved)
+    }
+}
+
+impl Names<'_, '_> {
+    /// The function or constant `name` the `impl` of a trait around writes itself: what `Self::NAME` names there before any item
+    /// of the type (§3.7.2). `None` outside an `impl` of a trait.
+    fn own_implementation_item(&self, name: &str) -> Option<DeclarationId> {
+        let (implemented, holder) = self.frames.iter().rev().find_map(|frame| match frame {
+            NameFrame::SelfType(_, implemented, holder) => Some((*implemented, *holder)),
+            _ => None,
+        })?;
+        implemented?;
+        let design = self.context.design;
+        design.declaration_data(holder?).children.iter().copied().find(|child| {
+            let data = design.declaration_data(*child);
+            matches!(data.kind, DeclarationKind::Fn(_) | DeclarationKind::Const(_)) && data.name.as_ref().is_some_and(|written| written.text == name)
+        })
+    }
+
+    /// The item `name` of the trait the `impl` around implements, or of a trait it requires (§3.7.2, §3.7.3): what `Self::NAME`
+    /// names in an `impl` of a trait when the type the `impl` is written for has no item of that name (`impl<T: P> A for T`, a
+    /// trait's default). The link names the trait's declaration; which `impl` gives the item is the check's to judge.
+    fn implemented_item(&self, name: &str) -> Option<DeclarationId> {
+        let implemented = self.frames.iter().rev().find_map(|frame| match frame {
+            NameFrame::SelfType(_, implemented, _) => Some(*implemented),
+            _ => None,
+        })??;
+        let PomResolution::Declaration(trait_declaration) = implemented else { return None };
+        self.context.through_supertraits(trait_declaration, name, &mut Vec::new())
     }
 }
 

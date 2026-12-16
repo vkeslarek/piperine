@@ -50,7 +50,7 @@ SM-06	part_i_values.md	### 3.9 Constants	depend on itself, directly or through a
 SM-12	part_i_values.md	### 1.5 Expressions	**an element of a local array included**	
 SM-16	appendix_h_library.md	## H.2 Float types	Every `f64` method has its derivative in the last column.	
 SM-16	appendix_h_library.md	## H.2 Float types	**Float `%`.**	
-NAME-06	part_i_values.md	### 3.7 Traits	| `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8) | elaboration |	
+NAME-06	part_i_values.md	### 3.7 Traits	| `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8), or of a constant read or an associated function called through a type or a type parameter (§3.7.1, §3.7.9): two `impl`s of one trait for a named type, two bounds (or two supertrait clauses) that give one trait other arguments | elaboration |	
 EVAL-05	part_iv_behavior.md	### 14.7 `limit`	a `limit` result read in a reaction is `x` and no error		T274
 SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are kept in the metadata, and the host is never answered `E0801` for them.		T310
 SM-03	part_vi_io.md	## 21. Metadata	A **named `let`** is such an item	

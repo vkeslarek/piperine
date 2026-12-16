@@ -1,0 +1,377 @@
+//! A trait's item reached through a type (§3.7.1, §3.7.8, §3.7.9): `W::NAME`, `Self::NAME` and `S::NAME` read a constant, and
+//! `W::f(..)`, `Self::f(..)` and `S::f(..)` call a function with no `self`, by one lookup, one dispatch and one instancing; a
+//! constant is read as the call of a function with no parameter is made. The lookup gives the candidates: the traits that bound
+//! a type parameter, a trait's own `Self` with its supertraits, the trait an `impl` implements for the `Self` of its items, and
+//! the ranks of a named type; a call's arguments narrow them. Two candidates left are `E0164`; one is recorded as the
+//! [`AssociatedRead`] the instance dispatches, so the item is the one of the `impl` chosen, or the trait's default instantiated
+//! for that `impl`.
+
+use crate::msl::words::PathWord;
+use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FnParamData, GenericParamData, PomResolution};
+
+use std::ops::ControlFlow;
+
+use super::ExpressionTyping;
+use crate::types::generics::inference::Inference;
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, GenericValue, Substitution, TraitArguments};
+
+/// What the lookup of an item through a type gives.
+enum AssociatedLookup {
+    /// One candidate, which the instance dispatches.
+    Read(AssociatedRead),
+    /// No trait gives the item through this type: it is read or called as the path names it (a free item).
+    AsNamed,
+    /// Rank 1 of the lookup: the item an inherent `impl` of the type writes, which no instance changes.
+    Inherent(DeclarationId),
+    /// The lookup reported its diagnostic (`E0164`, `E0181`).
+    Refused,
+}
+
+impl From<Option<AssociatedRead>> for AssociatedLookup {
+    /// A read when there is one, else the item as it is named.
+    fn from(read: Option<AssociatedRead>) -> AssociatedLookup {
+        read.map_or(AssociatedLookup::AsNamed, AssociatedLookup::Read)
+    }
+}
+
+impl ExpressionTyping<'_, '_> {
+    /// Judges the read `expr` of the constant `constant` through a type, and records how the instance dispatches it. Nothing
+    /// is recorded for a constant that is no trait's (a free `const`, an inherent `impl`'s), which is read as it is named.
+    pub(super) fn associated_constant(&mut self, expr: BodyExpressionId, constant: DeclarationId) {
+        if let AssociatedLookup::Read(read) = self.associated_item(expr, constant, &[]) {
+            self.record_read(expr, read);
+        }
+    }
+
+    /// The call `expr` of the function `function` with no `self` through a type (`W::f(..)`, `Self::f(..)`, `S::f(..)`,
+    /// `Tr::f(..)`), which the callee path `callee` names, by the lookup a constant is read by. Through a named type whose one
+    /// `impl` left writes the function, the call is of that function (`Continue`), typed as any call of it is, its `impl`'s
+    /// parameters read from the call; otherwise the call is typed by the trait's declaration with `Self` the type and the
+    /// trait's parameters the arguments of the candidate, and recorded for the instance to dispatch (`Break`, with the call's
+    /// type). `Continue(function)` for a call that is no such call (a function with a `self`, a path with no owner, an item of
+    /// no trait).
+    pub(super) fn trait_item_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> ControlFlow<Option<CheckedType>, DeclarationId> {
+        let design = self.state.design;
+        let takes_self = design.declaration_data(function).children.iter().any(|child| matches!(&design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return ControlFlow::Continue(function) };
+        if takes_self || design.path_node(*path).segments.len() < 2 || !self.of_a_trait(function) {
+            return ControlFlow::Continue(function);
+        }
+        match self.associated_item(callee, function, args) {
+            AssociatedLookup::Read(read) => {
+                if let Some(own) = self.written_by_named_implementation(callee, &read) {
+                    return ControlFlow::Continue(own);
+                }
+                let Some((params, ret)) = self.associated_signature(&read) else { return ControlFlow::Break(None) };
+                let item = read.item;
+                self.record_read(callee, read);
+                ControlFlow::Break(self.finish_call(expr, callee, item, params, ret, args))
+            }
+            // a trait's own function no candidate gives: the type does not implement its trait
+            AssociatedLookup::AsNamed if self.trait_declaring(function).is_some() => {
+                self.unimplemented_call(expr, callee, args);
+                ControlFlow::Break(None)
+            }
+            AssociatedLookup::AsNamed => ControlFlow::Continue(function),
+            AssociatedLookup::Inherent(item) => ControlFlow::Continue(item),
+            AssociatedLookup::Refused => ControlFlow::Break(None),
+        }
+    }
+
+    /// Records the read `read` of the path `expr` for the instance to dispatch, and reaches every item it may dispatch to, as a
+    /// call through a bound reaches every `impl`'s function.
+    fn record_read(&mut self, expr: BodyExpressionId, read: AssociatedRead) {
+        self.reach(read.item);
+        let implementations = self.state.traits.implementations_of(read.item);
+        implementations.into_iter().for_each(|implementation| self.reach(implementation));
+        self.state.result.associated_reads.insert(expr, read);
+    }
+
+    /// The function the `impl` `read` names writes itself, when the path `callee` reaches it through a named type (no `Self`, no
+    /// type parameter): no instance chooses another, so the call is of it.
+    fn written_by_named_implementation(&self, callee: BodyExpressionId, read: &AssociatedRead) -> Option<DeclarationId> {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return None };
+        let [.., owner, member] = design.path_node(*path).segments.as_slice() else { return None };
+        let through_parameter = matches!(owner.resolution, PomResolution::Declaration(parameter) if matches!(design.declaration_data(parameter).kind, DeclarationKind::GenericParam(_)));
+        if owner.name.text == PathWord::SELF_TYPE || through_parameter {
+            return None;
+        }
+        self.own_item(read.implementation?, AssociatedName::function(&member.name.text))
+    }
+
+    /// The function or constant `name` the `impl` `entry` writes itself, when it does.
+    fn own_item(&self, entry: DeclarationId, name: AssociatedName<'_>) -> Option<DeclarationId> {
+        let design = self.state.design;
+        design.declaration_data(entry).children.iter().copied().find(|child| {
+            let data = design.declaration_data(*child);
+            let kind = match data.kind {
+                DeclarationKind::Fn(_) => AssociatedKind::Function,
+                DeclarationKind::Const(_) => AssociatedKind::Constant,
+                _ => return false,
+            };
+            kind == name.kind && data.name.as_ref().is_some_and(|written| written.text == name.text)
+        })
+    }
+
+    /// `E0187` for the call `expr` whose callee path `callee` names a trait's function through a type that does not implement
+    /// the trait (§3.7.8); the arguments are still checked.
+    fn unimplemented_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) {
+        let design = self.state.design;
+        let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return };
+        let segments = &design.path_node(*path).segments;
+        let [.., owner, member] = segments.as_slice() else { return };
+        let message = format!("`{}` does not implement the trait that gives `{}` (§3.7.8)", owner.name.text, member.name.text);
+        self.checker.coded(file, "E0187", span, message, "a type that does not implement the trait");
+        for argument in args {
+            self.infer(argument.value);
+        }
+    }
+
+    /// The lookup of the item `item` (a constant, or a function with no `self`) the path `expr` reaches through a type, `arguments`
+    /// a call's arguments, which narrow the candidates.
+    fn associated_item(&mut self, expr: BodyExpressionId, item: DeclarationId, arguments: &[BodyArgument]) -> AssociatedLookup {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(expr).kind else { return AssociatedLookup::AsNamed };
+        let segments = design.path_node(*path).segments.clone();
+        let ([.., owner, member], true) = (segments.as_slice(), self.of_a_trait(item)) else { return AssociatedLookup::AsNamed };
+        let name = match design.declaration_data(item).kind {
+            DeclarationKind::Fn(_) => AssociatedName::function(&member.name.text),
+            _ => AssociatedName::constant(&member.name.text),
+        };
+        let lookup = match owner.resolution {
+            _ if segments.len() == 2 && owner.name.text == PathWord::SELF_TYPE => self.item_through_self(expr, name, arguments),
+            PomResolution::Declaration(parameter) if matches!(design.declaration_data(parameter).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. })) => {
+                self.item_through_bounds(expr, parameter, name, arguments)
+            }
+            _ => match self.path_owner_type(expr) {
+                Some(owner_type) => self.item_through_type(expr, &owner_type, name, arguments),
+                None => self.item_through_no_type(expr, name),
+            },
+        };
+        lookup
+    }
+
+    /// Whether `item` is declared in a trait or in an `impl` of one.
+    fn of_a_trait(&self, item: DeclarationId) -> bool {
+        let design = self.state.design;
+        design.declaration_data(item).parent.is_some_and(|parent| match &design.declaration_data(parent).kind {
+            DeclarationKind::Trait(_) => true,
+            DeclarationKind::Impl(data) => data.trait_.is_some(),
+            _ => false,
+        })
+    }
+
+    /// `Self::NAME` at `expr`: in a trait, read through the trait's own `Self` as through a bound; in an `impl` of a trait,
+    /// through the type the `impl` is written for, the inherent `impl`s of that type first, then the trait the `impl`
+    /// implements with the arguments its header gives it, as a bound `Self: Tr<..>` gives them; in an inherent `impl`, through
+    /// its type.
+    fn item_through_self(&mut self, expr: BodyExpressionId, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
+        let design = self.state.design;
+        let Some(owner) = self.enclosing_impl_or_trait(expr) else { return AssociatedLookup::AsNamed };
+        let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { return self.item_through_bounds(expr, owner, name, arguments) };
+        let (written, self_value_type) = (data.trait_, data.self_value_type);
+        let Some(receiver) = self.lower_type_quietly(self_value_type) else { return AssociatedLookup::AsNamed };
+        let implemented = written.and_then(|path| design.path_node(path).segments.last().map(|segment| segment.resolution));
+        let Some(PomResolution::Declaration(trait_declaration)) = implemented else { return self.item_through_type(expr, &receiver, name, arguments) };
+        // the `impl`'s own item first, then the inherent items of the type, then the trait's (§3.7.2)
+        let writes_it = self.own_item(owner, name).is_some();
+        if !writes_it && !matches!(receiver, CheckedType::Param(_)) && let Some(item) = self.inherent_item(&receiver, expr, name) {
+            return AssociatedLookup::Inherent(item);
+        }
+        let Some((_, header)) = BoundCheck::new(self).impl_header(owner, trait_declaration, &receiver) else { return AssociatedLookup::AsNamed };
+        let candidates = self.generics().seeded_candidates(vec![(trait_declaration, Some(TraitArguments { values: header, through: Substitution::new() }))], &receiver, name);
+        if candidates.is_empty() {
+            return self.item_through_type(expr, &receiver, name, arguments);
+        }
+        match self.one_bound_candidate(expr, &receiver, name, arguments, candidates) {
+            // the `impl`'s own trait is the `impl` itself; a supertrait's is chosen by its clause's arguments in the instance
+            AssociatedLookup::Read(read) => {
+                let own = self.trait_declaring(read.item) == Some(trait_declaration);
+                AssociatedLookup::Read(AssociatedRead { implementation: own.then_some(owner), ..read })
+            }
+            other => other,
+        }
+    }
+
+    /// The item `name` the inherent `impl`s of `receiver` give, when they give one: rank 1 of the lookup.
+    fn inherent_item(&mut self, receiver: &CheckedType, expr: BodyExpressionId, name: AssociatedName<'_>) -> Option<DeclarationId> {
+        let calling_crate = self.state.lookup.crate_of(self.state.design.expression_node(expr).owner);
+        let entries = BoundCheck::new(self).member_entries(receiver, name, calling_crate);
+        entries.first().filter(|(entry, _)| self.state.traits.trait_of_impl(*entry).is_none() && matches!(self.state.design.declaration_data(*entry).kind, DeclarationKind::Impl(_))).map(|(_, item)| *item)
+    }
+
+    /// `W::NAME` at `expr`, `parameter` a type parameter or a trait's own `Self`: the item of the trait that bounds it, or of a
+    /// supertrait with the arguments its clause gives under the bound's, as a method through the bound is found.
+    fn item_through_bounds(&mut self, expr: BodyExpressionId, parameter: DeclarationId, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
+        let candidates = self.generics().trait_member_candidates(parameter, name);
+        self.one_bound_candidate(expr, &CheckedType::Param(parameter), name, arguments, candidates)
+    }
+
+    /// The one of the candidates `candidates` (each the item of a trait with the arguments its bound gives it) that `expr` reaches
+    /// through `receiver`, dispatched by those arguments in the instance, once a call's arguments `arguments` narrowed them; two are
+    /// `E0164` naming each trait with its arguments, none is no item of a trait.
+    fn one_bound_candidate(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>, arguments: &[BodyArgument], candidates: Vec<(DeclarationId, Option<TraitArguments>)>) -> AssociatedLookup {
+        let reads: Vec<AssociatedRead> = candidates.into_iter().map(|(item, arguments)| AssociatedRead { item, receiver: receiver.clone(), arguments: arguments.unwrap_or_default(), implementation: None }).collect();
+        let mut reads = self.narrowed(reads, name, arguments);
+        if reads.len() > 1 {
+            let design = self.state.design;
+            let named: Vec<String> = reads.iter().map(|read| {
+                let owner = design.declaration_data(read.item).parent.and_then(|parent| design.declaration_data(parent).name.as_ref()).map_or_else(|| "a trait".to_string(), |written| written.text.clone());
+                match read.arguments.values.as_slice() {
+                    [] => owner,
+                    values => format!("{owner}<{}>", values.iter().map(|value| value.name(design)).collect::<Vec<_>>().join(", ")),
+                }
+            }).collect();
+            let help = format!("bound the type by one use of each trait that gives the {}", Self::noun(name));
+            self.report_ambiguous(expr, receiver, name.text, &named, &help);
+            return AssociatedLookup::Refused;
+        }
+        reads.pop().into()
+    }
+
+    /// `S::NAME` at `expr` through the named type `owner_type`: the ranks of the lookup on that type. Rank 1 is read as it is
+    /// named; one `impl` of a trait in rank 2, once a call's arguments `arguments` narrowed them, is the read's; two are `E0164`,
+    /// naming each `impl` by its trait's arguments.
+    fn item_through_type(&mut self, expr: BodyExpressionId, owner_type: &CheckedType, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
+        if let Some(item) = self.inherent_item(owner_type, expr, name) {
+            return AssociatedLookup::Inherent(item);
+        }
+        let calling_crate = self.state.lookup.crate_of(self.state.design.expression_node(expr).owner);
+        let entries = BoundCheck::new(self).member_entries(owner_type, name, calling_crate);
+        let reads: Vec<AssociatedRead> = entries.iter().filter_map(|(entry, item)| {
+            let trait_declaration = self.state.traits.trait_of_impl(*entry)?;
+            let declared = self.state.traits.item(trait_declaration, name.text).unwrap_or(*item);
+            Some(AssociatedRead { item: declared, receiver: owner_type.clone(), arguments: TraitArguments::default(), implementation: Some(*entry) })
+        }).collect();
+        let mut reads = self.narrowed(reads, name, arguments);
+        if reads.len() > 1 {
+            let named: Vec<String> = reads.iter().filter_map(|read| Some((read.implementation?, self.trait_declaring(read.item)?))).collect::<Vec<_>>().into_iter().map(|(entry, trait_declaration)| self.implementation_name(entry, trait_declaration, owner_type)).collect();
+            let help = format!("{} it through a bound that writes the trait's arguments (`X: Tr<..>`) to select one", Self::action(name));
+            self.report_ambiguous(expr, owner_type, name.text, &named, &help);
+            return AssociatedLookup::Refused;
+        }
+        reads.pop().into()
+    }
+
+    /// `Tr::NAME` or `Tr::f(..)` at `expr`, a trait's item reached through the trait: no type is `Self`, so no `impl` gives the
+    /// item (`E0181`); it is reached through a type, `T::NAME`, `T::f(..)`.
+    fn item_through_no_type(&mut self, expr: BodyExpressionId, name: AssociatedName<'_>) -> AssociatedLookup {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        let written = match name.kind {
+            AssociatedKind::Constant => format!("T::{}", name.text),
+            AssociatedKind::Function => format!("T::{}(..)", name.text),
+        };
+        let message = format!("`{}` is {} through a trait, which names no type for `Self`: {} it through a type that implements the trait, `{written}` (§3.7.1)", name.text, Self::action_done(name), Self::action(name));
+        self.coded(file, "E0181", span, message, "no type for `Self`");
+        AssociatedLookup::Refused
+    }
+
+    /// Of the candidates `reads`, those whose parameters take a call's arguments `arguments`, when that leaves one (as an operator's
+    /// right operand picks among the `impl`s of one trait, §3.7.8); all of them otherwise, and always for a constant.
+    fn narrowed(&mut self, reads: Vec<AssociatedRead>, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> Vec<AssociatedRead> {
+        if reads.len() < 2 || name.kind != AssociatedKind::Function {
+            return reads;
+        }
+        let given: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.infer(argument.value)).collect();
+        let Some(given) = given else { return reads };
+        let taking: Vec<bool> = reads.iter().map(|read| self.takes_arguments(read, &given)).collect();
+        if taking.iter().filter(|taken| **taken).count() != 1 {
+            return reads;
+        }
+        reads.into_iter().zip(taking).filter(|(_, taken)| *taken).map(|(read, _)| read).collect()
+    }
+
+    /// Whether the function the candidate `read` calls takes arguments of the types `given`: the function its `impl` writes, or
+    /// the trait's as `read` reads it, with the parameters of a generic `impl` read from the arguments (`impl<const N: usize>
+    /// From<UInt<N>> for Logic<N>` takes a `u4`).
+    fn takes_arguments(&mut self, read: &AssociatedRead, given: &[CheckedType]) -> bool {
+        let name = self.state.design.declaration_data(read.item).name.as_ref().map(|written| written.text.clone()).unwrap_or_default();
+        let own = read.implementation.and_then(|entry| self.own_item(entry, AssociatedName::function(&name)));
+        let params = match own {
+            Some(function) => self.declared_signature(function).map(|(params, _)| params),
+            None => self.associated_signature(read).map(|(params, _)| params),
+        };
+        let Some(params) = params.filter(|params| params.len() >= given.len()) else { return false };
+        let Some(entry) = read.implementation.filter(|entry| self.state.design.declaration_data(*entry).generics_span.is_some()) else {
+            return given.iter().zip(&params).all(|(given, wanted)| given.fits(wanted));
+        };
+        let signature = self.generics().generic_signature(entry);
+        let mut inference = Inference::new(&signature);
+        given.iter().zip(&params).for_each(|(given, wanted)| inference.unify(wanted, given));
+        given.iter().zip(&params).all(|(given, wanted)| given.fits(&inference.found().apply(wanted)))
+    }
+
+    /// The parameters and the result of the function `read` names, as its trait declares them with `Self` the type it is read
+    /// through and the trait's parameters the arguments the read gives it (the `impl`'s header, for a read that names its
+    /// `impl`). `None` after a diagnostic of the declaration.
+    fn associated_signature(&mut self, read: &AssociatedRead) -> Option<(Vec<CheckedType>, CheckedType)> {
+        let trait_declaration = self.trait_declaring(read.item)?;
+        let values = match read.implementation {
+            Some(entry) => BoundCheck::new(self).impl_header(entry, trait_declaration, &read.receiver).map_or_else(Vec::new, |(_, header)| header),
+            None => read.arguments.values.clone(),
+        };
+        let (params, ret) = self.declared_signature(read.item)?;
+        let mut substitution = Substitution::of(&self.generics().generic_signature(trait_declaration), &values);
+        substitution.bind(trait_declaration, GenericValue::Type(read.receiver.clone()));
+        let params = params.iter().map(|param| self.settle_repr_width(trait_declaration, &read.receiver, substitution.apply(param))).collect();
+        let ret = self.settle_repr_width(trait_declaration, &read.receiver, substitution.apply(&ret));
+        Some((params, ret))
+    }
+
+    /// What the item `name` names, in a diagnostic: `constant` or `function`.
+    fn noun(name: AssociatedName<'_>) -> &'static str {
+        match name.kind {
+            AssociatedKind::Constant => "constant",
+            AssociatedKind::Function => "function",
+        }
+    }
+
+    /// How the item `name` is used, in a diagnostic: `read` or `call`.
+    fn action(name: AssociatedName<'_>) -> &'static str {
+        match name.kind {
+            AssociatedKind::Constant => "read",
+            AssociatedKind::Function => "call",
+        }
+    }
+
+    /// How the item `name` was used, in a diagnostic: `read` or `called`.
+    fn action_done(name: AssociatedName<'_>) -> &'static str {
+        match name.kind {
+            AssociatedKind::Constant => "read",
+            AssociatedKind::Function => "called",
+        }
+    }
+
+    /// The `impl` `entry` of the trait `trait_declaration` for `owner_type`, named by the trait and the arguments its header gives
+    /// it (`A<2, u8>`).
+    fn implementation_name(&mut self, entry: DeclarationId, trait_declaration: DeclarationId, owner_type: &CheckedType) -> String {
+        let design = self.state.design;
+        let named = design.declaration_data(trait_declaration).name.as_ref().map_or_else(|| "a trait".to_string(), |written| written.text.clone());
+        match BoundCheck::new(self).impl_header(entry, trait_declaration, owner_type).map(|(_, arguments)| arguments.iter().map(|value| value.name(design)).collect::<Vec<_>>()) {
+            Some(arguments) if !arguments.is_empty() => format!("{named}<{}>", arguments.join(", ")),
+            _ => named,
+        }
+    }
+
+    /// The trait that declares the item `item`, when a trait does.
+    fn trait_declaring(&self, item: DeclarationId) -> Option<DeclarationId> {
+        let design = self.state.design;
+        design.declaration_data(item).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, DeclarationKind::Trait(_)))
+    }
+
+    /// The `impl` or the trait the expression `expr` is written in, through the items around it.
+    fn enclosing_impl_or_trait(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let design = self.state.design;
+        let mut at = Some(design.expression_node(expr).owner);
+        while let Some(declaration) = at {
+            if matches!(design.declaration_data(declaration).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)) {
+                return Some(declaration);
+            }
+            at = design.declaration_data(declaration).parent;
+        }
+        None
+    }
+}

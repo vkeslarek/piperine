@@ -11,7 +11,8 @@ use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::variants::Half;
 use crate::refusal::forms::{GenericsForm, ValueForm};
-use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::elaboration::constants::ConstFault;
+use crate::pom::{BodyExpressionKind, DeclarationId, BodyExpressionId};
 use crate::types::CheckedType;
 
 impl ValueLowering<'_, '_, '_> {
@@ -34,7 +35,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         // a method called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated {
-            let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
+            let instance = if self.is_trait_function(function) { self.trait_function_instance(scope, expr, function, receiver)? } else { impl_arguments };
             return self.analog().expand_method_call(scope, expr, function, receiver, arguments, instance);
         }
         // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`handles.rs`)
@@ -55,7 +56,7 @@ impl ValueLowering<'_, '_, '_> {
             lowered.push(self.lower_expression(scope, *argument)?);
         }
         // a trait's own function runs for the type of its receiver, which is `Self` there
-        let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
+        let instance = if self.is_trait_function(function) { self.trait_function_instance(scope, expr, function, receiver)? } else { impl_arguments };
         let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
     }
@@ -84,14 +85,54 @@ impl ValueLowering<'_, '_, '_> {
         values.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect()
     }
 
+    /// The instance of the trait's own function `function` (a default body) the call `expr` runs on `receiver`: `Self` is the
+    /// receiver's type and the trait's own parameters are the arguments of the `impl` the call chose (`impl A<3, u8>` runs the
+    /// default with `N = 3`, `T = u8`), so a call through `Self` in the body picks the `impl` of those arguments (§3.7.8).
+    /// `None` after a diagnostic.
+    pub(in crate::elaboration) fn trait_function_instance(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId) -> Option<Vec<ConcreteValue>> {
+        let receiver_type = self.typed(receiver)?;
+        let span = self.state.design.expression_node(expr).span;
+        let trait_declaration = self.state.design.declaration_data(function).parent?;
+        let arguments = self.state.constants.trait_arguments_of_call(expr, trait_declaration, &receiver_type);
+        let mut instance = vec![ConcreteValue::Type(receiver_type)];
+        for value in &arguments {
+            instance.push(self.functions().concrete_argument(value, scope.values.file, span)?);
+        }
+        Some(instance)
+    }
+
+    /// The function and the instance the call `expr` of a trait's function with no `self` through a type (`W::f(..)`,
+    /// `Self::f(..)`, `S::f(..)`) runs in this instance, dispatched as a trait's constant is read (§3.7.1, §3.7.8): the `impl`'s
+    /// own function with its parameters, or the trait's default for that `impl` with `Self` and the trait's parameters. `None`
+    /// when `expr` is no such call; `Some(None)` after a diagnostic.
+    pub(in crate::elaboration) fn associated_function(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<(DeclarationId, Vec<ConcreteValue>)>> {
+        let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind else { return None };
+        let span = self.state.design.expression_node(expr).span;
+        let dispatched = match self.state.constants.associated_item(*callee) {
+            Ok(Some(dispatched)) => dispatched,
+            Ok(None) => return None,
+            Err(fault) => {
+                self.const_fault(&fault, "a call");
+                return Some(None);
+            }
+        };
+        let Some(arguments) = dispatched.instance_arguments(self.state.design) else {
+            self.const_fault(&ConstFault::Internal { expression: expr, what: "the trait function called here leaves a parameter of its instance open".to_string() }, "a call");
+            return Some(None);
+        };
+        let instance = arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>();
+        Some(instance.map(|instance| (dispatched.item, instance)))
+    }
+
     /// The arguments of the generic `impl` of `function` at the call `expr` on a receiver of type `receiver_type`: what the
     /// receiver gives, else the instantiation the check recorded for the call, whose arguments gave the parameters the receiver
-    /// leaves open (`M` of `a.shl(k)`, §3.8.5). `None` when neither gives every parameter.
+    /// leaves open (`M` of `a.shl(k)`, §3.8.5), else, for a call through a bound, what the bound's arguments gave them (`T` of
+    /// `impl<T> A<3, T> for S` met through `X: A<3, u8>`). `None` when none gives every parameter.
     pub(in crate::elaboration) fn call_impl_arguments(&self, expr: BodyExpressionId, function: DeclarationId, receiver_type: &CheckedType) -> Option<Vec<crate::types::GenericValue>> {
         self.state.types.impl_arguments(function, receiver_type).or_else(|| {
             let owner = self.state.design.declaration_data(function).parent?;
             self.state.types.instantiation(expr).filter(|instantiation| instantiation.item == owner).map(|instantiation| instantiation.arguments.clone())
-        })
+        }).or_else(|| self.state.constants.bound_impl_arguments(expr, receiver_type))
     }
 
     /// The call `receiver.f(arguments)` through a bound (`Callee::Bound { item }`, the trait's own function): the

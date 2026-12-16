@@ -5,7 +5,7 @@ mod aggregates;
 mod comparison;
 mod composite;
 mod control;
-mod dispatch;
+pub(in crate::elaboration) mod dispatch;
 mod floats;
 mod generated;
 mod methods;
@@ -178,6 +178,11 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.written(ty).cloned()
     }
 
+    /// The header the check read for the trait `impl` `declaration`: its self type and its trait's arguments.
+    pub(in crate::elaboration) fn impl_header(&self, declaration: DeclarationId) -> Option<&crate::types::ImplHeader> {
+        self.types.impl_header(declaration)
+    }
+
     /// The type the type node `ty` writes under the substitution.
     pub(in crate::elaboration) fn typed_written(&self, ty: BodyTypeId) -> Option<CheckedType> {
         self.types.written(ty).map(|ty| self.resolved(ty))
@@ -230,9 +235,11 @@ impl<'d, 't> ConstEval<'d, 't> {
         Ok(value)
     }
 
-    /// What a `const` item folds to, a composite included, folded the first time it is asked for.
+    /// What a `const` item folds to, a composite included, folded the first time it is asked for (at each read when its value
+    /// reads the instance, `reads_instance`).
     pub(super) fn fold_constant(&mut self, decl: DeclarationId) -> Result<TypeConstant, ConstFault> {
-        if let Some(value) = self.constants.get(&decl) {
+        let once = !self.reads_instance(decl);
+        if let (true, Some(value)) = (once, self.constants.get(&decl)) {
             return Ok(*value);
         }
         let DeclarationKind::Const(ConstData { value: Some(expr), .. }) = &self.design.declaration_data(decl).kind else {
@@ -251,8 +258,21 @@ impl<'d, 't> ConstEval<'d, 't> {
             other => other,
         })?;
         self.evaluations += 1;
-        self.constants.insert(decl, value);
+        if once {
+            self.constants.insert(decl, value);
+        }
         Ok(value)
+    }
+
+    /// Whether the value of the `const` item `decl` reads the instance it is read for: a trait's default (`Self` and the
+    /// trait's parameters are the `impl`'s it is read through) or a constant of a generic `impl`. Its value is folded at each
+    /// read, never kept for another (§3.7.1).
+    fn reads_instance(&self, decl: DeclarationId) -> bool {
+        self.design.declaration_data(decl).parent.is_some_and(|parent| match self.design.declaration_data(parent).kind {
+            DeclarationKind::Trait(_) => true,
+            DeclarationKind::Impl(_) => self.design.declaration_data(parent).generics_span.is_some(),
+            _ => false,
+        })
     }
 
     /// `value` as a scalar: a composite is refused, because its handle names an entry of this

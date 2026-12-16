@@ -8,7 +8,7 @@ use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyE
 use super::check;
 use super::crate_check::CrateCheck;
 use super::callee::{Builtin, Callee, CalleeMethod};
-use super::{GenericValue, Nominal, CheckedType, Length};
+use super::{GenericBound, GenericValue, Nominal, CheckedType, Length, Substitution};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
 /// parameters (§3.8.10: two uses with equal arguments are one instance).
@@ -82,8 +82,14 @@ pub struct Types<'d> {
     pub(super) carrier_drive_impls: BTreeMap<DeclarationId, Vec<DeclarationId>>,
     /// The typed `impl Resolve`s of each resolved nature a carrier of which was typed.
     pub(super) resolve_tables: BTreeMap<DeclarationId, Vec<super::analog::nature::ResolveImpl>>,
-    /// The arguments of the trait bound each call through a bound names (`bounds.rs`).
-    pub(super) bound_arguments: BTreeMap<BodyExpressionId, Vec<CheckedType>>,
+    /// The arguments of the trait bound each call through a bound names, types and constants, the defaults filled (`bounds.rs`).
+    pub(super) bound_arguments: BTreeMap<BodyExpressionId, TraitArguments>,
+    /// How each read of a trait's constant through a type (`W::NAME`, `Self::NAME`, `S::NAME`) is dispatched (`associated.rs`).
+    pub(super) associated_reads: BTreeMap<BodyExpressionId, AssociatedRead>,
+    /// The arguments each trait bound with written arguments gives its trait, read (`generics.rs`).
+    pub(super) bound_values: Vec<BoundValues>,
+    /// The header of each trait `impl` the check judged: its self type and its trait's arguments (`coherence.rs`).
+    pub(super) impl_headers: BTreeMap<DeclarationId, ImplHeader>,
     pub(super) instantiations: BTreeMap<BodyExpressionId, Instantiation>,
     /// The arguments each call of a generic method gives the method's own parameters, after those of its `impl` (§3.8.5).
     pub(super) method_arguments: BTreeMap<BodyExpressionId, Vec<GenericValue>>,
@@ -95,6 +101,56 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
+}
+
+/// The arguments a trait bound written on a type parameter gives its trait, read: what the elaborator asks of an `impl` the
+/// bound of a blanket `impl` is met by (`T: P<u8>` asks `[u8]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoundValues {
+    /// The bound, as written.
+    pub bound: GenericBound,
+    /// Its trait's arguments, the defaults filled with `Self` as the parameter.
+    pub values: Vec<GenericValue>,
+    /// The generic parameters of the item the bound is written in, which its arguments may read.
+    pub parameters: Vec<DeclarationId>,
+}
+
+/// The arguments a bound gives a trait, or a supertrait clause gives it under the arguments of the trait that requires it
+/// (§3.7.3), with what the parameters of the traits whose clauses were read stand for there: `{ M + 1 }` of
+/// `trait B<const M: usize>: A<{ M + 1 }, u8>`, reached through `trait C<const K: usize>: B<K>`, reads `M` as `K`, and folds once
+/// the instance gives `K` its value.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TraitArguments {
+    /// The trait's arguments, types and constants by position, the defaults filled.
+    pub values: Vec<GenericValue>,
+    /// What the parameters of each trait whose clause was read on the way stand for.
+    pub through: Substitution,
+}
+
+/// A read of a trait's constant through a type, judged as the call of a trait function with no parameter is (§3.7.1, §3.7.8):
+/// the instance reads the item of the one `impl` of the item's trait for the receiver whose arguments fit those the read gives
+/// the trait, or the trait's default instantiated for that `impl`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssociatedRead {
+    /// The constant as its trait declares it.
+    pub item: DeclarationId,
+    /// The type it is read through, before the instance's substitution: a type parameter, a trait's own `Self`, or a type.
+    pub receiver: CheckedType,
+    /// The arguments the read gives the item's trait, before the instance's substitution: a bound's, a supertrait clause's under
+    /// them, an `impl`'s header; empty when the read writes none.
+    pub arguments: TraitArguments,
+    /// The `impl` the check chose, when the read names one alone (`S::NAME` of a type with one `impl` of the trait, `Self::NAME`
+    /// of an item in an `impl` of the trait); `None` when the instance chooses it by `arguments`.
+    pub implementation: Option<DeclarationId>,
+}
+
+/// The header of a trait `impl` as the check reads it (§3.7.6): what an `impl` is chosen by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImplHeader {
+    /// The type the `impl` is written for.
+    pub self_type: CheckedType,
+    /// The arguments of its trait, types and constants by position, the defaults filled with `Self` as the self type.
+    pub trait_arguments: Vec<GenericValue>,
 }
 
 impl PartialEq for Types<'_> {
@@ -130,6 +186,9 @@ impl<'d> Types<'d> {
             carrier_drive_impls: BTreeMap::new(),
             resolve_tables: BTreeMap::new(),
             bound_arguments: BTreeMap::new(),
+            associated_reads: BTreeMap::new(),
+            bound_values: Vec::new(),
+            impl_headers: BTreeMap::new(),
             instantiations: BTreeMap::new(),
             method_arguments: BTreeMap::new(),
             record_arguments: BTreeMap::new(),
@@ -380,9 +439,44 @@ impl<'d> Types<'d> {
     }
 
     /// The arguments the bound writes for its trait in the call `call` of a method through a bound (`C: Convert<f64>`
-    /// gives `[f64]`); empty for a trait with none. The call's `impl` is the one of that argument list.
-    pub fn bound_arguments(&self, call: BodyExpressionId) -> &[CheckedType] {
-        self.bound_arguments.get(&call).map_or(&[], Vec::as_slice)
+    /// gives `[f64]`, `X: A<3, u8>` gives `[3, u8]`), the defaults filled; empty for a trait with none. The call's `impl` is
+    /// the one whose arguments fit that list.
+    pub fn bound_arguments(&self, call: BodyExpressionId) -> &[GenericValue] {
+        self.bound_arguments.get(&call).map_or(&[], |arguments| arguments.values.as_slice())
+    }
+
+    /// What the parameters of the traits whose supertrait clauses gave the call `call` through a bound its arguments stand for
+    /// (`TraitArguments::through`); empty for a bound that names the trait itself.
+    pub fn bound_supertraits(&self, call: BodyExpressionId) -> Option<&Substitution> {
+        self.bound_arguments.get(&call).map(|arguments| &arguments.through)
+    }
+
+    /// How the read `expr` of a trait's constant through a type is dispatched; `None` for any other expression.
+    pub fn associated_read(&self, expr: BodyExpressionId) -> Option<&AssociatedRead> {
+        self.associated_reads.get(&expr)
+    }
+
+    /// Takes the `impl` headers and bound values `other` recorded that this table lacks: what a checker that
+    /// read every `impl` of the design adds to the table of the top.
+    pub(super) fn adopt_impl_headers(&mut self, other: Types<'_>) {
+        for (declaration, header) in other.impl_headers {
+            self.impl_headers.entry(declaration).or_insert(header);
+        }
+        for written in other.bound_values {
+            if !self.bound_values.contains(&written) {
+                self.bound_values.push(written);
+            }
+        }
+    }
+
+    /// What the trait bound `bound`, written with arguments, gives its trait; `None` for a bound written with none.
+    pub fn bound_values(&self, bound: &GenericBound) -> Option<&BoundValues> {
+        self.bound_values.iter().find(|written| &written.bound == bound)
+    }
+
+    /// The header of the trait `impl` `declaration`: its self type and its trait's arguments; `None` for one the check did not judge.
+    pub fn impl_header(&self, declaration: DeclarationId) -> Option<&ImplHeader> {
+        self.impl_headers.get(&declaration)
     }
 
     /// The `impl Resolve<X, V> for N` a definition or a commit to a carrier of the resolved nature `N`

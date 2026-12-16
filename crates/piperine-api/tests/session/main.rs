@@ -1,7 +1,8 @@
-//! The host library's session over MSL on disk: `Session::open` and its choice of the top, the compiler's refusals and one compile per design, whether a run is fused, before-run bindings, `Probe` over elaborated MSL, `ApiProject` over packages on disk, what `print` can name beyond a node, and a user nature's tolerances, an operating-point variable named by path, and an instance with a value input read, swept and named by the host. Each former target is a module of this one.
+//! The host library's session over MSL on disk: `Session::open` and its choice of the top, the compiler's refusals and one compile per design, whether a run is fused, before-run bindings, `Probe` over elaborated MSL, `ApiProject` over packages on disk, what `print` can name beyond a node, and a user nature's tolerances, an operating-point variable named by path, an instance with a value input read, swept and named by the host, and the `impl` a call through a bound runs. Each former target is a module of this one.
 
 mod aliases;
 mod bindings;
+mod bound_dispatch;
 mod deferred_where;
 mod event_arguments;
 mod fusion;

@@ -61,7 +61,7 @@ pub enum GenericArgumentsNode {
 }
 
 /// A type or constant expression supplied as a generic argument.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GenericArgumentNode {
     /// A type argument.
     Type(BodyTypeId),

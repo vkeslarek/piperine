@@ -135,13 +135,17 @@ impl<'d, 't> Elaboration<'d, 't> {
         // a method of a generic `impl` takes the parameters of the `impl`, then its own (§3.8.5)
         let generic_impl = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(*owner).generics_span.is_some());
         let mut parameters = generic_impl.map(|owner| GenericSignature::of(self.state.design, owner).parameters().to_vec()).unwrap_or_default();
-        parameters.extend(GenericSignature::of(self.state.design, function).parameters().iter().cloned());
-        // a function a trait declares runs for one type, which is `Self`: its one argument
-        if let (true, Some(ConcreteValue::Type(ty))) = (self.is_trait_function(function), arguments.first())
+        let mut arguments = arguments;
+        // a function a trait declares runs for one type, which is `Self`, its first argument, and for the arguments the chosen
+        // `impl` gives the trait's own parameters, the ones after it (§3.7.8)
+        if let (true, Some((ConcreteValue::Type(ty), rest))) = (self.is_trait_function(function), arguments.split_first())
             && let Some(owner) = self.state.design.declaration_data(function).parent
         {
             substitution.bind(owner, GenericValue::Type(ty.clone()));
+            parameters.extend(GenericSignature::of(self.state.design, owner).parameters().iter().cloned());
+            arguments = rest;
         }
+        parameters.extend(GenericSignature::of(self.state.design, function).parameters().iter().cloned());
         for (parameter, argument) in parameters.iter().zip(arguments) {
             match argument {
                 ConcreteValue::Type(ty) => substitution.bind(parameter.declaration, GenericValue::Type(ty.clone())),

@@ -25,6 +25,7 @@ impl TraitTyping<'_, '_> {
             self.inherent_overlap_rule(decl);
         } else {
             self.intrinsic_impl_rule(decl);
+            crate::types::generics::bounds::BoundCheck::new(self).record_impl_header(decl);
             self.trait_impl_rules(decl);
             self.overlap_rule(decl);
         }
@@ -50,9 +51,7 @@ impl TraitTyping<'_, '_> {
         let table = std::rc::Rc::clone(&self.state.traits);
         let Some(position) = table.impls().iter().position(|entry| entry.declaration == decl) else { return };
         let current = table.impls()[position].clone();
-        if current.trait_declaration.is_none() {
-            return;
-        }
+        let Some(trait_declaration) = current.trait_declaration else { return };
         // a hand-written `Repr` is held to its own rule (§2 rule 2), so it is judged here against a derive only: a derive
         // is an `impl` too, and two of one trait for one type are `E0187` (§3.7.6)
         let repr = current.language_trait == Some(LanguageItem::Repr);
@@ -62,35 +61,12 @@ impl TraitTyping<'_, '_> {
             if earlier.trait_declaration != current.trait_declaration || !table.overlap(earlier, &current, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
                 continue;
             }
-            // for a library trait the one argument that tells two `impl`s apart is the `Rhs` (H.10 rule 2), or the source of a `From`
-            // a trait argument left out is the parameter's default (§3.8.4): `impl Tr for S` beside `impl Tr<bool> for S` of a
-            // `trait Tr<T = bool>` write one list
-            // of every trait, a trait of `std` included, each default read with `Self` the type the `impl` is written for
-            let defaults = current.trait_declaration.map(|trait_decl| (trait_decl, self.generics().generic_signature(trait_decl)));
-            let mut arguments = |entry: &crate::types::ImplEntry| -> Option<Vec<CheckedType>> {
-                // a derive has no header: the trait it gives (`Repr`) takes no argument to default
-                let self_type = match &self.state.design.declaration_data(entry.declaration).kind {
-                    DeclarationKind::Impl(data) => Some(self.expressions().lower_type(data.self_value_type)?),
-                    _ => None,
-                };
-                let listed = if current.language_trait.is_some() { &entry.trait_arguments[..entry.trait_arguments.len().min(1)] } else { &entry.trait_arguments[..] };
-                let mut lowered: Vec<CheckedType> = listed.iter().map(|argument| self.expressions().lower_type(*argument)).collect::<Option<_>>()?;
-                let written = lowered.len();
-                let mut own = crate::types::Substitution::new();
-                if let (Some((trait_decl, _)), Some(self_type)) = (&defaults, self_type) {
-                    own.bind(*trait_decl, crate::types::GenericValue::Type(self_type));
-                }
-                for parameter in defaults.iter().flat_map(|(_, signature)| signature.parameters().iter().skip(written)) {
-                    match &parameter.default {
-                        Some(crate::types::generics::generics::ParameterDefault::Type(default)) => lowered.push(own.apply(&self.expressions().lower_type(*default)?)),
-                        _ => break,
-                    }
-                }
-                Some(lowered)
-            };
-            let given = arguments(&current);
-            let before = arguments(earlier);
-            if given != before {
+            // the arguments are compared by the one comparison, types and constants by position, the defaults filled with `Self`
+            // the type the `impl` is written for, and the parameters of both `impl`s free (§3.7.6, §3.8.10): `impl A<2, u8>` and
+            // `impl A<3, u8>` of one type are two instances of `A`, `impl<T> A<T>` and `impl A<u8>` overlap; for a library trait
+            // the one argument that tells two `impl`s apart is the `Rhs` (H.10 rule 2), or the source of a `From`
+            let first_only = current.language_trait.is_some();
+            if !crate::types::generics::bounds::BoundCheck::new(self).impl_arguments_overlap((earlier.declaration, decl), trait_declaration, first_only) {
                 continue;
             }
             let name = current.trait_declaration.and_then(|tr| self.state.design.declaration_data(tr).name.as_ref()).map(|n| n.text.clone()).unwrap_or_default();

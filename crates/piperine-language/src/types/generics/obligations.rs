@@ -11,7 +11,7 @@ use crate::msl::Span;
 use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 
 use super::GenericsSolver;
-use crate::types::{ConstTerm, GenericValue, Length, Substitution, CheckedType};
+use crate::types::{ConstTerm, Length, Substitution, CheckedType};
 
 /// One check a generic item owes at each instantiation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,14 +98,7 @@ impl GenericsSolver<'_, '_> {
     /// `ty` with the arguments of `substitution` replaced, and each array length that is an
     /// expression over const parameters folded now that their values are known.
     pub(in crate::types) fn substitute(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
-        let values: BTreeMap<DeclarationId, u128> = substitution
-            .entries()
-            .filter_map(|(parameter, value)| match value {
-                GenericValue::Const(ConstTerm::Value(n)) => u128::try_from(*n).ok().map(|n| (parameter, n)),
-                _ => None,
-            })
-            .collect();
-        self.fold_lengths(&substitution.apply(ty), &values)
+        self.fold_lengths(&substitution.apply(ty), &substitution.const_values())
     }
 
     /// Folds the lengths of `ty` that are expressions, with the const parameters in `values`.

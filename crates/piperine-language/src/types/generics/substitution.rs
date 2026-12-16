@@ -13,6 +13,8 @@ use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
+use crate::types::value::lengths::IntegerFolder;
+use crate::pom::Design;
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -149,6 +151,32 @@ impl Substitution {
         }
     }
 
+    /// The const argument `term` with a const parameter replaced by the const it is given, and an expression over const
+    /// parameters folded to its value once every parameter it reads is given a value (`{ M + 1 }` with `M = 2` is `3`, §3.8.5,
+    /// §3.8.9); an expression that reads a parameter given no value stays symbolic.
+    pub fn folded_term(&self, design: &Design, term: &ConstTerm) -> ConstTerm {
+        match self.apply_term(term) {
+            ConstTerm::Expression(expression) => IntegerFolder::with_values(design, self.const_values()).fold(expression, 16).and_then(|value| i128::try_from(value).ok()).map_or(ConstTerm::Expression(expression), ConstTerm::Value),
+            replaced => replaced,
+        }
+    }
+
+    /// `value` with every bound parameter replaced, a constant folded as [`Substitution::folded_term`] folds it.
+    pub fn folded_value(&self, design: &Design, value: &GenericValue) -> GenericValue {
+        match value {
+            GenericValue::Const(term) => GenericValue::Const(self.folded_term(design, term)),
+            other => self.apply_value(other),
+        }
+    }
+
+    /// The const parameters given a non-negative integer, with their values: what an expression over them folds with.
+    pub fn const_values(&self) -> BTreeMap<DeclarationId, u128> {
+        self.entries().filter_map(|(parameter, value)| match value {
+            GenericValue::Const(ConstTerm::Value(n)) => u128::try_from(*n).ok().map(|n| (parameter, n)),
+            _ => None,
+        }).collect()
+    }
+
     /// `length` with its const parameter replaced; a generic length that becomes a number is fixed.
     pub fn apply_length(&self, length: &Length) -> Length {
         match length {
@@ -278,10 +306,17 @@ impl GenericsSolver<'_, '_> {
     /// const parameter, which a lone name may also spell (`Delay<u8, N>`, §3.8.5).
     pub(in crate::types) fn generic_argument(&mut self, parameter: &GenericParameter, node: &GenericArgumentNode, file: FileId) -> Option<GenericValue> {
         match (&parameter.kind, node) {
+            // a single name of a const parameter or a `const` item is a constant, never a type (§3.8.5)
+            (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Type(ty)) if let Some(named) = GenericSignature::constant_named_by(self.state.design, *ty) => {
+                let constant = self.state.design.declaration_data(named).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                let at = self.state.design.type_node(*ty).span;
+                self.coded(file, "E0187", at, format!("`{}` takes a type here, found the constant `{constant}` (§3.8.5)", parameter.name), "a type");
+                None
+            }
             (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Type(ty)) => self.expressions().lower_type(*ty).map(GenericValue::Type),
             (ParameterKind::Const(_), GenericArgumentNode::Const(expr)) => self.const_term(*expr, file).map(GenericValue::Const),
-            (ParameterKind::Const(_), GenericArgumentNode::Type(ty)) => match self.const_parameter_named_by(*ty) {
-                Some(named) => Some(GenericValue::Const(ConstTerm::Param(named))),
+            (ParameterKind::Const(_), GenericArgumentNode::Type(ty)) => match self.constant_term_named_by(*ty) {
+                Some(named) => Some(GenericValue::Const(named)),
                 None => {
                     self.checker.coded(file, "E0187", self.checker.state.design.type_node(*ty).span, format!("`{}` takes a constant here, found a type (§3.8.5)", parameter.name), "a constant");
                     None
@@ -316,6 +351,20 @@ impl GenericsSolver<'_, '_> {
         let DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { default: Some(default), .. }) = &self.state.design.declaration_data(parameter).kind else { return None };
         let default = *default;
         self.expressions().lower_type_quietly(default)
+    }
+
+    /// The constant a type node that is a single name spells (§3.8.5): a const parameter is itself (`N` in `Delay<u8, N>`), a
+    /// `const` item its value, folded where the checker folds it. `None` for a name of anything else.
+    pub(in crate::types) fn constant_term_named_by(&mut self, ty: BodyTypeId) -> Option<ConstTerm> {
+        let named = GenericSignature::constant_named_by(self.state.design, ty)?;
+        let data = self.state.design.declaration_data(named);
+        match &data.kind {
+            DeclarationKind::Const(item) => {
+                let (value, file) = (item.value?, data.file);
+                self.const_term(value, file)
+            }
+            _ => Some(ConstTerm::Param(named)),
+        }
     }
 
     /// The const parameter a type node spells: `N` in `Delay<u8, N>` reads as a type name.

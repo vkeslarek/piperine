@@ -148,6 +148,20 @@ impl AnalogLowering<'_, '_, '_> {
         expanded.or_else(|| self.call_for_the_differentiator(scope, call, before))
     }
 
+    /// The call `call` of a trait's function with no `self` through a type inside a differentiated value, expanded for the
+    /// function `function` and the instance `instance` the dispatch chose (`W::f(..)`, `Self::f(..)`, `S::f(..)`). `None`
+    /// after a diagnostic.
+    pub(in crate::elaboration) fn expand_associated_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, instance: Vec<ConcreteValue>) -> Option<LoweredExpr> {
+        let Some(binding) = self.state.types.binding(call).map(<[_]>::to_vec) else {
+            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(call).span, StructureForm::CallWhoseArgumentsTypeCheckerDidNot);
+            return None;
+        };
+        let substitution = (!instance.is_empty()).then(|| self.instance_substitution(function, &instance));
+        let before = self.state.diagnostics.len();
+        let expanded = self.expand_under(scope, call, function, binding, substitution);
+        expanded.or_else(|| self.call_for_the_differentiator(scope, call, before))
+    }
+
     /// `expand` under the substitution of the instance, when there is one.
     fn expand_under(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<LoweredExpr> {
         let outer = substitution.map(|substitution| self.state.constants.set_substitution(substitution));
