@@ -655,3 +655,27 @@ fn a_trait_constant_read_through_two_bounds_of_its_trait_is_e0164() {
         assert_eq!(GenericSources::standard_codes(&format!("{items}{function}\n")), codes, "{function}");
     }
 }
+
+#[test]
+fn a_trait_constant_read_through_a_type_with_two_impls_of_its_trait_is_e0164() {
+    // §3.7.1, §3.7.8: `S::GIVEN` reads as `S::f()` is called: two `impl`s of `A` for `S` are two candidates of one rank in either
+    // order, with constant or type arguments; one `impl`, or an inherent `GIVEN` (rank 1), is one
+    let read = "fn g() -> f64 { S::GIVEN }\n";
+    for (items, codes) in [
+        ("trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\n", &["E0164"][..]),
+        ("trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\n", &["E0164"]),
+        ("trait A<T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<u16> for S { const GIVEN: f64 = 20.0; }\nimpl A<u8> for S {}\n", &["E0164"]),
+        ("trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<3, u8> for S {}\n", &[]),
+        ("trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl S { const GIVEN: f64 = 1.0; }\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\n", &[]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{items}{read}")), codes, "{items}");
+    }
+}
+
+#[test]
+fn a_trait_constant_read_through_its_trait_is_e0181() {
+    // §3.7.1: `A::GIVEN` names no type for `Self`, so no `impl` gives the constant; `S::GIVEN` does
+    let items = "trait A { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A for S { const GIVEN: f64 = 20.0; }\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ A::GIVEN }}\n")), ["E0181"]);
+    assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ S::GIVEN }}\n")), Vec::<&str>::new());
+}

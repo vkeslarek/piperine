@@ -21,8 +21,9 @@ impl ConstEval<'_, '_> {
             _ => None,
         };
         if let Some(function) = called {
-            // a trait's own body runs with `Self` the receiver's type and the trait's parameters the chosen `impl`'s arguments
-            let own = self.trait_body_substitution(expr, function, recv);
+            // a trait's own body runs with `Self` the receiver's type and the trait's parameters the chosen `impl`'s arguments; a
+            // function of a generic `impl` with the `impl`'s parameters the receiver and the call give
+            let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
             let outer = own.map(|own| self.set_substitution(own));
             let mut arguments = Vec::new();
             for operand in std::iter::once(&recv).chain(args) {
@@ -74,6 +75,18 @@ impl ConstEval<'_, '_> {
         let mut substitution = Substitution::of(&GenericSignature::of(self.design, owner), &arguments);
         substitution.bind(owner, GenericValue::Type(receiver));
         Some(substitution)
+    }
+
+    /// What the body of `function` reads the parameters of its generic `impl` as at the call `expr` on `recv`: what the
+    /// receiver's type fixes, else the instantiation the check recorded, else what the bound the call is made through chose
+    /// (`T = S` of `impl<T: P> A<3, u8> for T`). `None` for a function of no generic `impl`, or when none gives every parameter.
+    fn impl_body_substitution(&self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId) -> Option<Substitution> {
+        let owner = self.design.declaration_data(function).parent.filter(|owner| matches!(self.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.design.declaration_data(*owner).generics_span.is_some())?;
+        let receiver = self.typed(recv)?;
+        let arguments = self.types.impl_arguments(function, &receiver).or_else(|| {
+            self.types.instantiation(expr).filter(|instantiation| instantiation.item == owner).map(|instantiation| instantiation.arguments.clone())
+        }).or_else(|| self.bound_impl_arguments(expr, &receiver))?;
+        Some(Substitution::of(&GenericSignature::of(self.design, owner), &arguments))
     }
 
     /// `x.encode()` of a `T: Repr` parameter at `bool`, an integer or `f64` (§2 rules 2 and 3): the levels of the receiver,

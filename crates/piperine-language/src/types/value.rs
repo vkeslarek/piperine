@@ -3,6 +3,7 @@
 pub(super) mod aggregate;
 pub(super) mod assign;
 mod associated;
+mod associated_constants;
 pub(super) mod call;
 pub(super) mod captures;
 mod class;

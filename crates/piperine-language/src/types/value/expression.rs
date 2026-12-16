@@ -691,11 +691,11 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The read `expr` of the `const` `decl`, of the written type `value_type`: visible where it is read, given once by the
-    /// bounds of a type parameter it is read through (§3.7.8), and reached, so its value is checked.
+    /// The read `expr` of the `const` `decl`, of the written type `value_type`: visible where it is read, read through a type
+    /// as a trait function with no parameter is called (§3.7.1, §3.7.8), and reached, so its value is checked.
     fn constant_read(&mut self, expr: BodyExpressionId, decl: crate::pom::DeclarationId, value_type: crate::pom::BodyTypeId) -> Option<CheckedType> {
         self.require_visible_at(expr, decl);
-        self.trait_constant_has_one_bound(expr, decl);
+        self.associated_constant(expr, decl);
         self.reach(decl);
         self.lower_type(value_type)
     }

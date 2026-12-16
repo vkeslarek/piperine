@@ -5,10 +5,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::compile_cache::CompileCache;
-use piperine_parity::sinks::Ignore;
+use piperine_parity::sinks::{Ignore, Kept};
 
 /// The designs of the tests: `A<const N: usize, T>` with `impl A<2, u8> for S` giving 2.0 beside a second `impl` the test writes,
 /// `g` calling `f` through `X: A<3, u8>` and `h` through `X: A<2, u8>`. The source on `a` drives `g` (a param the elaborator
@@ -78,6 +78,25 @@ impl BoundDispatchDesign {
              pub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ v(p, n) +> {b_sum}; }}\n\
              module Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: {a_sum} }};\n    let b1 = Body(b, gnd);\n}}\n"
         )
+    }
+
+    /// The fields of the record `r` a 2 us transient of `design` emits, a design whose `digital for Top` emits it once.
+    fn emitted(design: &str) -> Vec<(String, f64)> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("dispatch.msl");
+        std::fs::write(&file, design).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
+        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.borrow().0.clone();
+        let [record] = records.as_slice() else { panic!("one record, found {records:?}") };
+        record.fields.iter().map(|(name, field)| match field {
+            ApiRecordField::Real(value) => (name.clone(), *value),
+            other => panic!("a real `{name}`, found {other:?}"),
+        }).collect()
     }
 
     /// Asserts that `g` gives 3.0 and `h` 2.0: `a` is 3 V and `b` is 3 + 10 * 2 = 23 V, at the operating point and at the end of
@@ -249,4 +268,75 @@ fn a_default_body_reads_a_supertrait_constant_by_the_arguments_of_its_clause() {
         );
         BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 230.0, 230.0);
     }
+}
+
+/// An `impl` that leaves `GIVEN` out reads the trait's default for itself (§3.7.1), never the `GIVEN` of the other `impl` of the
+/// trait for the type: `Self::GIVEN` in `impl A<3, u8>` is 99, in `impl A<2, u8>` its own 20, so `g + 10 h` is 299 in either
+/// order of the `impl`s.
+#[test]
+fn a_constant_an_impl_leaves_out_is_the_trait_default_for_that_impl() {
+    let own = "impl A<2, u8> for S { const GIVEN: f64 = 20.0; fn d(self) -> f64 { Self::GIVEN } }";
+    let left_out = "impl A<3, u8> for S { fn d(self) -> f64 { Self::GIVEN } }";
+    let sum = "g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })";
+    for impls in [format!("{own}\n{left_out}"), format!("{left_out}\n{own}")] {
+        let items = format!("trait A<const N: usize, T> {{ const GIVEN: f64 = 99.0; fn d(self) -> f64; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}\nfn g<W: A<3, u8>>(w: W) -> f64 {{ w.d() }}\nfn h<W: A<2, u8>>(w: W) -> f64 {{ w.d() }}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 299.0, 299.0);
+    }
+}
+
+/// A trait's default `const OTHER = Self::GIVEN + 1.0` is the body of a default function: read through `W: A<3, u8>` it reads
+/// the `GIVEN` of `impl A<3, u8>` (30 + 1), through `W: A<2, u8>` that of `impl A<2, u8>` (20 + 1), so `g + 10 h` is 241 in
+/// either order of the `impl`s (§3.7.1).
+#[test]
+fn a_trait_default_constant_reads_self_as_the_impl_it_is_read_for() {
+    let (thirty, twenty) = ("impl A<3, u8> for S { const GIVEN: f64 = 30.0; }", "impl A<2, u8> for S { const GIVEN: f64 = 20.0; }");
+    let sum = "g::<S>() + 10.0 * h::<S>()";
+    for impls in [format!("{thirty}\n{twenty}"), format!("{twenty}\n{thirty}")] {
+        let items = format!("trait A<const N: usize, T> {{ const GIVEN: f64 = 99.0; const OTHER: f64 = Self::GIVEN + 1.0; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}\nfn g<W: A<3, u8>>() -> f64 {{ W::OTHER }}\nfn h<W: A<2, u8>>() -> f64 {{ W::OTHER }}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 241.0, 241.0);
+    }
+}
+
+/// `const OTHER = Self::GIVEN + 1.0` in `trait B<const M: usize>: A<{ M + 1 }, u8>` reads `A`'s `GIVEN` by the clause under the
+/// `impl` of `B` it is read for: through `W: B<2>` that of `impl A<3, u8>` (31), through `W: B<1>` that of `impl A<2, u8>` (21),
+/// so `g + 10 h` is 241 in either order of the `impl`s of `A` (§3.7.1, §3.7.3).
+#[test]
+fn a_trait_default_constant_reads_a_supertrait_constant_by_its_clause() {
+    let (twenty, thirty) = ("impl A<2, u8> for S { const GIVEN: f64 = 20.0; }", "impl A<3, u8> for S { const GIVEN: f64 = 30.0; }");
+    let sum = "g::<S>() + 10.0 * h::<S>()";
+    for impls in [format!("{twenty}\n{thirty}"), format!("{thirty}\n{twenty}")] {
+        let items = format!("trait A<const N: usize, T> {{ const GIVEN: f64 = 99.0; }}\ntrait B<const M: usize>: A<{{ M + 1 }}, u8> {{ const OTHER: f64 = Self::GIVEN + 1.0; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}\nimpl B<2> for S {{}}\nimpl B<1> for S {{}}\nfn g<W: B<2>>() -> f64 {{ W::OTHER }}\nfn h<W: B<1>>() -> f64 {{ W::OTHER }}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 241.0, 241.0);
+    }
+}
+
+/// A trait's default `const GIVEN = (N * 10) as f64` is read once per `impl` it is read for (§3.7.1): `impl A<3, u8>` gives 30 and
+/// `impl A<2, u8>` 20, so `g + 10 h` is 230 whichever of the two calls is made first.
+#[test]
+fn a_trait_default_constant_over_its_parameters_has_one_value_per_impl() {
+    let items = "trait A<const N: usize, T> { const GIVEN: f64 = (N * 10) as f64; fn d(self) -> f64 { Self::GIVEN } }\n#[derive(Repr)] struct S { a: f64 }\nimpl A<3, u8> for S {}\nimpl A<2, u8> for S {}\nfn g<W: A<3, u8>>(w: W) -> f64 { w.d() }\nfn h<W: A<2, u8>>(w: W) -> f64 { w.d() }";
+    for sum in ["g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })", "10.0 * h(S { a: 0.0 }) + g(S { a: 0.0 })"] {
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (sum, sum)), 230.0, 230.0);
+    }
+}
+
+/// `Self::GIVEN` in a function of `impl B<2> for S`, `GIVEN` of the supertrait `A` of `trait B<const M: usize>: A<{ M + 1 }, u8>`,
+/// reads the `impl` of `A` the clause names under the `impl`'s arguments (§3.7.2): `A<3, u8>` (30) in `impl B<2>`, `A<2, u8>` (20)
+/// in `impl B<1>`, so `g + 10 h` is 230 in either order of the `impl`s of `A`.
+#[test]
+fn a_supertrait_constant_read_through_self_in_an_impl_follows_its_clause() {
+    let (twenty, thirty) = ("impl A<2, u8> for S { const GIVEN: f64 = 20.0; }", "impl A<3, u8> for S { const GIVEN: f64 = 30.0; }");
+    let sum = "g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })";
+    for impls in [format!("{twenty}\n{thirty}"), format!("{thirty}\n{twenty}")] {
+        let items = format!("trait A<const N: usize, T> {{ const GIVEN: f64 = 99.0; }}\ntrait B<const M: usize>: A<{{ M + 1 }}, u8> {{ fn d(self) -> f64; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}\nimpl B<2> for S {{ fn d(self) -> f64 {{ Self::GIVEN }} }}\nimpl B<1> for S {{ fn d(self) -> f64 {{ Self::GIVEN }} }}\nfn g<W: B<2>>(w: W) -> f64 {{ w.d() }}\nfn h<W: B<1>>(w: W) -> f64 {{ w.d() }}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 230.0, 230.0);
+    }
+}
+
+/// The same reads in a `digital` body: `g` and `h` read `Self::GIVEN` through `A<3, u8>` and `A<2, u8>` (30 and 20), and `k` reads
+/// the default `OTHER = Self::GIVEN + 1.0` through `A<3, u8>` (31), never the trait's 99 + 1 (§3.7.1).
+#[test]
+fn a_trait_default_constant_in_a_digital_body_reads_the_impl_of_its_bound() {
+    let design = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; const OTHER: f64 = Self::GIVEN + 1.0; fn d(self) -> f64 { Self::GIVEN } }\n#[derive(Repr)] struct S { a: f64 }\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\nfn g<W: A<3, u8>>(w: W) -> f64 { w.d() }\nfn h<W: A<2, u8>>(w: W) -> f64 { w.d() }\nfn k<W: A<3, u8>>() -> f64 { W::OTHER }\nmodule Top() {}\ndigital for Top { on at(1u) { emit(\"r\", g: g(S { a: 0.0 }), h: h(S { a: 0.0 }), k: k::<S>()); } }\n";
+    assert_eq!(BoundDispatchDesign::emitted(design), [("g".to_string(), 30.0), ("h".to_string(), 20.0), ("k".to_string(), 31.0)]);
 }

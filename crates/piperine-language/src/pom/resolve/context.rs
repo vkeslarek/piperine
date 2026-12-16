@@ -423,7 +423,7 @@ impl ResolveContext<'_> {
 
     /// The item `name` of the trait `trait_declaration`, else of the traits it requires, nearest first (§3.7.3: a bound by a trait
     /// gives the items of its supertraits): `W::GIVEN` of `W: B` with `trait B: A<3, u8>` reads `A`'s `GIVEN`. `seen` stops a cycle.
-    fn through_supertraits(&self, trait_declaration: DeclarationId, name: &str, seen: &mut Vec<DeclarationId>) -> Option<DeclarationId> {
+    pub(super) fn through_supertraits(&self, trait_declaration: DeclarationId, name: &str, seen: &mut Vec<DeclarationId>) -> Option<DeclarationId> {
         if seen.contains(&trait_declaration) {
             return None;
         }
@@ -453,7 +453,8 @@ impl ResolveContext<'_> {
     }
 
     /// The associated constant or function `name` of `owner`: an item of one
-    /// of its `impl` blocks, or of the trait itself.
+    /// of its `impl` blocks, or of the trait itself; else the item of a trait one of its `impl`s implements, its default
+    /// (§3.7.1). The link names a declaration of that name; which `impl` gives the item is the check's to judge.
     fn associated(&self, owner: DeclarationId, name: &str) -> Option<DeclarationId> {
         let design = self.design;
         let named = |item: &DeclarationId| {
@@ -461,7 +462,21 @@ impl ResolveContext<'_> {
             matches!(d.kind, DeclarationKind::Fn(_) | DeclarationKind::Const(_)) && d.name.as_ref().is_some_and(|n| n.text == name)
         };
         let own = matches!(design.declaration_data(owner).kind, DeclarationKind::Trait(_)).then_some(owner);
-        own.iter().chain(self.impls.get(&owner).into_iter().flatten()).find_map(|holder| design.declaration_data(*holder).children.iter().copied().find(named))
+        let impls = self.impls.get(&owner).map_or(&[][..], Vec::as_slice);
+        own.iter().chain(impls).find_map(|holder| design.declaration_data(*holder).children.iter().copied().find(named))
+            .or_else(|| impls.iter().filter_map(|holder| self.implemented_trait(*holder)).find_map(|implemented| self.through_supertraits(implemented, name, &mut Vec::new())))
+    }
+
+    /// The trait the `impl` `holder` implements, its path read where the `impl` is written; `None` for an inherent `impl`.
+    fn implemented_trait(&self, holder: DeclarationId) -> Option<DeclarationId> {
+        let DeclarationKind::Impl(data) = &self.design.declaration_data(holder).kind else { return None };
+        let namespace = self.parent_namespace(holder)?;
+        let node = self.design.path_node(data.trait_?);
+        let walked = self.walk(&node.segments, namespace, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(namespace, name, prefer, visiting));
+        match walked.resolution.last() {
+            Some(PomResolution::Declaration(found)) if matches!(self.design.declaration_data(*found).kind, DeclarationKind::Trait(_)) => Some(*found),
+            _ => None,
+        }
     }
 
     /// Every `impl` by the declaration its self type names.

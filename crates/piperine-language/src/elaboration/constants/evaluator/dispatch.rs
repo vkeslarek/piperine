@@ -1,8 +1,9 @@
 //! Static dispatch through a bound in the constant evaluator (§3.7.8, §3.1.4): `n.vth()` of a parameter `N: Mosfet` runs
-//! the `impl` of the concrete type the instance being evaluated names, or the trait's own default body.
+//! the `impl` of the concrete type the instance being evaluated names, or the trait's own default body; a trait's constant
+//! read through a type (`W::GIVEN`) is dispatched the same way.
 
 use super::{ConstEval, ConstFault};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
 use crate::types::{ArgumentMatch, Callee, GenericBound, GenericSignature, GenericValue, Substitution, CheckedType};
 
 impl ConstEval<'_, '_> {
@@ -37,36 +38,64 @@ impl ConstEval<'_, '_> {
         self.types.impl_header(chosen).map_or_else(Vec::new, |header| header.trait_arguments.iter().map(|value| found.folded_value(self.design, value)).collect())
     }
 
-    /// The `const` that `W::GIVEN` reads in an instance, `W` a type parameter bound by the trait that declares `GIVEN` (§3.7.1): the
-    /// one the `impl` of the trait for the type the substitution gives `W` writes, chosen by the arguments the bound of `W` gives
-    /// the trait as a call through the bound chooses it, or the trait's own value when that `impl` leaves it out. `Self::GIVEN` in
-    /// a default body reads the `impl` the call was dispatched to, by the trait's own parameters under the call's arguments.
-    /// `Ok(None)` when `expr` is no such path, or `W` has no type here. The checker proved one `impl` fits by the same
-    /// comparison, so none, or two, is an internal error (`P0004`), never the trait's own value.
-    pub(in crate::elaboration) fn trait_constant(&self, expr: BodyExpressionId) -> Result<Option<DeclarationId>, ConstFault> {
-        let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return Ok(None) };
-        let [owner, member] = self.design.path_node(*path).segments.as_slice() else { return Ok(None) };
-        let (PomResolution::Declaration(parameter), PomResolution::Declaration(item)) = (owner.resolution, member.resolution) else { return Ok(None) };
-        let Some(trait_decl) = self.design.declaration_data(item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_))) else { return Ok(None) };
-        let Some(GenericValue::Type(receiver)) = self.substitution.get(parameter) else { return Ok(None) };
+    /// The constant the read `expr` of a trait's constant through a type reads in this instance, as the call of a trait function
+    /// with no parameter runs (§3.7.1, §3.7.8): the receiver and the trait's arguments the check recorded, read under the
+    /// instance's substitution, choose the one `impl` of the trait whose header fits them (or the `impl` the check chose); its own
+    /// constant runs with its parameters bound, else the trait's default with `Self` the receiver and the trait's parameters the
+    /// `impl`'s arguments. `Ok(None)` when `expr` is no such read. The check proved one `impl` fits by the same comparison, so
+    /// none, or a receiver still a parameter, is an internal error (`P0004`), never another `impl`'s value.
+    pub(in crate::elaboration) fn associated_constant(&self, expr: BodyExpressionId) -> Result<Option<AssociatedConstant>, ConstFault> {
+        let Some(read) = self.types.associated_read(expr) else { return Ok(None) };
         let missed = |what: &str| ConstFault::Internal { expression: expr, what: format!("the trait constant read here {what}") };
-        let wanted = if parameter == trait_decl {
-            // `Self` of a default body: the trait's own parameters, which the instance binds to the arguments of the call's `impl`
-            GenericSignature::of(self.design, trait_decl).parameters().iter().map(|own| self.substitution.get(own.declaration).cloned()).collect::<Option<Vec<GenericValue>>>().ok_or_else(|| missed("has no arguments of its trait"))?
-        } else {
-            // two bounds of the trait on `W` are `E0164` at the check (§3.7.8)
-            match self.types.parameter_bounds(parameter, trait_decl) {
-                [] => Vec::new(),
-                [one] => one.clone(),
-                _ => return Err(missed("has two bounds of its trait, which the check refuses")),
-            }
+        let receiver = match self.substitution.folded_value(self.design, &GenericValue::Type(read.receiver.clone())) {
+            GenericValue::Type(CheckedType::Param(_)) => return Err(missed("has no type for `Self` in this instance")),
+            GenericValue::Type(receiver) => receiver,
+            _ => return Err(missed("is read through no type")),
         };
-        let (chosen, _) = self.chosen_impl(trait_decl, receiver, &wanted).ok_or_else(|| missed("is given by no single `impl` of the type the check proved has one"))?;
-        let name = self.design.declaration_data(item).name.as_ref().map(|name| name.text.clone()).ok_or_else(|| missed("has no name"))?;
-        self.item_of(chosen, item, &name).map(Some).ok_or_else(|| missed("has no value in its `impl` nor in its trait"))
+        let trait_decl = self.design.declaration_data(read.item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_))).ok_or_else(|| missed("is of no trait"))?;
+        let (chosen, found) = match read.implementation {
+            Some(entry) => (entry, self.self_type_bindings(entry, &receiver)),
+            None => self.chosen_impl(trait_decl, &receiver, &read.arguments).ok_or_else(|| missed("is given by no single `impl` of the type the check proved has one"))?,
+        };
+        let found = self.completed_bindings(chosen, found);
+        let name = self.design.declaration_data(read.item).name.as_ref().map(|name| name.text.clone()).ok_or_else(|| missed("has no name"))?;
+        let constant = self.item_of(chosen, read.item, &name).ok_or_else(|| missed("has no value in its `impl` nor in its trait"))?;
+        if constant != read.item {
+            return Ok(Some(AssociatedConstant { constant, substitution: found }));
+        }
+        // the trait's default, instantiated for the `impl` chosen
+        let arguments: Vec<GenericValue> = self.types.impl_header(chosen).map_or_else(Vec::new, |header| header.trait_arguments.iter().map(|value| found.folded_value(self.design, value)).collect());
+        let mut substitution = Substitution::of(&GenericSignature::of(self.design, trait_decl), &arguments);
+        substitution.bind(trait_decl, GenericValue::Type(receiver));
+        Ok(Some(AssociatedConstant { constant, substitution }))
     }
 
-    /// Of the `impl`s of the trait `trait_decl` that apply to `receiver`, the first whose header fits the arguments `wanted` (read
+    /// What the `impl` `entry` binds its parameters to when its self type is met by `receiver`: those its self type fixes.
+    /// Empty for anything with no header (a derive).
+    fn self_type_bindings(&self, entry: DeclarationId, receiver: &CheckedType) -> Substitution {
+        let Some(header) = self.types.impl_header(entry) else { return Substitution::new() };
+        let signature = GenericSignature::of(self.design, entry);
+        let free: Vec<DeclarationId> = signature.parameters().iter().map(|parameter| parameter.declaration).collect();
+        let mut admits = |_: DeclarationId, _: &GenericValue| true;
+        let mut matching = ArgumentMatch::new(self.design, free, &mut admits);
+        matching.learn(&signature, &header.self_type, receiver);
+        matching.found().clone()
+    }
+
+    /// `found` with each parameter of the `impl` `entry` it leaves open bound as the instance being evaluated binds it: a read
+    /// written inside that `impl` sees the parameters the instance gives (`T` of `impl<T> A<3, T> for S`).
+    fn completed_bindings(&self, entry: DeclarationId, mut found: Substitution) -> Substitution {
+        for parameter in GenericSignature::of(self.design, entry).parameters() {
+            if found.get(parameter.declaration).is_none()
+                && let Some(value) = self.substitution.get(parameter.declaration)
+            {
+                found.bind(parameter.declaration, value.clone());
+            }
+        }
+        found
+    }
+
+    /// Of the `impl`s of the trait `trait_decl` that apply to `receiver`, the one whose header fits the arguments `wanted` (read
     /// under the instance's substitution, constants folded), with what the comparison bound its parameters to; a derive, which
     /// has no header, when none are wanted.
     fn chosen_impl(&self, trait_decl: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Option<(DeclarationId, Substitution)> {
@@ -130,4 +159,13 @@ impl ConstEval<'_, '_> {
             None => !self.impls_that_fit(*declaration, ty, &[], &[]).is_empty(),
         }
     }
+}
+
+/// The constant a read through a type reads in one instance, and what its value reads its generic parameters as: the
+/// parameters of its `impl`, or for a trait's default `Self` and the trait's parameters (§3.7.1).
+pub(in crate::elaboration) struct AssociatedConstant {
+    /// The `const` item whose value is read: the `impl`'s own, or the trait's default.
+    pub(in crate::elaboration) constant: DeclarationId,
+    /// What its value expression reads the generic parameters in scope as.
+    pub(in crate::elaboration) substitution: Substitution,
 }

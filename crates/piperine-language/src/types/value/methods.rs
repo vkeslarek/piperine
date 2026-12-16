@@ -347,35 +347,6 @@ impl ExpressionTyping<'_, '_> {
         self.report_ambiguous(expr, recv_ty, name, &named, help);
     }
 
-    /// `E0164` at `W::NAME` (`expr`), the trait `const` `constant` read through the type parameter `W` (or `Self` of a trait that
-    /// requires the constant's trait), when the bounds of `W` give the trait twice with other arguments (`W: A<2, u8> + A<3, u8>`,
-    /// a supertrait's clause included): two candidates of one rank, as the method form `w.f()` has (§3.7.8).
-    pub(in crate::types) fn trait_constant_has_one_bound(&mut self, expr: BodyExpressionId, constant: DeclarationId) {
-        let design = self.state.design;
-        let BodyExpressionKind::Path(path) = &design.expression_node(expr).kind else { return };
-        let [owner, _] = design.path_node(*path).segments.as_slice() else { return };
-        let crate::pom::PomResolution::Declaration(parameter) = owner.resolution else { return };
-        let Some(trait_declaration) = design.declaration_data(constant).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, DeclarationKind::Trait(_))) else { return };
-        match design.declaration_data(parameter).kind {
-            // the rules of the parameter's list record its bounds
-            DeclarationKind::GenericParam(_) => {
-                let Some(item) = design.declaration_data(parameter).parent else { return };
-                self.generics().generic_signature(item);
-            }
-            // `Self` of a trait has the supertraits its clauses give, read from the trait's own parameters
-            DeclarationKind::Trait(_) if parameter != trait_declaration => crate::types::generics::bounds::BoundCheck::new(self).record_own_supertraits(parameter),
-            _ => return,
-        }
-        let lists = self.state.result.parameter_bounds(parameter, trait_declaration).to_vec();
-        if lists.len() < 2 {
-            return;
-        }
-        let trait_name = design.declaration_data(trait_declaration).name.as_ref().map_or_else(|| "a trait".to_string(), |name| name.text.clone());
-        let named: Vec<String> = lists.iter().map(|given| format!("{trait_name}<{}>", given.iter().map(|value| value.name(design)).collect::<Vec<_>>().join(", "))).collect();
-        let name = design.declaration_data(constant).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        self.report_ambiguous(expr, &CheckedType::Param(parameter), &name, &named, "bound the parameter by one use of each trait that gives the constant");
-    }
-
     /// `E0164` for the call `expr` of `name` on `recv_ty`, given by the owners `named` (`A<2, u8>`, `Describe`), with `help`.
     pub(in crate::types) fn report_ambiguous(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, named: &[String], help: &str) {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
