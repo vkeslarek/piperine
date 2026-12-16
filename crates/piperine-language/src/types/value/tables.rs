@@ -65,6 +65,9 @@ pub(in crate::types) struct ValueTables {
     /// the items of a tuple or an array), each with the types it may take there: inferring one types it at that position
     /// (`typed_at_lift_site`), so the form's type is read from parts typed once.
     pub(super) lift_parts: BTreeMap<BodyExpressionId, Vec<CheckedType>>,
+    /// The number of types a literal with no suffix typed at the `Lift` position being typed may take, when more than one
+    /// (`literal_at_lift_site`): the lift of the argument is ambiguous (§3.2.3, `E0181`).
+    pub(super) ambiguous_literal: Option<usize>,
     /// The enums whose variants are typed (`enums.rs`).
     pub(super) declared: BTreeSet<DeclarationId>,
     /// The structs and enums whose fields are being typed: meeting one again is a type that
@@ -101,6 +104,7 @@ impl Default for ValueTables {
             defaulted_floats: BTreeSet::new(),
             float_defaults: BTreeSet::new(),
             lift_parts: BTreeMap::new(),
+            ambiguous_literal: None,
             fills: BTreeMap::new(),
             deferred: BTreeSet::new(),
             flow: ValueFlow::default(),

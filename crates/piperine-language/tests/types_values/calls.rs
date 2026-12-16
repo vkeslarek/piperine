@@ -311,6 +311,13 @@ fn call01_ac6_parameter_s_type_bare_type_parameter_argument() {
     assert_eq!(BoundCalls::codes(&items, "let x = k(Some(1.0), 2.0);"), ["E0180"]);
     assert_eq!(BoundCalls::codes(&items, "let x = v(3);"), ["E0181"]);
     assert_eq!(BoundCalls::codes(&items, "let x = v(3.0);"), ["E0180"]);
+    // §3.2.3: a literal with no suffix is decided by one rule wherever it sits, the argument itself or the value of a block or a
+    // branch of it: two impls whose types it may take are `E0181`, for an integer literal and a float one alike
+    assert_eq!(BoundCalls::codes(&items, "let x = v({ 3 });"), ["E0181"]);
+    let floats = format!("{items}\npub struct Y(f64);\nimpl Lift<f64> for Y {{ fn lift(x: f64) -> Y {{ Y(x) }} }}\nimpl Lift<f32> for Y {{ fn lift(x: f32) -> Y {{ Y(2.0) }} }}\nfn y(a: Y) -> f64 {{ a.0 }}");
+    for call in ["let x = y(1.5);", "let x = y({ 1.5 });", "let x = y(if true { 1.5 } else { 2.5 });"] {
+        assert_eq!(BoundCalls::codes(&floats, call), ["E0181"], "{call}");
+    }
     let calls = BoundCalls::of(&items, "", "let x = v(3u8);");
     assert_eq!(calls.lift_of("3u8"), Some((false, "V".to_string())), "one impl accepts a `u8`");
 }

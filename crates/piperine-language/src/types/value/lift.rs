@@ -60,19 +60,17 @@ impl ExpressionTyping<'_, '_> {
             self.check(expr, expected);
             return;
         }
-        // an unsuffixed integer literal takes its type from its position: it is the parameter's own value only when the
-        // parameter is an integer, which a type with a `Lift` impl is not
-        if self.integer_literal_waits(expr) {
-            let accepting: Vec<LiftCandidate> = candidates.into_iter().filter(|candidate| candidate.accepts.is_integer()).collect();
-            if let [only] = &accepting[..] {
-                self.check(expr, &only.accepts.clone());
-                self.record_lift(expr, expected, only.lift.clone());
-                return;
-            }
-            return self.lift_failed(expr, expected, accepting.len());
-        }
         let alternatives = std::iter::once(expected.clone()).chain(candidates.iter().map(|candidate| candidate.accepts.clone())).collect();
-        let Some(found) = self.typed_at_lift_site(expr, alternatives) else { return };
+        let outer = self.state.values.ambiguous_literal.take();
+        let typed = self.typed_at_lift_site(expr, alternatives);
+        let ambiguous = std::mem::replace(&mut self.state.values.ambiguous_literal, outer);
+        let Some(found) = typed else { return };
+        // a literal with no suffix, written as the argument or as the value of a part of it, that the types of two impls may
+        // take: the lift is ambiguous (§3.2.3)
+        if let Some(accepting) = ambiguous {
+            self.two_lifts(expr, expected, accepting);
+            return;
+        }
         if self.generics().compatible(expr, &found, expected) {
             self.settle_checked(expr, Some(found), expected);
             return;
@@ -111,20 +109,23 @@ impl ExpressionTyping<'_, '_> {
         found
     }
 
-    /// `typed_at_lift_site` of a literal with no suffix: the one alternative of its kind (an integer type for an integer
-    /// literal, a float type for a float one) is its type; with none, or with more than one, it has its default type, which
-    /// the position then judges.
+    /// `typed_at_lift_site` of a literal with no suffix: the parameter's own type when the literal may be one (§3.2.3, as it is
+    /// first), else the one type of the rest it may become (an integer type for an integer literal, a float type for a float
+    /// one); with none it has its default type, which the position then judges; with more than one, the first, and the lift
+    /// is ambiguous (`ambiguous_literal`, `E0181` at the argument).
     fn literal_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: &[CheckedType]) -> Option<CheckedType> {
-        let integer = self.integer_literal_waits(expr);
-        let fitting: Vec<&CheckedType> = alternatives.iter().filter(|alternative| if integer { alternative.is_integer() } else { alternative.is_float() }).collect();
-        match fitting[..] {
-            [only] => {
-                let only = only.clone();
-                self.check(expr, &only);
-                Some(only)
-            }
-            _ => self.infer(expr),
+        let Some(form) = self.waiting_form(expr) else { return self.infer(expr) };
+        let fitting: Vec<CheckedType> = match alternatives.split_first() {
+            Some((own, _)) if form.fits(own) => vec![own.clone()],
+            Some((_, rest)) => rest.iter().filter(|alternative| form.fits(alternative)).cloned().collect(),
+            None => Vec::new(),
+        };
+        let Some(first) = fitting.first().cloned() else { return self.infer(expr) };
+        if fitting.len() > 1 {
+            self.state.values.ambiguous_literal = Some(fitting.len());
         }
+        self.check(expr, &first);
+        Some(first)
     }
 
     /// `typed_at_lift_site` of a form whose type is read from its parts: the form is inferred, each of its value parts
@@ -184,16 +185,6 @@ impl ExpressionTyping<'_, '_> {
         let found = self.expected_flow(expr, &node, file, expected, "E0180");
         self.state.values.lift_site = outer;
         found
-    }
-
-    /// The refusal of an integer literal no single impl lifts: `E0181` for two, else the literal checked against `expected`,
-    /// which reports the mismatch.
-    fn lift_failed(&mut self, expr: BodyExpressionId, expected: &CheckedType, accepting: usize) {
-        if accepting > 1 {
-            self.two_lifts(expr, expected, accepting);
-        } else {
-            self.check(expr, expected);
-        }
     }
 
     /// `E0181` at `expr`: `accepting` impls of `Lift` for `expected` accept it (§3.2.3).
