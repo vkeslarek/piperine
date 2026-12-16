@@ -294,10 +294,10 @@ impl ValueTables {
 
     /// The types the call `expr`, an argument at a `Lift` position, may take, when it is one; taken once with the type it is
     /// expected to have, which it replaces.
-    pub(in crate::types) fn take_deferred_call(&mut self, expr: BodyExpressionId) -> Option<Vec<CheckedType>> {
+    pub(in crate::types) fn take_deferred_call(&mut self, expr: BodyExpressionId) -> Option<LiftAlternatives> {
         let site = self.deferred_call.take().filter(|site| site.argument == expr)?;
         self.call_expected.take();
-        Some(site.alternatives.types())
+        Some(site.alternatives)
     }
 
     /// Hands the type the context expects of the call `expr` back, for the call that reads it after another read it.

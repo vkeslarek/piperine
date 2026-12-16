@@ -349,6 +349,14 @@ fn call01_ac6_parameter_s_type_bare_type_parameter_argument() {
         let param = format!("{options}\nmodule Top() {{ k: f64 = {call}; }}");
         assert_eq!(CheckedSource::codes(&CheckedSource::expected_diagnostics(&param)), ["E0181"], "param: {call}");
     }
+    // a generic call at the position that two impls accept, each with other arguments for it, is `E0181`, never the first impl
+    // (`vr(pair(1.5, 2.5))` took the `f32` impl, the first written, silently), in a body and in a param value
+    let calls = format!("{items}\npub struct VR(f64);\nimpl Lift<f32> for VR {{ fn lift(x: f32) -> VR {{ VR(20.0 + (x as f64)) }} }}\nimpl Lift<f64> for VR {{ fn lift(x: f64) -> VR {{ VR(x) }} }}\nfn vr(a: VR) -> f64 {{ a.0 }}\nfn pair<T>(a: T, b: T) -> T {{ a }}\nfn same<T>(x: T) -> T {{ x }}");
+    for call in ["vr(pair(1.5, 2.5))", "vr(same(1.5))", "vr(same(same(1.5)))"] {
+        assert_eq!(BoundCalls::codes(&calls, &format!("let x = {call};")), ["E0181"], "body: {call}");
+        let param = format!("{calls}\nmodule Top() {{ k: f64 = {call}; }}");
+        assert_eq!(CheckedSource::codes(&CheckedSource::expected_diagnostics(&param)), ["E0181"], "param: {call}");
+    }
     // a generic call whose argument fits no type the position may take learns the first that agrees, and the argument is the
     // mismatch (`E0180`), not an open parameter (`E0181`)
     let boxes = format!("{items}\npub struct Bx<T>(T);\nimpl<T> Lift<T> for Bx<T> {{ fn lift(x: T) -> Bx<T> {{ Bx(x) }} }}\nfn sb<T>(a: Bx<T>) -> Bx<T> {{ a }}\nfn gbx(b: Bx<f64>) -> f64 {{ b.0 }}");

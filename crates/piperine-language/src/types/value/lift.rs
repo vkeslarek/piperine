@@ -271,6 +271,15 @@ impl ExpressionTyping<'_, '_> {
         found
     }
 
+    /// `E0181` at `call`, a generic call at a `Lift` position: `count` types the `Lift` impls of the position accept fit it,
+    /// each teaching it something else (§3.2.3).
+    pub(in crate::types) fn ambiguous_call(&mut self, call: BodyExpressionId, count: usize) {
+        let span = self.state.design.expression_node(call).span;
+        let file = self.file_of_expression(call);
+        let message = format!("{count} impls of `Lift` accept this call, each with other arguments for it: the lift is ambiguous (§3.2.3)");
+        self.coded(file, "E0181", span, message, "more than one `Lift` impl accepts it");
+    }
+
     /// `E0181` at `expr`: `accepting` impls of `Lift` for `expected` accept it (§3.2.3).
     fn two_lifts(&mut self, expr: BodyExpressionId, expected: &CheckedType, accepting: usize) {
         let span = self.state.design.expression_node(expr).span;

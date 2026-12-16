@@ -173,3 +173,10 @@ module BranchBodyBench() {
     let r = Resistor { r: 1k }(a, gnd);
 }
 analog for BranchBodyBench { v(a, gnd) +> tw(if false { (1.5, 2.5) } else { (3.0f64, 0.5) }) + 10.0 * tw(if true { (4.0, 2.5) } else { (0.5f64, 0.5) }) + 100.0 * tw(match 1 { 0 => (1.5, 2.5), _ => (5.0f64, 0.5) }) + 1000.0 * tw(if false { [1.5, 2.5] } else { [6.0f64, 0.5] }) + 10000.0 * sc(if false { 1.5 } else { 8.0f64 }) + 100000.0 * tw(if true { (2.0f64, 0.5) } else { (1.5, 2.5) }) + 1000000.0 * sc(if true { 9.0f64 } else { 1.5 }) + 10000000.0 * tw(match 0 { 0 => (1.0f64, 0.5), _ => (1.5, 2.5) }); }
+
+/// A generic call that one impl accepts, its type written on one argument, in either order and impl: 1.5 + 10 * 22.5.
+module OneImplBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for OneImplBench { v(a, gnd) +> sc(pair(1.5f64, 2.5)) + 10.0 * sc(pair(2.5, 1.5f32)); }

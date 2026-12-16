@@ -12,6 +12,7 @@ use super::generics::{GenericBound, GenericParameter, GenericSignature, Paramete
 use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
 use crate::types::value::waiting::WaitingForm;
+use crate::types::value::tables::LiftAlternatives;
 
 /// What a call of a generic function has learnt about its parameters so far.
 pub(in crate::types) struct Inference<'s> {
@@ -19,9 +20,27 @@ pub(in crate::types) struct Inference<'s> {
     signature: &'s GenericSignature,
     /// The arguments found, by parameter.
     found: Substitution,
-    /// The result of a call at a `Lift` position (§3.2.3) and the types the position may take, the parameter's first: learnt
-    /// once the arguments have spoken (`settle_deferred`).
-    deferred: Option<(CheckedType, Vec<CheckedType>)>,
+    /// A call at a `Lift` position (§3.2.3), learnt once the arguments have spoken (`settle_deferred`).
+    deferred: Option<DeferredCall>,
+}
+
+/// A call of a generic function at a `Lift` position (§3.2.3): what it leaves open is learnt from the types the position may
+/// take once its arguments have spoken.
+pub(in crate::types) struct DeferredCall {
+    /// The call.
+    pub(in crate::types) call: BodyExpressionId,
+    /// The callee's result type.
+    pub(in crate::types) result: CheckedType,
+    /// The types the position may take: the parameter's own, when it gives the call one, then those `Lift` impls accept.
+    pub(in crate::types) alternatives: LiftAlternatives,
+}
+
+/// The `Lift` impls that two or more types of a position accept a deferred call as: `count` of them, at `call` (`E0181`).
+pub(in crate::types) struct AmbiguousCall {
+    /// The call.
+    pub(in crate::types) call: BodyExpressionId,
+    /// How many types of the position the call fits.
+    pub(in crate::types) count: usize,
 }
 
 impl<'s> Inference<'s> {
@@ -30,34 +49,44 @@ impl<'s> Inference<'s> {
         Inference { signature, found: Substitution::new(), deferred: None }
     }
 
-    /// Keeps the call's `result` and the types its `Lift` position may take, to be learnt after the arguments.
-    pub(super) fn defer(&mut self, result: &CheckedType, alternatives: Vec<CheckedType>) {
-        self.deferred = Some((result.clone(), alternatives));
+    /// Keeps the call, its `result` and the types its `Lift` position may take, to be learnt after the arguments.
+    pub(super) fn defer(&mut self, deferred: DeferredCall) {
+        self.deferred = Some(deferred);
     }
 
-    /// Learns what a call at a `Lift` position (§3.2.3) leaves open from the first of the types the position may take that
-    /// agrees with what its arguments gave its result and with which the arguments still fit (`arguments_fit`, given what
-    /// would be found): the parameter's own type, else the type a `Lift` impl accepts. When the arguments fit none, the first
+    /// Learns what a call at a `Lift` position (§3.2.3) leaves open from the types the position may take that agree with what
+    /// its arguments gave its result and with which the arguments still fit (`arguments_fit`, given what would be found): the
+    /// parameter's own type when it fits; else the one type a `Lift` impl accepts that fits, and two that fit and teach
+    /// different things are ambiguous (the first is learnt, and the call is `E0181`). When the arguments fit none, the first
     /// that agrees is learnt, so an argument that fits no type of the position is judged where it is (`E0180`); a type that
     /// agrees with none teaches nothing, and the position then judges the call's type.
-    pub(in crate::types) fn settle_deferred(&mut self, arguments_fit: &mut dyn FnMut(&Substitution) -> bool) {
-        let Some((result, alternatives)) = self.deferred.take() else { return };
+    pub(in crate::types) fn settle_deferred(&mut self, arguments_fit: &mut dyn FnMut(&Substitution) -> bool) -> Option<AmbiguousCall> {
+        let DeferredCall { call, result, alternatives } = self.deferred.take()?;
         let before = self.found.clone();
-        let mut first = None;
-        for alternative in &alternatives {
+        let mut agreeing = None;
+        let mut fitting: Vec<Substitution> = Vec::new();
+        let own = alternatives.own.iter().map(|own| (true, own));
+        for (is_own, alternative) in own.chain(alternatives.accepted.iter().map(|(_, ty)| (false, ty))) {
             if !self.agrees(&result, alternative) {
                 continue;
             }
             self.unify(&result, alternative);
-            if arguments_fit(&self.found) {
-                return;
+            let fits = arguments_fit(&self.found);
+            if fits && is_own {
+                return None;
             }
-            first = first.or_else(|| Some(self.found.clone()));
+            if fits && !fitting.contains(&self.found) {
+                fitting.push(self.found.clone());
+            }
+            agreeing = agreeing.or_else(|| Some(self.found.clone()));
             self.found = before.clone();
         }
-        if let Some(first) = first {
-            self.found = first;
+        let count = fitting.len();
+        match fitting.into_iter().next().or(agreeing) {
+            Some(first) => self.found = first,
+            None => return None,
         }
+        (count > 1).then_some(AmbiguousCall { call, count })
     }
 
     /// Whether `declared`, with what is found so far, can be `given`: an open parameter can be anything, the rest of the
@@ -386,7 +415,9 @@ impl GenericsSolver<'_, '_> {
         for stage in ArgumentStage::ORDER {
             if stage == ArgumentStage::Waiting {
                 let waiting: Vec<(CheckedType, WaitingForm)> = staged.iter().filter_map(|(declared, value, _)| self.expressions().waiting_form(*value).map(|form| (declared.clone(), form))).collect();
-                inference.settle_deferred(&mut |found| self.arguments_fit(found, &waiting, &lifted));
+                if let Some(ambiguous) = inference.settle_deferred(&mut |found| self.arguments_fit(found, &waiting, &lifted)) {
+                    self.expressions().ambiguous_call(ambiguous.call, ambiguous.count);
+                }
             }
             for (declared, value, _) in staged.iter().filter(|(_, _, of)| *of == stage) {
                 if self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
@@ -520,7 +551,7 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn learn_from_expected(&mut self, inference: &mut Inference<'_>, expr: BodyExpressionId, result: &CheckedType) {
         // a call that is an argument at a `Lift` position learns from the types it may take after its arguments (§3.2.3)
         if let Some(alternatives) = self.state.values.take_deferred_call(expr) {
-            inference.defer(result, alternatives);
+            inference.defer(DeferredCall { call: expr, result: result.clone(), alternatives });
             return;
         }
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {
@@ -556,6 +587,7 @@ impl GenericsSolver<'_, '_> {
     /// the first parameter left open, a template parameter (`Fn` bound) included. A type found is opened: the values that
     /// give a parameter meet in it (§1.2.11).
     pub(in crate::types) fn complete_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, item: DeclarationId, function: DeclarationId, file: FileId, span: Span) -> Option<Substitution> {
+        // with no argument to fit, the parameter's own type, which is first, settles the call
         inference.settle_deferred(&mut |_| true);
         let mut substitution = Substitution::new();
         for parameter in signature.parameters() {
