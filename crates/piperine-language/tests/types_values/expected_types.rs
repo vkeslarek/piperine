@@ -85,6 +85,11 @@ fn call02_ac3_type_none_float_literal_fixed_only_later() {
         let found = CheckedSource::messages(&CheckedSource::standard_body_diagnostics(ITEMS, body).1);
         assert_eq!(found, [(code.to_string(), message.to_string())], "{body}");
     }
+    // the rule holds whatever expression holds the literals: negation, parentheses and arithmetic of literals give an `f64` too
+    for body in ["let x = -1.5; let y: f32 = x;", "let x = (1.5 + 2.5) * 0.5; let y: f32 = x;", "let x = -(1.5); let y: f32 = x;"] {
+        assert_eq!(ExpectedTypes::codes(body), ["E0181"], "{body}");
+    }
+    assert_eq!(ExpectedTypes::analog("let x = -1.5; let y: f64 = x; let z = 2.0 * 1.5; let w: f64 = z;", &["x", "z"]), ["f64", "f64"]);
     // the integer literal and the closure parameter take the type a later use gives; a float literal used where `f64` is
     assert_eq!(ExpectedTypes::analog("let k = 3; let w: u8 = k; let x = 1.5; let y: f64 = x; let c = |p| p; let z = c(true);", &["k", "x", "z"]), ["u8", "f64", "bool"]);
 }

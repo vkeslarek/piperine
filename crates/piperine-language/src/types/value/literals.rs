@@ -16,8 +16,20 @@ impl ExpressionTyping<'_, '_> {
         let fits = self.integer_literal_waits(init) && self.integer_literal_value(init).is_some_and(|v| v <= i32::MAX as u128);
         if fits {
             self.state.values.open_literals.insert(binding, init);
-        } else if self.bare_float_literal(init) {
+        } else if self.float_literal_expression(init) {
             self.state.values.defaulted_floats.insert(binding);
+        }
+    }
+
+    /// Whether `expr` is a float literal with no suffix, or built of such literals alone by parentheses, negation and arithmetic
+    /// (`-1.5`, `(1.5 + 2.5) * 0.5`): its type is the default `f64` unless its position requires another (§1.4.4), whatever
+    /// expression holds the literal.
+    fn float_literal_expression(&self, expr: BodyExpressionId) -> bool {
+        use crate::pom::{BinaryOperator, SyntaxUnaryOperator};
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: inner } => self.float_literal_expression(*inner),
+            BodyExpressionKind::Binary { op: BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::Rem, left, right } => self.float_literal_expression(*left) && self.float_literal_expression(*right),
+            _ => self.bare_float_literal(expr),
         }
     }
 
@@ -34,7 +46,7 @@ impl ExpressionTyping<'_, '_> {
         true
     }
 
-    /// The local bound to a bare float literal that `expr` names, through parentheses.
+    /// The local bound to a float literal expression that `expr` names, through parentheses.
     fn defaulted_float_local(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.defaulted_float_local(*inner),
