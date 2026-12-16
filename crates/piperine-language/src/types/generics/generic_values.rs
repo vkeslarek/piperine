@@ -60,13 +60,20 @@ impl GenericsSolver<'_, '_> {
         let mut inference = Inference::new(&signature);
         self.learn_from_expected(&mut inference, expr, &open);
         let known = inference.found().clone();
-        for (position, value) in values {
-            let Some(field) = layout.get(*position) else { continue };
-            if Self::closed(&field.value_type, &known) {
-                continue;
+        // the values whose type does not depend on their position first, then the literals, which take the type found
+        // (and the types a `Lift` position may take, `settle_deferred`) or else their default (§1.4.2)
+        for literals in [false, true] {
+            if literals {
+                inference.settle_deferred();
             }
-            if let Some(given) = self.expressions().infer(*value) {
-                inference.unify(&field.value_type, &given);
+            for (position, value) in values {
+                let Some(field) = layout.get(*position) else { continue };
+                if Self::closed(&field.value_type, &known) || self.expressions().literal_waits_for_position(*value) != literals || (literals && !self.mentions_open_parameter(&field.value_type, &inference)) {
+                    continue;
+                }
+                if let Some(given) = self.expressions().infer(*value) {
+                    inference.unify(&field.value_type, &given);
+                }
             }
         }
         let substitution = self.complete_arguments(&mut inference, &signature, type_decl, type_decl, file, span)?;

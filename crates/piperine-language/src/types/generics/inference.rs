@@ -18,12 +18,53 @@ pub(in crate::types) struct Inference<'s> {
     signature: &'s GenericSignature,
     /// The arguments found, by parameter.
     found: Substitution,
+    /// The result of a call at a `Lift` position (§3.2.3) and the types the position may take, the parameter's first: learnt
+    /// once the arguments have spoken (`settle_deferred`).
+    deferred: Option<(CheckedType, Vec<CheckedType>)>,
 }
 
 impl<'s> Inference<'s> {
     /// An inference with nothing known.
     pub(in crate::types) fn new(signature: &'s GenericSignature) -> Self {
-        Inference { signature, found: Substitution::new() }
+        Inference { signature, found: Substitution::new(), deferred: None }
+    }
+
+    /// Keeps the call's `result` and the types its `Lift` position may take, to be learnt after the arguments.
+    pub(super) fn defer(&mut self, result: &CheckedType, alternatives: Vec<CheckedType>) {
+        self.deferred = Some((result.clone(), alternatives));
+    }
+
+    /// Learns what a call at a `Lift` position (§3.2.3) leaves open from the first of the types the position may take that
+    /// agrees with what its arguments gave its result: the parameter's own type, else the type a `Lift` impl accepts. A type
+    /// that agrees with none teaches nothing; the position then judges the call's type.
+    pub(super) fn settle_deferred(&mut self) {
+        let Some((result, alternatives)) = self.deferred.take() else { return };
+        if let Some(alternative) = alternatives.iter().find(|alternative| self.agrees(&result, alternative)) {
+            self.unify(&result, alternative);
+        }
+    }
+
+    /// Whether `declared`, with what is found so far, can be `given`: an open parameter can be anything, the rest of the
+    /// two meet part by part.
+    fn agrees(&self, declared: &CheckedType, given: &CheckedType) -> bool {
+        match (declared, given) {
+            (CheckedType::Param(parameter), _) if self.owns(*parameter) => match self.found.get(*parameter) {
+                Some(GenericValue::Type(found)) => given.fits(found) && found.fits(given),
+                _ => true,
+            },
+            (CheckedType::Option(declared), CheckedType::Option(given)) | (CheckedType::Array(declared, _), CheckedType::Array(given, _)) => self.agrees(declared, given),
+            (CheckedType::Tuple(declared), CheckedType::Tuple(given)) => declared.len() == given.len() && declared.iter().zip(given).all(|(declared, given)| self.agrees(declared, given)),
+            (CheckedType::Struct(declared), CheckedType::Struct(given)) | (CheckedType::Enum(declared), CheckedType::Enum(given)) => {
+                declared.declaration == given.declaration
+                    && declared.arguments.iter().zip(&given.arguments).all(|pair| match pair {
+                        (GenericValue::Type(declared), GenericValue::Type(given)) => self.agrees(declared, given),
+                        _ => true,
+                    })
+            }
+            (CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. }, _) => true,
+            _ if declared.has_param() => std::mem::discriminant(declared) == std::mem::discriminant(given),
+            _ => given.fits(declared),
+        }
     }
 
     /// Records the argument written for the parameter at `index`.
@@ -306,19 +347,22 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// Learns from the arguments: each argument whose type does not depend on its context first, in
-    /// order, then the integer literals with no suffix, which take the type already found (`larger(3u8,
-    /// 200)`) or else their default (§1.4.2).
+    /// order, then the literals, which take the type already found (`larger(3u8, 200)`) or else their default (§1.4.2).
     pub(in crate::types) fn learn_from_arguments(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
         self.argument_types(inference, params, args);
     }
 
     /// Updates generic inference from argument types, leaving callable arguments to their own pass.
-    /// Integer literals are considered after arguments whose types do not depend on context.
+    /// Literals are considered after arguments whose types do not depend on context, and after the types a `Lift` position
+    /// may take (`settle_deferred`).
     pub(super) fn argument_types(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
         let known = inference.found().clone();
         for open_literals in [false, true] {
+            if open_literals {
+                inference.settle_deferred();
+            }
             for (arg, declared) in args.iter().zip(params) {
-                if self.expressions().integer_literal_text(arg.value).is_some() != open_literals || self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) {
+                if self.expressions().literal_waits_for_position(arg.value) != open_literals || self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) {
                     continue;
                 }
                 if open_literals && !self.mentions_open_parameter(declared, inference) {
@@ -419,6 +463,11 @@ impl GenericsSolver<'_, '_> {
     /// callee's result type, before the arguments, so an argument of a parameter it closes is checked against that type
     /// where the call is finished, not inferred on its own (`let p: Pair<f32> = Pair(1.5, 2.5)` types `1.5` as an `f32`).
     pub(in crate::types) fn learn_from_expected(&mut self, inference: &mut Inference<'_>, expr: BodyExpressionId, result: &CheckedType) {
+        // a call that is an argument at a `Lift` position learns from the types it may take after its arguments (§3.2.3)
+        if let Some(alternatives) = self.state.values.take_deferred_call(expr) {
+            inference.defer(result, alternatives);
+            return;
+        }
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {
             inference.unify(result, &expected);
         }
@@ -432,7 +481,7 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// Whether `declared` is, or holds, a parameter the inference has not found yet.
-    fn mentions_open_parameter(&self, declared: &CheckedType, inference: &Inference<'_>) -> bool {
+    pub(super) fn mentions_open_parameter(&self, declared: &CheckedType, inference: &Inference<'_>) -> bool {
         match declared {
             CheckedType::Param(parameter) => inference.open().iter().any(|open| open.declaration == *parameter),
             CheckedType::GenericInteger { width: ConstTerm::Param(parameter), .. } | CheckedType::GenericFloat { width: ConstTerm::Param(parameter) } => inference.open().iter().any(|open| open.declaration == *parameter),
@@ -452,6 +501,7 @@ impl GenericsSolver<'_, '_> {
     /// the first parameter left open, a template parameter (`Fn` bound) included. A type found is opened: the values that
     /// give a parameter meet in it (§1.2.11).
     pub(in crate::types) fn complete_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, item: DeclarationId, function: DeclarationId, file: FileId, span: Span) -> Option<Substitution> {
+        inference.settle_deferred();
         let mut substitution = Substitution::new();
         for parameter in signature.parameters() {
             let value = match inference.found().get(parameter.declaration) {

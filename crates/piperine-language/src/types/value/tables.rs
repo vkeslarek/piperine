@@ -13,7 +13,6 @@ use super::closures::ClosureInfo;
 use super::captures::CaptureVariables;
 
 /// What value expressions (§1.5, §3) are typed under, and what typing them has learnt that the result does not keep.
-#[derive(Clone)]
 pub(in crate::types) struct ValueTables {
     /// The declaration being checked: a module, a function or a constant.
     pub(super) owner: Option<DeclarationId>,
@@ -55,6 +54,11 @@ pub(in crate::types) struct ValueTables {
     /// The type the context expects of one call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: Option<(BodyExpressionId, CheckedType)>,
+    /// The argument being typed at a `Lift` position (§3.2.3), with the types it may take, while its own form is typed.
+    pub(super) lift_site: Option<LiftSite>,
+    /// A generic call that is such an argument: its generic arguments learn from the types it may take after its arguments
+    /// (`learn_from_expected`), so the arguments decide and the alternatives only fill what they leave open.
+    pub(super) deferred_call: Option<LiftSite>,
     /// The enums whose variants are typed (`enums.rs`).
     pub(super) declared: BTreeSet<DeclarationId>,
     /// The structs and enums whose fields are being typed: meeting one again is a type that
@@ -64,6 +68,16 @@ pub(in crate::types) struct ValueTables {
     pub(super) broken: BTreeSet<DeclarationId>,
     /// The capture variables of the check and the coercions to a function pointer that wait for them (§1.2.11).
     pub(super) captures: CaptureVariables,
+}
+
+/// An argument at a `Lift` position (§3.2.3) while its own form is typed: the type of its parameter first, then each type `U` an
+/// impl `P: Lift<U>` accepts. The argument is typed once; which of these it is decides between passing it and lifting it.
+#[derive(Debug, Clone)]
+pub(in crate::types) struct LiftSite {
+    /// The argument.
+    pub(in crate::types) argument: BodyExpressionId,
+    /// The parameter's type, then the type each `Lift` impl of it accepts.
+    pub(in crate::types) alternatives: Vec<CheckedType>,
 }
 
 impl Default for ValueTables {
@@ -87,6 +101,8 @@ impl Default for ValueTables {
             pending_closures: BTreeMap::new(),
             classes: BTreeMap::new(),
             call_expected: None,
+            lift_site: None,
+            deferred_call: None,
             declared: BTreeSet::new(),
             declaring: BTreeSet::new(),
             broken: BTreeSet::new(),
@@ -190,6 +206,20 @@ impl ValueTables {
     /// The type the context expects of the call `expr`, handed down by `check_as`; taken once.
     pub(in crate::types) fn take_expected_call_type(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty)
+    }
+
+    /// The types `expr` may take when it is the argument being typed at a `Lift` position; taken once.
+    pub(in crate::types) fn take_lift_site(&mut self, expr: BodyExpressionId) -> Option<Vec<CheckedType>> {
+        let site = self.lift_site.take_if(|site| site.argument == expr)?;
+        Some(site.alternatives)
+    }
+
+    /// The types the call `expr`, an argument at a `Lift` position, may take, when it is one; taken once with the type it is
+    /// expected to have, which it replaces.
+    pub(in crate::types) fn take_deferred_call(&mut self, expr: BodyExpressionId) -> Option<Vec<CheckedType>> {
+        let site = self.deferred_call.take().filter(|site| site.argument == expr)?;
+        self.call_expected.take();
+        Some(site.alternatives)
     }
 
     /// Hands the type the context expects of the call `expr` back, for the call that reads it after another read it.

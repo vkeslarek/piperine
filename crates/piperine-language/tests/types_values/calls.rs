@@ -330,8 +330,9 @@ fn edge11_fn_g_b_u8_called_g_some() {
 
 #[test]
 fn an_argument_lifts_only_when_it_does_not_fit_as_written() {
-    // §3.2.3, one rule: the argument is checked as it is against the parameter first and lifted, one step, only when that
-    // fails, whatever it is written as: `Some(3u8)` for an `Option<Option<u8>>` is `Some(Some(3u8))`, as `3u8` is `Some(3)` for an `Option<u8>`
+    // §3.2.3, one rule: the argument is typed once and passed as it is when its type unifies with the parameter's, lifted, one
+    // step, only when it does not, whatever it is written as: `Some(3u8)` is an `Option<u8>`, so for an `Option<Option<u8>>` it
+    // is `Some(Some(3u8))`, as `3u8` is `Some(3)` for an `Option<u8>`; `Some(None)` is the `Option<Option<u8>>` it is written as
     let items = "fn gg(b: Option<Option<u8>>) -> u8 { 0 }";
     let calls = BoundCalls::of(items, "", "let x0 = gg(Some(3u8)); let x2 = gg(Some(None));");
     assert_eq!(calls.lift_of("Some(3u8)"), Some((true, "T?".to_string())));

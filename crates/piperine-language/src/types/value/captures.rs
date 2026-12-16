@@ -29,7 +29,7 @@ struct PointerConversion {
 }
 
 /// The capture variables of the check and the conversions to a function pointer that wait for them.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub(in crate::types) struct CaptureVariables {
     /// What feeds each variable, by its number: the captures of the values that meet there.
     feeds: Vec<Vec<Capture>>,

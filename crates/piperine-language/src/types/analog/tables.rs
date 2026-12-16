@@ -5,7 +5,6 @@ use crate::pom::{Design, BodyExpressionId};
 use super::continuity::AnalogContinuity;
 
 /// What checking analog behaviour (§14) keeps: which expressions are continuous.
-#[derive(Clone)]
 pub(in crate::types) struct AnalogTables {
     /// What the check knows of continuity, filled as it goes (`continuity.rs`).
     pub(super) continuity: AnalogContinuity,

@@ -8,7 +8,7 @@ use super::element_target::Element;
 
 /// What checking discrete carriers (§12, §13) keeps: what the module being checked drives, and how many definitions
 /// the check is inside.
-#[derive(Default, Clone)]
+#[derive(Default)]
 pub(in crate::types) struct CarrierTables {
     /// What the module being checked drives, by definition and by commit.
     pub(super) book: DriveBook,

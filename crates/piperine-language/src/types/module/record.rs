@@ -35,7 +35,7 @@ impl WrittenStream {
 }
 
 /// One site of the reachable set whose stream is a literal: where it is written, its stream and its typed fields.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 struct TypedRecordSite {
     owner: DeclarationId,
     stream: String,
@@ -43,7 +43,7 @@ struct TypedRecordSite {
 }
 
 /// What the checker knows of `emit`.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub(super) struct Records {
     sites: Vec<TypedRecordSite>,
     /// The emitting functions each module or function calls, in call order.

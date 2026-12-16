@@ -74,42 +74,6 @@ pub(super) struct CheckState<'d> {
     pub(super) result: Types<'d>,
 }
 
-/// Everything a check of one construct writes, as it was before: what a tentative check gives back when it is read another way.
-pub(super) struct CheckSnapshot<'d> {
-    /// The diagnostics reported.
-    diagnostics: Diagnostics,
-    /// The value tables.
-    values: ValueTables,
-    /// The module tables.
-    modules: ModuleTables,
-    /// The analog tables.
-    analog: AnalogTables,
-    /// The carrier tables.
-    carriers: CarrierTables,
-    /// The generic tables.
-    generics: GenericsTables,
-    /// The result tables the elaborator reads.
-    result: Types<'d>,
-}
-
-impl<'d> CheckState<'d> {
-    /// What the check has written so far, kept to give back (`restore`): a tentative check leaves no trace when it is undone.
-    pub(super) fn snapshot(&self) -> CheckSnapshot<'d> {
-        CheckSnapshot { diagnostics: self.diagnostics.clone(), values: self.values.clone(), modules: self.modules.clone(), analog: self.analog.clone(), carriers: self.carriers.clone(), generics: self.generics.clone(), result: self.result.clone() }
-    }
-
-    /// Gives back everything `snapshot` kept: the writes made since, diagnostics and results alike, are gone.
-    pub(super) fn restore(&mut self, snapshot: CheckSnapshot<'d>) {
-        self.diagnostics = snapshot.diagnostics;
-        self.values = snapshot.values;
-        self.modules = snapshot.modules;
-        self.analog = snapshot.analog;
-        self.carriers = snapshot.carriers;
-        self.generics = snapshot.generics;
-        self.result = snapshot.result;
-    }
-}
-
 /// The reached declarations, each checked once, in first-reach order.
 #[derive(Default)]
 struct DeclarationWorklist {
@@ -123,7 +87,7 @@ struct DeclarationWorklist {
 }
 
 /// The diagnostics a check reports, one per construct.
-#[derive(Default, Clone)]
+#[derive(Default)]
 pub(super) struct Diagnostics {
     /// The diagnostics reported so far, in report order.
     pub(super) list: Vec<DesignDiagnostic>,

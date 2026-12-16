@@ -7,7 +7,7 @@ use crate::pom::{BodyExpressionId, DeclarationId};
 use crate::types::{ConstTerm, Substitution};
 
 /// What typing generic items (§3.8) is under: the generic item being checked and the substitutions in force.
-#[derive(Default, Clone)]
+#[derive(Default)]
 pub(in crate::types) struct GenericsTables {
     /// The generic function whose definition is being checked or whose signature is being typed:
     /// what a definition defers is recorded under it.

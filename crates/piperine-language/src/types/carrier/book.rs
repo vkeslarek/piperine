@@ -12,7 +12,7 @@ use super::element_target::{DriveKind, Element};
 
 /// The elements of each carrier handed to an `out` port of a child, in source order: the book's list `handed` by
 /// carrier.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub(in crate::types) struct HandedCarriers {
     /// The elements handed, by carrier.
     elements: BTreeMap<DeclarationId, Vec<Element>>,
@@ -41,7 +41,7 @@ impl HandedCarriers {
 }
 
 /// The elements of each carrier an undelayed definition names, with where, in source order.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub(in crate::types) struct DefinedElements {
     /// The elements defined, by carrier.
     elements: BTreeMap<DeclarationId, Vec<(Element, Span)>>,
@@ -66,7 +66,7 @@ impl DefinedElements {
 
 /// The drives of elements of the carriers of one module, by definition and by commit, per carrier in source order:
 /// the book's list `elements` by carrier.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub(in crate::types) struct ElementDrives {
     /// The elements driven, and how, by carrier.
     drives: BTreeMap<DeclarationId, Vec<(Element, DriveKind)>>,

@@ -4,10 +4,11 @@
 //! checker names no type for this: `x` for an `Option<T>` parameter is `Some(x)` because `std` writes
 //! `impl<T> Lift<T> for T?`, and a model's own impl lifts its type the same way.
 
-use crate::pom::{BodyExpressionId, LanguageItem};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{CheckedType, Instantiation};
 
+use super::tables::LiftSite;
 use super::ExpressionTyping;
 
 /// One impl `P: Lift<U>` that applies to a parameter's type `P`: its `lift` function and the type `U` it accepts.
@@ -44,16 +45,14 @@ impl ExpressionTyping<'_, '_> {
 }
 
 impl ExpressionTyping<'_, '_> {
-    /// `check` of the argument `expr` of a call, a connection of a placement or a value of a param block (§3.2.3): an argument
-    /// that unifies with `expected` passes as it is; one that does not is lifted by the one impl `expected: Lift<U>` that
-    /// accepts it, recorded; two impls that accept it are `E0181`, none the mismatch `E0180`.
+    /// `check` of the argument `expr` of a call, a connection of a placement or a value of a param block (§3.2.3). The argument
+    /// is typed once (`typed_at_lift_site`); what it is found to be decides: one that unifies with `expected` passes as it is,
+    /// one that does not is lifted by the one impl `expected: Lift<U>` whose `U` it is, recorded; two such impls are `E0181`,
+    /// none the mismatch `E0180`. Nothing is typed twice, so nothing is taken back.
     pub(in crate::types) fn lifted_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         let candidates = self.lifts_into(expected);
         if candidates.is_empty() {
             self.check(expr, expected);
-            return;
-        }
-        if self.fits_as_written(expr, expected) {
             return;
         }
         // an unsuffixed integer literal takes its type from its position: it is the parameter's own value only when the
@@ -67,23 +66,58 @@ impl ExpressionTyping<'_, '_> {
             }
             return self.lift_failed(expr, expected, accepting.len());
         }
-        let Some(found) = self.infer(expr) else { return };
+        let alternatives = std::iter::once(expected.clone()).chain(candidates.iter().map(|candidate| candidate.accepts.clone())).collect();
+        let Some(found) = self.typed_at_lift_site(expr, alternatives) else { return };
         if self.generics().compatible(expr, &found, expected) {
+            self.settle_checked(expr, Some(found), expected);
             return;
         }
         let accepting: Vec<LiftCandidate> = candidates.into_iter().filter(|candidate| self.generics().compatible(expr, &found, &candidate.accepts)).collect();
         match &accepting[..] {
             [only] => self.record_lift(expr, expected, only.lift.clone()),
-            _ => {
-                let span = self.state.design.expression_node(expr).span;
-                let file = self.file_of_expression(expr);
-                if accepting.is_empty() {
-                    self.mismatch(file, span, expected, &found);
-                } else {
-                    self.two_lifts(expr, expected, accepting.len());
-                }
+            [] => {
+                let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+                self.report_found_mismatch(expr, file, span, Some(found.clone()), expected, "E0180");
+                self.settle_checked(expr, Some(found), expected);
+            }
+            _ => self.two_lifts(expr, expected, accepting.len()),
+        }
+    }
+
+    /// The type of `expr`, typed once where a `Lift` position (§3.2.3) wants one of `alternatives`: the parameter's type
+    /// first, then the type each `Lift` impl of it accepts. A form that takes its type from its position (a literal, `None`,
+    /// `..`, a path, a call or a constructor generic over its result, `Some(e)`, whose `e` is typed the same way) is typed
+    /// against the first, and a generic call learns from all of them after its own arguments (`learn_from_expected`); a form
+    /// whose type is read from its parts (a block, a branch, a `match`, a loop, a closure, a tuple, an array) is inferred.
+    /// Nothing is reported when the type found is not the first: the position judges it. Recorded as found.
+    pub(in crate::types) fn typed_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: Vec<CheckedType>) -> Option<CheckedType> {
+        let Some(expected) = alternatives.first().cloned() else { return self.infer(expr) };
+        let node = self.state.design.expression_node(expr).clone();
+        let found = match &node.kind {
+            BodyExpressionKind::Parenthesized(inner) => self.typed_at_lift_site(*inner, alternatives),
+            BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => return self.infer(expr),
+            _ => self.position_typed_at_lift_site(expr, &expected, alternatives),
+        };
+        self.state.result.expressions[expr.index()] = Some(found.clone().unwrap_or(expected));
+        found
+    }
+
+    /// `typed_at_lift_site` of a form that takes its type from its position: typed against `expected`, the first of
+    /// `alternatives`, which the form reads while it is typed; an item read through a template takes the value type the
+    /// position wants (§8.4.8), as in `check`.
+    fn position_typed_at_lift_site(&mut self, expr: BodyExpressionId, expected: &CheckedType, alternatives: Vec<CheckedType>) -> Option<CheckedType> {
+        if self.modules().template_read_of(expr).is_some() && expected.is_value() {
+            self.infer(expr);
+            if self.modules().fix_template_read(expr, expected) {
+                return Some(expected.clone());
             }
         }
+        let node = self.state.design.expression_node(expr).clone();
+        let file = self.file_of_expression(expr);
+        let outer = self.state.values.lift_site.replace(LiftSite { argument: expr, alternatives });
+        let found = self.expected_flow(expr, &node, file, expected, "E0180");
+        self.state.values.lift_site = outer;
+        found
     }
 
     /// The refusal of an integer literal no single impl lifts: `E0181` for two, else the literal checked against `expected`,
@@ -112,19 +146,5 @@ impl ExpressionTyping<'_, '_> {
         }
         self.reach(lift.item);
         self.state.result.lifts.insert(expr, lift);
-    }
-
-    /// Whether the argument `expr` checks against `expected` as it is written (§3.2.3): then nothing is lifted, whatever it is
-    /// written as, a constructor (`Some(Some(3))` for an `Option<Option<u8>>`) or not. The check is tentative: when it does not
-    /// fit, everything it wrote, diagnostics and results alike, is given back, for the lift reads the argument again.
-    fn fits_as_written(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> bool {
-        let snapshot = self.state.snapshot();
-        let mark = self.state.diagnostics.count();
-        self.check(expr, expected);
-        if self.state.diagnostics.count() == mark {
-            return true;
-        }
-        self.state.restore(snapshot);
-        false
     }
 }

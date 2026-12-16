@@ -407,11 +407,11 @@ fn a_trait_function_with_no_receiver_runs_for_the_expected_type() {
 }
 
 #[test]
-fn an_argument_that_does_not_fit_leaves_no_trace() {
-    // §3.2.3: `wrap(Some(3u8), 3u8)` is read as `Option<Option<u8>>` first, which fails on `b: T`, then as `T = u8`: the lift
-    // the first reading made is not kept, so `chk` sees `Some(Some(3))`: 1.0 (it was a silent 2.0), `gg` of it is 3 (it was
-    // refused), and `gg(Some(3u8))` lifts once: 3
-    for (top, wanted) in [("CheckBench", 1.0), ("GetBench", 3.0), ("LiftBench", 3.0)] {
-        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("tentative_argument_check.msl", top));
+fn an_argument_that_may_be_lifted_is_typed_once() {
+    // §3.2.3: the argument is typed once and its type decides. `wrap(Some(3u8), 3u8)` takes `T = u8` from its own arguments, so it
+    // is lifted once: `chk` sees `Some(Some(3))`, 1.0, and `gg` of it is 3; `gg(Some(3u8))` lifts once: 3; `ff(1.0, c.m)` reads
+    // the child's `let` (0.5) and lifts it: 1.5 (a second reading of the argument once refused it)
+    for (top, wanted) in [("CheckBench", 1.0), ("GetBench", 3.0), ("LiftBench", 3.0), ("ChildLetBench", 1.5)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("argument_typed_once.msl", top));
     }
 }

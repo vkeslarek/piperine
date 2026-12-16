@@ -53,12 +53,34 @@ impl ExpressionTyping<'_, '_> {
             }
             None => self.infer(arg.value)?,
         };
+        Some(self.some_of(expr, inner))
+    }
+
+    /// `Some(e)` at a `Lift` position (§3.2.3) whose type may be one of `alternatives`: `Some` is the constructor `fn(T) -> T?`,
+    /// so `e` is typed once, as the argument is, against the payloads of the alternatives that are an `Option`; the call is
+    /// the `Option` of what `e` is found to be, which the position then passes as it is or lifts.
+    pub(super) fn some_at_lift_site(&mut self, expr: BodyExpressionId, args: &[BodyArgument], alternatives: &[CheckedType]) -> Option<CheckedType> {
+        let [arg] = args else {
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            self.arity_mismatch(file, span, 1, args);
+            return None;
+        };
+        let payloads: Vec<CheckedType> = alternatives.iter().filter_map(|alternative| match alternative {
+            CheckedType::Option(payload) => Some((**payload).clone()),
+            _ => None,
+        }).collect();
+        let inner = if payloads.is_empty() { self.infer(arg.value)? } else { self.typed_at_lift_site(arg.value, payloads)? };
+        Some(self.some_of(expr, inner))
+    }
+
+    /// The type of the call `Some(e)` once `e` is found to be an `inner`, its callee recorded as the constructor.
+    fn some_of(&mut self, expr: BodyExpressionId, inner: CheckedType) -> CheckedType {
         let option = CheckedType::Option(Box::new(inner.clone()));
         // the callee `Some` is the constructor, a function value `fn(T) -> T?`, as the callee of a declared function is
         if let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expr).kind {
             self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(vec![inner], Box::new(option.clone()), Capture::nothing()));
         }
-        Some(option)
+        option
     }
 
     /// Whether `expr` is the built-in `None`, through parens.

@@ -63,18 +63,24 @@ impl ExpressionTyping<'_, '_> {
             }
             let found = self.expected_flow(expr, &node, file, expected, code);
             self.report_found_mismatch(expr, file, node.span, found.clone(), expected, code);
-            if let Some(found) = &found {
-                self.convert_capture(expr, found, expected);
-            }
-            let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, expected));
-            let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(expected));
-            self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or_else(|| expected.clone()));
+            self.settle_checked(expr, found, expected);
         })
+    }
+
+    /// Records the type of `expr`, checked against `expected` and found to be `found`: the expected type, unless the found one
+    /// carries a length the expected one hides; a closure found where a function pointer is expected is converted to it.
+    pub(super) fn settle_checked(&mut self, expr: BodyExpressionId, found: Option<CheckedType>, expected: &CheckedType) {
+        if let Some(found) = &found {
+            self.convert_capture(expr, found, expected);
+        }
+        let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, expected));
+        let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(expected));
+        self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or_else(|| expected.clone()));
     }
 
     /// Where the expected type flows into the parts of `expr`, which is `node`: the value of a block or of the arms of an
     /// `if` is where a mismatch is reported. The type the expression is found to have, or `None` after a diagnostic.
-    fn expected_flow(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
+    pub(super) fn expected_flow(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => {
                 self.check_as(*inner, expected, code);
@@ -113,9 +119,11 @@ impl ExpressionTyping<'_, '_> {
             }
             // `None` and `Some(e)` where an `Option<T>` is expected.
             BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => Some(expected.clone()),
-            BodyExpressionKind::Call { arguments: args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match expected {
-                CheckedType::Option(inner) => self.some(expr, args, Some(inner)),
-                _ => self.some(expr, args, None),
+            BodyExpressionKind::Call { arguments: args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match (self.state.values.take_lift_site(expr), expected) {
+                // `Some(e)` at a `Lift` position: `e` is typed against the payload the position may take (`Some` is `fn(T) -> T?`)
+                (Some(alternatives), _) => self.some_at_lift_site(expr, args, &alternatives),
+                (None, CheckedType::Option(inner)) => self.some(expr, args, Some(inner)),
+                (None, _) => self.some(expr, args, None),
             },
             // An integer literal where an integer type is expected takes that type (§1 rule 7).
             BodyExpressionKind::Literal(lit) if expected.is_integer() && matches!(&lit.kind, LiteralKind::Integer(text) if !FloatText::is(text)) => {
@@ -159,6 +167,7 @@ impl ExpressionTyping<'_, '_> {
             // a call, a struct expression and a constructor name may take the arguments of a generic type from the type expected
             BodyExpressionKind::Call { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Path(_) => {
                 self.state.values.call_expected = Some((expr, expected.clone()));
+                self.state.values.deferred_call = self.state.values.lift_site.take_if(|site| site.argument == expr);
                 self.infer(expr)
             }
             _ => self.infer(expr),
@@ -196,7 +205,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `found`, the type `expr` was found to have where `expected` was wanted, is a mismatch of `expr` unless the two are
     /// compatible; an event read is the carrier concern's to report.
-    fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<CheckedType>, expected: &CheckedType, code: &'static str) {
+    pub(super) fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<CheckedType>, expected: &CheckedType, code: &'static str) {
         if let Some(found) = found
             && !self.generics().compatible(expr, &found, expected)
             && found != CheckedType::Never
@@ -687,7 +696,13 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Whether `expr` is an integer literal with no suffix: its type comes from its position.
+    /// Whether `expr` is an integer literal, or a float literal with no suffix, through parentheses: a literal whose type the
+    /// position may give (§1.4.2), read after the arguments whose type is their own.
+    pub(in crate::types) fn literal_waits_for_position(&self, expr: BodyExpressionId) -> bool {
+        self.integer_literal_text(expr).is_some() || self.bare_float_literal(expr)
+    }
+
+    /// Whether `expr` is an integer literal with no suffix, through parentheses: its type is the one its position gives.
     pub(super) fn integer_literal_waits(&self, expr: BodyExpressionId) -> bool {
         self.integer_literal_text(expr).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty())
     }

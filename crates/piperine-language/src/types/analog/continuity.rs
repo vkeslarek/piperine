@@ -14,7 +14,7 @@ use super::AnalogTyping;
 use crate::types::Builtin;
 
 /// What the checker knows of continuity, filled as it goes.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub(super) struct AnalogContinuity {
     expressions: BTreeMap<BodyExpressionId, bool>,
     functions: BTreeMap<DeclarationId, bool>,

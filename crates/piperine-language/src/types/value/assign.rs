@@ -20,7 +20,7 @@ struct Root {
 }
 
 /// What the checker records about places while it types a body (§1.5.12).
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub(super) struct Places {
     /// The spans of the closures whose body is being typed, the innermost last.
     closures: Vec<Span>,

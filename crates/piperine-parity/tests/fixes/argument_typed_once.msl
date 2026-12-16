@@ -1,6 +1,7 @@
-//! A tentative check of an argument leaves no trace (§3.2.3): `wrap(Some(3u8), 3u8)` is read first with `T` as
-//! `Option<u8>`, which fails on `b: T`, then with `T` as `u8`; the lift the first reading made for `a` is not kept, so
-//! `a` is the `Some(3)` it was written as and the result is `Some(3)`, and `gg(Some(3u8))` for an `Option<Option<u8>>` lifts once.
+//! An argument where a lift may apply is typed once (§3.2.3): what it is found to be decides whether it is passed or lifted,
+//! and nothing is typed a second time. `wrap(Some(3u8), 3u8)` learns `T = u8` from its own arguments before the types the
+//! position may take, so it is an `Option<u8>` lifted once into an `Option<Option<u8>>`: `Some(Some(3))`; `gg(Some(3u8))` lifts
+//! once; `ff(1.0, c.m)` reads the `let` of a child, checked ahead where the argument is typed, and lifts it into the `f64?`.
 
 /// Ideal resistor.
 module Resistor(p: Electrical, n: Electrical) {
@@ -20,6 +21,21 @@ analog for GetSource { v(p, gnd) +> level; }
 
 module LiftSource(p: Electrical) { level: f64 = gg(Some(3u8)); }
 analog for LiftSource { v(p, gnd) +> level; }
+
+fn ff(a: f64, b: f64?) -> f64 { if let Some(y) = b { a + y } else { a } }
+
+/// A child whose `let` the parent reads in an argument.
+module Child(p: Electrical) { pub let m = 2.0 * 0.25; }
+analog for Child { v(p, gnd) +> m; }
+
+module ChildLetBench() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let c = Child(b);
+    let r = Resistor { r: 1k }(a, gnd);
+    let r2 = Resistor { r: 1k }(b, gnd);
+}
+analog for ChildLetBench { v(a, gnd) +> ff(1.0, c.m); }
 
 module CheckBench() {
     signal a: Electrical;
