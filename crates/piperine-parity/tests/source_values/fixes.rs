@@ -438,4 +438,7 @@ fn a_trait_function_through_a_bound_runs_per_instance() {
 fn a_closure_parameter_placeholder_is_filled_by_its_first_call() {
     // §1.2.12, §1.4.4: `let g = |x: (_, u8)| x.0;` waits for its first call, `g((0.5, 1u8))`, which fills the `_` with `f64`: 0.5
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("PlaceholderBench", "v(a)", Coordinate::OperatingPoint), 0.5, FixesReadings::source_op("closure_placeholder_parameter.msl", "PlaceholderBench"));
+    // §3.5.4: a local closure with no parameter type hides the function of its name and its first call types it: 0.25 (it was
+    // read as a value before that call, E0181)
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("HiddenBench", "v(a)", Coordinate::OperatingPoint), 0.25, FixesReadings::source_op("closure_placeholder_parameter.msl", "HiddenBench"));
 }

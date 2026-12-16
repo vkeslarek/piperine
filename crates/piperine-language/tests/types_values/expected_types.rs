@@ -125,6 +125,19 @@ fn call02_ac4_written_type_let_closure_expression_s_generic() {
 }
 
 #[test]
+fn a_closure_typed_by_its_first_call_hides_a_function_and_names_a_second_type() {
+    // §3.5.4, §1.4.4: a local closure with no parameter type hides the function of its name, and its first call types it (it
+    // was read as a value first, E0181); a second call with another type is a mismatch naming the type of the argument
+    let items = "pub struct W(f64);\nfn g(w: W) -> f64 { w.0 }";
+    let body = "let g = |x: _| x; let h = g(0.5);";
+    let design = CheckedSource::standard_design_of(&CheckedSource::source(items, body));
+    let found: Vec<String> = CheckedSource::standard_local_types(items, body, &["h"]).iter().map(|ty| ty.name(&design)).collect();
+    assert_eq!(found, ["f64"]);
+    let second = CheckedSource::standard_outcome(&CheckedSource::source("", "let f = |x: _| x; let a = f(0.5); let b = f(1u8);"));
+    assert_eq!(second, [("E0180".to_string(), "mismatched types: expected `f64`, found `u8`".to_string())]);
+}
+
+#[test]
 fn a_placeholder_shape_the_value_cannot_fill_is_a_mismatch() {
     // §1.2.12, §1.4.4: a `_` inside a written shape the value does not have is a type mismatch against the shape written, `E0180`,
     // not an unfilled placeholder (`E0181`); one nothing at all gives a type stays `E0181`

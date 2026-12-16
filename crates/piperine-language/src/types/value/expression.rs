@@ -93,8 +93,9 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Block(block) => self.statements_as(&block.statements, Some(expected), code),
             BodyExpressionKind::Closure { .. } => self.closure(expr, expected),
             BodyExpressionKind::If { condition: cond, then, else_: Some(else_) } => self.if_as(*cond, then, *else_, expected, code),
-            // `100` where an `f64` is required: an integer literal never converts (§1 rule 7).
-            BodyExpressionKind::Literal(lit) if matches!(&lit.kind, LiteralKind::Integer(text) if !FloatText::is(text)) && expected.is_float() => {
+            // `100` where an `f64` is required: an integer literal with no suffix never converts (§1 rule 7); a suffixed one has
+            // its own type, which the mismatch names.
+            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) && expected.is_float() => {
                 self.checker.mismatch_coded(file, node.span, code, &expected.name(self.checker.state.design), "an integer literal");
                 Some(expected.clone())
             }
