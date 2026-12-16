@@ -13,6 +13,7 @@ use super::closures::ClosureInfo;
 use super::captures::CaptureVariables;
 
 /// What value expressions (§1.5, §3) are typed under, and what typing them has learnt that the result does not keep.
+#[derive(Clone)]
 pub(in crate::types) struct ValueTables {
     /// The declaration being checked: a module, a function or a constant.
     pub(super) owner: Option<DeclarationId>,

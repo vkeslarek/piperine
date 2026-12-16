@@ -17,7 +17,7 @@ use super::element_target::{DriveKind, DriveTarget, Element};
 use crate::types::CheckedType;
 
 /// What one module drives, so far: by carrier, where.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(in crate::types) struct DriveBook {
     /// The carriers a definition drives.
     pub(super) defined: BTreeMap<DeclarationId, Span>,

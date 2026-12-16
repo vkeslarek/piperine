@@ -8,7 +8,7 @@ use super::record::Records;
 
 /// What checking module bodies (§8) is in the middle of: the `let`s being typed, the placements being connected, the
 /// reads through templates, the node choices left to judge, and the `emit` sites.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(in crate::types) struct ModuleTables {
     /// The bindings of the module-body `let`s whose values are being typed, each with its value (a
     /// read of one is a feedback, `ModuleTyping::self_read`).

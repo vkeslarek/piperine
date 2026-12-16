@@ -115,15 +115,16 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether the argument `expr` checks against `expected` as it is written (§3.2.3): then nothing is lifted, whatever it is
-    /// written as, a constructor (`Some(Some(3))` for an `Option<Option<u8>>`) or not. What the check reported otherwise is
-    /// taken back, for the lift reads the argument again.
+    /// written as, a constructor (`Some(Some(3))` for an `Option<Option<u8>>`) or not. The check is tentative: when it does not
+    /// fit, everything it wrote, diagnostics and results alike, is given back, for the lift reads the argument again.
     fn fits_as_written(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> bool {
+        let snapshot = self.state.snapshot();
         let mark = self.state.diagnostics.count();
         self.check(expr, expected);
         if self.state.diagnostics.count() == mark {
             return true;
         }
-        self.state.diagnostics.discard_since(mark);
+        self.state.restore(snapshot);
         false
     }
 }

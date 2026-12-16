@@ -405,3 +405,13 @@ fn a_trait_function_with_no_receiver_runs_for_the_expected_type() {
     // `let d: f64? = Default::default();` is the `None` of std's `impl Default for Option`
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("OptionBench", "v(a)", Coordinate::OperatingPoint), 0.25, FixesReadings::source_op("expected_type_trait_function.msl", "OptionBench"));
 }
+
+#[test]
+fn a_tentative_argument_check_leaves_no_trace() {
+    // §3.2.3: `wrap(Some(3u8), 3u8)` is read as `Option<Option<u8>>` first, which fails on `b: T`, then as `T = u8`: the lift
+    // the first reading made is not kept, so `chk` sees `Some(Some(3))`: 1.0 (it was a silent 2.0), `gg` of it is 3 (it was
+    // refused), and `gg(Some(3u8))` lifts once: 3
+    for (top, wanted) in [("CheckBench", 1.0), ("GetBench", 3.0), ("LiftBench", 3.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("tentative_argument_check.msl", top));
+    }
+}

@@ -1,0 +1,40 @@
+//! A tentative check of an argument leaves no trace (§3.2.3): `wrap(Some(3u8), 3u8)` is read first with `T` as
+//! `Option<u8>`, which fails on `b: T`, then with `T` as `u8`; the lift the first reading made for `a` is not kept, so
+//! `a` is the `Some(3)` it was written as and the result is `Some(3)`, and `gg(Some(3u8))` for an `Option<Option<u8>>` lifts once.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+fn wrap<T>(a: T?, b: T) -> T? { a }
+fn chk(b: Option<Option<u8>>) -> f64 { match b { Some(Some(v)) => if v == 3u8 { 1.0 } else { 2.0 }, Some(None) => 7.0, None => 9.0 } }
+fn gg(b: Option<Option<u8>>) -> f64 { match b { Some(Some(v)) => v as f64, Some(None) => 7.0, None => 9.0 } }
+
+module CheckSource(p: Electrical) { level: f64 = chk(wrap(Some(3u8), 3u8)); }
+analog for CheckSource { v(p, gnd) +> level; }
+
+module GetSource(p: Electrical) { level: f64 = gg(wrap(Some(3u8), 3u8)); }
+analog for GetSource { v(p, gnd) +> level; }
+
+module LiftSource(p: Electrical) { level: f64 = gg(Some(3u8)); }
+analog for LiftSource { v(p, gnd) +> level; }
+
+module CheckBench() {
+    signal a: Electrical;
+    let s = CheckSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module GetBench() {
+    signal a: Electrical;
+    let s = GetSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module LiftBench() {
+    signal a: Electrical;
+    let s = LiftSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
