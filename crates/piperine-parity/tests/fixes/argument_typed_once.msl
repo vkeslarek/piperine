@@ -117,3 +117,25 @@ module LearntBodyBench() {
     let r = Resistor { r: 1k }(a, gnd);
 }
 analog for LearntBodyBench { v(a, gnd) +> ff(1.0, idt(2.0)) + 10.0 * ff(1.0, pair(2.0, 3.0)) + 100.0 * (h(idt(3u8)) as f64); }
+
+fn sole<T>(a: T?) -> T? { a }
+
+/// A waiting argument whose own parameter is a lift position (`T?`) also fits the type it lifts from, and a generic call
+/// whose arguments wait is itself waiting: one digit each, 3, 4, 5, 6, 7.
+module LiftedFormSource(p: Electrical) {
+    level: f64 = ff(1.0, sole(2.0)) + 10.0 * (h(sole(4)) as f64) + 100.0 * (h(wrap(5, 6)) as f64) + 1000.0 * gg(sole(6u8)) + 10000.0 * (h(idt(idt(7))) as f64);
+}
+analog for LiftedFormSource { v(p, gnd) +> level; }
+
+module LiftedFormBench() {
+    signal a: Electrical;
+    let s = LiftedFormSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+/// The same calls whose argument is no `Option` of an `Option`, in an analog body: 3, 4, 5, 7.
+module LiftedFormBodyBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for LiftedFormBodyBench { v(a, gnd) +> ff(1.0, sole(2.0)) + 10.0 * (h(sole(4)) as f64) + 100.0 * (h(wrap(5, 6)) as f64) + 1000.0 * (h(idt(idt(7))) as f64); }

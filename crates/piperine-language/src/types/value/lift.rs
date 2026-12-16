@@ -26,6 +26,11 @@ impl ExpressionTyping<'_, '_> {
         !self.lifts_into(declared).is_empty()
     }
 
+    /// The types a `Lift` impl lifts into `ty` (its `U`s, §3.2.3): none for a bare type parameter.
+    pub(in crate::types) fn lift_sources(&mut self, ty: &CheckedType) -> Vec<CheckedType> {
+        self.lifts_into(ty).into_iter().map(|candidate| candidate.accepts).collect()
+    }
+
     /// The impls `ty: Lift<U>` that apply to the parameter type `ty`, each with its `lift` function and its `U` read for
     /// `ty`: none for a bare type parameter, which an argument binds (§3.2.3).
     fn lifts_into(&mut self, ty: &CheckedType) -> Vec<LiftCandidate> {

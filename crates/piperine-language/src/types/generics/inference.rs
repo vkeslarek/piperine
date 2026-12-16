@@ -36,10 +36,10 @@ impl<'s> Inference<'s> {
     }
 
     /// Learns what a call at a `Lift` position (§3.2.3) leaves open from the first of the types the position may take that
-    /// agrees with what its arguments gave its result and that each argument still `waiting` for its type (a literal with no
-    /// suffix, `None`, `Some` of one, with the type of its parameter) may become: the parameter's own type, else the type a
-    /// `Lift` impl accepts. A type that agrees with none teaches nothing; the position then judges the call's type.
-    pub(in crate::types) fn settle_deferred(&mut self, waiting: &[(CheckedType, WaitingForm)]) {
+    /// agrees with what its arguments gave its result and with which the arguments still fit (`arguments_fit`, given what
+    /// would be found): the parameter's own type, else the type a `Lift` impl accepts. A type that agrees with none teaches
+    /// nothing; the position then judges the call's type.
+    pub(in crate::types) fn settle_deferred(&mut self, arguments_fit: &mut dyn FnMut(&Substitution) -> bool) {
         let Some((result, alternatives)) = self.deferred.take() else { return };
         for alternative in &alternatives {
             if !self.agrees(&result, alternative) {
@@ -47,7 +47,7 @@ impl<'s> Inference<'s> {
             }
             let before = self.found.clone();
             self.unify(&result, alternative);
-            if waiting.iter().all(|(declared, form)| form.fits(&self.found.apply(declared))) {
+            if arguments_fit(&self.found) {
                 return;
             }
             self.found = before;
@@ -376,10 +376,11 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn learn_in_stages(&mut self, inference: &mut Inference<'_>, given: &[(CheckedType, BodyExpressionId)]) {
         let known = inference.found().clone();
         let staged: Vec<(CheckedType, BodyExpressionId, ArgumentStage)> = given.iter().map(|(declared, value)| (declared.clone(), *value, self.argument_stage(declared, *value))).collect();
+        let mut lifted: Vec<(CheckedType, CheckedType)> = Vec::new();
         for stage in ArgumentStage::ORDER {
             if stage == ArgumentStage::Waiting {
                 let waiting: Vec<(CheckedType, WaitingForm)> = staged.iter().filter_map(|(declared, value, _)| self.expressions().waiting_form(*value).map(|form| (declared.clone(), form))).collect();
-                inference.settle_deferred(&waiting);
+                inference.settle_deferred(&mut |found| self.arguments_fit(found, &waiting, &lifted));
             }
             for (declared, value, _) in staged.iter().filter(|(_, _, of)| *of == stage) {
                 if self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
@@ -388,9 +389,29 @@ impl GenericsSolver<'_, '_> {
                 let found = if self.modules().is_nature_parameter(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
                 if let Some(found) = found {
                     inference.unify(declared, &found);
+                    if stage == ArgumentStage::Lifted {
+                        lifted.push((declared.clone(), found));
+                    }
                 }
             }
         }
+    }
+
+    /// Whether the arguments of a call at a `Lift` position fit what `found` would make of their parameters (§3.2.3): each
+    /// `waiting` form may become its parameter's type, and each type `lifted` from an argument at a parameter a `Lift` impl
+    /// may lift into is that type or one it lifts from (`ExpressionTyping::takes_form`, `ExpressionTyping::takes_type`).
+    fn arguments_fit(&mut self, found: &Substitution, waiting: &[(CheckedType, WaitingForm)], lifted: &[(CheckedType, CheckedType)]) -> bool {
+        for (declared, form) in waiting {
+            if !self.expressions().takes_form(declared, &found.apply(declared), form) {
+                return false;
+            }
+        }
+        for (declared, given) in lifted {
+            if !self.expressions().takes_type(declared, &found.apply(declared), given) {
+                return false;
+            }
+        }
+        true
     }
 
     /// The stage at which `value`, given for a parameter of type `declared`, teaches the inference (`learn_in_stages`).
@@ -529,7 +550,7 @@ impl GenericsSolver<'_, '_> {
     /// the first parameter left open, a template parameter (`Fn` bound) included. A type found is opened: the values that
     /// give a parameter meet in it (§1.2.11).
     pub(in crate::types) fn complete_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, item: DeclarationId, function: DeclarationId, file: FileId, span: Span) -> Option<Substitution> {
-        inference.settle_deferred(&[]);
+        inference.settle_deferred(&mut |_| true);
         let mut substitution = Substitution::new();
         for parameter in signature.parameters() {
             let value = match inference.found().get(parameter.declaration) {
