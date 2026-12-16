@@ -447,3 +447,13 @@ fn a_closure_parameter_placeholder_is_filled_by_its_first_call() {
     // read as a value before that call, E0181)
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("HiddenBench", "v(a)", Coordinate::OperatingPoint), 0.25, FixesReadings::source_op("closure_placeholder_parameter.msl", "HiddenBench"));
 }
+
+#[test]
+fn a_call_whose_result_is_a_function_runs_in_a_param_value() {
+    // §8.1.16: a call whose result is a function value is a const expression; in a param value it runs as in a body, and the
+    // function it gives is called (`idt(|q: f64| q)(2.0)`, a call two deep, a closure reading an earlier param) or bound by
+    // `let`: 23 428 in both (the param value was E0321)
+    for top in ["ParamBench", "BodyBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 23_428.0, FixesReadings::source_op("function_result.msl", top));
+    }
+}

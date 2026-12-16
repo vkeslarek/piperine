@@ -7,6 +7,7 @@ mod composite;
 mod control;
 mod dispatch;
 mod floats;
+mod function_results;
 mod generated;
 mod methods;
 mod names;
