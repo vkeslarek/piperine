@@ -578,3 +578,56 @@ fn a_bound_argument_that_names_a_primitive_is_the_primitive() {
     let other = "pub nature Zw;\nimpl Discrete<u8> for Zw {}\nimpl Resolve<u8> for Zw { fn resolve<const N: usize>(drives: [u8; N]) -> u8 { 0 } }\n";
     assert_eq!(GenericSources::standard_codes(&format!("{other}{out}module Top() {{ signal n: Zw; let o = Out(n); }}\n")), ["E0187"]);
 }
+
+#[test]
+fn a_block_argument_that_reads_an_unbound_parameter_overlaps_whatever_the_order() {
+    // §3.7.6, §3.8.10: `{ N + 1 }` reads `N`, which the second argument binds to 2, so `impl<const N: usize> D<{ N + 1 }, N>`
+    // gives `D<3, 2>` as `impl D<3, 2>` does, in either order; a self type `W<{ N + 1 }>` meets `W<3>` alike. A block whose
+    // parameter no argument binds may still be equal, so it overlaps; one bound to a value that differs does not
+    let traits = "trait D<const N: usize, const M: usize> {}\ntrait A<T> {}\nstruct S {}\nstruct W<const M: usize> { a: f64 }\n";
+    for (impls, codes) in [
+        ("impl<const N: usize> D<{ N + 1 }, N> for S {}\nimpl D<3, 2> for S {}\n", &["E0187"][..]),
+        ("impl D<3, 2> for S {}\nimpl<const N: usize> D<{ N + 1 }, N> for S {}\n", &["E0187"]),
+        ("impl<const N: usize> D<{ N + 1 }, N> for S {}\nimpl D<4, 2> for S {}\n", &[]),
+        ("impl D<4, 2> for S {}\nimpl<const N: usize> D<{ N + 1 }, N> for S {}\n", &[]),
+        ("impl<const N: usize> A<u8> for W<{ N + 1 }> {}\nimpl A<u8> for W<3> {}\n", &["E0187"]),
+        ("impl A<u8> for W<3> {}\nimpl<const N: usize> A<u8> for W<{ N + 1 }> {}\n", &["E0187"]),
+        ("impl<const N: usize> D<{ N + 1 }, 7> for S {}\nimpl D<3, 7> for S {}\n", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{traits}{impls}")), codes, "{impls}");
+    }
+}
+
+#[test]
+fn a_parameter_bound_to_another_carries_the_bounds_of_both_whatever_the_order() {
+    // §3.7.6: `impl<U: Q> C2<U, u8>` beside `impl<T> C2<T, T>` meet only where `U = T = u8`, and `u8` has no `Q`, so neither order
+    // overlaps; with `impl Q for u8` both orders do
+    let traits = "trait Q {}\ntrait C2<T, U> {}\nstruct S {}\n";
+    for (impls, codes) in [
+        ("impl<U: Q> C2<U, u8> for S {}\nimpl<T> C2<T, T> for S {}\n", &[][..]),
+        ("impl<T> C2<T, T> for S {}\nimpl<U: Q> C2<U, u8> for S {}\n", &[]),
+        ("impl Q for u8 {}\nimpl<U: Q> C2<U, u8> for S {}\nimpl<T> C2<T, T> for S {}\n", &["E0187"]),
+        ("impl Q for u8 {}\nimpl<T> C2<T, T> for S {}\nimpl<U: Q> C2<U, u8> for S {}\n", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{traits}{impls}")), codes, "{impls}");
+    }
+}
+
+#[test]
+fn two_impls_of_one_trait_for_a_receiver_are_two_candidates() {
+    // §3.7.8: `impl A<2, u8> for S` and `impl A<3, u8> for S` give `S` two `f`s of one rank, `E0164` by the method form, in a
+    // function and by the path form alike; two bounds of one trait on a parameter are two candidates too. One `impl` for the
+    // receiver's own arguments (`W<2>`, `W<3>`) is one candidate, and a bound that writes the arguments picks one
+    let traits = "trait A<const N: usize, T> { fn f(self) -> f64; }\ntrait B<T> { fn f(self) -> f64; }\nstruct S { a: f64 }\nstruct W<const M: usize> { a: f64 }\n";
+    let impls = "impl A<2, u8> for S { fn f(self) -> f64 { 2.0 } }\nimpl A<3, u8> for S { fn f(self) -> f64 { 3.0 } }\nimpl B<u16> for S { fn f(self) -> f64 { 2.0 } }\nimpl B<u8> for W<2> { fn f(self) -> f64 { 2.0 } }\nimpl B<u8> for W<3> { fn f(self) -> f64 { 3.0 } }\n";
+    for (function, codes) in [
+        ("fn k(s: S) -> f64 { s.f() }", &["E0164"][..]),
+        ("fn k(s: S) -> f64 { A::f(s) }", &["E0164"]),
+        ("fn k<X: A<3, u8> + A<2, u8>>(x: X) -> f64 { x.f() }", &["E0164"]),
+        ("fn k<X: B<u8> + B<u16>>(x: X) -> f64 { x.f() }", &["E0164"]),
+        ("fn k<X: A<3, u8>>(x: X) -> f64 { x.f() }", &[]),
+        ("fn k(w: W<3>) -> f64 { w.f() + B::f(w) }", &[]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{traits}{impls}{function}\n")), codes, "{function}");
+    }
+}

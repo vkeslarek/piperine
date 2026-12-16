@@ -480,7 +480,7 @@ impl ExpressionTyping<'_, '_> {
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
         for receiver in crate::types::traits::reference_ranks::ReferenceRanks::of(&carrier) {
-            match lookup.candidates(&receiver, name, calling_crate, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+            match crate::types::generics::bounds::BoundCheck::new(self).method_candidates(&receiver, name, calling_crate) {
                 MethodCandidates::One(_) if on_array => {
                     self.array_of_carriers_method(expr, method);
                     return ControlFlow::Break(());

@@ -80,7 +80,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether a field of the struct `decl` is a carrier (written with a direction): a bundle.
-    fn holds_carriers(&self, decl: DeclarationId) -> bool {
+    pub(in crate::types) fn holds_carriers(&self, decl: DeclarationId) -> bool {
         self.state.design.declaration_data(decl).children.iter().any(|c| matches!(&self.state.design.declaration_data(*c).kind, DeclarationKind::Field(f) if f.direction.is_some()))
     }
 

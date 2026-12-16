@@ -99,19 +99,6 @@ impl<'d> MethodLookup<'d> {
         MethodLookup { design, table, visibility: CrateVisibility::of(design) }
     }
 
-    /// The candidates of the method `name` on a receiver of type `receiver`, called from code of the crate
-    /// `calling_crate`: the first rank of [`MethodRank::ORDER`] that has one decides. `oracle` answers the bounds of a
-    /// blanket `impl`.
-    pub fn candidates(&self, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> MethodCandidates {
-        for rank in MethodRank::ORDER {
-            let found = self.rank_candidates(rank, receiver, name, calling_crate, oracle);
-            if !found.is_empty() {
-                return MethodCandidates::of(found);
-            }
-        }
-        MethodCandidates::None
-    }
-
     /// Whether the project, any crate but `std`, declares a function `name` in an `impl` or a trait: a name some rank of the
     /// lookup could give a receiver, which the language has not simply taken out (`RemovedNames`).
     pub fn project_defines(&self, name: &str) -> bool {
@@ -129,6 +116,12 @@ impl<'d> MethodLookup<'d> {
 
     /// The candidates of one rank, in declaration order of their `impl`s.
     pub fn rank_candidates(&self, rank: MethodRank, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<DeclarationId> {
+        self.rank_entries(rank, receiver, name, calling_crate, oracle).into_iter().map(|(_, function)| function).collect()
+    }
+
+    /// The candidates of one rank with the `impl` that gives each, in declaration order of the `impl`s: what the checker holds
+    /// to the receiver's arguments (`impl A<u8> for W<2>` gives `W<3>` nothing) before the first rank with a candidate decides.
+    pub fn rank_entries(&self, rank: MethodRank, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<(DeclarationId, DeclarationId)> {
         match rank {
             MethodRank::Inherent => self.inherent_candidates(receiver, name, calling_crate),
             MethodRank::Trait => self.trait_candidates(receiver, name, calling_crate, oracle),
@@ -136,44 +129,45 @@ impl<'d> MethodLookup<'d> {
     }
 
     /// Rank 1: the function `name` of each inherent `impl` written for `receiver` that the calling crate sees (code of `std`
-    /// never reaches a method a project wrote).
-    fn inherent_candidates(&self, receiver: &CheckedType, name: &str, calling_crate: CrateId) -> Vec<DeclarationId> {
+    /// never reaches a method a project wrote), with its `impl`.
+    fn inherent_candidates(&self, receiver: &CheckedType, name: &str, calling_crate: CrateId) -> Vec<(DeclarationId, DeclarationId)> {
         let inherent = self.table.impls().iter().filter(|entry| entry.trait_declaration.is_none() && self.is_seen(entry, calling_crate) && self.table.targets(entry, receiver));
-        inherent.filter_map(|entry| self.function(entry.declaration, name)).collect()
+        inherent.filter_map(|entry| self.function(entry.declaration, name).map(|function| (entry.declaration, function))).collect()
     }
 
-    /// Rank 2: for each trait implemented for `receiver` by an `impl` the calling crate sees, the function `name` that
-    /// `impl` gives, its own or the trait's. One candidate per trait: the `impl`s of one trait with other arguments
-    /// (`Resolve<A>`, `Resolve<B>`) give one function, taken from the first that applies.
-    fn trait_candidates(&self, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<DeclarationId> {
-        let mut traits = Vec::new();
+    /// Rank 2: for each `impl` of a trait that applies to `receiver` and the calling crate sees, the function `name` that
+    /// `impl` gives, its own or the trait's. One candidate per `impl`: two `impl`s of one trait with other arguments
+    /// (`impl A<2, u8> for S`, `impl A<3, u8> for S`) are two candidates, `E0164` at the call, even when both take the
+    /// trait's default; a call through a bound that writes the arguments is the form that picks one. Each comes with its `impl`.
+    fn trait_candidates(&self, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<(DeclarationId, DeclarationId)> {
         let mut found = Vec::new();
         for entry in self.table.impls() {
             let Some(trait_declaration) = entry.trait_declaration else { continue };
-            if traits.contains(&trait_declaration) || !self.is_seen(entry, calling_crate) || !self.table.applies(entry, receiver, oracle) {
+            if !self.is_seen(entry, calling_crate) || !self.table.applies(entry, receiver, oracle) {
                 continue;
             }
             if let Some(function) = self.function(entry.declaration, name).or_else(|| self.function(trait_declaration, name)) {
-                traits.push(trait_declaration);
-                found.push(function);
+                found.push((entry.declaration, function));
             }
         }
         found
     }
 
     /// The candidates of the method `name` on a value of a type parameter, which no `impl` is written for: the function of
-    /// each trait that bounds it, a bound's supertraits included, one per trait, in the order the bounds are written. The
+    /// each trait that bounds it, a bound's supertraits included, one per trait and arguments, in the order the bounds are written. The
     /// trait of each bound comes with the arguments the bound gives it (`C: Convert<f64>`), and each supertrait with what
     /// `supertraits` reads its clause to give it under those. `seeds` are the traits the bounds name, or a trait itself for
     /// its own `Self`.
-    pub fn bound_candidates<A>(&self, seeds: Vec<(DeclarationId, A)>, name: &str, supertraits: &mut dyn FnMut(DeclarationId, &A) -> Vec<(DeclarationId, A)>) -> Vec<(DeclarationId, A)> {
+    pub fn bound_candidates<A: PartialEq + Clone>(&self, seeds: Vec<(DeclarationId, A)>, name: &str, supertraits: &mut dyn FnMut(DeclarationId, &A) -> Vec<(DeclarationId, A)>) -> Vec<(DeclarationId, A)> {
         let mut pending: std::collections::VecDeque<(DeclarationId, A)> = seeds.into();
-        let mut seen = std::collections::BTreeSet::new();
+        let mut seen: Vec<(DeclarationId, A)> = Vec::new();
         let mut found = Vec::new();
         while let Some((trait_declaration, arguments)) = pending.pop_front() {
-            if !seen.insert(trait_declaration) {
+            // one trait reached twice with the same arguments is one candidate; with other arguments it is two (`E0164`)
+            if seen.iter().any(|(reached, given)| *reached == trait_declaration && *given == arguments) {
                 continue;
             }
+            seen.push((trait_declaration, arguments.clone()));
             pending.extend(supertraits(trait_declaration, &arguments));
             if let Some(function) = self.function(trait_declaration, name) {
                 found.push((function, arguments));

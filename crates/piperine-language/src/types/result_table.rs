@@ -8,7 +8,7 @@ use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyE
 use super::check;
 use super::crate_check::CrateCheck;
 use super::callee::{Builtin, Callee, CalleeMethod};
-use super::{GenericValue, Nominal, CheckedType, Length};
+use super::{GenericBound, GenericValue, Nominal, CheckedType, Length};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
 /// parameters (§3.8.10: two uses with equal arguments are one instance).
@@ -85,7 +85,9 @@ pub struct Types<'d> {
     /// The arguments of the trait bound each call through a bound names, types and constants, the defaults filled (`bounds.rs`).
     pub(super) bound_arguments: BTreeMap<BodyExpressionId, Vec<GenericValue>>,
     /// The arguments each trait bound of a type parameter writes, by the parameter and the trait (`generics.rs`).
-    pub(super) parameter_bounds: BTreeMap<(DeclarationId, DeclarationId), Vec<GenericValue>>,
+    pub(super) parameter_bounds: BTreeMap<(DeclarationId, DeclarationId), Vec<Vec<GenericValue>>>,
+    /// The arguments each trait bound with written arguments gives its trait, read (`generics.rs`).
+    pub(super) bound_values: Vec<BoundValues>,
     /// The header of each trait `impl` the check judged: its self type and its trait's arguments (`coherence.rs`).
     pub(super) impl_headers: BTreeMap<DeclarationId, ImplHeader>,
     pub(super) instantiations: BTreeMap<BodyExpressionId, Instantiation>,
@@ -99,6 +101,18 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
+}
+
+/// The arguments a trait bound written on a type parameter gives its trait, read: what the elaborator asks of an `impl` the
+/// bound of a blanket `impl` is met by (`T: P<u8>` asks `[u8]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoundValues {
+    /// The bound, as written.
+    pub bound: GenericBound,
+    /// Its trait's arguments, the defaults filled with `Self` as the parameter.
+    pub values: Vec<GenericValue>,
+    /// The generic parameters of the item the bound is written in, which its arguments may read.
+    pub parameters: Vec<DeclarationId>,
 }
 
 /// The header of a trait `impl` as the check reads it (§3.7.6): what an `impl` is chosen by.
@@ -144,6 +158,7 @@ impl<'d> Types<'d> {
             resolve_tables: BTreeMap::new(),
             bound_arguments: BTreeMap::new(),
             parameter_bounds: BTreeMap::new(),
+            bound_values: Vec::new(),
             impl_headers: BTreeMap::new(),
             instantiations: BTreeMap::new(),
             method_arguments: BTreeMap::new(),
@@ -401,10 +416,15 @@ impl<'d> Types<'d> {
         self.bound_arguments.get(&call).map_or(&[], Vec::as_slice)
     }
 
-    /// The arguments the bound of the type parameter `parameter` writes for the trait `trait_declaration`, the defaults filled;
-    /// empty when no bound of it names the trait.
-    pub fn parameter_bound(&self, parameter: DeclarationId, trait_declaration: DeclarationId) -> &[GenericValue] {
+    /// The arguments each bound of the type parameter `parameter` that names the trait `trait_declaration` writes, the defaults
+    /// filled, one list per bound; empty when no bound of it names the trait.
+    pub fn parameter_bounds(&self, parameter: DeclarationId, trait_declaration: DeclarationId) -> &[Vec<GenericValue>] {
         self.parameter_bounds.get(&(parameter, trait_declaration)).map_or(&[], Vec::as_slice)
+    }
+
+    /// What the trait bound `bound`, written with arguments, gives its trait; `None` for a bound written with none.
+    pub fn bound_values(&self, bound: &GenericBound) -> Option<&BoundValues> {
+        self.bound_values.iter().find(|written| &written.bound == bound)
     }
 
     /// The header of the trait `impl` `declaration`: its self type and its trait's arguments; `None` for one the check did not judge.

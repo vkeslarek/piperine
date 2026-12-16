@@ -154,18 +154,24 @@ impl<'d> ImplTable<'d> {
     /// `ty`: the item of the `impl` of that trait for `ty`, else the trait's own when it has a
     /// body or a value. `None` when `ty` does not implement the trait.
     pub fn implementation(&self, trait_item: DeclarationId, ty: &CheckedType, oracle: BoundOracle<'_>) -> Option<DeclarationId> {
-        let trait_decl = self.design.declaration_data(trait_item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_)))?;
-        let name = self.design.declaration_data(trait_item).name.as_ref()?.text.clone();
-        let entry = self.impls.iter().find(|entry| entry.trait_declaration == Some(trait_decl) && self.applies(entry, ty, oracle))?;
-        // a derive has no items of its own: the trait's own function is the derived one
-        if entry.derived {
-            return Some(trait_item);
-        }
-        match self.item(entry.declaration, &name) {
+        self.implementations(trait_item, ty, oracle).into_iter().next().map(|(_, item)| item)
+    }
+
+    /// What each `impl` of the trait of `trait_item` that applies to `ty` gives for it, in declaration order, with the `impl`:
+    /// its own item, else the trait's default (a derive's is the trait's own function). Two `impl`s of one trait with other
+    /// arguments (`impl A<2, u8> for S`, `impl A<3, u8> for S`) give two, even when both take the default.
+    pub fn implementations(&self, trait_item: DeclarationId, ty: &CheckedType, oracle: BoundOracle<'_>) -> Vec<(DeclarationId, DeclarationId)> {
+        let Some(trait_decl) = self.design.declaration_data(trait_item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_))) else { return Vec::new() };
+        let Some(name) = self.design.declaration_data(trait_item).name.as_ref().map(|name| name.text.clone()) else { return Vec::new() };
+        let applying: Vec<&ImplEntry> = self.impls.iter().filter(|entry| entry.trait_declaration == Some(trait_decl) && self.applies(entry, ty, oracle)).collect();
+        let given = |entry: &ImplEntry| match self.item(entry.declaration, &name) {
+            // a derive has no items of its own: the trait's own function is the derived one
+            _ if entry.derived => Some(trait_item),
             Some(own) => Some(own),
             None if self.has_default(trait_item) => Some(trait_item),
             None => None,
-        }
+        };
+        applying.into_iter().filter_map(|entry| given(entry).map(|item| (entry.declaration, item))).collect()
     }
 
     /// What every `impl` of the trait of `trait_item` gives for it: the `impl`s' own items. A call through a bound

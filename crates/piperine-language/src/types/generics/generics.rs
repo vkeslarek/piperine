@@ -294,11 +294,8 @@ impl GenericsSolver<'_, '_> {
                         // a bound is no expression: an argument it leaves out takes its default, and one with none is missing (§3.8.7)
                         Some(GenericBound::Trait { declaration, arguments }) => {
                             let at = self.state.design.path_node(path).span;
-                            if self.generic_argument_count(declaration, arguments.len(), file, at)
-                                && let Some(values) = super::bounds::BoundCheck::new(self).written_values(declaration, &arguments, &crate::types::CheckedType::Param(parameter.declaration))
-                            {
-                                // what the elaborator reads `W::GIVEN` of this bound's trait by (§3.7.1)
-                                self.state.result.parameter_bounds.insert((parameter.declaration, declaration), values);
+                            if self.generic_argument_count(declaration, arguments.len(), file, at) {
+                                super::bounds::BoundCheck::new(self).record_bound(parameter.declaration, declaration, &arguments);
                             }
                         }
                         _ => {}

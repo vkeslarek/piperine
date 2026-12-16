@@ -59,6 +59,27 @@ impl BoundDispatchDesign {
             .to_string()
     }
 
+    /// The design whose `trait` and `impl`s are `items` and whose `g`, `h` and `k` read `W::GIVEN` through the bounds `bounds`
+    /// (`g<W: A<3, u8>>`), called as `g::<S>()`: `a` is `a_sum`, `b` is `b_sum`, sums of those calls.
+    fn constants(items: &str, bounds: [&str; 3], (a_sum, b_sum): (&str, &str)) -> String {
+        let [g, h, k] = bounds;
+        format!(
+            "{items}\n#[derive(Repr)] struct S {{ a: f64 }}\nfn g<W: {g}>() -> f64 {{ W::GIVEN }}\nfn h<W: {h}>() -> f64 {{ W::GIVEN }}\nfn k<W: {k}>() -> f64 {{ W::GIVEN }}\n\
+             pub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}\nanalog for Vsource {{ v(p, n) +> dc; }}\n\
+             pub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ v(p, n) +> {b_sum}; }}\n\
+             module Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: {a_sum} }};\n    let b1 = Body(b, gnd);\n}}\n"
+        )
+    }
+
+    /// The design whose items are `items`, `a` driven by `a_sum` (a param) and `b` by `b_sum` (an analog body).
+    fn driving(items: &str, (a_sum, b_sum): (&str, &str)) -> String {
+        format!(
+            "{items}\npub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}\nanalog for Vsource {{ v(p, n) +> dc; }}\n\
+             pub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ v(p, n) +> {b_sum}; }}\n\
+             module Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: {a_sum} }};\n    let b1 = Body(b, gnd);\n}}\n"
+        )
+    }
+
     /// Asserts that `g` gives 3.0 and `h` 2.0: `a` is 3 V and `b` is 3 + 10 * 2 = 23 V, at the operating point and at the end of
     /// a transient.
     fn assert_three_and_two(design: &str) {
@@ -115,4 +136,52 @@ fn a_default_method_runs_the_impl_of_its_bound() {
 #[test]
 fn a_call_through_a_bound_runs_the_impl_whose_self_type_fits_the_receiver() {
     BoundDispatchDesign::assert_three_and_two(&BoundDispatchDesign::by_self_type());
+}
+
+/// `W::GIVEN` through `W: A<u8>` reads the `impl A<u8> for S`'s 30.0, not the trait's own 99.0 (§3.7.1), in a param and in an
+/// analog body.
+#[test]
+fn a_trait_constant_through_a_bound_with_a_type_argument_is_the_impls() {
+    let items = "trait A<T> { const GIVEN: f64 = 99.0; }\nimpl A<u8> for S { const GIVEN: f64 = 30.0; }";
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::constants(items, ["A<u8>", "A<u8>", "A<u8>"], ("g::<S>()", "g::<S>()")), 30.0, 30.0);
+}
+
+/// `W::GIVEN` through `W: A<3, u8>` reads the `impl A<3, u8> for S`'s 30.0, not the trait's own 99.0.
+#[test]
+fn a_trait_constant_through_a_bound_with_a_constant_argument_is_the_impls() {
+    let items = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }";
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::constants(items, ["A<3, u8>", "A<3, u8>", "A<3, u8>"], ("g::<S>()", "g::<S>()")), 30.0, 30.0);
+}
+
+/// Three `impl`s of `A` for `S`: `A<2, u8>` gives 20.0, `A<3, u8>` 30.0 and `A<4, u8>` leaves `GIVEN` out, so it reads the trait's
+/// own 99.0. `a` is `g + 1000 k` = 99030 and `b` is `g + 10 h + 1000 k` = 99230.
+#[test]
+fn a_trait_constant_is_read_from_the_impl_whose_arguments_fit_the_bound() {
+    let items = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\nimpl A<4, u8> for S {}";
+    let sums = ("g::<S>() + 1000.0 * k::<S>()", "g::<S>() + 10.0 * h::<S>() + 1000.0 * k::<S>()");
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::constants(items, ["A<3, u8>", "A<2, u8>", "A<4, u8>"], sums), 99030.0, 99230.0);
+}
+
+/// `w3().f()` with `impl A<u8> for W<2>` (2.0) and `impl A<u8> for W<3>` (3.0) runs the `impl` written for `W<3>`, the receiver's
+/// own arguments, and `w2().f()` the other (§3.7.6, §3.7.8): `a` is 3.0 and `b` is `3 + 10 * 2` = 23.
+#[test]
+fn a_method_call_runs_the_impl_written_for_the_arguments_of_its_receiver() {
+    let items = "trait A<T> { fn f(self) -> f64; }\nstruct W<const M: usize> { a: f64 }\nimpl A<u8> for W<2> { fn f(self) -> f64 { 2.0 } }\nimpl A<u8> for W<3> { fn f(self) -> f64 { 3.0 } }\nfn w2() -> W<2> { W { a: 0.0 } }\nfn w3() -> W<3> { W { a: 0.0 } }";
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("w3().f()", "w3().f() + 10.0 * w2().f()")), 3.0, 23.0);
+}
+
+/// `impl<T: P<u8>> C for T` gives `C` only to a type with `P<u8>`; `X` has `P<u16>` alone, so a call through `Y: C` on an `X` runs
+/// `impl C for X` (2.0), as the direct call does: `a` is 2.0 and `b` is `2 + 10 * 2` = 22.
+#[test]
+fn a_blanket_impl_applies_only_where_the_arguments_of_its_bound_fit() {
+    let items = "trait P<T> { fn p(self) -> f64; }\ntrait C { fn f(self) -> f64; }\n#[derive(Repr)] struct X { a: f64 }\nimpl P<u16> for X { fn p(self) -> f64 { 0.0 } }\nimpl<T: P<u8>> C for T { fn f(self) -> f64 { 1.0 } }\nimpl C for X { fn f(self) -> f64 { 2.0 } }\nfn g<Y: C>(y: Y) -> f64 { y.f() }";
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("g(X { a: 0.0 })", "g(X { a: 0.0 }) + 10.0 * X { a: 0.0 }.f()")), 2.0, 22.0);
+}
+
+/// A default body that reads the trait's const parameter `N` reads the argument of the `impl` it runs for: through `X: A<3, u8>`
+/// it is 3, through `X: A<2, u8>` it is 2, so `a` is 3.0 and `b` is `3 + 10 * 2` = 23.
+#[test]
+fn a_default_body_reads_the_trait_parameter_as_the_argument_of_its_impl() {
+    let items = "trait A<const N: usize, T> { fn f(self) -> f64; fn d(self) -> usize { N } }\n#[derive(Repr)] struct S { a: f64 }\nimpl A<2, u8> for S { fn f(self) -> f64 { 2.0 } }\nimpl A<3, u8> for S { fn f(self) -> f64 { 3.0 } }\nfn g<X: A<3, u8>>(x: X) -> f64 { x.d() as f64 }\nfn h<X: A<2, u8>>(x: X) -> f64 { x.d() as f64 }";
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("g(S { a: 0.0 })", "g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })")), 3.0, 23.0);
 }

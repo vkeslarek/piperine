@@ -23,7 +23,7 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
         };
         // `W::GIVEN`: the constant the impl for the type `W` stands for gives (§3.7.1)
-        let decl = self.parameter_constant(expr).unwrap_or(decl);
+        let decl = self.trait_constant(expr)?.unwrap_or(decl);
         match &self.design.declaration_data(decl).kind {
             DeclarationKind::Const(_) => self.constant_name(expr, decl),
             DeclarationKind::GenericParam(_) => self.generic_parameter_name(expr, decl, bindings),

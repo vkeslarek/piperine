@@ -966,6 +966,14 @@ impl ValueLowering<'_, '_, '_> {
             self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
             return None;
         };
+        // `W::GIVEN`: the constant the impl for the type `W` stands for gives (§3.7.1), as the constant evaluator reads it
+        let decl = match self.state.constants.trait_constant(expr) {
+            Ok(chosen) => chosen.unwrap_or(decl),
+            Err(fault) => {
+                self.const_fault(&fault, "a `const`");
+                return None;
+            }
+        };
         match &self.state.design.declaration_data(decl).kind {
             // A composite `const` is written out where it is read (`consts/imported.rs`).
             DeclarationKind::Const(_) if self.state.constants.is_composite_constant(decl) => self.lower_composite_constant(scope, decl, expr, ty, origin),

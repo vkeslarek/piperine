@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::pom::{DeclarationId, Design};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, Design, PomResolution};
 
 use super::generics::GenericSignature;
 use super::inference::Inference;
@@ -16,6 +16,30 @@ use crate::types::{ConstTerm, GenericValue, Length, Nominal, Substitution, Check
 
 /// Whether a free parameter admits an argument: the bounds it is declared with hold for it.
 pub type ParameterAdmission<'a> = &'a mut dyn FnMut(DeclarationId, &GenericValue) -> bool;
+
+/// What a comparison concludes once every free parameter it could bind is bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatchVerdict {
+    /// Every argument fits.
+    Fits,
+    /// No argument was found to differ, but a constant still reads a free parameter no argument gives a value: some value of
+    /// it may make the two equal. Coherence counts it as an overlap; a choice is never made on it.
+    Pending,
+    /// Some argument differs.
+    Differs,
+}
+
+impl MatchVerdict {
+    /// Whether the arguments surely fit: what a bound is met by and what a call is chosen by.
+    pub fn fits(self) -> bool {
+        self == MatchVerdict::Fits
+    }
+
+    /// Whether the arguments may fit: what two `impl`s overlap by (§3.7.6).
+    pub fn may_fit(self) -> bool {
+        self != MatchVerdict::Differs
+    }
+}
 
 /// One comparison of generic arguments, with the free parameters it may bind and what it has bound them to.
 pub struct ArgumentMatch<'d, 'a> {
@@ -27,12 +51,18 @@ pub struct ArgumentMatch<'d, 'a> {
     bound: Substitution,
     /// Whether a free parameter admits an argument.
     admits: ParameterAdmission<'a>,
+    /// The pairs of constants compared while a free parameter they read had no value yet, judged once every one is bound.
+    pending: Vec<(ConstTerm, ConstTerm)>,
+    /// The free parameters bound to another free parameter, whose bounds are judged against what that one is bound to.
+    joined: Vec<DeclarationId>,
+    /// Whether some argument was found to differ.
+    differs: bool,
 }
 
 impl<'d, 'a> ArgumentMatch<'d, 'a> {
     /// A comparison in `design` whose free parameters are `free`, each admitting what `admits` says.
     pub fn new(design: &'d Design, free: impl IntoIterator<Item = DeclarationId>, admits: ParameterAdmission<'a>) -> Self {
-        ArgumentMatch { design, free: free.into_iter().collect(), bound: Substitution::new(), admits }
+        ArgumentMatch { design, free: free.into_iter().collect(), bound: Substitution::new(), admits, pending: Vec::new(), joined: Vec::new(), differs: false }
     }
 
     /// Binds the free parameters the type `declared` is written with to what `given` has in their place: an `impl`'s self type
@@ -57,15 +87,96 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
     /// their arguments, a free parameter bound to the other's (`W<N>` meets `W<2>`, `W<2>` does not meet `W<3>`); any other
     /// pair is the `impl` table's to judge, by the type it is written for.
     pub fn self_types(&mut self, declared: &CheckedType, given: &CheckedType) -> bool {
-        match (declared, given) {
+        let fits = match (declared, given) {
             (CheckedType::Struct(_), CheckedType::Struct(_)) | (CheckedType::Enum(_), CheckedType::Enum(_)) | (CheckedType::Module(_), CheckedType::Module(_)) => self.types(declared, given),
             _ => true,
-        }
+        };
+        self.differs |= !fits;
+        fits
     }
 
-    /// Whether the arguments `given` fit the arguments `wanted`, every argument by position; none wanted fits any.
+    /// Whether the arguments `given` fit the arguments `wanted`, every argument by position; none wanted fits any. A constant
+    /// that reads a free parameter not bound yet is judged by [`ArgumentMatch::verdict`].
     pub fn arguments(&mut self, given: &[GenericValue], wanted: &[GenericValue]) -> bool {
-        wanted.is_empty() || given.len() == wanted.len() && given.iter().zip(wanted).all(|(given, wanted)| self.value(given, wanted))
+        let fits = wanted.is_empty() || given.len() == wanted.len() && given.iter().zip(wanted).all(|(given, wanted)| self.value(given, wanted));
+        self.differs |= !fits;
+        fits
+    }
+
+    /// What the comparison concludes once every argument is compared: the constants put aside while a free parameter they read
+    /// had no value are folded with every parameter bound and compared, and a free parameter bound to another is judged by the
+    /// bounds of both against what that one is bound to; the result does not depend on the order the parameters were bound in.
+    pub fn verdict(&mut self) -> MatchVerdict {
+        if self.differs {
+            return MatchVerdict::Differs;
+        }
+        let mut open = false;
+        for (given, wanted) in std::mem::take(&mut self.pending) {
+            let (given, wanted) = (self.bound.folded_term(self.design, &given), self.bound.folded_term(self.design, &wanted));
+            if self.reads_open(&given) || self.reads_open(&wanted) {
+                open = true;
+            } else if !self.constants(&given, &wanted) {
+                return MatchVerdict::Differs;
+            }
+        }
+        if !self.joined_admitted() {
+            return MatchVerdict::Differs;
+        }
+        if open { MatchVerdict::Pending } else { MatchVerdict::Fits }
+    }
+
+    /// Whether every free parameter bound to another free parameter admits what the chain of bindings ends at, when it ends at
+    /// an argument; two that end at a parameter no argument gives may still meet a type that has the bounds of both.
+    fn joined_admitted(&mut self) -> bool {
+        for parameter in std::mem::take(&mut self.joined) {
+            let end = self.end_of(parameter);
+            let open = matches!(&end, Some(GenericValue::Type(CheckedType::Param(other)) | GenericValue::Const(ConstTerm::Param(other))) if self.free.contains(other));
+            if let Some(end) = end.filter(|_| !open)
+                && !(self.admits)(parameter, &end)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// What the free parameter `parameter` is bound to at the end of its chain of bindings, one free parameter to the next.
+    fn end_of(&self, parameter: DeclarationId) -> Option<GenericValue> {
+        let mut value = self.bound.get(parameter)?.clone();
+        for _ in 0..=self.free.len() {
+            let next = match &value {
+                GenericValue::Type(CheckedType::Param(other)) | GenericValue::Const(ConstTerm::Param(other)) if self.free.contains(other) => self.bound.get(*other).cloned(),
+                _ => None,
+            };
+            match next {
+                Some(next) => value = next,
+                None => break,
+            }
+        }
+        Some(value)
+    }
+
+    /// Whether the constant `term` is an expression that reads a free parameter bound to no value yet: some value of it may
+    /// make the expression equal to anything.
+    fn reads_open(&self, term: &ConstTerm) -> bool {
+        matches!(term, ConstTerm::Expression(expression) if self.expression_reads_open(*expression))
+    }
+
+    /// Whether the const expression `expression` names a free parameter bound to no value anywhere in it.
+    fn expression_reads_open(&self, expression: BodyExpressionId) -> bool {
+        match &self.design.expression_node(expression).kind {
+            BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                Some(PomResolution::Declaration(parameter)) => self.free.contains(&parameter) && !matches!(self.bound.folded_term(self.design, &ConstTerm::Param(parameter)), ConstTerm::Value(_) | ConstTerm::Bool(_)),
+                _ => false,
+            },
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.expression_reads_open(*inner),
+            BodyExpressionKind::Binary { left, right, .. } => self.expression_reads_open(*left) || self.expression_reads_open(*right),
+            BodyExpressionKind::Block(block) => block.statements.iter().any(|statement| match &self.design.statement_node(*statement).kind {
+                BodyStatementKind::Expression { expression, .. } => self.expression_reads_open(*expression),
+                _ => false,
+            }),
+            _ => false,
+        }
     }
 
     /// Whether the argument `given` fits the argument `wanted`: a type as a type, a constant as a constant; a type never fits a
@@ -111,17 +222,22 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
 
     /// Whether the constant `given` fits the constant `wanted` (§3.8.10): each read with the free parameters bound so far and
     /// folded once every parameter it reads has a value; a free parameter still open is bound to the other; two values compare
-    /// by value, two symbolic constants when they are the same parameter or expression.
+    /// by value, two symbolic constants when they are the same parameter or expression. An expression that reads a free
+    /// parameter not bound yet is put aside for [`ArgumentMatch::verdict`], whatever order the arguments come in.
     fn constants(&mut self, given: &ConstTerm, wanted: &ConstTerm) -> bool {
         let (given, wanted) = (self.bound.folded_term(self.design, given), self.bound.folded_term(self.design, wanted));
         match (&given, &wanted) {
             (ConstTerm::Param(parameter), other) | (other, ConstTerm::Param(parameter)) if self.free.contains(parameter) && self.bound.get(*parameter).is_none() => self.settle(*parameter, GenericValue::Const(other.clone())),
+            (given, wanted) if given != wanted && (self.reads_open(given) || self.reads_open(wanted)) => {
+                self.pending.push((given.clone(), wanted.clone()));
+                true
+            }
             (given, wanted) => given == wanted,
         }
     }
 
-    /// Binds the free parameter `parameter` to `value` when its bounds admit it, or when `value` is another free parameter; one
-    /// bound already fits only what it is bound to.
+    /// Binds the free parameter `parameter` to `value` when its bounds admit it, or when `value` is another free parameter,
+    /// whose argument its bounds are judged against by [`ArgumentMatch::verdict`]; one bound already fits only what it is bound to.
     fn settle(&mut self, parameter: DeclarationId, value: GenericValue) -> bool {
         if let Some(earlier) = self.bound.get(parameter).cloned() {
             return match (&earlier, &value) {
@@ -131,7 +247,9 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
         }
         // two free parameters meet: some argument may stand for both, so the bounds are judged where it is given, not here
         let open = matches!(&value, GenericValue::Type(CheckedType::Param(other)) | GenericValue::Const(ConstTerm::Param(other)) if self.free.contains(other));
-        if !open && !(self.admits)(parameter, &value) {
+        if open {
+            self.joined.push(parameter);
+        } else if !(self.admits)(parameter, &value) {
             return false;
         }
         self.bound.bind(parameter, value);
