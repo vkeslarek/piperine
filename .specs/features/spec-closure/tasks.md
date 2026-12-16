@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**525 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**532 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T534, 2026-12-16; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -140,7 +140,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4d | Names by declaration identity | T144–T151 | 8 |
 | 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
 | 4f | The one binder and expected types | T525–T527, T169–T176, T503 | 12 |
-| 4g | Operators, casts and Appendix H as calls | T177–T195 | 19 |
+| 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T534 | 26 |
 | 4h | Phase 4's forms on today's lowering | T196–T201, T504 | 7 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223 | 11 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**525 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 103, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
+**532 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 110, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -899,7 +899,14 @@ T173 -> T503
 Every operator a trait call (`||`, `&&` and `?` included), `As<T>`, associated constants, the structural derive, Appendix H typed from signatures, the trait in the IR function name.
 
 ```
-starts: T177, T191, T192, T194
+starts: T177, T191, T192, T194, T528, T529, T530, T531, T532, T534
+T503 -> T528
+T503 -> T529
+T503 -> T530
+T503 -> T531
+T503 -> T532
+T180 -> T533
+T503 -> T534
 T139 -> T177
 T173 -> T177
 T177 -> T178
@@ -933,9 +940,9 @@ T194 -> T195
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T177, T178, T181, T182, T186, T188, T190, T191, T192, T193, T194 | — |
-| front end: elaboration | T179, T183, T184, T187, T195 | T177, T182, T186, T194 |
-| piperine-ir | T180 | T177 |
+| front end: checker | T177, T178, T181, T182, T186, T188, T190, T191, T192, T193, T194, T528, T531, T532, T534 | — |
+| front end: elaboration | T179, T183, T184, T187, T195, T529, T530 | T177, T182, T186, T194 |
+| piperine-ir | T180, T533 | T177 |
 | the Book | T185 | T183 |
 | piperine-plan | T189 | T188 |
 
@@ -6638,6 +6645,147 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/zero_width.rs`
 **Gate**: Build; Run lang-elab-digital
 **Commit**: `feat(lang): types of width zero carried and recorded`
+
+---
+
+#### T528: A float literal default is a true inference variable
+
+**What**: An unsuffixed float literal whose type nothing fixes is an inference variable, settled by the first use that fixes it or, failing that, by §1.4.4: `E0181` where the type is needed before any use fixes it, `f64` only where §1.4.4 gives the default. Today the default is applied early in some forms, so a method, a field, a call or an index reads `f64` before the variable is settled. The forms: `1.5.abs()`, `(1.5, 2u8).0`, `(|| 1.5)()`, `[1.5, 2.5][0]`, `Some(1.5).unwrap()` and `tt((2.5, 1.5f32))`. Each one is `E0181` or has the value §1.4.4 gives it, and the test states which, with the reason. Found at merge point 4f (binder lane, the float literal rounds).
+**Where**: `crates/piperine-language/src/types/value/literals.rs`
+**Depends on**: T503
+**Requirement**: CALL-02
+**Touches**: front end
+**Owner**: front end: checker lane of 4g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `expected_types::a_float_literal_default_is_settled_as_an_inference_variable` passes: each of the six forms is the `E0181` or the value the test states (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
+**Gate**: Build; Run lang-types-values
+**Commit**: `fix(lang): a float literal default is an inference variable`
+
+---
+
+#### T529: Every function form runs in a param value
+
+**What**: The elaborator folds a param value whose result is a function value written as an `if` tail (`if c { f } else { g }`), a call of a generic function in tail position, or `return f;`. It runs each one as it runs a function value written by name, with the same value in a param and in a body. Today each one is a fault of the const evaluator. Found at merge point 4f, after binder's `a_call_whose_result_is_a_function_runs_in_a_param_value`.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator/function_results.rs`
+**Depends on**: T503
+**Requirement**: CALL-01
+**Touches**: front end (elaboration)
+**Owner**: front end: elaboration lane of 4g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::every_function_form_runs_in_a_param_value` passes: the `if` tail, the generic tail call and `return f;` give their values in a param value and in a body (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): every function form runs in a param value`
+
+---
+
+#### T530: A literal lifted into a generic struct runs in an analog body
+
+**What**: An argument lifted at a lift position into a generic struct (§3.2.3, a `Lift` impl of a generic type) lowers in an analog body as it does in a param value. Today the analog lowering refuses it with `P0001`. Found at merge point 4f (binder lane).
+**Where**: `crates/piperine-language/src/elaboration/value/expressions.rs`
+**Depends on**: T503
+**Requirement**: CALL-02
+**Touches**: front end (elaboration)
+**Owner**: front end: elaboration lane of 4g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_literal_lifted_into_a_generic_struct_runs_in_an_analog_body` passes: the same value in a param and in an analog body, with no `P0001` (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): a literal lifted into a generic struct runs in a body`
+
+---
+
+#### T531: Turbofish on an owner type is read
+
+**What**: The generic arguments written on the owner of a path, `W::<3>::z()` and `W::<3>::K`, are the type's arguments for the lookup of §3.7.8 and for the impl the instance runs. Today they are ignored, so the lookup sees `W` with no arguments (finding P2 of the bounds lane's verification).
+**Where**: `crates/piperine-language/src/types/value/associated_items.rs`
+**Depends on**: T503
+**Requirement**: NAME-06
+**Touches**: front end
+**Owner**: front end: checker lane of 4g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `lookup::turbofish_on_an_owner_type_chooses_the_impl_of_its_arguments` passes: `W::<3>::z()` and `W::<3>::K` read the impl for `W<3>`, and `W::<2>` the one for `W<2>` (`lang-types-generics`)
+- [ ] `bound_dispatch::turbofish_on_an_owner_type_runs_the_impl_of_its_arguments` passes, with the values at the operating point (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`, `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run lang-types-generics; Run api-session
+**Commit**: `fix(lang): read the generic arguments of an owner type`
+
+---
+
+#### T532: A trait default with a parameter of the trait, called through a type
+
+**What**: `S::q(2.0)` with `impl<T> A<T> for S` and a trait default `fn q(x: T) -> f64` reads `T` from the argument (`T = f64`): it is checked and runs the default for that impl. Today it is refused (finding P3 of the bounds lane's verification).
+**Where**: `crates/piperine-language/src/types/value/associated_items.rs`
+**Depends on**: T503
+**Requirement**: NAME-06
+**Touches**: front end
+**Owner**: front end: checker lane of 4g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_trait_default_through_a_generic_impl_reads_its_parameter_from_the_argument` passes: `S::q(2.0)` gives its value in a param and in an analog body (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a trait default through a generic impl reads its argument`
+
+---
+
+#### T533: Transpiled names of trait items are distinct
+
+**What**: Two traits that give one type an item of the same name, and traits of the same name in different modules, print distinct Rust names: each name is qualified by the trait's path. Today two such items can print one name, so the generated crate does not compile or calls the wrong one. This extends T180 to items, constants included, and to module paths.
+**Where**: `crates/piperine-ir/src/model/function_names.rs`
+**Depends on**: T180
+**Requirement**: NAME-07
+**Touches**: IR, TRANSPILER (names)
+**Owner**: piperine-ir lane of 4g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `generics::trait_items_of_one_name_print_distinct_rust_names` passes: two traits with one item name on a type, and two traits of one name in two modules, both compile and each runs its own item (`transpile-print`)
+
+**Tests**: integration: `crates/piperine-transpile/tests/print/generics.rs`
+**Gate**: Build; Run transpile-print
+**Commit**: `fix(ir): trait item names are qualified by the trait path`
+
+---
+
+#### T534: Two fits are ambiguous, never the first
+
+**What**: When two alternatives still fit after settling (two impls, two candidates of a rank, two readings of an expected type), or two `Lift` impls accept an argument, the result is `E0181` naming both, in every site of the checker. No site may take the first one that fits. Round 7 of the binder lane fixed the sites known at merge point 4f. This task sweeps the checker for any `find`/`first`/`next` pick left among fitting alternatives and gives each one the same rule, with a test per site.
+**Where**: `crates/piperine-language/src/types/`
+**Depends on**: T503
+**Requirement**: CALL-02
+**Touches**: front end
+**Owner**: front end: checker lane of 4g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `expected_types::two_fitting_alternatives_are_e0181_at_every_site` passes: one input per site the sweep found, each `E0181` naming both alternatives; the test lists the sites (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
+**Gate**: Build; Run lang-types-values
+**Commit**: `fix(lang): two fitting alternatives are e0181 at every site`
 
 ---
 
@@ -13958,8 +14106,8 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
 | NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475, T525, T526 | 4c, 4e, 4f |
 | NAME-05 | 5 | C58–C62 | T129, T149, T150 | 4b, 4d |
-| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524 | 4e |
-| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T196, T197, T198, T199 | 4c, 4g, 4h |
+| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532 | 4e, 4g |
+| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199 | 4c, 4g, 4h |
 | NAME-08 | 4 | C78–C81 | T194, T195 | 4g |
 | NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508 | 4c, 4g |
 | NAME-10 | 3 | C85–C87 | T141, T190, T261, T368 | 4c, 4g, 6c, 9a |
@@ -14003,8 +14151,8 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | POS-02 | 5 | C207–C211 | T217, T345 | 5b, 8b |
 | POS-03 | 5 | C212–C216 | T3, T218, T219, T220, T228 | 0a, 5b, 5c |
 | POS-04 | 6 | C217–C222 | T221, T222, T223 | 5b |
-| CALL-01 | 7 | C223–C229 | T137, T169, T170, T171, T172 | 4c, 4f |
-| CALL-02 | 4 | C230–C233 | T173, T174, T175, T176 | 4f |
+| CALL-01 | 7 | C223–C229 | T137, T169, T170, T171, T172, T529 | 4c, 4f, 4g |
+| CALL-02 | 4 | C230–C233 | T173, T174, T175, T176, T528, T530, T534 | 4f, 4g |
 | CALL-03 | 2 | C234–C235 | T310, T311, T312 | 7a |
 | CALL-04 | 3 | C236–C238 | T313 | 7a |
 | CALL-05 | 6 | C239–C244 | T321, T322, T323 | 7c |
