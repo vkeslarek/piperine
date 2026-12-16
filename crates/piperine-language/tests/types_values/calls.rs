@@ -328,6 +328,19 @@ fn edge11_fn_g_b_u8_called_g_some() {
     assert_eq!(calls.values("g(None)"), ["None"]);
 }
 
+#[test]
+fn an_argument_lifts_only_when_it_does_not_fit_as_written() {
+    // §3.2.3, one rule: the argument is checked as it is against the parameter first and lifted, one step, only when that
+    // fails, whatever it is written as: `Some(3u8)` for an `Option<Option<u8>>` is `Some(Some(3u8))`, as `3u8` is `Some(3)` for an `Option<u8>`
+    let items = "fn gg(b: Option<Option<u8>>) -> u8 { 0 }";
+    let calls = BoundCalls::of(items, "", "let x0 = gg(Some(3u8)); let x2 = gg(Some(None));");
+    assert_eq!(calls.lift_of("Some(3u8)"), Some((true, "T?".to_string())));
+    assert_eq!(calls.values("gg(Some(3u8))"), ["Some(Some(3u8))"]);
+    assert_eq!(calls.lift_of("Some(None)"), None);
+    // a lift is one step: `3u8` would need two to reach an `Option<Option<u8>>`
+    assert_eq!(BoundCalls::codes(items, "let y = gg(3u8);"), ["E0180"]);
+}
+
 /// A function pointer, a function generic over an `Fn` bound, and a tuple struct.
 const FUNCTION_VALUES: &str = "fn twice(x: f64) -> f64 { x * 2.0 }
 fn through<F: Fn(f64) -> f64>(f: F) -> f64 { f(x: 1.0) }

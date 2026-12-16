@@ -367,6 +367,19 @@ impl Diagnostics {
         self.list.len()
     }
 
+    /// Takes back every diagnostic reported after `mark` (from [`Diagnostics::count`]), and the span each one held: what a
+    /// tentative check reported is not a finding of the program when it is read another way.
+    pub(super) fn discard_since(&mut self, mark: usize) {
+        let taken: Vec<DesignDiagnostic> = self.list.drain(mark..).collect();
+        for diagnostic in taken {
+            let span = diagnostic.diagnostic.span();
+            let held_earlier = self.list.iter().any(|kept| kept.file == diagnostic.file && kept.diagnostic.span() == span);
+            if !held_earlier {
+                self.reported_spans.remove(&(diagnostic.file, span.start, span.end));
+            }
+        }
+    }
+
     /// Appends `note` to the message of each diagnostic coded `code` reported after `mark`.
     pub(super) fn annotate_since(&mut self, mark: usize, code: &str, note: &str) {
         for reported in self.list[mark..].iter_mut().filter(|reported| reported.diagnostic.code == code) {

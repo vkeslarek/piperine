@@ -4,7 +4,7 @@
 //! checker names no type for this: `x` for an `Option<T>` parameter is `Some(x)` because `std` writes
 //! `impl<T> Lift<T> for T?`, and a model's own impl lifts its type the same way.
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationKind, LanguageItem, PomResolution};
+use crate::pom::{BodyExpressionId, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{CheckedType, Instantiation};
 
@@ -49,8 +49,11 @@ impl ExpressionTyping<'_, '_> {
     /// accepts it, recorded; two impls that accept it are `E0181`, none the mismatch `E0180`.
     pub(in crate::types) fn lifted_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         let candidates = self.lifts_into(expected);
-        if candidates.is_empty() || self.constructs(expr, expected) {
+        if candidates.is_empty() {
             self.check(expr, expected);
+            return;
+        }
+        if self.fits_as_written(expr, expected) {
             return;
         }
         // an unsuffixed integer literal takes its type from its position: it is the parameter's own value only when the
@@ -111,25 +114,16 @@ impl ExpressionTyping<'_, '_> {
         self.state.result.lifts.insert(expr, lift);
     }
 
-    /// Whether `expr` is written as a constructor of the type `expected` (a variant of its enum, `None` or `Some(..)` for an
-    /// `Option`): it is a value of that type, which the check of it against `expected` types.
-    fn constructs(&self, expr: BodyExpressionId, expected: &CheckedType) -> bool {
-        let design = self.state.design;
-        let resolution = match &design.expression_node(expr).kind {
-            BodyExpressionKind::Parenthesized(inner) => return self.constructs(*inner, expected),
-            BodyExpressionKind::Path(path) => design.path_node(*path).segments.last().map(|segment| segment.resolution),
-            BodyExpressionKind::Call { callee, .. } => self.callee_resolution(*callee),
-            _ => None,
-        };
-        let Some(PomResolution::Declaration(variant)) = resolution else { return false };
-        if !matches!(design.declaration_data(variant).kind, DeclarationKind::Variant(_)) {
-            return false;
+    /// Whether the argument `expr` checks against `expected` as it is written (§3.2.3): then nothing is lifted, whatever it is
+    /// written as, a constructor (`Some(Some(3))` for an `Option<Option<u8>>`) or not. What the check reported otherwise is
+    /// taken back, for the lift reads the argument again.
+    fn fits_as_written(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> bool {
+        let mark = self.state.diagnostics.count();
+        self.check(expr, expected);
+        if self.state.diagnostics.count() == mark {
+            return true;
         }
-        let owner = design.declaration_data(variant).parent;
-        match expected {
-            CheckedType::Option(_) => owner.is_some_and(|owner| design.language_items().item(owner) == Some(LanguageItem::Option)),
-            CheckedType::Enum(nominal) => owner == Some(nominal.declaration),
-            _ => false,
-        }
+        self.state.diagnostics.discard_since(mark);
+        false
     }
 }
