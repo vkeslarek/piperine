@@ -8,7 +8,7 @@ use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{CheckedType, Instantiation};
 
-use super::tables::LiftSite;
+use super::tables::{LiftAlternatives, LiftChoice, LiftSite};
 use super::ExpressionTyping;
 
 /// One impl `P: Lift<U>` that applies to a parameter's type `P`: its `lift` function and the type `U` it accepts.
@@ -58,22 +58,25 @@ impl ExpressionTyping<'_, '_> {
     /// `check` of the argument `expr` of a call, a connection of a placement or a value of a param block (§3.2.3). The argument
     /// is typed once (`typed_at_lift_site`); what it is found to be decides: one that unifies with `expected` passes as it is,
     /// one that does not is lifted by the one impl `expected: Lift<U>` whose `U` it is, recorded; two such impls are `E0181`,
-    /// none the mismatch `E0180`. Nothing is typed twice, so nothing is taken back.
+    /// none the mismatch `E0180`. A literal with no suffix, the argument or a part of it, that its own type does not take is
+    /// decided by the impls whose types take every part (`LiftChoice`): two are `E0181`. Nothing is typed twice, so nothing is
+    /// taken back.
     pub(in crate::types) fn lifted_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         let candidates = self.lifts_into(expected);
         if candidates.is_empty() {
             self.check(expr, expected);
             return;
         }
-        let alternatives = std::iter::once(expected.clone()).chain(candidates.iter().map(|candidate| candidate.accepts.clone())).collect();
-        let outer = self.state.values.ambiguous_literal.take();
+        let alternatives = LiftAlternatives { own: Some(expected.clone()), accepted: candidates.iter().map(|candidate| candidate.accepts.clone()).enumerate().collect() };
+        let start = LiftChoice { own: true, impls: (0..candidates.len()).collect(), literal: false };
+        let outer = self.state.values.lift_choice.replace(start);
         let typed = self.typed_at_lift_site(expr, alternatives);
-        let ambiguous = std::mem::replace(&mut self.state.values.ambiguous_literal, outer);
+        let choice = std::mem::replace(&mut self.state.values.lift_choice, outer);
         let Some(found) = typed else { return };
         // a literal with no suffix, written as the argument or as the value of a part of it, that the types of two impls may
-        // take: the lift is ambiguous (§3.2.3)
-        if let Some(accepting) = ambiguous {
-            self.two_lifts(expr, expected, accepting);
+        // take with every other part: the lift is ambiguous (§3.2.3)
+        if let Some(choice) = choice.filter(|choice| choice.literal && !choice.own && choice.impls.len() > 1) {
+            self.two_lifts(expr, expected, choice.impls.len());
             return;
         }
         if self.generics().compatible(expr, &found, expected) {
@@ -92,42 +95,65 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The type of `expr`, typed once where a `Lift` position (§3.2.3) wants one of `alternatives`: the parameter's type
-    /// first, then the type each `Lift` impl of it accepts. A form that takes its type from its position (`None`, `..`, a
+    /// The type of `expr`, typed once where a `Lift` position (§3.2.3) wants one of `alternatives`: the type the parameter's
+    /// own type gives it first, then the type each `Lift` impl of it accepts. A form that takes its type from its position (`None`, `..`, a
     /// path, a call or a constructor generic over its result, `Some(e)`, whose `e` is typed the same way) is typed against
     /// the first, and a generic call learns from all of them after its own arguments (`learn_from_expected`); a literal with
     /// no suffix takes the one alternative of its kind; a form whose type is read from its parts (a block, a branch, a
     /// `match`, a tuple, an array) is inferred with each value part typed at the position (`lift_parts`); a loop and a
     /// closure are inferred. Nothing is reported when the type found is not the first: the position judges it. Recorded as
     /// found.
-    pub(in crate::types) fn typed_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: Vec<CheckedType>) -> Option<CheckedType> {
+    pub(in crate::types) fn typed_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: LiftAlternatives) -> Option<CheckedType> {
         let Some(expected) = alternatives.first().cloned() else { return self.infer(expr) };
         let node = self.state.design.expression_node(expr).clone();
         let found = match &node.kind {
-            BodyExpressionKind::Parenthesized(inner) => self.typed_at_lift_site(*inner, alternatives),
+            BodyExpressionKind::Parenthesized(inner) => self.typed_at_lift_site(*inner, alternatives.clone()),
             BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) || self.bare_float_literal(expr) => return self.literal_at_lift_site(expr, &alternatives),
             BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => return self.parts_at_lift_site(expr, &node.kind, &alternatives),
-            BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } => return self.infer(expr),
-            _ => self.position_typed_at_lift_site(expr, &expected, alternatives),
+            BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } => {
+                let found = self.infer(expr);
+                return self.narrowed(found, &alternatives);
+            }
+            _ => self.position_typed_at_lift_site(expr, &expected, alternatives.clone()),
         };
         self.state.result.expressions[expr.index()] = Some(found.clone().unwrap_or(expected));
+        // `Some(e)` is narrowed by `e`, typed at the payloads of the alternatives that are an `Option` (`some_at_lift_site`)
+        let payloads = alternatives.types().iter().any(|alternative| matches!(alternative, CheckedType::Option(_)));
+        if payloads && self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) {
+            return found;
+        }
+        self.narrowed(found, &alternatives)
+    }
+
+    /// `found`, the type of a part of an argument typed where it may take `alternatives`, after it narrows the argument's
+    /// `lift_choice`.
+    fn narrowed(&mut self, found: Option<CheckedType>, alternatives: &LiftAlternatives) -> Option<CheckedType> {
+        if let (Some(choice), Some(found)) = (self.state.values.lift_choice.as_mut(), found.as_ref()) {
+            choice.narrow(alternatives, found);
+        }
         found
     }
 
-    /// `typed_at_lift_site` of a literal with no suffix: the parameter's own type when the literal may be one (§3.2.3, as it is
-    /// first), else the one type of the rest it may become (an integer type for an integer literal, a float type for a float
-    /// one); with none it has its default type, which the position then judges; with more than one, the first, and the lift
-    /// is ambiguous (`ambiguous_literal`, `E0181` at the argument).
-    fn literal_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: &[CheckedType]) -> Option<CheckedType> {
+    /// `typed_at_lift_site` of a literal with no suffix, the argument or a part of it: the type the parameter's own type gives
+    /// it when the literal may be one (§3.2.3), else the one type the `Lift` impls accept that it may become (an integer
+    /// type for an integer literal, a float type for a float one); with none it has its default type, which the position
+    /// then judges; with more than one, the first that every part typed so far leaves (`lift_choice`), and the lift is
+    /// ambiguous when the parts typed after leave two (`E0181` at the argument). A part the parameter's type has no part for
+    /// (an item of a tuple for a parameter that is no tuple) has no own type.
+    fn literal_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: &LiftAlternatives) -> Option<CheckedType> {
         let Some(form) = self.waiting_form(expr) else { return self.infer(expr) };
-        let fitting: Vec<CheckedType> = match alternatives.split_first() {
-            Some((own, _)) if form.fits(own) => vec![own.clone()],
-            Some((_, rest)) => rest.iter().filter(|alternative| form.fits(alternative)).cloned().collect(),
-            None => Vec::new(),
-        };
-        let Some(first) = fitting.first().cloned() else { return self.infer(expr) };
-        if fitting.len() > 1 {
-            self.state.values.ambiguous_literal = Some(fitting.len());
+        let own = alternatives.own.clone().filter(|own| form.fits(own));
+        let fitting: Vec<(usize, CheckedType)> = alternatives.accepted.iter().filter(|(_, ty)| form.fits(ty)).cloned().collect();
+        let left = self.state.values.lift_choice.as_ref().map(|choice| choice.impls.clone());
+        let chosen = own.clone().or_else(|| {
+            let mut kept = fitting.iter().filter(|(index, _)| left.as_ref().is_none_or(|left| left.contains(index)));
+            kept.next().or(fitting.first()).map(|(_, ty)| ty.clone())
+        });
+        let Some(first) = chosen else { return self.infer(expr) };
+        if let Some(choice) = self.state.values.lift_choice.as_mut() {
+            choice.own &= own.is_some();
+            choice.impls.retain(|index| fitting.iter().any(|(at, _)| at == index));
+            choice.literal |= own.is_none();
         }
         self.check(expr, &first);
         Some(first)
@@ -135,7 +161,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `typed_at_lift_site` of a form whose type is read from its parts: the form is inferred, each of its value parts
     /// typed at the position with the types it may take there (`value_parts`).
-    fn parts_at_lift_site(&mut self, expr: BodyExpressionId, kind: &BodyExpressionKind, alternatives: &[CheckedType]) -> Option<CheckedType> {
+    fn parts_at_lift_site(&mut self, expr: BodyExpressionId, kind: &BodyExpressionKind, alternatives: &LiftAlternatives) -> Option<CheckedType> {
         let parts = self.value_parts(kind, alternatives);
         for (part, part_alternatives) in &parts {
             self.state.values.lift_parts.insert(*part, part_alternatives.clone());
@@ -151,20 +177,20 @@ impl ExpressionTyping<'_, '_> {
     /// block's value, the two branches of an `if`, each arm of a `match` take `alternatives`; the items of a tuple take the
     /// item at their index of each tuple alternative of that length, the items of an array the item type of each array
     /// alternative. A part no alternative reaches is left out, and is inferred as it is.
-    fn value_parts(&self, kind: &BodyExpressionKind, alternatives: &[CheckedType]) -> Vec<(BodyExpressionId, Vec<CheckedType>)> {
-        let items: Vec<CheckedType> = alternatives.iter().filter_map(|alternative| match alternative {
+    fn value_parts(&self, kind: &BodyExpressionKind, alternatives: &LiftAlternatives) -> Vec<(BodyExpressionId, LiftAlternatives)> {
+        let items = alternatives.part(|alternative| match alternative {
             CheckedType::Array(item, _) => Some((**item).clone()),
             _ => None,
-        }).collect();
-        let parts: Vec<(BodyExpressionId, Vec<CheckedType>)> = match kind {
-            BodyExpressionKind::Block(block) => self.block_value(block).map(|value| (value, alternatives.to_vec())).into_iter().collect(),
-            BodyExpressionKind::If { then, else_: Some(otherwise), .. } => self.block_value(then).into_iter().chain([*otherwise]).map(|branch| (branch, alternatives.to_vec())).collect(),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| (arm.body, alternatives.to_vec())).collect(),
+        });
+        let parts: Vec<(BodyExpressionId, LiftAlternatives)> = match kind {
+            BodyExpressionKind::Block(block) => self.block_value(block).map(|value| (value, alternatives.clone())).into_iter().collect(),
+            BodyExpressionKind::If { then, else_: Some(otherwise), .. } => self.block_value(then).into_iter().chain([*otherwise]).map(|branch| (branch, alternatives.clone())).collect(),
+            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| (arm.body, alternatives.clone())).collect(),
             BodyExpressionKind::Tuple(elements) => elements.iter().enumerate().map(|(index, element)| {
-                let at_index = alternatives.iter().filter_map(|alternative| match alternative {
+                let at_index = alternatives.part(|alternative| match alternative {
                     CheckedType::Tuple(types) if types.len() == elements.len() => Some(types[index].clone()),
                     _ => None,
-                }).collect();
+                });
                 (*element, at_index)
             }).collect(),
             BodyExpressionKind::Array(elements) => elements.iter().map(|element| (*element, items.clone())).collect(),
@@ -177,7 +203,7 @@ impl ExpressionTyping<'_, '_> {
     /// `typed_at_lift_site` of a form that takes its type from its position: typed against `expected`, the first of
     /// `alternatives`, which the form reads while it is typed; an item read through a template takes the value type the
     /// position wants (§8.4.8), as in `check`.
-    fn position_typed_at_lift_site(&mut self, expr: BodyExpressionId, expected: &CheckedType, alternatives: Vec<CheckedType>) -> Option<CheckedType> {
+    fn position_typed_at_lift_site(&mut self, expr: BodyExpressionId, expected: &CheckedType, alternatives: LiftAlternatives) -> Option<CheckedType> {
         if self.modules().template_read_of(expr).is_some() && expected.is_value() {
             self.infer(expr);
             if self.modules().fix_template_read(expr, expected) {

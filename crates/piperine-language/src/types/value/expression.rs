@@ -714,7 +714,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The resolution of the callee of the call `expr`.
-    fn callee_resolution_of_call(&self, expr: BodyExpressionId) -> Option<PomResolution> {
+    pub(super) fn callee_resolution_of_call(&self, expr: BodyExpressionId) -> Option<PomResolution> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Call { callee, .. } => self.callee_resolution(*callee),
             _ => None,

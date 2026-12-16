@@ -320,6 +320,15 @@ fn call01_ac6_parameter_s_type_bare_type_parameter_argument() {
     }
     let calls = BoundCalls::of(&items, "", "let x = v(3u8);");
     assert_eq!(calls.lift_of("3u8"), Some((false, "V".to_string())), "one impl accepts a `u8`");
+    // the same rule reaches a literal carried by an item of a tuple, an array or the payload of `Some`: two impls whose types
+    // take every part are `E0181` (they were lifted by the first, silently); a part with a type of its own leaves one
+    let parts = format!("{items}\npub struct TT(f64);\nimpl Lift<(f64, f64)> for TT {{ fn lift(x: (f64, f64)) -> TT {{ TT(x.0) }} }}\nimpl Lift<(f32, f32)> for TT {{ fn lift(x: (f32, f32)) -> TT {{ TT(2.0) }} }}\nimpl Lift<[f64; 2]> for TT {{ fn lift(x: [f64; 2]) -> TT {{ TT(x[0]) }} }}\nimpl Lift<[f32; 2]> for TT {{ fn lift(x: [f32; 2]) -> TT {{ TT(2.0) }} }}\nimpl Lift<f64?> for TT {{ fn lift(x: f64?) -> TT {{ TT(1.0) }} }}\nimpl Lift<f32?> for TT {{ fn lift(x: f32?) -> TT {{ TT(2.0) }} }}\nfn tt(a: TT) -> f64 {{ a.0 }}");
+    for call in ["let x = tt((1.5, 2.5));", "let x = tt([1.5, 2.5]);", "let x = tt([1.5; 2]);", "let x = tt(Some(1.5));", "let x = tt({ (1.5, 2.5) });"] {
+        assert_eq!(BoundCalls::codes(&parts, call), ["E0181"], "{call}");
+    }
+    for (call, argument) in [("let x = tt((1.5f64, 2.5));", "(1.5f64, 2.5)"), ("let x = tt((2.5, 1.5f64));", "(2.5, 1.5f64)"), ("let x = tt([1.5f64, 2.5]);", "[1.5f64, 2.5]"), ("let x = tt(Some(1.5f64));", "Some(1.5f64)")] {
+        assert_eq!(BoundCalls::of(&parts, "", call).lift_of(argument), Some((false, "TT".to_string())), "{call}");
+    }
 }
 
 #[test]

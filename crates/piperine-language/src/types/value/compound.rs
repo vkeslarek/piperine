@@ -11,6 +11,7 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
+use super::tables::LiftAlternatives;
 use crate::types::{Capture, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
@@ -59,16 +60,16 @@ impl ExpressionTyping<'_, '_> {
     /// `Some(e)` at a `Lift` position (§3.2.3) whose type may be one of `alternatives`: `Some` is the constructor `fn(T) -> T?`,
     /// so `e` is typed once, as the argument is, against the payloads of the alternatives that are an `Option`; the call is
     /// the `Option` of what `e` is found to be, which the position then passes as it is or lifts.
-    pub(super) fn some_at_lift_site(&mut self, expr: BodyExpressionId, args: &[BodyArgument], alternatives: &[CheckedType]) -> Option<CheckedType> {
+    pub(super) fn some_at_lift_site(&mut self, expr: BodyExpressionId, args: &[BodyArgument], alternatives: &LiftAlternatives) -> Option<CheckedType> {
         let [arg] = args else {
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
             self.arity_mismatch(file, span, 1, args);
             return None;
         };
-        let payloads: Vec<CheckedType> = alternatives.iter().filter_map(|alternative| match alternative {
+        let payloads = alternatives.part(|alternative| match alternative {
             CheckedType::Option(payload) => Some((**payload).clone()),
             _ => None,
-        }).collect();
+        });
         let inner = if payloads.is_empty() { self.infer(arg.value)? } else { self.typed_at_lift_site(arg.value, payloads)? };
         Some(self.some_of(expr, inner))
     }
