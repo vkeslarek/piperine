@@ -471,7 +471,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
-| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None`, `[]` or a float literal fixed only by a later use (§1.4.4); two impls of `Lift` that accept one argument (§3.2.3); a trait's constant read or associated function called through the trait, `Tr::NAME` or `Tr::f(..)`, which names no type for `Self` (§3.7.1, §3.7.9) | elaboration |
+| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None`, `[]` or a float literal fixed only by a later use (§1.4.4); two impls of `Lift` that accept one argument (§3.2.3); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
 | `E0182` | an `as` with no `As` impl for the pair, that is no row of §1.4.5 | elaboration |
 | `E0183` | a variable read before it was assigned ([§1.7.5](#17-statements-and-blocks)); an assignment to something that is not a place ([§1.5.12](#15-expressions)) | elaboration |
 
@@ -1677,9 +1677,11 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   type and the trait's parameters the `impl`'s arguments, so a default that reads `N` or `Self::OTHER` has one value per
   `impl`, never the value of another. `Tr::NAME`, read through the trait itself, names no type for `Self` (`E0181`).
 - **§3.7.2** Inside a trait and inside an `impl`, `Self` is the type the trait is implemented
-  for, and `Self::NAME` one of its associated items. Inside an `impl` of a trait, `Self::NAME` reads the inherent items of the
-  type first, then the items of the trait the `impl` implements, and of its supertraits, with the arguments the `impl` writes,
-  as a bound `Self: Tr<..>` gives them: the `impl`'s own item, or the trait's default for that `impl`.
+  for, and `Self::NAME` one of its associated items. Inside an `impl` of a trait, `Self::NAME` reads the item the `impl` writes
+  itself first, then the inherent items of the type, then the items of the trait the `impl` implements, and of its supertraits,
+  with the arguments the `impl` writes, as a bound `Self: Tr<..>` gives them: the trait's default for that `impl`. Through a
+  named type, `S::NAME` reads an inherent item of that name before any trait's, whatever order the `impl`s are written in
+  (§3.7.8).
 - **§3.7.3** `trait A: B + C` makes `B` and `C` supertraits of `A`: a type that implements `A`
   **MUST** implement `B` and `C`, and the items of `B` and `C` may be used on `Self` inside
   `A`.
@@ -1720,7 +1722,8 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   only in an `impl` or a trait. A trait's associated function is called through a type, `S::f(..)`, `W::f(..)` or
   `Self::f(..)`, by the lookup, the dispatch and the instance a trait's constant is read by (§3.7.1): the candidates the
   call's arguments leave, two of them `E0164`, and in each instance the function of the one `impl` chosen or the trait's
-  default for it. `Tr::f(..)`, called through the trait itself, names no type for `Self` (`E0181`).
+  default for it. `Tr::f(..)`, called through the trait itself, takes `Self` from the type its position expects, as
+  `Default::default()` does (§1.4.4), and is `E0181` where the position gives no type.
 - **§3.7.10** A trait is named in three places: after a generic parameter as a bound
   ([§3.8](#38-generics-and-bounds)), after `impl` in `impl Tr for T`, and inside
   `#[derive(…)]`. A trait is not a type: a trait named where a type stands is `E0189`.
