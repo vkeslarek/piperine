@@ -178,6 +178,11 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.written(ty).cloned()
     }
 
+    /// The header the check read for the trait `impl` `declaration`: its self type and its trait's arguments.
+    pub(in crate::elaboration) fn impl_header(&self, declaration: DeclarationId) -> Option<&crate::types::ImplHeader> {
+        self.types.impl_header(declaration)
+    }
+
     /// The type the type node `ty` writes under the substitution.
     pub(in crate::elaboration) fn typed_written(&self, ty: BodyTypeId) -> Option<CheckedType> {
         self.types.written(ty).map(|ty| self.resolved(ty))

@@ -1,0 +1,79 @@
+//! A call through a trait bound from source through `Session`, at the operating point and in a transient: the `impl` that
+//! runs is the one whose trait arguments, types and constants, fit those the bound gives the trait (§3.7.6, §3.7.8, §3.8.10),
+//! in a param the elaborator folds and in an analog body the IR calls.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Ignore;
+
+/// The designs of the tests: `A<const N: usize, T>` with `impl A<2, u8> for S` giving 2.0 beside a second `impl` the test writes,
+/// `g` calling `f` through `X: A<3, u8>` and `h` through `X: A<2, u8>`. The source on `a` drives `g` (a param the elaborator
+/// folds) and the one on `b` drives `g + 10 h` (an analog body).
+struct BoundDispatchDesign;
+
+impl BoundDispatchDesign {
+    /// The design whose second `impl` of `A` for `S` is `second`, with `prelude` written before it.
+    fn with(prelude: &str, second: &str) -> String {
+        format!(
+            "trait A<const N: usize, T> {{ fn f(self) -> f64; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{prelude}\nimpl A<2, u8> for S {{ fn f(self) -> f64 {{ 2.0 }} }}\n{second}\n\
+             fn g<X: A<3, u8>>(x: X) -> f64 {{ x.f() }}\nfn h<X: A<2, u8>>(x: X) -> f64 {{ x.f() }}\n\
+             pub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}\nanalog for Vsource {{ v(p, n) +> dc; }}\n\
+             pub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ v(p, n) +> g(S {{ a: 0.0 }}) + 10.0 * h(S {{ a: 0.0 }}); }}\n\
+             module Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: g(S {{ a: 0.0 }}) }};\n    let b1 = Body(b, gnd);\n}}\n"
+        )
+    }
+
+    /// The table of `analysis` (`op`, or a 1 us transient) of `design`, printing `a` and `b`.
+    fn run(design: &str, analysis: &str) -> Table {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("dispatch.msl");
+        std::fs::write(&file, design).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let stop = (analysis == "transient").then_some(1e-6);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// Asserts that `g` gives 3.0 and `h` 2.0: `a` is 3 V and `b` is 3 + 10 * 2 = 23 V, at the operating point and at the end of
+    /// a transient.
+    fn assert_three_and_two(design: &str) {
+        let operating_point = Self::run(design, "op");
+        let real = |cell: &TableCell| match cell {
+            TableCell::Real(value) => *value,
+            other => panic!("a real, found {other:?}"),
+        };
+        let row = |name: &str| operating_point.rows.iter().find(|row| row[0] == TableCell::Text(name.into())).map(|row| real(&row[1])).unwrap_or_else(|| panic!("no row {name} in {operating_point:?}"));
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(a)", Coordinate::OperatingPoint), 3.0, row("Top.a"));
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(b)", Coordinate::OperatingPoint), 23.0, row("Top.b"));
+        let transient = Self::run(design, "transient");
+        let last = transient.rows.last().unwrap_or_else(|| panic!("no row in {transient:?}"));
+        let time = real(&last[0]);
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(a)", Coordinate::Time(time)), 3.0, real(&last[1]));
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("dispatch", "v(b)", Coordinate::Time(time)), 23.0, real(&last[2]));
+    }
+}
+
+/// `impl A<2, u8> for S` and `impl A<3, u8> for S` are two instances of `A` (§3.8.10): `g` through `A<3, u8>` runs the second.
+#[test]
+fn a_call_through_a_bound_runs_the_impl_whose_constant_arguments_fit_it() {
+    BoundDispatchDesign::assert_three_and_two(&BoundDispatchDesign::with("", "impl A<3, u8> for S { fn f(self) -> f64 { 3.0 } }"));
+}
+
+/// `impl<T> A<3, T> for S` meets `A<3, u8>` with `T = u8`, and `impl A<2, u8>` written first does not: `g` runs the
+/// generic `impl` (it ran `impl A<2, u8>` and gave 2.0 before).
+#[test]
+fn a_call_through_a_bound_runs_the_impl_whose_free_parameter_takes_the_bound_argument() {
+    BoundDispatchDesign::assert_three_and_two(&BoundDispatchDesign::with("", "impl<T> A<3, T> for S { fn f(self) -> f64 { 3.0 } }"));
+}
+
+/// A `const` item written as a const argument of an `impl` is its value: `impl A<K, u8>` with `K = 3` is `A<3, u8>`.
+#[test]
+fn a_call_through_a_bound_reads_a_const_item_of_an_impl_header_as_its_value() {
+    BoundDispatchDesign::assert_three_and_two(&BoundDispatchDesign::with("const K: usize = 3;", "impl A<K, u8> for S { fn f(self) -> f64 { 3.0 } }"));
+}

@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use crate::pom::{BodyTypeId, Crate, CrateId, Declaration, DeclarationId, DeclarationKind, Design, Reflect};
+use crate::pom::{Crate, CrateId, Declaration, DeclarationId, DeclarationKind, Design, Reflect};
 
 use crate::types::CheckedType;
 
@@ -163,20 +163,21 @@ impl<'d> MethodLookup<'d> {
 
     /// The candidates of the method `name` on a value of a type parameter, which no `impl` is written for: the function of
     /// each trait that bounds it, a bound's supertraits included, one per trait, in the order the bounds are written. The
-    /// trait of each bound comes with the arguments the bound writes (`C: Convert<f64>`); a supertrait's arguments are its
-    /// own. `seeds` are the traits the bounds name, or a trait itself for its own `Self`.
-    pub fn bound_candidates(&self, seeds: Vec<(DeclarationId, Vec<BodyTypeId>)>, name: &str) -> Vec<(DeclarationId, Vec<BodyTypeId>)> {
-        let mut pending: std::collections::VecDeque<(DeclarationId, Vec<BodyTypeId>)> = seeds.into();
+    /// trait of each bound comes with the arguments the bound gives it (`C: Convert<f64>`), and each supertrait with what
+    /// `supertraits` reads its clause to give it under those. `seeds` are the traits the bounds name, or a trait itself for
+    /// its own `Self`.
+    pub fn bound_candidates<A>(&self, seeds: Vec<(DeclarationId, A)>, name: &str, supertraits: &mut dyn FnMut(DeclarationId, &A) -> Vec<(DeclarationId, A)>) -> Vec<(DeclarationId, A)> {
+        let mut pending: std::collections::VecDeque<(DeclarationId, A)> = seeds.into();
         let mut seen = std::collections::BTreeSet::new();
         let mut found = Vec::new();
         while let Some((trait_declaration, arguments)) = pending.pop_front() {
             if !seen.insert(trait_declaration) {
                 continue;
             }
+            pending.extend(supertraits(trait_declaration, &arguments));
             if let Some(function) = self.function(trait_declaration, name) {
                 found.push((function, arguments));
             }
-            pending.extend(self.table.supertraits(trait_declaration).into_iter().map(|supertrait| (supertrait, Vec::new())));
         }
         found
     }

@@ -13,6 +13,8 @@ use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
+use crate::types::value::lengths::IntegerFolder;
+use crate::pom::Design;
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -147,6 +149,32 @@ impl Substitution {
             },
             ConstTerm::Value(_) | ConstTerm::Bool(_) | ConstTerm::Expression(_) => term.clone(),
         }
+    }
+
+    /// The const argument `term` with a const parameter replaced by the const it is given, and an expression over const
+    /// parameters folded to its value once every parameter it reads is given a value (`{ M + 1 }` with `M = 2` is `3`, §3.8.5,
+    /// §3.8.9); an expression that reads a parameter given no value stays symbolic.
+    pub fn folded_term(&self, design: &Design, term: &ConstTerm) -> ConstTerm {
+        match self.apply_term(term) {
+            ConstTerm::Expression(expression) => IntegerFolder::with_values(design, self.const_values()).fold(expression, 16).and_then(|value| i128::try_from(value).ok()).map_or(ConstTerm::Expression(expression), ConstTerm::Value),
+            replaced => replaced,
+        }
+    }
+
+    /// `value` with every bound parameter replaced, a constant folded as [`Substitution::folded_term`] folds it.
+    pub fn folded_value(&self, design: &Design, value: &GenericValue) -> GenericValue {
+        match value {
+            GenericValue::Const(term) => GenericValue::Const(self.folded_term(design, term)),
+            other => self.apply_value(other),
+        }
+    }
+
+    /// The const parameters given a non-negative integer, with their values: what an expression over them folds with.
+    pub fn const_values(&self) -> BTreeMap<DeclarationId, u128> {
+        self.entries().filter_map(|(parameter, value)| match value {
+            GenericValue::Const(ConstTerm::Value(n)) => u128::try_from(*n).ok().map(|n| (parameter, n)),
+            _ => None,
+        }).collect()
     }
 
     /// `length` with its const parameter replaced; a generic length that becomes a number is fixed.

@@ -1,5 +1,6 @@
 //! Typing of generic items (§3.8): [`GenericsSolver`] and the state it keeps.
 
+pub(super) mod argument_match;
 pub(super) mod bounds;
 mod generic_values;
 pub(super) mod generics;

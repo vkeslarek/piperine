@@ -1,6 +1,7 @@
 //! The names the elaborator gives what it lowers: the qualified name of an `impl` item, of a closure and of an instance.
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericArgumentNode};
+use crate::types::GenericSignature;
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -69,7 +70,12 @@ impl<'d, 't> Elaboration<'d, 't> {
     #[inline(never)]
     pub(in crate::elaboration) fn trait_arguments_suffix(&self, owner: DeclarationId) -> String {
         let arguments = self.state.impls.impls().iter().find(|entry| entry.declaration == owner).map(|entry| entry.trait_arguments.clone()).unwrap_or_default();
-        let written: Vec<String> = arguments.iter().filter_map(|argument| self.state.constants.written_as_declared(*argument)).map(|ty| ty.source_name(self.state.design)).collect();
+        // a constant is named by its value (`impl A<2, u8>` and `impl A<3, u8>` give `::<2, u8>` and `::<3, u8>`), a type as written
+        let header = self.state.constants.impl_header(owner);
+        let written: Vec<String> = arguments.iter().enumerate().filter_map(|(position, argument)| match argument {
+            GenericArgumentNode::Type(ty) if GenericSignature::constant_named_by(self.state.design, *ty).is_none() => self.state.constants.written_as_declared(*ty).map(|ty| ty.source_name(self.state.design)),
+            _ => header.and_then(|header| header.trait_arguments.get(position)).map(|value| value.name(self.state.design)),
+        }).collect();
         if written.is_empty() { String::new() } else { format!("::<{}>", written.join(", ")) }
     }
 }

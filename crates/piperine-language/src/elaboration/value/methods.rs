@@ -86,12 +86,13 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The arguments of the generic `impl` of `function` at the call `expr` on a receiver of type `receiver_type`: what the
     /// receiver gives, else the instantiation the check recorded for the call, whose arguments gave the parameters the receiver
-    /// leaves open (`M` of `a.shl(k)`, §3.8.5). `None` when neither gives every parameter.
+    /// leaves open (`M` of `a.shl(k)`, §3.8.5), else, for a call through a bound, what the bound's arguments gave them (`T` of
+    /// `impl<T> A<3, T> for S` met through `X: A<3, u8>`). `None` when none gives every parameter.
     pub(in crate::elaboration) fn call_impl_arguments(&self, expr: BodyExpressionId, function: DeclarationId, receiver_type: &CheckedType) -> Option<Vec<crate::types::GenericValue>> {
         self.state.types.impl_arguments(function, receiver_type).or_else(|| {
             let owner = self.state.design.declaration_data(function).parent?;
             self.state.types.instantiation(expr).filter(|instantiation| instantiation.item == owner).map(|instantiation| instantiation.arguments.clone())
-        })
+        }).or_else(|| self.state.constants.bound_impl_arguments(expr, receiver_type))
     }
 
     /// The call `receiver.f(arguments)` through a bound (`Callee::Bound { item }`, the trait's own function): the

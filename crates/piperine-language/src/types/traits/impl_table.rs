@@ -45,8 +45,9 @@ pub struct ImplEntry {
     pub declaration: DeclarationId,
     /// The trait it implements, `None` for an inherent `impl`.
     pub trait_declaration: Option<DeclarationId>,
-    /// The arguments the trait is written with, as written (`impl Resolve<Driven> for Wire`).
-    pub trait_arguments: Vec<BodyTypeId>,
+    /// The arguments the trait is written with, as written, types and constants by position (`impl Resolve<Driven> for
+    /// Wire`, `impl A<2, u8> for S`).
+    pub trait_arguments: Vec<GenericArgumentNode>,
     /// The library trait of `std` it implements (`Repr`, `PartialEq`, an operator trait), whose meaning the core gives:
     /// the language item of `trait_decl`. `None` for an inherent `impl` and a model's own trait.
     pub language_trait: Option<LanguageItem>,
@@ -112,9 +113,9 @@ impl<'d> ImplTable<'d> {
     /// type itself (or left out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty`
     /// is defined only then.
     pub fn has_plain_partial_eq(&self, ty: &CheckedType) -> bool {
-        let is_bool = |argument: &BodyTypeId| self.design.language_items().names(self.design.type_resolution(*argument), LanguageItem::Bool);
-        let is_self = |entry: &ImplEntry, argument: &BodyTypeId| match (&entry.target, self.design.type_resolution(*argument)) {
-            (ImplTarget::Declared(own), PomResolution::Declaration(named)) => *own == named,
+        let is_bool = |argument: &GenericArgumentNode| matches!(argument, GenericArgumentNode::Type(ty) if self.design.language_items().names(self.design.type_resolution(*ty), LanguageItem::Bool));
+        let is_self = |entry: &ImplEntry, argument: &GenericArgumentNode| match (&entry.target, argument) {
+            (ImplTarget::Declared(own), GenericArgumentNode::Type(ty)) => self.design.type_resolution(*ty) == PomResolution::Declaration(*own),
             _ => false,
         };
         self.impls.iter().filter(|entry| entry.language_trait == Some(LanguageItem::PartialEq) && self.targets(entry, ty)).any(|entry| {
@@ -286,7 +287,7 @@ impl<'d> ImplTable<'d> {
             Some(path) => {
                 let segment = design.path_node(path).segments.last()?;
                 let arguments = match &segment.arguments {
-                    Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args.iter().filter_map(|arg| if let GenericArgumentNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
+                    Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args.clone(),
                     _ => Vec::new(),
                 };
                 match segment.resolution {

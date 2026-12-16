@@ -207,7 +207,7 @@ impl GenericSignature {
 
     /// The constant a type node spells when it is a single name (§3.8.5): `M` of `A<M, u8>` naming a const parameter, or
     /// `K` naming a `const` item. The parser reads a lone name as a type; it is a const argument all the same.
-    pub(in crate::types) fn constant_named_by(design: &Design, ty: BodyTypeId) -> Option<DeclarationId> {
+    pub fn constant_named_by(design: &Design, ty: BodyTypeId) -> Option<DeclarationId> {
         let crate::pom::BodyTypeKind::Path(path) = &design.type_node(ty).kind else { return None };
         let segment = design.path_node(*path).segments.last()?;
         if segment.arguments.is_some() {
@@ -294,7 +294,12 @@ impl GenericsSolver<'_, '_> {
                         // a bound is no expression: an argument it leaves out takes its default, and one with none is missing (§3.8.7)
                         Some(GenericBound::Trait { declaration, arguments }) => {
                             let at = self.state.design.path_node(path).span;
-                            self.generic_argument_count(declaration, arguments.len(), file, at);
+                            if self.generic_argument_count(declaration, arguments.len(), file, at)
+                                && let Some(values) = super::bounds::BoundCheck::new(self).written_values(declaration, &arguments, &crate::types::CheckedType::Param(parameter.declaration))
+                            {
+                                // what the elaborator reads `W::GIVEN` of this bound's trait by (§3.7.1)
+                                self.state.result.parameter_bounds.insert((parameter.declaration, declaration), values);
+                            }
                         }
                         _ => {}
                     }

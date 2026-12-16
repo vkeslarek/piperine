@@ -476,6 +476,60 @@ fn a_bound_compares_its_const_arguments_at_every_bound_site() {
 }
 
 #[test]
+fn a_block_argument_of_a_supertrait_clause_folds_under_the_bound() {
+    // §3.8.5, §3.8.9: `{ M + 1 }` in the clause of `B<const M: usize, T>` is a constant over `M`; `W: B<2, u8>` gives `M = 2`,
+    // so the clause is `A<3, u8>`, compared by value with what `need` asks
+    let walk = |wanted: &str| format!("trait A<const N: usize, T> {{}}\ntrait B<const M: usize, T>: A<{{ M + 1 }}, T> {{}}\nfn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn have<W: B<2, u8>>(w: W) -> u8 {{ need(w) }}\n");
+    for (wanted, codes) in [("A<3, u8>", &[][..]), ("A<{ 2 + 1 }, u8>", &[]), ("A<4, u8>", &["E0187"]), ("A<3, u16>", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&walk(wanted)), codes, "{wanted}");
+    }
+}
+
+#[test]
+fn two_impls_overlap_only_when_their_arguments_constants_included_can_be_one() {
+    // §3.7.6, §3.8.10: `A<2, u8>` and `A<3, u8>` are two instances of `A`, so an `impl` of each for one type is no overlap; two
+    // of one list are, and so are a generic `impl` whose parameter can take the other's argument; a single name of a const
+    // parameter or a `const` item in an `impl` header is a const argument (§3.8.5), never a type (no P0001)
+    let traits = "trait A<const N: usize, T> {}\ntrait C<T> {}\nstruct S {}\nconst K: usize = 3;\n";
+    for (impls, codes) in [
+        ("impl A<2, u8> for S {}\nimpl A<3, u8> for S {}\n", &[][..]),
+        ("impl A<2, u8> for S {}\nimpl A<2, u8> for S {}\n", &["E0187"]),
+        ("impl<const N: usize> A<N, u8> for S {}\n", &[]),
+        ("impl A<2, u8> for S {}\nimpl A<K, u8> for S {}\n", &[]),
+        ("impl A<3, u8> for S {}\nimpl A<K, u8> for S {}\n", &["E0187"]),
+        ("impl<const N: usize> A<N, u8> for S {}\nimpl A<2, u8> for S {}\n", &["E0187"]),
+        ("impl A<2, u8> for S {}\nimpl<T> A<2, T> for S {}\n", &["E0187"]),
+        ("impl A<2, u8> for S {}\nimpl<T> A<3, T> for S {}\n", &[]),
+        ("impl<T> C<T> for S {}\nimpl C<u8> for S {}\n", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{traits}{impls}")), codes, "{impls}");
+    }
+    // the `const` item's `impl` is the one `A<3, u8>` finds
+    let met = |wanted: &str| format!("{traits}impl A<2, u8> for S {{}}\nimpl A<K, u8> for S {{}}\nfn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn f(s: S) -> u8 {{ need(s) }}\n");
+    for (wanted, codes) in [("A<3, u8>", &[][..]), ("A<2, u8>", &[]), ("A<4, u8>", &["E0187"])] {
+        assert_eq!(GenericSources::standard_codes(&met(wanted)), codes, "{wanted}");
+    }
+}
+
+#[test]
+fn an_impl_parameter_its_self_type_leaves_free_takes_the_argument_a_bound_asks() {
+    // §3.7.6, §3.8.7: `impl<T> C<T> for S` gives `S` the trait `C` for every `T`, so `S` meets `C<u8>`, as a free const parameter
+    // meets any constant; `impl<T> A<3, T>` meets `A<3, u8>` and not `A<2, u8>`
+    let traits = "trait A<const N: usize, T> {}\ntrait C<T> {}\nstruct S {}\n";
+    let met = |header: &str, wanted: &str| format!("{traits}{header} {{}}\nfn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn f(s: S) -> u8 {{ need(s) }}\n");
+    for (header, wanted, codes) in [
+        ("impl<T> C<T> for S", "C<u8>", &[][..]),
+        ("impl<T: PartialOrd> C<T> for S", "C<u8>", &[]),
+        ("impl<T> A<3, T> for S", "A<3, u8>", &[]),
+        ("impl<T> A<3, T> for S", "A<2, u8>", &["E0187"]),
+        ("impl<const N: usize> A<N, u8> for S", "A<5, u8>", &[]),
+        ("impl<const N: usize> A<N, u8> for S", "A<5, u16>", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&met(header, wanted)), codes, "{header} against {wanted}");
+    }
+}
+
+#[test]
 fn a_bound_argument_that_names_a_primitive_is_the_primitive() {
     // §3.8.7, §4 rule 8: `Resolve<bool>` in a bound is the primitive `bool`, as `impl Resolve<bool>` writes it
     let qw = "pub nature Qw;\nimpl Discrete<bool> for Qw {}\nimpl Resolve<bool> for Qw { fn resolve<const N: usize>(drives: [bool; N]) -> bool { true } }\n";

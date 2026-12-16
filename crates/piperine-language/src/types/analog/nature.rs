@@ -4,7 +4,7 @@
 //! `E0181`, §5.2.15).
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData, LanguageItem, NatureKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericArgumentNode, GenericParamData, LanguageItem, NatureKind, PomResolution};
 
 use crate::types::check::Checker;
 use super::AnalogTyping;
@@ -66,7 +66,10 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
     /// The `impl` of `entry` with its argument types, `None` when an argument has no type or the
     /// list is neither `<V>` nor `<X, V>` (`E0203` reports the latter).
     fn typed(&mut self, entry: &ImplEntry) -> Option<ResolveImpl> {
-        let types: Option<Vec<CheckedType>> = entry.trait_arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
+        let types: Option<Vec<CheckedType>> = entry.trait_arguments.iter().map(|argument| match argument {
+            GenericArgumentNode::Type(ty) => self.checker.expressions().lower_type(*ty),
+            GenericArgumentNode::Const(_) => None,
+        }).collect();
         match types?.as_slice() {
             [value] => Some(ResolveImpl { implementation: entry.declaration, driven: value.clone(), value: value.clone() }),
             [driven, value] => Some(ResolveImpl { implementation: entry.declaration, driven: driven.clone(), value: value.clone() }),

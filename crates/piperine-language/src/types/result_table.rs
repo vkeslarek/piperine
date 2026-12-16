@@ -82,8 +82,12 @@ pub struct Types<'d> {
     pub(super) carrier_drive_impls: BTreeMap<DeclarationId, Vec<DeclarationId>>,
     /// The typed `impl Resolve`s of each resolved nature a carrier of which was typed.
     pub(super) resolve_tables: BTreeMap<DeclarationId, Vec<super::analog::nature::ResolveImpl>>,
-    /// The arguments of the trait bound each call through a bound names (`bounds.rs`).
-    pub(super) bound_arguments: BTreeMap<BodyExpressionId, Vec<CheckedType>>,
+    /// The arguments of the trait bound each call through a bound names, types and constants, the defaults filled (`bounds.rs`).
+    pub(super) bound_arguments: BTreeMap<BodyExpressionId, Vec<GenericValue>>,
+    /// The arguments each trait bound of a type parameter writes, by the parameter and the trait (`generics.rs`).
+    pub(super) parameter_bounds: BTreeMap<(DeclarationId, DeclarationId), Vec<GenericValue>>,
+    /// The header of each trait `impl` the check judged: its self type and its trait's arguments (`coherence.rs`).
+    pub(super) impl_headers: BTreeMap<DeclarationId, ImplHeader>,
     pub(super) instantiations: BTreeMap<BodyExpressionId, Instantiation>,
     /// The arguments each call of a generic method gives the method's own parameters, after those of its `impl` (§3.8.5).
     pub(super) method_arguments: BTreeMap<BodyExpressionId, Vec<GenericValue>>,
@@ -95,6 +99,15 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
+}
+
+/// The header of a trait `impl` as the check reads it (§3.7.6): what an `impl` is chosen by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImplHeader {
+    /// The type the `impl` is written for.
+    pub self_type: CheckedType,
+    /// The arguments of its trait, types and constants by position, the defaults filled with `Self` as the self type.
+    pub trait_arguments: Vec<GenericValue>,
 }
 
 impl PartialEq for Types<'_> {
@@ -130,6 +143,8 @@ impl<'d> Types<'d> {
             carrier_drive_impls: BTreeMap::new(),
             resolve_tables: BTreeMap::new(),
             bound_arguments: BTreeMap::new(),
+            parameter_bounds: BTreeMap::new(),
+            impl_headers: BTreeMap::new(),
             instantiations: BTreeMap::new(),
             method_arguments: BTreeMap::new(),
             record_arguments: BTreeMap::new(),
@@ -380,9 +395,21 @@ impl<'d> Types<'d> {
     }
 
     /// The arguments the bound writes for its trait in the call `call` of a method through a bound (`C: Convert<f64>`
-    /// gives `[f64]`); empty for a trait with none. The call's `impl` is the one of that argument list.
-    pub fn bound_arguments(&self, call: BodyExpressionId) -> &[CheckedType] {
+    /// gives `[f64]`, `X: A<3, u8>` gives `[3, u8]`), the defaults filled; empty for a trait with none. The call's `impl` is
+    /// the one whose arguments fit that list.
+    pub fn bound_arguments(&self, call: BodyExpressionId) -> &[GenericValue] {
         self.bound_arguments.get(&call).map_or(&[], Vec::as_slice)
+    }
+
+    /// The arguments the bound of the type parameter `parameter` writes for the trait `trait_declaration`, the defaults filled;
+    /// empty when no bound of it names the trait.
+    pub fn parameter_bound(&self, parameter: DeclarationId, trait_declaration: DeclarationId) -> &[GenericValue] {
+        self.parameter_bounds.get(&(parameter, trait_declaration)).map_or(&[], Vec::as_slice)
+    }
+
+    /// The header of the trait `impl` `declaration`: its self type and its trait's arguments; `None` for one the check did not judge.
+    pub fn impl_header(&self, declaration: DeclarationId) -> Option<&ImplHeader> {
+        self.impl_headers.get(&declaration)
     }
 
     /// The `impl Resolve<X, V> for N` a definition or a commit to a carrier of the resolved nature `N`
