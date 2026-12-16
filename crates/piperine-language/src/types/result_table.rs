@@ -94,9 +94,6 @@ pub struct Types<'d> {
     pub(super) bound_values: Vec<BoundValues>,
     /// The header of each trait `impl` the check judged: its self type and its trait's arguments (`coherence.rs`).
     pub(super) impl_headers: BTreeMap<DeclarationId, ImplHeader>,
-    /// The `Self` of each call through a bound of a trait function with no `self` (`T::default()`): a type parameter, whose type in
-    /// an instance chooses the impl (`methods.rs`).
-    pub(super) bound_self_types: BTreeMap<BodyExpressionId, CheckedType>,
     pub(super) instantiations: BTreeMap<BodyExpressionId, Instantiation>,
     /// The arguments each call of a generic method gives the method's own parameters, after those of its `impl` (§3.8.5).
     pub(super) method_arguments: BTreeMap<BodyExpressionId, Vec<GenericValue>>,
@@ -198,7 +195,6 @@ impl<'d> Types<'d> {
             associated_reads: BTreeMap::new(),
             bound_values: Vec::new(),
             impl_headers: BTreeMap::new(),
-            bound_self_types: BTreeMap::new(),
             instantiations: BTreeMap::new(),
             method_arguments: BTreeMap::new(),
             record_arguments: BTreeMap::new(),
@@ -499,12 +495,6 @@ impl<'d> Types<'d> {
     /// The header of the trait `impl` `declaration`: its self type and its trait's arguments; `None` for one the check did not judge.
     pub fn impl_header(&self, declaration: DeclarationId) -> Option<&ImplHeader> {
         self.impl_headers.get(&declaration)
-    }
-
-    /// The `Self` of the call `call` through a bound of a trait function with no `self` (`T::default()`), a type parameter;
-    /// `None` for any other expression.
-    pub fn bound_self(&self, call: BodyExpressionId) -> Option<&CheckedType> {
-        self.bound_self_types.get(&call)
     }
 
     /// The `impl Resolve<X, V> for N` a definition or a commit to a carrier of the resolved nature `N`

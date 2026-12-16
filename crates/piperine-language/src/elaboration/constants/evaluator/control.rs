@@ -505,6 +505,10 @@ impl ConstEval<'_, '_> {
         if self.design.call_is_probe(expr) {
             return Err(ConstFault::Dynamic { expression: expr, what: "a probe".to_string() });
         }
+        // `T::default()`, `Default::default()` where a `T` is wanted: the default of the type `T` is in this instance (`dispatch.rs`)
+        if let Some(own) = self.default_through_bound(expr) {
+            return self.bound_default(expr, &own, bindings);
+        }
         // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function of the `impl` the instance chooses, or the trait's default for that
         // `impl`, run under what the dispatch binds, as a trait's constant is read (§3.7.1, §3.7.8)
         if let BodyExpressionKind::Call { callee, .. } = &self.design.expression_node(expr).kind
@@ -515,10 +519,6 @@ impl ConstEval<'_, '_> {
             let result = self.apply_function(expr, dispatched.item, arguments);
             self.set_substitution(outer);
             return result;
-        }
-        // `T::default()`: the impl the type of the bound's parameter chooses in this instance (`dispatch.rs`)
-        if let (Some(Callee::Bound { item }), Some(own)) = (self.types.callee(expr), self.bound_self(expr)) {
-            return self.bound_function_call(expr, item, own, args, bindings);
         }
         let function = self.called_function(expr, bindings)?;
         let arguments = self.bound_arguments(expr, args, bindings)?;

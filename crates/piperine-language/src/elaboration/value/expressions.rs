@@ -560,6 +560,10 @@ impl ValueLowering<'_, '_, '_> {
         {
             return self.digital().lower_builtin_read(scope, expr, builtin, *receiver, ty, origin);
         }
+        // `T::default()`, `Default::default()` where a `T` is wanted: the default of the type `T` is in this instance (`methods.rs`)
+        if let Some(own) = self.state.constants.default_through_bound(expr) {
+            return self.lower_bound_default(scope, expr, &own, origin);
+        }
         // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function the instance dispatches to, for its instance (`methods.rs`)
         if let Some(dispatched) = self.associated_function(scope, expr) {
             let (function, instance) = dispatched?;
@@ -639,8 +643,6 @@ impl ValueLowering<'_, '_, '_> {
             // A method of the project is typed (generics T25) and lowered by its own task (T35).
             // `Tr::f(x, ..)` by path: the first argument is the receiver
             (_, Some(Callee::Method(function))) if let Some((receiver, rest)) = args.split_first() => self.lower_method_call(scope, expr, function, *receiver, rest, origin),
-            // `T::default()`: a trait function with no `self` through the bound of its `Self`
-            (_, Some(Callee::Bound { item })) if self.state.types.bound_self(expr).is_some() => self.lower_bound_function_call(scope, expr, item, origin),
             (_, Some(Callee::Bound { item })) if let Some((receiver, rest)) = args.split_first() => self.lower_bound_call(scope, expr, item, *receiver, rest, origin),
             (_, Some(Callee::Method(_) | Callee::Bound { .. })) => {
                 self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);

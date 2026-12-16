@@ -194,8 +194,10 @@ impl TraitTyping<'_, '_> {
     }
 
     /// `T::default()` (H.8 rule 4): the call has no argument and `T` must implement `Default`; the
-    /// call's type is `T`, recorded for the elaborator. `None` when `callee` is not such a path.
-    pub(in crate::types) fn default_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, argument_count: usize) -> Option<Option<CheckedType>> {
+    /// call's type is `T`, recorded for the elaborator. Of a type parameter, it is a call of `Default::default` through the
+    /// type, looked up as every trait function with no `self` is (`associated_items.rs`). `None` when `callee` is not such a path.
+    pub(in crate::types) fn default_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[crate::pom::BodyArgument]) -> Option<Option<CheckedType>> {
+        let argument_count = args.len();
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
@@ -211,7 +213,7 @@ impl TraitTyping<'_, '_> {
             && let Some(function) = self.state.design.language_items().declaration(LanguageItem::DefaultFunction)
             && argument_count == 0
         {
-            return Some(self.expressions().trait_function_for(expr, callee, function, ty, &[]));
+            return Some(self.expressions().function_call(expr, callee, function, args));
         }
         if argument_count != 0 {
             self.report(file, crate::msl::Diagnostic::new("E0141", format!("`default` takes no argument, found {argument_count}"), span, "no argument expected"));

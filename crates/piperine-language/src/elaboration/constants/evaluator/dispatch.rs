@@ -5,29 +5,33 @@
 use super::{Bindings, ConstEval, ConstFault};
 use super::control::{ControlArgument, FnValue};
 use piperine_ir::TypeConstant;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, LanguageItem};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem};
 use super::CompositeKind;
 use crate::refusal::forms::GenericsForm;
 use crate::types::{ArgumentMatch, Callee, ConstTerm, GenericBound, GenericSignature, GenericValue, Length, Substitution, CheckedType};
 
 impl ConstEval<'_, '_> {
-    /// The call `expr` of the trait function `item` with no `self` through the bound of its `Self`, `own` in the instance being
-    /// evaluated (`T::default()`): the function of the `impl` for `own`, evaluated under the arguments `own` gives that `impl`,
-    /// or the trait's own body with `Self` as `own`.
-    pub(super) fn bound_function_call(&mut self, expr: BodyExpressionId, item: DeclarationId, own: CheckedType, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        if self.design.language_items().item(item) == Some(LanguageItem::DefaultFunction) {
-            return self.bound_default(expr, &own, bindings);
+    /// The type whose default the call `expr` reads in this instance, when it calls `Default::default` through a type parameter
+    /// (`T::default()`, or `Default::default()` where a `T` is wanted): the type the instance gives the parameter, whose default
+    /// `bound_default` builds (H.8 rule 4). `None` for any other call, and while the parameter has no type yet.
+    pub(in crate::elaboration) fn default_through_bound(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let BodyExpressionKind::Call { callee, .. } = &self.design.expression_node(expr).kind else { return None };
+        let read = self.types.associated_read(*callee)?;
+        if self.design.language_items().item(read.item) != Some(LanguageItem::DefaultFunction) || !matches!(read.receiver, CheckedType::Param(_)) {
+            return None;
         }
-        let Some(target) = self.bound_implementation(expr, item, &own) else { return Err(ConstFault::refused(expr, GenericsForm::MethodCallThroughBoundThatNoImpl)) };
-        let arguments = self.bound_arguments(expr, args, bindings)?;
-        self.run_bound_target(expr, target, own, arguments, bindings)
+        match self.substitution.folded_value(self.design, &GenericValue::Type(read.receiver.clone())) {
+            GenericValue::Type(CheckedType::Param(_)) => None,
+            GenericValue::Type(own) => Some(own),
+            _ => None,
+        }
     }
 
     /// The default of `own` through a `T: Default` bound at `expr` (H.8 rule 4): the function of the written `impl Default` of
     /// `own`; else `()` for the unit type, `None` for an `Option`, and the default of each part, through its own `impl`, for a tuple, an array and a
     /// struct that derives `Default`. A type with none of these passed the bound only by a defect of the checker: an internal
     /// error, never a zero.
-    fn bound_default(&mut self, expr: BodyExpressionId, own: &CheckedType, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn bound_default(&mut self, expr: BodyExpressionId, own: &CheckedType, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let Some(item) = self.design.language_items().declaration(LanguageItem::DefaultFunction) else { return Err(ConstFault::internal(expr, "`Default::default` is not declared")) };
         if let Some(target) = self.bound_implementation(expr, item, own).filter(|target| *target != item) {
             return self.run_bound_target(expr, target, own.clone(), Vec::new(), bindings);

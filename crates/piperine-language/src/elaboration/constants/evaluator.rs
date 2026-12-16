@@ -153,12 +153,6 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.value_type(expr).map(|ty| self.resolved(ty))
     }
 
-    /// The `Self` of the call `expr` through a bound of a trait function with no `self` (`T::default()`), under the
-    /// substitution of the instance being lowered.
-    pub(in crate::elaboration) fn bound_self(&self, expr: BodyExpressionId) -> Option<CheckedType> {
-        self.types.bound_self(expr).map(|ty| self.resolved(ty))
-    }
-
     /// The type of the port or signal `decl` when it is a carrier or an array of them, under the substitution.
     pub(in crate::elaboration) fn typed_carrier(&self, decl: DeclarationId) -> Option<CheckedType> {
         self.types.carrier(decl).map(|ty| self.resolved(ty))

@@ -28,7 +28,7 @@ impl ExpressionTyping<'_, '_> {
     /// The type of a call that its callee's declaration settles (a trait default, a parameter's decode, a probe), `None` when
     /// the callee settles nothing.
     fn call_by_declaration(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
-        if let Some(found) = self.trait_typing().default_call(expr, callee, args.len()) {
+        if let Some(found) = self.trait_typing().default_call(expr, callee, args) {
             return Some(found);
         }
         if let Some(found) = self.generics().parameter_decode(expr, callee, args) {

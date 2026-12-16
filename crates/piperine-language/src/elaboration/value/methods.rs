@@ -150,29 +150,11 @@ impl ValueLowering<'_, '_, '_> {
         self.lower_method_call(scope, expr, target, receiver, arguments, origin)
     }
 
-    /// The call `expr` of the trait function `item` with no `self`, through a bound of the type parameter that is its `Self`
-    /// (`T::default()`): that parameter's type is concrete in the instance being lowered, so the call is the function the
-    /// `impl` for that type writes, with the `impl`'s arguments that type gives, or the trait's default body with `Self` bound
-    /// to it. `None` after a diagnostic.
-    pub(super) fn lower_bound_function_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: DeclarationId, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expression_node(expr).span;
-        let own = self.state.constants.bound_self(expr)?;
-        if self.state.design.language_items().item(item) == Some(LanguageItem::DefaultFunction) {
-            return self.lower_bound_default(scope, expr, &own, origin);
-        }
-        let Some(target) = self.bound_implementation(expr, item, &own) else {
-            self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
-            return None;
-        };
-        let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
-        self.lower_bound_target(scope, expr, target, own, &slots, origin)
-    }
-
     /// The default of `own` through a `T: Default` bound at `expr` (H.8 rule 4): a call of the function of the written
     /// `impl Default` of `own` (std's for an `Option`); else `()` for the unit type, the default of each part, through its own `impl`, for a tuple,
     /// an array and a struct that derives `Default`. A type with none of these passed the bound only by a defect of the
     /// checker: `P0004`, never a zero.
-    fn lower_bound_default(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_bound_default(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
         let Some(item) = self.state.design.language_items().declaration(LanguageItem::DefaultFunction) else {
             self.internal_error("`Default::default` is not declared");
             return None;

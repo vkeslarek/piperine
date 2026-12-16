@@ -561,18 +561,6 @@ impl BoundCheck<'_, '_> {
         clauses
     }
 
-    /// Whether a bound of the type parameter `param` gives the trait `trait_decl`: the bound is that trait, written by its
-    /// declaration or as the trait of the language it is, or has it among its supertraits (§3.7.3).
-    pub(in crate::types) fn parameter_has_trait(&mut self, param: DeclarationId, trait_decl: DeclarationId) -> bool {
-        let items = self.checker.state.design.language_items();
-        let written = self.checker.generics().bounds_of(param).iter().any(|bound| match bound {
-            GenericBound::Trait { declaration, .. } => *declaration == trait_decl,
-            GenericBound::Library(item) => items.declaration(*item) == Some(trait_decl),
-            _ => false,
-        });
-        written || self.supertrait_of_a_bound(param, trait_decl)
-    }
-
     /// The nature parameter a carrier or a node of `ty` is of (`w: W` with `W: Nature + Resolve<Driven>`), `None` for any
     /// other type.
     fn nature_parameter_of(&self, ty: &CheckedType) -> Option<DeclarationId> {
@@ -852,10 +840,17 @@ impl GenericsSolver<'_, '_> {
         });
         let mut seeds: Vec<(DeclarationId, Option<TraitArguments>)> = own.into_iter().collect();
         for bound in self.bounds_of(param) {
-            if let GenericBound::Trait { declaration, arguments } = bound {
-                let values = BoundCheck::new(self).written_values(declaration, &arguments, &this);
-                seeds.push((declaration, values.map(|values| TraitArguments { values, through: Substitution::new() })));
-            }
+            // a trait of the language written as a bound (`T: Default`) is that trait, with no argument written
+            let (declaration, arguments) = match bound {
+                GenericBound::Trait { declaration, arguments } => (declaration, arguments),
+                GenericBound::Library(item) => match self.state.design.language_items().declaration(item) {
+                    Some(declaration) => (declaration, Vec::new()),
+                    None => continue,
+                },
+                _ => continue,
+            };
+            let values = BoundCheck::new(self).written_values(declaration, &arguments, &this);
+            seeds.push((declaration, values.map(|values| TraitArguments { values, through: Substitution::new() })));
         }
         self.seeded_candidates(seeds, &this, name)
     }

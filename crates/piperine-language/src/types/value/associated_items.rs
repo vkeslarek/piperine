@@ -14,7 +14,7 @@ use std::ops::ControlFlow;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, GenericValue, Substitution, TraitArguments};
+use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, GenericSignature, GenericValue, Substitution, TraitArguments};
 
 /// What the lookup of an item through a type gives.
 enum AssociatedLookup {
@@ -39,7 +39,7 @@ impl ExpressionTyping<'_, '_> {
     /// Judges the read `expr` of the constant `constant` through a type, and records how the instance dispatches it. Nothing
     /// is recorded for a constant that is no trait's (a free `const`, an inherent `impl`'s), which is read as it is named.
     pub(super) fn associated_constant(&mut self, expr: BodyExpressionId, constant: DeclarationId) {
-        if let AssociatedLookup::Read(read) = self.associated_item(expr, constant, &[]) {
+        if let AssociatedLookup::Read(read) = self.associated_item(expr, None, constant, &[]) {
             self.record_read(expr, read);
         }
     }
@@ -58,7 +58,7 @@ impl ExpressionTyping<'_, '_> {
         if takes_self || design.path_node(*path).segments.len() < 2 || !self.of_a_trait(function) {
             return ControlFlow::Continue(function);
         }
-        match self.associated_item(callee, function, args) {
+        match self.associated_item(callee, Some(expr), function, args) {
             AssociatedLookup::Read(read) => {
                 if let Some(own) = self.written_by_named_implementation(callee, &read) {
                     return ControlFlow::Continue(own);
@@ -131,8 +131,8 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The lookup of the item `item` (a constant, or a function with no `self`) the path `expr` reaches through a type, `arguments`
-    /// a call's arguments, which narrow the candidates.
-    fn associated_item(&mut self, expr: BodyExpressionId, item: DeclarationId, arguments: &[BodyArgument]) -> AssociatedLookup {
+    /// a call's arguments, which narrow the candidates, and `call` the call the path is the callee of (`None` for a constant).
+    fn associated_item(&mut self, expr: BodyExpressionId, call: Option<BodyExpressionId>, item: DeclarationId, arguments: &[BodyArgument]) -> AssociatedLookup {
         let design = self.state.design;
         let BodyExpressionKind::Path(path) = &design.expression_node(expr).kind else { return AssociatedLookup::AsNamed };
         let segments = design.path_node(*path).segments.clone();
@@ -148,7 +148,7 @@ impl ExpressionTyping<'_, '_> {
             }
             _ => match self.path_owner_type(expr) {
                 Some(owner_type) => self.item_through_type(expr, &owner_type, name, arguments),
-                None => self.item_through_no_type(expr, name),
+                None => self.item_through_no_type(expr, call, item, name, arguments),
             },
         };
         lookup
@@ -256,9 +256,21 @@ impl ExpressionTyping<'_, '_> {
         reads.pop().into()
     }
 
-    /// `Tr::NAME` or `Tr::f(..)` at `expr`, a trait's item reached through the trait: no type is `Self`, so no `impl` gives the
-    /// item (`E0181`); it is reached through a type, `T::NAME`, `T::f(..)`.
-    fn item_through_no_type(&mut self, expr: BodyExpressionId, name: AssociatedName<'_>) -> AssociatedLookup {
+    /// `Tr::NAME` or `Tr::f(..)` at `expr`, a trait's item reached through the trait: no type is written for `Self`. A call
+    /// `call` of the function `item` takes its `Self` from the type its position expects of the call's result (§1.4.4: `Q` of
+    /// `let q: Q = Default::default()`, `u8` of `Repr::decode(l)` where an `Option<u8>` is expected, `T` where a `T: Default`
+    /// is wanted), and is then looked up through that type as `Q::f(..)` or `T::f(..)` is. A constant, or a call no expected
+    /// type fixes `Self` for, names no type for `Self` (`E0181`): it is reached through a type, `T::NAME`, `T::f(..)`.
+    fn item_through_no_type(&mut self, expr: BodyExpressionId, call: Option<BodyExpressionId>, item: DeclarationId, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
+        if name.kind == AssociatedKind::Function
+            && let Some(call) = call
+            && let Some(own) = self.self_of_expected_type(call, item)
+        {
+            return match own {
+                CheckedType::Param(parameter) => self.item_through_bounds(expr, parameter, name, arguments),
+                own => self.item_through_type(expr, &own, name, arguments),
+            };
+        }
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         let written = match name.kind {
             AssociatedKind::Constant => format!("T::{}", name.text),
@@ -267,6 +279,24 @@ impl ExpressionTyping<'_, '_> {
         let message = format!("`{}` is {} through a trait, which names no type for `Self`: {} it through a type that implements the trait, `{written}` (§3.7.1)", name.text, Self::action_done(name), Self::action(name));
         self.coded(file, "E0181", span, message, "no type for `Self`");
         AssociatedLookup::Refused
+    }
+
+    /// The `Self` the type the position expects of the call `call` gives the trait function `function`'s declared result, by
+    /// inference over the trait's `Self` alone; `None` when no type is expected or the result does not fix `Self`. The expected
+    /// type stays recorded for the call, so a generic `impl` chosen through `Self` reads its own parameters from it.
+    fn self_of_expected_type(&mut self, call: BodyExpressionId, function: DeclarationId) -> Option<CheckedType> {
+        let trait_declaration = self.trait_declaring(function)?;
+        let (_, result) = self.declared_signature(function)?;
+        let expected = self.state.values.take_expected_call_type(call)?;
+        let signature = GenericSignature::trait_self(self.state.design, trait_declaration);
+        let mut inference = Inference::new(&signature);
+        inference.unify(&result, &expected);
+        let found = inference.found().get(trait_declaration).cloned();
+        self.state.values.restore_expected_call_type(call, expected);
+        match found {
+            Some(GenericValue::Type(own)) => Some(own),
+            _ => None,
+        }
     }
 
     /// Of the candidates `reads`, those whose parameters take a call's arguments `arguments`, when that leaves one (as an operator's
