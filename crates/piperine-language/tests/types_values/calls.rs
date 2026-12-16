@@ -330,6 +330,25 @@ fn call01_ac6_parameter_s_type_bare_type_parameter_argument() {
     // other takes is the one mismatch (`E0180` alone)
     assert_eq!(BoundCalls::codes(&parts, "let x = tt(if true { (1.5, 2.5) } else { (0.5, 0.5) });"), ["E0181"]);
     assert_eq!(BoundCalls::codes(&parts, "let x = tt(if false { (1.5, 2.5) } else { (0.5f32, 0.5) });"), ["E0180"]);
+    // `None` waits for its type as a literal does: beside `Some(1.5)` in another branch or arm, or beside a literal in a tuple,
+    // it narrows the impls by the types it may become, never by the type the other part gave it, so two impls accepting the
+    // argument are `E0181`, in a body and in a param value (it took the `f64?` impl, silently)
+    let options = format!("{parts}\npub struct NP(f64);\nimpl Lift<(f64?, f64)> for NP {{ fn lift(x: (f64?, f64)) -> NP {{ NP(x.1) }} }}\nimpl Lift<(f32?, f32)> for NP {{ fn lift(x: (f32?, f32)) -> NP {{ NP(20.0) }} }}\nfn np(a: NP) -> f64 {{ a.0 }}");
+    for call in [
+        "tt(if true { Some(1.5) } else { None })",
+        "tt(if true { None } else { Some(1.5) })",
+        "tt(if false { Some(1.5) } else { None })",
+        "tt(if false { None } else { Some(1.5) })",
+        "tt(match 0 { 0 => Some(1.5), _ => None })",
+        "tt(match 2 { 0 => None, 1 => None, _ => Some(3.5) })",
+        "tt({ if true { Some(1.5) } else { None } })",
+        "np(if true { (Some(1.5), 2.5) } else { (None, 0.5) })",
+        "np((None, 2.5))",
+    ] {
+        assert_eq!(BoundCalls::codes(&options, &format!("let x = {call};")), ["E0181"], "body: {call}");
+        let param = format!("{options}\nmodule Top() {{ k: f64 = {call}; }}");
+        assert_eq!(CheckedSource::codes(&CheckedSource::expected_diagnostics(&param)), ["E0181"], "param: {call}");
+    }
     // a generic call whose argument fits no type the position may take learns the first that agrees, and the argument is the
     // mismatch (`E0180`), not an open parameter (`E0181`)
     let boxes = format!("{items}\npub struct Bx<T>(T);\nimpl<T> Lift<T> for Bx<T> {{ fn lift(x: T) -> Bx<T> {{ Bx(x) }} }}\nfn sb<T>(a: Bx<T>) -> Bx<T> {{ a }}\nfn gbx(b: Bx<f64>) -> f64 {{ b.0 }}");

@@ -133,9 +133,10 @@ impl ExpressionTyping<'_, '_> {
         self.narrowed(found, &alternatives)
     }
 
-    /// Narrows `choice` by every value part of `expr`, an argument typed where it may take `alternatives`: a literal with no
-    /// suffix by the types it may become, any other part by the type it was found to be. Every branch of an `if` and every arm
-    /// of a `match` is read, whichever was typed first.
+    /// Narrows `choice` by every value part of `expr`, an argument typed where it may take `alternatives`: a part that waits for
+    /// its type (a literal with no suffix, `None`, a generic call of such forms) by the types it may become, never by the type
+    /// another part gave it; any other part by the type it was found to be. Every branch of an `if` and every arm of a `match`
+    /// is read, whichever was typed first.
     fn narrow_by_parts(&mut self, expr: BodyExpressionId, alternatives: &LiftAlternatives, choice: &mut LiftChoice) {
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
@@ -156,7 +157,10 @@ impl ExpressionTyping<'_, '_> {
                 });
                 self.narrow_by_parts(arguments[0].value, &payloads, choice);
             }
-            _ => self.narrow_by_type(expr, alternatives, choice),
+            _ => match self.waiting_form(expr) {
+                Some(form) => choice.narrow_by_form(alternatives, &form),
+                None => self.narrow_by_type(expr, alternatives, choice),
+            },
         }
     }
 
