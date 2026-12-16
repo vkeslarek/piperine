@@ -306,6 +306,13 @@ impl GenericsSolver<'_, '_> {
     /// const parameter, which a lone name may also spell (`Delay<u8, N>`, §3.8.5).
     pub(in crate::types) fn generic_argument(&mut self, parameter: &GenericParameter, node: &GenericArgumentNode, file: FileId) -> Option<GenericValue> {
         match (&parameter.kind, node) {
+            // a single name of a const parameter or a `const` item is a constant, never a type (§3.8.5)
+            (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Type(ty)) if let Some(named) = GenericSignature::constant_named_by(self.state.design, *ty) => {
+                let constant = self.state.design.declaration_data(named).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                let at = self.state.design.type_node(*ty).span;
+                self.coded(file, "E0187", at, format!("`{}` takes a type here, found the constant `{constant}` (§3.8.5)", parameter.name), "a type");
+                None
+            }
             (ParameterKind::Type | ParameterKind::Nature, GenericArgumentNode::Type(ty)) => self.expressions().lower_type(*ty).map(GenericValue::Type),
             (ParameterKind::Const(_), GenericArgumentNode::Const(expr)) => self.const_term(*expr, file).map(GenericValue::Const),
             (ParameterKind::Const(_), GenericArgumentNode::Type(ty)) => match self.constant_term_named_by(*ty) {

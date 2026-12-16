@@ -530,6 +530,18 @@ fn an_impl_parameter_its_self_type_leaves_free_takes_the_argument_a_bound_asks()
 }
 
 #[test]
+fn a_const_item_given_for_a_type_parameter_is_e0187() {
+    // §3.8.5: a single name of a `const` item or a const parameter is a constant, and a type parameter takes a type: `E0187`
+    // naming the parameter, not `P0001`
+    let item = "struct Foo<T> { a: u8 }\nconst K: usize = 4;\nfn f(x: Foo<K>) -> u8 { 1 }\n";
+    assert_eq!(GenericSources::standard_codes(item), ["E0187"]);
+    let found = GenericSources::standard_found(item);
+    assert!(found.iter().any(|d| d.diagnostic.message.contains("`T` takes a type here, found the constant `K`")), "{found:?}");
+    let parameter = "struct Foo<T> { a: u8 }\nfn f<const N: usize>(x: Foo<N>) -> u8 { 1 }\n";
+    assert_eq!(GenericSources::standard_codes(parameter), ["E0187"]);
+}
+
+#[test]
 fn a_bound_argument_that_names_a_primitive_is_the_primitive() {
     // §3.8.7, §4 rule 8: `Resolve<bool>` in a bound is the primitive `bool`, as `impl Resolve<bool>` writes it
     let qw = "pub nature Qw;\nimpl Discrete<bool> for Qw {}\nimpl Resolve<bool> for Qw { fn resolve<const N: usize>(drives: [bool; N]) -> bool { true } }\n";
