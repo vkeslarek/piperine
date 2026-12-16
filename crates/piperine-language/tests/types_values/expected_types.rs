@@ -115,10 +115,11 @@ fn call02_ac4_written_type_let_closure_expression_s_generic() {
     // type found and by inference; `_` in a signature is `E0181`
     let items = "fn id<T>(x: T) -> T { x }\nfn pair<T, U>(a: T, b: U) -> (T, U) { (a, b) }";
     let body = "let a: _ = 3u8; let b: (_, f32) = (1u16, 2.5); let c = id::<_>(1.5); let d = pair::<_, u8>(true, 4); \
-                let f = |v: _, w: u8| -> _ { w }; let e = f(1.5, 7u8);";
+                let f = |v: _, w: u8| -> _ { w }; let e = f(1.5, 7u8); let g = |x: (_, u8)| x.0; let h = g((0.5, 1u8));";
     let design = CheckedSource::standard_design_of(&CheckedSource::source(items, body));
-    let found: Vec<String> = CheckedSource::standard_local_types(items, body, &["a", "b", "c", "d", "e"]).iter().map(|ty| ty.name(&design)).collect();
-    assert_eq!(found, ["u8", "(u16, f32)", "f64", "(bool, u8)", "u8"]);
+    let found: Vec<String> = CheckedSource::standard_local_types(items, body, &["a", "b", "c", "d", "e", "h"]).iter().map(|ty| ty.name(&design)).collect();
+    // a closure parameter whose type holds a `_` waits for the first call as one with no type does: `h` is the `f64` it gives
+    assert_eq!(found, ["u8", "(u16, f32)", "f64", "(bool, u8)", "u8", "f64"]);
     let signature = CheckedSource::standard_outcome(&CheckedSource::source("fn bad(x: f64) -> _ { x }", "let a = bad(1.5);"));
     assert_eq!(signature, [("E0181".to_string(), "`_` in the signature of an item: an item's types are written (§1.2.12)".to_string())]);
 }

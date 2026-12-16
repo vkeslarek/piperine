@@ -424,3 +424,9 @@ fn a_trait_function_through_a_bound_runs_per_instance() {
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BodyBench", "v(a)", Coordinate::OperatingPoint), 333.25, FixesReadings::source_op("trait_function_through_bound.msl", "BodyBench"));
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("ParamBench", "v(a)", Coordinate::OperatingPoint), 828.25, FixesReadings::source_op("trait_function_through_bound.msl", "ParamBench"));
 }
+
+#[test]
+fn a_closure_parameter_placeholder_is_filled_by_its_first_call() {
+    // §1.2.12, §1.4.4: `let g = |x: (_, u8)| x.0;` waits for its first call, `g((0.5, 1u8))`, which fills the `_` with `f64`: 0.5
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("PlaceholderBench", "v(a)", Coordinate::OperatingPoint), 0.5, FixesReadings::source_op("closure_placeholder_parameter.msl", "PlaceholderBench"));
+}
