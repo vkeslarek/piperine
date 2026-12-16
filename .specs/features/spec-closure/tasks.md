@@ -6193,7 +6193,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C231 (CALL-02 AC 2): `generics::call02_ac2_infer_generic_const_arguments_arguments_param_block` passes (`lang-types-generics`)
+- [x] C231 (CALL-02 AC 2): `generics::call02_ac2_infer_generic_const_arguments_arguments_param_block` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generics.rs`
 **Gate**: Build; Run lang-types-generics

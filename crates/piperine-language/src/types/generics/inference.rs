@@ -97,15 +97,19 @@ impl<'s> Inference<'s> {
             (CheckedType::Range { element: declared, .. }, CheckedType::Range { element: given, .. }) | (CheckedType::Iterator { element: declared, .. }, CheckedType::Iterator { element: given, .. }) => self.unify(declared, given),
             (CheckedType::Struct(declared), CheckedType::Struct(given)) | (CheckedType::Enum(declared), CheckedType::Enum(given)) if declared.declaration == given.declaration && declared.arguments.len() == given.arguments.len() => {
                 for (declared, given) in declared.arguments.iter().zip(&given.arguments) {
-                    if let (GenericValue::Type(declared), GenericValue::Type(given)) = (declared, given) {
-                        self.unify(declared, given);
-                    } else if let (GenericValue::Const(ConstTerm::Param(parameter)), GenericValue::Const(term)) = (declared, given)
-                        && self.owns(*parameter)
-                        && self.found.get(*parameter).is_none()
-                    {
-                        self.found.bind(*parameter, GenericValue::Const(term.clone()));
-                    }
+                    self.unify_value(declared, given);
                 }
+            }
+            _ => {}
+        }
+    }
+
+    /// Learns from one generic argument meeting another: a type with a type, an open const parameter with the const it meets.
+    pub(in crate::types) fn unify_value(&mut self, declared: &GenericValue, given: &GenericValue) {
+        match (declared, given) {
+            (GenericValue::Type(declared), GenericValue::Type(given)) => self.unify(declared, given),
+            (GenericValue::Const(ConstTerm::Param(parameter)), GenericValue::Const(term)) if self.owns(*parameter) && self.found.get(*parameter).is_none() => {
+                self.found.bind(*parameter, GenericValue::Const(term.clone()));
             }
             _ => {}
         }

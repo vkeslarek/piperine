@@ -645,3 +645,14 @@ fn name03_ac4_generic_parameter_list_repeats_name_report_e0162() {
     }
     assert_eq!(GenericSources::standard_codes("fn f<T, U>(x: T, y: U) -> T { x }\n"), Vec::<String>::new());
 }
+
+#[test]
+fn call02_ac2_infer_generic_const_arguments_arguments_param_block() {
+    // CALL-02 AC 2, §1.4.4 (D-5): generic and const arguments come from everything the use gives, so a written argument
+    // beats the literal: `W::<16>::mk(192)` types `192` as `Int<16>` and the call as `W<16>`, not `W<32>` (`E0210`)
+    let items = "pub struct W<const N: usize>(Int<N>);\nimpl<const N: usize> W<N> { fn mk(b: Int<N>) -> W<N> { W(b) } }\n\
+                 fn wide<const N: usize>(b: Int<N>) -> Int<N> { b }\n";
+    let body = "let a = W::<16>::mk(192); let b = wide::<16>(192); let c: W<8> = W::mk(5); let d = wide(7i16);";
+    let found = GenericSources::analog_types(items, body, &["a", "b", "c", "d"]).unwrap_or_else(|errors| panic!("{errors:?}"));
+    assert_eq!(found, ["a = struct `W<16>`", "b = i16", "c = struct `W<8>`", "d = i16"]);
+}
