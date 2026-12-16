@@ -1683,7 +1683,9 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 - **§3.7.6** For one trait and one type at most one `impl` applies. Two `impl`s of a trait
   that both apply to some type are an error, whether or not that type is used. A parameter left open by both `impl`s stands
   for any type, one written later included, so bounds that no type written today meets together do not keep two `impl`s apart
-  (`impl<T: P> C<T> for S` beside `impl<T: Q> C<T> for S` is an error); a named type is judged by the `impl`s written for it.
+  (`impl<T: P> C<T> for S` beside `impl<T: Q> C<T> for S` is an error); a named type is judged by the `impl`s written for it. A parameter bound to a use of a generic named type (`W<T2>`, `W<{ N + 1 }>`)
+  is judged the same way, by the `impl`s written for `W`, each self type's arguments compared with the use's by the one comparison
+  of §3.8.10.
   Two inherent `impl`s whose headers overlap
   (the test of this rule) that both declare a function `f` are `E0162` at the second: `impl Bit { fn rise }` beside
   `impl Bit<Logic> { fn rise }` (one nature, two types) stays legal and `impl<T> W<T> { fn f }` beside `impl W<u8> { fn f }` is
@@ -1699,7 +1701,9 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   traits implemented for `T`, the trait being in scope or not, by an `impl` the crate of the call can see (one written in that
   crate or in a crate it depends on). If `x` is a reference that reads a value of type `V`, the same two ranks follow for `V`.
   An `Event` in a guard or a reaction body takes that second step as a reference does (the ranks of `Event`, then those of
-  `bool`). Two candidates in one rank are `E0164` naming both; the call is then written by path. A function of a trait is also called by a path, `Tr::f(x)` or `T::f(x)`, where the trait
+  `bool`). The candidates that several `impl`s of one trait give
+  are first narrowed by the call's arguments, as an operator's right operand chooses its `impl` (`Shl<UInt<M>>`, `Shl<Int<M>>`);
+  two candidates left in one rank are `E0164` naming both; the call is then written by path. A function of a trait is also called by a path, `Tr::f(x)` or `T::f(x)`, where the trait
   need not be in scope; the path form chooses among `Tr`'s impls the nature's first, then the value's. Rank 2 holds only what the
   calling crate can see, so `self.changed()` inside `std` has `std`'s candidates alone.
 - **§3.7.9** A function whose first parameter is `self` is a method. One without `self` is an
