@@ -557,6 +557,16 @@ impl ValueLowering<'_, '_, '_> {
         {
             return self.digital().lower_builtin_read(scope, expr, builtin, *receiver, ty, origin);
         }
+        // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function the instance dispatches to, for its instance (`methods.rs`)
+        if let Some(dispatched) = self.associated_function(scope, expr) {
+            let (function, instance) = dispatched?;
+            if scope.analog.differentiated {
+                return self.analog().expand_associated_call(scope, expr, function, instance);
+            }
+            let lowered = self.lower_arguments(scope, expr, function)?;
+            let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
+            return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
+        }
         // a `fn` called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated && !self.state.design.call_is_probe(expr) && let Some(expanded) = self.analog().expand_function_call(scope, expr) {
             return expanded;
@@ -983,10 +993,10 @@ impl ValueLowering<'_, '_, '_> {
         };
         // `W::GIVEN`: the constant of the `impl` the type `W` stands for chooses, or its trait's default for that `impl` (§3.7.1),
         // as the constant evaluator reads it
-        match self.state.constants.associated_constant(expr) {
+        match self.state.constants.associated_item(expr) {
             Ok(Some(read)) => {
                 let outer = self.state.constants.set_substitution(read.substitution);
-                let lowered = self.lower_constant(scope, read.constant, expr, ty, origin);
+                let lowered = self.lower_constant(scope, read.item, expr, ty, origin);
                 self.state.constants.set_substitution(outer);
                 return lowered;
             }

@@ -511,6 +511,17 @@ impl ConstEval<'_, '_> {
         if self.design.call_is_probe(expr) {
             return Err(ConstFault::Dynamic { expression: expr, what: "a probe".to_string() });
         }
+        // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function of the `impl` the instance chooses, or the trait's default for that
+        // `impl`, run under what the dispatch binds, as a trait's constant is read (§3.7.1, §3.7.8)
+        if let BodyExpressionKind::Call { callee, .. } = &self.design.expression_node(expr).kind
+            && let Some(dispatched) = self.associated_item(*callee)?
+        {
+            let arguments = self.call_arguments(args, bindings)?;
+            let outer = self.set_substitution(dispatched.substitution);
+            let result = self.apply_function(expr, dispatched.item, arguments);
+            self.set_substitution(outer);
+            return result;
+        }
         let function = match self.types.callee(expr) {
             Some(Callee::Function(function)) => FnValue::Named(function),
             // a core function of `std/core.msl` has its value from the run (§14)
@@ -526,13 +537,7 @@ impl ConstEval<'_, '_> {
                 }
             },
         };
-        let mut arguments = Vec::new();
-        for arg in args {
-            arguments.push(match self.fn_value_of(*arg) {
-                Some(function) => ControlArgument { value: None, function: Some(function) },
-                None => ControlArgument { value: Some(self.fold(*arg, bindings)?), function: None },
-            });
-        }
+        let arguments = self.call_arguments(args, bindings)?;
         // a call of a generic function evaluates its body for the arguments the checker recorded, read under the
         // instance being evaluated: its const parameters are values in the body (GN-01, GN-14)
         let outer = match self.types.instantiation(expr).cloned() {
@@ -550,6 +555,18 @@ impl ConstEval<'_, '_> {
             crate::stack::Stack::wide(move || drop(inner));
         }
         result
+    }
+
+    /// The arguments `args` of a call, each a function value or its folded value.
+    fn call_arguments(&mut self, args: &[BodyExpressionId], bindings: &Bindings) -> Result<Vec<ControlArgument>, ConstFault> {
+        let mut arguments = Vec::new();
+        for arg in args {
+            arguments.push(match self.fn_value_of(*arg) {
+                Some(function) => ControlArgument { value: None, function: Some(function) },
+                None => ControlArgument { value: Some(self.fold(*arg, bindings)?), function: None },
+            });
+        }
+        Ok(arguments)
     }
 
     /// The body of the function `function` evaluated for `arguments`; a function reads no param of

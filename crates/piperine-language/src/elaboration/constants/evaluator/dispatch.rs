@@ -38,15 +38,16 @@ impl ConstEval<'_, '_> {
         self.types.impl_header(chosen).map_or_else(Vec::new, |header| header.trait_arguments.iter().map(|value| found.folded_value(self.design, value)).collect())
     }
 
-    /// The constant the read `expr` of a trait's constant through a type reads in this instance, as the call of a trait function
-    /// with no parameter runs (§3.7.1, §3.7.8): the receiver and the trait's arguments the check recorded, read under the
-    /// instance's substitution, choose the one `impl` of the trait whose header fits them (or the `impl` the check chose); its own
-    /// constant runs with its parameters bound, else the trait's default with `Self` the receiver and the trait's parameters the
-    /// `impl`'s arguments. `Ok(None)` when `expr` is no such read. The check proved one `impl` fits by the same comparison, so
-    /// none, or a receiver still a parameter, is an internal error (`P0004`), never another `impl`'s value.
-    pub(in crate::elaboration) fn associated_constant(&self, expr: BodyExpressionId) -> Result<Option<AssociatedConstant>, ConstFault> {
+    /// The item the path `expr` reaches through a type runs in this instance: the constant a read of a trait's constant reads,
+    /// or the function a call of a trait's function with no `self` calls, the two dispatched alike (§3.7.1, §3.7.8). The
+    /// receiver and the trait's arguments the check recorded, read under the instance's substitution, choose the one `impl` of
+    /// the trait whose header fits them (or the `impl` the check chose); its own item runs with its parameters bound, else the
+    /// trait's default with `Self` the receiver and the trait's parameters the `impl`'s arguments. `Ok(None)` when `expr` is no
+    /// such path. The check proved one `impl` fits by the same comparison, so none, or a receiver still a parameter, is an
+    /// internal error (`P0004`), never another `impl`'s item.
+    pub(in crate::elaboration) fn associated_item(&self, expr: BodyExpressionId) -> Result<Option<AssociatedItem>, ConstFault> {
         let Some(read) = self.types.associated_read(expr) else { return Ok(None) };
-        let missed = |what: &str| ConstFault::Internal { expression: expr, what: format!("the trait constant read here {what}") };
+        let missed = |what: &str| ConstFault::Internal { expression: expr, what: format!("the trait item reached here {what}") };
         let receiver = match self.substitution.folded_value(self.design, &GenericValue::Type(read.receiver.clone())) {
             GenericValue::Type(CheckedType::Param(_)) => return Err(missed("has no type for `Self` in this instance")),
             GenericValue::Type(receiver) => receiver,
@@ -59,15 +60,15 @@ impl ConstEval<'_, '_> {
         };
         let found = self.completed_bindings(chosen, found);
         let name = self.design.declaration_data(read.item).name.as_ref().map(|name| name.text.clone()).ok_or_else(|| missed("has no name"))?;
-        let constant = self.item_of(chosen, read.item, &name).ok_or_else(|| missed("has no value in its `impl` nor in its trait"))?;
-        if constant != read.item {
-            return Ok(Some(AssociatedConstant { constant, substitution: found }));
+        let item = self.item_of(chosen, read.item, &name).ok_or_else(|| missed("has no body in its `impl` nor in its trait"))?;
+        if item != read.item {
+            return Ok(Some(AssociatedItem { item, substitution: found }));
         }
         // the trait's default, instantiated for the `impl` chosen
         let arguments: Vec<GenericValue> = self.types.impl_header(chosen).map_or_else(Vec::new, |header| header.trait_arguments.iter().map(|value| found.folded_value(self.design, value)).collect());
         let mut substitution = Substitution::of(&GenericSignature::of(self.design, trait_decl), &arguments);
         substitution.bind(trait_decl, GenericValue::Type(receiver));
-        Ok(Some(AssociatedConstant { constant, substitution }))
+        Ok(Some(AssociatedItem { item, substitution }))
     }
 
     /// What the `impl` `entry` binds its parameters to when its self type is met by `receiver`: those its self type fixes.
@@ -188,11 +189,28 @@ impl ConstEval<'_, '_> {
     }
 }
 
-/// The constant a read through a type reads in one instance, and what its value reads its generic parameters as: the
-/// parameters of its `impl`, or for a trait's default `Self` and the trait's parameters (§3.7.1).
-pub(in crate::elaboration) struct AssociatedConstant {
-    /// The `const` item whose value is read: the `impl`'s own, or the trait's default.
-    pub(in crate::elaboration) constant: DeclarationId,
-    /// What its value expression reads the generic parameters in scope as.
+/// The item a path through a type reaches in one instance, and what its body reads its generic parameters as: the parameters
+/// of its `impl`, or for a trait's default `Self` and the trait's parameters (§3.7.1).
+pub(in crate::elaboration) struct AssociatedItem {
+    /// The `const` whose value is read or the `fn` that is called: the `impl`'s own, or the trait's default.
+    pub(in crate::elaboration) item: DeclarationId,
+    /// What its body reads the generic parameters in scope as.
     pub(in crate::elaboration) substitution: Substitution,
+}
+
+impl AssociatedItem {
+    /// The arguments the instance of the function `item` takes, in the order of its owner's parameters: for a trait's default,
+    /// `Self` then the trait's parameters; for an item of a generic `impl`, the `impl`'s parameters; nothing otherwise. `None`
+    /// when the substitution leaves one open.
+    pub(in crate::elaboration) fn instance_arguments(&self, design: &crate::pom::Design) -> Option<Vec<GenericValue>> {
+        let Some(owner) = design.declaration_data(self.item).parent else { return Some(Vec::new()) };
+        let parameters = GenericSignature::of(design, owner).parameters().iter().map(|parameter| self.substitution.get(parameter.declaration).cloned()).collect::<Option<Vec<_>>>()?;
+        match design.declaration_data(owner).kind {
+            DeclarationKind::Trait(_) => {
+                let own = self.substitution.get(owner).cloned()?;
+                Some(std::iter::once(own).chain(parameters).collect())
+            }
+            _ => Some(parameters),
+        }
+    }
 }

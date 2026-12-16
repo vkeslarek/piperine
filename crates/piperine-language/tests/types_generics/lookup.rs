@@ -324,10 +324,11 @@ fn a_derive_is_an_impl_and_a_primitive_owns_its_functions() {
     let encoded = GenericSources::standard_found("fn e(x: u8) -> [bool; 8] { u8::encode(x) }\n");
     assert_eq!(GenericSources::codes_of(&encoded), Vec::<String>::new(), "{encoded:?}");
     // `Repr::decode(l)` has no `self`: the first argument is never `Self` (the false `E0187` of `[bool; 8]` not implementing
-    // `Repr`); written with no type it is refused by name, and written through the type it is the call above
+    // `Repr`); written through the trait it names no type for `Self` (`E0181`, §3.7.1), and written through the type it is the
+    // call above
     let by_trait = GenericSources::standard_found("fn d(l: [bool; 8]) -> Option<u8> { Repr::decode(l) }\n");
-    assert_eq!(GenericSources::codes_of(&by_trait), ["P0001"], "{by_trait:?}");
-    assert!(by_trait[0].diagnostic.message.contains("trait's function with no `self`"), "{by_trait:?}");
+    assert_eq!(GenericSources::codes_of(&by_trait), ["E0181"], "{by_trait:?}");
+    assert!(by_trait[0].diagnostic.message.contains("names no type for `Self`"), "{by_trait:?}");
 }
 
 #[test]
@@ -693,5 +694,25 @@ fn a_trait_that_requires_one_supertrait_twice_gives_its_constant_twice() {
         ("trait B<const M: usize>: A<{ M + 1 }, u8> + A<M, u8> { fn d(self) -> f64 { 5.0 } }\n", &[]),
     ] {
         assert_eq!(GenericSources::standard_codes(&format!("{items}{written}")), codes, "{written}");
+    }
+}
+
+#[test]
+fn a_trait_function_called_through_a_type_with_two_impls_of_its_trait_is_e0164() {
+    // §3.7.8, §3.7.9: `S::z()` is looked up as `S::GIVEN` is read: two `impl`s of `A` for `S` are two candidates of one rank in
+    // either order, which arguments that both take leave two; arguments that one takes narrow them to it; `A::z()` names no
+    // type for `Self`
+    let two = "trait A<const N: usize> { fn z() -> f64 { 99.0 } fn q(x: f64) -> f64 { x } }\nstruct S {}\nimpl A<2> for S { fn z() -> f64 { 20.0 } }\nimpl A<3> for S { fn z() -> f64 { 30.0 } }\n";
+    let swapped = "trait A<const N: usize> { fn z() -> f64 { 99.0 } fn q(x: f64) -> f64 { x } }\nstruct S {}\nimpl A<3> for S { fn z() -> f64 { 30.0 } }\nimpl A<2> for S { fn z() -> f64 { 20.0 } }\n";
+    let narrowed = "trait A<T> { fn q(x: T) -> f64; }\nstruct S {}\nimpl A<f64> for S { fn q(x: f64) -> f64 { x } }\nimpl A<bool> for S { fn q(x: bool) -> f64 { 1.0 } }\n";
+    for (items, call, codes) in [
+        (two, "S::z()", &["E0164"][..]),
+        (swapped, "S::z()", &["E0164"]),
+        (two, "S::q(1.0)", &["E0164"]),
+        (narrowed, "S::q(1.0)", &[]),
+        (narrowed, "S::q(true)", &[]),
+        (two, "A::z()", &["E0181"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ {call} }}\n")), codes, "{call}: {items}");
     }
 }

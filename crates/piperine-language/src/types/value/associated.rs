@@ -1,7 +1,7 @@
-//! Calls of an associated function written in an `impl` (`Logic::from(b)`, `Pair::new(a, b)`): which function a name
-//! stands for when several `impl`s of `From` write it (the one whose source type the argument has, Appendix H.8
-//! rule 8), and the arguments of a generic `impl` read from the call (`impl<const N: usize> From<UInt<N>> for
-//! Logic<N>` meeting a `u4` gives `N = 4`), recorded as the instantiation of the `impl` the elaborator runs.
+//! Calls of an associated function written in an `impl` (`Logic::from(b)`, `Pair::new(a, b)`): the arguments of a generic
+//! `impl` read from the call (`impl<const N: usize> From<UInt<N>> for Logic<N>` meeting a `u4` gives `N = 4`), recorded as the
+//! instantiation of the `impl` the elaborator runs. Which `impl` of a trait writes the function a name stands for (the one
+//! whose source type the argument has, Appendix H.8 rule 8) is the lookup's (`associated_items.rs`).
 
 use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyTypeId, DeclarationId, DeclarationKind, GenericArgumentNode, GenericArgumentsNode};
 
@@ -15,35 +15,6 @@ impl ExpressionTyping<'_, '_> {
         let owner = self.state.design.declaration_data(function).parent?;
         let own_generics = self.state.design.declaration_data(function).generics_span.is_some();
         (matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(owner).generics_span.is_some() && !own_generics).then_some(owner)
-    }
-
-    /// The function a call of `function` means: `Logic::from` names the `from` of the first `impl From<_> for Logic`,
-    /// and the call is of the one whose source type the argument has (H.8 rule 8). Any other function is itself.
-    pub(super) fn overload_of(&mut self, function: DeclarationId, args: &[BodyArgument]) -> DeclarationId {
-        let Some(owner) = self.state.design.declaration_data(function).parent else { return function };
-        let table = std::rc::Rc::clone(&self.state.traits);
-        let Some(entry) = table.impls().iter().find(|entry| entry.declaration == owner && entry.language_trait == Some(crate::pom::LanguageItem::From)) else { return function };
-        let DeclarationKind::Impl(data) = &self.state.design.declaration_data(owner).kind else { return function };
-        let Some(self_ty) = self.lower_type_quietly(data.self_value_type) else { return function };
-        let candidates = table.library_functions(crate::pom::LanguageItem::FromFunction, &self_ty);
-        if candidates.len() < 2 || entry.trait_arguments.is_empty() {
-            return function;
-        }
-        let [only] = args else { return function };
-        let Some(given) = self.infer(only.value) else { return function };
-        candidates.into_iter().find(|candidate| self.accepts_first_parameter(*candidate, &given)).unwrap_or(function)
-    }
-
-    /// Whether the first parameter of the `impl` function `function` takes a value of type `given` once the `impl`'s
-    /// parameters are read from it.
-    fn accepts_first_parameter(&mut self, function: DeclarationId, given: &CheckedType) -> bool {
-        let Some((params, _)) = self.declared_signature(function) else { return false };
-        let Some(wanted) = params.first() else { return false };
-        let Some(owner) = self.generic_impl_of(function) else { return given.fits(wanted) };
-        let signature = self.generics().generic_signature(owner);
-        let mut inference = Inference::new(&signature);
-        inference.unify(wanted, given);
-        given.fits(&inference.found().apply(wanted))
     }
 
     /// The type a written type is, without a diagnostic of its own: `None` when it has none.

@@ -354,3 +354,41 @@ fn a_constant_read_through_a_chain_of_supertraits_folds_each_link() {
         BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 230.0, 230.0);
     }
 }
+
+/// `Self::z()` in an `impl` of `A` calls `A`'s function with no `self` as `Self::GIVEN` reads its constant: `impl A<2, u8>` its
+/// own `z` (20), `impl A<3, u8>`, which leaves `z` out, the trait's default for that `impl` (99), so `g + 10 h` is 299 in either
+/// order of the `impl`s (§3.7.1, §3.7.9).
+#[test]
+fn a_function_an_impl_leaves_out_is_the_trait_default_for_that_impl() {
+    let own = "impl A<2, u8> for S { fn z() -> f64 { 20.0 } fn d(self) -> f64 { Self::z() } }";
+    let left_out = "impl A<3, u8> for S { fn d(self) -> f64 { Self::z() } }";
+    let sum = "g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })";
+    for impls in [format!("{own}\n{left_out}"), format!("{left_out}\n{own}")] {
+        let items = format!("trait A<const N: usize, T> {{ fn z() -> f64 {{ 99.0 }} fn d(self) -> f64; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}\nfn g<W: A<3, u8>>(w: W) -> f64 {{ w.d() }}\nfn h<W: A<2, u8>>(w: W) -> f64 {{ w.d() }}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 299.0, 299.0);
+    }
+}
+
+/// `Self::z()` in an `impl` of `B<M>: A<{ M + 1 }, u8>` calls the `z` of the `impl` of `A` its clause gives under the `impl`'s
+/// arguments: in `impl B<2>` that of `impl A<3, u8>` (30), in `impl B<1>` that of `impl A<2, u8>` (20), so `g + 10 h` is 230 in
+/// either order of the `impl`s of `A` (§3.7.2, §3.7.9).
+#[test]
+fn a_supertrait_function_called_through_self_in_an_impl_follows_its_clause() {
+    let (twenty, thirty) = ("impl A<2, u8> for S { fn z() -> f64 { 20.0 } }", "impl A<3, u8> for S { fn z() -> f64 { 30.0 } }");
+    let sum = "g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })";
+    for impls in [format!("{twenty}\n{thirty}"), format!("{thirty}\n{twenty}")] {
+        let items = format!("trait A<const N: usize, T> {{ fn z() -> f64 {{ 99.0 }} }}\ntrait B<const M: usize>: A<{{ M + 1 }}, u8> {{ fn d(self) -> f64; }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}\nimpl B<2> for S {{ fn d(self) -> f64 {{ Self::z() }} }}\nimpl B<1> for S {{ fn d(self) -> f64 {{ Self::z() }} }}\nfn g<W: B<2>>(w: W) -> f64 {{ w.d() }}\nfn h<W: B<1>>(w: W) -> f64 {{ w.d() }}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 230.0, 230.0);
+    }
+}
+
+/// `S::q(1.0)` and `S::q(true)` of `impl A<f64> for S` and `impl A<bool> for S`: the call's argument narrows the two candidates
+/// to the one whose parameter takes it, the written `q` (1 + 20) and the trait's default for `impl A<bool>` (7), so
+/// `S::q(1.0) + 10 S::q(true)` is 91; through `W: A<f64> + A<bool>` the same (§3.7.8, §3.7.9).
+#[test]
+fn a_call_through_a_type_is_narrowed_by_its_arguments() {
+    let items = "trait A<T> { fn q(x: T) -> f64 { 7.0 } }\n#[derive(Repr)] struct S { a: f64 }\nimpl A<f64> for S { fn q(x: f64) -> f64 { x + 20.0 } }\nimpl A<bool> for S {}\nfn through<W: A<f64> + A<bool>>() -> f64 { W::q(1.0) + 10.0 * W::q(true) }";
+    for sum in ["S::q(1.0) + 10.0 * S::q(true)", "through::<S>()"] {
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (sum, sum)), 91.0, 91.0);
+    }
+}

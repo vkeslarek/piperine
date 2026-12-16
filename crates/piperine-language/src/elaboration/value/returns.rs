@@ -16,6 +16,7 @@ use super::control::ValueLoopFrame;
 
 use super::compound::Pair;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::functions::variants::Half;
 use crate::refusal::forms::{GenericsForm, ValueForm};
 use crate::msl::Span;
@@ -188,6 +189,11 @@ impl ValueLowering<'_, '_, '_> {
     /// A function that reaches `emit` or takes a `str` is inlined where it stands (§19 rule 10), and
     /// its body must run once: see `lower_inlined_option_call`.
     pub(super) fn lower_option_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId) -> Option<Pair> {
+        // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function the instance dispatches to, both halves for its instance
+        if let Some(dispatched) = self.associated_function(scope, expr) {
+            let (function, instance) = dispatched?;
+            return self.lower_option_halves(scope, expr, function, instance);
+        }
         // a generic function runs for the arguments the checker recorded at the call, one instance of each half (§3.8.10)
         let instance = if self.runs_for_arguments(function) { Some(self.functions().concrete_instance(expr)?) } else { None };
         let arguments = instance.as_ref().map(|instance| instance.arguments.clone()).unwrap_or_default();
@@ -198,6 +204,12 @@ impl ValueLowering<'_, '_, '_> {
             self.state.constants.set_substitution(outer);
             return inlined;
         }
+        self.lower_option_halves(scope, expr, function, arguments)
+    }
+
+    /// The call `expr` of `function` for the instance `arguments` that returns an `Option`: a call of each half, the arguments
+    /// lowered once for each. `None` after a diagnostic.
+    fn lower_option_halves(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, arguments: Vec<ConcreteValue>) -> Option<Pair> {
         let origin = self.expression_origin(expr);
         let first = self.lower_arguments(scope, expr, function)?;
         let (presence, is_ty) = self.functions().request_instance(function, arguments.clone(), Half::Presence)?;

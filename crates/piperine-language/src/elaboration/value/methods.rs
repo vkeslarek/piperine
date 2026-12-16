@@ -11,7 +11,8 @@ use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::variants::Half;
 use crate::refusal::forms::{GenericsForm, ValueForm};
-use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::elaboration::constants::ConstFault;
+use crate::pom::{BodyExpressionKind, DeclarationId, BodyExpressionId};
 use crate::types::CheckedType;
 
 impl ValueLowering<'_, '_, '_> {
@@ -98,6 +99,29 @@ impl ValueLowering<'_, '_, '_> {
             instance.push(self.functions().concrete_argument(value, scope.values.file, span)?);
         }
         Some(instance)
+    }
+
+    /// The function and the instance the call `expr` of a trait's function with no `self` through a type (`W::f(..)`,
+    /// `Self::f(..)`, `S::f(..)`) runs in this instance, dispatched as a trait's constant is read (§3.7.1, §3.7.8): the `impl`'s
+    /// own function with its parameters, or the trait's default for that `impl` with `Self` and the trait's parameters. `None`
+    /// when `expr` is no such call; `Some(None)` after a diagnostic.
+    pub(in crate::elaboration) fn associated_function(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<(DeclarationId, Vec<ConcreteValue>)>> {
+        let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind else { return None };
+        let span = self.state.design.expression_node(expr).span;
+        let dispatched = match self.state.constants.associated_item(*callee) {
+            Ok(Some(dispatched)) => dispatched,
+            Ok(None) => return None,
+            Err(fault) => {
+                self.const_fault(&fault, "a call");
+                return Some(None);
+            }
+        };
+        let Some(arguments) = dispatched.instance_arguments(self.state.design) else {
+            self.const_fault(&ConstFault::Internal { expression: expr, what: "the trait function called here leaves a parameter of its instance open".to_string() }, "a call");
+            return Some(None);
+        };
+        let instance = arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>();
+        Some(instance.map(|instance| (dispatched.item, instance)))
     }
 
     /// The arguments of the generic `impl` of `function` at the call `expr` on a receiver of type `receiver_type`: what the

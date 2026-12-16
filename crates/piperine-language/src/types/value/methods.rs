@@ -84,14 +84,11 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn trait_path_call(&mut self, expr: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        let takes_self = self.state.design.declaration_data(function).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
-        // a function with no `self` has no first argument to be `Self`: it is called through a type, `T::f(..)`; written as
-        // `Tr::f(..)` its `Self` would come from the type expected, which this check does not carry, so it is refused by name
-        let (Some((first, rest)), true) = (args.split_first(), takes_self) else {
-            self.refuse(file, span, GenericsForm::CallOfTraitFunctionWithNoReceiver);
-            for arg in args {
-                self.infer(arg.value);
-            }
+        // the first argument is the `self`, so a call with none misses it (a function with no `self` is called through a type,
+        // `associated_items.rs`)
+        let Some((first, rest)) = args.split_first() else {
+            let declared = self.state.design.declaration_data(function).children.iter().filter(|child| matches!(&self.state.design.declaration_data(**child).kind, DeclarationKind::FnParam(_))).count();
+            self.arity_mismatch(file, span, declared.to_string(), args);
             return None;
         };
         if let Some(read) = self.carrier_trait_call(expr, function, first.value, rest) {
@@ -163,35 +160,6 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `Type::f(args)` of a function a trait declares, written through the type (`Pair::decode(levels)`, `u8::decode(levels)`,
-    /// `u8::encode(x)`): the type is `Self`. A function with no `self` takes its `Self` from the type written, never from its
-    /// first argument; one with a `self` is called as `Tr::f(x)` is. `E0187` when the type does not implement the trait.
-    /// `None` when the call is written through no type.
-    pub(super) fn trait_function_of_type(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
-        let trait_decl = self.state.design.declaration_data(function).parent?;
-        let own = self.path_owner_type(callee)?;
-        let takes_self = self.state.design.declaration_data(function).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
-        if takes_self {
-            return None;
-        }
-        let table = std::rc::Rc::clone(&self.state.traits);
-        if table.implementation(function, &own, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)).is_none() {
-            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", own.name(self.checker.state.design)), "a type that does not implement the trait");
-            for arg in args {
-                self.infer(arg.value);
-            }
-            return Some(None);
-        }
-        let (params, ret) = self.declared_signature(function)?;
-        let mut substitution = Substitution::new();
-        substitution.bind(trait_decl, GenericValue::Type(own.clone()));
-        let params: Vec<CheckedType> = params.iter().map(|param| self.settle_repr_width(trait_decl, &own, substitution.apply(param))).collect();
-        let ret = self.settle_repr_width(trait_decl, &own, substitution.apply(&ret));
-        Some(self.finish_call(expr, callee, function, params, ret, args))
-    }
-
     /// `u8::decode(l)`, `u8::encode(x)`: a function of a trait named through a primitive, which the POM leaves for the checker
     /// (the type is no declaration to search). The function is the one the lookup of §3.7.8 finds on the primitive, taken to
     /// its trait's declaration, and the call is then typed as through any other type. `None` when the callee is no such path.
@@ -219,10 +187,12 @@ impl ExpressionTyping<'_, '_> {
         };
         let trait_declaration = self.trait_of_function(function)?;
         let declared = self.state.traits.item(trait_declaration, &last.name.text)?;
-        if let Some(typed) = self.trait_function_of_type(expr, callee, declared, args) {
-            return Some(typed);
+        let takes_self = self.state.design.declaration_data(declared).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
+        if takes_self {
+            return Some(self.trait_path_call(expr, declared, args));
         }
-        Some(self.trait_path_call(expr, declared, args))
+        // a function with no `self` is called through the primitive as through any type (`associated_items.rs`)
+        Some(self.function_call(expr, callee, declared, args))
     }
 
     /// `Changes::changed(x)`, `Changes::prev(x)`, `Shared::others(x)` and `Conserved::inflow(x)` (§3.1.3): a carrier method called
@@ -540,7 +510,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of the concrete `receiver` (§2): the
     /// type stays as it is for a receiver that is a type parameter, whose width the instantiation gives.
-    fn settle_repr_width(&mut self, owner: DeclarationId, receiver: &CheckedType, ty: CheckedType) -> CheckedType {
+    pub(super) fn settle_repr_width(&mut self, owner: DeclarationId, receiver: &CheckedType, ty: CheckedType) -> CheckedType {
         match ty {
             CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) if parameter == owner && !matches!(receiver, CheckedType::Param(_)) => match self.trait_typing().repr_levels(receiver) {
                 Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
