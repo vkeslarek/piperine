@@ -235,3 +235,18 @@ fn a_trait_constant_through_a_supertrait_reads_the_impl_its_clause_names() {
     let sum = "g::<S>() + 10.0 * h::<S>()";
     BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&argued, (sum, sum)), 230.0, 230.0);
 }
+
+/// `Self::GIVEN` in a default body of `trait B<const M: usize>: A<{ M + 1 }, u8>` reads `A`'s constant by the arguments `B`'s
+/// clause gives it under the instance (§3.7.3): through `W: B<2>` the `impl A<3, u8>` (30.0), through `W: B<1>` the
+/// `impl A<2, u8>` (20.0), so `g + 10 h` is 230 in either order of the `impl`s of `A`.
+#[test]
+fn a_default_body_reads_a_supertrait_constant_by_the_arguments_of_its_clause() {
+    let (twenty, thirty) = ("impl A<2, u8> for S { const GIVEN: f64 = 20.0; }", "impl A<3, u8> for S { const GIVEN: f64 = 30.0; }");
+    let sum = "g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })";
+    for impls in [format!("{twenty}\n{thirty}"), format!("{thirty}\n{twenty}")] {
+        let items = format!(
+            "trait A<const N: usize, T> {{ const GIVEN: f64 = 99.0; }}\ntrait B<const M: usize>: A<{{ M + 1 }}, u8> {{ fn d(self) -> f64 {{ Self::GIVEN }} }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}\nimpl B<2> for S {{}}\nimpl B<1> for S {{}}\nfn g<W: B<2>>(w: W) -> f64 {{ w.d() }}\nfn h<W: B<1>>(w: W) -> f64 {{ w.d() }}"
+        );
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 230.0, 230.0);
+    }
+}

@@ -271,6 +271,27 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         }
     }
 
+    /// Records, for the trait `trait_declaration`'s own `Self`, each trait it requires with the arguments its clauses give
+    /// under its own parameters (`trait B<const M: usize>: A<{ M + 1 }, u8>` gives `Self` of `B` the trait `A<{ M + 1 }, u8>`):
+    /// what `Self::GIVEN` of a supertrait in a default body of `B` reads, once the instance binds `M` (§3.7.3).
+    pub(in crate::types) fn record_own_supertraits(&mut self, trait_declaration: DeclarationId) {
+        let design = self.checker.state.design;
+        let own: Vec<GenericValue> = GenericSignature::of(design, trait_declaration).parameters().iter().map(|parameter| match parameter.kind {
+            super::generics::ParameterKind::Const(_) => GenericValue::Const(ConstTerm::Param(parameter.declaration)),
+            super::generics::ParameterKind::Type | super::generics::ParameterKind::Nature => GenericValue::Type(CheckedType::Param(parameter.declaration)),
+        }).collect();
+        let this = CheckedType::Param(trait_declaration);
+        let mut pending = self.required_supertraits(trait_declaration, &own, &this);
+        while let Some((reached, given)) = pending.pop() {
+            let recorded = self.checker.state.result.parameter_bounds.entry((trait_declaration, reached)).or_default();
+            if recorded.contains(&given) {
+                continue;
+            }
+            recorded.push(given.clone());
+            pending.extend(self.required_supertraits(reached, &given, &this));
+        }
+    }
+
     /// The arguments a bound written on `this` gives the trait `decl` (`arguments` as written), each read and completed by the
     /// trait's defaults with `Self` as `this`; `None` when an argument does not read.
     pub(in crate::types) fn written_values(&mut self, decl: DeclarationId, arguments: &[GenericArgumentNode], this: &CheckedType) -> Option<Vec<GenericValue>> {

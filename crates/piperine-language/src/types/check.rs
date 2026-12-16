@@ -216,14 +216,17 @@ impl<'d> Checker<'d> {
         self.sorted_diagnostics()
     }
 
-    /// The header and the parameter bounds of every trait `impl` of the design, reached or not, read by a checker of their
+    /// The header and the parameter bounds of every trait `impl` of the design, and the supertraits each trait's own `Self`
+    /// has with their clauses' arguments, reached or not, read by a checker of their
     /// own so the table of the top reaches nothing more: the elaborator chooses among all the `impl`s that apply to a type, so
     /// what it reads may not depend on which ones the check of the top happened to reach.
     fn every_impl_header(mut self) -> Types<'d> {
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
-            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) {
-                crate::types::generics::bounds::BoundCheck::new(&mut self).record_impl_header(decl);
+            match self.state.design.declaration_data(decl).kind {
+                DeclarationKind::Impl(_) => crate::types::generics::bounds::BoundCheck::new(&mut self).record_impl_header(decl),
+                DeclarationKind::Trait(_) => crate::types::generics::bounds::BoundCheck::new(&mut self).record_own_supertraits(decl),
+                _ => {}
             }
         }
         self.state.result
