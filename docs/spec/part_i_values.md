@@ -1681,7 +1681,10 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 - **§3.7.5** An `impl` may be generic, and its type may be a generic parameter:
   `impl<T: Repr> Describe for T {}` implements `Describe` for every type that implements `Repr`.
 - **§3.7.6** For one trait and one type at most one `impl` applies. Two `impl`s of a trait
-  that both apply to some type are an error, whether or not that type is used. Two inherent `impl`s whose headers overlap
+  that both apply to some type are an error, whether or not that type is used. A parameter left open by both `impl`s stands
+  for any type, one written later included, so bounds that no type written today meets together do not keep two `impl`s apart
+  (`impl<T: P> C<T> for S` beside `impl<T: Q> C<T> for S` is an error); a named type is judged by the `impl`s written for it.
+  Two inherent `impl`s whose headers overlap
   (the test of this rule) that both declare a function `f` are `E0162` at the second: `impl Bit { fn rise }` beside
   `impl Bit<Logic> { fn rise }` (one nature, two types) stays legal and `impl<T> W<T> { fn f }` beside `impl W<u8> { fn f }` is
   refused.

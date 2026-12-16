@@ -631,3 +631,11 @@ fn two_impls_of_one_trait_for_a_receiver_are_two_candidates() {
         assert_eq!(GenericSources::standard_codes(&format!("{traits}{impls}{function}\n")), codes, "{function}");
     }
 }
+
+#[test]
+fn two_impls_apart_only_by_bounds_no_type_meets_together_overlap() {
+    // §3.7.6: `T` of `impl<T: P> C<T>` and of `impl<T: Q> C<T>` stands for any type, one written later included, so no type
+    // having both `P` and `Q` today does not keep the two apart
+    let source = "trait P {}\ntrait Q {}\ntrait C<T> {}\nstruct S {}\nimpl P for u8 {}\nimpl Q for u16 {}\nimpl<T: P> C<T> for S {}\nimpl<T: Q> C<T> for S {}\n";
+    assert_eq!(GenericSources::standard_codes(source), ["E0187"]);
+}
