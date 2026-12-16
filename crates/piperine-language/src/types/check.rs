@@ -167,6 +167,8 @@ impl<'d> Checker<'d> {
         self.report_misplaced_attributes();
         self.reach(top);
         self.drain();
+        let headers = Checker::new(self.state.design).every_impl_header();
+        self.state.result.adopt_impl_headers(headers);
         for found in Checker::new(self.state.design).impl_diagnostics() {
             self.report(found.file, found.diagnostic);
         }
@@ -212,6 +214,19 @@ impl<'d> Checker<'d> {
         }
         self.drain();
         self.sorted_diagnostics()
+    }
+
+    /// The header and the parameter bounds of every trait `impl` of the design, reached or not, read by a checker of their
+    /// own so the table of the top reaches nothing more: the elaborator chooses among all the `impl`s that apply to a type, so
+    /// what it reads may not depend on which ones the check of the top happened to reach.
+    fn every_impl_header(mut self) -> Types<'d> {
+        for index in 0..self.state.design.declaration_count() {
+            let decl = DeclarationId(index as u32);
+            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) {
+                crate::types::generics::bounds::BoundCheck::new(&mut self).record_impl_header(decl);
+            }
+        }
+        self.state.result
     }
 
     /// The generic parameter list of every struct, enum and trait names each parameter once (§3.8.1). These items are no

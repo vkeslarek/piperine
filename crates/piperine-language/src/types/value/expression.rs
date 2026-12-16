@@ -691,6 +691,15 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The read `expr` of the `const` `decl`, of the written type `value_type`: visible where it is read, given once by the
+    /// bounds of a type parameter it is read through (§3.7.8), and reached, so its value is checked.
+    fn constant_read(&mut self, expr: BodyExpressionId, decl: crate::pom::DeclarationId, value_type: crate::pom::BodyTypeId) -> Option<CheckedType> {
+        self.require_visible_at(expr, decl);
+        self.trait_constant_has_one_bound(expr, decl);
+        self.reach(decl);
+        self.lower_type(value_type)
+    }
+
     /// A name: a param, a constant, a parameter or local binding, or a function as a value.
     fn path(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
@@ -711,11 +720,7 @@ impl ExpressionTyping<'_, '_> {
             PomResolution::Declaration(decl) => {
                 let kind = self.state.design.declaration_data(decl).kind.clone();
                 match kind {
-                    DeclarationKind::Const(c) => {
-                        self.require_visible_at(expr, decl);
-                        self.reach(decl);
-                        self.lower_type(c.value_type)
-                    }
+                    DeclarationKind::Const(c) => self.constant_read(expr, decl, c.value_type),
                     DeclarationKind::Param(p) => self.lower_type(p.value_type),
                     // §3.8.3: a const parameter is a const expression of its declared type wherever it is in scope
                     DeclarationKind::GenericParam(GenericParamData::Const { value_type: ty, .. }) => self.lower_type(ty),

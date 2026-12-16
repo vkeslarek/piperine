@@ -639,3 +639,19 @@ fn two_impls_apart_only_by_bounds_no_type_meets_together_overlap() {
     let source = "trait P {}\ntrait Q {}\ntrait C<T> {}\nstruct S {}\nimpl P for u8 {}\nimpl Q for u16 {}\nimpl<T: P> C<T> for S {}\nimpl<T: Q> C<T> for S {}\n";
     assert_eq!(GenericSources::standard_codes(source), ["E0187"]);
 }
+
+#[test]
+fn a_trait_constant_read_through_two_bounds_of_its_trait_is_e0164() {
+    // §3.7.8: `W: A<2, u8> + A<3, u8>` gives `W::GIVEN` two candidates of one rank, as `w.f()` has; one bound, or the same bound
+    // written twice, is one, and a supertrait's clause counts as a bound
+    let items = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\ntrait B: A<3, u8> {}\n";
+    for (function, codes) in [
+        ("fn g<W: A<2, u8> + A<3, u8>>() -> f64 { W::GIVEN }", &["E0164"][..]),
+        ("fn g<W: A<2, u8> + B>() -> f64 { W::GIVEN }", &["E0164"]),
+        ("fn g<W: A<3, u8> + A<3, u8>>() -> f64 { W::GIVEN }", &[]),
+        ("fn g<W: A<3, u8> + B>() -> f64 { W::GIVEN }", &[]),
+        ("fn g<W: B>() -> f64 { W::GIVEN }", &[]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{items}{function}\n")), codes, "{function}");
+    }
+}

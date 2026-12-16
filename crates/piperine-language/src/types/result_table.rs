@@ -422,6 +422,27 @@ impl<'d> Types<'d> {
         self.parameter_bounds.get(&(parameter, trait_declaration)).map_or(&[], Vec::as_slice)
     }
 
+    /// Takes the `impl` headers, bound values and parameter bounds `other` recorded that this table lacks: what a checker that
+    /// read every `impl` of the design adds to the table of the top.
+    pub(super) fn adopt_impl_headers(&mut self, other: Types<'_>) {
+        for (declaration, header) in other.impl_headers {
+            self.impl_headers.entry(declaration).or_insert(header);
+        }
+        for written in other.bound_values {
+            if !self.bound_values.contains(&written) {
+                self.bound_values.push(written);
+            }
+        }
+        for (key, lists) in other.parameter_bounds {
+            let recorded = self.parameter_bounds.entry(key).or_default();
+            for given in lists {
+                if !recorded.contains(&given) {
+                    recorded.push(given);
+                }
+            }
+        }
+    }
+
     /// What the trait bound `bound`, written with arguments, gives its trait; `None` for a bound written with none.
     pub fn bound_values(&self, bound: &GenericBound) -> Option<&BoundValues> {
         self.bound_values.iter().find(|written| &written.bound == bound)

@@ -65,6 +65,7 @@ impl<'d, 't> Elaboration<'d, 't> {
             ConstFault::NoValue { .. } => self.refuse_with(file, span, ValueForm::ConstWithoutValueIn, [position.to_string()]),
             ConstFault::Ungenerated { message, .. } => self.report(file, Diagnostic::new("E0342", message.clone(), span, "no such generated item")),
             ConstFault::Leaves { .. } => self.refuse_with(file, span, ValueForm::BreakContinueOrReturnOutsideLoopOr, [position.to_string()]),
+            ConstFault::Internal { what, .. } => self.report(file, Diagnostic::new("P0004", format!("internal error: {what}"), span, "this is a bug in the elaborator, not in the model")),
             ConstFault::Panic { what, .. } => {
                 let message = format!("{position} panics while it is evaluated at elaboration: {what}");
                 self.report(file, Diagnostic::new("E0104", message, span, "panics"));

@@ -410,7 +410,7 @@ impl ResolveContext<'_> {
                 Some(PomResolution::Declaration(t)) if matches!(self.design.declaration_data(*t).kind, DeclarationKind::Trait(_)) => match self.design.language_items().item(*t) {
                     Some(item) if item != LanguageItem::Repr => deferred = true,
                     _ => {
-                        if let Some(item) = self.associated(*t, name) {
+                        if let Some(item) = self.through_supertraits(*t, name, &mut Vec::new()) {
                             return Some((PomResolution::Declaration(item), true));
                         }
                     }
@@ -419,6 +419,30 @@ impl ResolveContext<'_> {
             }
         }
         deferred.then_some((PomResolution::Deferred(DeferReason::BuiltinTraitMember), true))
+    }
+
+    /// The item `name` of the trait `trait_declaration`, else of the traits it requires, nearest first (§3.7.3: a bound by a trait
+    /// gives the items of its supertraits): `W::GIVEN` of `W: B` with `trait B: A<3, u8>` reads `A`'s `GIVEN`. `seen` stops a cycle.
+    fn through_supertraits(&self, trait_declaration: DeclarationId, name: &str, seen: &mut Vec<DeclarationId>) -> Option<DeclarationId> {
+        if seen.contains(&trait_declaration) {
+            return None;
+        }
+        seen.push(trait_declaration);
+        if let Some(item) = self.associated(trait_declaration, name) {
+            return Some(item);
+        }
+        let DeclarationKind::Trait(data) = &self.design.declaration_data(trait_declaration).kind else { return None };
+        // a supertrait is read where its trait is declared, as a bound is read where it is written
+        let Some(namespace) = self.parent_namespace(trait_declaration) else { return None };
+        let required: Vec<DeclarationId> = data.supertraits.iter().filter_map(|path| {
+            let node = self.design.path_node(*path);
+            let walked = self.walk(&node.segments, namespace, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(namespace, name, prefer, visiting));
+            match walked.resolution.last() {
+                Some(PomResolution::Declaration(required)) if matches!(self.design.declaration_data(*required).kind, DeclarationKind::Trait(_)) => Some(*required),
+                _ => None,
+            }
+        }).collect();
+        required.into_iter().find_map(|required| self.through_supertraits(required, name, seen))
     }
 
     /// The item `name` of the library trait `Repr` (`WIDTH`, `encode`, `decode`), which every struct and enum reads

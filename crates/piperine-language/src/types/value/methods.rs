@@ -347,6 +347,28 @@ impl ExpressionTyping<'_, '_> {
         self.report_ambiguous(expr, recv_ty, name, &named, help);
     }
 
+    /// `E0164` at `W::NAME` (`expr`), the trait `const` `constant` read through the type parameter `W`, when the bounds of `W`
+    /// give the trait twice with other arguments (`W: A<2, u8> + A<3, u8>`, a supertrait's clause included): two candidates of
+    /// one rank, as the method form `w.f()` has (§3.7.8).
+    pub(in crate::types) fn trait_constant_has_one_bound(&mut self, expr: BodyExpressionId, constant: DeclarationId) {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(expr).kind else { return };
+        let [owner, _] = design.path_node(*path).segments.as_slice() else { return };
+        let crate::pom::PomResolution::Declaration(parameter) = owner.resolution else { return };
+        let Some(trait_declaration) = design.declaration_data(constant).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, DeclarationKind::Trait(_))) else { return };
+        let Some(item) = design.declaration_data(parameter).parent.filter(|_| matches!(design.declaration_data(parameter).kind, DeclarationKind::GenericParam(_))) else { return };
+        // the rules of the parameter's list record its bounds
+        self.generics().generic_signature(item);
+        let lists = self.state.result.parameter_bounds(parameter, trait_declaration).to_vec();
+        if lists.len() < 2 {
+            return;
+        }
+        let trait_name = design.declaration_data(trait_declaration).name.as_ref().map_or_else(|| "a trait".to_string(), |name| name.text.clone());
+        let named: Vec<String> = lists.iter().map(|given| format!("{trait_name}<{}>", given.iter().map(|value| value.name(design)).collect::<Vec<_>>().join(", "))).collect();
+        let name = design.declaration_data(constant).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        self.report_ambiguous(expr, &CheckedType::Param(parameter), &name, &named, "bound the parameter by one use of each trait that gives the constant");
+    }
+
     /// `E0164` for the call `expr` of `name` on `recv_ty`, given by the owners `named` (`A<2, u8>`, `Describe`), with `help`.
     pub(in crate::types) fn report_ambiguous(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, named: &[String], help: &str) {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
@@ -412,25 +434,6 @@ impl ExpressionTyping<'_, '_> {
         given.iter().zip(wanted).all(|(given, wanted)| given.fits(&inference.found().apply(wanted)))
     }
 
-    /// The function of the `impl` among those of the trait of `function` for `recv_ty` whose parameters take the arguments
-    /// `args` (§3.7.8): the lookup gives one function per trait, and when several `impl`s of that trait apply to the receiver,
-    /// the arguments pick one, as an operator's right operand does. `function` itself when one `impl` applies or none fits.
-    fn implementation_by_arguments(&mut self, function: DeclarationId, recv_ty: &CheckedType, args: &[BodyArgument]) -> DeclarationId {
-        let Some(trait_declaration) = self.trait_of_function(function).filter(|_| !self.is_trait_function(function)) else { return function };
-        let Some(name) = self.state.design.declaration_data(function).name.as_ref().map(|name| name.text.clone()) else { return function };
-        let table = std::rc::Rc::clone(&self.state.traits);
-        let entries: Vec<DeclarationId> = table.implementing(recv_ty, trait_declaration, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)).iter().map(|entry| entry.declaration).collect();
-        // an `impl` written for another use of the receiver's generic type (`impl A<u8> for W<2>` met by `W<3>`) is no sibling
-        let entries: Vec<DeclarationId> = entries.into_iter().filter(|entry| BoundCheck::new(self).self_type_admits(*entry, recv_ty)).collect();
-        let siblings: Vec<DeclarationId> = entries.into_iter().filter_map(|entry| table.item(entry, &name)).collect();
-        if siblings.len() < 2 {
-            return function;
-        }
-        let given: Option<Vec<CheckedType>> = args.iter().map(|arg| self.infer(arg.value)).collect();
-        let Some(given) = given else { return function };
-        siblings.into_iter().find(|sibling| self.accepts_arguments(*sibling, recv_ty, &given)).unwrap_or(function)
-    }
-
     /// `E0161` at the expression `expr` when it uses the member `member` and the member is private to the declaration that
     /// owns `expr` (§3.4.13).
     pub(in crate::types) fn require_visible_at(&mut self, expr: BodyExpressionId, member: DeclarationId) {
@@ -443,7 +446,6 @@ impl ExpressionTyping<'_, '_> {
     /// argument, the arguments bind to the parameters after it, and the call records
     /// `Callee::Method(function)`. `None` after a refusal.
     pub(in crate::types) fn method_call_of(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
-        let function = self.implementation_by_arguments(function, recv_ty, args);
         self.method_arguments_fit(expr, function)?;
         self.require_visible_at(expr, function);
         self.reach(function);

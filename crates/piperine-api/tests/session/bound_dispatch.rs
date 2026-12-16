@@ -185,3 +185,53 @@ fn a_default_body_reads_the_trait_parameter_as_the_argument_of_its_impl() {
     let items = "trait A<const N: usize, T> { fn f(self) -> f64; fn d(self) -> usize { N } }\n#[derive(Repr)] struct S { a: f64 }\nimpl A<2, u8> for S { fn f(self) -> f64 { 2.0 } }\nimpl A<3, u8> for S { fn f(self) -> f64 { 3.0 } }\nfn g<X: A<3, u8>>(x: X) -> f64 { x.d() as f64 }\nfn h<X: A<2, u8>>(x: X) -> f64 { x.d() as f64 }";
     BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("g(S { a: 0.0 })", "g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })")), 3.0, 23.0);
 }
+
+/// `Self::GIVEN` reads its own `impl`'s constant (§3.7.2): in a default body, the `impl` the call through `W: A<3, u8>` or
+/// `W: A<2, u8>` was dispatched to; in an `impl`'s own function, that `impl`. With 30.0 for the first and 20.0 for the second,
+/// `g + 10 h` is 230 whatever the order of the `impl`s, with constant or type arguments.
+#[test]
+fn a_constant_read_through_self_is_the_one_of_its_own_impl() {
+    let (sums, calls) = (("g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })", "g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })"), "fn g<W: A<3, u8>>(w: W) -> f64 { w.d() }\nfn h<W: A<2, u8>>(w: W) -> f64 { w.d() }");
+    let typed_calls = "fn g<W: A<u8>>(w: W) -> f64 { w.d() }\nfn h<W: A<u16>>(w: W) -> f64 { w.d() }";
+    let by_default = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; fn d(self) -> f64 { Self::GIVEN } }\n#[derive(Repr)] struct S { a: f64 }";
+    let by_impl = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; fn d(self) -> f64; }\n#[derive(Repr)] struct S { a: f64 }";
+    let typed_default = "trait A<T> { const GIVEN: f64 = 99.0; fn d(self) -> f64 { Self::GIVEN } }\n#[derive(Repr)] struct S { a: f64 }";
+    let typed_impl = "trait A<T> { const GIVEN: f64 = 99.0; fn d(self) -> f64; }\n#[derive(Repr)] struct S { a: f64 }";
+    for (trait_items, impls, called) in [
+        (by_default, "impl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }", calls),
+        (by_default, "impl A<3, u8> for S { const GIVEN: f64 = 30.0; }\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }", calls),
+        (by_impl, "impl A<2, u8> for S { const GIVEN: f64 = 20.0; fn d(self) -> f64 { Self::GIVEN } }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; fn d(self) -> f64 { Self::GIVEN } }", calls),
+        (typed_default, "impl A<u16> for S { const GIVEN: f64 = 20.0; }\nimpl A<u8> for S { const GIVEN: f64 = 30.0; }", typed_calls),
+        (typed_impl, "impl A<u16> for S { const GIVEN: f64 = 20.0; fn d(self) -> f64 { Self::GIVEN } }\nimpl A<u8> for S { const GIVEN: f64 = 30.0; fn d(self) -> f64 { Self::GIVEN } }", typed_calls),
+        (typed_impl, "impl A<u16> for S { const GIVEN: f64 = 20.0; fn d(self) -> f64 { 20.0 } }\nimpl A<u8> for S { const GIVEN: f64 = 30.0; fn d(self) -> f64 { Self::GIVEN } }", typed_calls),
+    ] {
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&format!("{trait_items}\n{impls}\n{called}"), sums), 230.0, 230.0);
+    }
+}
+
+/// `impl<T: P<u8>> A<3, u8> for T` (7.0) does not apply to `X`, which has `P<u16>` alone, so `W::GIVEN` of `X` reads
+/// `impl A<3, u8> for X` (30.0) and of `Y`, which has `P<u8>`, the blanket's 7.0: `g::<X>() + 10 g::<Y>()` is 100 in either order
+/// of the `impl`s.
+#[test]
+fn a_trait_constant_through_a_blanket_impl_does_not_depend_on_the_order_of_the_impls() {
+    let head = "trait P<T> { fn p(self) -> f64; }\ntrait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\n#[derive(Repr)] struct X { a: f64 }\n#[derive(Repr)] struct Y { a: f64 }\nimpl P<u16> for X { fn p(self) -> f64 { 0.0 } }\nimpl P<u8> for Y { fn p(self) -> f64 { 0.0 } }";
+    let (blanket, own) = ("impl<T: P<u8>> A<3, u8> for T { const GIVEN: f64 = 7.0; }", "impl A<3, u8> for X { const GIVEN: f64 = 30.0; }");
+    let sum = "g::<X>() + 10.0 * g::<Y>()";
+    for impls in [format!("{blanket}\n{own}"), format!("{own}\n{blanket}")] {
+        let items = format!("{head}\n{impls}\nfn g<W: A<3, u8>>() -> f64 {{ W::GIVEN }}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 100.0, 100.0);
+    }
+}
+
+/// `W::GIVEN` of `W: B`, with `trait B: A<3, u8>`, reads `A`'s constant by the arguments the clause gives it (§3.7.3): 30.0 of
+/// `impl A<3, u8> for S`, not 20.0 of `impl A<2, u8> for S`; with `trait B<const M: usize>: A<{ M + 1 }, u8>`, `W: B<2>` reads 30.0
+/// and `W: B<1>` 20.0, so `g + 10 h` is 230.
+#[test]
+fn a_trait_constant_through_a_supertrait_reads_the_impl_its_clause_names() {
+    let head = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\n#[derive(Repr)] struct S { a: f64 }\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }";
+    let plain = format!("{head}\ntrait B: A<3, u8> {{}}\nimpl B for S {{}}\nfn g<W: B>() -> f64 {{ W::GIVEN }}");
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&plain, ("g::<S>()", "g::<S>()")), 30.0, 30.0);
+    let argued = format!("{head}\ntrait B<const M: usize>: A<{{ M + 1 }}, u8> {{}}\nimpl B<2> for S {{}}\nimpl B<1> for S {{}}\nfn g<W: B<2>>() -> f64 {{ W::GIVEN }}\nfn h<W: B<1>>() -> f64 {{ W::GIVEN }}");
+    let sum = "g::<S>() + 10.0 * h::<S>()";
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&argued, (sum, sum)), 230.0, 230.0);
+}

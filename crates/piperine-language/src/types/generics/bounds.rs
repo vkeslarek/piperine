@@ -186,6 +186,13 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         let design = self.checker.state.design;
         let DeclarationKind::Impl(data) = &design.declaration_data(decl).kind else { return };
         let Some(PomResolution::Declaration(trait_declaration)) = data.trait_.and_then(|path| design.path_node(path).segments.last().map(|segment| segment.resolution)) else { return };
+        // a bundle is a handle, never a value type: an `impl` for one has no header a value is chosen by
+        if let BodyTypeKind::Path(path) = &design.type_node(data.self_value_type).kind
+            && let Some(PomResolution::Declaration(written)) = design.path_node(*path).segments.last().map(|segment| segment.resolution)
+            && (matches!(&design.declaration_data(written).kind, DeclarationKind::Struct(own) if own.bundle == Some(true)) || self.checker.expressions().holds_carriers(written))
+        {
+            return;
+        }
         if let Some((Some(self_type), trait_arguments)) = self.impl_header(decl, trait_declaration, &CheckedType::Param(trait_declaration)) {
             self.checker.state.result.impl_headers.insert(decl, ImplHeader { self_type, trait_arguments });
         }
@@ -236,9 +243,9 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         self.arguments_verdict(free, Some((&signature, &declared, ty)), &[], &[]).fits()
     }
 
-    /// Records what the bound `decl<arguments>` written on the type parameter `parameter` gives its trait: what the elaborator
-    /// reads `W::GIVEN` by (§3.7.1) and asks of an `impl` the bound is met by. A bound is recorded once, however often the
-    /// rules of its list run.
+    /// Records what the bound `decl<arguments>` written on the type parameter `parameter` gives its trait, and each trait it
+    /// requires: what the elaborator reads `W::GIVEN` by (§3.7.1) and asks of an `impl` the bound is met by. A bound is
+    /// recorded once, however often the rules of its list run.
     pub(in crate::types) fn record_bound(&mut self, parameter: DeclarationId, decl: DeclarationId, arguments: &[GenericArgumentNode]) {
         let Some(values) = self.written_values(decl, arguments, &CheckedType::Param(parameter)) else { return };
         let design = self.checker.state.design;
@@ -250,9 +257,17 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 self.checker.state.result.bound_values.push(written);
             }
         }
-        let recorded = self.checker.state.result.parameter_bounds.entry((parameter, decl)).or_default();
-        if !recorded.contains(&values) {
-            recorded.push(values);
+        // the traits the bound's trait requires come with it, with the arguments their clauses give (§3.7.3): `W: B` with
+        // `trait B: A<3, u8>` gives `W` the trait `A<3, u8>` too
+        let this = CheckedType::Param(parameter);
+        let mut pending = vec![(decl, values)];
+        while let Some((reached, given)) = pending.pop() {
+            let recorded = self.checker.state.result.parameter_bounds.entry((parameter, reached)).or_default();
+            if recorded.contains(&given) {
+                continue;
+            }
+            recorded.push(given.clone());
+            pending.extend(self.required_supertraits(reached, &given, &this));
         }
     }
 
