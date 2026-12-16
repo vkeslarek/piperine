@@ -14,6 +14,7 @@ use std::ops::ControlFlow;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::bounds::BoundCheck;
+use crate::types::traits::derives::DerivedTrait;
 use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, GenericSignature, GenericValue, Substitution, TraitArguments};
 
 /// What the lookup of an item through a type gives.
@@ -113,6 +114,23 @@ impl ExpressionTyping<'_, '_> {
             };
             kind == name.kind && data.name.as_ref().is_some_and(|written| written.text == name.text)
         })
+    }
+
+    /// The read of the item `item` of a trait of H.8 (`Default`) that `own` has by a derive or by its parts, with no `impl`
+    /// written for it (H.8 rule 4, P1.12: a derived struct, a tuple, an array, `()`): dispatched in the instance to the
+    /// default built from the parts. `None` when `item` is of no such trait or `own` does not have it.
+    fn derived_read(&mut self, item: DeclarationId, own: &CheckedType) -> Option<AssociatedRead> {
+        let trait_declaration = self.trait_declaring(item)?;
+        let which = DerivedTrait::of_item(self.state.design.language_items().item(trait_declaration)?)?;
+        self.trait_typing().implements(own, which).then(|| AssociatedRead { item, receiver: own.clone(), arguments: TraitArguments::default(), implementation: None })
+    }
+
+    /// Records `S::default()` at the callee path `callee`, `own` the type `S` names (H.8 rule 4), as the read of `Default`'s
+    /// `default` through `own`: the instance runs the one default every path to it runs, the written `impl` first, else the
+    /// default built from the parts.
+    pub(in crate::types) fn record_default_read(&mut self, callee: BodyExpressionId, own: &CheckedType) {
+        let Some(item) = self.state.design.language_items().declaration(crate::pom::LanguageItem::DefaultFunction) else { return };
+        self.record_read(callee, AssociatedRead { item, receiver: own.clone(), arguments: TraitArguments::default(), implementation: None });
     }
 
     /// `E0187` for the call `expr` whose callee path `callee` names a trait's function through a type that does not implement
@@ -268,7 +286,10 @@ impl ExpressionTyping<'_, '_> {
         {
             return match own {
                 CheckedType::Param(parameter) => self.item_through_bounds(expr, parameter, name, arguments),
-                own => self.item_through_type(expr, &own, name, arguments),
+                own => match self.item_through_type(expr, &own, name, arguments) {
+                    AssociatedLookup::AsNamed => self.derived_read(item, &own).map_or(AssociatedLookup::AsNamed, AssociatedLookup::Read),
+                    found => found,
+                },
             };
         }
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);

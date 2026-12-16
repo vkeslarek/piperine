@@ -70,8 +70,6 @@ pub struct Types<'d> {
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
     pub(super) event_reads: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
-    /// The type `T` of each `T::default()` call of the reachable set (H.8 rule 4).
-    pub(super) defaults: BTreeMap<BodyExpressionId, CheckedType>,
     /// The typed fields of every struct and every enum variant the check reached.
     pub(super) layouts: BTreeMap<DeclarationId, Vec<super::FieldType>>,
     /// The tag of every enum the check reached.
@@ -159,7 +157,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.defaults == other.defaults && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -182,7 +180,6 @@ impl<'d> Types<'d> {
             builtins: BTreeMap::new(),
             event_reads: BTreeSet::new(),
             widths: BTreeMap::new(),
-            defaults: BTreeMap::new(),
             layouts: BTreeMap::new(),
             enum_tags: BTreeMap::new(),
             written: BTreeMap::new(),
@@ -303,12 +300,6 @@ impl<'d> Types<'d> {
     /// for `uN` and `iN`, 64 for `f64`, the tag width of an enum. `None` for any other expression.
     pub fn width(&self, expr: BodyExpressionId) -> Option<u32> {
         self.widths.get(&expr).copied()
-    }
-
-    /// The type `T` of a `T::default()` call of the reachable set (H.8 rule 4), whose value is the
-    /// default of `T`. `None` for any other expression.
-    pub fn default_of(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
-        self.defaults.get(&expr)
     }
 
     /// The structs and enums the check reached, in declaration order of the design: the types a

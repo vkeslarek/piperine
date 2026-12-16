@@ -1683,8 +1683,6 @@ pub enum ConstantForm {
     ConstWithoutValue,
     /// `contains` of a value that is not a range
     ContainsOfValueThatIsNotRange,
-    /// the default of this type
-    DefaultOfThisType,
     /// an element index that is not a non-negative integer
     ElementIndexThatIsNotNonNegative,
     /// an `encode` of a value that is no scalar
@@ -1860,7 +1858,6 @@ impl ConstantForm {
         ConstantForm::ConstCompositeOfTypeWithNoConstant,
         ConstantForm::ConstWithoutValue,
         ConstantForm::ContainsOfValueThatIsNotRange,
-        ConstantForm::DefaultOfThisType,
         ConstantForm::ElementIndexThatIsNotNonNegative,
         ConstantForm::EncodeOfValueThatIsNoScalar,
         ConstantForm::EncodeThatGivesLevelThatIsNot,
@@ -1963,7 +1960,6 @@ impl ConstantForm {
         RefusalRow { form: RefusedForm::Constant(ConstantForm::ConstCompositeOfTypeWithNoConstant), text: "a `const` composite of a type with no constant form", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::ConstWithoutValue), text: "a `const` without a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::ContainsOfValueThatIsNotRange), text: "`contains` of a value that is not a range", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Constant(ConstantForm::DefaultOfThisType), text: "the default of this type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::ElementIndexThatIsNotNonNegative), text: "an element index that is not a non-negative integer", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::EncodeOfValueThatIsNoScalar), text: "an `encode` of a value that is no scalar", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::EncodeThatGivesLevelThatIsNot), text: "an `encode` that gives a level that is not a `bool`", owner: RefusalOwner::Unswept },

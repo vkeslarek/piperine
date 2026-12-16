@@ -3,21 +3,20 @@
 //! read through a type (`W::GIVEN`) is dispatched the same way.
 
 use super::{Bindings, ConstEval, ConstFault};
-use super::control::{ControlArgument, FnValue};
 use piperine_ir::TypeConstant;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem};
 use super::CompositeKind;
-use crate::refusal::forms::GenericsForm;
 use crate::types::{ArgumentMatch, Callee, ConstTerm, GenericBound, GenericSignature, GenericValue, Length, Substitution, CheckedType};
 
 impl ConstEval<'_, '_> {
-    /// The type whose default the call `expr` reads in this instance, when it calls `Default::default` through a type parameter
-    /// (`T::default()`, or `Default::default()` where a `T` is wanted): the type the instance gives the parameter, whose default
-    /// `bound_default` builds (H.8 rule 4). `None` for any other call, and while the parameter has no type yet.
-    pub(in crate::elaboration) fn default_through_bound(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+    /// The type whose default the call `expr` reads in this instance, when it calls `Default::default` through a type
+    /// (`S::default()`, `T::default()`, or `Default::default()` where an `S` or a `T` is expected): the type the check recorded,
+    /// read under the instance's substitution, whose default `default_of_type` builds (H.8 rule 4). `None` for any other call,
+    /// and while the type is still a parameter.
+    pub(in crate::elaboration) fn default_read(&self, expr: BodyExpressionId) -> Option<CheckedType> {
         let BodyExpressionKind::Call { callee, .. } = &self.design.expression_node(expr).kind else { return None };
         let read = self.types.associated_read(*callee)?;
-        if self.design.language_items().item(read.item) != Some(LanguageItem::DefaultFunction) || !matches!(read.receiver, CheckedType::Param(_)) {
+        if self.design.language_items().item(read.item) != Some(LanguageItem::DefaultFunction) {
             return None;
         }
         match self.substitution.folded_value(self.design, &GenericValue::Type(read.receiver.clone())) {
@@ -27,59 +26,48 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// The default of `own` through a `T: Default` bound at `expr` (H.8 rule 4): the function of the written `impl Default` of
-    /// `own`; else `()` for the unit type, `None` for an `Option`, and the default of each part, through its own `impl`, for a tuple, an array and a
-    /// struct that derives `Default`. A type with none of these passed the bound only by a defect of the checker: an internal
-    /// error, never a zero.
-    pub(super) fn bound_default(&mut self, expr: BodyExpressionId, own: &CheckedType, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let Some(item) = self.design.language_items().declaration(LanguageItem::DefaultFunction) else { return Err(ConstFault::internal(expr, "`Default::default` is not declared")) };
-        if let Some(target) = self.bound_implementation(expr, item, own).filter(|target| *target != item) {
-            return self.run_bound_target(expr, target, own.clone(), Vec::new(), bindings);
+    /// The `default` the written `impl Default` of `own` gives, dispatched as every trait item through a type is (`chosen_impl`),
+    /// with what its body reads its parameters as. `None` when no `impl` of `Default` is written for `own`: its default is then
+    /// built from its parts.
+    pub(in crate::elaboration) fn written_default(&self, own: &CheckedType) -> Option<AssociatedItem> {
+        let item = self.design.language_items().declaration(LanguageItem::DefaultFunction)?;
+        let trait_decl = self.design.declaration_data(item).parent?;
+        let (chosen, found) = self.chosen_impl(trait_decl, own, &[], None)?;
+        let found = self.completed_bindings(chosen, found);
+        let name = self.design.declaration_data(item).name.as_ref()?.text.clone();
+        let written = self.item_of(chosen, item, &name).filter(|written| *written != item)?;
+        Some(AssociatedItem { item: written, substitution: found })
+    }
+
+    /// The default of `own` at `expr` (H.8 rule 4): the `default` of its written `impl Default` (std's for an `Option`); else `()`
+    /// for the unit type, and the default of each part, through the part's own `impl`, for a tuple, an array and a struct that
+    /// derives `Default`. A type with none of these passed the check only by a defect of the checker: an internal error, never
+    /// a zero.
+    pub(super) fn default_of_type(&mut self, expr: BodyExpressionId, own: &CheckedType, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        if let Some(written) = self.written_default(own) {
+            let outer = self.set_substitution(written.substitution);
+            let result = self.apply_function(expr, written.item, Vec::new());
+            self.set_substitution(outer);
+            return result;
         }
         match own {
             // `()` is a tuple of no item, as its value is written (H.8 rule 4)
             CheckedType::Unit => Ok(self.make(CompositeKind::Tuple, Vec::new())),
-            CheckedType::Option(_) => Ok(self.make(CompositeKind::Option, Vec::new())),
             CheckedType::Tuple(items) => {
-                let parts = items.iter().map(|item| self.bound_default(expr, item, bindings)).collect::<Result<Vec<_>, _>>()?;
+                let parts = items.iter().map(|item| self.default_of_type(expr, item, bindings)).collect::<Result<Vec<_>, _>>()?;
                 Ok(self.make(CompositeKind::Tuple, parts))
             }
             CheckedType::Array(element, Length::Fixed(count)) => {
-                let part = self.bound_default(expr, element, bindings)?;
+                let part = self.default_of_type(expr, element, bindings)?;
                 Ok(self.make(CompositeKind::Array, vec![part; *count as usize]))
             }
             CheckedType::Struct(nominal) if self.types.derives(nominal.declaration, LanguageItem::Default) => {
                 let fields = self.types.instance_fields(nominal.declaration, nominal);
-                let parts = fields.iter().map(|field| self.bound_default(expr, &field.value_type, bindings)).collect::<Result<Vec<_>, _>>()?;
+                let parts = fields.iter().map(|field| self.default_of_type(expr, &field.value_type, bindings)).collect::<Result<Vec<_>, _>>()?;
                 Ok(self.make(CompositeKind::Struct, parts))
             }
             other => Err(ConstFault::internal(expr, &format!("the default of `{}` has no `impl Default` to run (H.8 rule 4)", other.name(self.design)))),
         }
-    }
-
-    /// Runs `target`, the function a call `expr` through a bound reaches for the type `own`, with `arguments`: under `Self` as
-    /// `own` for the trait's own body, under the arguments `own` gives a generic `impl`.
-    fn run_bound_target(&mut self, expr: BodyExpressionId, target: DeclarationId, own: CheckedType, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let owner = self.design.declaration_data(target).parent;
-        let substitution = match owner.map(|owner| &self.design.declaration_data(owner).kind) {
-            Some(DeclarationKind::Trait(_)) => {
-                let mut substitution = Substitution::new();
-                if let Some(trait_decl) = owner {
-                    substitution.bind(trait_decl, GenericValue::Type(own));
-                }
-                substitution
-            }
-            Some(DeclarationKind::Impl(_)) if owner.is_some_and(|owner| self.design.declaration_data(owner).generics_span.is_some()) => {
-                let Some(arguments) = self.types.impl_arguments_of_self(target, &own) else { return Err(ConstFault::refused(expr, GenericsForm::MethodOfGenericImplWhoseParametersReceiver)) };
-                let Some(owner) = owner else { return Err(ConstFault::refused(expr, GenericsForm::MethodCallThroughBoundThatNoImpl)) };
-                Substitution::of(&GenericSignature::of(self.design, owner), &arguments)
-            }
-            _ => Substitution::new(),
-        };
-        let outer = self.set_substitution(substitution);
-        let result = self.apply_value(expr, FnValue::Named(target), arguments, bindings);
-        self.set_substitution(outer);
-        result
     }
 
     /// The item that runs for the call `expr` of the trait function `item` through a bound, on a receiver of type `receiver`:

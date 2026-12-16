@@ -209,7 +209,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The call `expr` of `function` for the instance `arguments` that returns an `Option`: a call of each half, the arguments
     /// lowered once for each. `None` after a diagnostic.
-    fn lower_option_halves(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, arguments: Vec<ConcreteValue>) -> Option<Pair> {
+    pub(super) fn lower_option_halves(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, arguments: Vec<ConcreteValue>) -> Option<Pair> {
         let origin = self.expression_origin(expr);
         let first = self.lower_arguments(scope, expr, function)?;
         let (presence, is_ty) = self.functions().request_instance(function, arguments.clone(), Half::Presence)?;

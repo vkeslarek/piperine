@@ -385,11 +385,15 @@ impl ValueLowering<'_, '_, '_> {
                 let is = self.emit(Expression::Bool(true), ValueType::Bool, origin);
                 Some(Pair { is, value: val, literal: Some(true) })
             }
-            // `Option::<T>::default()` is `None` (H.8 rule 4).
-            BodyExpressionKind::Call { .. } if matches!(self.state.types.default_of(expr), Some(CheckedType::Option(_))) => {
-                let is = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
-                let Some(val) = self.zero(&payload, origin) else { return refused(self) };
-                Some(Pair { is, value: val, literal: Some(false) })
+            // `Option::<T>::default()`, or a default whose type is an `Option` in this instance: std's `impl Default for Option<T>`,
+            // dispatched as every default is (H.8 rule 4), both halves for its instance (`returns.rs`)
+            BodyExpressionKind::Call { .. } if let Some(own @ CheckedType::Option(_)) = self.state.constants.default_read(expr) => {
+                let Some((function, instance)) = self.written_default_instance(scope, expr, &own) else {
+                    let name = own.name(self.state.design);
+                    self.internal_error(&format!("the default of `{name}` has no `impl Default` to run (H.8 rule 4)"));
+                    return None;
+                };
+                self.lower_option_halves(scope, expr, function, instance)
             }
             // `T::decode(levels)` of a `T: Repr` parameter: the value the levels give, per instance (`levels.rs`).
             BodyExpressionKind::Call { callee, arguments: args, .. } if self.state.types.callee(expr).is_none() && let Some(decoded) = self.lower_parameter_decode(scope, expr, *callee, args, &origin) => decoded,

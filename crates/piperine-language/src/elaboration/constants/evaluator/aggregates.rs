@@ -1,11 +1,11 @@
 //! The aggregates of a const expression: tuples, arrays, structs and enum variants made and read by field and index (§3.2).
 
-use piperine_ir::{TypeConstant, IrReal};
+use piperine_ir::TypeConstant;
 use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
-use crate::types::{Length, Nominal, CheckedType};
+use crate::types::{Nominal, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `(a, b, ..)`: its operands evaluated in the order written.
@@ -146,30 +146,6 @@ impl ConstEval<'_, '_> {
         let pattern = crate::types::LogicPattern::parse(&text).map_err(|_| ConstFault::refused(expr, ConstantForm::LogicPatternWithCharacterThatNamesNo))?;
         let (binary, value) = pattern.planes();
         Ok(self.make(CompositeKind::Struct, vec![TypeConstant::Integer(binary as i128), TypeConstant::Integer(value as i128)]))
-    }
-
-    /// `T::default()` (H.8 rule 4): `false`, zero, `None`, and the tuple, array or struct of defaults.
-    pub(super) fn default_value(&mut self, expr: BodyExpressionId, ty: &CheckedType) -> Result<TypeConstant, ConstFault> {
-        match ty {
-            CheckedType::F64 => Ok(TypeConstant::Real(IrReal::new(0.0))),
-            CheckedType::Bool => Ok(TypeConstant::Bool(false)),
-            CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => Ok(TypeConstant::Integer(0)),
-            CheckedType::Option(_) => Ok(self.make(CompositeKind::Option, Vec::new())),
-            CheckedType::Tuple(items) => {
-                let parts = items.iter().map(|item| self.default_value(expr, item)).collect::<Result<Vec<_>, _>>()?;
-                Ok(self.make(CompositeKind::Tuple, parts))
-            }
-            CheckedType::Array(element, Length::Fixed(count)) => {
-                let part = self.default_value(expr, element)?;
-                Ok(self.make(CompositeKind::Array, vec![part; *count as usize]))
-            }
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => {
-                let fields: Vec<CheckedType> = self.types.fields(*decl).map(|fields| fields.iter().map(|f| f.value_type.clone()).collect()).unwrap_or_default();
-                let parts = fields.iter().map(|field| self.default_value(expr, field)).collect::<Result<Vec<_>, _>>()?;
-                Ok(self.make(CompositeKind::Struct, parts))
-            }
-            _ => Err(ConstFault::refused(expr, ConstantForm::DefaultOfThisType)),
-        }
     }
 
     /// `e.name` and `e.0` over a tuple or a struct.

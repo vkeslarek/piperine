@@ -1,0 +1,77 @@
+//! The default of a type named or expected (H.8 rule 4, §1.4.4): `S::default()` of a struct that derives `Default`, and
+//! `Default::default()` where a derived struct, a tuple, an array, `()` or a tuple of a type parameter is expected, build the
+//! default of each part through the part's own impl (`Q`, 0.75), never a zero, in a body and in a param value.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+struct Q(f64);
+impl Default for Q { fn default() -> Q { Q(0.75) } }
+
+#[derive(Default)]
+struct D2(Q);
+
+#[derive(Default)]
+struct D3 { q: Q }
+
+#[derive(Default)]
+struct DQ(Q, (Q, Q));
+
+#[derive(Default)]
+struct D4(Q?, Q);
+
+/// `None`, std's default of an `Option` field, then the `Q` beside it: 0.75.
+fn option_field() -> f64 { if let Some(v) = D4::default().0 { 5.0 } else { D4::default().1.0 } }
+
+/// 0.75 + 10 * 0.75 + 100 * (0.75 + 10 * 0.75) + 1000 * 0.75 = 1583.25: each named through `S::default()`.
+fn named() -> f64 { let d: DQ = DQ::default(); D2::default().0.0 + 10.0 * D3::default().q.0 + 100.0 * (d.0.0 + 10.0 * d.1.1.0) + 1000.0 * option_field() }
+
+fn wrapd<T: Default>() -> (T, T) { let p: (T, T) = Default::default(); p }
+
+/// 8.25 + 10 * 0.75 + 100 * 0.75 + 1000 * 0.75 + 10000 * 0.5 = 5840.75: each by the type its position expects.
+fn expected() -> f64 {
+    let d: DQ = Default::default();
+    let t: (Q, Q) = Default::default();
+    let a: [Q; 2] = Default::default();
+    let u: () = Default::default();
+    (d.0.0 + 10.0 * d.1.1.0) + 10.0 * t.1.0 + 100.0 * a[1].0 + 1000.0 * wrapd::<Q>().1.0 + 10000.0 * 0.5
+}
+
+module NamedBodySource(p: Electrical) {}
+analog for NamedBodySource { v(p, gnd) +> named(); }
+
+module NamedParamSource(p: Electrical) { level: f64 = named(); }
+analog for NamedParamSource { v(p, gnd) +> level; }
+
+module ExpectedBodySource(p: Electrical) {}
+analog for ExpectedBodySource { v(p, gnd) +> expected(); }
+
+module ExpectedParamSource(p: Electrical) { level: f64 = expected(); }
+analog for ExpectedParamSource { v(p, gnd) +> level; }
+
+module NamedBodyBench() {
+    signal a: Electrical;
+    let s = NamedBodySource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module NamedParamBench() {
+    signal a: Electrical;
+    let s = NamedParamSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module ExpectedBodyBench() {
+    signal a: Electrical;
+    let s = ExpectedBodySource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module ExpectedParamBench() {
+    signal a: Electrical;
+    let s = ExpectedParamSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}

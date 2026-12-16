@@ -220,7 +220,7 @@ impl TraitTyping<'_, '_> {
             return Some(None);
         }
         self.require_trait(file, span, &ty, DerivedTrait::Default);
-        self.state.result.defaults.insert(expr, ty.clone());
+        self.expressions().record_default_read(callee, &ty);
         Some(Some(ty))
     }
 }

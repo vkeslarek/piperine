@@ -560,9 +560,10 @@ impl ValueLowering<'_, '_, '_> {
         {
             return self.digital().lower_builtin_read(scope, expr, builtin, *receiver, ty, origin);
         }
-        // `T::default()`, `Default::default()` where a `T` is wanted: the default of the type `T` is in this instance (`methods.rs`)
-        if let Some(own) = self.state.constants.default_through_bound(expr) {
-            return self.lower_bound_default(scope, expr, &own, origin);
+        // `S::default()`, `T::default()`, `Default::default()` where a type is expected: the default of that type in this instance,
+        // its written `impl` first, else built from its parts (`methods.rs`)
+        if let Some(own) = self.state.constants.default_read(expr) {
+            return self.lower_default_of_type(scope, expr, &own, origin);
         }
         // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function the instance dispatches to, for its instance (`methods.rs`)
         if let Some(dispatched) = self.associated_function(scope, expr) {
@@ -650,7 +651,6 @@ impl ValueLowering<'_, '_, '_> {
             }
             // Typed by `types::intrinsic`, lowered by its §22.1 contract (`intrinsics.rs`).
             (_, Some(Callee::Intrinsic(intrinsic))) => self.lower_intrinsic(scope, expr, intrinsic, args, origin),
-            (_, None) if self.state.types.default_of(expr).is_some() => Some(self.emit(Expression::Default(ty.clone()), ty, origin)),
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_declaration(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
             (_, None) if (scope.digital.no_locals || scope.values.expand_closure_calls) && let Some(expanded) = self.expand_closure_call(scope, expr, args) => expanded,
             (_, None) if let Some(decl) = self.called_local(scope, expr) => self.lower_value_call(scope, expr, decl, args, origin),

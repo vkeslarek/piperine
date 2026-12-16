@@ -150,26 +150,26 @@ impl ValueLowering<'_, '_, '_> {
         self.lower_method_call(scope, expr, target, receiver, arguments, origin)
     }
 
-    /// The default of `own` through a `T: Default` bound at `expr` (H.8 rule 4): a call of the function of the written
-    /// `impl Default` of `own` (std's for an `Option`); else `()` for the unit type, the default of each part, through its own `impl`, for a tuple,
-    /// an array and a struct that derives `Default`. A type with none of these passed the bound only by a defect of the
-    /// checker: `P0004`, never a zero.
-    pub(super) fn lower_bound_default(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
-        let Some(item) = self.state.design.language_items().declaration(LanguageItem::DefaultFunction) else {
-            self.internal_error("`Default::default` is not declared");
-            return None;
-        };
-        if let Some(target) = self.bound_implementation(expr, item, own).filter(|target| *target != item) {
-            return self.lower_bound_target(scope, expr, target, own.clone(), &[], origin);
+    /// The default of `own` at `expr` (H.8 rule 4), as the constant evaluator builds it (`default_of_type`): a call of the
+    /// `default` of its written `impl Default` (std's for an `Option`), dispatched as every trait item through a type is; else
+    /// `()` for the unit type, and the default of each part, through the part's own `impl`, for a tuple, an array and a struct
+    /// that derives `Default`. A type with none of these passed the check only by a defect of the checker: `P0004`, never a zero.
+    pub(super) fn lower_default_of_type(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+        if let Some((function, instance)) = self.written_default_instance(scope, expr, own) {
+            if self.returns_option(function) {
+                return self.lower_packed_option_call(scope, expr, function, instance, &[], origin);
+            }
+            let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
+            return Some(self.emit(Expression::Call { function: id, arguments: Vec::new() }, ret, origin));
         }
         let ty = self.stored_type(own)?;
         let kind = match (own, &ty) {
             (CheckedType::Unit, _) => Expression::Unit,
-            (CheckedType::Tuple(items), _) => Expression::Tuple(items.iter().map(|item| self.lower_bound_default(scope, expr, item, origin.clone())).collect::<Option<_>>()?),
-            (CheckedType::Array(element, _), ValueType::Array(_, count)) => Expression::ArrayRepeat { element: self.lower_bound_default(scope, expr, element, origin.clone())?, count: *count },
+            (CheckedType::Tuple(items), _) => Expression::Tuple(items.iter().map(|item| self.lower_default_of_type(scope, expr, item, origin.clone())).collect::<Option<_>>()?),
+            (CheckedType::Array(element, _), ValueType::Array(_, count)) => Expression::ArrayRepeat { element: self.lower_default_of_type(scope, expr, element, origin.clone())?, count: *count },
             (CheckedType::Struct(nominal), ValueType::Struct(id)) if self.state.types.derives(nominal.declaration, LanguageItem::Default) => {
                 let fields = self.state.types.instance_fields(nominal.declaration, nominal);
-                Expression::StructOf { value_type: *id, fields: fields.iter().map(|field| self.lower_bound_default(scope, expr, &field.value_type, origin.clone())).collect::<Option<_>>()? }
+                Expression::StructOf { value_type: *id, fields: fields.iter().map(|field| self.lower_default_of_type(scope, expr, &field.value_type, origin.clone())).collect::<Option<_>>()? }
             }
             (other, _) => {
                 let name = other.name(self.state.design);
@@ -180,27 +180,14 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(kind, ty, origin))
     }
 
-    /// A call at `expr` of `target`, the function a call through a bound reaches for the type `own`, with the arguments of
-    /// `slots`: the instance of the trait's own body for `Self` as `own`, of a generic `impl` for the arguments `own` gives it.
-    fn lower_bound_target(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, target: DeclarationId, own: CheckedType, slots: &[Option<BodyExpressionId>], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+    /// The `default` of the written `impl Default` of `own` and the instance it runs for, dispatched by the constant evaluator
+    /// (`written_default`). `None` when no `impl` is written for `own`, or its instance has an argument that is no value here.
+    pub(super) fn written_default_instance(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, own: &CheckedType) -> Option<(DeclarationId, Vec<ConcreteValue>)> {
+        let written = self.state.constants.written_default(own)?;
         let span = self.state.design.expression_node(expr).span;
-        let instance = if self.is_trait_function(target) {
-            vec![ConcreteValue::Type(own)]
-        } else if self.is_generic_impl_item(target) {
-            let Some(values) = self.state.types.impl_arguments_of_self(target, &own) else {
-                self.refuse(scope.values.file, span, GenericsForm::MethodOfGenericImplWhoseParametersReceiver);
-                return None;
-            };
-            values.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?
-        } else {
-            Vec::new()
-        };
-        if self.returns_option(target) {
-            return self.lower_packed_option_call(scope, expr, target, instance, slots, origin);
-        }
-        let lowered = self.lower_slots(scope, expr, target, slots)?;
-        let (id, ret) = self.functions().request_instance(target, instance, Half::Whole)?;
-        Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
+        let arguments = written.instance_arguments(self.state.design)?;
+        let instance = arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
+        Some((written.item, instance))
     }
 
     /// Whether the function `target` returns an `Option`, which value code calls as its two halves (MD-67).

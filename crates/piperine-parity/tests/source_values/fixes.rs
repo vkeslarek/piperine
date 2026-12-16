@@ -446,6 +446,22 @@ fn a_trait_function_through_a_bound_runs_per_instance() {
 }
 
 #[test]
+fn a_default_of_a_named_or_expected_type_is_built_from_its_parts() {
+    // H.8 rule 4, §1.4.4: the twin of `a_trait_function_through_a_bound_runs_per_instance` with the type named or expected.
+    // `S::default()` of a struct that derives `Default` builds each field through its own impl: `D2(Q)`, `D3 { q: Q }` and
+    // `DQ(Q, (Q, Q))` read `Q`'s 0.75 per field, and `D4(Q?, Q)` std's `None` and then 0.75: 1583.25 in a body and in a param
+    // value (the param value read the fields as zero, 1.0, 1.0 and 0.0; the body was P0004, and `D4` P0004 in both)
+    for top in ["NamedBodyBench", "NamedParamBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 1583.25, FixesReadings::source_op("default_by_named_type.msl", top));
+    }
+    // `Default::default()` where a derived struct, `(Q, Q)`, `[Q; 2]`, `()` and, in a generic, `(T, T)` is expected: 5840.75 in a
+    // body and in a param value (each was E0187)
+    for top in ["ExpectedBodyBench", "ExpectedParamBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 5840.75, FixesReadings::source_op("default_by_named_type.msl", top));
+    }
+}
+
+#[test]
 fn a_closure_parameter_placeholder_is_filled_by_its_first_call() {
     // §1.2.12, §1.4.4: `let g = |x: (_, u8)| x.0;` waits for its first call, `g((0.5, 1u8))`, which fills the `_` with `f64`: 0.5
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("PlaceholderBench", "v(a)", Coordinate::OperatingPoint), 0.5, FixesReadings::source_op("closure_placeholder_parameter.msl", "PlaceholderBench"));

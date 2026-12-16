@@ -505,9 +505,10 @@ impl ConstEval<'_, '_> {
         if self.design.call_is_probe(expr) {
             return Err(ConstFault::Dynamic { expression: expr, what: "a probe".to_string() });
         }
-        // `T::default()`, `Default::default()` where a `T` is wanted: the default of the type `T` is in this instance (`dispatch.rs`)
-        if let Some(own) = self.default_through_bound(expr) {
-            return self.bound_default(expr, &own, bindings);
+        // `S::default()`, `T::default()`, `Default::default()` where a type is expected: the default of that type in this instance,
+        // its written `impl` first, else built from its parts (`dispatch.rs`)
+        if let Some(own) = self.default_read(expr) {
+            return self.default_of_type(expr, &own, bindings);
         }
         // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function of the `impl` the instance chooses, or the trait's default for that
         // `impl`, run under what the dispatch binds, as a trait's constant is read (§3.7.1, §3.7.8)

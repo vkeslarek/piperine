@@ -269,7 +269,8 @@ impl ValueLowering<'_, '_, '_> {
     fn default_is_derived(&self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::Tuple(items) => items.iter().all(|item| self.default_is_derived(item)),
-            CheckedType::Array(element, _) => self.default_is_derived(element),
+            // the IR reads an `Option` by its payload, as it reads an array by its element
+            CheckedType::Array(element, _) | CheckedType::Option(element) => self.default_is_derived(element),
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 self.state.types.derives(nominal.declaration, LanguageItem::Default)
                     && self.state.types.instance_fields(nominal.declaration, nominal).iter().all(|field| self.default_is_derived(&field.value_type))
