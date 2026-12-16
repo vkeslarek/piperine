@@ -1,0 +1,37 @@
+//! A call whose result is a function value is a const expression (§8.1.16): in a param value it runs as in a body, and the
+//! function it gives is called or bound as any other. `idt(|q: f64| q)(2.0)` is 2, lifted into `ff`'s `f64?`; a closure that
+//! reads an earlier param through a generic function, a call two deep and a `let` of the result each give one digit.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+fn idt<T>(x: T) -> T { x }
+fn twice<F: Fn(f64) -> f64>(f: F) -> F { let g = f; g }
+fn ff(a: f64, b: f64?) -> f64 { if let Some(y) = b { a + y } else { a } }
+fn h(o: Option<u8>) -> u8 { o.unwrap_or(9) }
+
+/// Digits 3, 2.5, 4, 3, 2: 3 + 25 + 400 + 3000 + 20000 = 23 428 in a param value.
+module ParamSource(p: Electrical) {
+    k: f64 = 0.5;
+    level: f64 = ff(1.0, idt(|q: f64| q)(2.0)) + 10.0 * twice(|q: f64| q + k)(2.0) + 100.0 * idt(idt(|q: f64| q * 2.0))(2.0) + 1000.0 * (h(idt(|q: u8| q)(3)) as f64) + 10000.0 * { let f = idt(|q: f64| q); f(2.0) };
+}
+analog for ParamSource { v(p, gnd) +> level; }
+
+/// The same in an analog body: 23 428.
+module BodySource(p: Electrical) {}
+analog for BodySource { v(p, gnd) +> ff(1.0, idt(|q: f64| q)(2.0)) + 10.0 * twice(|q: f64| q + 0.5)(2.0) + 100.0 * idt(idt(|q: f64| q * 2.0))(2.0) + 1000.0 * (h(idt(|q: u8| q)(3)) as f64) + 10000.0 * { let f = idt(|q: f64| q); f(2.0) }; }
+
+module ParamBench() {
+    signal a: Electrical;
+    let s = ParamSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module BodyBench() {
+    signal a: Electrical;
+    let s = BodySource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}

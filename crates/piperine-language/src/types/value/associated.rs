@@ -6,6 +6,7 @@
 use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyTypeId, DeclarationId, DeclarationKind, GenericArgumentNode, GenericArgumentsNode};
 
 use super::ExpressionTyping;
+use super::call::CallParameters;
 use crate::types::generics::inference::Inference;
 use crate::types::{CheckedType, GenericValue, Instantiation};
 
@@ -22,8 +23,8 @@ impl ExpressionTyping<'_, '_> {
         self.state.result.written.get(&ty).cloned().or_else(|| self.lower_type(ty))
     }
 
-    /// A call of `function`, written in the generic `impl` `owner`: the arguments of the `impl` are read from the types
-    /// of the call's arguments and from the type the call is expected to have, an `impl` parameter with a default
+    /// A call of `function`, written in the generic `impl` `owner`: the arguments of the `impl` are read from the type
+    /// the call is expected to have and then from the types of the call's arguments (§1.4.4), an `impl` parameter with a default
     /// takes it, and the call is recorded as an instantiation of the `impl`.
     pub(super) fn associated_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, owner: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
@@ -32,10 +33,9 @@ impl ExpressionTyping<'_, '_> {
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
         self.learn_from_type_segment(&mut inference, callee, owner);
-        self.generics().learn_from_arguments(&mut inference, &params, args);
-        if let Some(expected) = self.state.values.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty) {
-            inference.unify(&ret, &expected);
-        }
+        self.generics().learn_from_expected(&mut inference, expr, &ret);
+        let (aligned, given) = CallParameters::declared(self, function, 0, &params).aligned(&params, args);
+        self.generics().learn_from_arguments(&mut inference, &aligned, &given);
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
         let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
         self.state.result.instantiations.insert(expr, Instantiation { item: owner, arguments });
@@ -44,8 +44,8 @@ impl ExpressionTyping<'_, '_> {
         self.finish_call(expr, callee, function, params, ret, args)
     }
 
-    /// What the type segment of the callee path writes (`Option::<u8>::default()`): its generic arguments are the arguments of the
-    /// type the `impl` `owner` is written for, so each one gives its parameter.
+    /// What the type segment of the callee path writes (`Option::<u8>::default()`, `W::<16>::mk(..)`): its generic arguments are the arguments of the
+    /// type the `impl` `owner` is written for, so each one, a type or a const, gives its parameter.
     fn learn_from_type_segment(&mut self, inference: &mut Inference<'_>, callee: BodyExpressionId, owner: DeclarationId) {
         let design = self.state.design;
         let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return };
@@ -57,10 +57,14 @@ impl ExpressionTyping<'_, '_> {
             Some(CheckedType::Option(payload)) => vec![GenericValue::Type(*payload)],
             _ => return,
         };
+        let file = self.file_of_expression(callee);
         for (declared, written) in declared_arguments.iter().zip(arguments) {
-            let (GenericValue::Type(declared), GenericArgumentNode::Type(written)) = (declared, written) else { continue };
-            if let Some(written) = self.lower_type_quietly(written) {
-                inference.unify(declared, &written);
+            let written = match written {
+                GenericArgumentNode::Type(written) => self.lower_type_quietly(written).map(GenericValue::Type),
+                GenericArgumentNode::Const(written) => self.generics().const_term(written, file).map(GenericValue::Const),
+            };
+            if let Some(written) = written {
+                inference.unify_value(declared, &written);
             }
         }
     }

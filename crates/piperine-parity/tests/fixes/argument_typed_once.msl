@@ -1,0 +1,182 @@
+//! An argument where a lift may apply is typed once (§3.2.3): what it is found to be decides whether it is passed or lifted,
+//! and nothing is typed a second time. `wrap(Some(3u8), 3u8)` learns `T = u8` from its own arguments before the types the
+//! position may take, so it is an `Option<u8>` lifted once into an `Option<Option<u8>>`: `Some(Some(3))`; `gg(Some(3u8))` lifts
+//! once; `ff(1.0, c.m)` reads the `let` of a child, checked ahead where the argument is typed, and lifts it into the `f64?`.
+//! The parts of a block, a branch, a `match`, a tuple or an array argument are typed at the same position: `h({ 3 })` is a
+//! `u8` lifted, `ht(Some((4, true)))` an `Option<(u8, bool)>` passed. A generic call there learns its type parameter from
+//! its own arguments first, whatever their order (`wrap` and `wrap2`); a literal with no suffix or `None` waits for the types
+//! the position may take and takes the first it may become (`ff(1.0, idt(2.0))` is an `f64` lifted, `gg(idt(None))` a `None`).
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+fn wrap<T>(a: T?, b: T) -> T? { a }
+fn chk(b: Option<Option<u8>>) -> f64 { match b { Some(Some(v)) => if v == 3u8 { 1.0 } else { 2.0 }, Some(None) => 7.0, None => 9.0 } }
+fn gg(b: Option<Option<u8>>) -> f64 { match b { Some(Some(v)) => v as f64, Some(None) => 7.0, None => 9.0 } }
+
+module CheckSource(p: Electrical) { level: f64 = chk(wrap(Some(3u8), 3u8)); }
+analog for CheckSource { v(p, gnd) +> level; }
+
+module GetSource(p: Electrical) { level: f64 = gg(wrap(Some(3u8), 3u8)); }
+analog for GetSource { v(p, gnd) +> level; }
+
+module LiftSource(p: Electrical) { level: f64 = gg(Some(3u8)); }
+analog for LiftSource { v(p, gnd) +> level; }
+
+fn ff(a: f64, b: f64?) -> f64 { if let Some(y) = b { a + y } else { a } }
+
+/// A child whose `let` the parent reads in an argument.
+module Child(p: Electrical) { pub let m = 2.0 * 0.25; }
+analog for Child { v(p, gnd) +> m; }
+
+module ChildLetBench() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let c = Child(b);
+    let r = Resistor { r: 1k }(a, gnd);
+    let r2 = Resistor { r: 1k }(b, gnd);
+}
+analog for ChildLetBench { v(a, gnd) +> ff(1.0, c.m); }
+
+module CheckBench() {
+    signal a: Electrical;
+    let s = CheckSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module GetBench() {
+    signal a: Electrical;
+    let s = GetSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module LiftBench() {
+    signal a: Electrical;
+    let s = LiftSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+fn h(o: Option<u8>) -> u8 { o.unwrap_or(9) }
+fn ht(o: Option<(u8, bool)>) -> u8 { match o { Some((n, true)) => n, _ => 1 } }
+fn ha(o: Option<[u8; 2]>) -> u8 { match o { Some(a) => a[0] + a[1], None => 0 } }
+fn hp(o: (u8, bool)?) -> u8 { match o { Some((n, _)) => n, None => 0 } }
+
+/// Each digit is one argument whose parts are typed at its lift position.
+fn parts(c: bool) -> f64 {
+    let a = h({ 3 });
+    let b = h(if c { 1 } else { 2 });
+    let d = ht(Some((4, true)));
+    let e = ha(Some([1, 2]));
+    let f = ha(Some([7; 2]));
+    let g = hp((5, true));
+    let i = ha([3, 4]);
+    let j = h(match c { true => 6, false => 7 });
+    (a as f64) + 10.0 * (b as f64) + 100.0 * (d as f64) + 1000.0 * (e as f64) + 10000.0 * (f as f64) + 100000.0 * (g as f64) + 1000000.0 * (i as f64) + 10000000.0 * (j as f64)
+}
+
+module PartsBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for PartsBench { v(a, gnd) +> parts(true); }
+
+fn idt<T>(x: T) -> T { x }
+fn pair<T>(a: T, b: T) -> T { a }
+fn wrap2<T>(b: T, a: T?) -> T? { a }
+
+/// Each digit is a generic call at a lift position: 3, 3, 3, 9, 7.
+module LearntSource(p: Electrical) {
+    level: f64 = ff(1.0, idt(2.0)) + 10.0 * ff(1.0, pair(2.0, 3.0)) + 100.0 * (h(idt(3u8)) as f64) + 1000.0 * gg(idt(None)) + 10000.0 * gg(idt(Some(None)));
+}
+analog for LearntSource { v(p, gnd) +> level; }
+
+/// Each digit is a generic call at a lift position: 7, 3, 3, 1, 9.
+module OrderSource(p: Electrical) {
+    level: f64 = gg(Some(idt(None))) + 10.0 * gg(wrap(Some(3u8), Some(4u8))) + 100.0 * gg(wrap2(Some(4u8), Some(3u8))) + 1000.0 * ff(1.0, idt(None)) + 10000.0 * (h(idt(None)) as f64);
+}
+analog for OrderSource { v(p, gnd) +> level; }
+
+module LearntBench() {
+    signal a: Electrical;
+    let s = LearntSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module OrderBench() {
+    signal a: Electrical;
+    let s = OrderSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+/// The same calls whose result is no `Option`, in an analog body: 3, 3, 3.
+module LearntBodyBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for LearntBodyBench { v(a, gnd) +> ff(1.0, idt(2.0)) + 10.0 * ff(1.0, pair(2.0, 3.0)) + 100.0 * (h(idt(3u8)) as f64); }
+
+fn sole<T>(a: T?) -> T? { a }
+
+/// A waiting argument whose own parameter is a lift position (`T?`) also fits the type it lifts from, and a generic call
+/// whose arguments wait is itself waiting: one digit each, 3, 4, 5, 6, 7.
+module LiftedFormSource(p: Electrical) {
+    level: f64 = ff(1.0, sole(2.0)) + 10.0 * (h(sole(4)) as f64) + 100.0 * (h(wrap(5, 6)) as f64) + 1000.0 * gg(sole(6u8)) + 10000.0 * (h(idt(idt(7))) as f64);
+}
+analog for LiftedFormSource { v(p, gnd) +> level; }
+
+module LiftedFormBench() {
+    signal a: Electrical;
+    let s = LiftedFormSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+/// The same calls whose argument is no `Option` of an `Option`, in an analog body: 3, 4, 5, 7.
+module LiftedFormBodyBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for LiftedFormBodyBench { v(a, gnd) +> ff(1.0, sole(2.0)) + 10.0 * (h(sole(4)) as f64) + 100.0 * (h(wrap(5, 6)) as f64) + 1000.0 * (h(idt(idt(7))) as f64); }
+
+/// Two impls of each shape: an `f64` one gives the first value, an `f32` one 20 more, so a wrong pick shows.
+pub struct Twin(f64);
+impl Lift<(f64, f64)> for Twin { fn lift(x: (f64, f64)) -> Twin { Twin(x.0) } }
+impl Lift<(f32, f32)> for Twin { fn lift(x: (f32, f32)) -> Twin { Twin(20.0 + (x.0 as f64)) } }
+impl Lift<[f64; 2]> for Twin { fn lift(x: [f64; 2]) -> Twin { Twin(x[0]) } }
+impl Lift<[f32; 2]> for Twin { fn lift(x: [f32; 2]) -> Twin { Twin(20.0 + (x[0] as f64)) } }
+impl Lift<f64?> for Twin { fn lift(x: f64?) -> Twin { Twin(x.unwrap_or(0.0)) } }
+impl Lift<f32?> for Twin { fn lift(x: f32?) -> Twin { Twin(20.0) } }
+fn tw(a: Twin) -> f64 { a.0 }
+pub struct Scalar(f64);
+impl Lift<f64> for Scalar { fn lift(x: f64) -> Scalar { Scalar(x) } }
+impl Lift<f32> for Scalar { fn lift(x: f32) -> Scalar { Scalar(20.0 + (x as f64)) } }
+fn sc(a: Scalar) -> f64 { a.0 }
+
+/// A literal in one branch or arm and a written type in another: every branch narrows the impls, in either order, so the
+/// `f64` impl is the one left. One digit each: 3, 4, 5, 6, 7, 8, 2, 9, 1.
+module BranchSource(p: Electrical) {
+    level: f64 = tw(if false { (1.5, 2.5) } else { (3.0f64, 0.5) }) + 10.0 * tw(if true { (4.0, 2.5) } else { (0.5f64, 0.5) }) + 100.0 * tw(match 1 { 0 => (1.5, 2.5), _ => (5.0f64, 0.5) }) + 1000.0 * tw(if false { [1.5, 2.5] } else { [6.0f64, 0.5] }) + 10000.0 * tw(if false { Some(1.5) } else { Some(7.0f64) }) + 100000.0 * sc(if false { 1.5 } else { 8.0f64 }) + 1000000.0 * tw(if true { (2.0f64, 0.5) } else { (1.5, 2.5) }) + 10000000.0 * sc(if true { 9.0f64 } else { 1.5 }) + 100000000.0 * tw(match 0 { 0 => (1.0f64, 0.5), _ => (1.5, 2.5) });
+}
+analog for BranchSource { v(p, gnd) +> level; }
+
+module BranchBench() {
+    signal a: Electrical;
+    let s = BranchSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+/// The same with no `Option`, in an analog body: 3, 4, 5, 6, 8, 2, 9, 1.
+module BranchBodyBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for BranchBodyBench { v(a, gnd) +> tw(if false { (1.5, 2.5) } else { (3.0f64, 0.5) }) + 10.0 * tw(if true { (4.0, 2.5) } else { (0.5f64, 0.5) }) + 100.0 * tw(match 1 { 0 => (1.5, 2.5), _ => (5.0f64, 0.5) }) + 1000.0 * tw(if false { [1.5, 2.5] } else { [6.0f64, 0.5] }) + 10000.0 * sc(if false { 1.5 } else { 8.0f64 }) + 100000.0 * tw(if true { (2.0f64, 0.5) } else { (1.5, 2.5) }) + 1000000.0 * sc(if true { 9.0f64 } else { 1.5 }) + 10000000.0 * tw(match 0 { 0 => (1.0f64, 0.5), _ => (1.5, 2.5) }); }
+
+/// A generic call that one impl accepts, its type written on one argument, in either order and impl: 1.5 + 10 * 22.5.
+module OneImplBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for OneImplBench { v(a, gnd) +> sc(pair(1.5f64, 2.5)) + 10.0 * sc(pair(2.5, 1.5f32)); }

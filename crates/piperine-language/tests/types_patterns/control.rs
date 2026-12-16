@@ -304,7 +304,8 @@ fn a_function_name_is_a_function_value() {
     assert_eq!(CheckedSource::local_type(&src, "f"), CheckedType::Fn(vec![CheckedType::F64, CheckedType::F64], Box::new(CheckedType::F64), Capture::nothing()));
     assert_eq!(CheckedSource::local_type(&src, "r"), CheckedType::F64);
     // a call through the value is typed from its signature
-    CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let f = h; let r = f(1.0);"), "E0141", "expected 2 argument(s)");
+    // re-pinned by T172: a function value binds by the one binder, whose `E0141` names the callee and its count
+    CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let f = h; let r = f(1.0);"), "E0141", "`f` takes 2 argument(s), found 1");
     // a function of another signature is no `fn(f64) -> f64`
     CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let r = apply(h, 1.0);"), "E0180", "expected `fn(f64) -> f64`");
     // a parameter of function type is called
@@ -508,4 +509,27 @@ fn direct_and_mutual_recursion_type_check() {
     let pure = "fn p(n: u8) -> f64 { if n == 0 { 1.0 } else { q(n - 1) } }\nfn q(n: u8) -> f64 { p(n) }\n\
                 module Top() { r: f64 = { let f = || q(3); f() }; }";
     CheckedSource::assert_clean(pure);
+}
+
+#[test]
+fn an_underscore_in_a_let_or_closure_annotation_is_inferred() {
+    // §1.2.12, §1.4.4: `_` in the annotation of a `let`, of a closure parameter and in the result of a closure asks for the type
+    // to be inferred, as if the annotation were left out (it was `P0001` "inferred type `_`")
+    let names = ["a", "b", "c", "d", "e"];
+    let body = "let x = 1.5; let a: _ = x; let b: [_; 2] = [x, x]; let c: Option<_> = Some(3u8); let f = |y: _| y * 2.0; let d = f(x); \
+                let g = |y: f64| -> _ { y }; let e = g(x);";
+    let found = CheckedSource::local_types("", body, &names);
+    assert_eq!(found, [CheckedType::F64, CheckedType::Array(Box::new(CheckedType::F64), piperine_language::types::Length::Fixed(2)), CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8))), CheckedType::F64, CheckedType::F64]);
+    // a `_` the initializer gives no part for is `E0181`; a written shape the value does not have is the mismatch `E0180` against
+    // that shape (re-pinned from `E0181`: the `_` of `[_; 2]` is not unfilled, the float is not an array); the written part still
+    // has to fit what is found
+    const UNFILLED: &str = "`_` stands where nothing gives it a type: an initializer or a position that has the type fills it (§1.2.12, §1.4.4)";
+    for (body, code, message) in [
+        ("let y: _;", "E0181", UNFILLED),
+        ("let z: [_; 2] = 1.5;", "E0180", "mismatched types: expected `[_; N]`, found `f64`"),
+        ("let z: [_; 3] = [1.5, 2.5];", "E0180", "mismatched types: expected `[f64; 3]`, found `[f64; 2]`"),
+    ] {
+        let outcome = CheckedSource::outcome(&CheckedSource::source("", body));
+        assert_eq!(outcome, [(code.to_string(), message.to_string())], "{body}");
+    }
 }

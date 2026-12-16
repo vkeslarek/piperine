@@ -6,6 +6,8 @@
 
 
 use piperine_language::pom::{CallClass, Design, BodyExpressionId, BodyExpressionKind, PortKind, Reflect, PomResolution, StructClass};
+use piperine_language::types::Types;
+use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::prelude_design::PreludeDesign;
 
@@ -13,6 +15,15 @@ use piperine_language_fixtures::prelude_design::PreludeDesign;
 struct ClassReading;
 
 impl ClassReading {
+    /// The code and the text of each finding of the check of `Top` in `src`, over the embedded standard library, in source
+    /// order: where the one binder judges the named arguments the resolver links (§3.2.9).
+    fn checked_findings(src: &str) -> Vec<(String, String)> {
+        let design = CheckedSource::design_of(src);
+        let mut found = Types::check(&design, "Top").err().unwrap_or_default();
+        found.sort_by_key(|finding| finding.diagnostic.span().range().start);
+        found.iter().map(|finding| (finding.diagnostic.code.to_string(), CheckedSource::snippet(src, finding).to_string())).collect()
+    }
+
     /// The class of every call of the root file, with the call's text, in source order.
     fn call_classes(design: &Design) -> Vec<(String, CallClass)> {
         (0..design.expression_count())
@@ -645,7 +656,15 @@ module Top() {
 ";
     let design = PreludeDesign::with_prelude(src);
     let found: Vec<(&str, &str)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
-    assert_eq!(found, [("E0140", "q"), ("E0320", "nope"), ("E0186", "y"), ("E0320", "zz"), ("E0140", "b")], "{:?}", design.diagnostics());
+    // the named arguments `q` and `b` are judged by the checker's one binder (§3.2.9), after resolution: `E0140` there, below
+    assert_eq!(found, [("E0320", "nope"), ("E0186", "y"), ("E0320", "zz")], "{:?}", design.diagnostics());
+    let named = "fn f(a: f64) -> f64 { a }
+module R(p: Electrical, n: Electrical) { }
+module Top() { signal s: Electrical; let bad = R(s, s, q: s); }
+analog for Top { let v = f(b: 1.0); }";
+    // `f(b: 1.0)` also leaves its required parameter out: the wrong count, at the call
+    let want = [("E0140", "q"), ("E0141", "f(b: 1.0)"), ("E0140", "b")];
+    assert_eq!(ClassReading::checked_findings(named), want.map(|(code, text)| (code.to_string(), text.to_string())));
     assert!(design.diagnostics().iter().all(|d| d.diagnostic.message.contains("no ")), "{:?}", design.diagnostics());
     // The names that do exist link, the ones that do not stay unresolved.
     let call = |text: &str| (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text().starts_with(text)).unwrap();
@@ -687,41 +706,53 @@ module Top() {
     assert_eq!(params[1].resolution, PomResolution::Unresolved);
 }
 
-/// A named argument that names no parameter written `Option<..>`,
-/// or one an earlier argument bound, is one `E0140` at the name, no `E0161`.
+/// A named argument that names no parameter written `Option<..>`, or one an earlier argument bound, is one `E0140` at the
+/// name, no `E0161`. The resolver links each name to the parameter or port it names and judges nothing; the checker's one
+/// binder reports the `E0140` (§3.2.9), as for a method.
 #[test]
 fn named_argument_errors_are_e0140() {
-    let src = "\
+    let items = "\
 fn g(a: f64, b: Option<f64>, c: Option<f64>) -> f64 { a }
-module R(p: Electrical, n: Electrical, k: Option<f64>) { }
+module R(p: Electrical, n: Electrical) { }
+module G(x: f64, k: Option<f64>) -> f64 { x }
+";
+    let placements = "\
 module Top() {
     signal a: Electrical;
     signal b: Electrical;
-    let ok1 = g(1.0, c: 2.0);
-    let ok2 = g(1.0, c: 2.0, b: 3.0);
-    let ok3 = R(a, b, k: 1.0);
-    let e1 = g(1.0, d: 3.0);
-    let e2 = g(1.0, a: 2.0);
-    let e3 = g(1.0, 2.0, b: 3.0);
-    let e4 = g(1.0, c: 1.0, c: 2.0);
+    let ok3 = G(1.0, k: 1.0);
     let e5 = R(a, b, q: b);
     let e6 = R(a, b, p: a);
 }
 ";
-    let design = PreludeDesign::with_prelude(src);
-    let found: Vec<(&str, &str)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
-    let want = [("E0140", "d"), ("E0140", "a"), ("E0140", "b"), ("E0140", "c"), ("E0140", "q"), ("E0140", "p")];
-    assert_eq!(found, want, "{:?}", design.diagnostics());
+    let body = "\
+analog for Top {
+    let ok1 = g(1.0, c: 2.0);
+    let ok2 = g(1.0, c: 2.0, b: 3.0);
+    let e1 = g(1.0, d: 3.0);
+    let e2 = g(1.0, a: 2.0);
+    let e3 = g(1.0, 2.0, b: 3.0);
+    let e4 = g(1.0, c: 1.0, c: 2.0);
+}
+";
+    let src = format!("{items}{placements}{body}");
+    let design = PreludeDesign::with_prelude(&src);
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    let found = ClassReading::checked_findings(&src);
+    let want = [("E0140", "q"), ("E0140", "p"), ("E0140", "d"), ("E0140", "a"), ("E0140", "b"), ("E0140", "c")];
+    assert_eq!(found, want.map(|(code, text)| (code.to_string(), text.to_string())));
     let args_of = |text: &str| {
         let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text().starts_with(text)).unwrap();
         let BodyExpressionKind::Call { arguments: args, .. } = e.kind() else { panic!("a call") };
         args.iter().map(|a| a.resolution).collect::<Vec<_>>()
     };
     assert!(matches!(args_of("g(1.0, c: 2.0, b: 3.0)")[2], PomResolution::Declaration(_)));
+    // a name links to the parameter it names, bound already or not; one that names none stays unresolved
     let e4 = args_of("g(1.0, c: 1.0, c: 2.0)");
     assert!(matches!(e4[1], PomResolution::Declaration(_)));
-    assert_eq!(e4[2], PomResolution::Unresolved);
-    assert_eq!(args_of("g(1.0, 2.0, b: 3.0)")[2], PomResolution::Unresolved);
+    assert_eq!(e4[1], e4[2]);
+    assert!(matches!(args_of("g(1.0, 2.0, b: 3.0)")[2], PomResolution::Declaration(_)));
+    assert_eq!(args_of("g(1.0, d: 3.0)")[1], PomResolution::Unresolved);
 }
 
 /// A bundle literal that names a field the bundle lacks, or one

@@ -561,6 +561,18 @@ impl BoundCheck<'_, '_> {
         clauses
     }
 
+    /// Whether a bound of the type parameter `param` gives the trait `trait_decl`: the bound is that trait, written by its
+    /// declaration or as the trait of the language it is, or has it among its supertraits (§3.7.3).
+    pub(in crate::types) fn parameter_has_trait(&mut self, param: DeclarationId, trait_decl: DeclarationId) -> bool {
+        let items = self.checker.state.design.language_items();
+        let written = self.checker.generics().bounds_of(param).iter().any(|bound| match bound {
+            GenericBound::Trait { declaration, .. } => *declaration == trait_decl,
+            GenericBound::Library(item) => items.declaration(*item) == Some(trait_decl),
+            _ => false,
+        });
+        written || self.supertrait_of_a_bound(param, trait_decl)
+    }
+
     /// The nature parameter a carrier or a node of `ty` is of (`w: W` with `W: Nature + Resolve<Driven>`), `None` for any
     /// other type.
     fn nature_parameter_of(&self, ty: &CheckedType) -> Option<DeclarationId> {
@@ -660,19 +672,13 @@ impl GenericsSolver<'_, '_> {
         }
     }
 
-    /// A call of a value of a type parameter bounded by `Fn(A) -> R`: its arguments are positional
-    /// only (§3.2.16, `E0140` for a named one) and checked against the bound's inputs.
+    /// A call of a value of a type parameter bounded by `Fn(A) -> R`: a function value, whose arguments the one binder binds
+    /// by position (§3.2.16, `E0140` for a named one), checked against the bound's inputs.
     pub(in crate::types) fn call_through_bound(&mut self, expr: BodyExpressionId, parameter: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
-        if let Some(named) = args.iter().find(|arg| arg.name.is_some()) {
-            let file = self.file_of_expression(expr);
-            self.coded(file, "E0140", named.span, "a call through an `Fn` bound takes its arguments by position (§3.2.16)".to_string(), "positional only");
-            for arg in args {
-                self.expressions().infer(arg.value);
-            }
-            return None;
-        }
         if matches!(self.state.design.declaration_data(parameter).kind, DeclarationKind::Param(_)) {
             let Some(CheckedType::Fn(params, result, _)) = self.module_param_callable(parameter) else { return None };
+            let name = self.state.design.declaration_data(parameter).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+            self.expressions().function_value_arguments_fit(expr, name, params.len(), args)?;
             let views = self.callable_views(parameter);
             self.connect_through_bound(expr, &params, &views, args)?;
             return Some(*result);

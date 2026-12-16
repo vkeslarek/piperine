@@ -334,24 +334,6 @@ impl<'design> Classifier<'design> {
     }
 
 
-    /// Is a declaration's type written `Option<..>`, the enum of `std/option.msl` (§3.2.7)?
-    fn is_written_option(&self, decl: DeclarationId) -> bool {
-        let Some(ty) = self.design.declared_type(decl) else { return false };
-        match &self.design.type_node(ty).kind {
-            BodyTypeKind::Path(p) => self.design.path_node(*p).segments.last().is_some_and(|s| self.design.language_items().names(s.resolution, LanguageItem::Option)),
-            _ => false,
-        }
-    }
-
-
-    /// The declarations whose position a call counts by: the ports of a module,
-    /// the parameters of a function, in order.
-    fn positional_slots(&self, owner: DeclarationId) -> Vec<DeclarationId> {
-        let want: fn(&DeclarationKind) -> bool = if matches!(self.design.declaration_data(owner).kind, DeclarationKind::Module(_)) { Self::is_port } else { Self::is_fn_param };
-        self.design.declaration_data(owner).children.iter().copied().filter(|c| want(&self.design.declaration_data(*c).kind)).collect()
-    }
-
-
     /// Is the declaration kind a module parameter?
     fn is_param(k: &DeclarationKind) -> bool {
         matches!(k, DeclarationKind::Param(_))
@@ -666,36 +648,16 @@ impl<'design> Classifier<'design> {
 
 
 
-    /// What the named arguments of a call name: an optional parameter (a port or a
-    /// function parameter written `Option<..>`) that no earlier argument bound.
-    /// Any other name is `E0140` and its slot stays unresolved (§3.2.9).
-    fn named_arguments(&self, owner: DeclarationId, args: &[BodyArgument], from: DeclarationId, out: &mut Classified) -> Vec<(usize, PomResolution)> {
-        let is_module = matches!(self.design.declaration_data(owner).kind, DeclarationKind::Module(_));
-        let (what, want): (&str, fn(&DeclarationKind) -> bool) = if is_module { ("port", Self::is_port) } else { ("parameter", Self::is_fn_param) };
-        let positional = args.iter().filter(|a| a.name.is_none()).count();
-        let mut bound: Vec<DeclarationId> = self.positional_slots(owner).into_iter().take(positional).collect();
-        let mut links = Vec::new();
-        for (k, a) in args.iter().enumerate() {
-            let Some(name) = &a.name else { continue };
-            let owner_name = self.design.declaration_data(owner).name.as_ref().map_or("", |n| n.text.as_str());
-            match self.child_named(owner, &name.text, want).filter(|d| self.is_written_option(*d)) {
-                Some(d) if !bound.contains(&d) => {
-                    bound.push(d);
-                    links.push((k, PomResolution::Declaration(d)));
-                }
-                Some(_) => {
-                    let message = format!("the {what} `{}` of `{owner_name}` is already bound", name.text);
-                    out.diagnostics.push((self.design.declaration_data(from).file, Diagnostic::new("E0140", message, name.span, "already bound")));
-                }
-                // a name that binds no optional parameter is a field of the named variadic (§3.2.12); T116 types it
-                None if self.design.named_variadic(owner).is_some() => {}
-                None => {
-                    let message = format!("no optional {what} `{}` in `{owner_name}`", name.text);
-                    out.diagnostics.push((self.design.declaration_data(from).file, Diagnostic::new("E0140", message, name.span, "not an optional parameter")));
-                }
-            }
-        }
-        links
+    /// What the named arguments of a call name: the port of a module or the parameter of a function of that name. Whether
+    /// the name may bind it (an optional parameter no earlier argument bound, §3.2.9) is the checker's one binder's to judge
+    /// (`E0140`), as for every callable; a name that names none is left unresolved for it, or is a field of the named
+    /// variadic (§3.2.12).
+    fn named_arguments(&self, owner: DeclarationId, args: &[BodyArgument]) -> Vec<(usize, PomResolution)> {
+        let want: fn(&DeclarationKind) -> bool = if matches!(self.design.declaration_data(owner).kind, DeclarationKind::Module(_)) { Self::is_port } else { Self::is_fn_param };
+        args.iter()
+            .enumerate()
+            .filter_map(|(k, a)| a.name.as_ref().and_then(|name| self.child_named(owner, &name.text, want)).map(|d| (k, PomResolution::Declaration(d))))
+            .collect()
     }
 
 
@@ -725,10 +687,10 @@ impl<'design> Classifier<'design> {
                 Some((module, DeclarationKind::Module(_))) => CallFacts {
                     expression: expr,
                     class,
-                    arguments: self.named_arguments(module, args, from, out),
+                    arguments: self.named_arguments(module, args),
                     params: self.param_block(module, params.as_deref().unwrap_or(&[]), from, out),
                 },
-                Some((func, DeclarationKind::Fn(_))) => CallFacts { expression: expr, class, arguments: self.named_arguments(func, args, from, out), params: Vec::new() },
+                Some((func, DeclarationKind::Fn(_))) => CallFacts { expression: expr, class, arguments: self.named_arguments(func, args), params: Vec::new() },
                 _ => CallFacts { expression: expr, class, arguments: Vec::new(), params: Vec::new() },
             };
             if matches!(class, CallClass::Instance { .. }) {

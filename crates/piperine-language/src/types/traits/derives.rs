@@ -206,6 +206,13 @@ impl TraitTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let owner_type = if self.state.design.language_items().names(owner.resolution, LanguageItem::Option) { self.option_owner_type(file, span, owner.arguments.as_ref()) } else { self.carriers().path_owner_type(file, span, owner.resolution) };
         let Some(ty) = owner_type else { return Some(None) };
+        // `T::default()` of a type parameter: a call through its bound, of the impl its type has in each instance (§3.8.6)
+        if matches!(ty, CheckedType::Param(_))
+            && let Some(function) = self.state.design.language_items().declaration(LanguageItem::DefaultFunction)
+            && argument_count == 0
+        {
+            return Some(self.expressions().trait_function_for(expr, callee, function, ty, &[]));
+        }
         if argument_count != 0 {
             self.report(file, crate::msl::Diagnostic::new("E0141", format!("`default` takes no argument, found {argument_count}"), span, "no argument expected"));
             return Some(None);

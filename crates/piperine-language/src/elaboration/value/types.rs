@@ -204,7 +204,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Struct(s) => ModelTypeKind::Struct { form: Self::fields_form(s.form), fields: self.field_list(decl, substitution) },
             _ => self.enum_kind(decl, substitution),
         };
-        TypeData { name, path: self.declaration_path(decl), origin: self.state.locator.declaration(decl), kind, derives: self.derives_of(decl), instance: None, repr: Default::default() }
+        TypeData { name, path: self.declaration_path(decl), origin: self.state.locator.declaration(decl), kind, derives: self.derives_of(decl, substitution), instance: None, repr: Default::default() }
     }
 
     /// The source's way of writing fields as the IR's.
@@ -263,10 +263,26 @@ impl ValueLowering<'_, '_, '_> {
         ModelTypeKind::Enum { tag_levels: tag.map_or(0, |t| t.tag_levels), variants }
     }
 
-    /// The traits `decl` derives. Every value of the language is copied where it is used (§1.4.6),
-    /// so the generated Rust type always is `Clone` and `Copy`; a carried type needs `PartialEq`
-    /// for its encoding, so `Repr` implies it.
-    fn derives_of(&self, decl: DeclarationId) -> Derives {
+    /// Whether the default of `ty` is the one the IR derives (H.8 rule 4): `None` for an `Option`, the default of each part
+    /// for a tuple and an array, and for a struct that derives `Default` with fields whose defaults are derived; a type that
+    /// writes its own `impl Default` is not.
+    fn default_is_derived(&self, ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Tuple(items) => items.iter().all(|item| self.default_is_derived(item)),
+            CheckedType::Array(element, _) => self.default_is_derived(element),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
+                self.state.types.derives(nominal.declaration, LanguageItem::Default)
+                    && self.state.types.instance_fields(nominal.declaration, nominal).iter().all(|field| self.default_is_derived(&field.value_type))
+            }
+            _ => true,
+        }
+    }
+
+    /// The traits `decl`, its parameters given by `substitution`, derives. Every value of the language is copied where it is
+    /// used (§1.4.6), so the generated Rust type always is `Clone` and `Copy`; a carried type needs `PartialEq` for its
+    /// encoding, so `Repr` implies it. `Default` is derived in the IR only when the default of every field is derived too: a
+    /// field whose type writes its own `impl Default` has a default only the elaborator builds (H.8 rule 4, `methods.rs`).
+    fn derives_of(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> Derives {
         let listed = |item: LanguageItem| self.state.types.derives(decl, item);
         let repr = listed(LanguageItem::Repr);
         Derives {
@@ -276,7 +292,7 @@ impl ValueLowering<'_, '_, '_> {
             eq: listed(LanguageItem::Eq),
             partial_ord: listed(LanguageItem::PartialOrd),
             ord: listed(LanguageItem::Ord),
-            default: listed(LanguageItem::Default),
+            default: listed(LanguageItem::Default) && self.state.types.fields(decl).unwrap_or(&[]).iter().all(|field| self.default_is_derived(&substitution.apply(&field.value_type))),
             debug: listed(LanguageItem::Debug),
             hash: listed(LanguageItem::Hash),
             repr,

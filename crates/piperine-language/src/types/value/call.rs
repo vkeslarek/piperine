@@ -1,19 +1,20 @@
 //! Calls of functions and closures. A call is typed from the declared signature of its callee
 //! after each argument is checked against its parameter; a closure takes its parameter types
-//! from the function type of the parameter it is passed to.
+//! from the function type of the parameter it is passed to. One binder (`bind_arguments`, §3.2)
+//! binds the arguments of a function, a method, a constructor, a core primitive and a placement.
 
 use std::ops::ControlFlow;
 
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, ExpressionNode, FileId, LanguageItem, BodyPatternKind, PomResolution};
+use crate::pom::{BodyArgument, BodyTypeKind, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, Design, ExpressionNode, FileId, LanguageItem, BodyPatternKind, PomResolution};
 use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, MethodCandidates};
+use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, Instantiation, MethodCandidates};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -81,8 +82,9 @@ impl ExpressionTyping<'_, '_> {
             Some(resolution) if self.names_primitive(resolution) => self.builtin_call(expr, *callee),
             Some(PomResolution::Declaration(decl)) => match &self.state.design.declaration_data(decl).kind {
                 DeclarationKind::Fn(_) => self.function_call(expr, *callee, decl, args),
-                // A local that is no function and hides the function of its name is `E0180` (§3.5.4).
-                DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) if self.hidden_function(decl).is_some() && matches!(self.infer(*callee), Some(ty) if !matches!(ty, CheckedType::Fn(..))) => self.hidden_function_call(expr, *callee, decl, args),
+                // A local that is no function and hides the function of its name is `E0180` (§3.5.4); a closure still waiting
+                // for its first call is a function, and this call types it.
+                DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) if self.hidden_function(decl).is_some() && !self.state.values.pending_closures.contains_key(&decl) && matches!(self.infer(*callee), Some(ty) if !matches!(ty, CheckedType::Fn(..))) => self.hidden_function_call(expr, *callee, decl, args),
                 DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_call(expr, decl, args),
                 DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_call(expr, decl, args),
                 DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) if self.hidden_function(decl).is_some() => self.hidden_function_call(expr, *callee, decl, args),
@@ -136,7 +138,7 @@ impl ExpressionTyping<'_, '_> {
     fn value_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         match self.infer(callee) {
             Some(CheckedType::Fn(params, result, _)) => {
-                self.apply(expr, &params, args)?;
+                self.apply_function_value(expr, "the function value".to_string(), &params, args)?;
                 Some(*result)
             }
             found => {
@@ -213,114 +215,108 @@ impl ExpressionTyping<'_, '_> {
 
     /// The typing of a call of `function` once its parameter types and result are known (a generic
     /// function's are the substituted ones): the callee recorded, the arguments bound to the
-    /// parameters, the result the call's type.
+    /// parameters by the one binder (§3.2), the result the call's type.
     pub(in crate::types) fn finish_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, params: Vec<CheckedType>, ret: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
         self.state.result.callees.insert(expr, Callee::Function(function));
         self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone()), Capture::nothing()));
-        let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let required = Self::required_arguments(&params);
-        let named = self.named_parameters(args);
-        self.bind_arguments(expr, &name, &params, required, args, &named)?;
+        let parameters = CallParameters::declared(self, function, 0, &params);
+        self.bind_and_check(expr, &parameters, &params, args, None)?;
         Some(ret)
     }
 
-    /// How many of `params` a call must bind: all but the maximal trailing run of `Option` ones (§3.2).
-    pub(in crate::types) fn required_arguments(params: &[CheckedType]) -> usize {
-        params.len() - params.iter().rev().take_while(|ty| matches!(ty, CheckedType::Option(_))).count()
-    }
-
-    /// [`Self::required_arguments`] of `params` once `args` is known to fit: `E0141`, the arity mismatch, at `span`
-    /// (and `None`) when it holds fewer than the required or more than the declared.
-    pub(in crate::types) fn checked_required_arguments(&mut self, file: FileId, span: Span, params: &[CheckedType], args: &[BodyArgument]) -> Option<usize> {
-        let required = Self::required_arguments(params);
-        if args.len() < required || args.len() > params.len() {
-            let expected = if required == params.len() { required.to_string() } else { format!("{required} to {}", params.len()) };
-            self.arity_mismatch(file, span, expected, args);
-            return None;
-        }
-        Some(required)
-    }
-
-    /// The parameter each argument of a call names (`name: value`, §3.2.4), by its position among the parameters of the
-    /// function or the ports of the core module that declares them; `None` for a positional argument and for a name that
-    /// is no parameter.
-    pub(in crate::types) fn named_parameters(&self, args: &[BodyArgument]) -> Vec<Option<usize>> {
-        args.iter()
-            .map(|arg| match (&arg.name, arg.resolution) {
-                (Some(_), PomResolution::Declaration(param)) => self.state.design.declaration_data(param).parent.and_then(|owner| {
-                    self.state.design.declaration_data(owner).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_))).position(|c| *c == param)
-                }),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// §3.2: binds the arguments of a call of `name` to its parameters. The first `required`
-    /// parameters are required, the rest optional (a function's maximal trailing run of
-    /// `Option<T>` ones, §3.2.7); positional arguments bind in order, a named one binds the
-    /// parameter `named[i]` it names (`None`: it names no parameter, `E0140`; for a function the
-    /// POM has reported that already), a named one for a required parameter is `E0140`
-    /// (§3.2.8), and a required parameter left unbound or an argument past the last parameter
-    /// is `E0141`. An argument of type `T` for `Option<T>` is `Some` of it, one of type
-    /// `Option<T>` is as it is (§3.2.3, §3.2.10). The binding, one slot per parameter, is kept
-    /// per call.
-    pub(in crate::types) fn bind_arguments(&mut self, expr: BodyExpressionId, name: &str, params: &[CheckedType], required: usize, args: &[BodyArgument], named: &[Option<usize>]) -> Option<()> {
-        let binding = self.argument_slots(expr, name, ArgumentShape { parameters: params.len(), required }, args, named);
+    /// The one argument rule of every call (§3.2): `args` bound to `parameters` by [`Self::bind_arguments`], each
+    /// bound argument checked against the type of its parameter in `types`, and the binding recorded with `receiver` (a
+    /// method's `self`) in the first slot. `None` after a binding error.
+    pub(in crate::types) fn bind_and_check(&mut self, expr: BodyExpressionId, parameters: &CallParameters, types: &[CheckedType], args: &[BodyArgument], receiver: Option<BodyExpressionId>) -> Option<Vec<Option<BodyExpressionId>>> {
+        let binding = self.bind_arguments(expr, parameters, args);
         for (value, slot) in &binding.bound {
-            self.check_argument(*value, &params[*slot]);
+            // an argument binds a bare type parameter as it is: nothing is lifted into it (§3.2.3)
+            if parameters.bare[*slot] && !matches!(types[*slot], CheckedType::Carrier { .. }) {
+                self.check(*value, &types[*slot]);
+            } else {
+                self.check_argument(*value, &types[*slot]);
+            }
         }
+        self.record_binding(expr, binding, receiver)
+    }
+
+    /// Records the binding of the call `expr` once it fits, `receiver` (a method's `self`) in the first slot so that the slots
+    /// are the callee's parameters in order, and the `omitted` function of each slot left out: what the elaborator reads (§3.2). `None`, and nothing recorded, when it does not fit.
+    pub(in crate::types) fn record_binding(&mut self, expr: BodyExpressionId, binding: ArgumentBinding, receiver: Option<BodyExpressionId>) -> Option<Vec<Option<BodyExpressionId>>> {
         if !binding.fits {
             return None;
         }
-        self.state.result.bindings.insert(expr, binding.slots);
-        Some(())
-    }
-
-    /// The slots of a call of `name` whose parameters `shape` counts, each argument in the slot of the parameter it binds,
-    /// and its binding errors reported: a second argument for one slot, a named one for a required parameter or one that
-    /// names no parameter is `E0140`, a required parameter left unbound or an argument past the last is `E0141` (§3.2).
-    /// The arguments are not typed against their parameters: the caller does that (an ordinary call by
-    /// [`Self::check_argument`], a probe by the natures of its nodes).
-    pub(in crate::types) fn argument_slots(&mut self, expr: BodyExpressionId, name: &str, shape: ArgumentShape, args: &[BodyArgument], named: &[Option<usize>]) -> ArgumentBinding {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let mut binding = ArgumentBinding { slots: vec![None; shape.parameters], bound: Vec::new(), fits: true };
-        for (i, arg) in args.iter().enumerate() {
-            let slot = if arg.name.is_none() { Some(i) } else { named.get(i).copied().flatten() };
-            match slot {
-                Some(slot) if slot < shape.parameters && binding.slots[slot].is_some() => {
-                    let message = format!("the parameter {} of `{name}` is already bound", slot + 1);
-                    self.coded(file, "E0140", arg.span, message, "already bound");
-                    binding.fits = false;
-                    self.infer(arg.value);
-                }
-                Some(slot) if slot < shape.parameters => {
-                    if arg.name.is_some() && slot < shape.required {
-                        let message = format!("`{name}`: a required parameter, or an `Option` one followed by a required one, is positional only, not bound by name (§3.2.8)");
-                        self.coded(file, "E0140", arg.span, message, "positional only");
-                        binding.fits = false;
-                    }
-                    binding.slots[slot] = Some(arg.value);
-                    binding.bound.push((arg.value, slot));
-                }
-                _ => {
-                    // Past the last parameter, or a name that is no parameter.
-                    if let Some(written) = &arg.name {
-                        let message = format!("no optional parameter `{}` in `{name}`", written.text);
-                        self.coded(file, "E0140", arg.span, message, "not an optional parameter");
-                    }
-                    binding.fits = false;
-                    self.infer(arg.value);
-                }
+        let offset = usize::from(receiver.is_some());
+        for (slot, omission) in binding.omitted.into_iter().enumerate() {
+            if let Some(omission) = omission {
+                self.reach(omission.item);
+                self.state.result.omissions.insert((expr, slot + offset), omission);
             }
         }
-        let unbound = binding.slots[..shape.required].iter().any(Option::is_none);
-        if unbound || args.len() > shape.parameters {
-            let (required, found) = (shape.required, args.len());
-            let message = if required == shape.parameters { format!("`{name}` takes {required} argument(s), found {found}") } else { format!("`{name}` takes {required} to {} arguments, found {found}", shape.parameters) };
-            self.coded(file, "E0141", span, message, "wrong number of arguments");
+        let slots: Vec<Option<BodyExpressionId>> = receiver.map(Some).into_iter().chain(binding.slots).collect();
+        self.state.result.bindings.insert(expr, slots.clone());
+        Some(slots)
+    }
+
+    /// §3.2: the one binder of a function, a method written `x.f(..)` or `T::f(x, ..)`, a constructor, a core
+    /// primitive and a placement. Arguments bind positionally, then the optional parameters (the maximal trailing run
+    /// `parameters` counts as optional) by name or left out, a named argument skipping earlier optional ones. A second
+    /// argument for one slot, a named one for a required parameter or one that names no parameter is `E0140`; a required
+    /// parameter left unbound or an argument past the last is the wrong count of `parameters` (`E0141`, or `E0312` for the
+    /// connections of a module with no result). The arguments are not typed against their parameters: the caller does that
+    /// ([`Self::bind_and_check`] for an ordinary call, a probe by the natures of its nodes, a placement by its ports).
+    pub(in crate::types) fn bind_arguments(&mut self, expr: BodyExpressionId, parameters: &CallParameters, args: &[BodyArgument]) -> ArgumentBinding {
+        let file = self.file_of_expression(expr);
+        let name = parameters.callee.as_str();
+        let mut binding = ArgumentBinding { slots: vec![None; parameters.count], bound: Vec::new(), fits: true, omitted: Vec::new() };
+        for (arg, place) in args.iter().zip(parameters.places(args)) {
+            // a named argument that does not bind is reported at its name
+            let at = arg.name.as_ref().map_or(arg.span, |written| written.span);
+            match place {
+                ArgumentPlace::Slot(slot) => {
+                    binding.slots[slot] = Some(arg.value);
+                    binding.bound.push((arg.value, slot));
+                    continue;
+                }
+                ArgumentPlace::NamedRequired(slot) => {
+                    let parameter = parameters.name_of(slot);
+                    let message = format!("no optional parameter `{parameter}` in `{name}`: a required parameter, or an optional one followed by a required one, is passed by position, not by name (§3.2.7)");
+                    self.coded(file, "E0140", at, message, "positional only");
+                    binding.slots[slot] = Some(arg.value);
+                    binding.bound.push((arg.value, slot));
+                    binding.fits = false;
+                    continue;
+                }
+                ArgumentPlace::AlreadyBound(slot) => {
+                    let message = format!("the parameter `{}` of `{name}` is already bound", parameters.name_of(slot));
+                    self.coded(file, "E0140", at, message, "already bound");
+                }
+                // a callee whose parameters no argument names: the argument holds its place, refused by name
+                ArgumentPlace::Named(slot, callee) => {
+                    callee.refuse_named(self, file, at, name);
+                    if let Some(slot) = slot {
+                        binding.slots[slot] = Some(arg.value);
+                    }
+                }
+                ArgumentPlace::Nowhere => {
+                    if let Some(written) = &arg.name {
+                        let message = format!("no optional parameter `{}` in `{name}`", written.text);
+                        self.coded(file, "E0140", at, message, "not an optional parameter");
+                    }
+                }
+            }
+            binding.fits = false;
+            self.infer(arg.value);
+        }
+        let unbound = binding.slots[..parameters.required].iter().any(Option::is_none);
+        // an argument past the last parameter is a positional one: a named one that binds nothing has its own `E0140`
+        let positional = args.iter().filter(|arg| arg.name.is_none()).count();
+        if unbound || positional > parameters.count {
+            let span = self.state.design.expression_node(expr).span;
+            parameters.wrong_count(self, file, span, args.len());
             binding.fits = false;
         }
+        binding.omitted = binding.slots.iter().zip(&parameters.omitted).map(|(slot, omission)| slot.is_none().then(|| omission.clone()).flatten()).collect();
         binding
     }
 
@@ -377,8 +373,8 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Check each argument against its parameter, in order. Only a function call binds by name
-    /// (`bind_arguments`); the callers of this one take positional arguments.
+    /// Check each argument against its parameter, in order: the rows of the language that take their arguments by position. A
+    /// declared callable and a function value bind by the one binder (`bind_arguments`).
     pub(in crate::types) fn apply(&mut self, expr: BodyExpressionId, params: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
@@ -674,8 +670,7 @@ impl ExpressionTyping<'_, '_> {
                 self.patterns().irrefutable_pattern(file, param.pattern, ty, "a closure parameter");
                 continue;
             };
-            if let Some(annotation) = param.value_type
-                && let Some(written) = self.lower_type(annotation)
+            if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
                 && written != *ty
             {
                 let span = self.state.design.type_node(annotation).span;
@@ -683,7 +678,7 @@ impl ExpressionTyping<'_, '_> {
             }
             self.state.result.locals.insert(*binding, ty.clone());
         }
-        let written = ret.and_then(|annotation| self.lower_type(annotation).map(|ty| (annotation, ty)));
+        let written = self.written_closure_type(*ret, result);
         if let (Some(result), Some((annotation, written))) = (result, &written)
             && written != result
         {
@@ -705,6 +700,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.context = outer;
         self.state.values.places.leave_closure();
         let found = self.settle_result(file, node.span, found?, returned);
+        self.settle_open_annotation(file, *ret, result, &found);
         self.record_closure(expr);
         let captures = self.state.values.closures.get(&expr).is_some_and(|info| !info.captures.is_empty());
         self.state.result.expressions[expr.index()] = Some(CheckedType::Fn(declared.to_vec(), Box::new(found.clone()), Capture::of_closure(captures)));
@@ -726,13 +722,215 @@ impl ExpressionTyping<'_, '_> {
     }
 }
 
-/// How many parameters a call binds and how many of them it must: the shape [`ExpressionTyping::argument_slots`] binds to.
-#[derive(Clone, Copy, Debug)]
-pub(in crate::types) struct ArgumentShape {
+/// The parameters of one callee as the one argument binder reads them (§3.2): how many, how many lead the
+/// trailing optional run, how an argument names one, and what a wrong count is.
+#[derive(Clone, Debug)]
+pub(in crate::types) struct CallParameters {
+    /// The callee as the diagnostics name it.
+    callee: String,
+    /// How an argument names its parameter.
+    naming: ParameterNaming,
     /// Every parameter of the callee.
-    pub(in crate::types) parameters: usize,
-    /// The leading parameters a call must bind: all but the trailing run of `Option` ones (§3.2.7).
-    pub(in crate::types) required: usize,
+    count: usize,
+    /// The leading parameters a call must bind: all but the maximal trailing run of optional ones (§3.2.7).
+    required: usize,
+    /// What a call with a wrong count of arguments is.
+    counting: ArgumentCounting,
+    /// The `omitted` function of each parameter whose type implements `Omittable` (§3.2.2), the value it takes when left
+    /// out; `None` for a parameter whose type does not.
+    omitted: Vec<Option<Instantiation>>,
+    /// Whether each parameter is declared with a bare type parameter for its type, which no `Lift` is tried for (§3.2.3).
+    bare: Vec<bool>,
+}
+
+impl CallParameters {
+    /// The parameters of the declared callable `declaration` (a function, a method, a core primitive, a module) from its
+    /// `offset`-th parameter or port on, one per type of `types`: each named as it is declared, the trailing run of those
+    /// whose type implements `Omittable` optional (§3.2.2), a wrong count `E0141`.
+    pub(in crate::types) fn declared(typing: &mut ExpressionTyping<'_, '_>, declaration: DeclarationId, offset: usize, types: &[CheckedType]) -> CallParameters {
+        let omitted: Vec<Option<Instantiation>> = types.iter().map(|ty| typing.omission(ty)).collect();
+        Self::declared_with(typing.state.design, declaration, offset, omitted)
+    }
+
+    /// The ports of the module `module` a placement connects, one per type of `ports` (`None` for a bundle port, which has
+    /// no type of its own): [`Self::declared`] of its ports, read as connections when `connections` (a module with no result
+    /// and no operand, whose wrong count is `E0312`).
+    pub(in crate::types) fn ports(typing: &mut ExpressionTyping<'_, '_>, module: DeclarationId, ports: &[Option<CheckedType>], connections: bool) -> CallParameters {
+        let omitted: Vec<Option<Instantiation>> = ports.iter().map(|port| port.as_ref().and_then(|ty| typing.omission(ty))).collect();
+        let parameters = Self::declared_with(typing.state.design, module, 0, omitted);
+        if connections { CallParameters { counting: ArgumentCounting::Connections, ..parameters } } else { parameters }
+    }
+
+    /// [`Self::declared`] with the `omitted` function of each parameter whose type implements `Omittable`, `None` for one
+    /// whose type does not.
+    fn declared_with(design: &Design, declaration: DeclarationId, offset: usize, omitted: Vec<Option<Instantiation>>) -> CallParameters {
+        let declared: Vec<DeclarationId> = design
+            .declaration_data(declaration)
+            .children
+            .iter()
+            .copied()
+            .filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)))
+            .skip(offset)
+            .collect();
+        let names: Vec<Option<String>> = declared
+            .iter()
+            .map(|child| design.declaration_data(*child).name.as_ref().map(|name| name.text.clone()))
+            .chain(std::iter::repeat(None))
+            .take(omitted.len())
+            .collect();
+        let bare: Vec<bool> = declared.iter().map(|child| Self::is_bare_type_parameter(design, *child)).chain(std::iter::repeat(false)).take(omitted.len()).collect();
+        let callee = design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let trailing = omitted.iter().rev().take_while(|omission| omission.is_some()).count();
+        CallParameters { callee, naming: ParameterNaming::ByName(names), count: omitted.len(), required: omitted.len() - trailing, counting: ArgumentCounting::Arguments, omitted, bare }
+    }
+
+    /// Whether the parameter `parameter` is declared with a bare type parameter for its type (`a: T`), which its argument
+    /// binds and no `Lift` is tried for (§3.2.3).
+    fn is_bare_type_parameter(design: &Design, parameter: DeclarationId) -> bool {
+        let Some(written) = design.declared_type(parameter) else { return false };
+        let BodyTypeKind::Path(path) = &design.type_node(written).kind else { return false };
+        matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::GenericParam(_)))
+    }
+
+    /// The parameters of a callable no argument names: `count` of them, every one required (§3.2.4).
+    pub(in crate::types) fn positional(callee: String, count: usize, kind: PositionalCallee) -> CallParameters {
+        CallParameters { callee, naming: ParameterNaming::Positional(kind), count, required: count, counting: ArgumentCounting::Arguments, omitted: vec![None; count], bare: vec![false; count] }
+    }
+
+    /// Where each argument of `args` goes (§3.2): an unnamed one to the parameter of its position, a named one to
+    /// the optional parameter of its name, an earlier argument keeping a slot it took. The rule alone, with no diagnostic:
+    /// [`ExpressionTyping::bind_arguments`] reports what does not bind, and a placement that failed reads the slots as they are.
+    pub(in crate::types) fn places(&self, args: &[BodyArgument]) -> Vec<ArgumentPlace> {
+        let mut taken = vec![false; self.count];
+        let mut places = Vec::with_capacity(args.len());
+        for (position, arg) in args.iter().enumerate() {
+            let wanted = match (&arg.name, &self.naming) {
+                (None, _) => Some(position),
+                (Some(written), ParameterNaming::ByName(names)) => names.iter().position(|candidate| candidate.as_deref() == Some(written.text.as_str())),
+                (Some(_), ParameterNaming::Positional(callee)) => {
+                    let slot = (position < self.count && !taken[position]).then_some(position);
+                    if let Some(slot) = slot {
+                        taken[slot] = true;
+                    }
+                    places.push(ArgumentPlace::Named(slot, *callee));
+                    continue;
+                }
+            };
+            let place = match wanted {
+                Some(slot) if slot < self.count && taken[slot] => ArgumentPlace::AlreadyBound(slot),
+                Some(slot) if slot < self.count && arg.name.is_some() && slot < self.required => ArgumentPlace::NamedRequired(slot),
+                Some(slot) if slot < self.count => ArgumentPlace::Slot(slot),
+                _ => ArgumentPlace::Nowhere,
+            };
+            if let ArgumentPlace::Slot(slot) | ArgumentPlace::NamedRequired(slot) = place {
+                taken[slot] = true;
+            }
+            places.push(place);
+        }
+        places
+    }
+
+    /// The name of the parameter of the slot `slot` as the diagnostics write it: its declared name, else its position.
+    fn name_of(&self, slot: usize) -> String {
+        match &self.naming {
+            ParameterNaming::ByName(names) => names.get(slot).cloned().flatten().unwrap_or_else(|| format!("{}", slot + 1)),
+            ParameterNaming::Positional(_) => format!("{}", slot + 1),
+        }
+    }
+
+    /// The slot each parameter takes from `args` by [`Self::places`], `None` where no argument binds it: the binding of a call
+    /// that is read without its diagnostics.
+    pub(in crate::types) fn slots(&self, args: &[BodyArgument]) -> Vec<Option<BodyExpressionId>> {
+        let mut slots = vec![None; self.count];
+        for (arg, place) in args.iter().zip(self.places(args)) {
+            if let ArgumentPlace::Slot(slot) | ArgumentPlace::NamedRequired(slot) | ArgumentPlace::Named(Some(slot), _) = place {
+                slots[slot] = Some(arg.value);
+            }
+        }
+        slots
+    }
+
+    /// The arguments of `args` that take a slot by [`Self::places`], each beside the type in `types` of the parameter it
+    /// binds: what the inference of a generic call learns from (§3.8.5), so that a named argument teaches the parameter it
+    /// names and a left-out one teaches nothing.
+    pub(in crate::types) fn aligned(&self, types: &[CheckedType], args: &[BodyArgument]) -> (Vec<CheckedType>, Vec<BodyArgument>) {
+        args.iter()
+            .zip(self.places(args))
+            .filter_map(|(arg, place)| match place {
+                ArgumentPlace::Slot(slot) | ArgumentPlace::NamedRequired(slot) | ArgumentPlace::Named(Some(slot), _) => types.get(slot).map(|ty| (ty.clone(), arg.clone())),
+                ArgumentPlace::AlreadyBound(_) | ArgumentPlace::Named(None, _) | ArgumentPlace::Nowhere => None,
+            })
+            .unzip()
+    }
+
+    /// The wrong count of a call of these parameters that has `found` arguments, at `span`.
+    fn wrong_count(&self, typing: &mut ExpressionTyping<'_, '_>, file: FileId, span: Span, found: usize) {
+        let (name, required, count) = (&self.callee, self.required, self.count);
+        match self.counting {
+            ArgumentCounting::Arguments => {
+                let message = if required == count { format!("`{name}` takes {required} argument(s), found {found}") } else { format!("`{name}` takes {required} to {count} arguments, found {found}") };
+                typing.coded(file, "E0141", span, message, "wrong number of arguments");
+            }
+            ArgumentCounting::Connections => {
+                let message = format!("`{name}` has {count} port(s), found {found} connection(s)");
+                typing.coded(file, "E0312", span, message, "wrong number of connections");
+            }
+        }
+    }
+}
+
+/// Where one argument of a call goes, by the one rule of [`CallParameters::places`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::types) enum ArgumentPlace {
+    /// The parameter of this slot.
+    Slot(usize),
+    /// The required parameter of this slot, which a name does not bind (§3.2.8, `E0140`).
+    NamedRequired(usize),
+    /// The parameter of this slot, which an earlier argument took (`E0140`).
+    AlreadyBound(usize),
+    /// A named argument to a callee no argument names: the slot of its position, if it has one.
+    Named(Option<usize>, PositionalCallee),
+    /// No parameter: past the last one, or a name that is no parameter (`E0140`).
+    Nowhere,
+}
+
+/// How the arguments of a call name its parameters (§3.2.4).
+#[derive(Clone, Debug)]
+pub(in crate::types) enum ParameterNaming {
+    /// By the name each parameter is declared with, in the order of the parameters (`None` for one with no name).
+    ByName(Vec<Option<String>>),
+    /// No argument names a parameter of this callee.
+    Positional(PositionalCallee),
+}
+
+/// A callee whose parameters no argument names (§3.2.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::types) enum PositionalCallee {
+    /// A struct's or a variant's constructor, whose fields are its parameters.
+    Constructor,
+    /// A function value: a `fn` pointer, a value bounded by `Fn`, a closure (§3.2.16).
+    FunctionValue,
+}
+
+impl PositionalCallee {
+    /// `E0140` at `span` for a named argument to this callee, named `callee`: it has no parameter names (§3.2.4).
+    fn refuse_named(self, typing: &mut ExpressionTyping<'_, '_>, file: FileId, span: Span, callee: &str) {
+        let what = match self {
+            PositionalCallee::Constructor => "a constructor",
+            PositionalCallee::FunctionValue => "a function value",
+        };
+        let message = format!("`{callee}` is {what}, which has no parameter names: its arguments are positional (§3.2.4)");
+        typing.coded(file, "E0140", span, message, "a named argument with no parameter of that name");
+    }
+}
+
+/// What a call with a wrong count of arguments is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ArgumentCounting {
+    /// The arguments of a call: `E0141` (§3.2.6).
+    Arguments,
+    /// The connections of a placement of a module with no result: `E0312` (§8.1.9).
+    Connections,
 }
 
 /// The arguments of one call, bound to its parameters.
@@ -744,6 +942,8 @@ pub(in crate::types) struct ArgumentBinding {
     pub(in crate::types) bound: Vec<(BodyExpressionId, usize)>,
     /// Whether every argument found its slot and every required slot is bound.
     pub(in crate::types) fits: bool,
+    /// The `omitted` function of each slot left out (§3.2.2), in the order of the parameters.
+    pub(in crate::types) omitted: Vec<Option<Instantiation>>,
 }
 
 /// What the lookup of a method on a carrier reaches (§3.7.8): the engine that reads it, or the carrier trait whose impl the

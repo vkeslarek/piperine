@@ -150,9 +150,10 @@ fn a_call_takes_its_declared_result() {
     let (_, d) = CheckedSource::body_diagnostics(FUNCTIONS, "let a = half();");
     assert_eq!(CheckedSource::codes(&d), ["E0141"]);
 
-    // A function takes positional arguments only: the POM refuses a named one (`E0140`).
-    let named = PomSource::with_traits(&CheckedSource::source(FUNCTIONS, "let a = half(a: 1.0);"));
-    assert_eq!(PomSource::codes(&named), ["E0140"]);
+    // A required parameter takes its argument by position: a named one is `E0140`, which the checker's one binder reports
+    // (§3.2.9; the resolver links the name and judges nothing).
+    let (_, named) = CheckedSource::body_diagnostics(FUNCTIONS, "let a = half(a: 1.0);");
+    assert_eq!(CheckedSource::codes(&named), ["E0140"]);
 }
 
 #[test]
@@ -309,9 +310,10 @@ fn a_named_argument_that_is_not_optional_or_bound_is_e0140() {
         ("f(1.0, 2.0, y: 3.0)", "y", "already bound"),
         ("f(1.0, z: 2.0, z: 3.0)", "z", "already bound"),
     ] {
-        let design = PomSource::with_traits(&CheckedSource::source(OPTIONALS, &format!("let r = {call};")));
-        assert_eq!(PomSource::codes(&design), ["E0140"], "{call}");
-        let message = &design.diagnostics()[0].diagnostic.message;
+        // the checker's one binder judges a named argument (§3.2.9), as for a method
+        let (_, found) = CheckedSource::body_diagnostics(OPTIONALS, &format!("let r = {call};"));
+        assert_eq!(CheckedSource::codes(&found), ["E0140"], "{call}");
+        let message = &found[0].diagnostic.message;
         assert!(message.contains(&format!("`{name}`")) && message.contains(reason), "{call}: {message}");
     }
 }
@@ -342,7 +344,7 @@ fn an_option_before_a_required_parameter_is_positional_only() {
     // still unbound, E0141).
     let (src, d) = CheckedSource::body_diagnostics(items, "let r = g(a: 1.0);");
     assert!(CheckedSource::codes(&d).contains(&"E0140".to_string()), "{:?}", CheckedSource::codes(&d));
-    assert!(d.iter().any(|d| d.diagnostic.code == "E0140" && CheckedSource::snippet(&src, d) == "a: 1.0"), "at the named argument");
+    assert!(d.iter().any(|d| d.diagnostic.code == "E0140" && CheckedSource::snippet(&src, d) == "a"), "at the name of the named argument");
 }
 
 #[test]
@@ -429,11 +431,14 @@ fn a_call_through_a_function_value_with_the_wrong_arity_is_e0141() {
     let design = CheckedSource::design_of(&src);
     let d = Types::check(&design, "Top").expect_err("expected diagnostics");
     assert_eq!(CheckedSource::codes(&d), ["E0141"], "{src}");
-    assert!(d[0].diagnostic.message.contains("expected 2 argument(s), found 1"), "{}", d[0].diagnostic.message);
+    // re-pinned by T172: a function value binds by the one binder, whose `E0141` names the callee and its count
+    assert_eq!(d[0].diagnostic.message, "`f` takes 2 argument(s), found 1");
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "f(1.0)");
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 0.5; let r = x.abs(1.0, 2.0);");
     assert_eq!(CheckedSource::codes(&d), ["E0141"], "{src}");
-    assert!(d[0].diagnostic.message.contains("expected 0 argument(s), found 2"), "{}", d[0].diagnostic.message);
+    // re-pinned when methods joined the one binder: a method binds by the one binder of every declared callable (CALL-01 AC 1), whose count names the
+    // callee as a function's and a probe's do; it was the positional check of a function value
+    assert!(d[0].diagnostic.message.contains("`abs` takes 0 argument(s), found 2"), "{}", d[0].diagnostic.message);
     // A probe with three nodes counts as a call does (PI-06 AC 6): it is a call of `v`, bound by the binder of every call.
     let src = "module Top(p: Electrical, q: Electrical) {\n    let a = v(p, q, p);\n}".to_string();
     let design = Design::builder().source("top.msl", &src).build();

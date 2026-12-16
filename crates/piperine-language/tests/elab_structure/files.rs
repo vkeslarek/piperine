@@ -61,6 +61,16 @@ fn include_str_reads_the_file_beside_the_source() {
 }
 
 #[test]
+fn a_constant_read_where_an_argument_may_be_lifted_is_reached() {
+    // §3.2.3, §20: an argument at a `Lift` position is typed once, so the `const` it reads is reached once and stays reached
+    // whether the argument is passed or lifted: the file of `include_str` is read and its absence is `E0612`; the `str?`
+    // parameter is the refusal it is in any position (`P0001`)
+    let source = "const T: str = include_str(\"missing_file.txt\");\nfn pick(s: str?) -> f64 { 1.0 }\nmodule Top() { signal a: Electrical; }\nanalog for Top { v(a, gnd) +> pick(T); }\n";
+    let err = SourceElaboration::run(source, "Top").expect_err("the file is absent");
+    assert_eq!(SourceElaboration::codes(&err), ["E0612", "P0001"]);
+}
+
+#[test]
 fn an_unreadable_file_is_e0612_naming_the_path() {
     // PI-08 AC 3, §20 `E0612`: the report names the resolved path, beside the source file.
     let path = FilePackage::path("unreadable.msl");

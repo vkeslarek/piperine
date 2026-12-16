@@ -127,7 +127,12 @@ impl ValueLowering<'_, '_, '_> {
     /// has been reported is refused by name here, so no position (a statement, a definition, an event expression, a
     /// value input) can drop it silently.
     pub(in crate::elaboration) fn lower_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
-        let lowered = self.lower_expression_unchecked(scope, expr);
+        let lowered = match self.state.types.lifted(expr).filter(|_| !self.state.types.implicit_some(expr)).cloned() {
+            // an argument the checker lifted by a model's own `Lift` impl is that impl's `lift` of it (§3.2.3); the `Some` of
+            // an `Option` is its pair, read where the argument is
+            Some(lift) => self.lower_expression_unchecked(scope, expr).and_then(|written| self.lower_lift(scope, expr, &lift, written)),
+            None => self.lower_expression_unchecked(scope, expr),
+        };
         if lowered.is_none() && self.state.diagnostics.is_empty() {
             self.elaboration.refuse_silent_failure(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::ThisExpression);
         }
@@ -477,10 +482,8 @@ impl ValueLowering<'_, '_, '_> {
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
             (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expression(scope, given)),
-            (None, Some(None)) => {
-                self.refuse(scope.values.file, span, ValueForm::ValueInputLeftOutReadAsValue);
-                None
-            }
+            // A value input its placement leaves out: `Omittable::omitted()` of its type (§3.2.2).
+            (None, Some(None)) => self.structure().lower_omitted_input(scope, decl),
             // a value input of an instance that keeps its own body: the param it is (`hoist.rs`)
             (None, None) if scope.values.frame == 0 && let Some(index) = scope.values.params.get(&decl).copied() => Some(self.emit(Expression::Param(index), ty, origin)),
             // an array of carriers of length 0 read whole is the empty array (§1.2.3)
@@ -592,7 +595,8 @@ impl ValueLowering<'_, '_, '_> {
             // a function generic over a nature takes handles: inlined for the nature it is instantiated at
             if self.digital().is_inlined(instance.item) {
                 let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
-                let inlined = self.digital().inline_emitting_value(scope, instance.item, args, origin);
+                let slots = self.call_slots(expr);
+                let inlined = self.digital().inline_emitting_value(scope, (expr, &slots), instance.item, origin);
                 self.state.constants.set_substitution(outer);
                 return inlined;
             }
@@ -613,7 +617,10 @@ impl ValueLowering<'_, '_, '_> {
         match (class, self.state.types.callee(expr)) {
             _ if self.state.design.call_is_probe(expr) => self.analog().lower_probe(scope, expr, ty, origin),
             // A function that emits is no IR function: its call is inlined where it stands (§19 rule 10).
-            (_, Some(Callee::Function(function))) if self.digital().is_inlined(function) => self.digital().inline_emitting_value(scope, function, args, origin),
+            (_, Some(Callee::Function(function))) if self.digital().is_inlined(function) => {
+                let slots = self.call_slots(expr);
+                self.digital().inline_emitting_value(scope, (expr, &slots), function, origin)
+            }
             // A recursion reached from an `analog` block is expanded where it is called (§3 rule 12, `unroll.rs`).
             (_, Some(Callee::Function(function))) if scope.analog.in_analog_block && self.analog().reaches_recursion(function) => self.analog().lower_expanded_call(scope, expr, function, origin),
             (_, Some(Callee::Function(function))) => {
@@ -632,6 +639,8 @@ impl ValueLowering<'_, '_, '_> {
             // A method of the project is typed (generics T25) and lowered by its own task (T35).
             // `Tr::f(x, ..)` by path: the first argument is the receiver
             (_, Some(Callee::Method(function))) if let Some((receiver, rest)) = args.split_first() => self.lower_method_call(scope, expr, function, *receiver, rest, origin),
+            // `T::default()`: a trait function with no `self` through the bound of its `Self`
+            (_, Some(Callee::Bound { item })) if self.state.types.bound_self(expr).is_some() => self.lower_bound_function_call(scope, expr, item, origin),
             (_, Some(Callee::Bound { item })) if let Some((receiver, rest)) = args.split_first() => self.lower_bound_call(scope, expr, item, *receiver, rest, origin),
             (_, Some(Callee::Method(_) | Callee::Bound { .. })) => {
                 self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);
@@ -663,16 +672,39 @@ impl ValueLowering<'_, '_, '_> {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
             return None;
         };
+        self.lower_slots(scope, expr, function, &binding)
+    }
+
+    /// The arguments of the call `expr`, one per parameter of its callee in parameter order: the checker's binding (§3.2), a
+    /// slot the call leaves out `None` where it stands; for a call the checker records no binding of, the arguments as
+    /// written, by position.
+    pub(in crate::elaboration) fn call_slots(&self, expr: BodyExpressionId) -> Vec<Option<BodyExpressionId>> {
+        if let Some(slots) = self.state.types.binding(expr) {
+            return slots.to_vec();
+        }
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Call { arguments, .. } => arguments.iter().map(|argument| Some(argument.value)).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The arguments `slots` of the call `expr` of `function`, one per parameter in parameter order (the checker's binding,
+    /// §3.2), lowered: an `Option<T>` parameter takes two, its flag and its payload, a parameter left out `(false, zero)`;
+    /// any other parameter left out is `Omittable::omitted()` of its type (§3.2.2). `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_slots(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, slots: &[Option<BodyExpressionId>]) -> Option<Vec<LoweredExpr>> {
         let params: Vec<DeclarationId> = self.state.design.declaration_data(function).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
         let mut lowered = Vec::new();
         let mut ok = true;
-        for (param, slot) in params.iter().zip(binding) {
+        for (index, (param, slot)) in params.iter().zip(slots.iter().copied()).enumerate() {
             match self.typed_local(*param) {
                 Some(CheckedType::Option(payload)) => match self.lower_option_slot(scope, slot, &payload, expr) {
                     Some(pair) => lowered.extend(pair),
                     None => ok = false,
                 },
-                _ => match slot.and_then(|arg| self.lower_expression(scope, arg)) {
+                _ => match match slot {
+                    Some(arg) => self.lower_expression(scope, arg),
+                    None => self.lower_omitted(scope, expr, index),
+                } {
                     Some(arg) => lowered.push(arg),
                     None => ok = false,
                 },

@@ -230,12 +230,11 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_inlined_option_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId) -> Option<Pair> {
         let origin = self.expression_origin(expr);
         let span = self.state.design.expression_node(expr).span;
-        let BodyExpressionKind::Call { arguments: args, .. } = self.state.design.expression_node(expr).kind.clone() else { return None };
-        let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
+        let slots = self.call_slots(expr);
         let (mut stmts, body) = if self.state.types.record_arguments(expr).is_some() {
             self.digital().bind_variadic_arguments(scope, expr, function)?
         } else {
-            self.digital().bind_inlined_arguments(scope, function, &args)?
+            self.digital().bind_inlined_arguments(scope, (expr, &slots), function)?
         };
         let tail = match body.statements.last().map(|s| self.state.design.statement_node(*s).kind.clone()) {
             Some(BodyStatementKind::Expression { expression: expr, semi: false }) => expr,

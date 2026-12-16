@@ -324,11 +324,12 @@ fn a_derive_is_an_impl_and_a_primitive_owns_its_functions() {
     let encoded = GenericSources::standard_found("fn e(x: u8) -> [bool; 8] { u8::encode(x) }\n");
     assert_eq!(GenericSources::codes_of(&encoded), Vec::<String>::new(), "{encoded:?}");
     // `Repr::decode(l)` has no `self`: the first argument is never `Self` (the false `E0187` of `[bool; 8]` not implementing
-    // `Repr`); written through the trait it names no type for `Self` (`E0181`, §3.7.1), and written through the type it is the
-    // call above
+    // `Repr`). Re-pinned by T173, which took the refusal by name away: written with no type, its `Self` is what the expected
+    // `Option<u8>` gives its result `Option<Self>`, so it is the call above; with no type expected it is `E0181`
     let by_trait = GenericSources::standard_found("fn d(l: [bool; 8]) -> Option<u8> { Repr::decode(l) }\n");
-    assert_eq!(GenericSources::codes_of(&by_trait), ["E0181"], "{by_trait:?}");
-    assert!(by_trait[0].diagnostic.message.contains("names no type for `Self`"), "{by_trait:?}");
+    assert_eq!(GenericSources::codes_of(&by_trait), Vec::<String>::new(), "{by_trait:?}");
+    let unknown = GenericSources::standard_found("fn d(l: [bool; 8]) -> bool { let x = Repr::decode(l); true }\n");
+    assert_eq!(GenericSources::codes_of(&unknown), ["E0181"], "{unknown:?}");
 }
 
 #[test]

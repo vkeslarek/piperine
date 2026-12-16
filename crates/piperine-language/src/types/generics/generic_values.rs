@@ -58,14 +58,11 @@ impl GenericsSolver<'_, '_> {
         let type_decl = nominal.declaration;
         let signature = self.generic_signature(type_decl);
         let mut inference = Inference::new(&signature);
-        for (position, value) in values {
-            if let (Some(field), Some(given)) = (layout.get(*position), self.expressions().infer(*value)) {
-                inference.unify(&field.value_type, &given);
-            }
-        }
-        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
-            inference.unify(&open, &expected);
-        }
+        self.learn_from_expected(&mut inference, expr, &open);
+        // the values whose type does not depend on their position first, then the literals and `None`, which take the type
+        // found (and the types a `Lift` position may take) or else their default (§1.4.2)
+        let given: Vec<(CheckedType, BodyExpressionId)> = values.iter().filter_map(|(position, value)| layout.get(*position).map(|field| (field.value_type.clone(), *value))).collect();
+        self.learn_in_stages(&mut inference, &given);
         let substitution = self.complete_arguments(&mut inference, &signature, type_decl, type_decl, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
         self.arguments_satisfy_bounds(&signature, &arguments, (type_decl, &Substitution::new()), file, span)?;

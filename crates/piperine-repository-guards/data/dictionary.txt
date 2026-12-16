@@ -593,6 +593,7 @@ conservation
 conservative
 conserved
 consistent
+consult
 consistently
 constant
 constants
@@ -1684,6 +1685,7 @@ life
 lifecycle
 lifetime
 lift
+lifts
 lifted
 like
 limb
@@ -2013,6 +2015,8 @@ often
 ok
 old
 omega
+omission
+omissions
 omitted
 on
 once
@@ -2170,6 +2174,8 @@ pins
 pipeline
 place
 placed
+placeholder
+placeholders
 placement
 placements
 placer
@@ -3218,6 +3224,7 @@ unfused
 ungenerated
 uniform
 unify
+unifies
 unimplemented
 uninferred
 union

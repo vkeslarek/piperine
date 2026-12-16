@@ -60,6 +60,10 @@ pub struct Types<'d> {
     pub(super) bindings: BTreeMap<BodyExpressionId, Vec<Option<BodyExpressionId>>>,
     pub(super) reached: Vec<DeclarationId>,
     pub(super) somes: BTreeSet<BodyExpressionId>,
+    /// The `omitted` function each parameter left out of a call takes its value from (§3.2.2), by the call and the slot.
+    pub(super) omissions: BTreeMap<(BodyExpressionId, usize), Instantiation>,
+    /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
+    pub(super) lifts: BTreeMap<BodyExpressionId, Instantiation>,
     pub(super) carriers: BTreeMap<DeclarationId, CheckedType>,
     /// The array carriers whose element drives only the elaborator can judge, per instance (`DeferredCoverage`).
     pub(super) deferred_coverage: super::carrier::coverage::DeferredCoverage,
@@ -90,6 +94,9 @@ pub struct Types<'d> {
     pub(super) bound_values: Vec<BoundValues>,
     /// The header of each trait `impl` the check judged: its self type and its trait's arguments (`coherence.rs`).
     pub(super) impl_headers: BTreeMap<DeclarationId, ImplHeader>,
+    /// The `Self` of each call through a bound of a trait function with no `self` (`T::default()`): a type parameter, whose type in
+    /// an instance chooses the impl (`methods.rs`).
+    pub(super) bound_self_types: BTreeMap<BodyExpressionId, CheckedType>,
     pub(super) instantiations: BTreeMap<BodyExpressionId, Instantiation>,
     /// The arguments each call of a generic method gives the method's own parameters, after those of its `impl` (§3.8.5).
     pub(super) method_arguments: BTreeMap<BodyExpressionId, Vec<GenericValue>>,
@@ -155,7 +162,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.defaults == other.defaults && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.defaults == other.defaults && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -171,6 +178,8 @@ impl<'d> Types<'d> {
             bindings: BTreeMap::new(),
             reached: Vec::new(),
             somes: BTreeSet::new(),
+            omissions: BTreeMap::new(),
+            lifts: BTreeMap::new(),
             carriers: BTreeMap::new(),
             deferred_coverage: super::carrier::coverage::DeferredCoverage::default(),
             builtins: BTreeMap::new(),
@@ -189,6 +198,7 @@ impl<'d> Types<'d> {
             associated_reads: BTreeMap::new(),
             bound_values: Vec::new(),
             impl_headers: BTreeMap::new(),
+            bound_self_types: BTreeMap::new(),
             instantiations: BTreeMap::new(),
             method_arguments: BTreeMap::new(),
             record_arguments: BTreeMap::new(),
@@ -250,6 +260,18 @@ impl<'d> Types<'d> {
     /// `Some` of it (§3.2.3).
     pub fn implicit_some(&self, expr: BodyExpressionId) -> bool {
         self.somes.contains(&expr)
+    }
+
+    /// The `lift` function the argument `expr` is passed through (§3.2.3), with the arguments of its `impl` when that is
+    /// generic: `None` for an argument passed as it is.
+    pub fn lifted(&self, expr: BodyExpressionId) -> Option<&Instantiation> {
+        self.lifts.get(&expr)
+    }
+
+    /// The value of the slot `slot` of the call `call` that the call leaves out (§3.2.2): the `omitted` function of the
+    /// parameter's `Omittable` impl, with the arguments of that `impl` when it is generic. `None` for a slot the call binds.
+    pub fn omitted(&self, call: BodyExpressionId, slot: usize) -> Option<&Instantiation> {
+        self.omissions.get(&(call, slot))
     }
 
     /// The arguments the call `call` of a generic method gives the method's own parameters, in their order; `None` for a call
@@ -479,6 +501,12 @@ impl<'d> Types<'d> {
         self.impl_headers.get(&declaration)
     }
 
+    /// The `Self` of the call `call` through a bound of a trait function with no `self` (`T::default()`), a type parameter;
+    /// `None` for any other expression.
+    pub fn bound_self(&self, call: BodyExpressionId) -> Option<&CheckedType> {
+        self.bound_self_types.get(&call)
+    }
+
     /// The `impl Resolve<X, V> for N` a definition or a commit to a carrier of the resolved nature `N`
     /// picked through the type of its value `value` (§5.2.15); `None` for any other expression.
     pub fn drive_impl(&self, value: BodyExpressionId) -> Option<DeclarationId> {
@@ -542,6 +570,19 @@ impl<'d> Types<'d> {
         let signature = super::GenericSignature::of(self.design, owner);
         let mut inference = super::generics::inference::Inference::new(&signature);
         inference.unify(self.local(first)?, receiver);
+        signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
+    }
+
+    /// The arguments of the generic `impl` that declares `function` when its `Self` is `own` (a call through a bound with no
+    /// receiver, `T::default()`): what the type the `impl` is written for gives each parameter when it meets `own`. `None` for a
+    /// function of no generic `impl`, or when `own` leaves a parameter open.
+    pub fn impl_arguments_of_self(&self, function: DeclarationId, own: &CheckedType) -> Option<Vec<GenericValue>> {
+        let owner = self.design.declaration_data(function).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
+        let crate::pom::DeclarationKind::Impl(data) = &self.design.declaration_data(owner).kind else { return None };
+        let written = self.written(data.self_value_type)?;
+        let signature = super::GenericSignature::of(self.design, owner);
+        let mut inference = super::generics::inference::Inference::new(&signature);
+        inference.unify(written, own);
         signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
     }
 

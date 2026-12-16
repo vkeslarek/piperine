@@ -340,10 +340,11 @@ fn a_named_connection_that_is_no_trailing_option_input_is_e0140() {
     // §8.1.9: a name that is no port, a required input, or one already given by position is `E0140`; a required input
     // left out is `E0141`
     let items = "module M(x: f64, y: Option<f64>) -> f64 { x }\n";
-    // the POM reports each bad name before any check runs (`classify.rs`): no such port, a required input, a name twice
+    // the checker's one binder reports each bad name (§3.2.9; the resolver links the name and judges nothing): no such port,
+    // a required input, a name twice
     for call in ["M(1.0, w: 2.0)", "M(y: 2.0, x: 1.0)", "M(1.0, 2.0, y: 3.0)"] {
-        let design = PomSource::with_core(&format!("{NATURES}{items}module Top() {{ let m = {call}; }}\n"));
-        assert_eq!(PomSource::codes(&design), ["E0140"], "{call}");
+        let (_, found) = NatureSource::diagnostics(&format!("{items}module Top() {{ let m = {call}; }}\n"));
+        assert_eq!(CheckedSource::codes(&found), ["E0140"], "{call}");
     }
     let (_, found) = NatureSource::diagnostics(&format!("{items}module Top() {{ let m = M(y: 2.0); }}\n"));
     assert!(CheckedSource::codes(&found).iter().any(|code| code == "E0141" || code == "E0140"), "{:?}", CheckedSource::codes(&found));

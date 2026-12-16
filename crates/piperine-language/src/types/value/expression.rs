@@ -24,17 +24,14 @@ impl ExpressionTyping<'_, '_> {
         self.check_as(expr, expected, "E0180");
     }
 
-    /// `check` of an argument: an `Option<T>` parameter takes a `T` as `Some` of it (§3.2.3).
+    /// `check` of an argument of a call, a connection of a placement or a value of a param block: one that does not unify
+    /// with `expected` is lifted by the one `Lift` impl that accepts it (§3.2.3, `lift.rs`).
     pub(in crate::types) fn check_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
-        if let CheckedType::Option(inner) = expected {
-            self.option_argument(expr, expected, inner);
-            return;
-        }
         if matches!(expected, CheckedType::Carrier { .. }) {
             self.modules().handle_argument(expr, expected);
             return;
         }
-        self.check(expr, expected);
+        self.lifted_argument(expr, expected);
     }
 
     /// `check`, where a mismatch of `expr` itself carries `code` (a rule of the specification
@@ -51,6 +48,11 @@ impl ExpressionTyping<'_, '_> {
                 self.state.result.expressions[expr.index()] = Some(expected.clone());
                 return;
             }
+            // A local bound to a bare float literal is an `f64`: another float type is not fixed by a later use (`E0181`).
+            if self.refuse_float_fixed_later(expr, expected) {
+                self.state.result.expressions[expr.index()] = Some(expected.clone());
+                return;
+            }
             // An item read through a template takes the value type the context wants (§8.4.8, `template_items.rs`).
             if self.modules().template_read_of(expr).is_some() && expected.is_value() {
                 self.infer(expr);
@@ -61,18 +63,28 @@ impl ExpressionTyping<'_, '_> {
             }
             let found = self.expected_flow(expr, &node, file, expected, code);
             self.report_found_mismatch(expr, file, node.span, found.clone(), expected, code);
-            if let Some(found) = &found {
-                self.convert_capture(expr, found, expected);
-            }
-            let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, expected));
-            let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(expected));
-            self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or_else(|| expected.clone()));
+            self.settle_checked(expr, found, expected);
         })
+    }
+
+    /// Records the type of `expr`, checked against `expected` and found to be `found`: the expected type, unless the found one
+    /// carries a length the expected one hides; a closure found where a function pointer is expected is converted to it.
+    pub(super) fn settle_checked(&mut self, expr: BodyExpressionId, found: Option<CheckedType>, expected: &CheckedType) {
+        if let Some(found) = &found {
+            self.convert_capture(expr, found, expected);
+        }
+        let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, expected));
+        let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(expected));
+        self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or_else(|| expected.clone()));
+        // an `f64` a part's float literal gave, which its parent may carry (`(1.5 + 2.5) * 0.5`, `if c { 1.5 } else { 2.5 }`)
+        if *expected == CheckedType::F64 && self.carries_float_default(expr) {
+            self.state.values.float_defaults.insert(expr);
+        }
     }
 
     /// Where the expected type flows into the parts of `expr`, which is `node`: the value of a block or of the arms of an
     /// `if` is where a mismatch is reported. The type the expression is found to have, or `None` after a diagnostic.
-    fn expected_flow(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
+    pub(super) fn expected_flow(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => {
                 self.check_as(*inner, expected, code);
@@ -81,8 +93,9 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Block(block) => self.statements_as(&block.statements, Some(expected), code),
             BodyExpressionKind::Closure { .. } => self.closure(expr, expected),
             BodyExpressionKind::If { condition: cond, then, else_: Some(else_) } => self.if_as(*cond, then, *else_, expected, code),
-            // `100` where an `f64` is required: an integer literal never converts (§1 rule 7).
-            BodyExpressionKind::Literal(lit) if matches!(&lit.kind, LiteralKind::Integer(text) if !FloatText::is(text)) && expected.is_float() => {
+            // `100` where an `f64` is required: an integer literal with no suffix never converts (§1 rule 7); a suffixed one has
+            // its own type, which the mismatch names.
+            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) && expected.is_float() => {
                 self.checker.mismatch_coded(file, node.span, code, &expected.name(self.checker.state.design), "an integer literal");
                 Some(expected.clone())
             }
@@ -102,11 +115,20 @@ impl ExpressionTyping<'_, '_> {
                 let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), &[]);
                 self.modules().template_value(expr, module, &fields, Some(expected))
             }
+            // `..` where a range is expected takes the range's element type (§1.4.4); with none it has no type to give (§1.5.11)
+            BodyExpressionKind::Range { low: None, high: None, .. } if matches!(expected, CheckedType::Range { .. }) => Some(expected.clone()),
+            // `None` where a type other than an `Option` is expected is a mismatch of its own
+            BodyExpressionKind::Path(_) if !matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => {
+                self.checker.mismatch_coded(file, node.span, code, &expected.name(self.checker.state.design), "None");
+                Some(expected.clone())
+            }
             // `None` and `Some(e)` where an `Option<T>` is expected.
             BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => Some(expected.clone()),
-            BodyExpressionKind::Call { arguments: args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match expected {
-                CheckedType::Option(inner) => self.some(expr, args, Some(inner)),
-                _ => self.some(expr, args, None),
+            BodyExpressionKind::Call { arguments: args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match (self.state.values.take_lift_site(expr), expected) {
+                // `Some(e)` at a `Lift` position: `e` is typed against the payload the position may take (`Some` is `fn(T) -> T?`)
+                (Some(alternatives), _) => self.some_at_lift_site(expr, args, &alternatives),
+                (None, CheckedType::Option(inner)) => self.some(expr, args, Some(inner)),
+                (None, _) => self.some(expr, args, None),
             },
             // An integer literal where an integer type is expected takes that type (§1 rule 7).
             BodyExpressionKind::Literal(lit) if expected.is_integer() && matches!(&lit.kind, LiteralKind::Integer(text) if !FloatText::is(text)) => {
@@ -150,6 +172,7 @@ impl ExpressionTyping<'_, '_> {
             // a call, a struct expression and a constructor name may take the arguments of a generic type from the type expected
             BodyExpressionKind::Call { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Path(_) => {
                 self.state.values.call_expected = Some((expr, expected.clone()));
+                self.state.values.deferred_call = self.state.values.lift_site.take_if(|site| site.argument == expr);
                 self.infer(expr)
             }
             _ => self.infer(expr),
@@ -187,7 +210,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `found`, the type `expr` was found to have where `expected` was wanted, is a mismatch of `expr` unless the two are
     /// compatible; an event read is the carrier concern's to report.
-    fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<CheckedType>, expected: &CheckedType, code: &'static str) {
+    pub(super) fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<CheckedType>, expected: &CheckedType, code: &'static str) {
         if let Some(found) = found
             && !self.generics().compatible(expr, &found, expected)
             && found != CheckedType::Never
@@ -228,9 +251,16 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type of `expr` from the expression alone; `None` after a diagnostic.
     pub(in crate::types) fn infer(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        // a value part of a form typed at a `Lift` position is typed at that position
+        if let Some(alternatives) = self.state.values.lift_parts.remove(&expr) {
+            return self.typed_at_lift_site(expr, alternatives);
+        }
         Stack::deep(|| {
             let in_event_position = self.state.values.event_slot == Some(expr);
             let mut ty = self.infer_kind(expr);
+            if ty == Some(CheckedType::F64) && self.carries_float_default(expr) {
+                self.state.values.float_defaults.insert(expr);
+            }
             if ty == Some(CheckedType::Event) && !in_event_position {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
@@ -678,13 +708,13 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Whether `expr` is an integer literal with no suffix: its type comes from its position.
+    /// Whether `expr` is an integer literal with no suffix, through parentheses: its type is the one its position gives.
     pub(super) fn integer_literal_waits(&self, expr: BodyExpressionId) -> bool {
         self.integer_literal_text(expr).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty())
     }
 
     /// The resolution of the callee of the call `expr`.
-    fn callee_resolution_of_call(&self, expr: BodyExpressionId) -> Option<PomResolution> {
+    pub(super) fn callee_resolution_of_call(&self, expr: BodyExpressionId) -> Option<PomResolution> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Call { callee, .. } => self.callee_resolution(*callee),
             _ => None,
@@ -711,37 +741,13 @@ impl ExpressionTyping<'_, '_> {
             PomResolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::ReprWidth) => self.repr_width_path(expr, decl, file, node.span),
             // `None` with no `Option<T>` expected: no type to give it
             PomResolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::OptionNone) => {
-                let message = "`None` has no type here: write it where an `Option<T>` is expected";
-                self.report(file, Diagnostic::new("E0180", format!("mismatched types: {message}"), node.span, "`Option` of what?"));
+                let message = "the type of `None` is fixed by no position: write it where an `Option<T>` is expected, a later use does not give it one (§1.4.4)";
+                self.report(file, Diagnostic::new("E0181", message.to_string(), node.span, "`Option` of what?"));
                 None
             }
             // a primitive type is no value (`bool`, `u8` below)
             PomResolution::Declaration(_) if self.state.design.language_items().primitive(res).is_some() => self.primitive_as_value(*path, file, node.span),
-            PomResolution::Declaration(decl) => {
-                let kind = self.state.design.declaration_data(decl).kind.clone();
-                match kind {
-                    DeclarationKind::Const(c) => self.constant_read(expr, decl, c.value_type),
-                    DeclarationKind::Param(p) => self.lower_type(p.value_type),
-                    // §3.8.3: a const parameter is a const expression of its declared type wherever it is in scope
-                    DeclarationKind::GenericParam(GenericParamData::Const { value_type: ty, .. }) => self.lower_type(ty),
-                    // a bundle is no value (§7 rule 9)
-                    DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.design.is_bundle_owner(decl) => self.modules().bundle_as_value(expr),
-                    DeclarationKind::Port(p) => self.carriers().read_type(decl, p.value_type),
-                    DeclarationKind::Signal(s) => self.carriers().read_type(decl, s.value_type).map(|read| self.modules().generated_read(expr, decl, read)),
-                    DeclarationKind::FnParam(FnParamData::Variadic { .. }) => self.variadic_read(file, node.span, decl),
-                    DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_read(expr, decl, file, node.span),
-                    DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_value(expr, decl, file, node.span),
-                    // §1.2.10: a function's name is a value of type `fn(T..) -> U`
-                    DeclarationKind::Fn(_) => self.function_value(expr),
-                    // §8.4.1 amendment: a module's name is the template `Name {}`, every param at its default
-                    DeclarationKind::Module(_) => self.modules().template_value(expr, decl, &[], None),
-                    DeclarationKind::Alias(_) => self.alias_template(expr, decl),
-                    other => {
-                        self.refuse_with(file, node.span, ValueForm::UsedAsValue, [RefusedForm::declaration_name(&other).to_string()]);
-                        None
-                    }
-                }
-            }
+            PomResolution::Declaration(decl) => self.declaration_value(expr, decl, file, node.span),
             PomResolution::Ground => Some(CheckedType::AnyNode),
             PomResolution::PreludeFamily { .. } => self.primitive_as_value(*path, file, node.span),
             PomResolution::Deferred(_) => match self.carriers().width_read(expr) {
@@ -753,6 +759,40 @@ impl ExpressionTyping<'_, '_> {
             },
             PomResolution::Unresolved => {
                 self.refuse(file, node.span, ValueForm::UnresolvedName);
+                None
+            }
+        }
+    }
+
+    /// The value the path `expr` reads when it names the declaration `decl`, at `span` of `file`: a `const`, a param, a carrier,
+    /// a local, a constructor, a function, a module's template; a name of another kind is no value. `None` after a diagnostic.
+    fn declaration_value(&mut self, expr: BodyExpressionId, decl: crate::pom::DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
+        let kind = self.state.design.declaration_data(decl).kind.clone();
+        match kind {
+            DeclarationKind::Const(c) => self.constant_read(expr, decl, c.value_type),
+            DeclarationKind::Param(p) => self.lower_type(p.value_type),
+            // §3.8.3: a const parameter is a const expression of its declared type wherever it is in scope
+            DeclarationKind::GenericParam(GenericParamData::Const { value_type: ty, .. }) => self.lower_type(ty),
+            // a type parameter names a type: read where a value is, it has no value to give its position (§1.4.4)
+            DeclarationKind::GenericParam(GenericParamData::Type { .. }) => {
+                let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+                self.report(file, Diagnostic::new("E0180", format!("mismatched types: expected a value, found the type parameter `{name}`, which names a type"), span, "a type where a value is"));
+                None
+            }
+            // a bundle is no value (§7 rule 9)
+            DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.design.is_bundle_owner(decl) => self.modules().bundle_as_value(expr),
+            DeclarationKind::Port(p) => self.carriers().read_type(decl, p.value_type),
+            DeclarationKind::Signal(s) => self.carriers().read_type(decl, s.value_type).map(|read| self.modules().generated_read(expr, decl, read)),
+            DeclarationKind::FnParam(FnParamData::Variadic { .. }) => self.variadic_read(file, span, decl),
+            DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_read(expr, decl, file, span),
+            DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_value(expr, decl, file, span),
+            // §1.2.10: a function's name is a value of type `fn(T..) -> U`
+            DeclarationKind::Fn(_) => self.function_value(expr),
+            // §8.4.1 amendment: a module's name is the template `Name {}`, every param at its default
+            DeclarationKind::Module(_) => self.modules().template_value(expr, decl, &[], None),
+            DeclarationKind::Alias(_) => self.alias_template(expr, decl),
+            other => {
+                self.refuse_with(file, span, ValueForm::UsedAsValue, [RefusedForm::declaration_name(&other).to_string()]);
                 None
             }
         }
@@ -879,6 +919,22 @@ impl ExpressionTyping<'_, '_> {
         if else_.is_some() {
             self.patterns().let_pattern(file, pat, ty, init, else_);
             return;
+        }
+        if let Some(t) = ty.filter(|t| self.has_placeholder(*t)) {
+            // `_` is filled by the type of the initializer, which is then checked against the whole written type, so what the
+            // written parts expect flows into it (§1.2.12, `placeholders.rs`); a diagnostic of the first reading is not repeated
+            let found = init.and_then(|init| self.infer(init));
+            let Some(found) = found else {
+                if init.is_none() {
+                    self.lower_type(t);
+                }
+                self.state.values.poisoned.insert(*binding);
+                return;
+            };
+            if !self.fill_checked(file, t, &found) {
+                self.state.values.poisoned.insert(*binding);
+                return;
+            }
         }
         let annotated = match ty {
             Some(t) => match self.lower_type(t).filter(|ty| {

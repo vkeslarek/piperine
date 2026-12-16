@@ -109,9 +109,10 @@ fn option_values_and_their_methods_are_typed() {
     assert_eq!(got, [opt(CheckedType::F64), opt(CheckedType::UnsignedInteger(8)), opt(CheckedType::UnsignedInteger(8)), opt(CheckedType::enumeration(fault)), opt(CheckedType::F64), CheckedType::Bool, CheckedType::Bool, CheckedType::UnsignedInteger(8), CheckedType::F64]);
     assert_eq!(opt(CheckedType::UnsignedInteger(8)).name(&design), "Option<u8>");
 
-    // `None` with nothing to take a type from, and `unwrap_or` of another type, are mismatches.
+    // `None` with nothing to take a type from is `E0181` (§1.4.4: its type is fixed by no position, T175; it was `E0180`), and
+    // `unwrap_or` of another type is a mismatch.
     let (src, d) = CheckedSource::body_diagnostics("", "let x = None;");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0181"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "None");
     let (src, d) = CheckedSource::body_diagnostics("", "let o: Option<u8> = Some(1); let x = o.unwrap_or(1.0);");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);

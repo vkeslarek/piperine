@@ -6099,8 +6099,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C223 (CALL-01 AC 1): `calls::call01_ac1_function_method_written_x_f_t_f` passes (`lang-types-values`)
-- [ ] C386 (edge case 10): `calls::edge10_fn_f_u8_b_u8_c_u8` passes (`lang-types-values`)
+- [x] C223 (CALL-01 AC 1): `calls::call01_ac1_function_method_written_x_f_t_f` passes (`lang-types-values`)
+- [x] C386 (edge case 10): `calls::edge10_fn_f_u8_b_u8_c_u8` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/calls.rs`
 **Gate**: Build; Run lang-types-values
@@ -6119,7 +6119,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C224 (CALL-01 AC 2): `calls::call01_ac2_optional_parameter_left_out_value_omittable_omitted` passes (`lang-types-values`)
+- [x] C224 (CALL-01 AC 2): `calls::call01_ac2_optional_parameter_left_out_value_omittable_omitted` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/calls.rs`
 **Gate**: Build; Run lang-types-values
@@ -6138,11 +6138,11 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C225 (CALL-01 AC 3): `calls::call01_ac3_argument_does_not_unify_parameter_s_type` passes (`lang-types-values`)
-- [ ] C226 (CALL-01 AC 4): `calls::call01_ac4_argument_unifies_parameter_s_type_pass_not` passes (`lang-types-values`)
-- [ ] C227 (CALL-01 AC 5): `calls::call01_ac5_consult_lift_only_argument_call_connection_placement` passes (`lang-types-values`)
-- [ ] C228 (CALL-01 AC 6): `calls::call01_ac6_parameter_s_type_bare_type_parameter_argument` passes (`lang-types-values`)
-- [ ] C387 (edge case 11): `calls::edge11_fn_g_b_u8_called_g_some` passes (`lang-types-values`)
+- [x] C225 (CALL-01 AC 3): `calls::call01_ac3_argument_does_not_unify_parameter_s_type` passes (`lang-types-values`)
+- [x] C226 (CALL-01 AC 4): `calls::call01_ac4_argument_unifies_parameter_s_type_pass_not` passes (`lang-types-values`)
+- [x] C227 (CALL-01 AC 5): `calls::call01_ac5_consult_lift_only_argument_call_connection_placement` passes (`lang-types-values`)
+- [x] C228 (CALL-01 AC 6): `calls::call01_ac6_parameter_s_type_bare_type_parameter_argument` passes (`lang-types-values`)
+- [x] C387 (edge case 11): `calls::edge11_fn_g_b_u8_called_g_some` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/calls.rs` (a test per clause, R-16)
 **Gate**: Build; Run lang-types-values
@@ -6161,7 +6161,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C229 (CALL-01 AC 7): `calls::call01_ac7_named_argument_given_function_value_fn_pointer` passes (`lang-types-values`)
+- [x] C229 (CALL-01 AC 7): `calls::call01_ac7_named_argument_given_function_value_fn_pointer` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/calls.rs`
 **Gate**: Build; Run lang-types-values
@@ -6181,7 +6181,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C230 (CALL-02 AC 1): `expected_types::call02_ac1_literal_none_closure_parameter_generic_constructor_trait` passes (`lang-types-values`)
+- [x] C230 (CALL-02 AC 1): `expected_types::call02_ac1_literal_none_closure_parameter_generic_constructor_trait` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values
@@ -6200,7 +6200,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C231 (CALL-02 AC 2): `generics::call02_ac2_infer_generic_const_arguments_arguments_param_block` passes (`lang-types-generics`)
+- [x] C231 (CALL-02 AC 2): `generics::call02_ac2_infer_generic_const_arguments_arguments_param_block` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generics.rs`
 **Gate**: Build; Run lang-types-generics
@@ -6219,7 +6219,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C232 (CALL-02 AC 3): `expected_types::call02_ac3_type_none_float_literal_fixed_only_later` passes (`lang-types-values`)
+- [x] C232 (CALL-02 AC 3): `expected_types::call02_ac3_type_none_float_literal_fixed_only_later` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values
@@ -6238,7 +6238,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C233 (CALL-02 AC 4): `expected_types::call02_ac4_written_type_let_closure_expression_s_generic` passes (`lang-types-values`)
+- [x] C233 (CALL-02 AC 4): `expected_types::call02_ac4_written_type_let_closure_expression_s_generic` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values
@@ -6257,7 +6257,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `control::an_underscore_in_a_let_or_closure_annotation_is_inferred` passes (`lang-types-patterns`)
+- [x] `control::an_underscore_in_a_let_or_closure_annotation_is_inferred` passes (`lang-types-patterns`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_patterns/control.rs`
 **Gate**: Build; Run lang-types-patterns
@@ -8955,6 +8955,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 - [ ] `option_unwrap::*` pass (`transpile-analog`)
 - [ ] `options::*` pass (`lang-elab-values`)
+- [ ] `opt(mk::<f64?>())` runs in an analog body
 
 **Tests**: every target of `piperine-language` and `transpile-analog`
 **Gate**: Build; Run lang-elab-values; Run transpile-analog

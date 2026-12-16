@@ -10,10 +10,11 @@ use crate::pom::{BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKin
 use crate::types::generics::bounds::BoundCheck;
 use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
+use super::call::CallParameters;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
-use crate::types::{Builtin, Callee, ConstTerm, GenericValue, Length, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
+use crate::types::{Builtin, Callee, ConstTerm, GenericSignature, GenericValue, Length, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -65,7 +66,8 @@ impl ExpressionTyping<'_, '_> {
         let mut inference = Inference::new(&signature);
         inference.unify(own, recv_ty);
         // a parameter of the `impl` the receiver leaves open is given by the arguments (`k` of `a.shl(k)`, §3.8.5)
-        self.generics().open_argument_types(&mut inference, rest, args);
+        let (aligned, given) = CallParameters::declared(self, function, 1, rest).aligned(rest, args);
+        self.generics().open_argument_types(&mut inference, &aligned, &given);
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
         // §3.8.7: the receiver's types satisfy the bounds of the `impl` (`impl<T: PartialEq, const N: usize> [T; N]`)
@@ -84,11 +86,14 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn trait_path_call(&mut self, expr: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        // the first argument is the `self`, so a call with none misses it (a function with no `self` is called through a type,
-        // `associated_items.rs`)
+        let takes_self = self.state.design.declaration_data(function).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
+        // a function with no `self` has no first argument to be `Self`: written as `Tr::f(..)` its `Self` is the type the
+        // position expects (§1.4.4, `Default::default()`)
+        if !takes_self {
+            return self.trait_function_of_expected_type(expr, function, args);
+        }
         let Some((first, rest)) = args.split_first() else {
-            let declared = self.state.design.declaration_data(function).children.iter().filter(|child| matches!(&self.state.design.declaration_data(**child).kind, DeclarationKind::FnParam(_))).count();
-            self.arity_mismatch(file, span, declared.to_string(), args);
+            self.arity_mismatch(file, span, 1, args);
             return None;
         };
         if let Some(read) = self.carrier_trait_call(expr, function, first.value, rest) {
@@ -156,8 +161,99 @@ impl ExpressionTyping<'_, '_> {
         match self.state.design.declaration_data(declared).kind {
             DeclarationKind::Struct(_) => Some(CheckedType::structure(declared)),
             DeclarationKind::Enum(_) => Some(CheckedType::enumeration(declared)),
+            // `T::default()`: a type parameter, whose bounds give its functions (§3.8.6)
+            DeclarationKind::GenericParam(crate::pom::GenericParamData::Type { .. }) => Some(CheckedType::Param(declared)),
             _ => None,
         }
+    }
+
+    /// `Tr::f(args)` of a function the trait `Tr` declares with no `self`: its `Self` is what the type the position expects of
+    /// the call gives the function's result (§1.4.4: `Self` of `let q: Q = Default::default()`, `u8` of `Repr::decode(l)` where
+    /// an `Option<u8>` is expected); with none, nothing fixes `Self` and the call is `E0181`.
+    fn trait_function_of_expected_type(&mut self, expr: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expr).kind else { return None };
+        let trait_declaration = self.state.design.declaration_data(function).parent?;
+        let (_, result) = self.declared_signature(function)?;
+        let expected = self.state.values.take_expected_call_type(expr);
+        let signature = GenericSignature::trait_self(self.state.design, trait_declaration);
+        let mut inference = Inference::new(&signature);
+        if let Some(expected) = &expected {
+            inference.unify(&result, expected);
+        }
+        let Some(GenericValue::Type(own)) = inference.found().get(trait_declaration).cloned() else {
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            self.coded(file, "E0181", span, format!("the type `Self` of `{name}` is fixed by no receiver and no type expected here: write the type, `T::{name}(..)`, or the type of the position (§1.4.4)"), "`Self` is not known");
+            for arg in args {
+                self.infer(arg.value);
+            }
+            return None;
+        };
+        // the impl that is chosen reads the type expected too, when it has parameters to give from it
+        if let Some(expected) = expected {
+            self.state.values.restore_expected_call_type(expr, expected);
+        }
+        self.trait_function_for(expr, callee, function, own, args)
+    }
+
+    /// The call `expr` of `function`, declared by a trait with no `self`, for `own` as its `Self`: the impl of `own` gives it,
+    /// `E0187` when `own` does not implement the trait. `None` after a diagnostic.
+    pub(in crate::types) fn trait_function_for(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, own: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
+        let trait_decl = self.state.design.declaration_data(function).parent?;
+        // `Self` a type parameter whose bounds give the trait (`T::default()`, or `Default::default()` where a `T: Default` is
+        // wanted): the call goes through the bound, as a method of the parameter does
+        if let CheckedType::Param(parameter) = own
+            && BoundCheck::new(self).parameter_has_trait(parameter, trait_decl)
+        {
+            return self.trait_function_through_bound(expr, callee, function, own, args);
+        }
+        let table = std::rc::Rc::clone(&self.state.traits);
+        let Some(chosen) = table.implementation(function, &own, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound)) else {
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", own.name(self.checker.state.design)), "a type that does not implement the trait");
+            for arg in args {
+                self.infer(arg.value);
+            }
+            return None;
+        };
+        // an impl with parameters of its own (`impl<T> Default for Option<T>`) is called as its associated function is, its
+        // parameters read from the type expected and the arguments (`associated_call`)
+        if chosen != function && let Some(owner) = self.generic_impl_of(chosen) {
+            self.reach(chosen);
+            return self.associated_call(expr, callee, chosen, owner, args);
+        }
+        let (params, ret) = self.declared_signature(function)?;
+        let mut substitution = Substitution::new();
+        substitution.bind(trait_decl, GenericValue::Type(own.clone()));
+        let params: Vec<CheckedType> = params.iter().map(|param| self.settle_repr_width(trait_decl, &own, substitution.apply(param))).collect();
+        let ret = self.settle_repr_width(trait_decl, &own, substitution.apply(&ret));
+        let typed = self.finish_call(expr, callee, function, params, ret, args)?;
+        // the call runs the function of the impl the type chose, the one `Q::f(..)` names written through the impl (§3.7.8)
+        if chosen != function && self.state.design.declaration_data(chosen).parent.is_some_and(|owner| matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Impl(_))) {
+            self.reach(chosen);
+            self.state.result.callees.insert(expr, Callee::Function(chosen));
+        }
+        Some(typed)
+    }
+
+    /// The call `expr` of `function`, declared by a trait with no `self`, for `Self` the type parameter `own` whose bounds give
+    /// the trait (§3.8.6): typed by the trait's signature with `Self` as `own`, and recorded as a call through the bound with
+    /// `own` as its `Self`; the function that runs is the one of the impl for the type `own` stands for, chosen where the
+    /// generic item is instantiated, so the function of every impl is reached, as for a method through a bound.
+    fn trait_function_through_bound(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, own: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
+        let trait_decl = self.state.design.declaration_data(function).parent?;
+        self.reach(function);
+        let implementations = self.state.traits.implementations_of(function);
+        implementations.into_iter().for_each(|item| self.reach(item));
+        let (params, ret) = self.declared_signature(function)?;
+        let mut substitution = Substitution::new();
+        substitution.bind(trait_decl, GenericValue::Type(own.clone()));
+        let params: Vec<CheckedType> = params.iter().map(|param| substitution.apply(param)).collect();
+        let typed = self.finish_call(expr, callee, function, params, substitution.apply(&ret), args)?;
+        self.state.result.callees.insert(expr, Callee::Bound { item: function });
+        self.state.result.bound_self_types.insert(expr, own);
+        Some(typed)
     }
 
     /// `u8::decode(l)`, `u8::encode(x)`: a function of a trait named through a primitive, which the POM leaves for the checker
@@ -391,7 +487,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A call `recv.name(args)` of the method `function` of the project: the receiver is the `self`
-    /// argument, the arguments bind to the parameters after it, and the call records
+    /// argument, the arguments bind to the parameters after it by the one binder (§3.2), and the call records
     /// `Callee::Method(function)`. `None` after a refusal.
     pub(in crate::types) fn method_call_of(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         self.method_arguments_fit(expr, function)?;
@@ -421,9 +517,10 @@ impl ExpressionTyping<'_, '_> {
         let callee = if matches!(recv_ty, CheckedType::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
         self.state.result.callees.insert(expr, callee);
         let outer = self.state.generics.replace_length_under(under);
-        let applied = self.apply(expr, &rest, args);
+        let parameters = CallParameters::declared(self, function, 1, &rest);
+        let bound = self.bind_and_check(expr, &parameters, &rest, args, Some(recv));
         self.state.generics.replace_length_under(outer);
-        applied?;
+        bound?;
         Some(ret)
     }
 
@@ -451,9 +548,10 @@ impl ExpressionTyping<'_, '_> {
             None => (called.params, called.result, Vec::new()),
         };
         let outer = self.state.generics.replace_length_under(under);
-        let applied = self.apply(expr, &params, args);
+        let parameters = CallParameters::declared(self, function, 1, &params);
+        let bound = self.bind_and_check(expr, &parameters, &params, args, Some(recv));
         self.state.generics.replace_length_under(outer);
-        applied?;
+        bound?;
         self.state.result.methods.insert(expr, row);
         Some(match (result, row.result_can_run_backward(recv_ty)) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },

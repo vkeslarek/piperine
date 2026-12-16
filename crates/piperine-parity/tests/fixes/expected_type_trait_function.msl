@@ -1,0 +1,52 @@
+//! A trait function with no `self` runs for the `Self` the position expects (§1.4.4): `let q: Q = Default::default();` is the
+//! `default` of the `impl Default for Q`, as `Q::default()` is, in a function body and in a param value.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+struct Q(f64);
+impl Default for Q { fn default() -> Q { Q(0.75) } }
+
+fn by_expected_type() -> f64 { let q: Q = Default::default(); q.0 }
+fn by_written_type() -> f64 { let q = Q::default(); q.0 }
+
+fn by_option() -> f64 { let d: f64? = Default::default(); if let Some(x) = d { x } else { 0.25 } }
+
+module OptionSource(p: Electrical) {}
+analog for OptionSource { v(p, gnd) +> by_option(); }
+
+module BodySource(p: Electrical) {}
+analog for BodySource { v(p, gnd) +> by_expected_type(); }
+
+module WrittenSource(p: Electrical) {}
+analog for WrittenSource { v(p, gnd) +> by_written_type(); }
+
+module ParamSource(p: Electrical) { level: Q = Default::default(); }
+analog for ParamSource { v(p, gnd) +> level.0; }
+
+module BodyBench() {
+    signal a: Electrical;
+    let s = BodySource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module WrittenBench() {
+    signal a: Electrical;
+    let s = WrittenSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module ParamBench() {
+    signal a: Electrical;
+    let s = ParamSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module OptionBench() {
+    signal a: Electrical;
+    let s = OptionSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}

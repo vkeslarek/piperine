@@ -106,6 +106,8 @@ impl ExpressionTyping<'_, '_> {
             BodyTypeKind::Tuple(items) if items.is_empty() => Some(CheckedType::Unit),
             BodyTypeKind::Tuple(items) => self.tuple_type(items),
             BodyTypeKind::Array { element: elem, len } => self.array_type(file, node.span, *elem, *len),
+            // a `_` paired with the type found where it is written (`placeholders.rs`)
+            BodyTypeKind::Infer if self.state.values.fills.contains_key(&ty) => self.state.values.fills.get(&ty).cloned(),
             BodyTypeKind::Flip(_) | BodyTypeKind::Infer => {
                 self.refuse_type(file, ty);
                 None
@@ -121,12 +123,14 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Type node `ty`, a `flip` or a `_`, has no type here: `_` in the signature of an item is `E0181` (§1.2.12), and either
-    /// anywhere else is refused by name.
+    /// Type node `ty`, a `flip` or a `_`, has no type here: `_` in the signature of an item is `E0181` (§1.2.12), so is a `_`
+    /// no initializer, closure call or position gives a type (§1.4.4), and a `flip` here is refused by name.
     fn refuse_type(&mut self, file: FileId, ty: BodyTypeId) {
         let node = self.state.design.type_node(ty).clone();
         if matches!(node.kind, BodyTypeKind::Infer) && self.stands_in_item_signature(ty) {
             self.coded(file, "E0181", node.span, "`_` in the signature of an item: an item's types are written (§1.2.12)".to_string(), "type of the item unknown");
+        } else if matches!(node.kind, BodyTypeKind::Infer) {
+            self.coded(file, "E0181", node.span, "`_` stands where nothing gives it a type: an initializer or a position that has the type fills it (§1.2.12, §1.4.4)".to_string(), "type unknown");
         } else {
             self.refuse(file, node.span, RefusedForm::type_form(&node.kind));
         }
@@ -155,7 +159,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type nodes written directly inside type node `ty`: the elements of a tuple, the element of an array, the type
     /// under `flip`, the parameters and result of a function pointer, and the type arguments of a path.
-    fn types_inside(&self, ty: BodyTypeId) -> Vec<BodyTypeId> {
+    pub(super) fn types_inside(&self, ty: BodyTypeId) -> Vec<BodyTypeId> {
         let design = self.state.design;
         match &design.type_node(ty).kind {
             BodyTypeKind::Tuple(items) => items.clone(),

@@ -38,7 +38,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The type a placement of `module` has: its result type, or the module itself.
-    pub(super) fn placement_type(&mut self, module: DeclarationId) -> Option<CheckedType> {
+    pub(in crate::types) fn placement_type(&mut self, module: DeclarationId) -> Option<CheckedType> {
         let DeclarationKind::Module(m) = &self.state.design.declaration_data(module).kind else { return None };
         match m.return_type {
             Some(ret) => self.expressions().lower_type(ret),

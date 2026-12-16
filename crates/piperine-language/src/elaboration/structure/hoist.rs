@@ -31,7 +31,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::reach::placement_params::PlacementSite;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
-use crate::pom::{BehaviorKind, BindingOrigin, CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, LanguageItem, PomResolution, PortArguments, StructClass, SyntaxUnaryOperator};
+use crate::pom::{BehaviorKind, BindingOrigin, CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, LanguageItem, PomResolution, StructClass, SyntaxUnaryOperator};
 use crate::types::{Callee, Types};
 
 /// Whether a placement of a module that takes a value input keeps an instance of its own instead of being hoisted into its
@@ -149,11 +149,21 @@ struct OpenedFrame<'a> {
     name: &'a str,
     /// The ports of `module`.
     ports: &'a [DeclarationId],
-    /// The arguments of the placement, by port.
-    bound: &'a PortArguments<'a>,
+    /// The argument of the placement in the slot of each port, by the checker's one binder (§3.2); `None` where none binds it.
+    bound: &'a [Option<BodyExpressionId>],
 }
 
 impl StructureLowering<'_, '_, '_> {
+    /// The argument in the slot of each port of the placement `call` written with `args`: the binding the checker's one binder
+    /// recorded (§3.2), or, for a placement through an `Fn` bound, whose connections are positional only (§3.2.16), the
+    /// arguments in their order.
+    fn placement_slots(&self, call: BodyExpressionId, args: &[crate::pom::BodyArgument]) -> Vec<Option<BodyExpressionId>> {
+        match self.state.types.binding(call) {
+            Some(slots) => slots.to_vec(),
+            None => args.iter().map(|arg| Some(arg.value)).collect(),
+        }
+    }
+
     /// The key of the placement `call` read or hoisted in `scope`: the iteration of the generation `for`s around it that the
     /// code being lowered sits in.
     pub(super) fn placement_key(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> PlacementKey {
@@ -263,6 +273,15 @@ impl StructureLowering<'_, '_, '_> {
     /// lowered in the caller's frame. `None` when the frame has no such input (the read is not one).
     pub(in crate::elaboration) fn input_of(&self, scope: &ElaboratorScope, decl: DeclarationId) -> Option<Option<BodyExpressionId>> {
         self.state.structure.frames.get(scope.values.frame).and_then(|f| f.inputs.get(&decl)).copied()
+    }
+
+    /// A read of the value input `decl` of the frame `scope.frame` that its placement leaves out: `Omittable::omitted()` of
+    /// its type (§3.2.2), lowered in the caller's frame. `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_omitted_input(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId) -> Option<LoweredExpr> {
+        let frame = &self.state.structure.frames[scope.values.frame];
+        let (call, module) = (frame.call?, frame.module);
+        let slot = self.state.design.declaration_data(module).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_))).position(|port| *port == decl)?;
+        self.in_caller(scope, |this, scope| this.values().lower_omitted(scope, call, slot))
     }
 
     /// Lower `expr`, the caller's expression of an input of the frame `scope.frame`, in the
@@ -385,14 +404,15 @@ impl StructureLowering<'_, '_, '_> {
         frame.substitution = substitution.clone();
         let mut node_ports = Vec::new();
         let mut out_ports = Vec::new();
-        let bound = PortArguments::bind(self.state.design, module, args);
+        let bound = self.placement_slots(call, args);
         for (k, port) in ports.iter().enumerate() {
+            let argument = bound.get(k).copied().flatten();
             if self.is_value_input(*port) {
-                frame.inputs.insert(*port, bound.at(k).map(|a| a.value));
+                frame.inputs.insert(*port, argument);
             } else if self.state.types.carrier(*port).is_none() || self.state.types.node_array(*port).is_some() {
-                node_ports.push((*port, bound.at(k).map(|a| a.value)));
+                node_ports.push((*port, argument));
             } else if self.is_out_port(*port) {
-                out_ports.push((*port, bound.at(k).map(|a| a.value)));
+                out_ports.push((*port, argument));
             }
         }
         // An `out` carrier port is the caller's own carrier for its argument: what the callee commits, the caller's carrier holds.
@@ -477,17 +497,17 @@ impl StructureLowering<'_, '_, '_> {
         self.digital().lower_carriers(index, module);
         // A discrete `in` value input: the hoisted carrier, driven by the caller's expression.
         for (position, port) in ports.iter().enumerate() {
-            let Some(arg) = bound.at(position) else { continue };
+            let Some(arg) = bound.get(position).copied().flatten() else { continue };
             // an `out` port is the caller's carrier itself, driven by the callee alone
             if self.is_out_port(*port) {
                 continue;
             }
             let Some(carrier) = self.state.structure.frames[index].carriers.get(port).copied() else { continue };
-            let origin = self.expression_origin(arg.value);
+            let origin = self.expression_origin(arg);
             let wanted = self.state.digital.structure.carriers.get(carrier as usize).map(|c| c.value_type.clone());
             // the caller's expression reads the caller's generic names, not the callee's
             let callee = self.state.constants.set_substitution(caller.clone());
-            let value = self.digital().lower_drive_value(scope, arg.value, None, wanted.as_ref());
+            let value = self.digital().lower_drive_value(scope, arg, None, wanted.as_ref());
             self.state.constants.set_substitution(callee);
             if let Some((value, _)) = value {
                 self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin, element: None, path: vec![] });

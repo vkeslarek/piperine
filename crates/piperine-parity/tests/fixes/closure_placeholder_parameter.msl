@@ -1,0 +1,35 @@
+//! A closure parameter whose written type holds a `_` is filled by inference, as a `let`'s is (§1.2.12, §1.4.4): bound by `let`
+//! and called later, `|x: (_, u8)| x.0` takes `(f64, u8)` from its first call, so `g((0.5, 1u8))` is 0.5. A local closure
+//! hides the function of its name (§3.5.4): `let g = |x: _| x; g(0.25)` beside `fn g(w: W)` calls the closure, 0.25.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+fn first() -> f64 { let g = |x: (_, u8)| x.0; g((0.5, 1u8)) }
+
+module Source(p: Electrical) {}
+analog for Source { v(p, gnd) +> first(); }
+
+module PlaceholderBench() {
+    signal a: Electrical;
+    let s = Source(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+/// A function the local closure of `hidden` hides.
+pub struct W(f64);
+fn g(w: W) -> f64 { w.0 }
+
+fn hidden() -> f64 { let g = |x: _| x; g(0.25) }
+
+module HiddenSource(p: Electrical) {}
+analog for HiddenSource { v(p, gnd) +> hidden(); }
+
+module HiddenBench() {
+    signal a: Electrical;
+    let s = HiddenSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}

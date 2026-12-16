@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
 
-use super::{Bindings, ConstEval, ConstFault, FaultExit};
+use super::{Bindings, CompositeKind, ConstEval, ConstFault, FaultExit};
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 
@@ -164,8 +164,8 @@ impl ConstEval<'_, '_> {
 
     /// `let pat = init;`, with `else { .. }` when the pattern may not match (§1.7.5, `let .. else`).
     fn exec_let(&mut self, expr: BodyExpressionId, pat: PatternId, init: BodyExpressionId, otherwise: Option<&BlockNode>, bindings: &Bindings) -> Result<(), ConstFault> {
-        if let Some(function) = self.fn_value_of(init)
-            && let BodyPatternKind::Identifier { binding, sub: None, .. } = self.design.pattern_node(pat).kind
+        if let BodyPatternKind::Identifier { binding, sub: None, .. } = self.design.pattern_node(pat).kind
+            && let Some(function) = self.function_value(init, bindings)?
         {
             self.fn_values.insert(binding, function);
             return Ok(());
@@ -403,7 +403,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `expr` without the parentheses around it.
-    fn peel(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
+    pub(super) fn peel(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
         while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(expr).kind {
             expr = *inner;
         }
@@ -430,12 +430,6 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// The function a call `expr` calls through a local, when its callee is one.
-    pub(super) fn called_function_value(&mut self, expr: BodyExpressionId) -> Option<FnValue> {
-        let BodyExpressionKind::Call { callee, .. } = &self.design.expression_node(expr).kind else { return None };
-        self.fn_value_of(*callee)
-    }
-
     /// A call of the function value `function` with `arguments`: a `fn` as any call of it, a
     /// closure with its captured locals and its parameters bound. `return` in a closure returns from
     /// it.
@@ -460,7 +454,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The parameters of a closure bound to its arguments, a function argument as a function value.
-    fn bind_parameters(&mut self, expr: BodyExpressionId, params: &[PatternId], arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<(), ConstFault> {
+    pub(super) fn bind_parameters(&mut self, expr: BodyExpressionId, params: &[PatternId], arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<(), ConstFault> {
         for (pat, argument) in params.iter().zip(arguments) {
             match (argument.function, self.design.pattern_node(*pat).kind.clone()) {
                 (Some(function), BodyPatternKind::Identifier { binding, sub: None, .. }) => {
@@ -516,54 +510,94 @@ impl ConstEval<'_, '_> {
         if let BodyExpressionKind::Call { callee, .. } = &self.design.expression_node(expr).kind
             && let Some(dispatched) = self.associated_item(*callee)?
         {
-            let arguments = self.call_arguments(args, bindings)?;
+            let arguments = self.bound_arguments(expr, args, bindings)?;
             let outer = self.set_substitution(dispatched.substitution);
             let result = self.apply_function(expr, dispatched.item, arguments);
             self.set_substitution(outer);
             return result;
         }
-        let function = match self.types.callee(expr) {
-            Some(Callee::Function(function)) => FnValue::Named(function),
+        // `T::default()`: the impl the type of the bound's parameter chooses in this instance (`dispatch.rs`)
+        if let (Some(Callee::Bound { item }), Some(own)) = (self.types.callee(expr), self.bound_self(expr)) {
+            return self.bound_function_call(expr, item, own, args, bindings);
+        }
+        let function = self.called_function(expr, bindings)?;
+        let arguments = self.bound_arguments(expr, args, bindings)?;
+        let outer = self.enter_instance(expr);
+        let result = self.apply_value(expr, function, arguments, bindings);
+        self.leave_instance(outer);
+        result
+    }
+
+    /// The function the call `expr` calls: a `fn` the checker named, else the function value its callee is (a local, a
+    /// closure, a call whose result is a function). A core function and an instance have their value from the run.
+    pub(super) fn called_function(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<FnValue, ConstFault> {
+        match self.types.callee(expr) {
+            Some(Callee::Function(function)) => return Ok(FnValue::Named(function)),
             // a core function of `std/core.msl` has its value from the run (§14)
             Some(Callee::CoreFunction(_)) => return Err(ConstFault::Dynamic { expression: expr, what: "a call that is not a function".to_string() }),
-            _ => match self.called_function_value(expr) {
-                Some(function) => function,
-                None => {
-                    let what = match &self.design.expression_node(expr).kind {
-                        BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. } => "the result of an instance",
-                        _ => "a call that is not a function",
-                    };
-                    return Err(ConstFault::Dynamic { expression: expr, what: what.to_string() });
-                }
-            },
+            _ => {}
+        }
+        let callee = match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Call { callee, .. } => Some(*callee),
+            _ => None,
         };
-        let arguments = self.call_arguments(args, bindings)?;
-        // a call of a generic function evaluates its body for the arguments the checker recorded, read under the
-        // instance being evaluated: its const parameters are values in the body (GN-01, GN-14)
-        let outer = match self.types.instantiation(expr).cloned() {
-            Some(instantiation) => {
-                // a type argument can nest as deep as the instantiation chain does (D7): the walk over it has its own stack
-                let substitution = crate::stack::Stack::wide(|| self.instantiation_substitution(&instantiation));
-                Some(self.set_substitution(substitution))
-            }
+        if let Some(function) = match callee {
+            Some(callee) => self.function_value(callee, bindings)?,
             None => None,
+        } {
+            return Ok(function);
+        }
+        let what = match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. } => "the result of an instance",
+            _ => "a call that is not a function",
         };
-        let result = self.apply_value(expr, function, arguments, bindings);
+        Err(ConstFault::Dynamic { expression: expr, what: what.to_string() })
+    }
+
+    /// Enters the instance the call `expr` of a generic function is: its body is evaluated for the arguments the checker
+    /// recorded, read under the instance being evaluated, so its const parameters are values in the body. The
+    /// substitution it replaces, for `leave_instance`; `None` for a call of no generic function.
+    pub(super) fn enter_instance(&mut self, expr: BodyExpressionId) -> Option<crate::types::Substitution> {
+        let instantiation = self.types.instantiation(expr).cloned()?;
+        // a type argument can nest as deep as the instantiation chain does (D7): the walk over it has its own stack
+        let substitution = crate::stack::Stack::wide(|| self.instantiation_substitution(&instantiation));
+        Some(self.set_substitution(substitution))
+    }
+
+    /// Leaves the instance `enter_instance` entered, back to the substitution `outer` it replaced.
+    pub(super) fn leave_instance(&mut self, outer: Option<crate::types::Substitution>) {
         if let Some(outer) = outer {
             // the substitution of the instance nests as deep as its walk did: it is dropped on a stack of its own too
             let inner = self.set_substitution(outer);
             crate::stack::Stack::wide(move || drop(inner));
         }
-        result
     }
 
-    /// The arguments `args` of a call, each a function value or its folded value.
-    fn call_arguments(&mut self, args: &[BodyExpressionId], bindings: &Bindings) -> Result<Vec<ControlArgument>, ConstFault> {
-        let mut arguments = Vec::new();
-        for arg in args {
-            arguments.push(match self.fn_value_of(*arg) {
-                Some(function) => ControlArgument { value: None, function: Some(function) },
-                None => ControlArgument { value: Some(self.fold(*arg, bindings)?), function: None },
+    /// The arguments of the call `expr`, one per parameter of its callee in order, from the slots the checker's one binder
+    /// recorded (§3.2), or from `written` in their order for a call it bound by position: a function value is
+    /// itself, any other argument its value, `Some` of it where the checker read a plain value for an `Option` (§3.2.3), and
+    /// a parameter left out is `Omittable::omitted()` of its type (§3.2.2).
+    pub(super) fn bound_arguments(&mut self, expr: BodyExpressionId, written: &[BodyExpressionId], bindings: &Bindings) -> Result<Vec<ControlArgument>, ConstFault> {
+        let slots: Vec<Option<BodyExpressionId>> = match self.types.binding(expr) {
+            Some(slots) => slots.to_vec(),
+            None => written.iter().copied().map(Some).collect(),
+        };
+        let mut arguments = Vec::with_capacity(slots.len());
+        for (index, slot) in slots.into_iter().enumerate() {
+            arguments.push(match slot {
+                // a parameter left out is `Omittable::omitted()` of its type, which the checker named (§3.2.2)
+                None => match self.types.omitted(expr, index).map(|omission| omission.item) {
+                    Some(omitted) => ControlArgument { value: Some(self.apply_function(expr, omitted, Vec::new())?), function: None },
+                    None => return Err(ConstFault::refused(expr, ValueForm::CallWhoseArgumentsTypeCheckerDidNot)),
+                },
+                Some(arg) => match self.function_value(arg, bindings)? {
+                    Some(function) => ControlArgument { value: None, function: Some(function) },
+                    None => {
+                        let value = self.fold(arg, bindings)?;
+                        let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
+                        ControlArgument { value: Some(value), function: None }
+                    }
+                },
             });
         }
         Ok(arguments)
@@ -580,6 +614,19 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::refused(expr, ValueForm::LoweredFunctionWithoutBody));
         };
         self.enter(expr)?;
+        let (frame, functions) = self.function_frame(function, arguments);
+        let outer = std::mem::replace(&mut self.locals, frame);
+        let outer_functions = std::mem::replace(&mut self.fn_values, functions);
+        let result = crate::stack::Stack::deep(|| self.exec_block(expr, &body.statements, &Bindings::new()));
+        self.depth -= 1;
+        self.locals = outer;
+        self.fn_values = outer_functions;
+        self.returned(expr, result)
+    }
+
+    /// The locals a call of the function `function` starts with: each parameter bound to its argument, a value or a function.
+    pub(super) fn function_frame(&self, function: DeclarationId, arguments: Vec<ControlArgument>) -> (BTreeMap<DeclarationId, TypeConstant>, BTreeMap<DeclarationId, FnValue>) {
+        let data = self.design.declaration_data(function);
         let params = data.children.iter().copied().filter(|c| matches!(self.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)));
         let (mut frame, mut functions) = (BTreeMap::new(), BTreeMap::new());
         for (param, argument) in params.zip(arguments) {
@@ -590,13 +637,7 @@ impl ConstEval<'_, '_> {
                 functions.insert(param, function);
             }
         }
-        let outer = std::mem::replace(&mut self.locals, frame);
-        let outer_functions = std::mem::replace(&mut self.fn_values, functions);
-        let result = crate::stack::Stack::deep(|| self.exec_block(expr, &body.statements, &Bindings::new()));
-        self.depth -= 1;
-        self.locals = outer;
-        self.fn_values = outer_functions;
-        self.returned(expr, result)
+        (frame, functions)
     }
 
     /// What the parameters of the item of `instantiation` are replaced by: each argument under the substitution of the

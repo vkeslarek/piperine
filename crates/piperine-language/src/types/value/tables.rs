@@ -6,6 +6,7 @@ use crate::pom::{DeclarationId, BodyExpressionId};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::CheckedType;
+use super::waiting::WaitingForm;
 use super::assign::{Places, WrittenValue};
 use super::flow::{Assigned, ExitFrame, ValueFlow};
 use super::class::FunctionClass;
@@ -35,6 +36,12 @@ pub(in crate::types) struct ValueTables {
     /// The locals bound to a bare integer literal whose type no use has fixed yet (§1.4.4), each
     /// with the literal expression: `let mut total = 0;` waits for `total += k`.
     pub(super) open_literals: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The locals bound by `let` to a bare float literal: `f64` by the default of §1.4.2, and no later use gives them another type (`E0181`).
+    pub(super) defaulted_floats: BTreeSet<DeclarationId>,
+    /// The expressions whose `f64` is only the default of an unsuffixed float literal they carry (`carries_float_default`).
+    pub(super) float_defaults: BTreeSet<BodyExpressionId>,
+    /// The type each `_` of a written type stands for, paired with the type found where it is written (`placeholders.rs`).
+    pub(super) fills: BTreeMap<crate::pom::BodyTypeId, CheckedType>,
     /// The locals declared without a value (`let x;`, §1.7.5).
     pub(super) deferred: BTreeSet<DeclarationId>,
     /// The control state of the body being checked.
@@ -50,6 +57,17 @@ pub(in crate::types) struct ValueTables {
     /// The type the context expects of one call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: Option<(BodyExpressionId, CheckedType)>,
+    /// The argument being typed at a `Lift` position (§3.2.3), with the types it may take, while its own form is typed.
+    pub(super) lift_site: Option<LiftSite>,
+    /// A generic call that is such an argument: its generic arguments learn from the types it may take after its arguments
+    /// (`learn_from_expected`), so the arguments decide and the alternatives only fill what they leave open.
+    pub(super) deferred_call: Option<LiftSite>,
+    /// The value parts of a form typed at a `Lift` position (a block's value, the branches of an `if`, the arms of a `match`,
+    /// the items of a tuple or an array), each with the types it may take there: inferring one types it at that position
+    /// (`typed_at_lift_site`), so the form's type is read from parts typed once.
+    pub(super) lift_parts: BTreeMap<BodyExpressionId, LiftAlternatives>,
+    /// What the parts of the argument being typed at a `Lift` position leave of the types it may be (`lifted_argument`).
+    pub(super) lift_choice: Option<LiftChoice>,
     /// The enums whose variants are typed (`enums.rs`).
     pub(super) declared: BTreeSet<DeclarationId>,
     /// The structs and enums whose fields are being typed: meeting one again is a type that
@@ -59,6 +77,82 @@ pub(in crate::types) struct ValueTables {
     pub(super) broken: BTreeSet<DeclarationId>,
     /// The capture variables of the check and the coercions to a function pointer that wait for them (§1.2.11).
     pub(super) captures: CaptureVariables,
+}
+
+/// An argument at a `Lift` position (§3.2.3) while its own form is typed: the type of its parameter first, then each type `U` an
+/// impl `P: Lift<U>` accepts. The argument is typed once; which of these it is decides between passing it and lifting it.
+#[derive(Debug, Clone)]
+pub(in crate::types) struct LiftSite {
+    /// The argument.
+    pub(in crate::types) argument: BodyExpressionId,
+    /// The parameter's type, then the type each `Lift` impl of it accepts.
+    pub(in crate::types) alternatives: LiftAlternatives,
+}
+
+/// The types a value typed at a `Lift` position (§3.2.3) may take: the one the parameter's own type `P` gives it (`P`, or the
+/// part of `P` a part of the argument stands for), then each type a `Lift` impl of `P` accepts, or its part.
+#[derive(Debug, Clone)]
+pub(in crate::types) struct LiftAlternatives {
+    /// The type `P` gives the value; `None` for a part of the argument `P` has no part for.
+    pub(in crate::types) own: Option<CheckedType>,
+    /// The types the `Lift` impls of `P` accept, or their part for the value, each with the index of its impl.
+    pub(in crate::types) accepted: Vec<(usize, CheckedType)>,
+}
+
+/// What the parts of an argument typed at a `Lift` position (§3.2.3) leave of the types it may be: whether the parameter's own
+/// type still takes every part typed so far, the `Lift` impls (by index) whose type still does, and whether a literal with no
+/// suffix took the type of an impl, its own type not taking it.
+#[derive(Debug, Clone)]
+pub(in crate::types) struct LiftChoice {
+    /// Whether the parameter's own type takes every part typed so far.
+    pub(in crate::types) own: bool,
+    /// The indices of the impls whose accepted type takes every part typed so far.
+    pub(in crate::types) impls: BTreeSet<usize>,
+    /// Whether a literal with no suffix took the type of an impl.
+    pub(in crate::types) literal: bool,
+}
+
+impl LiftChoice {
+    /// The choice before any part is typed: the parameter's own type and each of `impls` impls may still take the argument.
+    pub(in crate::types) fn start(impls: usize) -> LiftChoice {
+        LiftChoice { own: true, impls: (0..impls).collect(), literal: false }
+    }
+
+    /// Narrows the choice by a literal with no suffix of `form` where it may take `alternatives`: the types it may become stay.
+    pub(in crate::types) fn narrow_by_form(&mut self, alternatives: &LiftAlternatives, form: &WaitingForm) {
+        let own = alternatives.own.as_ref().is_some_and(|own| form.fits(own));
+        self.own &= own;
+        self.impls.retain(|index| alternatives.accepted.iter().any(|(at, ty)| at == index && form.fits(ty)));
+        self.literal |= !own;
+    }
+
+    /// Narrows the choice by a part typed `found` where it may take `alternatives`.
+    pub(in crate::types) fn narrow(&mut self, alternatives: &LiftAlternatives, found: &CheckedType) {
+        self.own &= alternatives.own.as_ref().is_some_and(|own| found.fits(own));
+        self.impls.retain(|index| alternatives.accepted.iter().any(|(at, ty)| at == index && found.fits(ty)));
+    }
+}
+
+impl LiftAlternatives {
+    /// The first type the value may take: its own, else the first a `Lift` impl accepts.
+    pub(in crate::types) fn first(&self) -> Option<&CheckedType> {
+        self.own.as_ref().or(self.accepted.first().map(|(_, ty)| ty))
+    }
+
+    /// Every type the value may take, its own first.
+    pub(in crate::types) fn types(&self) -> Vec<CheckedType> {
+        self.own.iter().chain(self.accepted.iter().map(|(_, ty)| ty)).cloned().collect()
+    }
+
+    /// Whether no type reaches the value.
+    pub(in crate::types) fn is_empty(&self) -> bool {
+        self.own.is_none() && self.accepted.is_empty()
+    }
+
+    /// The alternatives of a part of the value: what `part` reads of each type, a type it reads nothing of left out.
+    pub(in crate::types) fn part(&self, part: impl Fn(&CheckedType) -> Option<CheckedType>) -> LiftAlternatives {
+        LiftAlternatives { own: self.own.as_ref().and_then(&part), accepted: self.accepted.iter().filter_map(|(index, ty)| part(ty).map(|ty| (*index, ty))).collect() }
+    }
 }
 
 impl Default for ValueTables {
@@ -73,6 +167,11 @@ impl Default for ValueTables {
             let_values: BTreeMap::new(),
             places: Places::default(),
             open_literals: BTreeMap::new(),
+            defaulted_floats: BTreeSet::new(),
+            float_defaults: BTreeSet::new(),
+            lift_parts: BTreeMap::new(),
+            lift_choice: None,
+            fills: BTreeMap::new(),
             deferred: BTreeSet::new(),
             flow: ValueFlow::default(),
             closures: BTreeMap::new(),
@@ -80,6 +179,8 @@ impl Default for ValueTables {
             pending_closures: BTreeMap::new(),
             classes: BTreeMap::new(),
             call_expected: None,
+            lift_site: None,
+            deferred_call: None,
             declared: BTreeSet::new(),
             declaring: BTreeSet::new(),
             broken: BTreeSet::new(),
@@ -183,6 +284,25 @@ impl ValueTables {
     /// The type the context expects of the call `expr`, handed down by `check_as`; taken once.
     pub(in crate::types) fn take_expected_call_type(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty)
+    }
+
+    /// The types `expr` may take when it is the argument being typed at a `Lift` position; taken once.
+    pub(in crate::types) fn take_lift_site(&mut self, expr: BodyExpressionId) -> Option<LiftAlternatives> {
+        let site = self.lift_site.take_if(|site| site.argument == expr)?;
+        Some(site.alternatives)
+    }
+
+    /// The types the call `expr`, an argument at a `Lift` position, may take, when it is one; taken once with the type it is
+    /// expected to have, which it replaces.
+    pub(in crate::types) fn take_deferred_call(&mut self, expr: BodyExpressionId) -> Option<LiftAlternatives> {
+        let site = self.deferred_call.take().filter(|site| site.argument == expr)?;
+        self.call_expected.take();
+        Some(site.alternatives)
+    }
+
+    /// Hands the type the context expects of the call `expr` back, for the call that reads it after another read it.
+    pub(in crate::types) fn restore_expected_call_type(&mut self, expr: BodyExpressionId, expected: CheckedType) {
+        self.call_expected = Some((expr, expected));
     }
 
     /// Start checking `decl`: it is the owner, with no control state yet.

@@ -5,7 +5,7 @@ use piperine_ir::{TypeConstant, IrReal};
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 use crate::types::{Callee, CalleeMethod, CheckedType, GenericSignature, GenericValue, Substitution};
-use super::control::{ControlArgument, FnValue};
+use super::control::FnValue;
 use super::CompositeKind;
 use super::floats::Ieee754;
 
@@ -25,14 +25,8 @@ impl ConstEval<'_, '_> {
             // function of a generic `impl` with the `impl`'s parameters the receiver and the call give
             let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
             let outer = own.map(|own| self.set_substitution(own));
-            let mut arguments = Vec::new();
-            for operand in std::iter::once(&recv).chain(args) {
-                arguments.push(match self.fn_value_of(*operand) {
-                    Some(function) => ControlArgument { value: None, function: Some(function) },
-                    None => ControlArgument { value: Some(self.fold(*operand, bindings)?), function: None },
-                });
-            }
-            let result = self.apply_value(expr, FnValue::Named(function), arguments, bindings);
+            let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(args.iter().copied()).collect();
+            let result = self.bound_arguments(expr, &operands, bindings).and_then(|arguments| self.apply_value(expr, FnValue::Named(function), arguments, bindings));
             if let Some(outer) = outer {
                 self.set_substitution(outer);
             }

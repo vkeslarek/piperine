@@ -52,7 +52,7 @@ impl ExpressionTyping<'_, '_> {
     /// A call of one of the two: its type from the arguments, the turbofish or the type the
     /// context expects, the contract's errors reported (`E0701`, `E0702`), the callee recorded.
     pub(super) fn intrinsic_call(&mut self, expr: BodyExpressionId, function: DeclarationId, intrinsic: Intrinsic, args: &[BodyArgument]) -> Option<CheckedType> {
-        let expected = self.state.values.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty);
+        let expected = self.state.values.take_expected_call_type(expr);
         let result = match intrinsic {
             Intrinsic::ParseTable | Intrinsic::ParseHex => self.parsed_array(expr, function, intrinsic, args, expected)?,
             Intrinsic::TableModel => self.table_model_call(expr, args)?,

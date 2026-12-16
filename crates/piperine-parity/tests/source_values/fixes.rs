@@ -394,3 +394,72 @@ fn sm17_ac1_value_bound_param_placed_module_const_calls() {
     let committed = NetChanges::transient(&seen, "ShapedParamBench.held").pop().expect("the holder commits").1;
     assert_eq!(&committed[..8], &wanted[..], "the bound param is sin(2.5) + ln(2.5) bit for bit");
 }
+
+#[test]
+fn a_trait_function_with_no_receiver_runs_for_the_expected_type() {
+    // §1.4.4: `let q: Q = Default::default();` is the `default` of `impl Default for Q`, as `Q::default()` is: 0.75 V in a
+    // function body, written by either spelling, and in a param value
+    for top in ["BodyBench", "WrittenBench", "ParamBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 0.75, FixesReadings::source_op("expected_type_trait_function.msl", top));
+    }
+    // `let d: f64? = Default::default();` is the `None` of std's `impl Default for Option`
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("OptionBench", "v(a)", Coordinate::OperatingPoint), 0.25, FixesReadings::source_op("expected_type_trait_function.msl", "OptionBench"));
+}
+
+#[test]
+fn an_argument_that_may_be_lifted_is_typed_once() {
+    // §3.2.3: the argument is typed once and its type decides. `wrap(Some(3u8), 3u8)` takes `T = u8` from its own arguments, so it
+    // is lifted once: `chk` sees `Some(Some(3))`, 1.0, and `gg` of it is 3; `gg(Some(3u8))` lifts once: 3; `ff(1.0, c.m)` reads
+    // the child's `let` (0.5) and lifts it: 1.5 (a second reading of the argument once refused it); the parts of a block, an
+    // `if`, a `match`, a tuple and an array argument are typed at its position: one digit each, 3, 1, 4, 3, 14, 5, 7, 6
+    // (they were inferred as `i32` and refused, E0180); a generic call at the position learns from its own arguments first, in
+    // any order, and a literal with no suffix or `None` takes the first type of the position it may become: one digit each
+    // (`ff(1.0, idt(2.0))` and `gg(wrap(Some(3u8), Some(4u8)))` were refused, E0180, and `gg(idt(None))` E0181)
+    // A literal in one branch or arm and a written type in another narrow the impls together, in either order: the `f64` impl
+    // is left, one digit each in a param value and in a body (a later branch did not narrow: E0181)
+    // A generic call that one impl accepts, its type written on one argument, takes that impl in either order: 226.5
+    // A waiting argument whose own parameter is `T?` also fits the `T` it lifts from, and a generic call whose arguments wait
+    // waits too (`ff(1.0, sole(2.0))`, `h(wrap(5, 6))`, `gg(sole(6u8))`, `h(idt(idt(7)))`): one digit each in a param value and
+    // in a body (they were E0181 or E0180)
+    for (top, wanted) in [("CheckBench", 1.0), ("GetBench", 3.0), ("LiftBench", 3.0), ("ChildLetBench", 1.5), ("PartsBench", 67_643_413.0), ("LearntBench", 79_333.0), ("OrderBench", 91_337.0), ("LearntBodyBench", 333.0), ("LiftedFormBench", 76_543.0), ("LiftedFormBodyBench", 7_543.0), ("BranchBench", 192_876_543.0), ("BranchBodyBench", 19_286_543.0), ("OneImplBench", 226.5)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("argument_typed_once.msl", top));
+    }
+}
+
+#[test]
+fn a_trait_function_through_a_bound_runs_per_instance() {
+    // §3.8.6, §1.4.4: `Default::default()` where a `T: Default` is wanted, and `T::default()`, run the impl the type of each
+    // instance has: a model's own (0.75), std's `None` for `Option` (0.25), a derived one (its `None` field, 0.25) and the one a
+    // generic impl reaches through its own parameter (`Bx<Q>`, 0.75); in a body and in a param value
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BodyBench", "v(a)", Coordinate::OperatingPoint), 333.25, FixesReadings::source_op("trait_function_through_bound.msl", "BodyBench"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("ParamBench", "v(a)", Coordinate::OperatingPoint), 828.25, FixesReadings::source_op("trait_function_through_bound.msl", "ParamBench"));
+    // H.8 rule 4: the default of a tuple, an array and a derived struct is the default of each part through its own impl, in a
+    // body and in a param value: 1.0, 1.0, 1.0, 0.75 (it was the IR's zero, 0.25 and 0.0, or an internal error)
+    for top in ["PartsBodyBench", "PartsParamBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 861.0, FixesReadings::source_op("trait_function_through_bound.msl", top));
+    }
+    // H.8 rule 4: `()` implements `Default`, alone and as a part, in a body and in a param value: 0.5 (it was an internal error,
+    // P0004, and P0001 in a param value)
+    for top in ["UnitBodyBench", "UnitParamBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 0.5, FixesReadings::source_op("trait_function_through_bound.msl", top));
+    }
+}
+
+#[test]
+fn a_closure_parameter_placeholder_is_filled_by_its_first_call() {
+    // §1.2.12, §1.4.4: `let g = |x: (_, u8)| x.0;` waits for its first call, `g((0.5, 1u8))`, which fills the `_` with `f64`: 0.5
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("PlaceholderBench", "v(a)", Coordinate::OperatingPoint), 0.5, FixesReadings::source_op("closure_placeholder_parameter.msl", "PlaceholderBench"));
+    // §3.5.4: a local closure with no parameter type hides the function of its name and its first call types it: 0.25 (it was
+    // read as a value before that call, E0181)
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("HiddenBench", "v(a)", Coordinate::OperatingPoint), 0.25, FixesReadings::source_op("closure_placeholder_parameter.msl", "HiddenBench"));
+}
+
+#[test]
+fn a_call_whose_result_is_a_function_runs_in_a_param_value() {
+    // §8.1.16: a call whose result is a function value is a const expression; in a param value it runs as in a body, and the
+    // function it gives is called (`idt(|q: f64| q)(2.0)`, a call two deep, a closure reading an earlier param) or bound by
+    // `let`: 23 428 in both (the param value was E0321)
+    for top in ["ParamBench", "BodyBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 23_428.0, FixesReadings::source_op("function_result.msl", top));
+    }
+}

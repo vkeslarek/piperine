@@ -338,6 +338,8 @@ impl<'d> ImplTable<'d> {
         let path = match &design.type_node(self_ty).kind {
             BodyTypeKind::Path(path) => path,
             BodyTypeKind::Array { .. } => return ImplTarget::Array,
+            // `T?` is `Option<T>` in every type position (Appendix B, `type`)
+            BodyTypeKind::Optional(_) => return design.language_items().declaration(LanguageItem::Option).map_or(ImplTarget::Other, ImplTarget::Declared),
             _ => return ImplTarget::Other,
         };
         match design.path_node(*path).segments.last().map(|segment| segment.resolution) {

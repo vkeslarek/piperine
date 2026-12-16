@@ -41,9 +41,10 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Whether the closure `expr` stands for has a parameter with no written type.
+    /// Whether the closure `expr` stands for has a parameter whose type is not all written: none written, or one that holds a
+    /// `_`, which inference fills as it fills a `let`'s (§1.2.12, §1.4.4).
     pub(super) fn has_open_parameter(&self, expr: BodyExpressionId) -> bool {
-        matches!(&self.state.design.expression_node(expr).kind, BodyExpressionKind::Closure { params, .. } if params.iter().any(|p| p.value_type.is_none()))
+        matches!(&self.state.design.expression_node(expr).kind, BodyExpressionKind::Closure { params, .. } if params.iter().any(|p| p.value_type.is_none_or(|t| self.has_placeholder(t))))
     }
 
     /// A closure written where its position expects no type: every parameter must be written. Its
@@ -239,7 +240,8 @@ impl ExpressionTyping<'_, '_> {
         if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind {
             self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), result.clone(), capture));
         }
-        self.apply(expr, &params, args)?;
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        self.apply_function_value(expr, name, &params, args)?;
         Some(*result)
     }
 

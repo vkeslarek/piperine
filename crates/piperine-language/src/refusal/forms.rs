@@ -241,8 +241,6 @@ pub enum ValueForm {
     NameWhoseTypeIsUnknown,
     /// a name with no value here
     NameWithNoValueHere,
-    /// a named argument of a constructor
-    NamedArgumentOfConstructor,
     /// a node declared in generation of a module a parent reads through
     NodeDeclaredInGenerationOfModuleParent,
     /// a node of a child read as a value
@@ -409,8 +407,6 @@ pub enum ValueForm {
     UsedAsType,
     /// {} used as a value
     UsedAsValue,
-    /// a value input left out, read as a value
-    ValueInputLeftOutReadAsValue,
     /// a value parameter in the `where` of a `fn`
     ValueParameterInWhereOfFn,
     /// a value that is not an array
@@ -549,7 +545,6 @@ impl ValueForm {
         ValueForm::NameWhoseTypeIsNotValueType,
         ValueForm::NameWhoseTypeIsUnknown,
         ValueForm::NameWithNoValueHere,
-        ValueForm::NamedArgumentOfConstructor,
         ValueForm::NodeDeclaredInGenerationOfModuleParent,
         ValueForm::NodeOfChildReadAsValue,
         ValueForm::NodeOfChildReadByItsParent,
@@ -633,7 +628,6 @@ impl ValueForm {
         ValueForm::UnresolvedName,
         ValueForm::UsedAsType,
         ValueForm::UsedAsValue,
-        ValueForm::ValueInputLeftOutReadAsValue,
         ValueForm::ValueParameterInWhereOfFn,
         ValueForm::ValueThatIsNotArray,
         ValueForm::VariantOutsideItsEnum,
@@ -763,7 +757,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsNotValueType), text: "a name whose type is not a value type", owner: RefusalOwner::Gap("L86") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsUnknown), text: "a name whose type is unknown", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWithNoValueHere), text: "a name with no value here", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NamedArgumentOfConstructor), text: "a named argument of a constructor", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeDeclaredInGenerationOfModuleParent), text: "a node declared in generation of a module a parent reads through", owner: RefusalOwner::Gap("L94") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadAsValue), text: "a node of a child read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadByItsParent), text: "a node of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },
@@ -847,7 +840,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::UnresolvedName), text: "an unresolved name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UsedAsType), text: "{} used as a type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UsedAsValue), text: "{} used as a value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ValueInputLeftOutReadAsValue), text: "a value input left out, read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ValueParameterInWhereOfFn), text: "a value parameter in the `where` of a `fn`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ValueThatIsNotArray), text: "a value that is not an array", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::VariantOutsideItsEnum), text: "a variant outside its enum", owner: RefusalOwner::Unswept },
@@ -1401,8 +1393,6 @@ pub enum StructureForm {
     CallOfFunctionThatEmitsInsideDdx,
     /// a call of a function with no body inside a `ddx`
     CallOfFunctionWithNoBodyInside,
-    /// a call that leaves out an argument, inside a `ddx`
-    CallThatLeavesOutArgumentInsideDdx,
     /// a call whose arguments the type checker did not bind, inside a `ddx`
     CallWhoseArgumentsTypeCheckerDidNot,
     /// a choice of arrays of templates with no array in the arm it takes
@@ -1483,7 +1473,6 @@ impl StructureForm {
         StructureForm::BoolInitialValue,
         StructureForm::CallOfFunctionThatEmitsInsideDdx,
         StructureForm::CallOfFunctionWithNoBodyInside,
-        StructureForm::CallThatLeavesOutArgumentInsideDdx,
         StructureForm::CallWhoseArgumentsTypeCheckerDidNot,
         StructureForm::ChoiceOfArraysOfTemplatesWithNo,
         StructureForm::CompositeInitialValue,
@@ -1529,7 +1518,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::BoolInitialValue), text: "a `bool` initial value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::CallOfFunctionThatEmitsInsideDdx), text: "a call of a function that emits inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::CallOfFunctionWithNoBodyInside), text: "a call of a function with no body inside a `ddx`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::CallThatLeavesOutArgumentInsideDdx), text: "a call that leaves out an argument, inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::CallWhoseArgumentsTypeCheckerDidNot), text: "a call whose arguments the type checker did not bind, inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ChoiceOfArraysOfTemplatesWithNo), text: "a choice of arrays of templates with no array in the arm it takes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::CompositeInitialValue), text: "a composite initial value", owner: RefusalOwner::Unswept },

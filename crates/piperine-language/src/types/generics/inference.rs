@@ -10,6 +10,9 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 use super::GenericsSolver;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterKind};
 use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Substitution, CheckedType};
+use crate::types::value::call::CallParameters;
+use crate::types::value::waiting::WaitingForm;
+use crate::types::value::tables::LiftAlternatives;
 
 /// What a call of a generic function has learnt about its parameters so far.
 pub(in crate::types) struct Inference<'s> {
@@ -17,12 +20,96 @@ pub(in crate::types) struct Inference<'s> {
     signature: &'s GenericSignature,
     /// The arguments found, by parameter.
     found: Substitution,
+    /// A call at a `Lift` position (§3.2.3), learnt once the arguments have spoken (`settle_deferred`).
+    deferred: Option<DeferredCall>,
+}
+
+/// A call of a generic function at a `Lift` position (§3.2.3): what it leaves open is learnt from the types the position may
+/// take once its arguments have spoken.
+pub(in crate::types) struct DeferredCall {
+    /// The call.
+    pub(in crate::types) call: BodyExpressionId,
+    /// The callee's result type.
+    pub(in crate::types) result: CheckedType,
+    /// The types the position may take: the parameter's own, when it gives the call one, then those `Lift` impls accept.
+    pub(in crate::types) alternatives: LiftAlternatives,
+}
+
+/// The `Lift` impls that two or more types of a position accept a deferred call as: `count` of them, at `call` (`E0181`).
+pub(in crate::types) struct AmbiguousCall {
+    /// The call.
+    pub(in crate::types) call: BodyExpressionId,
+    /// How many types of the position the call fits.
+    pub(in crate::types) count: usize,
 }
 
 impl<'s> Inference<'s> {
     /// An inference with nothing known.
     pub(in crate::types) fn new(signature: &'s GenericSignature) -> Self {
-        Inference { signature, found: Substitution::new() }
+        Inference { signature, found: Substitution::new(), deferred: None }
+    }
+
+    /// Keeps the call, its `result` and the types its `Lift` position may take, to be learnt after the arguments.
+    pub(super) fn defer(&mut self, deferred: DeferredCall) {
+        self.deferred = Some(deferred);
+    }
+
+    /// Learns what a call at a `Lift` position (§3.2.3) leaves open from the types the position may take that agree with what
+    /// its arguments gave its result and with which the arguments still fit (`arguments_fit`, given what would be found): the
+    /// parameter's own type when it fits; else the one type a `Lift` impl accepts that fits, and two that fit and teach
+    /// different things are ambiguous (the first is learnt, and the call is `E0181`). When the arguments fit none, the first
+    /// that agrees is learnt, so an argument that fits no type of the position is judged where it is (`E0180`); a type that
+    /// agrees with none teaches nothing, and the position then judges the call's type.
+    pub(in crate::types) fn settle_deferred(&mut self, arguments_fit: &mut dyn FnMut(&Substitution) -> bool) -> Option<AmbiguousCall> {
+        let DeferredCall { call, result, alternatives } = self.deferred.take()?;
+        let before = self.found.clone();
+        let mut agreeing = None;
+        let mut fitting: Vec<Substitution> = Vec::new();
+        let own = alternatives.own.iter().map(|own| (true, own));
+        for (is_own, alternative) in own.chain(alternatives.accepted.iter().map(|(_, ty)| (false, ty))) {
+            if !self.agrees(&result, alternative) {
+                continue;
+            }
+            self.unify(&result, alternative);
+            let fits = arguments_fit(&self.found);
+            if fits && is_own {
+                return None;
+            }
+            if fits && !fitting.contains(&self.found) {
+                fitting.push(self.found.clone());
+            }
+            agreeing = agreeing.or_else(|| Some(self.found.clone()));
+            self.found = before.clone();
+        }
+        let count = fitting.len();
+        match fitting.into_iter().next().or(agreeing) {
+            Some(first) => self.found = first,
+            None => return None,
+        }
+        (count > 1).then_some(AmbiguousCall { call, count })
+    }
+
+    /// Whether `declared`, with what is found so far, can be `given`: an open parameter can be anything, the rest of the
+    /// two meet part by part.
+    fn agrees(&self, declared: &CheckedType, given: &CheckedType) -> bool {
+        match (declared, given) {
+            (CheckedType::Param(parameter), _) if self.owns(*parameter) => match self.found.get(*parameter) {
+                Some(GenericValue::Type(found)) => given.fits(found) && found.fits(given),
+                _ => true,
+            },
+            (CheckedType::Option(declared), CheckedType::Option(given)) | (CheckedType::Array(declared, _), CheckedType::Array(given, _)) => self.agrees(declared, given),
+            (CheckedType::Tuple(declared), CheckedType::Tuple(given)) => declared.len() == given.len() && declared.iter().zip(given).all(|(declared, given)| self.agrees(declared, given)),
+            (CheckedType::Struct(declared), CheckedType::Struct(given)) | (CheckedType::Enum(declared), CheckedType::Enum(given)) => {
+                declared.declaration == given.declaration
+                    && declared.arguments.iter().zip(&given.arguments).all(|pair| match pair {
+                        (GenericValue::Type(declared), GenericValue::Type(given)) => self.agrees(declared, given),
+                        _ => true,
+                    })
+            }
+            (CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. }, _) => true,
+            _ if declared.has_param() => std::mem::discriminant(declared) == std::mem::discriminant(given),
+            _ => given.fits(declared),
+        }
     }
 
     /// Records the argument written for the parameter at `index`.
@@ -96,15 +183,19 @@ impl<'s> Inference<'s> {
             (CheckedType::Range { element: declared, .. }, CheckedType::Range { element: given, .. }) | (CheckedType::Iterator { element: declared, .. }, CheckedType::Iterator { element: given, .. }) => self.unify(declared, given),
             (CheckedType::Struct(declared), CheckedType::Struct(given)) | (CheckedType::Enum(declared), CheckedType::Enum(given)) if declared.declaration == given.declaration && declared.arguments.len() == given.arguments.len() => {
                 for (declared, given) in declared.arguments.iter().zip(&given.arguments) {
-                    if let (GenericValue::Type(declared), GenericValue::Type(given)) = (declared, given) {
-                        self.unify(declared, given);
-                    } else if let (GenericValue::Const(ConstTerm::Param(parameter)), GenericValue::Const(term)) = (declared, given)
-                        && self.owns(*parameter)
-                        && self.found.get(*parameter).is_none()
-                    {
-                        self.found.bind(*parameter, GenericValue::Const(term.clone()));
-                    }
+                    self.unify_value(declared, given);
                 }
+            }
+            _ => {}
+        }
+    }
+
+    /// Learns from one generic argument meeting another: a type with a type, an open const parameter with the const it meets.
+    pub(in crate::types) fn unify_value(&mut self, declared: &GenericValue, given: &GenericValue) {
+        match (declared, given) {
+            (GenericValue::Type(declared), GenericValue::Type(given)) => self.unify(declared, given),
+            (GenericValue::Const(ConstTerm::Param(parameter)), GenericValue::Const(term)) if self.owns(*parameter) && self.found.get(*parameter).is_none() => {
+                self.found.bind(*parameter, GenericValue::Const(term.clone()));
             }
             _ => {}
         }
@@ -165,13 +256,13 @@ impl GenericsSolver<'_, '_> {
         };
         let args = record_call.as_ref().map_or(args, |record_call| record_call.bound.as_slice());
         self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
-        self.argument_types(&mut inference, &params, args);
-        self.callable_arguments(&mut inference, &params, args, &Substitution::new());
-        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
-            inference.unify(&ret, &expected);
-        }
+        self.learn_from_expected(&mut inference, expr, &ret);
+        // the arguments teach the parameters the one binder gives them (§3.2)
+        let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 0, &params).aligned(&params, args);
+        self.argument_types(&mut inference, &aligned, &given);
+        self.callable_arguments(&mut inference, &aligned, &given, &Substitution::new());
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
-        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &params, args, &substitution)).collect();
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
         self.arguments_satisfy_bounds(&signature, &arguments, (function, &Substitution::new()), file, span)?;
         self.state.result.instantiations.insert(expr, Instantiation { item: function, arguments });
         let params: Vec<CheckedType> = params.iter().map(|param| self.substitute(&substitution, param)).collect();
@@ -197,13 +288,13 @@ impl GenericsSolver<'_, '_> {
             let nodes = Self::angle_arguments(generics.clone());
             self.give_written_arguments(&mut inference, &signature, &nodes, function, (&Substitution::new(), file, span))?;
         }
-        self.argument_types(&mut inference, params, args);
-        self.callable_arguments(&mut inference, params, args, outer);
-        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
-            inference.unify(ret, &expected);
-        }
+        self.learn_from_expected(&mut inference, expr, ret);
+        // the arguments after `self` teach the parameters the one binder gives them (§3.2)
+        let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 1, params).aligned(params, args);
+        self.argument_types(&mut inference, &aligned, &given);
+        self.callable_arguments(&mut inference, &aligned, &given, outer);
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
-        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, params, args, &substitution)).collect();
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
         self.arguments_satisfy_bounds(&signature, &arguments, (function, outer), file, span)?;
         Some((substitution, arguments))
     }
@@ -301,28 +392,73 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// Learns from the arguments: each argument whose type does not depend on its context first, in
-    /// order, then the integer literals with no suffix, which take the type already found (`larger(3u8,
-    /// 200)`) or else their default (§1.4.2).
+    /// order, then the literals, which take the type already found (`larger(3u8, 200)`) or else their default (§1.4.2).
     pub(in crate::types) fn learn_from_arguments(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
         self.argument_types(inference, params, args);
     }
 
-    /// Updates generic inference from argument types, leaving callable arguments to their own pass.
-    /// Integer literals are considered after arguments whose types do not depend on context.
+    /// Updates generic inference from argument types, leaving callable arguments to their own pass (`learn_in_stages`).
     pub(super) fn argument_types(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
-        for open_literals in [false, true] {
-            for (arg, declared) in args.iter().zip(params) {
-                if self.expressions().integer_literal_text(arg.value).is_some() != open_literals || self.callable_bound_of(declared).is_some() {
-                    continue;
-                }
-                if open_literals && !self.mentions_open_parameter(declared, inference) {
-                    continue;
-                }
-                let given = if self.modules().is_nature_parameter(declared) { self.modules().infer_carrier(arg.value) } else { self.expressions().infer(arg.value) };
-                if let Some(given) = given {
-                    inference.unify(declared, &given);
+        let given: Vec<(CheckedType, BodyExpressionId)> = args.iter().zip(params).map(|(arg, declared)| (declared.clone(), arg.value)).collect();
+        self.learn_in_stages(inference, &given);
+    }
+
+    /// Learns from each value of `given` meeting the type declared for it (§1.4.4), in three stages: the values whose
+    /// parameter takes no lift, in order; then those whose parameter a `Lift` impl may lift into (§3.2.3), which teach only what
+    /// is still open, since such a value may be lifted; then, after the types a `Lift` position may take
+    /// (`settle_deferred`), the values that wait for their type (a literal with no suffix, `None`, `Some` of one), which take
+    /// what was found or else their default (§1.4.2). The order of the arguments decides nothing between stages.
+    pub(in crate::types) fn learn_in_stages(&mut self, inference: &mut Inference<'_>, given: &[(CheckedType, BodyExpressionId)]) {
+        let known = inference.found().clone();
+        let staged: Vec<(CheckedType, BodyExpressionId, ArgumentStage)> = given.iter().map(|(declared, value)| (declared.clone(), *value, self.argument_stage(declared, *value))).collect();
+        let mut lifted: Vec<(CheckedType, CheckedType)> = Vec::new();
+        for stage in ArgumentStage::ORDER {
+            if stage == ArgumentStage::Waiting {
+                let waiting: Vec<(CheckedType, WaitingForm)> = staged.iter().filter_map(|(declared, value, _)| self.expressions().waiting_form(*value).map(|form| (declared.clone(), form))).collect();
+                if let Some(ambiguous) = inference.settle_deferred(&mut |found| self.arguments_fit(found, &waiting, &lifted)) {
+                    self.expressions().ambiguous_call(ambiguous.call, ambiguous.count);
                 }
             }
+            for (declared, value, _) in staged.iter().filter(|(_, _, of)| *of == stage) {
+                if self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
+                    continue;
+                }
+                let found = if self.modules().is_nature_parameter(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
+                if let Some(found) = found {
+                    inference.unify(declared, &found);
+                    if stage == ArgumentStage::Lifted {
+                        lifted.push((declared.clone(), found));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether the arguments of a call at a `Lift` position fit what `found` would make of their parameters (§3.2.3): each
+    /// `waiting` form may become its parameter's type, and each type `lifted` from an argument at a parameter a `Lift` impl
+    /// may lift into is that type or one it lifts from (`ExpressionTyping::takes_form`, `ExpressionTyping::takes_type`).
+    fn arguments_fit(&mut self, found: &Substitution, waiting: &[(CheckedType, WaitingForm)], lifted: &[(CheckedType, CheckedType)]) -> bool {
+        for (declared, form) in waiting {
+            if !self.expressions().takes_form(declared, &found.apply(declared), form) {
+                return false;
+            }
+        }
+        for (declared, given) in lifted {
+            if !self.expressions().takes_type(declared, &found.apply(declared), given) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The stage at which `value`, given for a parameter of type `declared`, teaches the inference (`learn_in_stages`).
+    fn argument_stage(&mut self, declared: &CheckedType, value: BodyExpressionId) -> ArgumentStage {
+        if self.expressions().waiting_form(value).is_some() {
+            ArgumentStage::Waiting
+        } else if self.expressions().may_lift_into(declared) {
+            ArgumentStage::Lifted
+        } else {
+            ArgumentStage::Own
         }
     }
 
@@ -409,8 +545,29 @@ impl GenericsSolver<'_, '_> {
         self.callable_of(*parameter)
     }
 
+    /// What the type the context expects of the call `expr` teaches the parameters (§1.4.4): unified with `result`, the
+    /// callee's result type, before the arguments, so an argument of a parameter it closes is checked against that type
+    /// where the call is finished, not inferred on its own (`let p: Pair<f32> = Pair(1.5, 2.5)` types `1.5` as an `f32`).
+    pub(in crate::types) fn learn_from_expected(&mut self, inference: &mut Inference<'_>, expr: BodyExpressionId, result: &CheckedType) {
+        // a call that is an argument at a `Lift` position learns from the types it may take after its arguments (§3.2.3)
+        if let Some(alternatives) = self.state.values.take_deferred_call(expr) {
+            inference.defer(DeferredCall { call: expr, result: result.clone(), alternatives });
+            return;
+        }
+        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
+            inference.unify(result, &expected);
+        }
+    }
+
+    /// Whether `declared` names a parameter and `known`, what the written arguments and the expected type gave before any
+    /// argument is read, closes every one it names: its argument teaches nothing more and is checked against the closed type
+    /// where the call is finished (§1.4.4).
+    pub(in crate::types) fn closed(declared: &CheckedType, known: &Substitution) -> bool {
+        declared.has_param() && !known.apply(declared).has_param()
+    }
+
     /// Whether `declared` is, or holds, a parameter the inference has not found yet.
-    fn mentions_open_parameter(&self, declared: &CheckedType, inference: &Inference<'_>) -> bool {
+    pub(super) fn mentions_open_parameter(&self, declared: &CheckedType, inference: &Inference<'_>) -> bool {
         match declared {
             CheckedType::Param(parameter) => inference.open().iter().any(|open| open.declaration == *parameter),
             CheckedType::GenericInteger { width: ConstTerm::Param(parameter), .. } | CheckedType::GenericFloat { width: ConstTerm::Param(parameter) } => inference.open().iter().any(|open| open.declaration == *parameter),
@@ -430,6 +587,8 @@ impl GenericsSolver<'_, '_> {
     /// the first parameter left open, a template parameter (`Fn` bound) included. A type found is opened: the values that
     /// give a parameter meet in it (§1.2.11).
     pub(in crate::types) fn complete_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, item: DeclarationId, function: DeclarationId, file: FileId, span: Span) -> Option<Substitution> {
+        // with no argument to fit, the parameter's own type, which is first, settles the call
+        inference.settle_deferred(&mut |_| true);
         let mut substitution = Substitution::new();
         for parameter in signature.parameters() {
             let value = match inference.found().get(parameter.declaration) {
@@ -469,4 +628,20 @@ impl GenericsSolver<'_, '_> {
         let type_name = self.state.design.declaration_data(owner).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         (format!("{type_name}::{function_name}"), format!("{type_name}::<..>::{function_name}"))
     }
+}
+
+/// The stage of `GenericsSolver::learn_in_stages` at which an argument teaches the inference of a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArgumentStage {
+    /// An argument with a type of its own, for a parameter no `Lift` impl lifts into.
+    Own,
+    /// An argument with a type of its own, for a parameter a `Lift` impl may lift into (§3.2.3).
+    Lifted,
+    /// An argument that waits for the type its position gives (`WaitingForm`).
+    Waiting,
+}
+
+impl ArgumentStage {
+    /// The stages, in the order they teach.
+    const ORDER: [ArgumentStage; 3] = [ArgumentStage::Own, ArgumentStage::Lifted, ArgumentStage::Waiting];
 }

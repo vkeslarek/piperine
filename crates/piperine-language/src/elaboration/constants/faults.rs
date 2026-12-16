@@ -84,11 +84,11 @@ pub enum ConstFault {
         /// The diagnostic message naming the binding.
         message: String,
     },
-    /// An invariant the checker and the elaborator share is broken (`P0004`): a bug of the elaborator, not of the model.
+    /// An invariant of the evaluator broken at `expression` (a bug in it, not in the model): `P0004` naming `what`.
     Internal {
-        /// The expression the invariant broke at.
+        /// The expression whose evaluation found the broken invariant.
         expression: BodyExpressionId,
-        /// What broke.
+        /// What is broken.
         what: String,
     },
     /// A `break`, `continue` or `return` on its way to the loop or function it leaves; the value it
@@ -122,6 +122,11 @@ impl ConstFault {
     /// [`refused`](Self::refused) with `details` for the `{}` of the form's words.
     pub fn refused_with(expr: BodyExpressionId, form: impl Into<RefusedForm>, details: impl IntoIterator<Item = String>) -> ConstFault {
         ConstFault::Refused { expression: expr, refusal: Box::new(details.into_iter().fold(Refusal::of(form), Refusal::with_detail)) }
+    }
+
+    /// The fault of a broken invariant of the evaluator at `expr`: `P0004` naming `what`.
+    pub fn internal(expr: BodyExpressionId, what: &str) -> ConstFault {
+        ConstFault::Internal { expression: expr, what: what.to_string() }
     }
 
     /// The expression the fault sits on; none for a `const` item without a value.
