@@ -4,7 +4,7 @@
 
 use super::{ConstEval, ConstFault};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
-use crate::types::{ArgumentMatch, Callee, GenericBound, GenericSignature, GenericValue, Substitution, CheckedType};
+use crate::types::{ArgumentMatch, Callee, ConstTerm, GenericBound, GenericSignature, GenericValue, Substitution, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The item that runs for the call `expr` of the trait function `item` through a bound, on a receiver of type `receiver`:
@@ -16,7 +16,7 @@ impl ConstEval<'_, '_> {
         let wanted: Vec<GenericValue> = self.types.bound_arguments(expr).to_vec();
         let trait_decl = self.design.declaration_data(item).parent?;
         let name = self.design.declaration_data(item).name.as_ref()?.text.clone();
-        let (chosen, _) = self.chosen_impl(trait_decl, receiver, &wanted)?;
+        let (chosen, _) = self.chosen_impl(trait_decl, receiver, &wanted, self.types.bound_supertraits(expr))?;
         self.item_of(chosen, item, &name)
     }
 
@@ -26,7 +26,7 @@ impl ConstEval<'_, '_> {
     pub(in crate::elaboration) fn bound_impl_arguments(&self, expr: BodyExpressionId, receiver: &CheckedType) -> Option<Vec<GenericValue>> {
         let Some(Callee::Bound { item }) = self.types.callee(expr) else { return None };
         let trait_decl = self.design.declaration_data(item).parent?;
-        let (chosen, found) = self.chosen_impl(trait_decl, receiver, self.types.bound_arguments(expr))?;
+        let (chosen, found) = self.chosen_impl(trait_decl, receiver, self.types.bound_arguments(expr), self.types.bound_supertraits(expr))?;
         GenericSignature::of(self.design, chosen).parameters().iter().map(|parameter| found.get(parameter.declaration).cloned()).collect()
     }
 
@@ -34,7 +34,7 @@ impl ConstEval<'_, '_> {
     /// comparison bound its parameters to: the trait's own parameters in a default body that call runs (`impl A<3, u8>` gives
     /// `[3, u8]`). Empty when no `impl` is chosen or the check read no header for it.
     pub(in crate::elaboration) fn trait_arguments_of_call(&self, expr: BodyExpressionId, trait_decl: DeclarationId, receiver: &CheckedType) -> Vec<GenericValue> {
-        let Some((chosen, found)) = self.chosen_impl(trait_decl, receiver, self.types.bound_arguments(expr)) else { return Vec::new() };
+        let Some((chosen, found)) = self.chosen_impl(trait_decl, receiver, self.types.bound_arguments(expr), self.types.bound_supertraits(expr)) else { return Vec::new() };
         self.types.impl_header(chosen).map_or_else(Vec::new, |header| header.trait_arguments.iter().map(|value| found.folded_value(self.design, value)).collect())
     }
 
@@ -55,7 +55,7 @@ impl ConstEval<'_, '_> {
         let trait_decl = self.design.declaration_data(read.item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_))).ok_or_else(|| missed("is of no trait"))?;
         let (chosen, found) = match read.implementation {
             Some(entry) => (entry, self.self_type_bindings(entry, &receiver)),
-            None => self.chosen_impl(trait_decl, &receiver, &read.arguments).ok_or_else(|| missed("is given by no single `impl` of the type the check proved has one"))?,
+            None => self.chosen_impl(trait_decl, &receiver, &read.arguments.values, Some(&read.arguments.through)).ok_or_else(|| missed("is given by no single `impl` of the type the check proved has one"))?,
         };
         let found = self.completed_bindings(chosen, found);
         let name = self.design.declaration_data(read.item).name.as_ref().map(|name| name.text.clone()).ok_or_else(|| missed("has no name"))?;
@@ -96,11 +96,38 @@ impl ConstEval<'_, '_> {
     }
 
     /// Of the `impl`s of the trait `trait_decl` that apply to `receiver`, the one whose header fits the arguments `wanted` (read
-    /// under the instance's substitution, constants folded), with what the comparison bound its parameters to; a derive, which
-    /// has no header, when none are wanted.
-    fn chosen_impl(&self, trait_decl: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Option<(DeclarationId, Substitution)> {
-        let wanted: Vec<GenericValue> = wanted.iter().map(|value| self.substitution.folded_value(self.design, value)).collect();
+    /// under the instance's substitution and the parameters of the supertrait clauses they were read through, `supertraits`,
+    /// constants folded), with what the comparison bound its parameters to; a derive, which has no header, when none are wanted.
+    fn chosen_impl(&self, trait_decl: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue], supertraits: Option<&Substitution>) -> Option<(DeclarationId, Substitution)> {
+        let under = supertraits.map_or_else(|| self.substitution.clone(), |supertraits| self.under_supertraits(supertraits));
+        let wanted: Vec<GenericValue> = wanted.iter().map(|value| under.folded_value(self.design, value)).collect();
         self.matching_impl(trait_decl, receiver, &wanted, &[])
+    }
+
+    /// The instance's substitution with each parameter of a trait whose supertrait clause was read (`supertraits`) bound to what it
+    /// stands for there, folded under the instance: `M` read as `K` is `2` where the instance has `K = 2`, a chain of clauses
+    /// settled one link at a time. A clause's own reading of a parameter wins over the instance's.
+    fn under_supertraits(&self, supertraits: &Substitution) -> Substitution {
+        let renamed: Vec<DeclarationId> = supertraits.entries().filter(|(parameter, value)| !Self::names_itself(*parameter, value)).map(|(parameter, _)| parameter).collect();
+        let mut under = Substitution::new();
+        for (parameter, value) in self.substitution.entries().filter(|(parameter, _)| !renamed.contains(parameter)) {
+            under.bind(parameter, value.clone());
+        }
+        for _ in 0..renamed.len() {
+            for (parameter, value) in supertraits.entries().filter(|(parameter, _)| renamed.contains(parameter)) {
+                let folded = under.folded_value(self.design, value);
+                let settled = matches!(&folded, GenericValue::Const(ConstTerm::Value(_) | ConstTerm::Bool(_))) || matches!(&folded, GenericValue::Type(ty) if !ty.has_param());
+                if under.get(parameter).is_none() && settled {
+                    under.bind(parameter, folded);
+                }
+            }
+        }
+        under
+    }
+
+    /// Whether `value` is the parameter `parameter` itself: a trait's own `Self` reads its parameters as they are.
+    fn names_itself(parameter: DeclarationId, value: &GenericValue) -> bool {
+        matches!(value, GenericValue::Const(ConstTerm::Param(named)) | GenericValue::Type(CheckedType::Param(named)) if *named == parameter)
     }
 
     /// The one `impl` of the trait `trait_decl` that applies to `receiver` and whose header fits `wanted`: none chosen when two

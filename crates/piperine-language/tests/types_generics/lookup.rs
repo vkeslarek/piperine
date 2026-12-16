@@ -679,3 +679,19 @@ fn a_trait_constant_read_through_its_trait_is_e0181() {
     assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ A::GIVEN }}\n")), ["E0181"]);
     assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ S::GIVEN }}\n")), Vec::<&str>::new());
 }
+
+#[test]
+fn a_trait_that_requires_one_supertrait_twice_gives_its_constant_twice() {
+    // §3.7.3, §3.7.8: each supertrait clause is its own requirement, so `trait B<const M: usize>: A<{ M + 1 }, u8> + A<M, u8>`
+    // gives `GIVEN` two candidates of one rank, read through `Self` in `B` or through `W: B<2>`; the same clause written twice
+    // is one, and a body that does not read `GIVEN` is clean
+    let items = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; }\nstruct S {}\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\nimpl B<2> for S {}\n";
+    for (written, codes) in [
+        ("trait B<const M: usize>: A<{ M + 1 }, u8> + A<M, u8> { fn d(self) -> f64 { Self::GIVEN } }\n", &["E0164"][..]),
+        ("trait B<const M: usize>: A<{ M + 1 }, u8> + A<M, u8> {}\nfn g<W: B<2>>() -> f64 { W::GIVEN }\n", &["E0164"]),
+        ("trait B<const M: usize>: A<{ M + 1 }, u8> + A<{ M + 1 }, u8> { fn d(self) -> f64 { Self::GIVEN } }\n", &[]),
+        ("trait B<const M: usize>: A<{ M + 1 }, u8> + A<M, u8> { fn d(self) -> f64 { 5.0 } }\n", &[]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{items}{written}")), codes, "{written}");
+    }
+}

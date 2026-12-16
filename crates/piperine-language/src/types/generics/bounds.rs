@@ -13,7 +13,7 @@ use crate::types::check::Checker;
 use super::GenericsSolver;
 use crate::types::traits::derives::DerivedTrait;
 use super::generics::{GenericBound, GenericSignature, ParameterDefault};
-use crate::types::{ArgumentMatch, AssociatedName, BoundValues, Capture, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType};
+use crate::types::{ArgumentMatch, AssociatedName, BoundValues, TraitArguments, Capture, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType};
 
 /// Whether a type satisfies a bound (§3.8.7).
 pub(in crate::types) struct BoundCheck<'c, 'd> {
@@ -785,8 +785,8 @@ impl GenericsSolver<'_, '_> {
                 let design = self.state.design;
                 let named: Vec<String> = functions.iter().zip(&candidates).map(|(function, (_, given))| {
                     let owner = design.declaration_data(*function).parent.and_then(|parent| design.declaration_data(parent).name.as_ref()).map_or_else(|| "a trait".to_string(), |written| written.text.clone());
-                    match given.as_ref().filter(|given| !given.is_empty()) {
-                        Some(given) => format!("{owner}<{}>", given.iter().map(|value| value.name(design)).collect::<Vec<_>>().join(", ")),
+                    match given.as_ref().filter(|given| !given.values.is_empty()) {
+                        Some(given) => format!("{owner}<{}>", given.values.iter().map(|value| value.name(design)).collect::<Vec<_>>().join(", ")),
                         None => owner,
                     }
                 }).collect();
@@ -798,9 +798,9 @@ impl GenericsSolver<'_, '_> {
         if let Some((function, trait_arguments)) = chosen {
             // the arguments the bound gives the trait's own parameters (`C: Convert<f64>`, `X: A<3, u8>`), types and constants
             // by position, replace them in the signature, and the elaborator picks the `impl` whose arguments fit them (GN-04)
-            if let (Some(wanted), Some(trait_decl)) = (trait_arguments.filter(|wanted| !wanted.is_empty()), self.state.design.declaration_data(function).parent) {
+            if let (Some(wanted), Some(trait_decl)) = (trait_arguments.filter(|wanted| !wanted.values.is_empty()), self.state.design.declaration_data(function).parent) {
                 let signature = self.generic_signature(trait_decl);
-                self.state.generics.bound_substitution = Some(Substitution::of(&signature, &wanted));
+                self.state.generics.bound_substitution = Some(Substitution::of(&signature, &wanted.values));
                 self.state.result.bound_arguments.insert(call.0, wanted);
             }
             return self.expressions().method_call_of(call.0, call.1, &CheckedType::Param(param), function, args);
@@ -832,22 +832,23 @@ impl GenericsSolver<'_, '_> {
     /// arguments the bound gives the trait, types and constants, the defaults filled; a supertrait's are those its clause writes
     /// under them (`X: B<2, u8>` with `B<const M: usize, T>: A<{ M + 1 }, T>` gives `A` the arguments `3, u8`). A trait's own
     /// `Self` has the trait's own parameters.
-    pub(in crate::types) fn trait_member_candidates(&mut self, param: DeclarationId, name: AssociatedName<'_>) -> Vec<(DeclarationId, Option<Vec<GenericValue>>)> {
+    pub(in crate::types) fn trait_member_candidates(&mut self, param: DeclarationId, name: AssociatedName<'_>) -> Vec<(DeclarationId, Option<TraitArguments>)> {
         let this = CheckedType::Param(param);
         // inside a trait, `Self` has the trait with the trait's own parameters (`Self: A<N, T>`): the instance of a default body
         // gives them the arguments of the `impl` it runs for
         let own = matches!(self.state.design.declaration_data(param).kind, DeclarationKind::Trait(_)).then(|| {
             let parameters = GenericSignature::of(self.state.design, param).parameters().to_vec();
-            (param, Some(parameters.iter().map(|parameter| match parameter.kind {
+            let values = parameters.iter().map(|parameter| match parameter.kind {
                 super::generics::ParameterKind::Const(_) => GenericValue::Const(ConstTerm::Param(parameter.declaration)),
                 super::generics::ParameterKind::Type | super::generics::ParameterKind::Nature => GenericValue::Type(CheckedType::Param(parameter.declaration)),
-            }).collect()))
+            }).collect();
+            (param, Some(TraitArguments { values, through: Substitution::new() }))
         });
-        let mut seeds: Vec<(DeclarationId, Option<Vec<GenericValue>>)> = own.into_iter().collect();
+        let mut seeds: Vec<(DeclarationId, Option<TraitArguments>)> = own.into_iter().collect();
         for bound in self.bounds_of(param) {
             if let GenericBound::Trait { declaration, arguments } = bound {
                 let values = BoundCheck::new(self).written_values(declaration, &arguments, &this);
-                seeds.push((declaration, values));
+                seeds.push((declaration, values.map(|values| TraitArguments { values, through: Substitution::new() })));
             }
         }
         self.seeded_candidates(seeds, &this, name)
@@ -856,14 +857,28 @@ impl GenericsSolver<'_, '_> {
     /// The items `name` of the traits `seeds` and of the traits they require, one per trait and arguments, each with the
     /// arguments its seed or its supertrait clause gives it, read for the type `this` (§3.7.3, §3.7.8): what a bound, or the
     /// trait of an `impl` its `Self` is read through, gives.
-    pub(in crate::types) fn seeded_candidates(&mut self, seeds: Vec<(DeclarationId, Option<Vec<GenericValue>>)>, this: &CheckedType, name: AssociatedName<'_>) -> Vec<(DeclarationId, Option<Vec<GenericValue>>)> {
+    pub(in crate::types) fn seeded_candidates(&mut self, seeds: Vec<(DeclarationId, Option<TraitArguments>)>, this: &CheckedType, name: AssociatedName<'_>) -> Vec<(DeclarationId, Option<TraitArguments>)> {
         let (lookup, table) = (std::rc::Rc::clone(&self.state.lookup), std::rc::Rc::clone(&self.state.traits));
+        let design = self.state.design;
         lookup.bound_candidates(seeds, name, &mut |trait_declaration, given| {
-            let read = match given {
-                Some(given) => BoundCheck::new(self).required_supertraits(trait_declaration, given, this),
+            // each clause is its own requirement: `A<{ M + 1 }, u8> + A<M, u8>` gives `A` twice
+            let mut reached: Vec<(DeclarationId, Option<TraitArguments>)> = match given {
+                Some(given) => {
+                    let mut through = given.through.clone();
+                    for (parameter, value) in Substitution::of(&GenericSignature::of(design, trait_declaration), &given.values).entries() {
+                        through.bind(parameter, value.clone());
+                    }
+                    let read = BoundCheck::new(self).required_supertraits(trait_declaration, &given.values, this);
+                    read.into_iter().map(|(supertrait, values)| (supertrait, Some(TraitArguments { values, through: through.clone() }))).collect()
+                }
                 None => Vec::new(),
             };
-            table.supertraits(trait_declaration).into_iter().map(|supertrait| (supertrait, read.iter().find(|(reached, _)| *reached == supertrait).map(|(_, values)| values.clone()))).collect()
+            for supertrait in table.supertraits(trait_declaration) {
+                if !reached.iter().any(|(read, _)| *read == supertrait) {
+                    reached.push((supertrait, None));
+                }
+            }
+            reached
         })
     }
 

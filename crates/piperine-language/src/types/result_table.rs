@@ -8,7 +8,7 @@ use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyE
 use super::check;
 use super::crate_check::CrateCheck;
 use super::callee::{Builtin, Callee, CalleeMethod};
-use super::{GenericBound, GenericValue, Nominal, CheckedType, Length};
+use super::{GenericBound, GenericValue, Nominal, CheckedType, Length, Substitution};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
 /// parameters (§3.8.10: two uses with equal arguments are one instance).
@@ -83,7 +83,7 @@ pub struct Types<'d> {
     /// The typed `impl Resolve`s of each resolved nature a carrier of which was typed.
     pub(super) resolve_tables: BTreeMap<DeclarationId, Vec<super::analog::nature::ResolveImpl>>,
     /// The arguments of the trait bound each call through a bound names, types and constants, the defaults filled (`bounds.rs`).
-    pub(super) bound_arguments: BTreeMap<BodyExpressionId, Vec<GenericValue>>,
+    pub(super) bound_arguments: BTreeMap<BodyExpressionId, TraitArguments>,
     /// How each read of a trait's constant through a type (`W::NAME`, `Self::NAME`, `S::NAME`) is dispatched (`associated.rs`).
     pub(super) associated_reads: BTreeMap<BodyExpressionId, AssociatedRead>,
     /// The arguments each trait bound with written arguments gives its trait, read (`generics.rs`).
@@ -115,6 +115,18 @@ pub struct BoundValues {
     pub parameters: Vec<DeclarationId>,
 }
 
+/// The arguments a bound gives a trait, or a supertrait clause gives it under the arguments of the trait that requires it
+/// (§3.7.3), with what the parameters of the traits whose clauses were read stand for there: `{ M + 1 }` of
+/// `trait B<const M: usize>: A<{ M + 1 }, u8>`, reached through `trait C<const K: usize>: B<K>`, reads `M` as `K`, and folds once
+/// the instance gives `K` its value.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TraitArguments {
+    /// The trait's arguments, types and constants by position, the defaults filled.
+    pub values: Vec<GenericValue>,
+    /// What the parameters of each trait whose clause was read on the way stand for.
+    pub through: Substitution,
+}
+
 /// A read of a trait's constant through a type, judged as the call of a trait function with no parameter is (§3.7.1, §3.7.8):
 /// the instance reads the item of the one `impl` of the item's trait for the receiver whose arguments fit those the read gives
 /// the trait, or the trait's default instantiated for that `impl`.
@@ -126,7 +138,7 @@ pub struct AssociatedRead {
     pub receiver: CheckedType,
     /// The arguments the read gives the item's trait, before the instance's substitution: a bound's, a supertrait clause's under
     /// them, an `impl`'s header; empty when the read writes none.
-    pub arguments: Vec<GenericValue>,
+    pub arguments: TraitArguments,
     /// The `impl` the check chose, when the read names one alone (`S::NAME` of a type with one `impl` of the trait, `Self::NAME`
     /// of an item in an `impl` of the trait); `None` when the instance chooses it by `arguments`.
     pub implementation: Option<DeclarationId>,
@@ -430,7 +442,13 @@ impl<'d> Types<'d> {
     /// gives `[f64]`, `X: A<3, u8>` gives `[3, u8]`), the defaults filled; empty for a trait with none. The call's `impl` is
     /// the one whose arguments fit that list.
     pub fn bound_arguments(&self, call: BodyExpressionId) -> &[GenericValue] {
-        self.bound_arguments.get(&call).map_or(&[], Vec::as_slice)
+        self.bound_arguments.get(&call).map_or(&[], |arguments| arguments.values.as_slice())
+    }
+
+    /// What the parameters of the traits whose supertrait clauses gave the call `call` through a bound its arguments stand for
+    /// (`TraitArguments::through`); empty for a bound that names the trait itself.
+    pub fn bound_supertraits(&self, call: BodyExpressionId) -> Option<&Substitution> {
+        self.bound_arguments.get(&call).map(|arguments| &arguments.through)
     }
 
     /// How the read `expr` of a trait's constant through a type is dispatched; `None` for any other expression.

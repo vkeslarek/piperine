@@ -9,7 +9,7 @@ use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, Declaratio
 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::{AssociatedName, AssociatedRead, CheckedType, GenericValue};
+use crate::types::{AssociatedName, AssociatedRead, CheckedType, Substitution, TraitArguments};
 
 impl ExpressionTyping<'_, '_> {
     /// Judges the read `expr` of the constant `constant` through a type, and records how the instance dispatches it. Nothing
@@ -67,7 +67,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let (_, header) = BoundCheck::new(self).impl_header(owner, trait_declaration, &receiver)?;
-        let candidates = self.generics().seeded_candidates(vec![(trait_declaration, Some(header))], &receiver, name);
+        let candidates = self.generics().seeded_candidates(vec![(trait_declaration, Some(TraitArguments { values: header, through: Substitution::new() }))], &receiver, name);
         if candidates.is_empty() {
             return self.constant_through_type(expr, &receiver, name);
         }
@@ -94,13 +94,13 @@ impl ExpressionTyping<'_, '_> {
     /// The one of the candidates `candidates` (each the constant of a trait with the arguments its bound gives it) that the read
     /// `expr` through `receiver` reads, dispatched by those arguments in the instance; two are `E0164` naming each trait with its
     /// arguments, none is no read of a trait's constant.
-    fn one_bound_candidate(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>, mut candidates: Vec<(DeclarationId, Option<Vec<GenericValue>>)>) -> Option<AssociatedRead> {
+    fn one_bound_candidate(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>, mut candidates: Vec<(DeclarationId, Option<TraitArguments>)>) -> Option<AssociatedRead> {
         if candidates.len() > 1 {
             let design = self.state.design;
             let named: Vec<String> = candidates.iter().map(|(item, given)| {
                 let owner = design.declaration_data(*item).parent.and_then(|parent| design.declaration_data(parent).name.as_ref()).map_or_else(|| "a trait".to_string(), |written| written.text.clone());
-                match given.as_ref().filter(|given| !given.is_empty()) {
-                    Some(given) => format!("{owner}<{}>", given.iter().map(|value| value.name(design)).collect::<Vec<_>>().join(", ")),
+                match given.as_ref().filter(|given| !given.values.is_empty()) {
+                    Some(given) => format!("{owner}<{}>", given.values.iter().map(|value| value.name(design)).collect::<Vec<_>>().join(", ")),
                     None => owner,
                 }
             }).collect();
@@ -122,7 +122,7 @@ impl ExpressionTyping<'_, '_> {
             [] => None,
             [(entry, item, trait_declaration)] => {
                 let declared = self.state.traits.item(*trait_declaration, name.text).unwrap_or(*item);
-                Some(AssociatedRead { item: declared, receiver: owner_type.clone(), arguments: Vec::new(), implementation: Some(*entry) })
+                Some(AssociatedRead { item: declared, receiver: owner_type.clone(), arguments: TraitArguments::default(), implementation: Some(*entry) })
             }
             several => {
                 let named: Vec<String> = several.iter().map(|(entry, _, trait_declaration)| self.implementation_name(*entry, *trait_declaration, owner_type)).collect();

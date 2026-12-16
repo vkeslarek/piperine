@@ -340,3 +340,17 @@ fn a_trait_default_constant_in_a_digital_body_reads_the_impl_of_its_bound() {
     let design = "trait A<const N: usize, T> { const GIVEN: f64 = 99.0; const OTHER: f64 = Self::GIVEN + 1.0; fn d(self) -> f64 { Self::GIVEN } }\n#[derive(Repr)] struct S { a: f64 }\nimpl A<2, u8> for S { const GIVEN: f64 = 20.0; }\nimpl A<3, u8> for S { const GIVEN: f64 = 30.0; }\nfn g<W: A<3, u8>>(w: W) -> f64 { w.d() }\nfn h<W: A<2, u8>>(w: W) -> f64 { w.d() }\nfn k<W: A<3, u8>>() -> f64 { W::OTHER }\nmodule Top() {}\ndigital for Top { on at(1u) { emit(\"r\", g: g(S { a: 0.0 }), h: h(S { a: 0.0 }), k: k::<S>()); } }\n";
     assert_eq!(BoundDispatchDesign::emitted(design), [("g".to_string(), 30.0), ("h".to_string(), 20.0), ("k".to_string(), 31.0)]);
 }
+
+/// `Self::GIVEN` in a default body of `trait C<const K: usize>: B<K>`, through `trait B<const M: usize>: A<{ M + 1 }, u8>`, folds
+/// each clause in turn (§3.7.3): `M` is read as `K`, and the instance gives `K` the argument of the `impl` of `C`, so through
+/// `W: C<2>` it reads `impl A<3, u8>` (30) and through `W: C<1>` `impl A<2, u8>` (20): `g + 10 h` is 230 in either order of the
+/// `impl`s of `A`.
+#[test]
+fn a_constant_read_through_a_chain_of_supertraits_folds_each_link() {
+    let (twenty, thirty) = ("impl A<2, u8> for S { const GIVEN: f64 = 20.0; }", "impl A<3, u8> for S { const GIVEN: f64 = 30.0; }");
+    let sum = "g(S { a: 0.0 }) + 10.0 * h(S { a: 0.0 })";
+    for impls in [format!("{twenty}\n{thirty}"), format!("{thirty}\n{twenty}")] {
+        let items = format!("trait A<const N: usize, T> {{ const GIVEN: f64 = 99.0; }}\ntrait B<const M: usize>: A<{{ M + 1 }}, u8> {{}}\ntrait C<const K: usize>: B<K> {{ fn d(self) -> f64 {{ Self::GIVEN }} }}\n#[derive(Repr)] struct S {{ a: f64 }}\n{impls}\nimpl B<2> for S {{}}\nimpl B<1> for S {{}}\nimpl C<2> for S {{}}\nimpl C<1> for S {{}}\nfn g<W: C<2>>(w: W) -> f64 {{ w.d() }}\nfn h<W: C<1>>(w: W) -> f64 {{ w.d() }}");
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 230.0, 230.0);
+    }
+}
