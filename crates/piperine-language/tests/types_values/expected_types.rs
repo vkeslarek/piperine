@@ -13,7 +13,8 @@ impl Default for Q { fn default() -> Q { Q(0.5) } }
 pub struct Bare(f64);
 module Id<T>(x: T) -> T { x }
 module Use(x: f32) -> f32 { x }
-fn apply(f: fn(u8) -> u8) -> u8 { f(1) }";
+fn apply(f: fn(u8) -> u8) -> u8 { f(1) }
+fn id<T>(x: T) -> T { x }";
 
 /// Reads a check of `ITEMS` and a module body over the embedded standard library.
 struct ExpectedTypes;
@@ -85,9 +86,23 @@ fn call02_ac3_type_none_float_literal_fixed_only_later() {
         let found = CheckedSource::messages(&CheckedSource::standard_body_diagnostics(ITEMS, body).1);
         assert_eq!(found, [(code.to_string(), message.to_string())], "{body}");
     }
-    // the rule holds whatever expression holds the literals: negation, parentheses and arithmetic of literals give an `f64` too
-    for body in ["let x = -1.5; let y: f32 = x;", "let x = (1.5 + 2.5) * 0.5; let y: f32 = x;", "let x = -(1.5); let y: f32 = x;"] {
+    // the rule holds whatever expression carries the literals: negation, parentheses, arithmetic, the value of a block, the
+    // branches of an `if` or a `match`, a generic call whose result is the type they gave, a local bound to one
+    for body in [
+        "let x = -1.5; let y: f32 = x;",
+        "let x = (1.5 + 2.5) * 0.5; let y: f32 = x;",
+        "let x = -(1.5); let y: f32 = x;",
+        "let x = { 1.5 }; let y: f32 = x;",
+        "let c = true; let x = if c { 1.5 } else { 2.5 }; let y: f32 = x;",
+        "let c = true; let x = match c { true => 1.5, false => 2.5 }; let y: f32 = x;",
+        "let x = id(1.5); let y: f32 = x;",
+        "let x = 1.5; let z = x; let y: f32 = z;",
+    ] {
         assert_eq!(ExpectedTypes::codes(body), ["E0181"], "{body}");
+    }
+    // an `f64` that a part other than a literal gives is fixed: another float type later is the mismatch `E0180`
+    for body in ["let k: f64 = 2.0; let x = k + 1.5; let y: f32 = x;", "let k: f64 = 2.0; let x = id(k); let y: f32 = x;"] {
+        assert_eq!(ExpectedTypes::codes(body), ["E0180"], "{body}");
     }
     assert_eq!(ExpectedTypes::analog("let x = -1.5; let y: f64 = x; let z = 2.0 * 1.5; let w: f64 = z;", &["x", "z"]), ["f64", "f64"]);
     // the integer literal and the closure parameter take the type a later use gives; a float literal used where `f64` is

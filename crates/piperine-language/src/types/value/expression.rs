@@ -76,6 +76,10 @@ impl ExpressionTyping<'_, '_> {
         let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, expected));
         let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(expected));
         self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or_else(|| expected.clone()));
+        // an `f64` a part's float literal gave, which its parent may carry (`(1.5 + 2.5) * 0.5`, `if c { 1.5 } else { 2.5 }`)
+        if *expected == CheckedType::F64 && self.carries_float_default(expr) {
+            self.state.values.float_defaults.insert(expr);
+        }
     }
 
     /// Where the expected type flows into the parts of `expr`, which is `node`: the value of a block or of the arms of an
@@ -249,6 +253,9 @@ impl ExpressionTyping<'_, '_> {
         Stack::deep(|| {
             let in_event_position = self.state.values.event_slot == Some(expr);
             let mut ty = self.infer_kind(expr);
+            if ty == Some(CheckedType::F64) && self.carries_float_default(expr) {
+                self.state.values.float_defaults.insert(expr);
+            }
             if ty == Some(CheckedType::Event) && !in_event_position {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
