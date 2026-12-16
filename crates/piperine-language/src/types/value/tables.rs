@@ -37,6 +37,8 @@ pub(in crate::types) struct ValueTables {
     pub(super) open_literals: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The locals bound by `let` to a bare float literal: `f64` by the default of §1.4.2, and no later use gives them another type (`E0181`).
     pub(super) defaulted_floats: BTreeSet<DeclarationId>,
+    /// The type each `_` of a written type stands for, paired with the type found where it is written (`placeholders.rs`).
+    pub(super) fills: BTreeMap<crate::pom::BodyTypeId, CheckedType>,
     /// The locals declared without a value (`let x;`, §1.7.5).
     pub(super) deferred: BTreeSet<DeclarationId>,
     /// The control state of the body being checked.
@@ -76,6 +78,7 @@ impl Default for ValueTables {
             places: Places::default(),
             open_literals: BTreeMap::new(),
             defaulted_floats: BTreeSet::new(),
+            fills: BTreeMap::new(),
             deferred: BTreeSet::new(),
             flow: ValueFlow::default(),
             closures: BTreeMap::new(),

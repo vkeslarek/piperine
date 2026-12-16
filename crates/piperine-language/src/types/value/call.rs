@@ -667,8 +667,7 @@ impl ExpressionTyping<'_, '_> {
                 self.patterns().irrefutable_pattern(file, param.pattern, ty, "a closure parameter");
                 continue;
             };
-            if let Some(annotation) = param.value_type
-                && let Some(written) = self.lower_type(annotation)
+            if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
                 && written != *ty
             {
                 let span = self.state.design.type_node(annotation).span;
@@ -676,7 +675,7 @@ impl ExpressionTyping<'_, '_> {
             }
             self.state.result.locals.insert(*binding, ty.clone());
         }
-        let written = ret.and_then(|annotation| self.lower_type(annotation).map(|ty| (annotation, ty)));
+        let written = self.written_closure_type(*ret, result);
         if let (Some(result), Some((annotation, written))) = (result, &written)
             && written != result
         {
@@ -698,6 +697,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.context = outer;
         self.state.values.places.leave_closure();
         let found = self.settle_result(file, node.span, found?, returned);
+        self.settle_open_annotation(file, *ret, result, &found);
         self.record_closure(expr);
         let captures = self.state.values.closures.get(&expr).is_some_and(|info| !info.captures.is_empty());
         self.state.result.expressions[expr.index()] = Some(CheckedType::Fn(declared.to_vec(), Box::new(found.clone()), Capture::of_closure(captures)));

@@ -88,3 +88,17 @@ fn call02_ac3_type_none_float_literal_fixed_only_later() {
     // the integer literal and the closure parameter take the type a later use gives; a float literal used where `f64` is
     assert_eq!(ExpectedTypes::analog("let k = 3; let w: u8 = k; let x = 1.5; let y: f64 = x; let c = |p| p; let z = c(true);", &["k", "x", "z"]), ["u8", "f64", "bool"]);
 }
+
+#[test]
+fn call02_ac4_written_type_let_closure_expression_s_generic() {
+    // §1.2.12, §1.4.4: `_` in the type of a `let`, of a closure, or in the generic arguments of an expression is filled by the
+    // type found and by inference; `_` in a signature is `E0181`
+    let items = "fn id<T>(x: T) -> T { x }\nfn pair<T, U>(a: T, b: U) -> (T, U) { (a, b) }";
+    let body = "let a: _ = 3u8; let b: (_, f32) = (1u16, 2.5); let c = id::<_>(1.5); let d = pair::<_, u8>(true, 4); \
+                let f = |v: _, w: u8| -> _ { w }; let e = f(1.5, 7u8);";
+    let design = CheckedSource::standard_design_of(&CheckedSource::source(items, body));
+    let found: Vec<String> = CheckedSource::standard_local_types(items, body, &["a", "b", "c", "d", "e"]).iter().map(|ty| ty.name(&design)).collect();
+    assert_eq!(found, ["u8", "(u16, f32)", "f64", "(bool, u8)", "u8"]);
+    let signature = CheckedSource::standard_outcome(&CheckedSource::source("fn bad(x: f64) -> _ { x }", "let a = bad(1.5);"));
+    assert_eq!(signature, [("E0181".to_string(), "`_` in the signature of an item: an item's types are written (§1.2.12)".to_string())]);
+}

@@ -894,6 +894,19 @@ impl ExpressionTyping<'_, '_> {
             self.patterns().let_pattern(file, pat, ty, init, else_);
             return;
         }
+        if let Some(t) = ty.filter(|t| self.has_placeholder(*t)) {
+            // `_` is filled by the type of the initializer, which is then checked against the whole written type, so what the
+            // written parts expect flows into it (§1.2.12, `placeholders.rs`); a diagnostic of the first reading is not repeated
+            let found = init.and_then(|init| self.infer(init));
+            let Some(found) = found else {
+                if init.is_none() {
+                    self.lower_type(t);
+                }
+                self.state.values.poisoned.insert(*binding);
+                return;
+            };
+            self.fill_placeholders(t, &found);
+        }
         let annotated = match ty {
             Some(t) => match self.lower_type(t).filter(|ty| {
                 let carriers = ty.is_carrier_element() && matches!(ty, CheckedType::Array(..));
