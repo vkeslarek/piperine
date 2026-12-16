@@ -53,6 +53,16 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
         &self.bound
     }
 
+    /// Whether an `impl`'s self type `declared` fits the type `given` it is met by (§3.7.6): two uses of one generic type by
+    /// their arguments, a free parameter bound to the other's (`W<N>` meets `W<2>`, `W<2>` does not meet `W<3>`); any other
+    /// pair is the `impl` table's to judge, by the type it is written for.
+    pub fn self_types(&mut self, declared: &CheckedType, given: &CheckedType) -> bool {
+        match (declared, given) {
+            (CheckedType::Struct(_), CheckedType::Struct(_)) | (CheckedType::Enum(_), CheckedType::Enum(_)) | (CheckedType::Module(_), CheckedType::Module(_)) => self.types(declared, given),
+            _ => true,
+        }
+    }
+
     /// Whether the arguments `given` fit the arguments `wanted`, every argument by position; none wanted fits any.
     pub fn arguments(&mut self, given: &[GenericValue], wanted: &[GenericValue]) -> bool {
         wanted.is_empty() || given.len() == wanted.len() && given.iter().zip(wanted).all(|(given, wanted)| self.value(given, wanted))
@@ -110,7 +120,8 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
         }
     }
 
-    /// Binds the free parameter `parameter` to `value` when its bounds admit it; one bound already fits only what it is bound to.
+    /// Binds the free parameter `parameter` to `value` when its bounds admit it, or when `value` is another free parameter; one
+    /// bound already fits only what it is bound to.
     fn settle(&mut self, parameter: DeclarationId, value: GenericValue) -> bool {
         if let Some(earlier) = self.bound.get(parameter).cloned() {
             return match (&earlier, &value) {
@@ -118,7 +129,9 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
                 (earlier, value) => self.value(earlier, value),
             };
         }
-        if !(self.admits)(parameter, &value) {
+        // two free parameters meet: some argument may stand for both, so the bounds are judged where it is given, not here
+        let open = matches!(&value, GenericValue::Type(CheckedType::Param(other)) | GenericValue::Const(ConstTerm::Param(other)) if self.free.contains(other));
+        if !open && !(self.admits)(parameter, &value) {
             return false;
         }
         self.bound.bind(parameter, value);

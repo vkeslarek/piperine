@@ -46,6 +46,19 @@ impl BoundDispatchDesign {
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
     }
 
+    /// The design of `impl A<u8> for W<2>` giving 2.0 and `impl A<u8> for W<3>` giving 3.0, `g` and `h` calling `f` through
+    /// `X: A<u8>` on a `W<3>` and a `W<2>`: `a` is `g`, `b` is `g + 10 h`.
+    fn by_self_type() -> String {
+        "trait A<T> { fn f(self) -> f64; }\nstruct W<const M: usize> { a: f64 }\n\
+         impl A<u8> for W<2> { fn f(self) -> f64 { 2.0 } }\nimpl A<u8> for W<3> { fn f(self) -> f64 { 3.0 } }\n\
+         fn w2() -> W<2> { W { a: 0.0 } }\nfn w3() -> W<3> { W { a: 0.0 } }\n\
+         fn g<X: A<u8>>(x: X) -> f64 { x.f() }\nfn h<X: A<u8>>(x: X) -> f64 { x.f() }\n\
+         pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+         pub module Body(p: Electrical, n: Electrical) {}\nanalog for Body { v(p, n) +> g(w3()) + 10.0 * h(w2()); }\n\
+         module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) { dc: g(w3()) };\n    let b1 = Body(b, gnd);\n}\n"
+            .to_string()
+    }
+
     /// Asserts that `g` gives 3.0 and `h` 2.0: `a` is 3 V and `b` is 3 + 10 * 2 = 23 V, at the operating point and at the end of
     /// a transient.
     fn assert_three_and_two(design: &str) {
@@ -93,6 +106,13 @@ fn a_call_through_a_bound_reads_a_const_item_of_an_impl_header_as_its_value() {
 /// arguments (`Self: A<N, T>` in the body, §3.7.8): through `A<3, u8>` it gives 3 + 100 and through `A<2, u8>` 2 + 100, so `a`
 /// is 103 V and `b` is 103 + 10 * 102 = 1123 V.
 #[test]
-fn a_default_method_calls_through_self_the_impl_the_bound_chose() {
+fn a_default_method_runs_the_impl_of_its_bound() {
     BoundDispatchDesign::assert_values(&BoundDispatchDesign::calling("", "impl A<3, u8> for S { fn f(self) -> f64 { 3.0 } }", "d"), 103.0, 1123.0);
+}
+
+/// `impl A<u8> for W<2>` and `impl A<u8> for W<3>` give two types the trait (§3.7.6): a call through `X: A<u8>` runs the `impl`
+/// whose self type fits the receiver, 3.0 on a `W<3>` and 2.0 on a `W<2>`.
+#[test]
+fn a_call_through_a_bound_runs_the_impl_whose_self_type_fits_the_receiver() {
+    BoundDispatchDesign::assert_three_and_two(&BoundDispatchDesign::by_self_type());
 }

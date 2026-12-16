@@ -122,14 +122,11 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
             table.implementing(ty, decl, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect()
         };
         let asked = self.asked(decl, wanted, ty);
-        if asked.is_empty() {
-            return !entries.is_empty();
-        }
         entries.into_iter().any(|entry| self.impl_fits(entry, decl, ty, &asked))
     }
 
-    /// Whether the `impl` `entry` of the trait `decl` gives `ty` the arguments `asked`: its own parameters are free, those its
-    /// self type fixes bound first to what `ty` gives them (`N` of `impl<const N: usize> A<N> for W<N>` met by `W<2>`), and
+    /// Whether the `impl` `entry` of the trait `decl` gives `ty` the arguments `asked`: its self type fits `ty` (`impl A for W<2>`
+    /// does not give `W<3>` anything), its own parameters are free, those its self type fixes bound first to what `ty` gives them (`N` of `impl<const N: usize> A<N> for W<N>` met by `W<2>`), and
     /// one it leaves free matches any argument its bounds admit (`impl<T> A<T> for S` meets `A<u8>`).
     fn impl_fits(&mut self, entry: DeclarationId, decl: DeclarationId, ty: &CheckedType, asked: &[GenericValue]) -> bool {
         let Some((declared, given)) = self.impl_header(entry, decl, ty) else { return false };
@@ -167,11 +164,15 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     /// of a library trait, H.10 rule 2). A derive's arguments are the trait's defaults.
     pub(in crate::types) fn impl_arguments_overlap(&mut self, (earlier, current): (DeclarationId, DeclarationId), decl: DeclarationId, first_only: bool) -> bool {
         let fallback = CheckedType::Param(decl);
-        let (Some((_, before)), Some((_, given))) = (self.impl_header(earlier, decl, &fallback), self.impl_header(current, decl, &fallback)) else { return false };
+        let (Some((earlier_type, before)), Some((current_type, given))) = (self.impl_header(earlier, decl, &fallback), self.impl_header(current, decl, &fallback)) else { return false };
         let kept = |values: Vec<GenericValue>| -> Vec<GenericValue> { if first_only { values.into_iter().take(1).collect() } else { values } };
         let (before, given) = (kept(before), kept(given));
         let design = self.checker.state.design;
         let free: Vec<DeclarationId> = [earlier, current].into_iter().flat_map(|owner| GenericSignature::of(design, owner).parameters().iter().map(|parameter| parameter.declaration).collect::<Vec<_>>()).collect();
+        // the self types are compared by the same comparison: `impl A for W<2>` and `impl A for W<3>` give no type the trait twice
+        let typed = |own: Option<CheckedType>, arguments: Vec<GenericValue>| -> Vec<GenericValue> { own.map(GenericValue::Type).into_iter().chain(arguments).collect() };
+        let both = earlier_type.is_some() && current_type.is_some();
+        let (given, before) = if both { (typed(current_type, given), typed(earlier_type, before)) } else { (given, before) };
         given.len() == before.len() && self.arguments_fit(free, None, &given, &before)
     }
 
@@ -203,7 +204,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
 
     /// Whether the arguments `given` fit the arguments `wanted` by the one comparison ([`ArgumentMatch`]): `free` and the
     /// parameters of every blanket `impl` match any argument their bounds admit, after `learn` (an `impl`'s parameters, its
-    /// self type and the type it is met by) has bound those the self type fixes.
+    /// self type and the type it is met by) has bound those the self type fixes and found that self type fits the type.
     fn arguments_fit(&mut self, mut free: Vec<DeclarationId>, learn: Option<(&GenericSignature, &CheckedType, &CheckedType)>, given: &[GenericValue], wanted: &[GenericValue]) -> bool {
         free.extend(self.blanket_parameters());
         let design = self.checker.state.design;
@@ -218,6 +219,9 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         let mut matching = ArgumentMatch::new(design, free, &mut admits);
         if let Some((signature, declared, ty)) = learn {
             matching.learn(signature, declared, ty);
+            if !matching.self_types(declared, ty) {
+                return false;
+            }
         }
         matching.arguments(given, wanted)
     }

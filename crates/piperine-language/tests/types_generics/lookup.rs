@@ -530,6 +530,32 @@ fn an_impl_parameter_its_self_type_leaves_free_takes_the_argument_a_bound_asks()
 }
 
 #[test]
+fn an_impl_gives_its_trait_only_to_the_type_its_self_type_fits() {
+    // §3.7.6, §3.8.10: `W<2>` and `W<3>` are two types, so `impl C<u8> for W<2>` beside `impl C<u8> for W<3>` is no overlap, and
+    // `impl<const N: usize> C<u8> for W<N>` beside `impl C<u8> for W<2>` is one (`N = 2`)
+    let types = "trait C<T> {}\nstruct W<const M: usize> { a: u8 }\n";
+    for (impls, codes) in [
+        ("impl C<u8> for W<2> {}\nimpl C<u8> for W<3> {}\n", &[][..]),
+        ("impl C<u8> for W<2> {}\nimpl C<u8> for W<2> {}\n", &["E0187"]),
+        ("impl<const N: usize> C<u8> for W<N> {}\nimpl C<u8> for W<2> {}\n", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&format!("{types}{impls}")), codes, "{impls}");
+    }
+    // an `impl` for `W<2>` gives `W<3>` nothing: the bound is met through the `impl` whose self type fits
+    let met = |impls: &str, ty: &str, wanted: &str| format!("{types}{impls}fn need<X: {wanted}>(x: X) -> u8 {{ 1 }}\nfn f(x: {ty}) -> u8 {{ need(x) }}\n");
+    let two = "impl C<u8> for W<2> {}\nimpl C<u16> for W<3> {}\n";
+    for (impls, ty, wanted, codes) in [
+        ("impl C<u8> for W<2> {}\n", "W<2>", "C<u8>", &[][..]),
+        ("impl C<u8> for W<2> {}\n", "W<3>", "C<u8>", &["E0187"]),
+        (two, "W<3>", "C<u16>", &[]),
+        (two, "W<3>", "C<u8>", &["E0187"]),
+        (two, "W<2>", "C<u16>", &["E0187"]),
+    ] {
+        assert_eq!(GenericSources::standard_codes(&met(impls, ty, wanted)), codes, "{impls}: {ty} against {wanted}");
+    }
+}
+
+#[test]
 fn a_const_item_given_for_a_type_parameter_is_e0187() {
     // §3.8.5: a single name of a `const` item or a const parameter is a constant, and a type parameter takes a type: `E0187`
     // naming the parameter, not `P0001`

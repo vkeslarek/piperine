@@ -60,15 +60,14 @@ impl ConstEval<'_, '_> {
         let wanted: Vec<GenericValue> = wanted.iter().map(|value| self.substitution.folded_value(self.design, value)).collect();
         let table = &self.impls;
         let entries: Vec<DeclarationId> = table.implementing(receiver, trait_decl, &mut |ty, bound| Self::bound_holds(table, ty, bound)).into_iter().map(|entry| entry.declaration).collect();
-        entries.into_iter().find_map(|entry| match self.header_fits(entry, receiver, &wanted) {
-            Some(found) => Some((entry, found)),
-            None if wanted.is_empty() => Some((entry, Substitution::new())),
-            None => None,
+        entries.into_iter().find_map(|entry| match self.types.impl_header(entry) {
+            Some(_) => self.header_fits(entry, receiver, &wanted).map(|found| (entry, found)),
+            None => wanted.is_empty().then(|| (entry, Substitution::new())),
         })
     }
 
-    /// What the `impl` `entry` binds its parameters to when it gives `receiver` the trait arguments `wanted`: its own parameters
-    /// free, those its self type fixes bound first to what `receiver` gives them, each admitting what its bounds admit. `None`
+    /// What the `impl` `entry` binds its parameters to when its self type fits `receiver` and it gives it the trait arguments
+    /// `wanted`: its own parameters free, those its self type fixes bound first to what `receiver` gives them, each admitting what its bounds admit. `None`
     /// when the arguments do not fit, or the check read no header for it.
     fn header_fits(&self, entry: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Option<Substitution> {
         let header = self.types.impl_header(entry)?;
@@ -81,6 +80,9 @@ impl ConstEval<'_, '_> {
         let free: Vec<DeclarationId> = signature.parameters().iter().map(|parameter| parameter.declaration).collect();
         let mut matching = ArgumentMatch::new(self.design, free, &mut admits);
         matching.learn(&signature, &header.self_type, receiver);
+        if !matching.self_types(&header.self_type, receiver) {
+            return None;
+        }
         matching.arguments(&header.trait_arguments, wanted).then(|| matching.found().clone())
     }
 
