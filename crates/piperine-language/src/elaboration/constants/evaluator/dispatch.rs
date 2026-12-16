@@ -2,23 +2,57 @@
 //! the `impl` of the concrete type the instance being evaluated names, or the trait's own default body.
 
 use super::{Bindings, ConstEval, ConstFault};
-use super::control::FnValue;
+use super::control::{ControlArgument, FnValue};
 use piperine_ir::TypeConstant;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use super::CompositeKind;
 use crate::refusal::forms::GenericsForm;
-use crate::types::{GenericBound, GenericSignature, GenericValue, ImplTable, Substitution, CheckedType};
+use crate::types::{GenericBound, GenericSignature, GenericValue, ImplTable, Length, Substitution, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The call `expr` of the trait function `item` with no `self` through the bound of its `Self`, `own` in the instance being
     /// evaluated (`T::default()`): the function of the `impl` for `own`, evaluated under the arguments `own` gives that `impl`,
     /// or the trait's own body with `Self` as `own`.
     pub(super) fn bound_function_call(&mut self, expr: BodyExpressionId, item: DeclarationId, own: CheckedType, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let target = self.bound_implementation(expr, item, &own);
-        // a type whose `Default` is derived or the core's writes no function: its default is the core's (H.8 rule 4)
-        if self.design.language_items().item(item) == Some(crate::pom::LanguageItem::DefaultFunction) && target.is_none_or(|target| target == item) {
-            return self.default_value(expr, &own);
+        if self.design.language_items().item(item) == Some(LanguageItem::DefaultFunction) {
+            return self.bound_default(expr, &own, bindings);
         }
-        let Some(target) = target else { return Err(ConstFault::refused(expr, GenericsForm::MethodCallThroughBoundThatNoImpl)) };
+        let Some(target) = self.bound_implementation(expr, item, &own) else { return Err(ConstFault::refused(expr, GenericsForm::MethodCallThroughBoundThatNoImpl)) };
+        let arguments = self.bound_arguments(expr, args, bindings)?;
+        self.run_bound_target(expr, target, own, arguments, bindings)
+    }
+
+    /// The default of `own` through a `T: Default` bound at `expr` (H.8 rule 4): the function of the written `impl Default` of
+    /// `own`; else `None` for an `Option`, and the default of each part, through its own `impl`, for a tuple, an array and a
+    /// struct that derives `Default`. A type with none of these passed the bound only by a defect of the checker: an internal
+    /// error, never a zero.
+    fn bound_default(&mut self, expr: BodyExpressionId, own: &CheckedType, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let Some(item) = self.design.language_items().declaration(LanguageItem::DefaultFunction) else { return Err(ConstFault::internal(expr, "`Default::default` is not declared")) };
+        if let Some(target) = self.bound_implementation(expr, item, own).filter(|target| *target != item) {
+            return self.run_bound_target(expr, target, own.clone(), Vec::new(), bindings);
+        }
+        match own {
+            CheckedType::Option(_) => Ok(self.make(CompositeKind::Option, Vec::new())),
+            CheckedType::Tuple(items) => {
+                let parts = items.iter().map(|item| self.bound_default(expr, item, bindings)).collect::<Result<Vec<_>, _>>()?;
+                Ok(self.make(CompositeKind::Tuple, parts))
+            }
+            CheckedType::Array(element, Length::Fixed(count)) => {
+                let part = self.bound_default(expr, element, bindings)?;
+                Ok(self.make(CompositeKind::Array, vec![part; *count as usize]))
+            }
+            CheckedType::Struct(nominal) if self.types.derives(nominal.declaration, LanguageItem::Default) => {
+                let fields = self.types.instance_fields(nominal.declaration, nominal);
+                let parts = fields.iter().map(|field| self.bound_default(expr, &field.value_type, bindings)).collect::<Result<Vec<_>, _>>()?;
+                Ok(self.make(CompositeKind::Struct, parts))
+            }
+            other => Err(ConstFault::internal(expr, &format!("the default of `{}` has no `impl Default` to run (H.8 rule 4)", other.name(self.design)))),
+        }
+    }
+
+    /// Runs `target`, the function a call `expr` through a bound reaches for the type `own`, with `arguments`: under `Self` as
+    /// `own` for the trait's own body, under the arguments `own` gives a generic `impl`.
+    fn run_bound_target(&mut self, expr: BodyExpressionId, target: DeclarationId, own: CheckedType, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let owner = self.design.declaration_data(target).parent;
         let substitution = match owner.map(|owner| &self.design.declaration_data(owner).kind) {
             Some(DeclarationKind::Trait(_)) => {
@@ -35,7 +69,6 @@ impl ConstEval<'_, '_> {
             }
             _ => Substitution::new(),
         };
-        let arguments = self.bound_arguments(expr, args, bindings)?;
         let outer = self.set_substitution(substitution);
         let result = self.apply_value(expr, FnValue::Named(target), arguments, bindings);
         self.set_substitution(outer);

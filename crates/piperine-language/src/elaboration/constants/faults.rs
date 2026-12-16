@@ -84,6 +84,13 @@ pub enum ConstFault {
         /// The diagnostic message naming the binding.
         message: String,
     },
+    /// An invariant of the evaluator broken at `expression` (a bug in it, not in the model): `P0004` naming `what`.
+    Internal {
+        /// The expression whose evaluation found the broken invariant.
+        expression: BodyExpressionId,
+        /// What is broken.
+        what: String,
+    },
     /// A `break`, `continue` or `return` on its way to the loop or function it leaves; the value it
     /// carries waits in the evaluator. Never reaches a caller of [`ConstEval::value`].
     Leaves {
@@ -117,10 +124,15 @@ impl ConstFault {
         ConstFault::Refused { expression: expr, refusal: Box::new(details.into_iter().fold(Refusal::of(form), Refusal::with_detail)) }
     }
 
+    /// The fault of a broken invariant of the evaluator at `expr`: `P0004` naming `what`.
+    pub fn internal(expr: BodyExpressionId, what: &str) -> ConstFault {
+        ConstFault::Internal { expression: expr, what: what.to_string() }
+    }
+
     /// The expression the fault sits on; none for a `const` item without a value.
     pub fn expression(&self) -> Option<BodyExpressionId> {
         match self {
-            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Refused { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Table { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } => Some(*expr),
+            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Refused { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Table { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } | ConstFault::Internal { expression: expr, .. } => Some(*expr),
             ConstFault::NoValue { .. } => None,
         }
     }

@@ -5,13 +5,13 @@
 //! and the constant folder already lower.
 
 use super::ValueLowering;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::variants::Half;
 use crate::refusal::forms::{GenericsForm, ValueForm};
-use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, LanguageItem};
 use crate::types::CheckedType;
 
 impl ValueLowering<'_, '_, '_> {
@@ -116,16 +116,50 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_bound_function_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: DeclarationId, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let own = self.state.constants.bound_self(expr)?;
-        let target = self.bound_implementation(expr, item, &own);
-        // a type whose `Default` is derived or the core's writes no function: its default is the IR's (H.8 rule 4)
-        if self.state.design.language_items().item(item) == Some(crate::pom::LanguageItem::DefaultFunction) && target.is_none_or(|target| target == item) {
-            let ty = self.value_type(&own)?;
-            return Some(self.emit(Expression::Default(ty.clone()), ty, origin));
+        if self.state.design.language_items().item(item) == Some(LanguageItem::DefaultFunction) {
+            return self.lower_bound_default(scope, expr, &own, origin);
         }
-        let Some(target) = target else {
+        let Some(target) = self.bound_implementation(expr, item, &own) else {
             self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
             return None;
         };
+        let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
+        self.lower_bound_target(scope, expr, target, own, &slots, origin)
+    }
+
+    /// The default of `own` through a `T: Default` bound at `expr` (H.8 rule 4): a call of the function of the written
+    /// `impl Default` of `own` (std's for an `Option`); else the default of each part, through its own `impl`, for a tuple,
+    /// an array and a struct that derives `Default`. A type with none of these passed the bound only by a defect of the
+    /// checker: `P0004`, never a zero.
+    fn lower_bound_default(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+        let Some(item) = self.state.design.language_items().declaration(LanguageItem::DefaultFunction) else {
+            self.internal_error("`Default::default` is not declared");
+            return None;
+        };
+        if let Some(target) = self.bound_implementation(expr, item, own).filter(|target| *target != item) {
+            return self.lower_bound_target(scope, expr, target, own.clone(), &[], origin);
+        }
+        let ty = self.stored_type(own)?;
+        let kind = match (own, &ty) {
+            (CheckedType::Tuple(items), _) => Expression::Tuple(items.iter().map(|item| self.lower_bound_default(scope, expr, item, origin.clone())).collect::<Option<_>>()?),
+            (CheckedType::Array(element, _), ValueType::Array(_, count)) => Expression::ArrayRepeat { element: self.lower_bound_default(scope, expr, element, origin.clone())?, count: *count },
+            (CheckedType::Struct(nominal), ValueType::Struct(id)) if self.state.types.derives(nominal.declaration, LanguageItem::Default) => {
+                let fields = self.state.types.instance_fields(nominal.declaration, nominal);
+                Expression::StructOf { value_type: *id, fields: fields.iter().map(|field| self.lower_bound_default(scope, expr, &field.value_type, origin.clone())).collect::<Option<_>>()? }
+            }
+            (other, _) => {
+                let name = other.name(self.state.design);
+                self.internal_error(&format!("the default of `{name}` has no `impl Default` to run (H.8 rule 4)"));
+                return None;
+            }
+        };
+        Some(self.emit(kind, ty, origin))
+    }
+
+    /// A call at `expr` of `target`, the function a call through a bound reaches for the type `own`, with the arguments of
+    /// `slots`: the instance of the trait's own body for `Self` as `own`, of a generic `impl` for the arguments `own` gives it.
+    fn lower_bound_target(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, target: DeclarationId, own: CheckedType, slots: &[Option<BodyExpressionId>], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+        let span = self.state.design.expression_node(expr).span;
         let instance = if self.is_trait_function(target) {
             vec![ConcreteValue::Type(own)]
         } else if self.is_generic_impl_item(target) {
@@ -137,10 +171,32 @@ impl ValueLowering<'_, '_, '_> {
         } else {
             Vec::new()
         };
-        let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
-        let lowered = self.lower_slots(scope, expr, target, &slots)?;
+        if self.returns_option(target) {
+            return self.lower_packed_option_call(scope, expr, target, instance, slots, origin);
+        }
+        let lowered = self.lower_slots(scope, expr, target, slots)?;
         let (id, ret) = self.functions().request_instance(target, instance, Half::Whole)?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
+    }
+
+    /// Whether the function `target` returns an `Option`, which value code calls as its two halves (MD-67).
+    fn returns_option(&self, target: DeclarationId) -> bool {
+        match &self.state.design.declaration_data(target).kind {
+            DeclarationKind::Fn(function) => function.return_type.and_then(|written| self.typed_written(written)).is_some_and(|result| matches!(result, CheckedType::Option(_))),
+            _ => false,
+        }
+    }
+
+    /// A call at `expr` of `target`, a function that returns an `Option`, for `instance` with the arguments of `slots`: the
+    /// call of each of its two halves, packed into the one `Option` value a part of an aggregate holds.
+    fn lower_packed_option_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, target: DeclarationId, instance: Vec<ConcreteValue>, slots: &[Option<BodyExpressionId>], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+        let first = self.lower_slots(scope, expr, target, slots)?;
+        let second = self.lower_slots(scope, expr, target, slots)?;
+        let (presence, presence_type) = self.functions().request_instance(target, instance.clone(), Half::Presence)?;
+        let (payload, payload_type) = self.functions().request_instance(target, instance, Half::Payload)?;
+        let is = self.emit(Expression::Call { function: presence, arguments: first }, presence_type, origin.clone());
+        let value = self.emit(Expression::Call { function: payload, arguments: second }, payload_type.clone(), origin.clone());
+        Some(self.emit(Expression::OptionPack { is, value }, ValueType::Option(Box::new(payload_type)), origin))
     }
 
     /// The item that runs for the call `expr` of the trait function `item` through a bound on a receiver of type `receiver`

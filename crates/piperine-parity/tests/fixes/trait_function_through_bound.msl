@@ -1,7 +1,9 @@
 //! A trait function with no `self` through the bound of a type parameter (§3.8.6, §1.4.4): in `fn mk<T: Default>() -> T`,
 //! `Default::default()` where a `T` is wanted, and `T::default()`, run per instance the `default` of the impl the type has:
 //! a model's own (`Q`, 0.75), std's for `Option` (`None`), a derived one (`D`, its field `None`), and the impl a generic impl
-//! chooses for its own parameter (`Bx<Q>`, through `T::default()` inside `impl<T: Default> Default for Bx<T>`).
+//! chooses for its own parameter (`Bx<Q>`, through `T::default()` inside `impl<T: Default> Default for Bx<T>`). The default of
+//! a tuple, an array and a struct that derives `Default` is the default of each part, through the part's own impl (H.8 rule
+//! 4): `(Q, f64?)`, `[R; 2]`, `DD(Q, f64?)` and `DB { b: Bx<R>, o: f64? }`.
 
 /// Ideal resistor.
 module Resistor(p: Electrical, n: Electrical) {
@@ -40,5 +42,39 @@ module BodyBench() {
 module ParamBench() {
     signal a: Electrical;
     let s = ParamSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+struct R(f64);
+impl Default for R { fn default() -> R { R(0.5) } }
+
+#[derive(Default)]
+struct DD(Q, f64?);
+
+#[derive(Default)]
+struct DB { b: Bx<R>, o: f64? }
+
+fn pair() -> f64 { let t: (Q, f64?) = mk::<(Q, f64?)>(); t.0.0 + opt(t.1) }
+fn row() -> f64 { let a: [R; 2] = made::<[R; 2]>(); a[0].0 + a[1].0 }
+fn derived() -> f64 { let d: DD = mk::<DD>(); d.0.0 + opt(d.1) }
+fn nested() -> f64 { let d: DB = made::<DB>(); d.b.0.0 + opt(d.o) }
+
+/// 1.0 + 10 * 1.0 + 100 * 1.0 + 1000 * 0.75 = 861 in a body.
+module PartsBodySource(p: Electrical) {}
+analog for PartsBodySource { v(p, gnd) +> pair() + 10.0 * row() + 100.0 * derived() + 1000.0 * nested(); }
+
+/// The same, 861, in a param value.
+module PartsParamSource(p: Electrical) { level: f64 = pair() + 10.0 * row() + 100.0 * derived() + 1000.0 * nested(); }
+analog for PartsParamSource { v(p, gnd) +> level; }
+
+module PartsBodyBench() {
+    signal a: Electrical;
+    let s = PartsBodySource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module PartsParamBench() {
+    signal a: Electrical;
+    let s = PartsParamSource(a);
     let r = Resistor { r: 1k }(a, gnd);
 }
