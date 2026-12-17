@@ -1,5 +1,5 @@
 //! The functions of §22.1 that read the characters of a `str`, which no definition can, so they stay intrinsic
-//! (`types::intrinsic`); `cast` and `same` are ordinary generic functions of `std/values.msl` since the `generics` feature:
+//! (`types::value::text_readers`); `cast` and `same` are ordinary generic functions of `std/values.msl` since the `generics` feature:
 //!
 //! - `logic(p)` is the `Logic<N>` struct whose two planes the pattern names.
 //! - `matches_bits(s, p)` compares the planes of `s` against the masks of the pattern; `x` constrains no level.
@@ -10,17 +10,19 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::pom::BodyExpressionId;
-use crate::types::{ConstTerm, GenericValue, Intrinsic, LogicPattern, Nominal, CheckedType};
+use crate::pom::LanguageItem;
+use crate::types::{ConstTerm, GenericValue, LogicPattern, Nominal, CheckedType};
 use piperine_ir::BinaryOp;
 
 impl ValueLowering<'_, '_, '_> {
-    /// A call of an intrinsic whose call expression is `expr` and its arguments `args`.
-    pub(super) fn lower_intrinsic(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, intrinsic: Intrinsic, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
-        match (intrinsic, args) {
-            (Intrinsic::Logic, [pattern]) => self.lower_logic_pattern(scope, expr, *pattern, origin),
-            (Intrinsic::MatchesBits, [subject, pattern]) => self.lower_matches_bits(scope, expr, *subject, *pattern, origin),
-            (Intrinsic::TableModel, _) => self.lower_table_model(scope, expr, args, origin),
-            (Intrinsic::ParseTable | Intrinsic::ParseHex, _) => {
+    /// A call of the function of `std` `reader` that reads the characters of a `str`, whose call expression is `expr` and its
+    /// arguments `args`.
+    pub(super) fn lower_intrinsic(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, reader: LanguageItem, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+        match (reader, args) {
+            (LanguageItem::LogicFunction, [pattern]) => self.lower_logic_pattern(scope, expr, *pattern, origin),
+            (LanguageItem::MatchesBits, [subject, pattern]) => self.lower_matches_bits(scope, expr, *subject, *pattern, origin),
+            (LanguageItem::TableModel, _) => self.lower_table_model(scope, expr, args, origin),
+            (LanguageItem::ParseTable | LanguageItem::ParseHex, _) => {
                 self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::ParseTableOrParseHexOutsideConst);
                 None
             }

@@ -651,3 +651,62 @@ fn name07_ac5_two_str_values_compared_order_them_lexicographically() {
         assert!(text.contains(&format!("{expected}")), "`{written}` is {expected} in:\n{text}");
     }
 }
+
+#[test]
+fn name09_ac1_resolve_min_max_bits_integer_types_epsilon() {
+    // NAME-09 AC 1, §1.1.9: `u8::MAX`, `i8::MIN`, `u16::BITS` and `f64::EPSILON` resolve to the constant of the `impl` of the
+    // type, each at its own width (`MIN` and `MAX` of a signed type are the wrapping shifts, `BITS` is the width), in a `fn`
+    // written before and after the `const` that reads one, and a trait's constant through the type (`u8::ZERO`) with them.
+    let items = "fn width() -> u32 { u16::BITS }\nconst TOP: u8 = u8::MAX;\nfn top() -> u8 { TOP }\n\
+                 fn low() -> i8 { i8::MIN }\nfn high() -> i8 { i8::MAX }\nfn low16() -> i16 { i16::MIN }\nfn high16() -> i16 { i16::MAX }\n\
+                 fn low64() -> i64 { i64::MIN }\nfn top4() -> u4 { u4::MAX }\nfn least() -> u8 { u8::MIN }\nfn zero() -> u8 { u8::ZERO }\n\
+                 fn epsilon() -> f64 { f64::EPSILON }\nfn epsilon32() -> f32 { f32::EPSILON }";
+    let src = ElaborationForms::reaching(items, &["width()", "top()", "low()", "high()", "low16()", "high16()", "low64()", "top4()", "least()", "zero()", "epsilon()", "epsilon32()"]);
+    let ir = SourceElaboration::ir(&src, "Top");
+    let read = Read { ir: &ir };
+    let folded = |name: &str| {
+        let body = read.body_of(name);
+        (ir.expression(body).clone(), ir.expression_type(body).clone())
+    };
+    assert_eq!(folded("width"), (Expression::Integer(16), ValueType::UnsignedInteger(32)));
+    assert_eq!(folded("top"), (Expression::Integer(255), ValueType::UnsignedInteger(8)));
+    assert_eq!(folded("low"), (Expression::Integer(-128), ValueType::Integer(8)));
+    assert_eq!(folded("high"), (Expression::Integer(127), ValueType::Integer(8)));
+    assert_eq!(folded("low16"), (Expression::Integer(-32768), ValueType::Integer(16)));
+    assert_eq!(folded("high16"), (Expression::Integer(32767), ValueType::Integer(16)));
+    assert_eq!(folded("low64"), (Expression::Integer(i128::from(i64::MIN)), ValueType::Integer(64)));
+    assert_eq!(folded("top4"), (Expression::Integer(15), ValueType::UnsignedInteger(4)));
+    assert_eq!(folded("least"), (Expression::Integer(0), ValueType::UnsignedInteger(8)));
+    assert_eq!(folded("zero"), (Expression::Integer(0), ValueType::UnsignedInteger(8)));
+    assert_eq!(folded("epsilon").0, Expression::Real(piperine_ir::IrReal::new(f64::EPSILON)), "f64::EPSILON is 2^-52, not the `f16` one");
+    assert_eq!(folded("epsilon32").0, Expression::FloatBits(u128::from(1.1920929e-7_f32.to_bits())));
+}
+
+#[test]
+fn name09_a_type_without_the_constant_is_refused_by_name() {
+    // §1.1.9 Resolution: `T::NAME` where `T` has no such constant is `E0161`, never a zero.
+    let src = ElaborationForms::reaching("fn f() -> u8 { u8::NOPE }", &["f()"]);
+    let err = SourceElaboration::run(&src, "Top").expect_err("no such constant");
+    assert_eq!(SourceElaboration::codes(&err), ["E0161"], "{src}");
+    assert!(err[0].diagnostic.message.contains("`NOPE`"), "{}", err[0].diagnostic.message);
+}
+
+#[test]
+fn name08_ac2_unit_equals_unit_is_true() {
+    // NAME-08 AC 2, H.8 rule 7: `()` implements `PartialEq`, so `() == ()` is `true` and `() != ()` is `false`, written directly
+    // and through a bound (`T: PartialEq` met by `()`), in a `fn` written before and after the one that calls it.
+    let items = "fn same() -> bool { () == () }\nfn other() -> bool { () != () }\nfn through() -> bool { equal((), ()) }\nfn equal<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn pair() -> bool { equal(((), 1u8), ((), 1u8)) }";
+    let src = ElaborationForms::reaching(items, &["same()", "other()", "through()", "pair()"]);
+    let ir = SourceElaboration::ir(&src, "Top");
+    let read = Read { ir: &ir };
+    // the comparison of two `()` is the one `==` of the IR over two `()` literals, typed `bool`: the value of each, `true` for `==`
+    // and `false` for `!=` and through the bound, is the run's (the transpiler compares the two values of width 0), which the
+    // probe of this task read as 5 and 7 in a source voltage
+    for (name, operator) in [("same", BinaryOp::Eq), ("other", BinaryOp::Ne)] {
+        let body = read.body_of(name);
+        let Expression::Binary { operator: found, left, right } = ir.expression(body).clone() else { panic!("{name}: a comparison, found {:?}", ir.expression(body)) };
+        assert_eq!(found, operator, "{name}");
+        assert_eq!((ir.expression(left).clone(), ir.expression(right).clone()), (Expression::Unit, Expression::Unit), "{name}");
+        assert_eq!(ir.expression_type(body).clone(), ValueType::Bool, "{name}");
+    }
+}

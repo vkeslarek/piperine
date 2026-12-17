@@ -240,6 +240,9 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     pub(in crate::types) fn self_type_admits(&mut self, entry: DeclarationId, ty: &CheckedType) -> bool {
         // a receiver with no arguments has nothing for a self type to differ by
         let design = self.checker.state.design;
+        if ty.is_number_width_type() {
+            return self.self_type_fits(entry, ty);
+        }
         let (CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal)) = ty else { return true };
         if nominal.arguments.is_empty() {
             return true;
@@ -249,6 +252,13 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         if bundle || self.checker.expressions().holds_carriers(nominal.declaration) {
             return true;
         }
+        self.self_type_fits(entry, ty)
+    }
+
+    /// Whether the type the `impl` `entry` is written for fits `ty` by the one comparison (`impl Float<16>` is not written for
+    /// `f64`, `impl<const N: usize> UInt<N>` is written for `u8`); an `entry` that is no `impl` is the table's to judge.
+    fn self_type_fits(&mut self, entry: DeclarationId, ty: &CheckedType) -> bool {
+        let design = self.checker.state.design;
         let DeclarationKind::Impl(data) = &design.declaration_data(entry).kind else { return true };
         let Some(declared) = self.checker.expressions().lower_type_quietly(data.self_value_type) else { return true };
         let signature = GenericSignature::of(design, entry);
@@ -417,10 +427,12 @@ impl BoundCheck<'_, '_> {
 
     /// Whether `ty` implements `RecordValue` (§3.2.13): the leaves by the impls of `std/records.msl`, and structurally
     /// (P1.12) a tuple, an array, an `Option`, a struct and an enum whose every part has it, or a type parameter
-    /// bounded by it. `()` alone has no `Repr`, so it is no field type.
+    /// bounded by it. `()` has it, with a `Repr` of width 0 (H.8 rule 7).
     pub(in crate::types) fn carries_record_value(&mut self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
+            // H.8 rule 7: `()` has every derivable trait
+            CheckedType::Unit => true,
             CheckedType::Tuple(parts) if !parts.is_empty() => parts.iter().all(|part| self.record_part(part)),
             CheckedType::Array(element, _) | CheckedType::Option(element) => self.record_part(element),
             CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
@@ -432,9 +444,9 @@ impl BoundCheck<'_, '_> {
         }
     }
 
-    /// Whether one part of a structural `RecordValue` has it: `()` is a part, as it is of `Repr` types.
+    /// Whether one part of a structural `RecordValue` has it.
     fn record_part(&mut self, part: &CheckedType) -> bool {
-        *part == CheckedType::Unit || self.carries_record_value(part)
+        self.carries_record_value(part)
     }
 
     /// Whether `ty` implements `RecordFields` (§3.2.13): an anonymous record type whose every field carries a

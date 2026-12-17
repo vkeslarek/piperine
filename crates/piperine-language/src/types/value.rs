@@ -17,7 +17,7 @@ mod expression;
 pub(super) mod flow;
 mod function_values;
 mod functions;
-pub(super) mod intrinsic;
+mod text_readers;
 mod iterators;
 mod lift;
 pub(super) mod lengths;

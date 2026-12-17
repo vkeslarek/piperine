@@ -3,7 +3,7 @@
 //! attributes are not an extension point).
 
 use crate::msl::Span;
-use crate::pom::{AttributeNode, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, FileId, BodyStatementId};
+use crate::pom::{AttributeArgumentNode, AttributeInputNode, AttributeNode, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, FileId, BodyStatementId, LanguageItem};
 
 /// The kind of item an attribute of A.1's table may sit on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +114,7 @@ impl AttributeCatalogue {
             let decl = DeclarationId(index as u32);
             for attr in &design.declaration_data(decl).meta.attributes {
                 misplaced.extend(Self::fault_of(design, decl, attr, AttributeLocation::Item));
+                misplaced.extend(Self::record_value_derived(design, decl, attr));
             }
         }
         for index in 0..design.statement_count() {
@@ -130,6 +131,25 @@ impl AttributeCatalogue {
             }
         }
         misplaced
+    }
+
+    /// `RecordValue` written in the `#[derive(..)]` of `owner` (P1.12): no derive gives it, a tuple, an array, a struct and an
+    /// enum have it when every part does (§3.2.13). One fault for each time it is written.
+    fn record_value_derived(design: &Design, owner: DeclarationId, attr: &AttributeNode) -> Vec<MisplacedAttribute> {
+        let AttributeInputNode::List(arguments) = &attr.input else { return Vec::new() };
+        if !matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == crate::msl::words::AttributeWord::DERIVE) {
+            return Vec::new();
+        }
+        let file = design.declaration_data(owner).file;
+        let owner_name = design.declaration_data(owner).name.as_ref().map_or_else(|| "an item".to_string(), |n| format!("`{}`", n.text));
+        let written = arguments.iter().filter_map(|argument| match argument {
+            AttributeArgumentNode::Path(path) => Some(design.path_node(*path)),
+            _ => None,
+        });
+        written
+            .filter(|path| path.segments.last().is_some_and(|segment| design.language_items().names(segment.resolution, LanguageItem::RecordValue)))
+            .map(|path| MisplacedAttribute { file, span: path.span, message: format!("`RecordValue` is written in the `#[derive(..)]` of {owner_name}, and no derive gives it: a type has it when every part of it does (§3.2.13, A.1)") })
+            .collect()
     }
 
     /// What is wrong with one attribute of `owner`, or of a statement or a `match` arm in it (by `location`), when something is.

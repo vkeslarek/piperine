@@ -171,9 +171,10 @@ impl ExpressionTyping<'_, '_> {
                 self.check_as(*operand, expected, code);
                 Some(expected.clone())
             }
-            // a call, a struct expression and a constructor name may take the arguments of a generic type from the type expected
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Path(_) => {
-                self.state.values.call_expected = Some((expr, expected.clone()));
+            // a call, a method call, a struct expression and a constructor name may take the arguments of a generic type from the
+            // type expected (`let total: u8 = xs.iter().fold(0, f)` gives `A = u8`, H.7)
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Path(_) => {
+                self.state.values.call_expected.insert(expr, expected.clone());
                 self.state.values.deferred_call = self.state.values.lift_site.take_if(|site| site.argument == expr);
                 self.infer(expr)
             }
@@ -411,9 +412,9 @@ impl ExpressionTyping<'_, '_> {
                 }
                 match first_ty {
                     Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
-                    // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array or an `Option` compares
+                    // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array, `()` or an `Option` compares
                     // when it implements `PartialEq`.
-                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_)) => {
+                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_) | CheckedType::Unit) => {
                         self.check(second, &t);
                         let span = self.state.design.expression_node(first).span;
                         self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
@@ -778,6 +779,7 @@ impl ExpressionTyping<'_, '_> {
             PomResolution::PreludeFamily { .. } => self.primitive_as_value(*path, file, node.span),
             PomResolution::Deferred(_) => match self.carriers().width_read(expr) {
                 Some(width) => Some(width),
+                None if let Some(read) = self.primitive_owned_constant(expr) => read,
                 None => {
                     self.refuse(file, node.span, ValueForm::UnresolvedName);
                     None

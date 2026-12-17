@@ -130,8 +130,14 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let ty = typed?;
-        if !BoundCheck::new(self.checker).carries_record_value(&ty) {
-            let message = format!("the field `{name}` has type `{}`, which does not implement `RecordValue` (§3.2.13)", ty.name(self.state.design));
+        // `()` implements `RecordValue` (H.8 rule 7), but no stream field of width 0 is carried yet: the field stays refused here, where it
+        // was, until the elaborator lowers one (NAME-08 AC 3, T195)
+        if ty == CheckedType::Unit || !BoundCheck::new(self.checker).carries_record_value(&ty) {
+            let message = if ty == CheckedType::Unit {
+                format!("the field `{name}` has type `()`, which implements `RecordValue` with a width of 0, and no field of a stream carries one (§3.2.13)")
+            } else {
+                format!("the field `{name}` has type `{}`, which does not implement `RecordValue` (§3.2.13)", ty.name(self.state.design))
+            };
             self.coded(file, "E0606", arg.span, message, "no field type");
             return None;
         }

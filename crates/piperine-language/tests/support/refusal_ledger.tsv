@@ -156,7 +156,6 @@ Value	PathExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	PatternOtherThanNameOrTupleOf	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	PlacementUsedAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	PrimitiveWithNoSignatureRow	unnamed by any sub-family (design D-1)	deleted (every primitive has a signature) (T192)	4
 Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeThatIsNotWrittenWhereIt	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -269,7 +268,6 @@ Analog	LetInGuardOfHeadSplitPer	"binds a local" inputs	implemented	6
 Analog	LetOfPatternThatIsNoName	"binds a local" inputs	implemented	6
 Analog	LevelCastToTypeThatHasNo	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
 Analog	LogicCallWhoseTypeIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
-Analog	LogicOfPatternThatIsNoLiteral	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	MatchesBitsSubjectThatIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	MethodAsEvent	event forms	implemented	6
 Analog	NameAsEvent	event forms	implemented	6
@@ -287,7 +285,6 @@ Analog	ReceiverThatIsNotCarrierOfThis	node and probe arguments	implemented; misu
 Analog	TableModelCalledWithOtherThanThree	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	TableModelTableThatIsNotArray	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	ThatIsNotConstantOrParam	unnamed by any sub-family (design D-1)	E0444 (T228)	5
-Analog	WhoseResultTypeIsNotWrittenArray	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Digital	ArgumentAtArrayPortOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ArrayOfNodesOrPartOfNested	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ArrayOfResolvedCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8

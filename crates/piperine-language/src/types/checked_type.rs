@@ -613,6 +613,27 @@ impl CheckedType {
         matches!(self, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) | CheckedType::Option(_))
     }
 
+    /// Whether a value of this type holds a `()` as itself or as a part of a tuple, an array or an `Option`: no value of the IR
+    /// is of width 0, so no carrier and no stored value is of such a type (`stored_type` of the elaborator).
+    pub fn holds_unit(&self) -> bool {
+        match self {
+            CheckedType::Unit => true,
+            CheckedType::Tuple(items) => items.iter().any(CheckedType::holds_unit),
+            CheckedType::Array(element, _) | CheckedType::Option(element) => element.holds_unit(),
+            _ => false,
+        }
+    }
+
+    /// Whether this type is an integer or a float, of a width or of a width a parameter names.
+    pub fn is_number_type(&self) -> bool {
+        self.is_number_width_type() || matches!(self, CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. })
+    }
+
+    /// Whether this type is an integer or a float of a width, the types an `impl` of the family (`impl Float<16>`) is written for.
+    pub fn is_number_width_type(&self) -> bool {
+        matches!(self, CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_))
+    }
+
     /// Whether a value of this type can be bound, stored and passed (§1.2): a type a carrier, a
     /// node, a module or an event is not.
     pub fn is_value(&self) -> bool {

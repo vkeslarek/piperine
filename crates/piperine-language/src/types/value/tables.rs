@@ -54,9 +54,9 @@ pub(in crate::types) struct ValueTables {
     pub(super) pending_closures: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The function class of each function whose class is known.
     pub(super) classes: BTreeMap<DeclarationId, FunctionClass>,
-    /// The type the context expects of one call, handed down by `check_as` just before the call
+    /// The type the context expects of each call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
-    pub(super) call_expected: Option<(BodyExpressionId, CheckedType)>,
+    pub(super) call_expected: BTreeMap<BodyExpressionId, CheckedType>,
     /// The initializers of a `let` whose written type was refused: no type is expected of them, and none of the diagnostics of a call
     /// that reads its `Self` from the expected type is added to the one already given.
     pub(in crate::types) refused_positions: BTreeSet<BodyExpressionId>,
@@ -181,7 +181,7 @@ impl Default for ValueTables {
             closure_locals: BTreeMap::new(),
             pending_closures: BTreeMap::new(),
             classes: BTreeMap::new(),
-            call_expected: None,
+            call_expected: BTreeMap::new(),
             refused_positions: BTreeSet::new(),
             lift_site: None,
             deferred_call: None,
@@ -285,9 +285,10 @@ impl ValueTables {
         self.places.writes_of(decl)
     }
 
-    /// The type the context expects of the call `expr`, handed down by `check_as`; taken once.
+    /// The type the context expects of the call `expr`, handed down by `check_as`; taken once, and only by `expr`: a call nested in
+    /// it (the receiver of a method call) leaves it for the call it was handed down for.
     pub(in crate::types) fn take_expected_call_type(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
-        self.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty)
+        self.call_expected.remove(&expr)
     }
 
     /// The types `expr` may take when it is the argument being typed at a `Lift` position; taken once.
@@ -300,13 +301,13 @@ impl ValueTables {
     /// expected to have, which it replaces.
     pub(in crate::types) fn take_deferred_call(&mut self, expr: BodyExpressionId) -> Option<LiftAlternatives> {
         let site = self.deferred_call.take().filter(|site| site.argument == expr)?;
-        self.call_expected.take();
+        self.call_expected.remove(&expr);
         Some(site.alternatives)
     }
 
     /// Hands the type the context expects of the call `expr` back, for the call that reads it after another read it.
     pub(in crate::types) fn restore_expected_call_type(&mut self, expr: BodyExpressionId, expected: CheckedType) {
-        self.call_expected = Some((expr, expected));
+        self.call_expected.insert(expr, expected);
     }
 
     /// Start checking `decl`: it is the owner, with no control state yet.

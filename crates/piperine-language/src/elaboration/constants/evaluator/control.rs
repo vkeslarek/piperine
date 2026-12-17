@@ -13,7 +13,8 @@
 //! the first arm that matches, a loop runs while its condition holds. A read that has no constant
 //! at elaboration is a fault at that read.
 
-use crate::types::{Callee, ConstTerm, GenericValue, Intrinsic};
+use crate::pom::LanguageItem;
+use crate::types::{Callee, ConstTerm, GenericValue};
 use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
@@ -495,11 +496,10 @@ impl ConstEval<'_, '_> {
     /// A call of a function of the reachable set, or of a function a local holds: its body
     /// evaluated over its arguments. Every other callee needs a run.
     pub(super) fn call(&mut self, expr: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        if let Some(Callee::Intrinsic(parser @ (Intrinsic::ParseTable | Intrinsic::ParseHex))) = self.types.callee(expr) {
-            return self.parse_array(expr, parser, args, bindings);
-        }
-        if let Some(Callee::Intrinsic(Intrinsic::Logic)) = self.types.callee(expr) {
-            return self.logic_literal(expr, args);
+        match self.text_reader(expr) {
+            Some(parser @ (LanguageItem::ParseTable | LanguageItem::ParseHex)) => return self.parse_array(expr, parser, args, bindings),
+            Some(LanguageItem::LogicFunction) => return self.logic_literal(expr, args),
+            _ => {}
         }
         // a probe, a probe function's call included, has its value from the run (§14.1)
         if self.design.call_is_probe(expr) {

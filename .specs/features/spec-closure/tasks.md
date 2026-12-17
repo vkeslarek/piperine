@@ -6566,7 +6566,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C82 (NAME-09 AC 1): `values::name09_ac1_resolve_min_max_bits_integer_types_epsilon` passes (`lang-elab-values`)
+- [x] C82 (NAME-09 AC 1): `values::name09_ac1_resolve_min_max_bits_integer_types_epsilon` passes (`lang-elab-values`)
 
 **Note**: once `u8::MAX` and `f16::PI` resolve, test the associated constants' values at each width (Int MIN/MAX rely on wrapping shifts) (found by the 4c verifier, 2026-12-14).
 **Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`
@@ -6586,7 +6586,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C83 (NAME-09 AC 2): `values::name09_ac2_type_appendix_h_method_declared_signature_no` passes (`lang-types-values`)
+- [x] C83 (NAME-09 AC 2): `values::name09_ac2_type_appendix_h_method_declared_signature_no` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/values.rs`
 **Gate**: Build; Run lang-types-values
@@ -6605,7 +6605,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C84 (NAME-09 AC 3): `values::name09_ac3_parse_table_parse_hex_table_model_logic` passes (`lang-types-values`)
+- [x] C84 (NAME-09 AC 3): `values::name09_ac3_parse_table_parse_hex_table_model_logic` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/values.rs`
 **Gate**: Build; Run lang-types-values
@@ -6624,9 +6624,9 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C78 (NAME-08 AC 1): `traits::name08_ac1_part_tuple_array_implements_derivable_trait_partialeq` passes (`lang-types-generics`)
-- [ ] C79 (NAME-08 AC 2): `traits::name08_ac2_give_derivable_trait_repr_width_0_so` passes (`lang-types-generics`)
-- [ ] C81 (NAME-08 AC 4): `traits::name08_ac4_recordvalue_written_derive_report_e0904` passes (`lang-types-generics`)
+- [x] C78 (NAME-08 AC 1): `traits::name08_ac1_part_tuple_array_implements_derivable_trait_partialeq` passes (`lang-types-generics`)
+- [x] C79 (NAME-08 AC 2): `traits::name08_ac2_give_derivable_trait_repr_width_0_so` passes (`lang-types-generics`)
+- [x] C81 (NAME-08 AC 4): `traits::name08_ac4_recordvalue_written_derive_report_e0904` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/traits.rs`
 **Gate**: Build; Run lang-types-generics

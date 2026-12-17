@@ -8,6 +8,7 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, PomResolution, BodyTypeKind};
 
 use super::GenericsSolver;
+use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterKind};
 use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
@@ -91,7 +92,7 @@ impl<'s> Inference<'s> {
 
     /// Whether `declared`, with what is found so far, can be `given`: an open parameter can be anything, the rest of the
     /// two meet part by part.
-    fn agrees(&self, declared: &CheckedType, given: &CheckedType) -> bool {
+    pub(super) fn agrees(&self, declared: &CheckedType, given: &CheckedType) -> bool {
         match (declared, given) {
             (CheckedType::Param(parameter), _) if self.owns(*parameter) => match self.found.get(*parameter) {
                 Some(GenericValue::Type(found)) => given.fits(found) && found.fits(given),
@@ -256,11 +257,16 @@ impl GenericsSolver<'_, '_> {
         };
         let args = record_call.as_ref().map_or(args, |record_call| record_call.bound.as_slice());
         self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
+        let written = inference.found().clone();
         self.learn_from_expected(&mut inference, expr, &ret);
+        self.refuse_expected_off_bound(&inference, &written, &signature, (expr, function))?;
         // the arguments teach the parameters the one binder gives them (§3.2)
         let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 0, &params).aligned(&params, args);
         self.argument_types(&mut inference, &aligned, &given);
         self.callable_arguments(&mut inference, &aligned, &given, &Substitution::new());
+        self.learn_from_literal_pattern(&mut inference, &signature, function, args);
+        self.learn_through_bounds(&mut inference, &signature);
+        self.refuse_misfit_argument(&inference, &aligned, &given)?;
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
         self.arguments_satisfy_bounds(&signature, &arguments, (function, &Substitution::new()), file, span)?;
@@ -293,6 +299,8 @@ impl GenericsSolver<'_, '_> {
         let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 1, params).aligned(params, args);
         self.argument_types(&mut inference, &aligned, &given);
         self.callable_arguments(&mut inference, &aligned, &given, outer);
+        self.learn_through_bounds(&mut inference, &signature);
+        self.refuse_misfit_argument(&inference, &aligned, &given)?;
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
         self.arguments_satisfy_bounds(&signature, &arguments, (function, outer), file, span)?;
@@ -580,6 +588,98 @@ impl GenericsSolver<'_, '_> {
             CheckedType::Tuple(items) => items.iter().any(|item| self.mentions_open_parameter(item, inference)),
             CheckedType::Fn(params, result, _) => params.iter().any(|param| self.mentions_open_parameter(param, inference)) || self.mentions_open_parameter(result, inference),
             _ => false,
+        }
+    }
+
+    /// A parameter the type the position expects gave a type (`[Row; N]` met by `[(f64, Option<()>); 1]` gives `Row`) whose bound
+    /// it does not satisfy is a mismatch of the position, `E0180` (§22.6.4 rule 7): the annotation is what to change, not an
+    /// argument. A parameter an explicit argument gave is the `E0187` of any bound. `None` after the diagnostic.
+    fn refuse_expected_off_bound(&mut self, inference: &Inference<'_>, written: &Substitution, signature: &GenericSignature, (expr, function): (BodyExpressionId, DeclarationId)) -> Option<()> {
+        for parameter in signature.parameters() {
+            let (Some(GenericValue::Type(ty)), None) = (inference.found().get(parameter.declaration), written.get(parameter.declaration)) else { continue };
+            if ty.has_param() {
+                continue;
+            }
+            let Some(bound) = parameter.bounds.iter().find(|bound| !matches!(bound, GenericBound::Callable { .. }) && !BoundCheck::new(self).satisfies(ty, bound)).cloned() else { continue };
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |written| written.text.clone());
+            let message = format!("mismatched types: the type expected here gives `{}` of `{name}` the type `{}`, which does not satisfy the bound `{}`", parameter.name, ty.source_name(self.state.design), self.bound_name(&bound));
+            self.coded(file, "E0180", span, message, "a type the bound refuses");
+            return None;
+        }
+        Some(())
+    }
+
+    /// An argument that cannot be the type its parameter declares, while a parameter of the call is still open, is the mismatch
+    /// of that argument (`matches_bits(x, "1")` with `x: u8` is `E0180`, not an `N` nothing gives): the open parameter is the
+    /// consequence. `None` after the diagnostic.
+    fn refuse_misfit_argument(&mut self, inference: &Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
+        if inference.open().is_empty() {
+            return Some(());
+        }
+        for (declared, arg) in params.iter().zip(args) {
+            if !declared.has_param() || self.callable_bound_of(declared).is_some() {
+                continue;
+            }
+            let Some(found) = self.expressions().infer(arg.value) else { continue };
+            if !inference.agrees(declared, &found) {
+                let (file, span) = (self.file_of_expression(arg.value), self.state.design.expression_node(arg.value).span);
+                let message = format!("mismatched types: expected `{}`, found `{}`", declared.name(self.state.design), found.name(self.state.design));
+                self.coded(file, "E0180", span, message, "the argument does not fit the parameter");
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    /// The width `N` of `logic("10xz")` where nothing else gave it (§22.1.4 rule 3): the length of the literal pattern, to the one
+    /// const parameter the function has, when the expected type left it open.
+    fn learn_from_literal_pattern(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, function: DeclarationId, args: &[BodyArgument]) {
+        let Some(width) = self.expressions().literal_pattern_width(function, args) else { return };
+        let Some(index) = signature.parameters().iter().position(|parameter| matches!(parameter.kind, ParameterKind::Const(_)) && inference.found().get(parameter.declaration).is_none()) else { return };
+        inference.give(index, GenericValue::Const(ConstTerm::Value(i128::from(width))));
+    }
+
+    /// What a parameter whose type the call found says about the parameters its trait bound writes (`I: IntoIterator<U>` met by
+    /// `[f64; 3]` gives `U = f64`): the one `impl` of the trait the type has gives the arguments, as its header writes them
+    /// under what the type gives the `impl`'s own parameters. A type with several `impl`s of the trait, or one the header
+    /// leaves open, teaches nothing.
+    pub(in crate::types) fn learn_through_bounds(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature) {
+        for parameter in signature.parameters() {
+            let Some(GenericValue::Type(found)) = inference.found().get(parameter.declaration).cloned() else { continue };
+            if found.has_param() {
+                continue;
+            }
+            for bound in self.bounds_of(parameter.declaration) {
+                let GenericBound::Trait { declaration, arguments } = bound else { continue };
+                if arguments.is_empty() {
+                    continue;
+                }
+                if let Some(wanted) = BoundCheck::new(self).written_values(declaration, &arguments, &found) {
+                    self.learn_from_only_implementation(inference, declaration, &found, &wanted);
+                }
+            }
+        }
+    }
+
+    /// Unifies the arguments `wanted` a bound writes for the trait `declaration` with those the only `impl` of the trait for
+    /// `found` gives it, read under what `found` gives that `impl`'s parameters.
+    fn learn_from_only_implementation(&mut self, inference: &mut Inference<'_>, declaration: DeclarationId, found: &CheckedType, wanted: &[GenericValue]) {
+        let table = std::rc::Rc::clone(&self.state.traits);
+        let entries: Vec<DeclarationId> = {
+            let checker = &mut *self;
+            table.implementing(found, declaration, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect()
+        };
+        let [entry] = entries.as_slice() else { return };
+        let Some((Some(declared), header)) = BoundCheck::new(self).impl_header(*entry, declaration, found) else { return };
+        let entry_signature = self.generic_signature(*entry);
+        let mut under = Inference::new(&entry_signature);
+        under.unify(&declared, found);
+        for (wanted, given) in wanted.iter().zip(&header) {
+            let given = under.found().apply_value(given);
+            if !matches!(&given, GenericValue::Type(ty) if ty.has_param()) {
+                inference.unify_value(wanted, &given);
+            }
         }
     }
 

@@ -18,7 +18,7 @@ use crate::types::traits::derives::DerivedTrait;
 use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, GenericSignature, GenericValue, Substitution, TraitArguments};
 
 /// What the lookup of an item through a type gives.
-enum AssociatedLookup {
+pub(super) enum AssociatedLookup {
     /// One candidate, which the instance dispatches.
     Read(AssociatedRead),
     /// No trait gives the item through this type: it is read or called as the path names it (a free item).
@@ -131,7 +131,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Records the read `read` of the path `expr` for the instance to dispatch, and reaches every item it may dispatch to, as a
     /// call through a bound reaches every `impl`'s function.
-    fn record_read(&mut self, expr: BodyExpressionId, read: AssociatedRead) {
+    pub(super) fn record_read(&mut self, expr: BodyExpressionId, read: AssociatedRead) {
         self.reach(read.item);
         let implementations = self.state.traits.implementations_of(read.item);
         implementations.into_iter().for_each(|implementation| self.reach(implementation));
@@ -302,7 +302,7 @@ impl ExpressionTyping<'_, '_> {
     /// `S::NAME` at `expr` through the named type `owner_type`: the ranks of the lookup on that type. Rank 1 is read as it is
     /// named; one `impl` of a trait in rank 2, once a call's arguments `arguments` narrowed them, is the read's; two are `E0164`,
     /// naming each `impl` by its trait's arguments.
-    fn item_through_type(&mut self, expr: BodyExpressionId, owner_type: &CheckedType, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
+    pub(super) fn item_through_type(&mut self, expr: BodyExpressionId, owner_type: &CheckedType, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
         if let Some(item) = self.inherent_item(owner_type, expr, name) {
             return AssociatedLookup::Inherent(item);
         }

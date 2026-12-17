@@ -1,17 +1,16 @@
-//! Ranges, iterators and the rows of Appendix H.5 to H.7 that take a closure or another sequence
+//! Ranges and iterators: the types of a range expression and of the sequences a `for` and the methods of H.5 to H.7 read
 //! (docs/spec Part I §1.5.11, §1.8.9, H.5 to H.7).
 //!
 //! A range expression is a [`CheckedType::Range`]; `iter()` of an array and the adaptors give a
 //! [`CheckedType::Iterator`]. Every element is a value: a closure takes the element, never a reference.
-//! The rows with a fixed signature are the `extern "intrinsic"` methods of `std/sequences.msl`; the rows with a closure, a second
-//! sequence or a condition on the element type are judged here.
+//! Every method of H.5 to H.7 is typed from the signature its `extern "intrinsic"` declaration in `std/sequences.msl` writes.
 
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
+use crate::pom::{DeclarationId, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
-use crate::types::{CalleeMethod, Capture, CheckedType};
+use crate::types::CheckedType;
 
 impl ExpressionTyping<'_, '_> {
     /// The range expression `lo..hi` with some bounds missing: both bounds one integer or float
@@ -90,69 +89,5 @@ impl ExpressionTyping<'_, '_> {
                 }
             },
         }
-    }
-
-    /// A row of H.7 typed by its contract, which no signature of §3 writes (§3 rule 10 names them): `sum`, whose element is an
-    /// integer or a float; `fold`, whose accumulator is an integer literal's of the element's type; and `zip`, whose argument
-    /// is an iterator or an integer range and whose result is reversible when both are. The other rows are typed from their
-    /// declarations (`intrinsic_method_call`).
-    pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, function: DeclarationId, row: CalleeMethod, recv: &CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
-        self.method_arguments_fit(expr, function)?;
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let (element, reversible) = Self::sequence_of(recv)?;
-        let (element, reversible) = (element.clone(), reversible);
-        let result = match row {
-            CalleeMethod::IteratorSum => {
-                self.apply(expr, &[], args)?;
-                if !(element.is_integer() || element == CheckedType::F64) {
-                    self.checker.mismatch_text(file, span, "an integer or a float element type", &element.name(self.checker.state.design));
-                    return None;
-                }
-                element
-            }
-            CalleeMethod::IteratorZip => self.zip(expr, &element, reversible, args)?,
-            CalleeMethod::IteratorFold => self.fold(expr, &element, args)?,
-            _ => return None,
-        };
-        self.state.result.methods.insert(expr, row);
-        Some(result)
-    }
-
-    /// `it.fold(init, f)` (H.7): `f` takes the accumulator and the element and gives the accumulator, a closure, a function's
-    /// name or a closure variable as the `Fn` bound of its declaration admits. An integer literal `init` over an integer element
-    /// has the element's type, which the inference of a generic method (`A` from `init`) cannot give: a literal is `i32` there.
-    fn fold(&mut self, expr: BodyExpressionId, element: &CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let [init, function] = args else {
-            self.arity_mismatch(file, span, 2, args);
-            return None;
-        };
-        let accumulator = if element.is_integer() && self.integer_literal_waits(init.value) {
-            self.check(init.value, element);
-            element.clone()
-        } else {
-            self.infer(init.value)?
-        };
-        self.check_argument(function.value, &CheckedType::Fn(vec![accumulator.clone(), element.clone()], Box::new(accumulator.clone()), Capture::nothing()));
-        Some(accumulator)
-    }
-
-    /// `it.expressions().zip(other)` (H.7): `other` is an iterator; the pairs end when either does.
-    fn zip(&mut self, expr: BodyExpressionId, element: &CheckedType, reversible: bool, args: &[BodyArgument]) -> Option<CheckedType> {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let [other] = args else {
-            self.arity_mismatch(file, span, 1, args);
-            return None;
-        };
-        let found = self.infer(other.value)?;
-        let Some((second, second_reversible)) = Self::sequence_of(&found) else {
-            let span = self.state.design.expression_node(other.value).span;
-            self.checker.mismatch_text(file, span, "an iterator", &found.name(self.checker.state.design));
-            return None;
-        };
-        Some(CheckedType::Iterator { element: Box::new(CheckedType::Tuple(vec![element.clone(), second.clone()])), reversible: reversible && second_reversible })
     }
 }

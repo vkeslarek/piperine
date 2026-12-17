@@ -256,10 +256,10 @@ impl DigitalLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         let carried = match self.state.constants.typed_carrier(decl).as_ref() {
-            Some(CheckedType::Carrier { value, .. }) => self.values().stored_type(value),
+            Some(CheckedType::Carrier { value, .. }) if !value.holds_unit() => self.values().stored_type(value),
             // an array of carriers holds its elements' value type (`carrier_arrays.rs`)
             Some(array @ CheckedType::Array(..)) => match array.innermost() {
-                CheckedType::Carrier { value, .. } => self.values().stored_type(value),
+                CheckedType::Carrier { value, .. } if !value.holds_unit() => self.values().stored_type(value),
                 _ => None,
             },
             _ => None,

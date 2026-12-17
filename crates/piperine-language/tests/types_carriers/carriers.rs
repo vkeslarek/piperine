@@ -116,11 +116,12 @@ fn carriers_of_bit_are_typed_by_their_value() {
 #[test]
 fn a_carried_type_without_repr_is_e0112() {
     // DIG-04 AC 2 (part I §2): a carried type without `Repr` is `E0112`, at the type: `str`,
-    // `()`, an `Option` of one, an enum that does not derive `Repr`, and a module. `Option<u8>` is
-    // carried since composite-values T46 (`composite_carriers_type_check`).
+    // an `Option` of one, an enum that does not derive `Repr`, and a module. `Option<u8>` is
+    // carried since composite-values T46 (`composite_carriers_type_check`). `()` left the list with NAME-08 AC 2 (T194): it has a
+    // `Repr` of width 0 (H.8 rule 7), so the checker accepts it as a carried type, and the elaborator refuses the carrier by name
+    // (`CarrierWhoseValueTypeHasNoValue`, `name08_ac2_carrier_of_type_holding_unit_is_refused_by_name` of `elab_digital`) until NAME-08 AC 3 lets one be carried (T195).
     for (items, carried) in [
         ("", "str"),
-        ("", "()"),
         ("", "Option<str>"),
         ("#[derive(PartialEq)]\nenum Plain { A, B }", "Plain"),
         ("", "Event"),

@@ -7,6 +7,7 @@ pub(super) mod inherent_overlap;
 mod intrinsic_impls;
 pub(super) mod derives;
 mod repr;
+mod structural_derive;
 pub(super) mod impl_table;
 pub(super) mod lookup;
 pub(super) mod reference_ranks;
