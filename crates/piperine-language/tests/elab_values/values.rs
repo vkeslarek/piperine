@@ -637,3 +637,17 @@ fn a_const_that_depends_on_itself_is_e0188() {
         assert!(err[0].diagnostic.message.contains("depends on itself"), "{}", err[0].diagnostic.message);
     }
 }
+
+#[test]
+fn name07_ac5_two_str_values_compared_order_them_lexicographically() {
+    // NAME-07 AC 5 (T178, H.8 rule 3): `<`, `<=`, `>` and `>=` on two `str` order them lexicographically by code point, known at
+    // elaboration: the prefix is the lesser, `"B"` (66) is before `"a"` (97), and a longer common prefix does not outweigh a later
+    // difference
+    let cases = [("\"abc\" < \"abd\"", true), ("\"abd\" < \"abc\"", false), ("\"ab\" < \"abc\"", true), ("\"B\" < \"a\"", true), ("\"abc\" <= \"abc\"", true), ("\"b\" > \"abc\"", true), ("\"abc\" > \"b\"", false), ("\"a\" >= \"b\"", false), ("\"é\" > \"z\"", true)];
+    for (written, expected) in cases {
+        let items = format!("fn pick() -> bool {{ {written} }}");
+        let ir = SourceElaboration::ir(&ElaborationForms::reaching(&items, &["pick()"]), "Top");
+        let text = piperine_language_fixtures::elaboration_forms::IrReading::function_text(&ir, "pick");
+        assert!(text.contains(&format!("{expected}")), "`{written}` is {expected} in:\n{text}");
+    }
+}

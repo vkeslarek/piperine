@@ -314,15 +314,25 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// `a == b` and `a != b` of two `str`: known at elaboration, the `bool` of whether the texts
-    /// are the same. `None` after a diagnostic.
+    /// `a == b`, `a != b`, `a < b`, `a <= b`, `a > b` and `a >= b` of two `str`: known at elaboration, the `bool` of how the texts
+    /// compare, by code point. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_text_comparison(&mut self, scope: &ElaboratorScope, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (Some(left), Some(right)) = (self.text_of(scope, lhs), self.text_of(scope, rhs)) else {
             let span = self.state.design.expression_node(lhs).span;
             self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
             return None;
         };
-        Some(self.emit(Expression::Bool((left == right) == (op == BinaryOperator::Eq)), ValueType::Bool, origin))
+        // by code point: the byte order of UTF-8 is the order of the code points
+        let order = left.cmp(&right);
+        let holds = match op {
+            BinaryOperator::Eq => order.is_eq(),
+            BinaryOperator::Ne => order.is_ne(),
+            BinaryOperator::LessThan => order.is_lt(),
+            BinaryOperator::LessEqual => order.is_le(),
+            BinaryOperator::GreaterThan => order.is_gt(),
+            _ => order.is_ge(),
+        };
+        Some(self.emit(Expression::Bool(holds), ValueType::Bool, origin))
     }
 
     /// A call of `function`, which reaches `emit`, inlined where it stands as statements of
