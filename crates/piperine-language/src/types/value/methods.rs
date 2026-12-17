@@ -156,6 +156,11 @@ impl ExpressionTyping<'_, '_> {
         }
         let crate::pom::PomResolution::Declaration(declared) = owner.resolution else { return None };
         match self.state.design.declaration_data(declared).kind {
+            // `W::<3>::z()`: the arguments written on the owner are the type's (§3.7.8)
+            DeclarationKind::Struct(_) | DeclarationKind::Enum(_) if owner.arguments.is_some() => {
+                let (file, span) = (self.file_of_expression(callee), self.state.design.expression_node(callee).span);
+                self.generics().owner_nominal(owner, declared, file, span)
+            }
             DeclarationKind::Struct(_) => Some(CheckedType::structure(declared)),
             DeclarationKind::Enum(_) => Some(CheckedType::enumeration(declared)),
             // `T::default()`: a type parameter, whose bounds give its functions (§3.8.6)

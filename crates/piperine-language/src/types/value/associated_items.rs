@@ -40,9 +40,31 @@ impl ExpressionTyping<'_, '_> {
     /// Judges the read `expr` of the constant `constant` through a type, and records how the instance dispatches it. Nothing
     /// is recorded for a constant that is no trait's (a free `const`, an inherent `impl`'s), which is read as it is named.
     pub(super) fn associated_constant(&mut self, expr: BodyExpressionId, constant: DeclarationId) {
-        if let AssociatedLookup::Read(read) = self.associated_item(expr, None, constant, &[]) {
-            self.record_read(expr, read);
+        match self.associated_item(expr, None, constant, &[]) {
+            AssociatedLookup::Read(read) => self.record_read(expr, read),
+            AssociatedLookup::AsNamed if self.written_for_other_arguments(expr, constant) => self.unimplemented_item(expr, expr),
+            _ => {}
         }
+    }
+
+    /// Whether the path `callee` writes arguments on its owner type (`W::<4>::z()`) and `item` is an item of an `impl` of a trait:
+    /// the path then reached an `impl` written for other arguments, not one the lookup of §3.7.8 found for `W<4>`.
+    fn written_for_other_arguments(&mut self, callee: BodyExpressionId, item: DeclarationId) -> bool {
+        let design = self.state.design;
+        let in_impl = design.declaration_data(item).parent.is_some_and(|parent| matches!(&design.declaration_data(parent).kind, DeclarationKind::Impl(data) if data.trait_.is_some()));
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return false };
+        let written = matches!(design.path_node(*path).segments.as_slice(), [.., owner, _] if owner.arguments.is_some());
+        in_impl && written && matches!(self.path_owner_type(callee), Some(CheckedType::Struct(_) | CheckedType::Enum(_)))
+    }
+
+    /// `E0187` at `expr` for the item the path `callee` names through a type no `impl` of its trait is written for (§3.7.8).
+    fn unimplemented_item(&mut self, expr: BodyExpressionId, callee: BodyExpressionId) {
+        let design = self.state.design;
+        let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return };
+        let [.., owner, member] = design.path_node(*path).segments.as_slice() else { return };
+        let message = format!("`{}` with the arguments written here does not implement the trait that gives `{}` (§3.7.8)", owner.name.text, member.name.text);
+        self.checker.coded(file, "E0187", span, message, "a type that does not implement the trait");
     }
 
     /// The call `expr` of the function `function` with no `self` through a type (`W::f(..)`, `Self::f(..)`, `S::f(..)`,
@@ -71,6 +93,10 @@ impl ExpressionTyping<'_, '_> {
             }
             // a trait's own function no candidate gives: the type does not implement its trait
             AssociatedLookup::AsNamed if self.trait_declaring(function).is_some() => {
+                self.unimplemented_call(expr, callee, args);
+                ControlFlow::Break(None)
+            }
+            AssociatedLookup::AsNamed if self.written_for_other_arguments(callee, function) => {
                 self.unimplemented_call(expr, callee, args);
                 ControlFlow::Break(None)
             }

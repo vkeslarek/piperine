@@ -717,3 +717,18 @@ fn a_trait_function_called_through_a_type_with_two_impls_of_its_trait_is_e0164()
         assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ {call} }}\n")), codes, "{call}: {items}");
     }
 }
+
+/// NAME-06 (T531): the arguments written on the owner of a path, `W::<3>::z()` and `W::<3>::K`, are the type's arguments for the
+/// lookup of §3.7.8: they choose the `impl` for `W<3>`, and `W::<4>`, which no `impl` is written for, is refused by name.
+#[test]
+fn turbofish_on_an_owner_type_chooses_the_impl_of_its_arguments() {
+    let items = "trait A { fn z() -> f64; const K: f64; }\n#[derive(Repr)] struct W<const N: usize> { a: f64 }\nimpl A for W<2> { fn z() -> f64 { 2.0 } const K: f64 = 20.0; }\nimpl A for W<3> { fn z() -> f64 { 3.0 } const K: f64 = 30.0; }\n";
+    for read in ["W::<3>::z()", "W::<2>::z()", "W::<3>::K", "W::<2>::K"] {
+        let source = format!("{items}fn read() -> f64 {{ {read} }}\n");
+        assert_eq!(GenericSources::standard_codes(&source), Vec::<String>::new(), "{read}");
+    }
+    for read in ["W::<4>::z()", "W::<4>::K"] {
+        let source = format!("{items}fn read() -> f64 {{ {read} }}\n");
+        assert!(!GenericSources::standard_codes(&source).is_empty(), "{read} has no impl");
+    }
+}

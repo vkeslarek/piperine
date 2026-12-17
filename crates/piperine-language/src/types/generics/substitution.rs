@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PomResolution, BodyStatementKind, BodyTypeId, BodyTypeKind, SyntaxUnaryOperator};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PathSegment, PomResolution, BodyStatementKind, BodyTypeId, BodyTypeKind, SyntaxUnaryOperator};
 
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
@@ -231,11 +231,32 @@ impl GenericsSolver<'_, '_> {
     /// The generic arguments of the generic item `decl` written at `path`, a left-out one its default, each satisfying its bounds
     /// (§3.8.7). `None` after a diagnostic (`E0187` for the wrong number of arguments).
     fn written_arguments(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> Option<Vec<GenericValue>> {
-        let signature = self.generic_signature(decl);
-        let nodes = match self.state.design.path_node(path).segments.last().and_then(|segment| segment.arguments.clone()) {
+        let nodes = Self::angle_arguments_of(self.state.design.path_node(path).segments.last().and_then(|segment| segment.arguments.clone()));
+        self.arguments_written(nodes, decl, file, span)
+    }
+
+    /// The arguments of an angle-bracketed list, none for a missing list or a parenthesized one.
+    fn angle_arguments_of(written: Option<GenericArgumentsNode>) -> Vec<GenericArgumentNode> {
+        match written {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args,
             _ => Vec::new(),
-        };
+        }
+    }
+
+    /// The type a path's owner segment writes, `W::<3>` of `W::<3>::z()` (§3.7.8): the generic struct or enum `decl` with the
+    /// arguments that segment gives, a left-out one its default. `None` after a diagnostic.
+    pub(in crate::types) fn owner_nominal(&mut self, owner: &PathSegment, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
+        let nodes = Self::angle_arguments_of(owner.arguments.clone());
+        let arguments = self.arguments_written(nodes, decl, file, span)?;
+        let declared = if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { self.expressions().enum_type(decl, file, span) } else { self.expressions().struct_type(decl, file, span) };
+        declared?;
+        let nominal = Nominal { declaration: decl, arguments };
+        Some(if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { CheckedType::Enum(nominal) } else { CheckedType::Struct(nominal) })
+    }
+
+    /// The arguments `nodes` give the generic item `decl`, completed by its defaults and held to its bounds.
+    fn arguments_written(&mut self, nodes: Vec<GenericArgumentNode>, decl: DeclarationId, file: FileId, span: Span) -> Option<Vec<GenericValue>> {
+        let signature = self.generic_signature(decl);
         if !self.generic_argument_count(decl, nodes.len(), file, span) {
             return None;
         }

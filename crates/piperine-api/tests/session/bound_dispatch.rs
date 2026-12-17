@@ -431,3 +431,15 @@ fn self_in_a_trait_impl_reads_the_impl_own_item_before_an_inherent_one() {
         }
     }
 }
+
+/// `W::<3>::z()` and `W::<3>::K` read the `impl A for W<3>` (3 and 30), `W::<2>::z()` and `W::<2>::K` the one for `W<2>` (2 and 20): the
+/// arguments written on the owner of the path choose the `impl` the instance runs, in a param (`a`) and in an analog body (`b`).
+/// `a` is 3 + 20 = 23 and `b` is 3 + 20 + 100 * 2 + 1000 * 30 = 30223.
+#[test]
+fn turbofish_on_an_owner_type_runs_the_impl_of_its_arguments() {
+    let items = "trait A { fn z() -> f64; const K: f64; }\n#[derive(Repr)] struct W<const N: usize> { a: f64 }\nimpl A for W<2> { fn z() -> f64 { 2.0 } const K: f64 = 20.0; }\nimpl A for W<3> { fn z() -> f64 { 3.0 } const K: f64 = 30.0; }";
+    let swapped = "trait A { fn z() -> f64; const K: f64; }\n#[derive(Repr)] struct W<const N: usize> { a: f64 }\nimpl A for W<3> { fn z() -> f64 { 3.0 } const K: f64 = 30.0; }\nimpl A for W<2> { fn z() -> f64 { 2.0 } const K: f64 = 20.0; }";
+    for items in [items, swapped] {
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("W::<3>::z() + W::<2>::K", "W::<3>::z() + W::<2>::K + 100.0 * W::<2>::z() + 1000.0 * W::<3>::K")), 23.0, 30223.0);
+    }
+}
