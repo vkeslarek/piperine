@@ -293,6 +293,8 @@ impl ExpressionTyping<'_, '_> {
                 match self.infer(*operand) {
                     Some(t) if t.is_integer() || t.is_other_float() => Some(t),
                     Some(CheckedType::F64) | None => Some(CheckedType::F64),
+                    // a struct, an enum or a type parameter takes `-` from the `impl` of `Neg` (Appendix H.10)
+                    Some(t) if Self::takes_operator_traits(&t) => self.operator_call(expr, OperatorTrait::Neg, *operand, &t, None),
                     // `-c0.cs`: the minus of an item read through a template is an `f64`, as the M1 operators are
                     Some(_) if self.modules().template_read_of(*operand).is_some() => {
                         self.check(*operand, &CheckedType::F64);
@@ -382,6 +384,9 @@ impl ExpressionTyping<'_, '_> {
         let span = self.state.design.expression_node(whole).span;
         match op {
             BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => {
+                if let Some(typed) = self.operator_by_trait(whole, op, lhs, rhs) {
+                    return typed;
+                }
                 let comparison = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
                 let ty = match self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()) {
                     Some(t) => t,
@@ -422,14 +427,12 @@ impl ExpressionTyping<'_, '_> {
             BinaryOperator::Rem | BinaryOperator::BitXor | BinaryOperator::BitAnd | BinaryOperator::BitOr => {
                 let bitwise = op != BinaryOperator::Rem;
                 let (first, _) = self.literal_last(lhs, rhs);
-                let first_ty = self.infer(first);
-                // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct or an enum takes the operator from the `impl` of its trait; a built-in type does when the
+                // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct, an enum or a type parameter takes the operator from the `impl` of its trait; a built-in type does when the
                 // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
-                if let (Some(ty), Some(operator), true) = (&first_ty, OperatorTrait::of_binary(op), first == lhs)
-                    && (Self::takes_operator_traits(ty) || (self.has_operator_impl(operator, ty) && self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found))))
-                {
-                    return self.operator_call(whole, operator, lhs, ty, Some(rhs));
+                if let Some(typed) = self.operator_by_trait(whole, op, lhs, rhs) {
+                    return typed;
                 }
+                let first_ty = self.infer(first);
                 match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool) || (!bitwise && t.is_float())) {
                     Some(t) => Some(t),
                     // `%` of operands that are not numbers of one type has its error already (`E0180`), and reads as the

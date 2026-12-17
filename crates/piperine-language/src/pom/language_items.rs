@@ -77,6 +77,18 @@ pub enum LanguageItem {
     Shl,
     /// `std::traits::Shr`, `a >> k` (H.10).
     Shr,
+    /// `std::traits::Add`, `a + b` (H.10).
+    Add,
+    /// `std::traits::Sub`, `a - b` (H.10).
+    Sub,
+    /// `std::traits::Mul`, `a * b` (H.10).
+    Mul,
+    /// `std::traits::Div`, `a / b` (H.10).
+    Div,
+    /// `std::traits::Rem`, `a % b` (H.10).
+    Rem,
+    /// `std::traits::Neg`, `-a` (H.10).
+    Neg,
     /// `std::traits::Resolve`, the drives of a discrete nature combined (§4 rule 8).
     Resolve,
     /// `std::core::Discrete`, the capability of a nature whose carriers hold a value (§4 rule 2).
@@ -121,6 +133,26 @@ pub enum LanguageItem {
     ShlFunction,
     /// `std::traits::Shr::shr`, the function of `>>` (H.10).
     ShrFunction,
+    /// `std::traits::Add::add`, the function of `a + b` (H.10).
+    AddFunction,
+    /// `std::traits::Sub::sub`, the function of `a - b` (H.10).
+    SubFunction,
+    /// `std::traits::Mul::mul`, the function of `a * b` (H.10).
+    MulFunction,
+    /// `std::traits::Div::div`, the function of `a / b` (H.10).
+    DivFunction,
+    /// `std::traits::Rem::rem`, the function of `a % b` (H.10).
+    RemFunction,
+    /// `std::traits::Neg::neg`, the function of `-a` (H.10).
+    NegFunction,
+    /// `std::traits::PartialOrd::lt`, the function of `<` (H.10).
+    LessThanFunction,
+    /// `std::traits::PartialOrd::le`, the function of `<=` (H.10).
+    LessEqualFunction,
+    /// `std::traits::PartialOrd::gt`, the function of `>` (H.10).
+    GreaterThanFunction,
+    /// `std::traits::PartialOrd::ge`, the function of `>=` (H.10).
+    GreaterEqualFunction,
     /// `std::core::Analysis`, the kinds of analysis (§11.1.1).
     Analysis,
     /// `std::core::Analysis::Dc`, an operating point or a DC sweep (§11.1.1).
@@ -450,7 +482,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 214] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 230] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -481,6 +513,12 @@ impl LanguageItem {
         (LanguageItem::Not, "traits::Not", ItemShape::Trait),
         (LanguageItem::Shl, "traits::Shl", ItemShape::Trait),
         (LanguageItem::Shr, "traits::Shr", ItemShape::Trait),
+        (LanguageItem::Add, "traits::Add", ItemShape::Trait),
+        (LanguageItem::Sub, "traits::Sub", ItemShape::Trait),
+        (LanguageItem::Mul, "traits::Mul", ItemShape::Trait),
+        (LanguageItem::Div, "traits::Div", ItemShape::Trait),
+        (LanguageItem::Rem, "traits::Rem", ItemShape::Trait),
+        (LanguageItem::Neg, "traits::Neg", ItemShape::Trait),
         (LanguageItem::Resolve, "traits::Resolve", ItemShape::Trait),
         (LanguageItem::DiscreteCapability, "core::Discrete", ItemShape::Trait),
         (LanguageItem::PotentialCapability, "core::Potential", ItemShape::Trait),
@@ -503,6 +541,16 @@ impl LanguageItem {
         (LanguageItem::NotFunction, "traits::Not::not", ItemShape::Function),
         (LanguageItem::ShlFunction, "traits::Shl::shl", ItemShape::Function),
         (LanguageItem::ShrFunction, "traits::Shr::shr", ItemShape::Function),
+        (LanguageItem::AddFunction, "traits::Add::add", ItemShape::Function),
+        (LanguageItem::SubFunction, "traits::Sub::sub", ItemShape::Function),
+        (LanguageItem::MulFunction, "traits::Mul::mul", ItemShape::Function),
+        (LanguageItem::DivFunction, "traits::Div::div", ItemShape::Function),
+        (LanguageItem::RemFunction, "traits::Rem::rem", ItemShape::Function),
+        (LanguageItem::NegFunction, "traits::Neg::neg", ItemShape::Function),
+        (LanguageItem::LessThanFunction, "traits::PartialOrd::lt", ItemShape::Function),
+        (LanguageItem::LessEqualFunction, "traits::PartialOrd::le", ItemShape::Function),
+        (LanguageItem::GreaterThanFunction, "traits::PartialOrd::gt", ItemShape::Function),
+        (LanguageItem::GreaterEqualFunction, "traits::PartialOrd::ge", ItemShape::Function),
         (LanguageItem::Analysis, "core::Analysis", ItemShape::Enum),
         (LanguageItem::AnalysisDc, "core::Analysis::Dc", ItemShape::Variant),
         (LanguageItem::AnalysisTransient, "core::Analysis::Transient", ItemShape::Variant),

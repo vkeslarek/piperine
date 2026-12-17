@@ -173,8 +173,11 @@ impl ValueLowering<'_, '_, '_> {
             // an operator the checker resolved to the `impl` function of an operator trait is a call of it (Appendix H.10)
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *lhs, &[*rhs], origin),
+            // an operator on a type parameter is the trait function its bound gives, which the instance dispatches to its `impl`
+            BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) => self.lower_bound_call(scope, expr, item, *operand, &[], origin),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
-            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => self.lower_if_let(scope, *cond, then, *else_, ty, None, origin),
