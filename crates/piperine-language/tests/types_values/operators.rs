@@ -168,7 +168,8 @@ fn control_refuses_a_logic_and_an_option() {
         let named = format!("`{}`", subject.written);
         subject.assert_refused("", "if q { }", "E0180", &[&named, "`bool`"]);
         subject.assert_refused("", "while q { break; }", "E0180", &[&named, "`bool`"]);
-        subject.assert_refused("", "let a = q && true;", "E0180", &[&named, "`bool`"]);
+        // re-pinned by T181: `&&` on a struct is the call of its `LogicalAnd`, so the `E0180` names the missing trait
+        subject.assert_refused("", "let a = q && true;", "E0180", &[&named, "LogicalAnd"]);
         subject.assert_refused("", "let a = true || q;", "E0180", &[&named, "`bool`"]);
     }
     Subject::STAND_IN.assert_refused("", "let o: Option<u4> = None; if o { }", "E0180", &["`Option<u4>`", "`bool`"]);
