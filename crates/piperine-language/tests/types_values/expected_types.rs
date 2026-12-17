@@ -157,7 +157,7 @@ fn a_placeholder_shape_the_value_cannot_fill_is_a_mismatch() {
 
 /// Types that two `Lift` impls accept from, one for each float width, written `f64` first (`VV`, `TT`, `NP`, `OO`) or `f32`
 /// first (`VR`, `TR`), so a pick by the order of the impls would show; the `f32` impls add `20.0`, so the value says which ran.
-/// And the generic functions and methods the arguments go through.
+/// And the generic functions and methods the arguments go through, and a struct with two `Shl` impls.
 const LIFTS: &str = "pub struct VV(f64);
 impl Lift<f64> for VV { fn lift(x: f64) -> VV { VV(x) } }
 impl Lift<f32> for VV { fn lift(x: f32) -> VV { VV(20.0 + (x as f64)) } }
@@ -190,6 +190,9 @@ impl Lift<f32??> for OO { fn lift(x: f32??) -> OO { OO(27.0) } }
 fn oo(a: OO) -> f64 { a.0 }
 pub struct Hd(f64);
 impl Hd { fn get<U>(self, u: U) -> U { u } fn two<U>(self, a: U, b: U) -> U { a } }
+pub struct Gauge { a: f64 }
+impl Shl<f64, Gauge> for Gauge { fn shl(self, x: f64) -> Gauge { Gauge { a: self.a + x } } }
+impl Shl<f32, Gauge> for Gauge { fn shl(self, x: f32) -> Gauge { Gauge { a: 20.0 + self.a } } }
 fn pair<T>(a: T, b: T) -> T { a }
 fn same<T>(a: T) -> T { a }
 fn none<T>() -> T? { None }
@@ -254,4 +257,76 @@ fn a_float_literal_default_is_settled_as_an_inference_variable() {
     }
     // a value out of the range of the width a use fixes is refused at that width (`E0909`)
     assert_eq!(CheckedSource::codes(&CheckedSource::standard_body_diagnostics("", "let y: f32 = 1e40.abs();").1), ["E0909"]);
+}
+
+#[test]
+fn two_fitting_alternatives_are_e0181_at_every_site() {
+    // §3.2.3, §1.4.4 (T534): where two alternatives fit one value and nothing written chooses, the value is `E0181`, never the
+    // first alternative. One input per site the sweep found, each `f64`-first and `f32`-first, in a param and in a body:
+    // a `Lift` position (an open float literal fits both impls), a generic call's deferred part, a generic method, `None` at a
+    // `Lift` position, and an operator with two impls that accept the operand
+    // each `E0181` names both alternatives
+    let lift = |impls: &str, of: &str| format!("the impls {impls} of `{of}` each accept this argument: the lift is ambiguous (§3.2.3)");
+    let sites = [
+        ("vr(1.5)", lift("`Lift<f32>` and `Lift<f64>`", "VR")),
+        ("vv(1.5)", lift("`Lift<f64>` and `Lift<f32>`", "VV")),
+        ("vr(pair(1.5, 2.5))", lift("`Lift<f32>` and `Lift<f64>`", "VR")),
+        ("vv(pair(1.5, 2.5))", lift("`Lift<f64>` and `Lift<f32>`", "VV")),
+        ("vr(Hd(0.0).get(1.5))", lift("`Lift<f32>` and `Lift<f64>`", "VR")),
+        ("vv(Hd(0.0).get(1.5))", lift("`Lift<f64>` and `Lift<f32>`", "VV")),
+        ("tt(pair((1.5, 2.5), (0.5, 0.5)))", lift("`Lift<(f64, f64)>` and `Lift<(f32, f32)>`", "TT")),
+        ("tr(pair((1.5, 2.5), (0.5, 0.5)))", lift("`Lift<(f32, f32)>` and `Lift<(f64, f64)>`", "TR")),
+        ("tt(None)", lift("`Lift<Option<f64>>` and `Lift<Option<f32>>`", "TT")),
+        ("oo(None)", lift("`Lift<Option<Option<f64>>>` and `Lift<Option<Option<f32>>>`", "OO")),
+        (
+            "(Gauge { a: 1.0 } << 1.5).a",
+            "the impls `Shl<f64>` and `Shl<f32>` of `Gauge` each take the right operand of `<<`, whose type nothing fixes: the operator is ambiguous (§1.4.4)".to_string(),
+        ),
+    ];
+    for (value, message) in &sites {
+        let wanted = vec![("E0181".to_string(), message.clone())];
+        assert_eq!(LiftedValues::messages(value), [wanted.clone(), wanted], "{value}");
+    }
+    // the rows binder7 found reading a value on base (they took the early `f64` default before the impls were weighed)
+    let binder7 = [
+        "vr(Hd(0.0).get(1.5))",
+        "vr(Hd(0.0).two(1.5, 2.5))",
+        "tt(Hd(0.0).get(Some(1.5)))",
+        "tt(Hd(0.0).get((1.5, 2.5)))",
+        "tt(pair((1.5, 2.5), (0.5, 0.5)))",
+        "tr(pair((1.5, 2.5), (0.5, 0.5)))",
+        "tt(same((1.5, 2.5)))",
+        "tr(same((1.5, 2.5)))",
+        "tt(same([1.5, 2.5]))",
+        "tr(same([1.5; 2]))",
+        "vr(pair({ 1.5 }, 2.5))",
+        "vr(pair(if true { 1.5 } else { 0.5 }, 2.5))",
+        "vr(pair(-1.5, 2.5))",
+        "vr(same(-1.5))",
+        "vr(pair(1.5 + 1.0, 2.5))",
+        "vr({ let f = |x: _| x; f(1.5) })",
+        "vr(Some(1.5).unwrap())",
+        "vr(Some(1.5).unwrap_or(0.5))",
+        "vr(1.5.abs())",
+    ];
+    for value in &binder7 {
+        assert_eq!(LiftedValues::codes(value), [["E0181"], ["E0181"]], "{value}");
+    }
+    // a later written `f32`/`f64` is one diagnostic, never `E0181` beside it: `none()` learns `f64?` from the position before
+    // the branch that writes `f32`, the mismatch `E0180` alone
+    for value in ["tt(if true { none() } else { Some(1.5f32) })", "np((none(), 2.5f32))"] {
+        assert_eq!(LiftedValues::codes(value), [["E0180"], ["E0180"]], "{value}");
+    }
+    // the branches of an `if` are one type (§1.4.4): the written `0.5f64` fixes the literals `pair` is given, so one impl
+    // accepts the argument and lifts it, the written type's, whichever impl is first (the brief's `E0180` alone was the
+    // order of the branches deciding, as for `vr(if true { 1.5 } else { 0.5f64 })`, which now reads 1.5 too)
+    for value in ["vr(if true { pair(1.5, 2.5) } else { 0.5f64 })", "vv(if true { pair(1.5, 2.5) } else { 0.5f64 })", "vr(if true { 1.5 } else { 0.5f64 })"] {
+        assert_eq!(LiftedValues::value("f64", value), TypeConstant::Real(1.5.into()), "{value}");
+    }
+    // a written type chooses the impl, never the order: the closure's `f32` parameter, the `f32` beside the literal
+    assert_eq!(LiftedValues::value("f64", "vr(compose(|x: f32| x, 1.5))"), TypeConstant::Real(21.5.into()));
+    assert_eq!(LiftedValues::value("f64", "vv(pair(1.5, 2.5f32))"), TypeConstant::Real(21.5.into()));
+    // an operator's impl is chosen by the written right operand (in a body: a struct is not yet a param's constant, T530)
+    let body = "let k = (Gauge { a: 1.0 } << 1.5f32).a; let j = (Gauge { a: 1.0 } << 1.5f64).a;";
+    assert_eq!(CheckedSource::standard_local_types(LIFTS, body, &["k", "j"]).len(), 2, "{body}");
 }

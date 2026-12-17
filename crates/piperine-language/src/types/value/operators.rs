@@ -5,7 +5,7 @@
 //! built-in operand types keep the §1.5 rules and never reach this module.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, FileId, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, DeclarationId, FileId, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use crate::types::CheckedType;
@@ -113,7 +113,13 @@ impl ExpressionTyping<'_, '_> {
             ([], _) => None,
             (several, Some(rhs)) => {
                 let rhs_ty = self.infer(rhs);
-                several.iter().copied().find(|function| rhs_ty.as_ref().is_some_and(|rhs_ty| self.accepts_arguments(*function, lhs_ty, std::slice::from_ref(rhs_ty))))
+                let accepting: Vec<DeclarationId> = several.iter().copied().filter(|function| rhs_ty.as_ref().is_some_and(|rhs_ty| self.accepts_arguments(*function, lhs_ty, std::slice::from_ref(rhs_ty)))).collect();
+                // two `impl`s that take the right operand (a float literal whose width nothing fixed): neither is chosen
+                if accepting.len() > 1 {
+                    self.two_operator_impls(span, file, operator, lhs_ty, &accepting);
+                    return None;
+                }
+                accepting.first().copied()
             }
             (_, None) => None,
         };
@@ -123,6 +129,16 @@ impl ExpressionTyping<'_, '_> {
         };
         let args: Vec<BodyArgument> = rhs.map(|value| BodyArgument { name: None, forward: false, value, resolution: PomResolution::Unresolved, span: self.state.design.expression_node(value).span }).into_iter().collect();
         self.method_call_of(whole, lhs, lhs_ty, function, &args)
+    }
+
+    /// `E0181`: the `accepting` `impl`s of the operator's trait for `lhs_ty` each take the right operand, whose type nothing
+    /// fixed (§1.4.4): each is named by its right operand's type.
+    fn two_operator_impls(&mut self, span: Span, file: FileId, operator: OperatorTrait, lhs_ty: &CheckedType, accepting: &[DeclarationId]) {
+        let trait_name = self.state.design.language_items().declaration(operator.trait_item()).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(|| format!("{:?}", operator.trait_item()), |name| name.text.clone());
+        let signatures: Vec<Vec<CheckedType>> = accepting.iter().filter_map(|function| self.declared_signature(*function)).map(|(params, _)| params).collect();
+        let named: Vec<String> = signatures.iter().filter_map(|params| params.get(1)).map(|rhs| format!("`{trait_name}<{}>`", rhs.name(self.state.design))).collect();
+        let message = format!("the impls {} of `{}` each take the right operand of `{}`, whose type nothing fixes: the operator is ambiguous (§1.4.4)", named.join(" and "), lhs_ty.source_name(self.state.design), operator.symbol());
+        self.coded(file, "E0181", span, message, "more than one `impl` takes it");
     }
 
     /// `E0180`: no `impl` of the operator's trait serves the operands. `missing` is true when the left type has

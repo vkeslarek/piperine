@@ -6786,15 +6786,16 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `expected_types::two_fitting_alternatives_are_e0181_at_every_site` passes: one input per site the sweep found, each `E0181` naming both alternatives; the test lists the sites (`lang-types-values`)
-- [ ] the same test holds the sites that the binder lane's round-7 verification found silent (`v4f-binder7`, "Pre-existing"). Each one gives `f64` today where two `Lift` impls accept (`VR`/`TR` impls f32 first, `TT`/`VV` as in that report), and each is `E0181` after the sweep:
+- [x] `expected_types::two_fitting_alternatives_are_e0181_at_every_site` passes: one input per site the sweep found, each `E0181` naming both alternatives; the test lists the sites (`lang-types-values`)
+- [x] the same test holds the sites that the binder lane's round-7 verification found silent (`v4f-binder7`, "Pre-existing"). Each one gives `f64` today where two `Lift` impls accept (`VR`/`TR` impls f32 first, `TT`/`VV` as in that report), and each is `E0181` after the sweep:
   - generic methods, which no deferral reaches: `vr(Hd(0.0).get(1.5))`, `vr(Hd(0.0).two(1.5, 2.5))`, `tt(Hd(0.0).get(Some(1.5)))` and `tt(Hd(0.0).get((1.5, 2.5)))`;
   - tuple, array, block, `if`, negated and arithmetic arguments of a generic call: `tt(pair((1.5, 2.5), (0.5, 0.5)))`, `tr(pair((1.5, 2.5), (0.5, 0.5)))`, `tt(same((1.5, 2.5)))`, `tr(same((1.5, 2.5)))`, `tt(same([1.5, 2.5]))`, `tr(same([1.5; 2]))`, `vr(pair({ 1.5 }, 2.5))`, `vr(pair(if true { 1.5 } else { 0.5 }, 2.5))`, `vr(pair(-1.5, 2.5))`, `vr(same(-1.5))` and `vr(pair(1.5 + 1.0, 2.5))`;
   - closure and method results: `vr({ let f = |x: _| x; f(1.5) })`, `vr(Some(1.5).unwrap())`, `vr(Some(1.5).unwrap_or(0.5))` and `vr(1.5.abs())` (with T528);
   - each holds in a param value and in an analog body (`lang-types-values`).
-- [ ] the codes of the "Cosmetic" rows of `v4f-binder7` are exact:
+- [x] the codes of the "Cosmetic" rows of `v4f-binder7` are exact:
   - a later written `f32`/`f64` that picks one impl is `E0180` alone, with no extra `E0181`: `tt(if true { none() } else { Some(1.5f32) })`, `np((none(), 2.5f32))` and `vr(if true { pair(1.5, 2.5) } else { 0.5f64 })`;
   - two impls that accept a bare `None` are `E0181`, not `E0180`: `tt(None)` and `oo(None)`;
+  - (sc-4g-infer) after T528 the third row is no longer an order artifact: the branches of the `if` are one type, so the written `0.5f64` fixes the literals `pair` is given, one impl accepts the `f64`, and the row reads `1.5`, as `vr(if true { 1.5 } else { 0.5f64 })` does; the test pins that value, chosen by the written type;
   - `lang-types-values`.
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
