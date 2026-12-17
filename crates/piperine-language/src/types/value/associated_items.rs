@@ -341,6 +341,10 @@ impl ExpressionTyping<'_, '_> {
                 },
             };
         }
+        // the type written for this position was refused already: its call has no `Self` to read, and says nothing more
+        if call.is_some_and(|call| self.state.values.refused_positions.contains(&call)) {
+            return AssociatedLookup::Refused;
+        }
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         let written = match name.kind {
             AssociatedKind::Constant => format!("T::{}", name.text),

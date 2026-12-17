@@ -206,7 +206,7 @@ impl TraitTyping<'_, '_> {
         }
         let span = self.state.design.expression_node(expr).span;
         let file = self.file_of_expression(expr);
-        let owner_type = if self.state.design.language_items().names(owner.resolution, LanguageItem::Option) { self.option_owner_type(file, span, owner.arguments.as_ref()) } else { self.carriers().path_owner_type(file, span, owner.resolution) };
+        let owner_type = if self.state.design.language_items().names(owner.resolution, LanguageItem::Option) { self.option_owner_type(file, span, owner.arguments.as_ref()) } else { self.default_owner_type(expr, owner, file, span) };
         let Some(ty) = owner_type else { return Some(None) };
         // `T::default()` of a type parameter: a call through its bound, of the impl its type has in each instance (§3.8.6)
         if matches!(ty, CheckedType::Param(_))
@@ -222,6 +222,33 @@ impl TraitTyping<'_, '_> {
         self.require_trait(file, span, &ty, DerivedTrait::Default);
         self.expressions().record_default_read(callee, &ty);
         Some(Some(ty))
+    }
+
+    /// The type the owner `owner` of `S::default()` names: a generic struct or enum with the arguments written on it (`G::<Q>`), or, when it
+    /// writes none, with those the position expects of the call (`let h: G<D2> = G::default()`); any other owner as `path_owner_type` reads it.
+    fn default_owner_type(&mut self, call: BodyExpressionId, owner: &crate::pom::PathSegment, file: FileId, span: Span) -> Option<CheckedType> {
+        let design = self.state.design;
+        let PomResolution::Declaration(declared) = owner.resolution else { return self.carriers().path_owner_type(file, span, owner.resolution) };
+        let generic = matches!(design.declaration_data(declared).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_)) && design.declaration_data(declared).generics_span.is_some();
+        if !generic {
+            return self.carriers().path_owner_type(file, span, owner.resolution);
+        }
+        if owner.arguments.is_some() {
+            return self.generics().owner_nominal(owner, declared, file, span);
+        }
+        let expected = self.state.values.take_expected_call_type(call);
+        match expected {
+            Some(found @ (CheckedType::Struct(_) | CheckedType::Enum(_))) if matches!(&found, CheckedType::Struct(n) | CheckedType::Enum(n) if n.declaration == declared) => {
+                self.state.values.restore_expected_call_type(call, found.clone());
+                Some(found)
+            }
+            other => {
+                if let Some(other) = other {
+                    self.state.values.restore_expected_call_type(call, other);
+                }
+                self.carriers().path_owner_type(file, span, owner.resolution)
+            }
+        }
     }
 }
 

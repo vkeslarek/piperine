@@ -484,3 +484,13 @@ fn a_derive_beside_a_written_impl_is_refused_in_a_value_and_a_body() {
         }
     }
 }
+
+/// `Default` through an owner type runs: `G::default()` where a `G<D2>` is expected and `G::<Q>::default()` give `Q`'s 3, and `Default::default()`
+/// where `()` is expected runs, in a param (`a`) and in an analog body (`b`): `a` is 3 + 3 + 5 = 11, `b` is 3 + 10 * 3 + 100 * 5 = 533.
+#[test]
+fn default_through_an_owner_type_runs() {
+    let items = "#[derive(Repr)] struct Q { x: f64 }\nimpl Default for Q { fn default() -> Q { Q { x: 3.0 } } }\n#[derive(Repr, Default)] struct D2 { a: Q }\n#[derive(Repr, Default)] struct G<T> { v: T }\n\
+                 fn through_position() -> f64 { let h: G<D2> = G::default(); h.v.a.x }\nfn through_owner() -> f64 { G::<Q>::default().v.x }\nfn through_unit() -> f64 { let u: () = Default::default(); 5.0 }";
+    let (a_sum, b_sum) = ("through_position() + through_owner() + through_unit()", "through_owner() + 10.0 * through_position() + 100.0 * through_unit()");
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (a_sum, b_sum)), 11.0, 533.0);
+}

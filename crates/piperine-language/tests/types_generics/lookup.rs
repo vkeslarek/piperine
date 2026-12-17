@@ -750,3 +750,20 @@ fn a_built_in_trait_item_through_a_bound_is_found() {
         assert!(found.iter().any(|d| d.diagnostic.code == "E0161" || d.diagnostic.code == "E0164" || d.diagnostic.code == "E0187"), "{missing}: {:?}", GenericSources::codes_of(&found));
     }
 }
+
+/// NAME-06 (T537): `Default` through an owner type gives the value, or the one code of the refusal: `G::default()` where a `G<D2>` is
+/// expected and `G::<Q>::default()` read the arguments of the position and of the owner, `G::<f64>::default()` is `E0187` (an `f64` has no
+/// `Default`), `Default::default()` where `()` is expected gives the unit (`<()>::default()` is a qualified path, `E0900`, B.3.6), and
+/// a `P4(i32)` that derives `Default` is `E0187` at the derive alone, its `Default::default()` adding no `E0181`.
+#[test]
+fn default_through_an_owner_type_gives_the_value_or_the_right_code() {
+    let items = "#[derive(Repr)] struct Q { x: f64 }\nimpl Default for Q { fn default() -> Q { Q { x: 3.0 } } }\n#[derive(Repr, Default)] struct D2 { a: Q }\n#[derive(Repr, Default)] struct G<T> { v: T }\n";
+    for read in ["let h: G<D2> = G::default(); h.v.a.x", "G::<Q>::default().v.x", "let u: () = Default::default(); 5.0"] {
+        let source = format!("{items}fn read() -> f64 {{ {read} }}\n");
+        assert_eq!(GenericSources::standard_codes(&source), Vec::<String>::new(), "{read}");
+    }
+    let source = format!("{items}fn read() -> f64 {{ G::<f64>::default().v }}\n");
+    assert_eq!(GenericSources::standard_codes(&source), ["E0187"], "G::<f64>::default()");
+    let source = "#[derive(Repr, Default)] struct P4(i32);\nfn read() -> f64 { let p: P4 = Default::default(); 1.0 }\n";
+    assert_eq!(GenericSources::standard_codes(source), ["E0187"], "P4");
+}

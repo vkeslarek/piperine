@@ -970,6 +970,7 @@ impl ExpressionTyping<'_, '_> {
                 Some(t) => Some(t),
                 None => {
                     if let Some(init) = init {
+                        self.state.values.refused_positions.insert(init);
                         self.infer(init);
                     }
                     self.state.values.poisoned.insert(*binding);
