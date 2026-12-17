@@ -3,7 +3,7 @@
 
 use piperine_language_fixtures::generic_sources::GenericSources;
 
-/// NAME-06 (T536): `#[derive(Default)]` and a written `impl Default`, and `#[derive(PartialEq)]` and a written `impl PartialEq`, are `E0187`
+/// `#[derive(Default)]` and a written `impl Default`, and `#[derive(PartialEq)]` and a written `impl PartialEq`, are `E0187`
 /// at the written `impl` in both declaration orders; a written `impl` of a trait the type does not derive, and one of another `Rhs`, are not.
 #[test]
 fn a_derive_and_a_written_impl_overlap() {

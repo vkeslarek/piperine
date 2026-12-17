@@ -718,7 +718,7 @@ fn a_trait_function_called_through_a_type_with_two_impls_of_its_trait_is_e0164()
     }
 }
 
-/// NAME-06 (T531): the arguments written on the owner of a path, `W::<3>::z()` and `W::<3>::K`, are the type's arguments for the
+/// the arguments written on the owner of a path, `W::<3>::z()` and `W::<3>::K`, are the type's arguments for the
 /// lookup of §3.7.8: they choose the `impl` for `W<3>`, and `W::<4>`, which no `impl` is written for, is refused by name.
 #[test]
 fn turbofish_on_an_owner_type_chooses_the_impl_of_its_arguments() {
@@ -733,7 +733,7 @@ fn turbofish_on_an_owner_type_chooses_the_impl_of_its_arguments() {
     }
 }
 
-/// NAME-06 (T535): an item of a built-in trait reached through a bound is looked up as an item of any trait is: `T::from(x)` through
+/// an item of a built-in trait reached through a bound is looked up as an item of any trait is: `T::from(x)` through
 /// `T: From<f64>` and `T::ZERO` through `T: Zero` check clean, `T::ZERO` is a `T` though `Zero` writes `Self`, and a type parameter with
 /// no such bound has no such name (`E0161`).
 #[test]
@@ -751,7 +751,7 @@ fn a_built_in_trait_item_through_a_bound_is_found() {
     }
 }
 
-/// NAME-06 (T537): `Default` through an owner type gives the value, or the one code of the refusal: `G::default()` where a `G<D2>` is
+/// `Default` through an owner type gives the value, or the one code of the refusal: `G::default()` where a `G<D2>` is
 /// expected and `G::<Q>::default()` read the arguments of the position and of the owner, `G::<f64>::default()` is `E0187` (an `f64` has no
 /// `Default`), `Default::default()` where `()` is expected gives the unit (`<()>::default()` is a qualified path, `E0900`, B.3.6), and
 /// a `P4(i32)` that derives `Default` is `E0187` at the derive alone, its `Default::default()` adding no `E0181`.
