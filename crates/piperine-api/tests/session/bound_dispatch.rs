@@ -494,3 +494,12 @@ fn default_through_an_owner_type_runs() {
     let (a_sum, b_sum) = ("through_position() + through_owner() + through_unit()", "through_owner() + 10.0 * through_position() + 100.0 * through_unit()");
     BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (a_sum, b_sum)), 11.0, 533.0);
 }
+
+/// An operator on a type parameter is the call of its bound, which the instance runs: for a struct the `impl`'s `neg`, for a number type the
+/// built-in operator (`larger(3u8, 200)` is 200, `neg(2.0)` is -2), in a param (`a`) and in an analog body (`b`).
+#[test]
+fn an_operator_through_a_bound_runs_the_impl_of_a_struct_and_the_built_in_of_a_number() {
+    let items = "fn larger<T: PartialOrd>(a: T, b: T) -> T { if a > b { a } else { b } }\nfn negate<T: Neg>(a: T) -> T { -a }\n#[derive(Repr)] struct Q { x: f64 }\nimpl Neg for Q { fn neg(self) -> Q { Q { x: 0.0 - self.x } } }";
+    let (a_sum, b_sum) = ("larger(3u8, 200) as f64 + larger(2.5, 1.5)", "larger(3u8, 200) as f64 + larger(2.5, 1.5) + negate(Q { x: 4.0 }).x + negate(2.0)");
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (a_sum, b_sum)), 202.5, 196.5);
+}
