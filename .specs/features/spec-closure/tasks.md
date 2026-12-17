@@ -6586,7 +6586,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C83 (NAME-09 AC 2): `values::name09_ac2_type_appendix_h_method_declared_signature_no` passes (`lang-types-values`)
+- [x] C83 (NAME-09 AC 2): `values::name09_ac2_type_appendix_h_method_declared_signature_no` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/values.rs`
 **Gate**: Build; Run lang-types-values

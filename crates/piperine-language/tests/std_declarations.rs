@@ -266,8 +266,8 @@ fn every_language_item_is_found_in_the_embedded_std() {
 #[test]
 fn a_shadowed_intrinsic_is_the_models_own_function() {
     // T101: the model's own `parse_hex` is another declaration than `std::io::parse_hex`, so a call of it is an
-    // ordinary call; the std one, called where no model item shadows it, is still the intrinsic (its contract refuses a
-    // result type that is not written).
+    // ordinary call; the std one, called where no model item shadows it, is still the intrinsic (a generic function whose
+    // parameters no argument and no expected type give, `E0181`; it was `P0001`, the refusal of a contract row T192 deleted).
     let intrinsic = "pub const extern \"intrinsic\" fn parse_hex<T, const N: usize>(text: str) -> [T; N];\n";
     let shadowed = StdCrate::declaring("pub use crate::io::*;\n", &format!("fn parse_hex(x: f64) -> f64 {{ x + x }}\n{TOP}analog for Top {{ let y = parse_hex(2.0); }}"))
         .with_namespace("io", intrinsic);
@@ -278,8 +278,8 @@ fn a_shadowed_intrinsic_is_the_models_own_function() {
     assert_eq!(design.language_items().item(own), None);
     assert_ne!(design.language_items().declaration(LanguageItem::ParseHex), Some(own));
     let unshadowed = StdCrate::declaring("pub use crate::io::*;\n", &format!("{TOP}analog for Top {{ let y = parse_hex(\"0a\"); }}")).with_namespace("io", intrinsic);
-    assert_eq!(unshadowed.codes(), ["P0001"]);
-    assert!(unshadowed.findings()[0].1.contains("`parse_hex` whose result type is not written"), "{:?}", unshadowed.findings());
+    assert_eq!(unshadowed.codes(), ["E0181"]);
+    assert!(unshadowed.findings()[0].1.contains("cannot infer the type parameter `T` of `parse_hex`"), "{:?}", unshadowed.findings());
 }
 
 #[test]

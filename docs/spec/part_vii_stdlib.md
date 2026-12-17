@@ -2964,14 +2964,11 @@ impl<T> Iterator<T> {
     /// `init` replaced by `f(acc, x)` for each element, the last `acc`.
     pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
 
-    /// The elements added with `+` from `T::ZERO`; `T: Add + Zero`.
-    pub extern "intrinsic" fn sum(self) -> T;
-
     /// The number of elements.
     pub extern "intrinsic" fn count(self) -> usize;
 
     /// The pairs of the elements at the same position, ending when either ends.
-    pub extern "intrinsic" fn zip<U>(self, o: Iterator<U>) -> Iterator<(T, U)>;
+    pub extern "intrinsic" fn zip<U, I: IntoIterator<U>>(self, o: I) -> Iterator<(T, U)>;
 
     /// `(k, x)` with `k` counting from 0.
     pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
@@ -2990,6 +2987,13 @@ impl<T> Iterator<T> {
 `Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0180`:
 
 ```rust
+/// The consumer of an iterator whose elements can be added (Appendix H.7): the bounds are those of the `impl`, so `sum` is no
+/// method of an iterator over a type without `Add` and `Zero`.
+impl<T: Add + Zero> Iterator<T> {
+    /// The elements added with `+` from `T::ZERO`.
+    pub extern "intrinsic" fn sum(self) -> T;
+}
+
 /// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
 /// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
 pub trait Reversible<T> {

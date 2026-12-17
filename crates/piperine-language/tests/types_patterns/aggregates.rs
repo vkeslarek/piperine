@@ -292,7 +292,7 @@ fn the_array_iterator_and_range_rows_type_check() {
                 let n = a.len(); let e = a.is_empty(); let has = a.contains(2); let f = a.first(); let l = a.last(); let g = a.get(1); \
                 let it = a.iter(); \
                 let doubled = a.iter().map(|x| x * 2); let big = a.iter().filter(|x| x > 1); \
-                let total = a.iter().fold(0, |acc, x| acc + x); let s = a.iter().sum(); let c = a.iter().count(); \
+                let total: u8 = a.iter().fold(0, |acc, x| acc + x); let s = a.iter().sum(); let c = a.iter().count(); \
                 let z = a.iter().zip(a.iter()); let en = a.iter().enumerate(); let r = a.iter().rev(); \
                 let any = a.iter().any(|x| x == 3); let all = a.iter().all(|x| x > 0); \
                 let inside = (0u8..4).contains(2); let inclusive = (0.0..=1.0).contains(0.5); let empty = (3u8..3).is_empty(); \
@@ -312,9 +312,12 @@ fn the_array_iterator_and_range_rows_type_check() {
     for (name, ty) in expected {
         assert_eq!(CheckedSource::binding_or_parameter_type(&src, name), ty, "{name}");
     }
-    // H.7 rule 3: `rev` is refused after `filter`; `sum` needs an integer or a float element
+    // H.7 rule 3: `rev` is refused after `filter`; `sum` needs `Add` and `Zero` of the element (re-pinned by T192: it was `E0180` "an
+    // integer or a float element type", the rule of a row typed by its contract, and is the unsatisfied bound of `impl<T: Add +
+    // Zero> Iterator<T>`, `E0187`, like every bound; `total` is annotated `u8` because `A` of `fold` is read from `init` and the type
+    // expected, a literal `init` being `i32` where nothing expects another type, H.7)
     CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().filter(|x| x > 1).rev();"), "E0161", "rev");
-    CheckedSource::assert_refused(&CheckedSource::source("", "let s = [true, false].iter().sum();"), "E0180", "an integer or a float element type");
+    CheckedSource::assert_refused(&CheckedSource::source("", "let s = [true, false].iter().sum();"), "E0187", "`Add`");
     // H.6 rule 3: a float range or a range without a bound is no iterator
     CheckedSource::assert_refused(&CheckedSource::source("", "let m = (0.0..1.0).count();"), "E0161", "count");
     // a closure takes the element by value: a wrong parameter use is the plain mismatch
@@ -334,7 +337,7 @@ fn a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variab
                 let by_name = a.iter().map(double); let by_variable = a.iter().map(g); let widened = a.iter().map(wide); \
                 let kept = a.iter().filter(small); let some = a.iter().any(small); let every = a.iter().all(small); \
                 let option_by_name = o.map(double); let option_by_variable = o.map(g); let chained = o.and_then(|x| Some(x)); \
-                let fallback = o.unwrap_or_else(five); let then = c.then(five); let total = a.iter().fold(0, |acc, x| acc + x);";
+                let fallback = o.unwrap_or_else(five); let then = c.then(five); let total: u8 = a.iter().fold(0, |acc, x| acc + x);";
     let src = CheckedSource::source(items, body);
     assert_eq!(CheckedSource::diagnostics(&src).iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>(), Vec::<String>::new(), "{src}");
     let iterator = |element: CheckedType| CheckedType::Iterator { element: Box::new(element), reversible: true };
@@ -343,56 +346,6 @@ fn a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variab
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "widened"), iterator(CheckedType::F64));
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "option_by_name"), CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8))));
     CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0180", "f64");
-}
-
-/// A row typed by its contract (§3 rule 10) with a call that exercises it, and what each name of its declared signature stands
-/// for in that call.
-struct ContractSample {
-    item: LanguageItem,
-    call: &'static str,
-    binds: [(&'static str, &'static str); 2],
-}
-
-impl ContractSample {
-    /// The written return type with each bound name replaced by what the call gives it, name by name.
-    fn declared_result(&self, written: &str) -> String {
-        let mut result = String::new();
-        let mut word = String::new();
-        for character in written.chars().chain(std::iter::once(' ')) {
-            if character.is_alphanumeric() || character == '_' {
-                word.push(character);
-                continue;
-            }
-            result.push_str(self.binds.iter().find(|(name, _)| *name == word).map_or(word.as_str(), |(_, bound)| bound));
-            word.clear();
-            result.push(character);
-        }
-        result.trim_end().to_string()
-    }
-}
-
-#[test]
-fn every_row_typed_by_its_contract_agrees_with_its_declared_signature() {
-    // §3 rule 10: an intrinsic method is typed from its declared signature, but for the rows whose rule no signature of §3
-    // writes: `sum` (an integer or a float element), `fold` (a literal accumulator takes the element's type) and `zip` (an
-    // iterator or an integer range as its argument). Each such row still gives the type its declaration writes: the written
-    // result, with the call's types for the names of the signature, is what the checker gives.
-    let samples = [
-        ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", binds: [("A", "u8"), ("T", "u8")] },
-        ContractSample { item: LanguageItem::IteratorSum, call: "[1u8, 2].iter().sum()", binds: [("T", "u8"), ("U", "u8")] },
-        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", binds: [("T", "u8"), ("U", "f64")] },
-    ];
-    let rows: Vec<LanguageItem> = LanguageItem::all().filter(|item| IntrinsicBinding::method(*item).is_some_and(|row| row.is_typed_by_contract())).collect();
-    assert_eq!(rows, samples.iter().map(|sample| sample.item).collect::<Vec<_>>(), "a row typed by its contract has a sample here, and no other row has one");
-    for sample in &samples {
-        let src = CheckedSource::source("", &format!("let r = {};", sample.call));
-        let design = CheckedSource::design_of(&src);
-        let declaration = design.language_items().declaration(sample.item).expect("the row is declared in std");
-        let function = design.declarations().into_iter().find(|decl| decl.id() == declaration).and_then(|decl| decl.as_function()).expect("a function");
-        let written = function.return_type().expect("a declared result").text();
-        let found = CheckedSource::local_type(&src, "r");
-        assert_eq!(found.name(&design), sample.declared_result(written), "{:?}: `{}` declares `{written}`", sample.item, sample.call);
-    }
 }
 
 #[test]

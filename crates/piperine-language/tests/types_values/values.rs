@@ -3,7 +3,7 @@
 //! `Top` whose `analog` block holds the expressions under test.
 
 
-use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind, Reflect};
+use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind, LanguageItem, Reflect};
 use piperine_language::types::{Callee, CalleeMethod, CheckedType, Types};
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::checked::CheckedSource;
@@ -564,4 +564,69 @@ fn a_named_solve_reading_fn_in_a_const_is_e0122() {
     }
     let src = CheckedSource::source(items, "let t = clock();");
     Types::check(&CheckedSource::design_of(&src), "Top").expect("a solve-reading function is callable in `analog`");
+}
+
+/// A row of Appendix H with a call that exercises it, the type its position expects of the call, and what each name of its
+/// declared signature stands for in that call.
+struct ContractSample {
+    item: LanguageItem,
+    call: &'static str,
+    expected: &'static str,
+    binds: [(&'static str, &'static str); 2],
+}
+
+impl ContractSample {
+    /// The written return type with each bound name replaced by what the call gives it, name by name.
+    fn declared_result(&self, written: &str) -> String {
+        let mut result = String::new();
+        let mut word = String::new();
+        for character in written.chars().chain(std::iter::once(' ')) {
+            if character.is_alphanumeric() || character == '_' {
+                word.push(character);
+                continue;
+            }
+            result.push_str(self.binds.iter().find(|(name, _)| *name == word).map_or(word.as_str(), |(_, bound)| bound));
+            word.clear();
+            result.push(character);
+        }
+        // `U?` is written for `Option<U>` (§1.2.9)
+        match result.trim_end().strip_suffix('?') {
+            Some(payload) => format!("Option<{payload}>"),
+            None => result.trim_end().to_string(),
+        }
+    }
+}
+
+#[test]
+fn name09_ac2_type_appendix_h_method_declared_signature_no() {
+    // NAME-09 AC 2, H.7 and H.4: `fold`, `sum`, `zip` and `and_then` are typed from the signature the declaration writes, as any
+    // generic method is: `A` of `fold` from `init` and the type its position expects, the element of `sum` by `Add` and `Zero`,
+    // the argument of `zip` by `IntoIterator<U>` (an array, an integer range or an iterator) and the closure of `and_then` by any
+    // `Fn`. The written result, with the call's types for the names of the signature, is what the checker gives, and no row has
+    // another rule: a literal `init` is `i32` where nothing expects another type, as for every generic call.
+    let samples = [
+        ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
+        ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
+        ContractSample { item: LanguageItem::IteratorSum, call: "[1u8, 2].iter().sum()", expected: "", binds: [("T", "u8"), ("U", "u8")] },
+        ContractSample { item: LanguageItem::IteratorSum, call: "[1.5, 2.5].iter().sum()", expected: "", binds: [("T", "f64"), ("U", "f64")] },
+        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip([1.5, 2.5])", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip(0u16..4)", expected: "", binds: [("T", "u8"), ("U", "u16")] },
+        ContractSample { item: LanguageItem::OptionAndThen, call: "Some(1u8).and_then(|x| Some(x + 1))", expected: "", binds: [("T", "u8"), ("U", "u8")] },
+    ];
+    for sample in &samples {
+        let src = CheckedSource::source("", &format!("let r{} = {};", sample.expected, sample.call));
+        let design = CheckedSource::design_of(&src);
+        let declaration = design.language_items().declaration(sample.item).expect("the row is declared in std");
+        let function = design.declarations().into_iter().find(|decl| decl.id() == declaration).and_then(|decl| decl.as_function()).expect("a function");
+        let written = function.return_type().expect("a declared result").text();
+        let found = CheckedSource::local_type(&src, "r");
+        assert_eq!(found.name(&design), sample.declared_result(written), "{:?}: `{}` declares `{written}`", sample.item, sample.call);
+    }
+    // a `sum` over elements with no `Add` and `Zero` is the unsatisfied bound of its `impl`, and a literal `init` where nothing
+    // expects another type is `i32`
+    CheckedSource::assert_refused(&CheckedSource::source("", "let r = [true, false].iter().sum();"), "E0187", "Add");
+    CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().fold(0, |acc, x| acc + x);"), "E0180", "i32");
+    // a primitive's name is no function: `u8(1)` is the `E0180` of any call of a value that is no function
+    CheckedSource::assert_refused(&CheckedSource::source("", "let r = u8(1);"), "E0180", "u8");
 }

@@ -12,12 +12,20 @@ use super::{Bindings, ConstEval, ConstFault, Width};
 use crate::refusal::forms::ConstantForm;
 use crate::elaboration::value::tables::{HexText, TableFault, TableText};
 use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
-use crate::types::{Intrinsic, Length, CheckedType};
+use crate::pom::LanguageItem;
+use crate::types::{Callee, Length, CheckedType};
 
 impl ConstEval<'_, '_> {
+    /// The function of `std` that reads the characters of a `str` the call `expr` calls (`parse_table`, `logic`, ..), by the
+    /// language item of the function the check recorded; `None` for any other call.
+    pub(super) fn text_reader(&self, expr: BodyExpressionId) -> Option<LanguageItem> {
+        let Some(Callee::Function(function)) = self.types.callee(expr) else { return None };
+        self.design.language_items().item(function).filter(|item| item.reads_text())
+    }
+
     /// `parse_table(text)` or `parse_hex(text)` at `expr`, the array its type says: `E0614` when the text does not
     /// fit that type, `E0706` when it is not in the format (`ConstFault::Table`).
-    pub(super) fn parse_array(&mut self, expr: BodyExpressionId, intrinsic: Intrinsic, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn parse_array(&mut self, expr: BodyExpressionId, reader: LanguageItem, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let [text_expr] = args else {
             return Err(ConstFault::refused(expr, ConstantForm::ParserCalledWithOtherThanOneText));
         };
@@ -30,9 +38,9 @@ impl ConstEval<'_, '_> {
             Length::Generic(_) => return Err(ConstFault::refused(expr, ConstantForm::ParsedArrayWhoseLengthIsGenericArgument)),
         };
         let table = |fault: TableFault| ConstFault::Table { expression: expr, code: fault.code, message: fault.message };
-        let elements: Vec<TypeConstant> = match (intrinsic, &*element) {
-            (Intrinsic::ParseTable, row_type) => self.parse_table_rows(expr, &source, &text, row_type, count)?,
-            (Intrinsic::ParseHex, ty) => {
+        let elements: Vec<TypeConstant> = match (reader, &*element) {
+            (LanguageItem::ParseTable, row_type) => self.parse_table_rows(expr, &source, &text, row_type, count)?,
+            (LanguageItem::ParseHex, ty) => {
                 let Some(width) = Width::of(ty) else {
                     return Err(ConstFault::refused(expr, ConstantForm::HexImageOfOtherThanIntegers));
                 };

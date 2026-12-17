@@ -554,6 +554,13 @@ impl ValueLowering<'_, '_, '_> {
     /// however many bodies call it), or of a core primitive or a probe (see `analog.rs`).
     fn lower_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // `logic`, `matches_bits`, `table_model`, `parse_table` and `parse_hex` read the characters of a `str`: typed as any generic
+        // function, lowered by their §22 contract (`intrinsics.rs`)
+        if let Some(Callee::Function(function)) = self.state.types.callee(expr)
+            && let Some(reader) = self.state.design.language_items().item(function).filter(|item| item.reads_text())
+        {
+            return self.lower_intrinsic(scope, expr, reader, args, origin);
+        }
         // `Changes::prev(x)` and the like (§3.1.3): the carrier method called by its path reads as the method call does
         if let Some(builtin) = self.state.types.builtin(expr)
             && let Some(receiver) = args.first()
@@ -649,8 +656,6 @@ impl ValueLowering<'_, '_, '_> {
                 self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);
                 None
             }
-            // Typed by `types::intrinsic`, lowered by its §22.1 contract (`intrinsics.rs`).
-            (_, Some(Callee::Intrinsic(intrinsic))) => self.lower_intrinsic(scope, expr, intrinsic, args, origin),
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_declaration(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
             (_, None) if (scope.digital.no_locals || scope.values.expand_closure_calls) && let Some(expanded) = self.expand_closure_call(scope, expr, args) => expanded,
             (_, None) if let Some(decl) = self.called_local(scope, expr) => self.lower_value_call(scope, expr, decl, args, origin),

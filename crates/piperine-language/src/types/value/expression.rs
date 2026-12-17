@@ -169,9 +169,10 @@ impl ExpressionTyping<'_, '_> {
                 self.check_as(*operand, expected, code);
                 Some(expected.clone())
             }
-            // a call, a struct expression and a constructor name may take the arguments of a generic type from the type expected
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Path(_) => {
-                self.state.values.call_expected = Some((expr, expected.clone()));
+            // a call, a method call, a struct expression and a constructor name may take the arguments of a generic type from the
+            // type expected (`let total: u8 = xs.iter().fold(0, f)` gives `A = u8`, H.7)
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Path(_) => {
+                self.state.values.call_expected.insert(expr, expected.clone());
                 self.state.values.deferred_call = self.state.values.lift_site.take_if(|site| site.argument == expr);
                 self.infer(expr)
             }

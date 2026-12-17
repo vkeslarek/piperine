@@ -694,6 +694,12 @@ impl LanguageItem {
         self.reserved_stream().is_some() || self == LanguageItem::IncludeStr || self.is_method()
     }
 
+    /// Whether this item is one of the five functions of `std` that read the characters of a `str` (§22.1.4, §22.2.15, §22.6.4):
+    /// `matches_bits`, `logic`, `table_model`, `parse_table` and `parse_hex`, which the elaboration runs.
+    pub fn reads_text(self) -> bool {
+        matches!(self, LanguageItem::ParseTable | LanguageItem::ParseHex | LanguageItem::TableModel | LanguageItem::LogicFunction | LanguageItem::MatchesBits)
+    }
+
     /// Whether a call of this item writes a record: `emit`, or the writer of a reserved stream.
     pub fn writes_record(self) -> bool {
         self == LanguageItem::Emit || self.reserved_stream().is_some()

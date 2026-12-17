@@ -319,8 +319,6 @@ pub enum ValueForm {
     PatternWithFieldsThatNamesNoVariant,
     /// a placement used as a value
     PlacementUsedAsValue,
-    /// {} `{}`
-    PrimitiveWithNoSignatureRow,
     /// range expression
     RangeExpression,
     /// a range of anything but integers
@@ -584,7 +582,6 @@ impl ValueForm {
         ValueForm::PatternOtherThanNameOrTupleOf,
         ValueForm::PatternWithFieldsThatNamesNoVariant,
         ValueForm::PlacementUsedAsValue,
-        ValueForm::PrimitiveWithNoSignatureRow,
         ValueForm::RangeExpression,
         ValueForm::RangeOfAnythingButIntegers,
         ValueForm::RangeThatIsNotWrittenWhereIt,
@@ -796,7 +793,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::PatternOtherThanNameOrTupleOf), text: "a pattern other than a name, `_` or a tuple of them here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PatternWithFieldsThatNamesNoVariant), text: "a pattern with fields that names no variant", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PlacementUsedAsValue), text: "a placement used as a value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::PrimitiveWithNoSignatureRow), text: "{} `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeExpression), text: "range expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeOfAnythingButIntegers), text: "a range of anything but integers", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeThatIsNotWrittenWhereIt), text: "a range that is not written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },
@@ -1061,8 +1057,6 @@ pub enum AnalogForm {
     LevelCastToTypeThatHasNo,
     /// a `logic` call whose type is not a `Logic<N>` of known width
     LogicCallWhoseTypeIsNotLogic,
-    /// `logic` of a pattern that is no literal where no `Logic<N>` is expected
-    LogicOfPatternThatIsNoLiteral,
     /// a `matches_bits` subject that is not a `Logic<N>` of known width
     MatchesBitsSubjectThatIsNotLogic,
     /// this method as an event
@@ -1097,8 +1091,6 @@ pub enum AnalogForm {
     TableModelTableThatIsNotArray,
     /// {} that is not a constant or a param
     ThatIsNotConstantOrParam,
-    /// `{}` whose result type is not written (the array type is the `const`'s, §22.6.4 rule 2)
-    WhoseResultTypeIsNotWrittenArray,
 }
 
 impl AnalogForm {
@@ -1141,7 +1133,6 @@ impl AnalogForm {
         AnalogForm::LetOfPatternThatIsNoName,
         AnalogForm::LevelCastToTypeThatHasNo,
         AnalogForm::LogicCallWhoseTypeIsNotLogic,
-        AnalogForm::LogicOfPatternThatIsNoLiteral,
         AnalogForm::MatchesBitsSubjectThatIsNotLogic,
         AnalogForm::MethodAsEvent,
         AnalogForm::NameAsEvent,
@@ -1159,7 +1150,6 @@ impl AnalogForm {
         AnalogForm::TableModelCalledWithOtherThanThree,
         AnalogForm::TableModelTableThatIsNotArray,
         AnalogForm::ThatIsNotConstantOrParam,
-        AnalogForm::WhoseResultTypeIsNotWrittenArray,
     ];
 
     /// The rows of the family, one per form in declaration order.
@@ -1201,7 +1191,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetOfPatternThatIsNoName), text: "a `let` of a pattern that is no name in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LevelCastToTypeThatHasNo), text: "a level cast to a type that has no value type in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicCallWhoseTypeIsNotLogic), text: "a `logic` call whose type is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicOfPatternThatIsNoLiteral), text: "`logic` of a pattern that is no literal where no `Logic<N>` is expected", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MatchesBitsSubjectThatIsNotLogic), text: "a `matches_bits` subject that is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MethodAsEvent), text: "this method as an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NameAsEvent), text: "this name as an event", owner: RefusalOwner::Unswept },
@@ -1219,7 +1208,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::TableModelCalledWithOtherThanThree), text: "a `table_model` called with other than three arguments", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::TableModelTableThatIsNotArray), text: "a `table_model` table that is not an array of `(f64, f64)` pairs known at elaboration", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ThatIsNotConstantOrParam), text: "{} that is not a constant or a param", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::WhoseResultTypeIsNotWrittenArray), text: "`{}` whose result type is not written (the array type is the `const`'s, §22.6.4 rule 2)", owner: RefusalOwner::Unswept },
     ];
 
     /// The row of the form: its words and its owner.

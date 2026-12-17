@@ -461,10 +461,23 @@ impl ExpressionTyping<'_, '_> {
         self.state.generics.replace_length_under(outer);
         bound?;
         self.state.result.methods.insert(expr, row);
-        Some(match (result, row.result_can_run_backward(recv_ty)) {
+        let reversible = if row == CalleeMethod::IteratorZip { self.zip_can_run_backward(recv_ty, args) } else { row.result_can_run_backward(recv_ty) };
+        Some(match (result, reversible) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },
             (result, _) => result,
         })
+    }
+
+    /// Whether the iterator `a.zip(b)` yields can run backwards (H.7 rule 3: `Reversible` is implemented for a `zip` of reversible
+    /// sources): the receiver `recv_ty` and the argument `b`, an iterator, an integer range or an array, both can.
+    fn zip_can_run_backward(&mut self, recv_ty: &CheckedType, args: &[BodyArgument]) -> Option<bool> {
+        let receiver = matches!(recv_ty, CheckedType::Iterator { reversible: true, .. });
+        let other = match args.first().and_then(|argument| self.infer(argument.value))? {
+            CheckedType::Array(..) | CheckedType::Range { iterable: true, .. } => true,
+            CheckedType::Iterator { reversible, .. } => reversible,
+            _ => false,
+        };
+        Some(receiver && other)
     }
 
     /// The signature of the method `function` called on a receiver of type `recv_ty`: the parameters after `self` and the
