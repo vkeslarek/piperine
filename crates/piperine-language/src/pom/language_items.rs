@@ -73,6 +73,10 @@ pub enum LanguageItem {
     BitXor,
     /// `std::traits::Not`, `!a` (H.10).
     Not,
+    /// `std::traits::LogicalOr`, `a || b` (H.10).
+    LogicalOr,
+    /// `std::traits::LogicalAnd`, `a && b` (H.10).
+    LogicalAnd,
     /// `std::traits::Shl`, `a << k` (H.10).
     Shl,
     /// `std::traits::Shr`, `a >> k` (H.10).
@@ -133,6 +137,10 @@ pub enum LanguageItem {
     ShlFunction,
     /// `std::traits::Shr::shr`, the function of `>>` (H.10).
     ShrFunction,
+    /// `std::traits::LogicalOr::logical_or`, the function of `||` (H.10).
+    LogicalOrFunction,
+    /// `std::traits::LogicalAnd::logical_and`, the function of `&&` (H.10).
+    LogicalAndFunction,
     /// `std::traits::Add::add`, the function of `a + b` (H.10).
     AddFunction,
     /// `std::traits::Sub::sub`, the function of `a - b` (H.10).
@@ -482,7 +490,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 230] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 234] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -511,6 +519,8 @@ impl LanguageItem {
         (LanguageItem::BitOr, "traits::BitOr", ItemShape::Trait),
         (LanguageItem::BitXor, "traits::BitXor", ItemShape::Trait),
         (LanguageItem::Not, "traits::Not", ItemShape::Trait),
+        (LanguageItem::LogicalOr, "traits::LogicalOr", ItemShape::Trait),
+        (LanguageItem::LogicalAnd, "traits::LogicalAnd", ItemShape::Trait),
         (LanguageItem::Shl, "traits::Shl", ItemShape::Trait),
         (LanguageItem::Shr, "traits::Shr", ItemShape::Trait),
         (LanguageItem::Add, "traits::Add", ItemShape::Trait),
@@ -541,6 +551,8 @@ impl LanguageItem {
         (LanguageItem::NotFunction, "traits::Not::not", ItemShape::Function),
         (LanguageItem::ShlFunction, "traits::Shl::shl", ItemShape::Function),
         (LanguageItem::ShrFunction, "traits::Shr::shr", ItemShape::Function),
+        (LanguageItem::LogicalOrFunction, "traits::LogicalOr::logical_or", ItemShape::Function),
+        (LanguageItem::LogicalAndFunction, "traits::LogicalAnd::logical_and", ItemShape::Function),
         (LanguageItem::AddFunction, "traits::Add::add", ItemShape::Function),
         (LanguageItem::SubFunction, "traits::Sub::sub", ItemShape::Function),
         (LanguageItem::MulFunction, "traits::Mul::mul", ItemShape::Function),

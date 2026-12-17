@@ -8,7 +8,8 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, DeclarationId, FileId, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
-use crate::types::{AssociatedName, CheckedType};
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::{AssociatedName, CheckedType, GenericValue};
 
 /// An operator whose meaning on a library type is a trait function (H.10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,6 +204,52 @@ impl ExpressionTyping<'_, '_> {
         let span = self.state.design.expression_node(whole).span;
         self.operator_refused(file, span, operator, ty, Some(rhs), true);
         Some(Some(CheckedType::Bool))
+    }
+
+    /// `lhs || rhs` or `lhs && rhs` where `lhs` has the struct, enum or type parameter `lhs_ty`: the call `LogicalOr::logical_or(lhs, || rhs)`
+    /// (`LogicalAnd::logical_and` for `&&`) of the one `impl` for `lhs_ty`, whose `Rhs` the right operand is checked against and whose
+    /// `Out` the expression has (H.10). `E0180` naming the trait when `lhs_ty` has no `impl`, and for a type parameter the bound to
+    /// write; `None` after a diagnostic.
+    pub(in crate::types) fn logical_operator_call(&mut self, whole: BodyExpressionId, is_and: bool, lhs_ty: &CheckedType, rhs: BodyExpressionId) -> Option<CheckedType> {
+        let (file, span) = (self.file_of_expression(whole), self.state.design.expression_node(whole).span);
+        let (trait_item, function_item, symbol) = if is_and { (LanguageItem::LogicalAnd, LanguageItem::LogicalAndFunction, "&&") } else { (LanguageItem::LogicalOr, LanguageItem::LogicalOrFunction, "||") };
+        let functions = if matches!(lhs_ty, CheckedType::Param(_)) { Vec::new() } else { self.state.traits.library_functions(function_item, lhs_ty) };
+        let trait_declaration = self.state.design.language_items().declaration(trait_item);
+        let headers: Vec<(DeclarationId, Vec<GenericValue>)> = functions.iter().filter_map(|function| {
+            let owner = self.state.design.declaration_data(*function).parent?;
+            let (_, arguments) = BoundCheck::new(self).impl_header(owner, trait_declaration?, lhs_ty)?;
+            Some((*function, arguments))
+        }).collect();
+        let Some(rhs_ty) = self.infer(rhs) else { return None };
+        let taking: Vec<&(DeclarationId, Vec<GenericValue>)> = headers.iter().filter(|(_, arguments)| matches!(arguments.first(), Some(GenericValue::Type(wanted)) if rhs_ty.fits(wanted))).collect();
+        let name = lhs_ty.source_name(self.state.design);
+        let trait_name = self.state.design.language_items().declaration(trait_item).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(String::new, |name| name.text.clone());
+        match taking.as_slice() {
+            [(_, arguments)] => match arguments.get(1) {
+                Some(GenericValue::Type(out)) => Some(out.clone()),
+                _ => Some(lhs_ty.clone()),
+            },
+            [] => {
+                let message = if matches!(lhs_ty, CheckedType::Param(_)) {
+                    format!("mismatched types: `{name}` has no `{trait_name}`, so `{symbol}` does not apply to it: add `{name}: {trait_name}` to its bounds (Appendix H.10)")
+                } else if headers.is_empty() {
+                    format!("mismatched types: `{name}` has no `{trait_name}`, so `{symbol}` does not apply to it (Appendix H.10)")
+                } else {
+                    format!("mismatched types: no `impl {trait_name}` of `{name}` takes `{}` as its right operand (Appendix H.10)", rhs_ty.source_name(self.state.design))
+                };
+                self.coded(file, "E0180", span, message, "an operator no `impl` gives");
+                None
+            }
+            _ => {
+                self.ambiguous_operator_named(file, span, symbol, &name, &trait_name);
+                None
+            }
+        }
+    }
+
+    /// `E0181` for `symbol` on `name`: two `impl`s of `trait_name` take the operands.
+    fn ambiguous_operator_named(&mut self, file: FileId, span: Span, symbol: &str, name: &str, trait_name: &str) {
+        self.coded(file, "E0181", span, format!("`{symbol}` on `{name}` is given by two `impl {trait_name}` that both take its operands, and nothing says which one is wanted (D-6)"), "an operator two impls give");
     }
 
     /// The functions of the trait of `operator` that the type `ty` has as a project's `impl`s.

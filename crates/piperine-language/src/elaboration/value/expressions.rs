@@ -176,6 +176,13 @@ impl ValueLowering<'_, '_, '_> {
             // an operator on a type parameter is the trait function its bound gives, which the instance dispatches to its `impl`
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) => self.lower_bound_call(scope, expr, item, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),
+            // `||` and `&&` of a struct or an enum are the call of its `LogicalOr` or `LogicalAnd` (H.10), whose closure argument the
+            // lowering does not build yet: refused by name, never lowered as the `bool` operator
+            BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, .. } if matches!(self.typed(*lhs), Some(CheckedType::Struct(_) | CheckedType::Enum(_))) => {
+                let span = self.state.design.expression_node(expr).span;
+                self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);
+                None
+            }
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
             BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),

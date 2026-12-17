@@ -708,3 +708,20 @@ fn an_emit_to_a_reserved_stream_is_e0603() {
         assert_eq!(CheckedSource::codes(&d), ["E0603"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     }
 }
+
+#[test]
+fn name11_ac5_event_guard_reaction_body_receiver_operand_function() {
+    // NAME-11 AC 5 (T181, H.10): `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`.
+    // An `Event` in a guard or in a reaction body takes the second rank of the lookup and is read as a `bool`, so as the receiver of the function it is the `bool` impl's; a struct with its own impl takes the operator from it, and its `Out` is the result
+    let src = ReactionSource::with_body("clk.changed()", "if clk.changed() && en { q <- true; }");
+    CheckedSource::checked(&CheckedSource::standard_design_of(&src), &src);
+    let flag = "#[derive(Repr)] struct Flag { up: bool }\nimpl LogicalOr for Flag { fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag { self } }\nimpl LogicalAnd<Flag, bool> for Flag { fn logical_and<F: Fn() -> Flag>(self, rhs: F) -> bool { self.up } }\nfn flag() -> Flag { Flag { up: true } }\n";
+    let source = CheckedSource::source(flag, "let either = flag() || flag(); let both = flag() && flag();");
+    assert!(matches!(CheckedSource::local_type(&source, "either"), CheckedType::Struct(_)), "`||` takes the `Out` of its impl, a `Flag`");
+    assert_eq!(CheckedSource::local_type(&source, "both"), CheckedType::Bool, "`&&` takes the `Out` of its impl, a `bool`");
+    // no impl is `E0180` naming the trait; an impl whose `Rhs` the right operand does not have is `E0180` naming the operand
+    let plain = CheckedSource::outcome(&CheckedSource::source("struct Plain { a: u4 }\nfn plain() -> Plain { Plain { a: 1_u4 } }\n", "let x = plain() || plain();"));
+    assert!(plain.len() == 1 && plain[0].0 == "E0180" && plain[0].1.contains("LogicalOr") && plain[0].1.contains("`Plain`"), "{plain:?}");
+    let wrong = CheckedSource::outcome(&CheckedSource::source(flag, "let x = flag() || true;"));
+    assert!(wrong.len() == 1 && wrong[0].0 == "E0180" && wrong[0].1.contains("`bool`"), "{wrong:?}");
+}
