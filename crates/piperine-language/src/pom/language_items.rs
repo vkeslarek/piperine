@@ -79,6 +79,8 @@ pub enum LanguageItem {
     LogicalAnd,
     /// `std::traits::Try`, `x?` (H.10).
     Try,
+    /// `std::core::As`, `x as T` (§1.4.5).
+    As,
     /// `std::traits::Shl`, `a << k` (H.10).
     Shl,
     /// `std::traits::Shr`, `a >> k` (H.10).
@@ -141,6 +143,8 @@ pub enum LanguageItem {
     ShrFunction,
     /// `std::traits::Try::branch`, the function of `?` (H.10).
     TryBranchFunction,
+    /// `std::core::As::cast`, the function of `x as T` (§1.4.5).
+    AsCastFunction,
     /// `std::traits::LogicalOr::logical_or`, the function of `||` (H.10).
     LogicalOrFunction,
     /// `std::traits::LogicalAnd::logical_and`, the function of `&&` (H.10).
@@ -494,7 +498,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 236] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 238] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -526,6 +530,7 @@ impl LanguageItem {
         (LanguageItem::LogicalOr, "traits::LogicalOr", ItemShape::Trait),
         (LanguageItem::LogicalAnd, "traits::LogicalAnd", ItemShape::Trait),
         (LanguageItem::Try, "traits::Try", ItemShape::Trait),
+        (LanguageItem::As, "core::As", ItemShape::Trait),
         (LanguageItem::Shl, "traits::Shl", ItemShape::Trait),
         (LanguageItem::Shr, "traits::Shr", ItemShape::Trait),
         (LanguageItem::Add, "traits::Add", ItemShape::Trait),
@@ -557,6 +562,7 @@ impl LanguageItem {
         (LanguageItem::ShlFunction, "traits::Shl::shl", ItemShape::Function),
         (LanguageItem::ShrFunction, "traits::Shr::shr", ItemShape::Function),
         (LanguageItem::TryBranchFunction, "traits::Try::branch", ItemShape::Function),
+        (LanguageItem::AsCastFunction, "core::As::cast", ItemShape::Function),
         (LanguageItem::LogicalOrFunction, "traits::LogicalOr::logical_or", ItemShape::Function),
         (LanguageItem::LogicalAndFunction, "traits::LogicalAnd::logical_and", ItemShape::Function),
         (LanguageItem::AddFunction, "traits::Add::add", ItemShape::Function),

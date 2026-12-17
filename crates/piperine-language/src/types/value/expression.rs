@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
+use crate::pom::{DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 
 use crate::types::check::TypeCheckContext;
@@ -15,7 +15,9 @@ use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;
 use super::operators::OperatorTrait;
 use super::widths::FloatText;
-use crate::types::{Capture, Nominal, CheckedType};
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::generics::inference::Inference;
+use crate::types::{Capture, GenericValue, Nominal, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// Check `expr` against `expected`. A mismatch is one diagnostic; the expression then takes
@@ -552,7 +554,6 @@ impl ExpressionTyping<'_, '_> {
         }
         let source = self.infer(operand);
         let target = target?;
-        let numeric = |t: &CheckedType| t.is_numeric();
         // §1.3.7: an enum without fields converts to an integer type; its value is the discriminant.
         if let Some(CheckedType::Enum(Nominal { declaration: decl, .. })) = &source
             && target.is_integer()
@@ -562,7 +563,7 @@ impl ExpressionTyping<'_, '_> {
         }
         if let Some(source) = &source
             && *source != target
-            && !(numeric(&target) && (numeric(source) || (*source == CheckedType::Bool && target.is_integer())))
+            && !self.cast_has_impl(source, &target)
         {
             let file = self.file_of_expression(operand);
             let span = self.state.design.expression_node(operand).span;
@@ -575,6 +576,25 @@ impl ExpressionTyping<'_, '_> {
             self.convert_capture(operand, &source, &target);
         }
         Some(target)
+    }
+
+    /// Whether `source as target` is the function of an `impl As<target> for source` that `std` writes, one per row of §1.4.5: the
+    /// impl's self type and its argument read against the two types by the one comparison, the impl's parameters free.
+    fn cast_has_impl(&mut self, source: &CheckedType, target: &CheckedType) -> bool {
+        let design = self.state.design;
+        let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
+        let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let owners: Vec<DeclarationId> = self.state.traits.impls().iter().filter(|entry| entry.trait_declaration == Some(trait_declaration) && self.state.traits.targets(entry, source)).map(|entry| entry.declaration).collect();
+        owners.into_iter().any(|owner| {
+            let Some((Some(self_type), arguments)) = BoundCheck::new(self).impl_header(owner, trait_declaration, source) else { return false };
+            let Some(GenericValue::Type(wanted)) = arguments.first() else { return false };
+            let signature = self.generics().generic_signature(owner);
+            let mut inference = Inference::new(&signature);
+            inference.unify(&self_type, source);
+            inference.unify(wanted, target);
+            let found = inference.found();
+            self.state.traits.item(owner, &name).is_some() && found.apply(&self_type).fits(source) && found.apply(wanted).fits(target)
+        })
     }
 
     /// `if cond { then } else { else_ }`: with an `else` the common type of the two blocks;
