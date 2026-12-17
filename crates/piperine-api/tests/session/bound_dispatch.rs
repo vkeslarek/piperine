@@ -453,3 +453,12 @@ fn a_built_in_trait_item_through_a_bound_runs_the_impl_of_the_instance() {
     let (a_sum, b_sum) = ("conv::<Q>(2.5).x + zed::<f64>() + one::<Q>().x", "conv::<Q>(2.5).x + 10.0 * (zed::<f64>() + 1.0) + 100.0 * one::<Q>().x");
     BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (a_sum, b_sum)), 12.0, 715.0);
 }
+
+/// `S::q(2.0)` of `impl<T> A<T> for S` and a trait default `fn q(x: T) -> f64`: the call's argument gives `T` (an `f64`), so the call
+/// checks and runs the default for that impl (7 + the argument), in a param (`a`) and in an analog body (`b`); an argument of another type
+/// gives the default for that `T`, and a second `impl` for another `Self` is read apart.
+#[test]
+fn a_trait_default_through_a_generic_impl_reads_its_parameter_from_the_argument() {
+    let items = "trait A<T> { fn q(x: T) -> f64 { 7.0 } }\n#[derive(Repr)] struct S { a: f64 }\nimpl<T> A<T> for S {}";
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("S::q(2.0)", "S::q(2.0) + 10.0 * S::q(true)")), 7.0, 77.0);
+}
