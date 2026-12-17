@@ -443,3 +443,13 @@ fn turbofish_on_an_owner_type_runs_the_impl_of_its_arguments() {
         BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("W::<3>::z() + W::<2>::K", "W::<3>::z() + W::<2>::K + 100.0 * W::<2>::z() + 1000.0 * W::<3>::K")), 23.0, 30223.0);
     }
 }
+
+/// `T::from(x)` through `T: From<f64>` and `T::ZERO` through `T: Zero` run the impl of the instance's type: `Q`'s `from` doubles (2.5 gives 5),
+/// `Zero` of an `f64` is 0 and `Q`'s own `ONE` is 7, in a param (`a`) and in an analog body (`b`).
+#[test]
+fn a_built_in_trait_item_through_a_bound_runs_the_impl_of_the_instance() {
+    let items = "#[derive(Repr)] struct Q { x: f64 }\nimpl From<f64> for Q { fn from(v: f64) -> Q { Q { x: v * 2.0 } } }\nfn conv<T: From<f64>>(x: f64) -> T { T::from(x) }\nfn zed<T: Zero>() -> T { T::ZERO }\n\
+                 trait One { const ONE: Self; }\nimpl One for Q { const ONE: Q = Q { x: 7.0 }; }\nfn one<T: One>() -> T { T::ONE }";
+    let (a_sum, b_sum) = ("conv::<Q>(2.5).x + zed::<f64>() + one::<Q>().x", "conv::<Q>(2.5).x + 10.0 * (zed::<f64>() + 1.0) + 100.0 * one::<Q>().x");
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (a_sum, b_sum)), 12.0, 715.0);
+}

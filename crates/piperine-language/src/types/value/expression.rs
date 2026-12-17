@@ -748,9 +748,9 @@ impl ExpressionTyping<'_, '_> {
     /// as a trait function with no parameter is called (§3.7.1, §3.7.8), and reached, so its value is checked.
     fn constant_read(&mut self, expr: BodyExpressionId, decl: crate::pom::DeclarationId, value_type: crate::pom::BodyTypeId) -> Option<CheckedType> {
         self.require_visible_at(expr, decl);
-        self.associated_constant(expr, decl);
+        let value = self.associated_constant(expr, decl, value_type);
         self.reach(decl);
-        self.lower_type(value_type)
+        value
     }
 
     /// A name: a param, a constant, a parameter or local binding, or a function as a value.

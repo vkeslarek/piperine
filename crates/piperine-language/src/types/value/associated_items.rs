@@ -7,7 +7,7 @@
 //! for that `impl`.
 
 use crate::msl::words::PathWord;
-use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FnParamData, GenericParamData, PomResolution};
+use crate::pom::{BodyArgument, BodyTypeId, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FnParamData, GenericParamData, PomResolution};
 
 use std::ops::ControlFlow;
 
@@ -39,12 +39,34 @@ impl From<Option<AssociatedRead>> for AssociatedLookup {
 impl ExpressionTyping<'_, '_> {
     /// Judges the read `expr` of the constant `constant` through a type, and records how the instance dispatches it. Nothing
     /// is recorded for a constant that is no trait's (a free `const`, an inherent `impl`'s), which is read as it is named.
-    pub(super) fn associated_constant(&mut self, expr: BodyExpressionId, constant: DeclarationId) {
+    pub(super) fn associated_constant(&mut self, expr: BodyExpressionId, constant: DeclarationId, declared: BodyTypeId) -> Option<CheckedType> {
         match self.associated_item(expr, None, constant, &[]) {
-            AssociatedLookup::Read(read) => self.record_read(expr, read),
-            AssociatedLookup::AsNamed if self.written_for_other_arguments(expr, constant) => self.unimplemented_item(expr, expr),
-            _ => {}
+            AssociatedLookup::Read(read) => {
+                let value = self.associated_constant_type(&read, declared);
+                self.record_read(expr, read);
+                value
+            }
+            AssociatedLookup::AsNamed if self.written_for_other_arguments(expr, constant) => {
+                self.unimplemented_item(expr, expr);
+                None
+            }
+            AssociatedLookup::Refused => None,
+            _ => self.lower_type(declared),
         }
+    }
+
+    /// The type of the constant `read` names, as its trait declares it with `Self` the type it is read through and the trait's
+    /// parameters the arguments the read gives it (`T::ZERO` of `T: Zero` is a `T`, though the trait writes `Self`).
+    fn associated_constant_type(&mut self, read: &AssociatedRead, declared: BodyTypeId) -> Option<CheckedType> {
+        let value = self.lower_type(declared)?;
+        let Some(trait_declaration) = self.trait_declaring(read.item) else { return Some(value) };
+        let values = match read.implementation {
+            Some(entry) => BoundCheck::new(self).impl_header(entry, trait_declaration, &read.receiver).map_or_else(Vec::new, |(_, header)| header),
+            None => read.arguments.values.clone(),
+        };
+        let mut substitution = Substitution::of(&self.generics().generic_signature(trait_declaration), &values);
+        substitution.bind(trait_declaration, GenericValue::Type(read.receiver.clone()));
+        Some(substitution.apply(&value))
     }
 
     /// Whether the path `callee` writes arguments on its owner type (`W::<4>::z()`) and `item` is an item of an `impl` of a trait:

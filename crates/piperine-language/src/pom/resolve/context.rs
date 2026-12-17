@@ -408,8 +408,13 @@ impl ResolveContext<'_> {
             let walked = self.walk(&node.segments, from, Prefer::Types, visiting, &mut |this, n, prefer, visiting| this.scope_lookup(from, n, prefer, visiting));
             match walked.resolution.last() {
                 Some(PomResolution::Declaration(t)) if matches!(self.design.declaration_data(*t).kind, DeclarationKind::Trait(_)) => match self.design.language_items().item(*t) {
-                    Some(item) if item != LanguageItem::Repr => deferred = true,
-                    _ => {
+                    // a library trait gives the items `std` declares in it as any trait does; a name it does not declare (`Nature`, `Fn`)
+                    // is left for inference
+                    Some(item) => match self.through_supertraits(*t, name, &mut Vec::new()) {
+                        Some(found) => return Some((PomResolution::Declaration(found), true)),
+                        None => deferred = deferred || item != LanguageItem::Repr,
+                    },
+                    None => {
                         if let Some(item) = self.through_supertraits(*t, name, &mut Vec::new()) {
                             return Some((PomResolution::Declaration(item), true));
                         }

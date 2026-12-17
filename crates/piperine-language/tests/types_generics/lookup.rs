@@ -732,3 +732,21 @@ fn turbofish_on_an_owner_type_chooses_the_impl_of_its_arguments() {
         assert!(!GenericSources::standard_codes(&source).is_empty(), "{read} has no impl");
     }
 }
+
+/// NAME-06 (T535): an item of a built-in trait reached through a bound is looked up as an item of any trait is: `T::from(x)` through
+/// `T: From<f64>` and `T::ZERO` through `T: Zero` check clean, `T::ZERO` is a `T` though `Zero` writes `Self`, and a type parameter with
+/// no such bound has no such name (`E0161`).
+#[test]
+fn a_built_in_trait_item_through_a_bound_is_found() {
+    let from = "#[derive(Repr)] struct Q { x: f64 }\nimpl From<f64> for Q { fn from(v: f64) -> Q { Q { x: v } } }\nfn conv<T: From<f64>>(x: f64) -> T { T::from(x) }\nfn read() -> Q { conv::<Q>(1.0) }\n";
+    assert_eq!(GenericSources::standard_codes(from), Vec::<String>::new());
+    let zero = "fn zed<T: Zero>() -> T { T::ZERO }\nfn read() -> f64 { zed::<f64>() }\n";
+    assert_eq!(GenericSources::standard_codes(zero), Vec::<String>::new());
+    // an item of the trait with a type written for `Self` in another trait of the library is the receiver's as well
+    let mixed = "fn both<T: Zero + From<f64>>(x: f64) -> T { let z: T = T::ZERO; T::from(x) }\n";
+    assert_eq!(GenericSources::standard_codes(mixed), Vec::<String>::new());
+    for missing in ["fn bad<T>() -> T { T::ZERO }", "fn bad<T>(x: f64) -> T { T::from(x) }", "fn bad<T: Zero>(x: f64) -> T { T::from(x) }"] {
+        let found = GenericSources::standard_found(missing);
+        assert!(found.iter().any(|d| d.diagnostic.code == "E0161" || d.diagnostic.code == "E0164" || d.diagnostic.code == "E0187"), "{missing}: {:?}", GenericSources::codes_of(&found));
+    }
+}
