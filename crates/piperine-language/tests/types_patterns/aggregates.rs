@@ -5,8 +5,7 @@
 
 
 
-use piperine_language::pom::LanguageItem;
-use piperine_language::types::{GenericValue, IntrinsicBinding, Nominal, CheckedType, Types};
+use piperine_language::types::{GenericValue, Nominal, CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::pom::PomSource;
 
