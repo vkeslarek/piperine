@@ -20,6 +20,8 @@ use crate::pom::Design;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Substitution {
     values: BTreeMap<DeclarationId, GenericValue>,
+    /// What each float width variable (§1.4.4) is replaced by: the width it settled to, or the variable it stands for.
+    widths: BTreeMap<u32, ConstTerm>,
 }
 
 impl Substitution {
@@ -43,6 +45,11 @@ impl Substitution {
         self.values.insert(parameter, value);
     }
 
+    /// Replaces the float width variable `variable` (§1.4.4) by `term`.
+    pub fn bind_width(&mut self, variable: u32, term: ConstTerm) {
+        self.widths.insert(variable, term);
+    }
+
     /// What `parameter` is replaced by.
     pub fn get(&self, parameter: DeclarationId) -> Option<&GenericValue> {
         self.values.get(&parameter)
@@ -59,6 +66,12 @@ impl Substitution {
             GenericValue::Const(term) => Some((parameter, term.clone())),
             _ => None,
         }).collect()
+    }
+
+    /// This substitution with what each parameter is replaced by settled by `widths`: its float width variables replaced
+    /// (§1.4.4).
+    pub fn settled_by(&self, widths: &Substitution) -> Substitution {
+        Substitution { values: self.values.iter().map(|(parameter, value)| (*parameter, widths.apply_value(value))).collect(), widths: self.widths.clone() }
     }
 
     /// Whether nothing is replaced.
@@ -147,6 +160,7 @@ impl Substitution {
                 Some(GenericValue::Type(CheckedType::Param(replacement))) => ConstTerm::Width(*replacement),
                 _ => term.clone(),
             },
+            ConstTerm::Inferred(variable) => self.widths.get(variable).cloned().unwrap_or_else(|| term.clone()),
             ConstTerm::Value(_) | ConstTerm::Bool(_) | ConstTerm::Expression(_) => term.clone(),
         }
     }
@@ -253,6 +267,17 @@ impl GenericsSolver<'_, '_> {
         Some(arguments)
     }
 
+    /// `ty`, an argument for a parameter with `bounds`, as the bounds judge it: a float literal's open width (§1.4.4) stays open
+    /// when every bound is met by every float (`impl<const N: usize> Add for Float<N>`); a bound only some floats meet needs
+    /// the type, which nothing fixed, so the width takes its default `f64` (§1.4.2).
+    fn open_floats_for_bounds(&mut self, ty: &CheckedType, bounds: &[GenericBound], device: &Substitution) -> CheckedType {
+        if ty.inferred_widths().is_empty() || bounds.iter().all(|bound| BoundCheck::under(self, device.clone()).satisfies(ty, bound)) {
+            return ty.clone();
+        }
+        self.state.floats.default_in(ty);
+        self.state.floats.with_widths(ty)
+    }
+
     /// Every argument satisfies every bound of its parameter (§3.8.7); one that does not is `E0187`
     /// naming the argument and the bound. A template parameter (`C: Fn(..)`, phase D) takes a template of a module whose ports fit
     /// (§8.4.5) or a generic parameter of the caller bounded by the same `Fn` (the caller's template, forwarded); any other argument
@@ -267,6 +292,7 @@ impl GenericsSolver<'_, '_> {
         }
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
             let GenericValue::Type(ty) = argument else { continue };
+            let ty = &self.open_floats_for_bounds(ty, &parameter.bounds, &device);
             for bound in &parameter.bounds {
                 if let (GenericBound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
                     // §8.4.5: a template of a module whose ports have the types of `P`

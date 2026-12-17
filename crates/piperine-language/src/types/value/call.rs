@@ -571,6 +571,15 @@ impl ExpressionTyping<'_, '_> {
             found @ Some(_) => found,
             None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
         };
+        // a float literal's open width reaches the methods every float has (`impl<const N: usize> Float<N>`); one of another
+        // `impl` needs its type, which nothing fixed: it has its default `f64` (§1.4.2)
+        let (found, declared) = match found {
+            None if !declared.inferred_widths().is_empty() => {
+                let declared = self.with_default_floats(&declared);
+                (self.method_of(expr, &declared, name), declared)
+            }
+            found => (found, declared),
+        };
         let Some((function, receiver)) = found else { return self.method_not_found(node, &declared, file) };
         // an `Event` whose method `bool` gave is read as that `bool` (§13 rule 2)
         if declared == CheckedType::Event && receiver == CheckedType::Bool {
@@ -671,16 +680,17 @@ impl ExpressionTyping<'_, '_> {
                 continue;
             };
             if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
-                && written != *ty
+                && !self.is_written_as(&written, ty)
             {
                 let span = self.state.design.type_node(annotation).span;
                 self.mismatch(file, span, ty, &written);
             }
-            self.state.result.locals.insert(*binding, ty.clone());
+            let ty = self.resolved(ty);
+            self.state.result.locals.insert(*binding, ty);
         }
         let written = self.written_closure_type(*ret, result);
         if let (Some(result), Some((annotation, written))) = (result, &written)
-            && written != result
+            && !self.is_written_as(written, result)
         {
             let span = self.state.design.type_node(*annotation).span;
             self.mismatch(file, span, result, written);

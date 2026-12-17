@@ -6665,7 +6665,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `expected_types::a_float_literal_default_is_settled_as_an_inference_variable` passes: each of the six forms is the `E0181` or the value the test states (`lang-types-values`)
+- [x] `expected_types::a_float_literal_default_is_settled_as_an_inference_variable` passes: each of the six forms is the `E0181` or the value the test states (`lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values

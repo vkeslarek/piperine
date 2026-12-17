@@ -41,6 +41,8 @@ pub(in crate::types) struct AmbiguousCall {
     pub(in crate::types) call: BodyExpressionId,
     /// How many types of the position the call fits.
     pub(in crate::types) count: usize,
+    /// The `Lift` impls, by index, whose accepted type the call fits.
+    pub(in crate::types) impls: std::collections::BTreeSet<usize>,
 }
 
 impl<'s> Inference<'s> {
@@ -65,15 +67,19 @@ impl<'s> Inference<'s> {
         let before = self.found.clone();
         let mut agreeing = None;
         let mut fitting: Vec<Substitution> = Vec::new();
-        let own = alternatives.own.iter().map(|own| (true, own));
-        for (is_own, alternative) in own.chain(alternatives.accepted.iter().map(|(_, ty)| (false, ty))) {
+        let mut impls = std::collections::BTreeSet::new();
+        let own = alternatives.own.iter().map(|own| (None, own));
+        for (index, alternative) in own.chain(alternatives.accepted.iter().map(|(index, ty)| (Some(*index), ty))) {
             if !self.agrees(&result, alternative) {
                 continue;
             }
             self.unify(&result, alternative);
             let fits = arguments_fit(&self.found);
-            if fits && is_own {
+            if fits && index.is_none() {
                 return None;
+            }
+            if fits {
+                impls.extend(index);
             }
             if fits && !fitting.contains(&self.found) {
                 fitting.push(self.found.clone());
@@ -86,7 +92,7 @@ impl<'s> Inference<'s> {
             Some(first) => self.found = first,
             None => return None,
         }
-        (count > 1).then_some(AmbiguousCall { call, count })
+        (count > 1).then_some(AmbiguousCall { call, count, impls })
     }
 
     /// Whether `declared`, with what is found so far, can be `given`: an open parameter can be anything, the rest of the
@@ -416,7 +422,7 @@ impl GenericsSolver<'_, '_> {
             if stage == ArgumentStage::Waiting {
                 let waiting: Vec<(CheckedType, WaitingForm)> = staged.iter().filter_map(|(declared, value, _)| self.expressions().waiting_form(*value).map(|form| (declared.clone(), form))).collect();
                 if let Some(ambiguous) = inference.settle_deferred(&mut |found| self.arguments_fit(found, &waiting, &lifted)) {
-                    self.expressions().ambiguous_call(ambiguous.call, ambiguous.count);
+                    self.expressions().ambiguous_call(ambiguous);
                 }
             }
             for (declared, value, _) in staged.iter().filter(|(_, _, of)| *of == stage) {
@@ -453,7 +459,8 @@ impl GenericsSolver<'_, '_> {
 
     /// The stage at which `value`, given for a parameter of type `declared`, teaches the inference (`learn_in_stages`).
     fn argument_stage(&mut self, declared: &CheckedType, value: BodyExpressionId) -> ArgumentStage {
-        if self.expressions().waiting_form(value).is_some() {
+        // a float literal with no suffix has a type of its own, `Float<_>`, whose width the call's other uses fix (§1.4.4)
+        if self.expressions().waiting_form(value).is_some_and(|form| !form.is_float_literal()) {
             ArgumentStage::Waiting
         } else if self.expressions().may_lift_into(declared) {
             ArgumentStage::Lifted

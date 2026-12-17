@@ -2,8 +2,11 @@
 //! literal, `None`, `[]`, `..`, a closure parameter, a generic constructor, a trait function with no `self` and the argument
 //! of a generic placement take their type from the position.
 
+use piperine_ir::TypeConstant;
 use piperine_language::types::Types;
 use piperine_language_fixtures::checked::CheckedSource;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::IrReading;
 
 /// The items the cases share: a generic tuple struct, a model's own `Default`, a type with no `Default`, a module with a
 /// result generic over its operand, one with an `f32` operand, and a function that takes a function value.
@@ -150,4 +153,105 @@ fn a_placeholder_shape_the_value_cannot_fill_is_a_mismatch() {
         assert_eq!(found, [("E0180".to_string(), wanted.to_string())], "{body}");
     }
     assert_eq!(ExpectedTypes::analog("let a: [_; 2] = [1u8, 2u8]; let b: (_, u8) = (1.5, 2u8);", &["a", "b"]), ["[u8; 2]", "(f64, u8)"]);
+}
+
+/// Types that two `Lift` impls accept from, one for each float width, written `f64` first (`VV`, `TT`, `NP`, `OO`) or `f32`
+/// first (`VR`, `TR`), so a pick by the order of the impls would show; the `f32` impls add `20.0`, so the value says which ran.
+/// And the generic functions and methods the arguments go through.
+const LIFTS: &str = "pub struct VV(f64);
+impl Lift<f64> for VV { fn lift(x: f64) -> VV { VV(x) } }
+impl Lift<f32> for VV { fn lift(x: f32) -> VV { VV(20.0 + (x as f64)) } }
+fn vv(a: VV) -> f64 { a.0 }
+pub struct VR(f64);
+impl Lift<f32> for VR { fn lift(x: f32) -> VR { VR(20.0 + (x as f64)) } }
+impl Lift<f64> for VR { fn lift(x: f64) -> VR { VR(x) } }
+fn vr(a: VR) -> f64 { a.0 }
+pub struct TT(f64);
+impl Lift<(f64, f64)> for TT { fn lift(x: (f64, f64)) -> TT { TT(x.0) } }
+impl Lift<(f32, f32)> for TT { fn lift(x: (f32, f32)) -> TT { TT(20.0 + (x.0 as f64)) } }
+impl Lift<[f64; 2]> for TT { fn lift(x: [f64; 2]) -> TT { TT(x[0]) } }
+impl Lift<[f32; 2]> for TT { fn lift(x: [f32; 2]) -> TT { TT(20.0 + (x[0] as f64)) } }
+impl Lift<f64?> for TT { fn lift(x: f64?) -> TT { TT(x.unwrap_or(0.0)) } }
+impl Lift<f32?> for TT { fn lift(x: f32?) -> TT { TT(20.0 + (x.unwrap_or(0.0) as f64)) } }
+fn tt(a: TT) -> f64 { a.0 }
+pub struct TR(f64);
+impl Lift<(f32, f32)> for TR { fn lift(x: (f32, f32)) -> TR { TR(20.0 + (x.0 as f64)) } }
+impl Lift<(f64, f64)> for TR { fn lift(x: (f64, f64)) -> TR { TR(x.0) } }
+impl Lift<[f32; 2]> for TR { fn lift(x: [f32; 2]) -> TR { TR(20.0 + (x[0] as f64)) } }
+impl Lift<[f64; 2]> for TR { fn lift(x: [f64; 2]) -> TR { TR(x[0]) } }
+fn tr(a: TR) -> f64 { a.0 }
+pub struct NP(f64);
+impl Lift<(f64?, f64)> for NP { fn lift(x: (f64?, f64)) -> NP { NP(x.1) } }
+impl Lift<(f32?, f32)> for NP { fn lift(x: (f32?, f32)) -> NP { NP(20.0 + (x.1 as f64)) } }
+fn np(a: NP) -> f64 { a.0 }
+pub struct OO(f64);
+impl Lift<f64??> for OO { fn lift(x: f64??) -> OO { OO(7.0) } }
+impl Lift<f32??> for OO { fn lift(x: f32??) -> OO { OO(27.0) } }
+fn oo(a: OO) -> f64 { a.0 }
+pub struct Hd(f64);
+impl Hd { fn get<U>(self, u: U) -> U { u } fn two<U>(self, a: U, b: U) -> U { a } }
+fn pair<T>(a: T, b: T) -> T { a }
+fn same<T>(a: T) -> T { a }
+fn none<T>() -> T? { None }
+fn compose<T, F: Fn(T) -> T>(f: F, x: T) -> T { f(x) }";
+
+/// Reads the value of one expression over `LIFTS`: in a param's const evaluation and in the code of an `analog` block.
+struct LiftedValues;
+
+impl LiftedValues {
+    /// The codes of checking `value` as the value of the param `k: f64` and as the initializer of a local of an `analog` block.
+    fn codes(value: &str) -> [Vec<String>; 2] {
+        LiftedValues::messages(value).map(|found| found.into_iter().map(|(code, _)| code).collect())
+    }
+
+    /// The code and message of each diagnostic of checking `value` as the value of the param `k: f64` and as the
+    /// initializer of a local of an `analog` block.
+    fn messages(value: &str) -> [Vec<(String, String)>; 2] {
+        let param = format!("{LIFTS}\nmodule Top() {{ k: f64 = {value}; }}");
+        let body = CheckedSource::source(LIFTS, &format!("let k: f64 = {value};"));
+        [&param, &body].map(|src| match Types::check(&CheckedSource::standard_design_of(src), "Top") {
+            Ok(_) => Vec::new(),
+            Err(found) => CheckedSource::messages(&found),
+        })
+    }
+
+    /// The value of the param `k: <ty> = value`, which checks clean in an `analog` block too, where the local takes `ty`.
+    fn value(ty: &str, value: &str) -> TypeConstant {
+        let body = CheckedSource::source(LIFTS, &format!("let k: {ty} = {value};"));
+        assert_eq!(CheckedSource::standard_local_types(LIFTS, &format!("let k: {ty} = {value};"), &["k"]).len(), 1, "{body}");
+        IrReading::default_of(&SourceElaboration::ir(&format!("{LIFTS}\nmodule Top() {{ k: {ty} = {value}; }}"), "Top"), "k")
+    }
+}
+
+#[test]
+fn a_float_literal_default_is_settled_as_an_inference_variable() {
+    // §1.4.2, §1.4.4 (T528): an unsuffixed float literal has the type `Float<_>`, whose width is an inference variable of the
+    // body; every use fixes it (a written type, an operand, a branch of the same `if`, an item of the same tuple), and only
+    // when no use does is it `f64`. A method, a field, an index, a closure's result or `unwrap` carries the variable
+    // through, so the six forms give the value of the type written where they are used: `0.1` as an `f32` is
+    // `0.100000001490116…`, never the `f64` `0.1` rounded later.
+    let forms = ["0.1.abs()", "(0.1, 2u8).0", "(|| 0.1)()", "[0.1, 2.5][0]", "Some(0.1).unwrap()"];
+    for form in forms {
+        assert_eq!(LiftedValues::value("f32", form), TypeConstant::FloatBits(u128::from(0.1f32.to_bits())), "{form} as `f32`");
+        assert_eq!(LiftedValues::value("f64", form), TypeConstant::Real(0.1.into()), "{form} as `f64`");
+    }
+    // with no use that fixes it, the default `f64` (§1.4.2)
+    let body = forms.iter().enumerate().map(|(at, form)| format!("let x{at} = {form};")).collect::<String>();
+    let design = CheckedSource::standard_design_of(&CheckedSource::source("", &body));
+    let names: Vec<String> = (0..forms.len()).map(|at| format!("x{at}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let found: Vec<String> = CheckedSource::standard_local_types("", &body, &names).iter().map(|ty| ty.name(&design)).collect();
+    assert_eq!(found, ["f64"; 5]);
+    // the sixth form: the written `1.5f32` fixes the literal beside it in the tuple, so the argument is a `(f32, f32)` and the
+    // one impl that accepts it lifts it, whichever impl is written first: `22.5`, the `f32` impl's (it was `E0180`: the
+    // literal took `f64` before the tuple was typed)
+    assert_eq!(LiftedValues::value("f64", "tt((2.5, 1.5f32))"), TypeConstant::Real(22.5.into()));
+    assert_eq!(LiftedValues::value("f64", "tr((2.5, 1.5f32))"), TypeConstant::Real(22.5.into()));
+    // at a `Lift` position the same forms fix nothing: two impls accept the open `Float<_>`, so the lift is ambiguous
+    // (`E0181`, §3.2.3), in a param and in a body, never the default `f64` picked before the impls are weighed
+    for form in forms.iter().map(|form| format!("vr({form})")).chain(["tt((2.5, 1.5))".to_string()]) {
+        assert_eq!(LiftedValues::codes(&form), [["E0181"], ["E0181"]], "{form}");
+    }
+    // a value out of the range of the width a use fixes is refused at that width (`E0909`)
+    assert_eq!(CheckedSource::codes(&CheckedSource::standard_body_diagnostics("", "let y: f32 = 1e40.abs();").1), ["E0909"]);
 }

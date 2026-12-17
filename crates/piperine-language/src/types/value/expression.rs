@@ -48,11 +48,6 @@ impl ExpressionTyping<'_, '_> {
                 self.state.result.expressions[expr.index()] = Some(expected.clone());
                 return;
             }
-            // A local bound to a bare float literal is an `f64`: another float type is not fixed by a later use (`E0181`).
-            if self.refuse_float_fixed_later(expr, expected) {
-                self.state.result.expressions[expr.index()] = Some(expected.clone());
-                return;
-            }
             // An item read through a template takes the value type the context wants (§8.4.8, `template_items.rs`).
             if self.modules().template_read_of(expr).is_some() && expected.is_value() {
                 self.infer(expr);
@@ -73,13 +68,14 @@ impl ExpressionTyping<'_, '_> {
         if let Some(found) = &found {
             self.convert_capture(expr, found, expected);
         }
-        let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, expected));
-        let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(expected));
-        self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or_else(|| expected.clone()));
-        // an `f64` a part's float literal gave, which its parent may carry (`(1.5 + 2.5) * 0.5`, `if c { 1.5 } else { 2.5 }`)
-        if *expected == CheckedType::F64 && self.carries_float_default(expr) {
-            self.state.values.float_defaults.insert(expr);
+        // the value takes the type wanted: a float literal's width either carries is fixed by the other (§1.4.4)
+        if let Some(found) = &found {
+            self.meet_floats(expr, found, expected);
         }
+        let (found, expected) = (found.map(|found| self.resolved(&found)), self.resolved(expected));
+        let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, &expected));
+        let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(&expected));
+        self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or(expected));
     }
 
     /// Where the expected type flows into the parts of `expr`, which is `node`: the value of a block or of the arms of an
@@ -139,6 +135,7 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Literal(lit) if expected.is_float() && matches!(&lit.kind, LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty()) => {
                 let LiteralKind::Float { raw, .. } = &lit.kind else { return None };
                 self.check_float_literal(file, node.span, raw, expected);
+                self.state.floats.literal_of(file, node.span, raw, expected);
                 Some(expected.clone())
             }
             // `-1.5` where a float type other than `f64` is expected: the minus takes the expected type.
@@ -257,10 +254,7 @@ impl ExpressionTyping<'_, '_> {
         }
         Stack::deep(|| {
             let in_event_position = self.state.values.event_slot == Some(expr);
-            let mut ty = self.infer_kind(expr);
-            if ty == Some(CheckedType::F64) && self.carries_float_default(expr) {
-                self.state.values.float_defaults.insert(expr);
-            }
+            let mut ty = self.infer_kind(expr).map(|ty| self.resolved(&ty));
             if ty == Some(CheckedType::Event) && !in_event_position {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
@@ -291,7 +285,7 @@ impl ExpressionTyping<'_, '_> {
                     return ty;
                 }
                 match self.infer(*operand) {
-                    Some(t) if t.is_integer() || t.is_other_float() => Some(t),
+                    Some(t) if t.is_integer() || t.is_other_float() || t.is_open_float() => Some(t),
                     Some(CheckedType::F64) | None => Some(CheckedType::F64),
                     // `-c0.cs`: the minus of an item read through a template is an `f64`, as the M1 operators are
                     Some(_) if self.modules().template_read_of(*operand).is_some() => {
@@ -383,7 +377,7 @@ impl ExpressionTyping<'_, '_> {
         match op {
             BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => {
                 let comparison = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
-                let ty = match self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()) {
+                let ty = match self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float() || t.is_open_float()) {
                     Some(t) => t,
                     None => CheckedType::F64,
                 };
@@ -627,13 +621,11 @@ impl ExpressionTyping<'_, '_> {
                 self.check_float_literal(file, span, raw, &CheckedType::F32);
                 Some(CheckedType::F32)
             }
-            // an unsuffixed literal with no expected type is an `f64`: one past `f64`'s range is `E0909` (A.8 rule 8, QD5)
-            LiteralKind::Float { raw, .. } => {
-                if NumberLiteral::new(raw).float_suffix().is_empty() {
-                    self.check_float_literal(file, span, raw, &CheckedType::F64);
-                }
-                Some(CheckedType::F64)
-            }
+            // an unsuffixed literal with no expected type is `Float<_>`, its width a variable its uses fix, `f64` when none
+            // does (§1.4.2, §1.4.4); its range is judged in the width it settles to (`E0909`, A.8 rule 8, QD5)
+            LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty() => Some(self.state.floats.literal(file, span, raw)),
+            // an SI-suffixed literal is always an `f64` (A.2 rule 1)
+            LiteralKind::Float { .. } => Some(CheckedType::F64),
             LiteralKind::Bool(_) => Some(CheckedType::Bool),
             LiteralKind::Integer(text) if FloatText::is(text) => {
                 let ty = FloatText::suffix(text);
@@ -987,6 +979,9 @@ impl ExpressionTyping<'_, '_> {
         }
         match bound {
             Some(t) => {
+                // the local has its initializer's type: a float literal's width nothing fixed takes its default (§1.4.4)
+                let t = self.resolved(&t);
+                self.state.floats.default_in(&t);
                 if let (None, Some(init)) = (ty, init) {
                     self.wait_for_use(*binding, init);
                     self.modules().wait_for_template_use(*binding, init);
