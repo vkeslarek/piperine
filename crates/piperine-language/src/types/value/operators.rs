@@ -5,7 +5,7 @@
 //! built-in operand types keep the §1.5 rules and never reach this module.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, DeclarationId, FileId, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
@@ -168,17 +168,23 @@ impl ExpressionTyping<'_, '_> {
         matches!(ty, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_))
     }
 
-    /// Whether some `impl` of the trait of `operator` for the built-in type `ty` takes a struct, an enum or a type parameter as its right
-    /// operand (`impl Mul<Q> for f64`): only then is the right operand of a built-in left operand typed to choose the call. Reading the
-    /// headers keeps a sum of numbers typed once per operand.
-    fn has_composite_right_operand(&mut self, operator: OperatorTrait, ty: &CheckedType) -> bool {
+    /// Whether some `impl` of the trait of `operator` for the built-in type `ty` writes a struct, an enum or a type parameter as its right
+    /// operand (`impl Mul<Q> for f64`): only then is the right operand of a built-in left operand typed to choose the call. The operand is
+    /// read as written, naming no type, so a sum of numbers types each operand once.
+    fn has_composite_right_operand(&self, operator: OperatorTrait, ty: &CheckedType) -> bool {
         let design = self.state.design;
-        let Some(function) = design.language_items().declaration(operator.function_item()) else { return false };
-        let Some(trait_declaration) = design.declaration_data(function).parent else { return false };
-        let owners: Vec<DeclarationId> = self.state.traits.library_functions(operator.function_item(), ty).into_iter().filter_map(|item| design.declaration_data(item).parent).collect();
+        let owners = self.state.traits.library_functions(operator.function_item(), ty).into_iter().filter_map(|item| design.declaration_data(item).parent);
         owners.into_iter().any(|owner| {
-            let Some((_, arguments)) = BoundCheck::new(self).impl_header(owner, trait_declaration, ty) else { return false };
-            matches!(arguments.first(), Some(GenericValue::Type(right)) if Self::takes_operator_traits(right))
+            let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { return false };
+            let written = data.trait_.and_then(|path| design.path_node(path).segments.last().and_then(|segment| segment.arguments.clone()));
+            let Some(GenericArgumentsNode::Angle { arguments, .. }) = written else { return false };
+            let Some(GenericArgumentNode::Type(right)) = arguments.first() else { return false };
+            let PomResolution::Declaration(named) = design.type_resolution(*right) else { return false };
+            match &design.declaration_data(named).kind {
+                DeclarationKind::Struct(data) => !data.is_intrinsic(),
+                DeclarationKind::Enum(_) | DeclarationKind::GenericParam(GenericParamData::Type { .. }) => true,
+                _ => false,
+            }
         })
     }
 
