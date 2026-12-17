@@ -233,14 +233,13 @@ impl ValueKind {
 fn section_19_rule_11_field_types_are_repr_types_or_str() {
     // §19 rule 11: "A field expression has a value type (§1)": bool, the integers, the floats, `str`, `()`, tuples,
     // arrays, structs, enums and `Option<T>` (`Event`, `Analysis`, closures and templates are values without a field
-    // type, §1 rule 9). Today every one is accepted as an `emit` field and every one but two implements `Repr` (an `in`
-    // port of type `Bit<type_text>` checks): `str`, which the spec excludes (§1 rule 8), and `()`, which the §2 table has no row
-    // for and which is `E0112`. Rule 11 as amended (T118): a field's type implements `RecordValue`, the `Repr` types and
-    // `str`, so `()` is the one value type refused as a field (`E0606`, T116's decision).
+    // type, §1 rule 9). Today every one is accepted as an `emit` field and every one but one implements `Repr` (an `in`
+    // port of type `Bit<type_text>` checks): `str`, which the spec excludes (§1 rule 8). `()` has a `Repr` of width 0 since
+    // NAME-08 AC 2 (T194), so it is no longer `E0112`; it stays the one value type refused as a field (`E0606`) until T195.
     let mut without_repr = Vec::new();
     for kind in ValueKind::all() {
         let carried = kind.carried_findings();
-        if kind.carried {
+        if kind.carried || kind.type_text == "()" {
             assert!(carried.is_empty(), "{} (`{}`) must be a Repr type: {carried:?}", kind.name, kind.type_text);
         } else {
             assert_eq!(carried, ["E0112"], "{} (`{}`) must be one without Repr", kind.name, kind.type_text);
@@ -249,7 +248,7 @@ fn section_19_rule_11_field_types_are_repr_types_or_str() {
         let wanted: &[&str] = if kind.type_text == "()" { &["E0606"] } else { &[] };
         assert_eq!(kind.field_findings(), wanted, "{} (`{}`) as a field of `emit`", kind.name, kind.type_text);
     }
-    assert_eq!(without_repr, ["str", "()"], "`str` is outside `Repr` by the spec, `()` by a gap");
+    assert_eq!(without_repr, ["str"], "`str` is outside `Repr` by the spec");
 }
 
 #[test]

@@ -421,10 +421,12 @@ impl BoundCheck<'_, '_> {
 
     /// Whether `ty` implements `RecordValue` (§3.2.13): the leaves by the impls of `std/records.msl`, and structurally
     /// (P1.12) a tuple, an array, an `Option`, a struct and an enum whose every part has it, or a type parameter
-    /// bounded by it. `()` alone has no `Repr`, so it is no field type.
+    /// bounded by it. `()` has it, with a `Repr` of width 0 (H.8 rule 7).
     pub(in crate::types) fn carries_record_value(&mut self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
+            // H.8 rule 7: `()` has every derivable trait
+            CheckedType::Unit => true,
             CheckedType::Tuple(parts) if !parts.is_empty() => parts.iter().all(|part| self.record_part(part)),
             CheckedType::Array(element, _) | CheckedType::Option(element) => self.record_part(element),
             CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
@@ -436,9 +438,9 @@ impl BoundCheck<'_, '_> {
         }
     }
 
-    /// Whether one part of a structural `RecordValue` has it: `()` is a part, as it is of `Repr` types.
+    /// Whether one part of a structural `RecordValue` has it.
     fn record_part(&mut self, part: &CheckedType) -> bool {
-        *part == CheckedType::Unit || self.carries_record_value(part)
+        self.carries_record_value(part)
     }
 
     /// Whether `ty` implements `RecordFields` (§3.2.13): an anonymous record type whose every field carries a

@@ -6624,9 +6624,9 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C78 (NAME-08 AC 1): `traits::name08_ac1_part_tuple_array_implements_derivable_trait_partialeq` passes (`lang-types-generics`)
-- [ ] C79 (NAME-08 AC 2): `traits::name08_ac2_give_derivable_trait_repr_width_0_so` passes (`lang-types-generics`)
-- [ ] C81 (NAME-08 AC 4): `traits::name08_ac4_recordvalue_written_derive_report_e0904` passes (`lang-types-generics`)
+- [x] C78 (NAME-08 AC 1): `traits::name08_ac1_part_tuple_array_implements_derivable_trait_partialeq` passes (`lang-types-generics`)
+- [x] C79 (NAME-08 AC 2): `traits::name08_ac2_give_derivable_trait_repr_width_0_so` passes (`lang-types-generics`)
+- [x] C81 (NAME-08 AC 4): `traits::name08_ac4_recordvalue_written_derive_report_e0904` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/traits.rs`
 **Gate**: Build; Run lang-types-generics

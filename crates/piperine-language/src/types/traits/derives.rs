@@ -13,7 +13,7 @@ use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, Decla
 use crate::types::value::aggregate::FieldType;
 use super::TraitTyping;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::{GenericValue, Length, Nominal, CheckedType};
+use crate::types::{GenericValue, Nominal, CheckedType};
 
 /// One trait of the table of H.8.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,15 +99,13 @@ impl TraitTyping<'_, '_> {
     /// the structural types by their parts (P1.12; `()` is the tuple of none), a struct or an enum by a derive (the derive's
     /// own validity is judged where the type is declared).
     pub(in crate::types) fn implements(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
+        if let Some(structural) = self.structural_implements(ty, which) {
+            return structural;
+        }
         match ty {
-            CheckedType::Unit => true,
             CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::Str => {
                 BoundCheck::new(&mut *self.checker).impl_exists(which.item(), ty)
             }
-            // H.8 rule 4: the default of an `Option` is `None`, whatever its payload.
-            CheckedType::Option(_) if which == DerivedTrait::Default => true,
-            CheckedType::Option(inner) | CheckedType::Array(inner, _) => self.implements(inner, which),
-            CheckedType::Tuple(items) => items.iter().all(|item| self.implements(item, which)),
             // H.8 rule 6: a generic type implements a trait when it derives it and its arguments do
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 (self.expressions().derives(nominal.declaration, which.item()) || self.written_impl(ty, which))
@@ -116,6 +114,8 @@ impl TraitTyping<'_, '_> {
                         _ => true,
                     })
             }
+            // the structural types are answered above, by `structural_implements`
+            CheckedType::Unit | CheckedType::Option(_) | CheckedType::Array(..) | CheckedType::Tuple(_) => false,
             CheckedType::Fn(..) => which == DerivedTrait::Debug,
             CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Record(_) => false,
             // what a parameter implements is what its bounds give (§3 rule 9)
@@ -244,11 +244,11 @@ impl TraitTyping<'_, '_> {
     /// an `Option` over parts that have one, a struct or an enum that derives `Repr`. `None` for a
     /// type without `Repr`.
     pub(in crate::types) fn repr_levels(&mut self, ty: &CheckedType) -> Option<u32> {
+        if let Some(structural) = self.structural_repr_levels(ty) {
+            return structural;
+        }
         match ty {
             CheckedType::Bool | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => ty.levels(self.state.design),
-            CheckedType::Tuple(items) => self.repr_sum(items),
-            CheckedType::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
-            CheckedType::Option(inner) => self.repr_levels(inner)?.checked_add(1),
             CheckedType::Struct(_) | CheckedType::Enum(_) if self.hand_written_levels(ty).is_some() => self.hand_written_levels(ty),
             CheckedType::Struct(nominal) if self.expressions().derives(nominal.declaration, LanguageItem::Repr) => {
                 let substitution = self.generics().nominal_substitution(nominal);
@@ -261,7 +261,7 @@ impl TraitTyping<'_, '_> {
     }
 
     /// The levels of `parts` laid end to end (§2 rule 2); `None` when one has no `Repr`.
-    fn repr_sum(&mut self, parts: &[CheckedType]) -> Option<u32> {
+    pub(super) fn repr_sum(&mut self, parts: &[CheckedType]) -> Option<u32> {
         parts.iter().try_fold(0u32, |total, part| total.checked_add(self.repr_levels(part)?))
     }
 

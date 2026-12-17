@@ -107,6 +107,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `(a, b, ..)`: a tuple of its operands, lowest field first.
     pub(super) fn lower_tuple(&mut self, scope: &mut ElaboratorScope, items: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // the tuple of no part is `()`, the one value of the type of width 0 (§2 table), not a tuple form that gives no type
+        if items.is_empty() {
+            return Some(self.emit(Expression::Unit, ValueType::Unit, origin));
+        }
         let written: Vec<(usize, BodyExpressionId)> = items.iter().copied().enumerate().collect();
         let wanted = self.part_types(&ty);
         self.assemble(scope, &written, &wanted, &ty, origin, Expression::Tuple)

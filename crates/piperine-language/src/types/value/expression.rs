@@ -403,9 +403,9 @@ impl ExpressionTyping<'_, '_> {
                 }
                 match first_ty {
                     Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
-                    // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array or an `Option` compares
+                    // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array, `()` or an `Option` compares
                     // when it implements `PartialEq`.
-                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_)) => {
+                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_) | CheckedType::Unit) => {
                         self.check(second, &t);
                         let span = self.state.design.expression_node(first).span;
                         self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);

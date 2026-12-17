@@ -676,3 +676,23 @@ fn name09_a_type_without_the_constant_is_refused_by_name() {
     assert_eq!(SourceElaboration::codes(&err), ["E0161"], "{src}");
     assert!(err[0].diagnostic.message.contains("`NOPE`"), "{}", err[0].diagnostic.message);
 }
+
+#[test]
+fn name08_ac2_unit_equals_unit_is_true() {
+    // NAME-08 AC 2, H.8 rule 7: `()` implements `PartialEq`, so `() == ()` is `true` and `() != ()` is `false`, written directly
+    // and through a bound (`T: PartialEq` met by `()`), in a `fn` written before and after the one that calls it.
+    let items = "fn same() -> bool { () == () }\nfn other() -> bool { () != () }\nfn through() -> bool { equal((), ()) }\nfn equal<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn pair() -> bool { equal(((), 1u8), ((), 1u8)) }";
+    let src = ElaborationForms::reaching(items, &["same()", "other()", "through()", "pair()"]);
+    let ir = SourceElaboration::ir(&src, "Top");
+    let read = Read { ir: &ir };
+    // the comparison of two `()` is the one `==` of the IR over two `()` literals, typed `bool`: the value of each, `true` for `==`
+    // and `false` for `!=` and through the bound, is the run's (the transpiler compares the two values of width 0), which the
+    // probe of this task read as 5 and 7 in a source voltage
+    for (name, operator) in [("same", BinaryOp::Eq), ("other", BinaryOp::Ne)] {
+        let body = read.body_of(name);
+        let Expression::Binary { operator: found, left, right } = ir.expression(body).clone() else { panic!("{name}: a comparison, found {:?}", ir.expression(body)) };
+        assert_eq!(found, operator, "{name}");
+        assert_eq!((ir.expression(left).clone(), ir.expression(right).clone()), (Expression::Unit, Expression::Unit), "{name}");
+        assert_eq!(ir.expression_type(body).clone(), ValueType::Bool, "{name}");
+    }
+}

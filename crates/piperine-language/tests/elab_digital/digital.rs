@@ -975,3 +975,16 @@ fn an_event_passed_as_self_to_a_method_is_refused_by_its_own_row() {
     assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
     assert!(refused[0].diagnostic.message.contains("an `Event` passed as `self` to a method of an `impl` for `Event`"), "{}", refused[0].diagnostic.message);
 }
+
+#[test]
+fn name08_ac2_carrier_of_type_holding_unit_is_refused_by_name() {
+    // NAME-08 AC 2 (T194): `()` has a `Repr` of width 0, so the checker accepts `Bit<()>`, and the elaborator, which has no IR value
+    // of width 0 for a carrier to hold, refuses the carrier by name where it lowers it, never as an ill-formed IR; NAME-08 AC 3
+    // (T195) lets one be carried. The same for a tuple, an array and an `Option` holding one.
+    for carried in ["()", "((), ())", "[(); 2]", "Option<(u8, ())>"] {
+        let src = format!("module Top() {{ signal s: Bit<{carried}>; }}");
+        let found = SourceElaboration::run(&src, "Top").expect_err("a carrier of a type holding `()` is refused");
+        assert_eq!(SourceElaboration::codes(&found), ["P0001"], "{carried}");
+        assert!(found[0].diagnostic.message.contains("a carrier whose value type has no value in the IR"), "{carried}: {}", found[0].diagnostic.message);
+    }
+}

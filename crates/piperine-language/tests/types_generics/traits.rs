@@ -583,3 +583,82 @@ fn vis02_ac3_two_impls_one_trait_apply_some_type() {
     assert_eq!(GenericSources::standard_codes(&add("S", "S { a: rhs.a }")), ["E0187"], "`Add` and `Add<S>` for `S` are one impl");
     assert_eq!(GenericSources::standard_codes(&add("f64", "S { a: rhs }")), Vec::<String>::new(), "`Add<f64>` is another impl");
 }
+
+/// The derivable traits (P1.12), each with a tuple and an array whose parts have it and a tuple that has a part without it.
+struct DerivableTrait {
+    /// The trait as a bound is written.
+    name: &'static str,
+    /// An argument whose type is a tuple of parts that have the trait.
+    tuple: &'static str,
+    /// An argument whose type is an array of parts that have the trait.
+    array: &'static str,
+    /// An argument whose type is a tuple with a part that has not.
+    broken: &'static str,
+    /// An argument whose type is a tuple of `()` and a part that has the trait.
+    with_unit: &'static str,
+}
+
+impl DerivableTrait {
+    /// The ten traits a tuple and an array derive (P1.12).
+    const ALL: [DerivableTrait; 10] = [
+        DerivableTrait { name: "PartialEq", tuple: "(1u8, true)", array: "[1.5, 2.5]", broken: "(1u8, Plain { x: 1 })", with_unit: "((), 1u8)" },
+        DerivableTrait { name: "Eq", tuple: "(1u8, true)", array: "[1u8, 2]", broken: "(1u8, 2.5)", with_unit: "((), 1u8)" },
+        DerivableTrait { name: "PartialOrd", tuple: "(1u8, 2.5)", array: "[1.5, 2.5]", broken: "(1u8, true)", with_unit: "((), 1u8)" },
+        DerivableTrait { name: "Ord", tuple: "(1u8, 2i8)", array: "[1u8, 2]", broken: "(1u8, 2.5)", with_unit: "((), 1u8)" },
+        DerivableTrait { name: "Hash", tuple: "(1u8, true)", array: "[1u8, 2]", broken: "(1u8, 2.5)", with_unit: "((), 1u8)" },
+        DerivableTrait { name: "Debug", tuple: "(1u8, 2.5)", array: "[true, false]", broken: "(1u8, Plain { x: 1 })", with_unit: "((), 1u8)" },
+        DerivableTrait { name: "Default", tuple: "(Some(1u8), ())", array: "[Some(1u8), None]", broken: "(1u8, 2u8)", with_unit: "((), Some(1u8))" },
+        DerivableTrait { name: "Repr", tuple: "(1u8, true)", array: "[1u8, 2]", broken: "(1u8, \"text\")", with_unit: "((), 1u8)" },
+        DerivableTrait { name: "RecordValue", tuple: "(1u8, 2.5)", array: "[true, false]", broken: "(1u8, 0u8..3)", with_unit: "((), 1u8)" },
+        DerivableTrait { name: "TableRow", tuple: "(1.5, [2.5, 3.5])", array: "[1u8, 2]", broken: "(1.5, \"text\")", with_unit: "((), 1.5)" },
+    ];
+
+    /// A source with the function `need` bounded by this trait and `call` as the body of a function that calls it.
+    fn source(&self, call: &str) -> String {
+        format!("struct Plain {{ x: u8 }}\nfn need<T: {}>(x: T) -> bool {{ true }}\nfn caller() -> bool {{ {call} }}\n", self.name)
+    }
+}
+
+#[test]
+fn name08_ac1_part_tuple_array_implements_derivable_trait_partialeq() {
+    // P1.12, H.8 rule 7: a tuple and an array implement each derivable trait every one of their parts does, with no
+    // derive written: the bound `T: Tr` is met by `(a, b)` and `[a; N]` of parts that implement `Tr`, and a part that does not
+    // implement it breaks the bound of the call (`E0187` at the call, §3.8.7), whatever the other parts are
+    for derivable in &DerivableTrait::ALL {
+        let name = derivable.name;
+        for argument in [derivable.tuple, derivable.array] {
+            let found = GenericSources::standard_found(&derivable.source(&format!("need({argument})")));
+            assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "{name}: `{argument}` implements it by its parts");
+        }
+        let refused = GenericSources::standard_found(&derivable.source(&format!("need({})", derivable.broken)));
+        assert_eq!(GenericSources::codes_of(&refused), ["E0187"], "{name}: `{}` has a part without it", derivable.broken);
+        assert!(refused[0].diagnostic.message.contains(name), "{name}: {}", refused[0].diagnostic.message);
+    }
+}
+
+#[test]
+fn name08_ac2_give_derivable_trait_repr_width_0_so() {
+    // P1.12, H.8 rule 7: `()` implements every derivable trait, with a `Repr` of width 0, alone and as a part of a tuple
+    // or an array, and `() == ()` is a `bool` (its value, `true`, is the elaborator's: `name08_ac2_unit_equals_unit_is_true` of `elab_values`)
+    for derivable in &DerivableTrait::ALL {
+        // `()` has no column of a table (§22.6.4 rule 7), so no `TableRow`: the one trait of the ten it lacks, with the tuple holding it
+        let unit_arguments: &[&str] = if derivable.name == "TableRow" { &[] } else { &["()", derivable.with_unit, "[(), ()]"] };
+        for argument in unit_arguments {
+            let found = GenericSources::standard_found(&derivable.source(&format!("need({argument})")));
+            assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "{}: `{argument}`", derivable.name);
+        }
+    }
+    let table = GenericSources::standard_found(&DerivableTrait::ALL[9].source("need(())"));
+    assert_eq!(GenericSources::codes_of(&table), ["E0187"], "`()` has no column");
+    assert_eq!(GenericSources::standard_codes("fn same() -> bool { () == () }\nfn other() -> bool { () != () }\nfn less() -> bool { ((), 1u8) < ((), 2u8) }\n"), Vec::<String>::new());
+}
+
+#[test]
+fn name08_ac4_recordvalue_written_derive_report_e0904() {
+    // P1.12, A.1, §3.2.13: no derive gives `RecordValue`, a type has it when every part of it does; the name in a `#[derive]`
+    // is `E0904` at the name, once for each time it is written, and a derive of the traits of H.8 beside it is not one
+    let found = GenericSources::standard_found("#[derive(PartialEq, RecordValue)] struct S { x: f64 }\n#[derive(RecordValue)] enum Mark { A, B }\n");
+    assert_eq!(GenericSources::codes_of(&found), ["E0904", "E0904"]);
+    assert!(found[0].diagnostic.message.contains("`RecordValue` is written in the `#[derive(..)]` of `S`"), "{}", found[0].diagnostic.message);
+    assert_eq!(GenericSources::standard_codes("#[derive(PartialEq, Debug)] struct S { x: f64 }\nfn field(s: S) -> f64 { s.x }\n"), Vec::<String>::new());
+}

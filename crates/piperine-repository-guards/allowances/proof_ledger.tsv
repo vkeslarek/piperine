@@ -265,10 +265,7 @@ spec-closure	C74	run lang-elab-values names no test values::name07_ac5_two_str_v
 spec-closure	C75	run lang-types-values names no test operators::name07_ac6_applied_two_bool_two_option_bool_values
 spec-closure	C76	run transpile-print names no test generics::name07_ac7_two_traits_give_one_type_function_same
 spec-closure	C77	run lang-types-values names no test operators::name07_ac8_two_impls_one_operator_differ_only_out
-spec-closure	C78	run lang-types-generics names no test traits::name08_ac1_part_tuple_array_implements_derivable_trait_partialeq
-spec-closure	C79	run lang-types-generics names no test traits::name08_ac2_give_derivable_trait_repr_width_0_so
 spec-closure	C80	run lang-elab-digital names no test zero_width::name08_ac3_type_whose_repr_has_width_0_unit
-spec-closure	C81	run lang-types-generics names no test traits::name08_ac4_recordvalue_written_derive_report_e0904
 spec-closure	C85	run lang-types-values names no test casts::name10_ac1_type_x_t_t_cast_x_one
 spec-closure	C86	run lang-types-values names no test casts::name10_ac2_x_t_has_no_impl_report_e0182
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
