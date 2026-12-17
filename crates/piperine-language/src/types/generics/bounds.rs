@@ -234,6 +234,9 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     pub(in crate::types) fn self_type_admits(&mut self, entry: DeclarationId, ty: &CheckedType) -> bool {
         // a receiver with no arguments has nothing for a self type to differ by
         let design = self.checker.state.design;
+        if ty.is_number_width_type() {
+            return self.self_type_fits(entry, ty);
+        }
         let (CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal)) = ty else { return true };
         if nominal.arguments.is_empty() {
             return true;
@@ -243,6 +246,13 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         if bundle || self.checker.expressions().holds_carriers(nominal.declaration) {
             return true;
         }
+        self.self_type_fits(entry, ty)
+    }
+
+    /// Whether the type the `impl` `entry` is written for fits `ty` by the one comparison (`impl Float<16>` is not written for
+    /// `f64`, `impl<const N: usize> UInt<N>` is written for `u8`); an `entry` that is no `impl` is the table's to judge.
+    fn self_type_fits(&mut self, entry: DeclarationId, ty: &CheckedType) -> bool {
+        let design = self.checker.state.design;
         let DeclarationKind::Impl(data) = &design.declaration_data(entry).kind else { return true };
         let Some(declared) = self.checker.expressions().lower_type_quietly(data.self_value_type) else { return true };
         let signature = GenericSignature::of(design, entry);

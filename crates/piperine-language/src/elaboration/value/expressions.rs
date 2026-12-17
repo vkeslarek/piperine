@@ -1021,12 +1021,8 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(levels) = self.state.constants.parameter_levels(expr) {
             return Some(self.constant_expression(TypeConstant::Integer(i128::from(levels)), ty, origin));
         }
-        let PomResolution::Declaration(decl) = res else {
-            self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
-            return None;
-        };
         // `W::GIVEN`: the constant of the `impl` the type `W` stands for chooses, or its trait's default for that `impl` (§3.7.1),
-        // as the constant evaluator reads it
+        // as the constant evaluator reads it; `u8::MAX` is the constant of an inherent `impl`
         match self.state.constants.associated_item(expr) {
             Ok(Some(read)) => {
                 let outer = self.state.constants.set_substitution(read.substitution);
@@ -1040,6 +1036,10 @@ impl ValueLowering<'_, '_, '_> {
                 return None;
             }
         }
+        let PomResolution::Declaration(decl) = res else {
+            self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
+            return None;
+        };
         match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Const(_) => self.lower_constant(scope, decl, expr, ty, origin),
             // A unit variant is a value of its enum (§1.3.5).

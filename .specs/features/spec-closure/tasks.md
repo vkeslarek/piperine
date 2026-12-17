@@ -6566,7 +6566,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C82 (NAME-09 AC 1): `values::name09_ac1_resolve_min_max_bits_integer_types_epsilon` passes (`lang-elab-values`)
+- [x] C82 (NAME-09 AC 1): `values::name09_ac1_resolve_min_max_bits_integer_types_epsilon` passes (`lang-elab-values`)
 
 **Note**: once `u8::MAX` and `f16::PI` resolve, test the associated constants' values at each width (Int MIN/MAX rely on wrapping shifts) (found by the 4c verifier, 2026-12-14).
 **Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`

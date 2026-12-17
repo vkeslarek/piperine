@@ -109,6 +109,10 @@ impl ConstEval<'_, '_> {
     /// such path. The check proved one `impl` fits by the same comparison, so none, or a receiver still a parameter, is an
     /// internal error (`P0004`), never another `impl`'s item.
     pub(in crate::elaboration) fn associated_item(&self, expr: BodyExpressionId) -> Result<Option<AssociatedItem>, ConstFault> {
+        // `u8::MAX`: the constant of an inherent `impl`, with what the primitive type gives the `impl`'s parameters
+        if let Some(inherent) = self.types.inherent_constant(expr) {
+            return Ok(Some(AssociatedItem { item: inherent.item, substitution: inherent.bindings.clone() }));
+        }
         let Some(read) = self.types.associated_read(expr) else { return Ok(None) };
         let missed = |what: &str| ConstFault::Internal { expression: expr, what: format!("the trait item reached here {what}") };
         let receiver = match self.substitution.folded_value(self.design, &GenericValue::Type(read.receiver.clone())) {

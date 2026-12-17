@@ -3,12 +3,14 @@
 //! instantiation of the `impl` the elaborator runs. Which `impl` of a trait writes the function a name stands for (the one
 //! whose source type the argument has, Appendix H.8 rule 8) is the lookup's (`associated_items.rs`).
 
-use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyTypeId, DeclarationId, DeclarationKind, GenericArgumentNode, GenericArgumentsNode};
+use crate::pom::{PomResolution, BodyArgument, BodyExpressionId, BodyExpressionKind, BodyTypeId, DeclarationId, DeclarationKind, GenericArgumentNode, GenericArgumentsNode};
 
 use super::ExpressionTyping;
 use super::call::CallParameters;
 use crate::types::generics::inference::Inference;
-use crate::types::{CheckedType, GenericValue, Instantiation};
+use super::associated_items::AssociatedLookup;
+use crate::types::{AssociatedName, CheckedType, GenericSignature, GenericValue, InherentConstant, Instantiation, Substitution};
+use crate::types::generics::bounds::BoundCheck;
 
 impl ExpressionTyping<'_, '_> {
     /// The generic `impl` (one with parameters of its own) `function` is written in, when `function` has none of its own.
@@ -67,5 +69,69 @@ impl ExpressionTyping<'_, '_> {
                 inference.unify_value(declared, &written);
             }
         }
+    }
+
+    /// `u8::MAX`, `i16::MIN`, `f64::EPSILON`: a constant read through a primitive type, which the POM leaves for the checker (the
+    /// type is no declaration to search). The lookup of §3.7.8 gives it, the inherent `impl`s first, then the traits the type
+    /// implements; a type with no such constant is `E0161`. `None` when `expr` is no such path.
+    pub(super) fn primitive_owned_constant(&mut self, expr: BodyExpressionId) -> Option<Option<CheckedType>> {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(expr).kind else { return None };
+        let [_, member] = design.path_node(*path).segments.as_slice() else { return None };
+        if !matches!(member.resolution, PomResolution::Deferred(_)) {
+            return None;
+        }
+        let member = member.clone();
+        let own = self.path_owner_type(expr)?;
+        let name = AssociatedName::constant(&member.name.text);
+        Some(match self.item_through_type(expr, &own, name, &[]) {
+            AssociatedLookup::Inherent(item) => self.inherent_constant_read(expr, item, &own),
+            AssociatedLookup::Read(read) => self.trait_constant_read(expr, read),
+            AssociatedLookup::Refused => None,
+            AssociatedLookup::AsNamed => {
+                let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
+                let message = format!("`{}` has no associated constant `{}` (§1.1.9)", own.name(design), member.name.text);
+                self.coded(file, "E0161", span, message, "no such constant");
+                None
+            }
+        })
+    }
+
+    /// The read `expr` of the constant `item` an inherent `impl` writes, through the type `own`: what `own` gives the `impl`'s
+    /// parameters (`N = 8` of `UInt<N>` meeting `u8`) is recorded for the instance, and the constant's written type is read under it.
+    fn inherent_constant_read(&mut self, expr: BodyExpressionId, item: DeclarationId, own: &CheckedType) -> Option<CheckedType> {
+        let design = self.state.design;
+        let DeclarationKind::Const(constant) = &design.declaration_data(item).kind else { return None };
+        let value_type = constant.value_type;
+        let entry = design.declaration_data(item).parent?;
+        let DeclarationKind::Impl(data) = &design.declaration_data(entry).kind else { return None };
+        let declared = self.lower_type_quietly(data.self_value_type)?;
+        self.require_visible_at(expr, item);
+        self.reach(item);
+        let signature = self.generics().generic_signature(entry);
+        let mut inference = Inference::new(&signature);
+        inference.unify(&declared, own);
+        let bindings: Substitution = inference.found().clone();
+        let ty = self.lower_type(value_type).map(|ty| bindings.apply(&ty));
+        self.state.result.inherent_constants.insert(expr, InherentConstant { item, bindings });
+        ty
+    }
+
+    /// The read `expr` of a trait's constant through a primitive type, dispatched by the instance as any trait item through a
+    /// type is: its written type with `Self` the type and the trait's parameters the `impl`'s arguments.
+    fn trait_constant_read(&mut self, expr: BodyExpressionId, read: crate::types::AssociatedRead) -> Option<CheckedType> {
+        let design = self.state.design;
+        let trait_declaration = design.declaration_data(read.item).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, DeclarationKind::Trait(_)))?;
+        let DeclarationKind::Const(constant) = &design.declaration_data(read.item).kind else { return None };
+        let value_type = constant.value_type;
+        let values = match read.implementation {
+            Some(entry) => BoundCheck::new(self).impl_header(entry, trait_declaration, &read.receiver).map_or_else(Vec::new, |(_, header)| header),
+            None => read.arguments.values.clone(),
+        };
+        let mut substitution = Substitution::of(&GenericSignature::of(design, trait_declaration), &values);
+        substitution.bind(trait_declaration, GenericValue::Type(read.receiver.clone()));
+        self.require_visible_at(expr, read.item);
+        self.record_read(expr, read);
+        self.lower_type(value_type).map(|ty| substitution.apply(&ty))
     }
 }

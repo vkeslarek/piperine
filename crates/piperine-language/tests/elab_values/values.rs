@@ -637,3 +637,42 @@ fn a_const_that_depends_on_itself_is_e0188() {
         assert!(err[0].diagnostic.message.contains("depends on itself"), "{}", err[0].diagnostic.message);
     }
 }
+
+#[test]
+fn name09_ac1_resolve_min_max_bits_integer_types_epsilon() {
+    // NAME-09 AC 1, §1.1.9: `u8::MAX`, `i8::MIN`, `u16::BITS` and `f64::EPSILON` resolve to the constant of the `impl` of the
+    // type, each at its own width (`MIN` and `MAX` of a signed type are the wrapping shifts, `BITS` is the width), in a `fn`
+    // written before and after the `const` that reads one, and a trait's constant through the type (`u8::ZERO`) with them.
+    let items = "fn width() -> u32 { u16::BITS }\nconst TOP: u8 = u8::MAX;\nfn top() -> u8 { TOP }\n\
+                 fn low() -> i8 { i8::MIN }\nfn high() -> i8 { i8::MAX }\nfn low16() -> i16 { i16::MIN }\nfn high16() -> i16 { i16::MAX }\n\
+                 fn low64() -> i64 { i64::MIN }\nfn top4() -> u4 { u4::MAX }\nfn least() -> u8 { u8::MIN }\nfn zero() -> u8 { u8::ZERO }\n\
+                 fn epsilon() -> f64 { f64::EPSILON }\nfn epsilon32() -> f32 { f32::EPSILON }";
+    let src = ElaborationForms::reaching(items, &["width()", "top()", "low()", "high()", "low16()", "high16()", "low64()", "top4()", "least()", "zero()", "epsilon()", "epsilon32()"]);
+    let ir = SourceElaboration::ir(&src, "Top");
+    let read = Read { ir: &ir };
+    let folded = |name: &str| {
+        let body = read.body_of(name);
+        (ir.expression(body).clone(), ir.expression_type(body).clone())
+    };
+    assert_eq!(folded("width"), (Expression::Integer(16), ValueType::UnsignedInteger(32)));
+    assert_eq!(folded("top"), (Expression::Integer(255), ValueType::UnsignedInteger(8)));
+    assert_eq!(folded("low"), (Expression::Integer(-128), ValueType::Integer(8)));
+    assert_eq!(folded("high"), (Expression::Integer(127), ValueType::Integer(8)));
+    assert_eq!(folded("low16"), (Expression::Integer(-32768), ValueType::Integer(16)));
+    assert_eq!(folded("high16"), (Expression::Integer(32767), ValueType::Integer(16)));
+    assert_eq!(folded("low64"), (Expression::Integer(i128::from(i64::MIN)), ValueType::Integer(64)));
+    assert_eq!(folded("top4"), (Expression::Integer(15), ValueType::UnsignedInteger(4)));
+    assert_eq!(folded("least"), (Expression::Integer(0), ValueType::UnsignedInteger(8)));
+    assert_eq!(folded("zero"), (Expression::Integer(0), ValueType::UnsignedInteger(8)));
+    assert_eq!(folded("epsilon").0, Expression::Real(piperine_ir::IrReal::new(f64::EPSILON)), "f64::EPSILON is 2^-52, not the `f16` one");
+    assert_eq!(folded("epsilon32").0, Expression::FloatBits(u128::from(1.1920929e-7_f32.to_bits())));
+}
+
+#[test]
+fn name09_a_type_without_the_constant_is_refused_by_name() {
+    // §1.1.9 Resolution: `T::NAME` where `T` has no such constant is `E0161`, never a zero.
+    let src = ElaborationForms::reaching("fn f() -> u8 { u8::NOPE }", &["f()"]);
+    let err = SourceElaboration::run(&src, "Top").expect_err("no such constant");
+    assert_eq!(SourceElaboration::codes(&err), ["E0161"], "{src}");
+    assert!(err[0].diagnostic.message.contains("`NOPE`"), "{}", err[0].diagnostic.message);
+}

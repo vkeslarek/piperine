@@ -752,6 +752,7 @@ impl ExpressionTyping<'_, '_> {
             PomResolution::PreludeFamily { .. } => self.primitive_as_value(*path, file, node.span),
             PomResolution::Deferred(_) => match self.carriers().width_read(expr) {
                 Some(width) => Some(width),
+                None if let Some(read) = self.primitive_owned_constant(expr) => read,
                 None => {
                     self.refuse(file, node.span, ValueForm::UnresolvedName);
                     None
