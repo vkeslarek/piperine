@@ -308,7 +308,7 @@ impl ExpressionTyping<'_, '_> {
                 }
             }
             BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: operand } => {
-                // An `Event` operand is judged here, as `E0440`, not as an `Event` out of place.
+                // An `Event` operand is judged here, as a missing `Not`, not as an `Event` out of place.
                 self.state.values.event_slot = Some(*operand);
                 match self.infer(*operand) {
                     Some(t) if t.is_integer() => Some(t),

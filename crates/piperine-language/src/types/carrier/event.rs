@@ -91,8 +91,8 @@ impl CarrierTyping<'_, '_> {
             // `bool && Event` in an event position says where the event goes (§13 rule 1).
             (_, Some(CheckedType::Bool)) if in_event_position => match self.infer_event_position(rhs) {
                 Some(CheckedType::Event) if is_and => {
-                    let message = "`&&` with a `bool` on the left and an `Event` on the right: the event goes on the left, `ev && guard` (§13 rule 1)".to_string();
-                    self.coded(file, "E0440", span, message, "a `bool` guards nothing here");
+                    let message = "mismatched types: `bool` has no `LogicalAnd<Event>`, so `&&` does not apply to a `bool` and an `Event`: the event goes on the left, `ev && guard` (§13 rule 1, Appendix H.10)".to_string();
+                    self.coded(file, "E0180", span, message, "an operator no `impl` gives");
                     None
                 }
                 Some(CheckedType::Event) => {
@@ -123,7 +123,7 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// `!` on an `Event`, `operand` the event: inside a guard or a reaction body the event reads
-    /// as a `bool` and `!` is the ordinary one (§13 rules 2 and 9); anywhere else `E0440` (§13
+    /// as a `bool` and `!` is the ordinary one (§13 rules 2 and 9); anywhere else `E0180` naming the missing `Not` (§13
     /// rule 1).
     pub(in crate::types) fn negated_event(&mut self, whole: BodyExpressionId, operand: BodyExpressionId) -> Option<CheckedType> {
         if self.reads_events() {
@@ -133,8 +133,8 @@ impl CarrierTyping<'_, '_> {
         }
         let file = self.file_of_expression(whole);
         let span = self.state.design.expression_node(whole).span;
-        let message = "`!` applied to an `Event` outside a guard or a reaction body: `!` applies to a `bool` (§13 rule 1)".to_string();
-        self.coded(file, "E0440", span, message, "`!` on an `Event`");
+        let message = "mismatched types: `Event` has no `Not`, so `!` does not apply to it outside a guard or a reaction body (§13 rule 1, Appendix H.10)".to_string();
+        self.coded(file, "E0180", span, message, "an operator no `impl` gives");
         None
     }
 
