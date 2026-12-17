@@ -3,6 +3,7 @@
 
 mod generation;
 mod generic_modules;
+mod coherence;
 mod generics;
 mod lookup;
 mod templates;

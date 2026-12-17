@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{ApiProject, ApiRecordField, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::{Ignore, Kept};
@@ -461,4 +461,26 @@ fn a_built_in_trait_item_through_a_bound_runs_the_impl_of_the_instance() {
 fn a_trait_default_through_a_generic_impl_reads_its_parameter_from_the_argument() {
     let items = "trait A<T> { fn q(x: T) -> f64 { 7.0 } }\n#[derive(Repr)] struct S { a: f64 }\nimpl<T> A<T> for S {}";
     BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("S::q(2.0)", "S::q(2.0) + 10.0 * S::q(true)")), 7.0, 77.0);
+}
+
+/// `#[derive(Default)] struct S(Q); impl Default for S { .. }`: the derive is an `impl` of `Default` beside the written one, `E0187` at the
+/// written `impl` in a param value and in an analog body, in both declaration orders, never the written impl's value (9).
+#[test]
+fn a_derive_beside_a_written_impl_is_refused_in_a_value_and_a_body() {
+    let defined = "#[derive(Repr)] struct Q { x: f64 }\nimpl Default for Q { fn default() -> Q { Q { x: 4.0 } } }\n";
+    let (derive, written) = ("#[derive(Repr, Default)] struct S(Q);\n", "impl Default for S { fn default() -> S { S(Q { x: 9.0 }) } }\n");
+    for (first, second) in [(derive, written), (written, derive)] {
+        for (a_sum, b_sum) in [("S::default().0.x", "1.0"), ("1.0", "S::default().0.x")] {
+            let design = BoundDispatchDesign::driving(&format!("{defined}{first}{second}"), (a_sum, b_sum));
+            let directory = tempfile::tempdir().expect("tmp");
+            let file = directory.path().join("dispatch.msl");
+            std::fs::write(&file, &design).expect("write");
+            let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+            let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
+            let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+            let Err(Failure::Diagnostics { found, .. }) = Session::open(&project, &spec, &CompileCache::shared().settings()) else { panic!("`{a_sum}` / `{b_sum}` with `{first}{second}` was not refused") };
+            let message = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect::<Vec<_>>().join("; ");
+            assert!(message.contains("E0187"), "{message}");
+        }
+    }
 }

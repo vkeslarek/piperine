@@ -168,7 +168,13 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     /// of a library trait, H.10 rule 2). A derive's arguments are the trait's defaults.
     pub(in crate::types) fn impl_arguments_overlap(&mut self, (earlier, current): (DeclarationId, DeclarationId), decl: DeclarationId, first_only: bool) -> bool {
         let fallback = CheckedType::Param(decl);
-        let (Some((earlier_type, before)), Some((current_type, given))) = (self.impl_header(earlier, decl, &fallback), self.impl_header(current, decl, &fallback)) else { return false };
+        // a derive is the type's own `impl`: the trait's defaults it leaves are read with `Self` the type it is on
+        let derived_for = match self.checker.state.design.declaration_data(earlier).kind {
+            DeclarationKind::Struct(_) => CheckedType::structure(earlier),
+            DeclarationKind::Enum(_) => CheckedType::enumeration(earlier),
+            _ => fallback.clone(),
+        };
+        let (Some((earlier_type, before)), Some((current_type, given))) = (self.impl_header(earlier, decl, &derived_for), self.impl_header(current, decl, &fallback)) else { return false };
         let kept = |values: Vec<GenericValue>| -> Vec<GenericValue> { if first_only { values.into_iter().take(1).collect() } else { values } };
         let (before, given) = (kept(before), kept(given));
         let design = self.checker.state.design;
