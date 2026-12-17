@@ -680,7 +680,7 @@ impl ExpressionTyping<'_, '_> {
                 continue;
             };
             if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
-                && !self.is_written_as(&written, ty)
+                && !self.state.floats.takes(&written, ty)
             {
                 let span = self.state.design.type_node(annotation).span;
                 self.mismatch(file, span, ty, &written);
@@ -690,7 +690,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let written = self.written_closure_type(*ret, result);
         if let (Some(result), Some((annotation, written))) = (result, &written)
-            && !self.is_written_as(written, result)
+            && !self.state.floats.takes(written, result)
         {
             let span = self.state.design.type_node(*annotation).span;
             self.mismatch(file, span, result, written);

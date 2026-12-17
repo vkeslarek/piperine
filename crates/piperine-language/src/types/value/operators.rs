@@ -113,7 +113,8 @@ impl ExpressionTyping<'_, '_> {
             ([], _) => None,
             (several, Some(rhs)) => {
                 let rhs_ty = self.infer(rhs);
-                let accepting: Vec<DeclarationId> = several.iter().copied().filter(|function| rhs_ty.as_ref().is_some_and(|rhs_ty| self.accepts_arguments(*function, lhs_ty, std::slice::from_ref(rhs_ty)))).collect();
+                let given: Vec<CheckedType> = rhs_ty.into_iter().collect();
+                let accepting = if given.is_empty() { Vec::new() } else { self.fitting(&given, several, |this, given, function: &DeclarationId| this.accepts_arguments(*function, lhs_ty, given)) };
                 // two `impl`s that take the right operand (a float literal whose width nothing fixed): neither is chosen
                 if accepting.len() > 1 {
                     self.two_operator_impls(span, file, operator, lhs_ty, &accepting);

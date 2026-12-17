@@ -492,7 +492,7 @@ impl ExpressionTyping<'_, '_> {
             }
             found => {
                 if let Some(found) = found
-                    && found != CheckedType::F64
+                    && !self.state.floats.takes(&found, &CheckedType::F64)
                 {
                     let file = self.file_of_expression(first);
                     let span = self.state.design.expression_node(first).span;
@@ -980,8 +980,7 @@ impl ExpressionTyping<'_, '_> {
         match bound {
             Some(t) => {
                 // the local has its initializer's type: a float literal's width nothing fixed takes its default (§1.4.4)
-                let t = self.resolved(&t);
-                self.state.floats.default_in(&t);
+                let t = self.state.floats.bound(&t);
                 if let (None, Some(init)) = (ty, init) {
                     self.wait_for_use(*binding, init);
                     self.modules().wait_for_template_use(*binding, init);

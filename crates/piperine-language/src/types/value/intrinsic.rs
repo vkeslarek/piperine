@@ -103,7 +103,7 @@ impl ExpressionTyping<'_, '_> {
             None => return None,
         };
         if let CheckedType::Array(element, _) = &table
-            && **element != pair
+            && !self.checker.state.floats.takes(element, &pair)
         {
             let span = self.state.design.expression_node(args[1].value).span;
             self.checker.mismatch_text(file, span, "[(f64, f64); N]", &table.name(self.checker.state.design));

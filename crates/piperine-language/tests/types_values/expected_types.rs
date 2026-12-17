@@ -157,7 +157,8 @@ fn a_placeholder_shape_the_value_cannot_fill_is_a_mismatch() {
 
 /// Types that two `Lift` impls accept from, one for each float width, written `f64` first (`VV`, `TT`, `NP`, `OO`) or `f32`
 /// first (`VR`, `TR`), so a pick by the order of the impls would show; the `f32` impls add `20.0`, so the value says which ran.
-/// And the generic functions and methods the arguments go through, and a struct with two `Shl` impls.
+/// And the generic functions and methods the arguments go through, two structs with two `Shl` impls (`f64` first, `f32`
+/// first), two with two impls of the trait `Tk` (`f32` first, `f64` first), one with a lone `Lift<f32>`, and an `f32` function.
 const LIFTS: &str = "pub struct VV(f64);
 impl Lift<f64> for VV { fn lift(x: f64) -> VV { VV(x) } }
 impl Lift<f32> for VV { fn lift(x: f32) -> VV { VV(20.0 + (x as f64)) } }
@@ -193,6 +194,20 @@ impl Hd { fn get<U>(self, u: U) -> U { u } fn two<U>(self, a: U, b: U) -> U { a 
 pub struct Gauge { a: f64 }
 impl Shl<f64, Gauge> for Gauge { fn shl(self, x: f64) -> Gauge { Gauge { a: self.a + x } } }
 impl Shl<f32, Gauge> for Gauge { fn shl(self, x: f32) -> Gauge { Gauge { a: 20.0 + self.a } } }
+pub struct Gc { a: f64 }
+impl Shl<f32, Gc> for Gc { fn shl(self, x: f32) -> Gc { Gc { a: 20.0 + self.a } } }
+impl Shl<f64, Gc> for Gc { fn shl(self, x: f64) -> Gc { Gc { a: self.a + x } } }
+pub trait Tk<T> { fn take(self, x: T) -> f64; }
+pub struct SA(f64);
+impl Tk<f32> for SA { fn take(self, x: f32) -> f64 { 20.0 + (x as f64) } }
+impl Tk<f64> for SA { fn take(self, x: f64) -> f64 { x } }
+pub struct SB(f64);
+impl Tk<f64> for SB { fn take(self, x: f64) -> f64 { x } }
+impl Tk<f32> for SB { fn take(self, x: f32) -> f64 { 20.0 + (x as f64) } }
+pub struct W32(f64);
+impl Lift<f32> for W32 { fn lift(x: f32) -> W32 { W32(x as f64) } }
+fn w32(a: W32) -> f64 { a.0 }
+fn q(x: f32) -> f64 { x as f64 }
 fn pair<T>(a: T, b: T) -> T { a }
 fn same<T>(a: T) -> T { a }
 fn none<T>() -> T? { None }
@@ -329,4 +344,56 @@ fn two_fitting_alternatives_are_e0181_at_every_site() {
     // an operator's impl is chosen by the written right operand (in a body: a struct is not yet a param's constant, T530)
     let body = "let k = (Gauge { a: 1.0 } << 1.5f32).a; let j = (Gauge { a: 1.0 } << 1.5f64).a;";
     assert_eq!(CheckedSource::standard_local_types(LIFTS, body, &["k", "j"]).len(), 2, "{body}");
+}
+
+#[test]
+fn a_bound_float_literal_is_f64_and_a_pattern_meets_its_width() {
+    // §1.4.2, §1.4.4 (T528 round 2): a name a `let`, a destructuring `let`, a `match` arm or an `if let` binds to a float literal
+    // is a local whose type is the default `f64`. Of two alternatives the `f64` one takes it, whichever is written first: two
+    // `Lift` impls, two impls of a method's trait. (It was `E0181`, the width read as still open.) In a param value, by value,
+    // and checked clean in an analog body.
+    let chosen = [
+        ("{ let x = 1.5; vr(x) }", 1.5),
+        ("{ let x = 1.5; vv(x) }", 1.5),
+        ("{ let x = -1.5; vr(x) }", -1.5),
+        ("{ let x = 1.5; tt((x, x)) }", 1.5),
+        ("{ let x = 1.5; tr((x, x)) }", 1.5),
+        ("{ let x = 1.5; SA(0.0).take(x) }", 1.5),
+        ("{ let x = 1.5; SB(0.0).take(x) }", 1.5),
+        // a pattern's binding is a local as a `let`'s (the orchestrator's ruling D-1)
+        ("{ let (a, b) = (1.5, 2u8); vr(a) }", 1.5),
+        ("match (1.5, 1u8) { (y, _) => vv(y) }", 1.5),
+        ("if let Some(y) = Some(1.5) { vr(y) } else { 0.0 }", 1.5),
+        ("match Some(1.5) { Some(y) => vv(y), None => 0.0 }", 1.5),
+        // a literal pattern and a range pattern meet the scrutinee's width; a binding over it is an `f64` (it was `P0001`, the
+        // open scrutinee not read as a float, and `E0180` for the pattern's literal)
+        ("match 1.5 { 1.5 => 1.0, _ => 2.0 }", 1.0),
+        ("match 1.5 { 1.0..=2.0 => 1.0, _ => 2.0 }", 1.0),
+        ("match (1.5, 2u8) { (1.5, _) => 1.0, _ => 2.0 }", 1.0),
+        ("match Some(1.5) { Some(1.5) => 1.0, _ => 2.0 }", 1.0),
+        ("{ let x = 1.5; match x { 1.5 => 1.0, _ => 2.0 } }", 1.0),
+        ("match 1.5 { y => y }", 1.5),
+    ];
+    for (value, wanted) in chosen {
+        assert_eq!(LiftedValues::value("f64", value), TypeConstant::Real(wanted.into()), "{value}");
+    }
+    // the operators of two impls and `table_model` over a table of literals, in a body (a struct is not yet a param's constant,
+    // T530): both check clean, and the operators take the `f64` impl (`Gauge` `f64` first, `Gc` `f32` first)
+    let body = "let x = 1.5; let g = (Gauge { a: 0.0 } << x).a; let c = (Gc { a: 0.0 } << x).a; \
+                let t = table_model(0.5, [(0.0, 0.0), (1.0, 1.0)], \"1L\");";
+    assert_eq!(CheckedSource::standard_local_types(LIFTS, body, &["g", "c", "t"]).len(), 3, "{body}");
+    // a later use that needs an `f32` does not fix the default: `E0181`, in a param and in a body, for every binding
+    for value in [
+        "{ let x = 1.5; q(x) }",
+        "{ let x = 1.5; w32(x) }",
+        "{ let (a, b) = (1.5, 2u8); q(a) }",
+        "match (1.5, 1u8) { (y, _) => q(y) }",
+        "if let Some(y) = Some(1.5) { q(y) } else { 0.0 }",
+        "match Some(1.5) { Some(y) => q(y), None => 0.0 }",
+        "match 1.5 { y => q(y) }",
+    ] {
+        assert_eq!(LiftedValues::codes(value), [["E0181"], ["E0181"]], "{value}");
+    }
+    // the literal itself, at the `f32` use, is read as an `f32`, whatever carries it to the pattern
+    assert_eq!(LiftedValues::value("f32", "match 0.1f32 { 0.1 => 0.1, _ => 0.2 }"), TypeConstant::FloatBits(u128::from(0.1f32.to_bits())));
 }

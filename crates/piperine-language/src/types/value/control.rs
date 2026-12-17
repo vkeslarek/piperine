@@ -23,7 +23,8 @@ impl ExpressionTyping<'_, '_> {
         // each name a pattern binds is a place where the values assigned to it meet (§1.2.11)
         let scrut = self.infer(*scrutinee).map(|found| self.opened(&found));
         if let Some(t) = &scrut
-            && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Option(_) | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..))
+            && !t.is_float()
+            && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Option(_) | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..))
         {
             let span = self.state.design.expression_node(*scrutinee).span;
             self.checker.refuse_with(file, span, ValueForm::MatchExpressionOver, [t.name(self.checker.state.design).to_string()]);

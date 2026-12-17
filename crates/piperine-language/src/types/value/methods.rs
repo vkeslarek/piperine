@@ -289,7 +289,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let given: Option<Vec<CheckedType>> = rest.iter().map(|argument| self.infer(argument.value)).collect();
         let given = given?;
-        let taking: Vec<DeclarationId> = items.iter().copied().filter(|function| self.accepts_arguments(*function, recv_ty, &given)).collect();
+        let taking = self.fitting(&given, items, |this, given, function: &DeclarationId| this.accepts_arguments(*function, recv_ty, given));
         match taking.as_slice() {
             [one] => Some(*one),
             _ => None,

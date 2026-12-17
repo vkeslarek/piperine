@@ -244,6 +244,8 @@ impl TraitTyping<'_, '_> {
     /// an `Option` over parts that have one, a struct or an enum that derives `Repr`. `None` for a
     /// type without `Repr`.
     pub(in crate::types) fn repr_levels(&mut self, ty: &CheckedType) -> Option<u32> {
+        // a float literal's width nothing fixed has its default (§1.4.2): the layout needs a width
+        let ty = &self.state.floats.defaulted(ty);
         match ty {
             CheckedType::Bool | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => ty.levels(self.state.design),
             CheckedType::Tuple(items) => self.repr_sum(items),

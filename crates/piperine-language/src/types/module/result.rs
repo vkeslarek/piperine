@@ -186,7 +186,7 @@ impl ModuleTyping<'_, '_> {
     /// `E0180` (§14.15.1): the module-body `let` `binding`, read in its own value through `last_accepted` and so typed there
     /// as the `f64` its input is, has the value type `typed`, which is not `f64`.
     pub(super) fn hold_accepted_feedback(&mut self, file: FileId, span: Span, binding: DeclarationId, typed: &CheckedType) {
-        if !self.state.modules.accepted_feedback.remove(&binding) || self.state.floats.with_widths(typed) == CheckedType::F64 {
+        if !self.state.modules.accepted_feedback.remove(&binding) || self.state.floats.takes(typed, &CheckedType::F64) {
             return;
         }
         let name = self.state.design.declaration_data(binding).name.as_ref().map_or("", |n| n.text.as_str()).to_string();

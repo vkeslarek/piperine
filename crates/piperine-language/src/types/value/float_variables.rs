@@ -149,6 +149,11 @@ impl FloatVariables {
                 Ok(())
             }
             (FloatSlot::Settled(one), FloatSlot::Settled(other)) if one != other => Err(FloatConflict::Mismatch),
+            // two widths a use fixed alike are one
+            (FloatSlot::Settled(_), FloatSlot::Settled(_)) => {
+                self.slots[second as usize] = FloatSlot::Same(first);
+                Ok(())
+            }
             (FloatSlot::Settled(width), _) | (_, FloatSlot::Settled(width)) if width != DEFAULT_WIDTH => Err(FloatConflict::FixedLater),
             // a width a use fixed stays fixed: the defaulted one joins it
             (FloatSlot::Settled(_), _) => {
@@ -206,6 +211,29 @@ impl FloatVariables {
             self.slots[*root as usize] = FloatSlot::Defaulted;
         }
         !open.is_empty()
+    }
+
+    /// The type a binding takes from `ty`, the type of the value it is bound to (a `let`, or a name a pattern binds): what
+    /// is known of it, each float literal's width nothing fixed given its default `f64` (§1.4.2). A later use that needs
+    /// another float type is `E0181` (§1.4.4).
+    pub(in crate::types) fn bound(&mut self, ty: &CheckedType) -> CheckedType {
+        let ty = self.resolved(ty);
+        self.default_in(&ty);
+        ty
+    }
+
+    /// `ty` where a rule reads its type and nothing fixed a float literal's width in it: each such width has its default
+    /// `f64` (§1.4.2).
+    pub(in crate::types) fn defaulted(&mut self, ty: &CheckedType) -> CheckedType {
+        self.default_in(ty);
+        self.with_widths(ty)
+    }
+
+    /// Whether a value of type `found` is of the type `wanted`, which a rule requires: equal, once each float literal's open
+    /// width in either meets the float type at the same place in the other (§1.4.4). The one test of a type against a
+    /// required one, so an open width is met, never compared.
+    pub(in crate::types) fn takes(&mut self, found: &CheckedType, wanted: &CheckedType) -> bool {
+        found == wanted || (self.meet(found, wanted).is_ok() && self.with_widths(found) == self.with_widths(wanted))
     }
 
     /// Gives every variable made since `mark` that no use fixed the default width `f64` (§1.4.2): the end of the body, where
@@ -282,8 +310,22 @@ impl ExpressionTyping<'_, '_> {
     /// `ty` where a rule needs its type and no use has fixed a float literal's width in it: each such width has its default
     /// `f64` (§1.4.2), so the rule reads a float type.
     pub(in crate::types) fn with_default_floats(&mut self, ty: &CheckedType) -> CheckedType {
-        self.state.floats.default_in(ty);
-        self.state.floats.with_widths(ty)
+        self.state.floats.defaulted(ty)
+    }
+
+    /// Of `alternatives` (the `Lift` impls of a position, the `impl`s of an operator or of a method), those that `fits` takes
+    /// for values of the types `found`. A width a `let` or a pattern gave its default `f64` (§1.4.2) is that `f64` here, so
+    /// only an `f64` alternative fits it; when none does, the open width is weighed, and the one alternative that fits it
+    /// is a later use that fixes it (`E0181`, §1.4.4).
+    pub(in crate::types) fn fitting<T: Clone>(&mut self, found: &[CheckedType], alternatives: &[T], mut fits: impl FnMut(&mut Self, &[CheckedType], &T) -> bool) -> Vec<T> {
+        let defaulted: Vec<CheckedType> = found.iter().map(|ty| self.state.floats.with_widths(ty)).collect();
+        if defaulted != found {
+            let taking: Vec<T> = alternatives.iter().filter(|alternative| fits(self, &defaulted, alternative)).cloned().collect();
+            if !taking.is_empty() {
+                return taking;
+            }
+        }
+        alternatives.iter().filter(|alternative| fits(self, found, alternative)).cloned().collect()
     }
 
     /// The value `expr`, found of type `found`, takes the type `wanted`: each open float width of either is fixed by the other
@@ -297,12 +339,6 @@ impl ExpressionTyping<'_, '_> {
             FloatConflict::Mismatch => self.mismatch(file, span, &wanted, &found),
             FloatConflict::FixedLater => self.fixed_by_a_later_use(expr, &wanted),
         }
-    }
-
-    /// Whether the written type `written` is the type `wanted`: equal, once a float literal's width open in `wanted` (§1.4.4) is
-    /// fixed by the written float type.
-    pub(in crate::types) fn is_written_as(&mut self, written: &CheckedType, wanted: &CheckedType) -> bool {
-        written == wanted || (self.state.floats.meet(written, wanted).is_ok() && *written == self.resolved(wanted))
     }
 
     /// `E0181` at `expr`, whose float type a `let` gave the default `f64` and a later use would fix as the float type in

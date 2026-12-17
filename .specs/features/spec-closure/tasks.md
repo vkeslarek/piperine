@@ -6666,6 +6666,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 **Done when**:
 
 - [x] `expected_types::a_float_literal_default_is_settled_as_an_inference_variable` passes: each of the six forms is the `E0181` or the value the test states (`lang-types-values`)
+- [x] round 2 (verification `v4g-infer`): `expected_types::a_bound_float_literal_is_f64_and_a_pattern_meets_its_width` passes (`lang-types-values`) and `fixes::bound_float_literals_take_the_f64_alternative_in_a_param_and_a_body` reads 15 in a param value and 18 in a body (`parity-values`): a binding of a `let` or a pattern is an `f64` that only `f64` alternatives take (R-2, D-1), a literal or range pattern and `table_model` meet an open width (R-0, R-1), and a later `f32` use is `E0181`
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values

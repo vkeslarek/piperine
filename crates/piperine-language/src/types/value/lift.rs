@@ -98,7 +98,7 @@ impl ExpressionTyping<'_, '_> {
             self.settle_checked(expr, Some(found), expected);
             return;
         }
-        let accepting: Vec<LiftCandidate> = candidates.into_iter().filter(|candidate| self.generics().compatible(expr, &found, &candidate.accepts)).collect();
+        let accepting = self.fitting(std::slice::from_ref(&found), &candidates, |this, found, candidate: &LiftCandidate| this.generics().compatible(expr, &found[0], &candidate.accepts));
         // a part refused while it was typed is the one diagnostic of the argument
         if accepting.len() > 1 && self.state.diagnostics.count() > reported {
             return;
