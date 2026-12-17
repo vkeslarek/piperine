@@ -13,7 +13,7 @@ use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;
-use super::operators::OperatorTrait;
+use super::operators::{OperatorTyping, OperatorTrait};
 use super::widths::FloatText;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
@@ -386,11 +386,13 @@ impl ExpressionTyping<'_, '_> {
         let span = self.state.design.expression_node(whole).span;
         match op {
             BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => {
-                if let Some(typed) = self.operator_by_trait(whole, op, lhs, rhs) {
-                    return typed;
-                }
                 let comparison = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
-                let ty = match self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()) {
+                let typed = match self.operator_by_trait(whole, op, lhs, rhs) {
+                    OperatorTyping::Call(typed) => return typed,
+                    OperatorTyping::BuiltIn(first_ty) => self.operands_of(first_ty, lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()),
+                    OperatorTyping::Untouched => self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()),
+                };
+                let ty = match typed {
                     Some(t) => t,
                     None => CheckedType::F64,
                 };
@@ -431,10 +433,11 @@ impl ExpressionTyping<'_, '_> {
                 let (first, _) = self.literal_last(lhs, rhs);
                 // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct, an enum or a type parameter takes the operator from the `impl` of its trait; a built-in type does when the
                 // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
-                if let Some(typed) = self.operator_by_trait(whole, op, lhs, rhs) {
-                    return typed;
-                }
-                let first_ty = self.infer(first);
+                let first_ty = match self.operator_by_trait(whole, op, lhs, rhs) {
+                    OperatorTyping::Call(typed) => return typed,
+                    OperatorTyping::BuiltIn(first_ty) => first_ty,
+                    OperatorTyping::Untouched => self.infer(first),
+                };
                 match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool) || (!bitwise && t.is_float())) {
                     Some(t) => Some(t),
                     // `%` of operands that are not numbers of one type has its error already (`E0180`), and reads as the

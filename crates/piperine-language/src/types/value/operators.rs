@@ -150,11 +150,36 @@ impl OperatorTrait {
     }
 }
 
+/// How a binary operator is typed: as the call of its trait, or as the built-in operator with the type of its left operand already
+/// inferred (typed once, never again by the built-in rule), or not looked at because the operator has no trait of the family.
+pub(super) enum OperatorTyping {
+    /// The call of the trait: the type of the expression, `None` after a diagnostic.
+    Call(Option<CheckedType>),
+    /// The built-in operator; the type of the left operand, inferred already (`None` after a diagnostic).
+    BuiltIn(Option<CheckedType>),
+    /// No operand was typed: the built-in operator types them.
+    Untouched,
+}
+
 impl ExpressionTyping<'_, '_> {
     /// Whether an operator on a value of `ty` is a trait function: `ty` is a struct, an enum or a type parameter (whose
     /// bounds give the impls).
     pub(super) fn takes_operator_traits(ty: &CheckedType) -> bool {
         matches!(ty, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_))
+    }
+
+    /// Whether some `impl` of the trait of `operator` for the built-in type `ty` takes a struct, an enum or a type parameter as its right
+    /// operand (`impl Mul<Q> for f64`): only then is the right operand of a built-in left operand typed to choose the call. Reading the
+    /// headers keeps a sum of numbers typed once per operand.
+    fn has_composite_right_operand(&mut self, operator: OperatorTrait, ty: &CheckedType) -> bool {
+        let design = self.state.design;
+        let Some(function) = design.language_items().declaration(operator.function_item()) else { return false };
+        let Some(trait_declaration) = design.declaration_data(function).parent else { return false };
+        let owners: Vec<DeclarationId> = self.state.traits.library_functions(operator.function_item(), ty).into_iter().filter_map(|item| design.declaration_data(item).parent).collect();
+        owners.into_iter().any(|owner| {
+            let Some((_, arguments)) = BoundCheck::new(self).impl_header(owner, trait_declaration, ty) else { return false };
+            matches!(arguments.first(), Some(GenericValue::Type(right)) if Self::takes_operator_traits(right))
+        })
     }
 
     /// Whether a project's own `impl` of the trait of `operator` is written for `ty`.
@@ -166,16 +191,17 @@ impl ExpressionTyping<'_, '_> {
     /// type parameter, or a built-in type the project wrote an `impl` of the trait for with a right operand of such a type; an ordering
     /// operator of a struct or an enum is a call only when the project wrote the `impl` (a derive orders by its fields). `None` when the
     /// operator is the built-in one, which the caller types.
-    pub(super) fn operator_by_trait(&mut self, whole: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<Option<CheckedType>> {
-        let operator = OperatorTrait::of_binary(op)?;
+    pub(super) fn operator_by_trait(&mut self, whole: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId) -> OperatorTyping {
+        let Some(operator) = OperatorTrait::of_binary(op) else { return OperatorTyping::Untouched };
         let (first, _) = self.literal_last(lhs, rhs);
         if first != lhs {
-            return None;
+            return OperatorTyping::Untouched;
         }
-        let ty = self.infer(first)?;
+        let found = self.infer(first);
+        let Some(ty) = found else { return OperatorTyping::BuiltIn(None) };
         if operator.is_ordering() {
             if let Some(typed) = self.library_ordering(whole, operator, (lhs, &ty), rhs) {
-                return Some(typed);
+                return OperatorTyping::Call(typed);
             }
         }
         // an operand that is a carrier takes the `impl` its nature has first, the value's after (D-10)
@@ -184,9 +210,9 @@ impl ExpressionTyping<'_, '_> {
         } else if operator.is_ordering() {
             matches!(ty, CheckedType::Param(_)) || (Self::takes_operator_traits(&ty) && self.has_operator_impl(operator, &ty))
         } else {
-            Self::takes_operator_traits(&ty) || (self.has_operator_impl(operator, &ty) && self.integer_literal_text(rhs).is_none() && self.open_literal_local(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found)))
+            Self::takes_operator_traits(&ty) || (self.has_composite_right_operand(operator, &ty) && self.integer_literal_text(rhs).is_none() && self.open_literal_local(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found)))
         };
-        applies.then(|| self.operator_call(whole, operator, lhs, &ty, Some(rhs)))
+        if applies { OperatorTyping::Call(self.operator_call(whole, operator, lhs, &ty, Some(rhs))) } else { OperatorTyping::BuiltIn(Some(ty)) }
     }
 
     /// The ordering `operator` on `lhs` of a type of `std` whose order is the `impl` of `PartialOrd` that `std` writes or does not

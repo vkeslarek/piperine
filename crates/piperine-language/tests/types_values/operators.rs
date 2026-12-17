@@ -389,3 +389,15 @@ fn name07_ac6_applied_two_bool_two_option_bool_values() {
     let source = CheckedSource::source("fn named(a: str, b: str) -> bool { a < b }\nfn counted(a: u8?, b: u8?) -> bool { a < b }", "let first = \"a\" < \"b\";");
     assert_eq!(CheckedSource::local_type(&source, "first"), CheckedType::Bool);
 }
+
+#[test]
+fn a_long_chain_of_operators_types_each_operand_once() {
+    // a sum of numbers is the built-in operator: the left operand of each `+` is typed once, whichever side the chain nests on, so
+    // a chain of a hundred and twenty operands is typed in time linear in its length (typing an operand twice doubles per level)
+    let left = vec!["x"; 120].join(" + ");
+    let right = format!("{}{}", "x + (".repeat(119), format!("x{}", ")".repeat(119)));
+    for sum in [left, right] {
+        let items = format!("fn total(x: f64) -> f64 {{ {sum} }}\n");
+        CheckedSource::assert_clean(&CheckedSource::source(&items, "let t = total(1.0);"));
+    }
+}
