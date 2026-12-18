@@ -10,6 +10,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::variants::Half;
+use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::forms::{GenericsForm, ValueForm};
 use crate::elaboration::constants::ConstFault;
 use crate::pom::{BodyExpressionKind, DeclarationId, DeclarationKind, BodyExpressionId, LanguageItem};
@@ -137,15 +138,11 @@ impl ValueLowering<'_, '_, '_> {
         }).or_else(|| self.state.constants.bound_impl_arguments(expr, receiver_type))
     }
 
-    /// Whether an operator the checker read through a type parameter's bound runs, in this instance, the body of an `impl`: the
-    /// `impl` the instance picks for the receiver, written in a crate or the default of its trait, gives the function a body.
-    /// An `impl` whose function is `extern "intrinsic"` (`std/numbers.msl`) runs the engine's operator, and a type with no `impl`
-    /// item, which the check proved to have the trait, has it by a derive, whose body is the structural one: both lower as the
-    /// operator is lowered where no bound is.
-    pub(super) fn bound_operator_runs_a_body(&mut self, expr: BodyExpressionId, item: DeclarationId, receiver: BodyExpressionId) -> bool {
-        let Some(receiver_type) = self.typed(receiver) else { return false };
-        let Some(target) = self.bound_implementation(expr, item, &receiver_type) else { return false };
-        !matches!(&self.state.design.declaration_data(target).kind, DeclarationKind::Fn(function) if function.is_intrinsic())
+    /// What runs for the operator `expr` the checker read through a type parameter's bound, whose left operand is `receiver`: the
+    /// function the instance's written `impl` gives, the structural operator (the type derives the trait, or `std`'s impl is
+    /// `extern "intrinsic"`), or nothing, which is refused by name (`operator_plan.rs`).
+    pub(super) fn bound_operator_implementation(&mut self, expr: BodyExpressionId, receiver: BodyExpressionId) -> Option<OperatorImplementation> {
+        self.state.constants.operator_implementation(expr, receiver)
     }
 
     /// The call `receiver.f(arguments)` through a bound (`Callee::Bound { item }`, the trait's own function): the

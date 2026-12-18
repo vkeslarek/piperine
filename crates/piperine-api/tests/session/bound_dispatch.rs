@@ -563,6 +563,51 @@ fn an_operator_through_a_bound_runs_the_impl_the_instance_picks_in_every_positio
 fn a_cast_runs_the_as_impl_the_instance_picks_in_every_position() {
     let discriminant = "enum E { A, B, C }\nfn code(e: E) -> f64 { (e as u8) as f64 }";
     BoundDispatchDesign::assert_in_every_position(discriminant, "code(E::A) + code(E::C) * 10.0", 20.0);
+    let enum_bound = "#[derive(Repr)] enum E { A, B, C }\nfn narrow<T: As<u8>>(x: T) -> u8 { x as u8 }\nfn signed<T: As<i16>>(x: T) -> i16 { x as i16 }";
+    BoundDispatchDesign::assert_in_every_position(enum_bound, "(narrow(E::C) as f64) + (narrow(E::A) as f64) * 10.0 + (signed(E::B) as f64) * 100.0", 102.0);
     let through_bound = "fn wide<T: As<f64>>(a: T) -> f64 { a as f64 }";
     BoundDispatchDesign::assert_in_every_position(through_bound, "wide(7u8) + wide(2.5) * 10.0 + wide(-3i16) * 100.0", -268.0);
+}
+
+/// A derived `==` compares part by part, each part through its own impl (H.8 rule 2): a struct, a generic struct, an enum payload, a
+/// tuple, a nested struct, an array and an `Option` whose part writes an `impl PartialEq` that looks at `x` only (so `tag` differs and the
+/// values are equal), directly and through a `T: PartialEq` bound, `!=` the negation, in a param, an analog body and a digital body.
+#[test]
+fn a_derived_equality_compares_each_part_through_its_own_impl_in_every_position() {
+    let part = "#[derive(Repr)] struct V { x: f64, tag: u8 }\nimpl PartialEq for V { fn eq(self, o: V) -> bool { self.x == o.x } fn ne(self, o: V) -> bool { self.x != o.x } }\nfn same<T: PartialEq>(a: T, b: T) -> bool { a == b }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let (one, nine, other) = ("V { x: 1.0, tag: 1 }", "V { x: 1.0, tag: 9 }", "V { x: 2.0, tag: 1 }");
+    let record = format!("{part}\n#[derive(Repr, PartialEq)] struct W {{ v: V, k: u8 }}");
+    let direct = [decide(&format!("(W {{ v: {one}, k: 3 }}) == (W {{ v: {nine}, k: 3 }})"), "1.0"), decide(&format!("same(W {{ v: {one}, k: 3 }}, W {{ v: {nine}, k: 3 }})"), "10.0"), decide(&format!("(W {{ v: {one}, k: 3 }}) != (W {{ v: {other}, k: 3 }})"), "100.0"), decide(&format!("same(W {{ v: {one}, k: 3 }}, W {{ v: {one}, k: 4 }})"), "1000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&record, &direct, 111.0);
+    let generic = format!("{part}\n#[derive(Repr, PartialEq)] struct G<U> {{ v: U }}");
+    let by_generic = [decide(&format!("same(G {{ v: {one} }}, G {{ v: {nine} }})"), "10.0"), decide("same(G { v: 2u8 }, G { v: 2u8 })", "1.0"), decide("same(G { v: 2u8 }, G { v: 3u8 })", "100.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&generic, &by_generic, 11.0);
+    let variants = format!("{part}\n#[derive(Repr, PartialEq)] enum E {{ A, B(V), C(V, u8) }}");
+    let by_variant = [decide(&format!("same(E::B({one}), E::B({nine}))"), "10.0"), decide("same(E::A, E::A)", "1.0"), decide(&format!("same(E::B({one}), E::A)"), "100.0"), decide(&format!("(E::C({one}, 1)) == (E::C({nine}, 2))"), "1000.0"), decide(&format!("(E::B({one})) != (E::B({nine}))"), "10000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&variants, &by_variant, 11.0);
+    let nested = format!("{part}\n#[derive(Repr, PartialEq)] struct T2 {{ t: (V, u8) }}\n#[derive(Repr, PartialEq)] struct Outer {{ w: T2, n: u8 }}\n#[derive(Repr, PartialEq)] struct Row {{ a: [V; 2] }}");
+    let by_nesting = [decide(&format!("same(Outer {{ w: T2 {{ t: ({one}, 2) }}, n: 1 }}, Outer {{ w: T2 {{ t: ({nine}, 2) }}, n: 1 }})"), "1.0"), decide(&format!("same(Outer {{ w: T2 {{ t: ({one}, 2) }}, n: 1 }}, Outer {{ w: T2 {{ t: ({nine}, 3) }}, n: 1 }})"), "100.0"), decide(&format!("same(Row {{ a: [{one}, {one}] }}, Row {{ a: [{nine}, {one}] }})"), "10.0"), decide(&format!("same(Row {{ a: [{one}, {one}] }}, Row {{ a: [{nine}, {other}] }})"), "1000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&nested, &by_nesting, 11.0);
+    let optional = format!("{part}\n#[derive(Repr, PartialEq)] struct W {{ o: V? }}\nfn some(x: f64, t: u8) -> W {{ W {{ o: Some(V {{ x: x, tag: t }}) }} }}\nfn none() -> W {{ W {{ o: None }} }}");
+    let by_option = [decide("some(1.0, 1) == some(1.0, 9)", "1.0"), decide("some(1.0, 1) == some(2.0, 1)", "10.0"), decide("some(1.0, 1) == none()", "100.0"), decide("none() == some(1.0, 1)", "1000.0"), decide("none() == none()", "10000.0"), decide("same(some(1.0, 1), some(1.0, 9))", "100000.0"), decide("some(1.0, 1) != some(2.0, 1)", "1000000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&optional, &by_option, 1_110_001.0);
+}
+
+/// A derived `PartialOrd` over `f32` and `f64` fields, mixed with an integer field, orders field by field, the first difference
+/// deciding, through the four comparison operators of a `T: PartialOrd` bound, and a derived `==` over an `f32` field reads
+/// `0.0 == -0.0`, in a param, an analog body and a digital body.
+#[test]
+fn a_derived_order_over_float_fields_decides_at_the_first_difference_in_every_position() {
+    let items = "#[derive(PartialEq, PartialOrd)] struct H { v: f32 }\n#[derive(PartialEq, PartialOrd)] struct D { v: f64 }\n#[derive(PartialEq, PartialOrd)] struct M { a: u8, v: f32, w: f64 }\n\
+                 fn less<T: PartialOrd>(a: T, b: T) -> bool { a < b }\nfn le<T: PartialOrd>(a: T, b: T) -> bool { a <= b }\nfn gt<T: PartialOrd>(a: T, b: T) -> bool { a > b }\nfn ge<T: PartialOrd>(a: T, b: T) -> bool { a >= b }\nfn same<T: PartialEq>(a: T, b: T) -> bool { a == b }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let m = |a: u8, v: &str, w: &str| format!("M {{ a: {a}, v: {v}, w: {w} }}");
+    let ordered = [
+        decide("less(H { v: 0.1 }, H { v: 0.2 })", "1.0"), decide("less(H { v: 0.2f32 }, H { v: 0.1f32 })", "1000000.0"), decide("less(D { v: 0.1 }, D { v: 0.2 })", "10.0"),
+        decide("le(H { v: 0.5 }, H { v: 0.5 })", "100.0"), decide("gt(H { v: 0.7 }, H { v: 0.5 })", "1000.0"), decide("ge(H { v: 0.3 }, H { v: 0.7 })", "2000000.0"),
+        decide(&format!("less({}, {})", m(1, "0.9", "0.1"), m(2, "0.1", "0.0")), "10000.0"), decide(&format!("gt({}, {})", m(1, "0.5", "0.9"), m(1, "0.5", "0.1")), "100000.0"),
+        decide(&format!("ge({}, {})", m(1, "0.5", "0.1"), m(1, "0.5", "0.1")), "20000000.0"), decide("same(H { v: 0.0 }, H { v: -0.0 })", "200000000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &ordered, 220_111_111.0);
 }

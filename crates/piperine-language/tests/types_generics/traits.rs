@@ -401,7 +401,7 @@ impl EngineTraits {
     const DECLARED: [(&'static str, &'static [&'static str]); 5] = [("Nature", &[]), ("Fn", &[]), ("Probe", &[]), ("RecordFields", &[]), ("As", &["T"])];
 
     /// The traits whose impls the engine gives: no `impl` of them is written anywhere in `std` (§3 rule 10, §4).
-    const ENGINE_GIVEN: [&'static str; 4] = ["Fn", "Nature", "Probe", "RecordFields"];
+    const ENGINE_GIVEN: [&'static str; 5] = ["EnumWithoutFields", "Fn", "Nature", "Probe", "RecordFields"];
 
     /// The capabilities of a nature, each a plain trait of `std::core` whose impls are written as MSL text (§4).
     const CAPABILITIES: [&'static str; 5] = ["Discrete", "Potential", "Flow", "Continuous", "Conservative"];
@@ -421,7 +421,7 @@ impl EngineTraits {
     }
 }
 
-/// C49: the engine gives an impl for exactly four traits, `Fn`, `RecordFields`, `Probe` and `Nature`; the capabilities
+/// C49: the engine gives an impl for exactly five traits, `Fn`, `RecordFields`, `Probe`, `Nature` and `EnumWithoutFields`; the capabilities
 /// `Discrete`, `Potential` and `Flow` are impls written as text, and `Continuous` and `Conservative` blanket impls of `std`.
 #[test]
 fn name03_ac2_give_engine_impl_exactly_four_traits_fn() {

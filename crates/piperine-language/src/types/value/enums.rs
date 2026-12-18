@@ -56,7 +56,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether some variant of the enum `decl` has fields: a payload enum.
-    pub(super) fn has_payload(&self, decl: DeclarationId) -> bool {
+    pub(in crate::types) fn has_payload(&self, decl: DeclarationId) -> bool {
         self.variants_of(decl).into_iter().any(|v| matches!(&self.state.design.declaration_data(v).kind, DeclarationKind::Variant(vd) if vd.form != DeclaredFieldsForm::Unit))
     }
 

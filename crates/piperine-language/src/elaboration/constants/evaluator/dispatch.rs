@@ -30,7 +30,14 @@ impl ConstEval<'_, '_> {
     /// with what its body reads its parameters as. `None` when no `impl` of `Default` is written for `own`: its default is then
     /// built from its parts.
     pub(in crate::elaboration) fn written_default(&self, own: &CheckedType) -> Option<AssociatedItem> {
-        let item = self.design.language_items().declaration(LanguageItem::DefaultFunction)?;
+        self.written_item(LanguageItem::DefaultFunction, own)
+    }
+
+    /// The function of the library trait function `function` (`default`, `eq`) that a written `impl` of the trait gives `own`,
+    /// dispatched as every trait item through a type is (`chosen_impl`), with what its body reads its parameters as. `None` when no
+    /// `impl` is written for `own`, or the one that is leaves the function to the trait's own default.
+    pub(super) fn written_item(&self, function: LanguageItem, own: &CheckedType) -> Option<AssociatedItem> {
+        let item = self.design.language_items().declaration(function)?;
         let trait_decl = self.design.declaration_data(item).parent?;
         let (chosen, found) = self.chosen_impl(trait_decl, own, &[], None)?;
         let found = self.completed_bindings(chosen, found);
