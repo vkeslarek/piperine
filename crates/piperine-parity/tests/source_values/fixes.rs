@@ -547,3 +547,14 @@ fn a_literal_lifted_into_a_generic_struct_runs_in_an_analog_body() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), -16_586_493.0, FixesReadings::source_op("generic_lift.msl", top));
     }
 }
+
+#[test]
+fn a_derived_encode_and_decode_with_a_unit_field_run_in_a_body_and_a_reaction() {
+    // §2: `()` adds no level, so `W { a: u8, u: (), b: u8 }.encode()` is the 16 levels of `V { a: u8, b: u8 }`: 1027 for both (3 + 4 * 256),
+    // `W::decode` gives 3 and 9 back (309) and `W::WIDTH` is 16: 16 * 10^12 + 309 * 10^9 + 1027 * 1000 + 1027, in an analog body and
+    // in a reaction (the cast was an ill-formed IR). A param value refuses `encode` by name for `V` as for `W`.
+    let expected = 16_309_001_028_027.0;
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchB", "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("unit_encode.msl", "BenchB"));
+    let committed = FixesReadings::first_commit("unit_encode.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
+}

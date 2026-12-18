@@ -401,3 +401,51 @@ fn name12_ac4_model_implements_try_type_crate_value_type() {
     assert!(twice.contains("let branch = \"Reading.branch::<f64, Failed>\"(r);"), "the call of the impl, held in a local: {twice}");
     assert!(twice.contains("if matches!(branch, \"ControlFlow<f64, Failed>\"::Continue) {") && twice.contains("(return (^5 as variant 1 .0 : t1) : f64)"), "`Continue` gives its payload and `Break` returns its own: {twice}");
 }
+
+/// The three places a value is lowered or folded: a param value, an analog body and a digital reaction, each calling `call`.
+struct ThreePositions;
+
+impl ThreePositions {
+    /// The source of a design whose `Top` reads `call` as a param value, in an analog body and in a reaction, after the `items`.
+    fn sources(items: &str, call: &str) -> Vec<(&'static str, String)> {
+        let param = format!("{items}\nmodule Src(p: Electrical) {{ level: f64 = {call}; }}\nanalog for Src {{ v(p, gnd) +> level; }}\nmodule Top() {{ signal a: Electrical; let s = Src(a); }}");
+        let body = format!("{items}\nmodule Src(p: Electrical) {{}}\nanalog for Src {{ v(p, gnd) +> {call}; }}\nmodule Top() {{ signal a: Electrical; let s = Src(a); }}");
+        let reaction = format!("{items}\nmodule Src(in clk: Bit, out lv: Bit<f64> = 0.0) {{}}\ndigital for Src {{ on clk.rise() {{ lv <- {call}; }} }}\nmodule Top() {{ signal clk: Bit = false; signal lv: Bit<f64>; let s = Src(clk, lv); }}");
+        vec![("a param value", param), ("an analog body", body), ("a digital reaction", reaction)]
+    }
+}
+
+#[test]
+fn a_try_of_a_models_own_type_in_a_closure_is_refused_by_name_in_every_position() {
+    // §1.5.15: `?` leaves the innermost closure, which the IR cannot express (`return` inside a closure is ill-formed): refused by name,
+    // the same in a param value, an analog body and a reaction, never an internal error
+    let items = "struct M { ok: bool, value: f64 }\n\
+                 impl Try<f64, f64> for M { fn branch(self) -> ControlFlow<f64, f64> { if self.ok { ControlFlow::Continue(self.value) } else { ControlFlow::Break(self.value) } } }\n\
+                 fn closure_use(x: M) -> f64 { let f = |q: M| -> f64 { q? + 0.25 }; f(x) + 100.0 }";
+    for (position, source) in ThreePositions::sources(items, "closure_use(M { ok: false, value: 2.0 })") {
+        let refused = SourceElaboration::run(&source, "Top").expect_err(position);
+        assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{position}");
+        assert!(refused[0].diagnostic.message.contains("`?` of a model's own `impl Try` inside a closure"), "{position}: {:?}", refused[0].diagnostic.message);
+    }
+}
+
+#[test]
+fn a_right_operand_that_assigns_a_captured_local_is_refused_for_every_logical_operator() {
+    // §1.5.12 and H.10: the right operand of `||` and `&&` is a closure, and a name a closure captures is no place: `E0183`, as for a
+    // closure written out, for a user type's operator and for `bool`'s alike
+    let flag = "struct Flag { lit: bool, weight: f64 }\n\
+                impl LogicalOr for Flag { fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag { if self.lit { self } else { rhs() } } }\n\
+                fn flag(lit: bool, weight: f64) -> Flag { Flag { lit: lit, weight: weight } }";
+    let user = format!("{flag}\nfn pick() -> f64 {{ let n = 0.0; let b = flag(false, 4.0) || {{ n = n + 10.0; flag(true, 8.0) }}; b.weight + n }}");
+    let cases = [
+        user.as_str(),
+        "fn pick() -> f64 { let n = 0.0; let b = false || { n = n + 10.0; true }; if b { n } else { 1.0 } }",
+        "fn pick() -> f64 { let n = 0.0; let b = true && { n = n + 10.0; true }; if b { n } else { 1.0 } }",
+    ];
+    for items in cases {
+        for (position, source) in ThreePositions::sources(items, "pick()") {
+            let refused = SourceElaboration::run(&source, "Top").expect_err(position);
+            assert_eq!(SourceElaboration::codes(&refused), ["E0183"], "{position}: {items}");
+        }
+    }
+}

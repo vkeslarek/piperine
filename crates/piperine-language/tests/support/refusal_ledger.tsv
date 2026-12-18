@@ -147,6 +147,7 @@ Value	OptionWhosePayloadHasNoValueIn	Option as a pair	implemented (Option an IR 
 Value	OptionWhosePayloadHasNoZeroIn	Option as a pair	implemented (Option an IR enum)	6
 Value	OptionWithoutOneTypeArgument	Option as a pair	implemented (Option an IR enum)	6
 Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 outside a function, E0180 with no Try impl	4
+Value	TryInClosureOfModelsOwnType	elaboration values	the IR has no `return` inside a closure	6
 Value	ParamBlockOnCall	syntax kinds not typed here	unreachable, deleted	6
 Value	ParamOfAnotherModule	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	ParamOfChildThatNoPlacementValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7

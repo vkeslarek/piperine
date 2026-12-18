@@ -14,7 +14,7 @@
 //! at elaboration is a fault at that read.
 
 use crate::pom::LanguageItem;
-use crate::types::{Callee, ConstTerm, GenericValue};
+use crate::types::{Callee, CheckedType, ConstTerm, GenericValue};
 use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
@@ -74,17 +74,30 @@ impl ConstEval<'_, '_> {
     /// `operand?` of the `impl` function `function` of `Try`: the payload of the `Continue` its `branch` gives, or the function returns
     /// the payload of the `Break` (H.10). The variants of `ControlFlow` are `Continue` then `Break`.
     fn exec_try(&mut self, expr: BodyExpressionId, function: DeclarationId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // the same refusal as the lowering of a body: a `?` in a closure leaves the closure, which the IR has no form for
+        if self.types.exits_closure(expr) {
+            return Err(ConstFault::refused(expr, ValueForm::TryInClosureOfModelsOwnType));
+        }
         let receiver = ControlArgument { value: Some(self.fold(operand, bindings)?), function: None };
         let flow = self.apply_function(expr, function, vec![receiver])?;
         let (kind, parts) = self.parts_of(expr, flow, "the result of `Try::branch`")?;
         let payload = parts.first().copied().ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))?;
+        // `Continue` is read from the declaration of the enum `branch` returns, not assumed to come first
+        let continues_at = self.continue_position(function).ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))?;
         match kind {
-            CompositeKind::Variant(0) => Ok(payload),
+            CompositeKind::Variant(at) if at == continues_at => Ok(payload),
             _ => {
                 self.leaving = Some(payload);
                 Err(ConstFault::Leaves { expression: expr, exit: FaultExit::Return })
             }
         }
+    }
+
+    /// The position of `Continue` among the variants of the enum the `Try` function `branch` returns.
+    fn continue_position(&self, branch: DeclarationId) -> Option<u32> {
+        let DeclarationKind::Fn(signature) = &self.design.declaration_data(branch).kind else { return None };
+        let CheckedType::Enum(flow) = self.typed_written(signature.return_type?)? else { return None };
+        self.design.variant_position(flow.declaration, "Continue")
     }
 
     /// `expr` as a value, for the forms of `exec` that may have none.

@@ -538,6 +538,12 @@ impl Design {
         &mut self.declarations[id.index()]
     }
 
+    /// The position of the variant `name` among the variants of the enum `declaration`, in declaration order.
+    pub fn variant_position(&self, declaration: DeclarationId, name: &str) -> Option<u32> {
+        let mut variants = self.declaration_data(declaration).children.iter().copied().filter(|child| matches!(self.declaration_data(*child).kind, DeclarationKind::Variant(_)));
+        variants.position(|variant| self.declaration_data(variant).name.as_ref().is_some_and(|written| written.text == name)).map(|at| at as u32)
+    }
+
     /// The declaration with this id. Ids come from this design.
     pub fn declaration_data(&self, id: DeclarationId) -> &DeclarationData {
         &self.declarations[id.index()]
