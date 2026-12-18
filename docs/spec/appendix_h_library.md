@@ -301,7 +301,7 @@ The traits a model may name in a bound, a derive or an `impl`. Each is declared 
 6. A derive on a struct or an enum requires every field to implement the trait (§2 rule 3 for `Repr`). A derive on a generic type holds for the arguments that implement it. A derive is an implementation of the trait for the type for §3.7.6; a derive and a written `impl` of the same trait for the same type overlap (`E0187`, at the written `impl`).
 7. The built-in types implement these traits by impls written in `std`, and the structural types by P1.12:
     - `bool`, `UInt<N>` and `Int<N>`: all of them but `Default` (`bool` has no `PartialOrd`);
-    - `()`: all of them, with a `Repr` of width 0. `()` has every derivable trait except `TableRow`, which needs a column (§22.6.4 rule 7);
+    - `()`: all of them, with a `Repr` of width 0. `()` is not a `TableRow`: it has no column (§22.6.4 rule 7);
     - `Float<N>`: `PartialEq`, `PartialOrd` and `Debug`;
     - `str`: `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Debug` and `Hash`, ordered lexicographically by code point;
     - a tuple and an array `[T; N]`: each trait that every part implements;

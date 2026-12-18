@@ -639,7 +639,7 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
 - **§1.5.22** Float `+`, `-`, `*` and `/` follow §1.1.7. Float `%` is the remainder of the
   division truncated toward zero: exact, with the sign of the dividend. Prefix `-` on a float
   flips its sign.
-- **§1.5.23** Integers compare by value and `false < true`. Floats compare as IEEE 754
+- **§1.5.23** Integers compare by value. `bool` has `==` and `!=` and is not ordered (H.8 rule 7). Floats compare as IEEE 754
   defines: `-0.0 == 0.0`, and NaN is neither equal to, less than nor greater than any value,
   itself included, so `x != x` is true exactly for NaN. Tuples and arrays compare field by field in order, and order
   lexicographically; `()` is equal to itself; `Option<T>` is ordered when `T` is, `None` less than every `Some`, two `Some` by

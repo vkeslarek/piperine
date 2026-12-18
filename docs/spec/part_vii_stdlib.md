@@ -2254,7 +2254,7 @@ pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str)
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.
 5. Text that does not fit the `const`'s type, in its rows or in their number, is the elaboration error of §20.
 6. Text that is not in the format at all is `E0706`.
-7. `TableRow` and `Integer` are the bounds of the two functions. They are intrinsic traits (P1.4), declared here and implemented in `std` text: `Integer` for `UInt<N>` and `Int<N>`; `TableRow` for the number types, `bool` and `Option<T>`, and structurally (P1.12) for a tuple, an array and a struct whose every part has it. An `Option<T>` whose `T` has no leaf (`Option<[f64; 0]>`, `Option` of a struct with no field) does not implement it: its `None`, `none` in each of no column, could never be written. A `const` whose element type does not implement the bound is `E0180`.
+7. `TableRow` and `Integer` are the bounds of the two functions. They are intrinsic traits (P1.4), declared here and implemented in `std` text: `Integer` for `UInt<N>` and `Int<N>`; `TableRow` for the number types, `bool` and `Option<T>`, and structurally (P1.12) for a tuple, an array and a struct whose every part has it. `()` has no leaf and does not implement it. An `Option<T>` whose `T` has no leaf (`Option<[f64; 0]>`, `Option` of a struct with no field) does not implement it: its `None`, `none` in each of no column, could never be written. A `const` whose element type does not implement the bound is `E0180`.
 
 > **Resolution.** The signatures are schematic: the design gives only "from text to an array whose length is the `const`'s type". The element type is taken from the `const` as well.
 
