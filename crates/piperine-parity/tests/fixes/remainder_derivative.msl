@@ -1,0 +1,15 @@
+//! `ddx` of a float remainder (NAME-07 AC 4): each bench forces `v(o)` to the derivative of one `%` against `v(a)`, which a source holds at 7.3 V.
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Vs(p: Electrical) { dc: f64 = 7.3; }
+analog for Vs { v(p, gnd) +> dc; }
+module D1(o: Electrical, a: Electrical) {}
+analog for D1 { v(o, gnd) +> ddx(v(a, gnd) % 2.0, v(a, gnd)); }
+module D2(o: Electrical, a: Electrical) {}
+analog for D2 { v(o, gnd) +> ddx(30.0 % (v(a, gnd) + 2.0), v(a, gnd)); }
+module D3(o: Electrical, a: Electrical) {}
+analog for D3 { v(o, gnd) +> ddx((v(a, gnd) + 1.0) % (v(a, gnd) * 0.5 + 2.0), v(a, gnd)); }
+module B1() { signal a: Electrical; signal o: Electrical; let s = Vs(a); let d = D1(o, a); let r = Resistor { r: 1k }(o, gnd); }
+module B2() { signal a: Electrical; signal o: Electrical; let s = Vs(a); let d = D2(o, a); let r = Resistor { r: 1k }(o, gnd); }
+module B3() { signal a: Electrical; signal o: Electrical; let s = Vs(a); let d = D3(o, a); let r = Resistor { r: 1k }(o, gnd); }

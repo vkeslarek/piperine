@@ -19,6 +19,8 @@ module Bench() {
     signal sub: Bit<f128> = 0.0;
     signal mul: Bit<f128> = 0.0;
     signal div: Bit<f128> = 0.0;
+    signal rem: Bit<f128> = 0.0;
+    signal rem_negative: Bit<f128> = 0.0;
     signal lt: Bit<bool> = false;
     signal le: Bit<bool> = false;
     signal gt: Bit<bool> = false;
@@ -58,6 +60,8 @@ module Bench() {
     signal k_add: Bit<f128> = 0.0;
     signal k_mul: Bit<f128> = 0.0;
     signal k_div: Bit<f128> = 0.0;
+    signal k_rem: Bit<f128> = 0.0;
+    signal k_rem_negative: Bit<f128> = 0.0;
     signal k_floor: Bit<f128> = 0.0;
     let osc = Osc(clk) { f: 200M };
 }
@@ -67,6 +71,8 @@ digital for Bench {
         sub <- xa - xb;
         mul <- xa * xb;
         div <- xa / xb;
+        rem <- xa % xb;
+        rem_negative <- xc % xa;
         lt <- xa < xb;
         le <- xa <= xb;
         gt <- xa > xb;
@@ -106,6 +112,8 @@ digital for Bench {
         k_add <- KA + KB;
         k_mul <- KA * KB;
         k_div <- KA / KB;
+        k_rem <- KA % KB;
+        k_rem_negative <- KC % KA;
         k_floor <- KC.floor();
     }
 }

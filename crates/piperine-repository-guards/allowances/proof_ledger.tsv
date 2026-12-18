@@ -257,7 +257,6 @@ spec-closure	C383	run lang-elab-values names no test evaluation::edge7_recursion
 spec-closure	C388	run lang-elab-digital names no test digital::edge12_guard_reads_rise_b_changed_event_fire
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
 spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
-spec-closure	C73	run parity-values names no test number_widths::name07_ac4_applied_two_floats_one_width_f16_f32
 spec-closure	C76	run transpile-print names no test generics::name07_ac7_two_traits_give_one_type_function_same
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
 spec-closure	C89	run lang-elab-values names no test control::name11_ac2_b_b_evaluated_b_type_bool_evaluate

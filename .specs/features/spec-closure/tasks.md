@@ -6326,7 +6326,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C73 (NAME-07 AC 4): `number_widths::name07_ac4_applied_two_floats_one_width_f16_f32` passes (`parity-values`)
+- [x] C73 (NAME-07 AC 4): `number_widths::name07_ac4_applied_two_floats_one_width_f16_f32` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/number_widths.rs`
 **Gate**: Build; Run parity-values

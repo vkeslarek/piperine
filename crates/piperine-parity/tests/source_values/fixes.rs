@@ -493,3 +493,12 @@ fn a_unit_field_runs_in_every_position() {
     // the same structs carried (`Bit<W>`, `Bit<G<()>>`, `Bit<()>`, `Bit<(u8, ())>`) and read in an analog body: 3457.2
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("CarrierBench", "v(a)", Coordinate::OperatingPoint), 3_457.2, FixesReadings::source_op("unit_fields.msl", "CarrierBench"));
 }
+
+#[test]
+fn the_derivative_of_a_float_remainder_follows_the_truncated_quotient() {
+    // NAME-07 AC 4: `ddx` of `x % y` is `dx - dy * trunc(x / y)`: with `a` at 7.3 V, `a % 2.0` has 1, `30.0 % (a + 2.0)` has
+    // `-trunc(30 / 9.3)` = -3 and `(a + 1.0) % (a * 0.5 + 2.0)` has `1 - 0.5 * trunc(8.3 / 5.65)` = 0.5
+    for (top, derivative) in [("B1", 1.0), ("B2", -3.0), ("B3", 0.5)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::OperatingPoint), derivative, FixesReadings::node_op("remainder_derivative.msl", top, "o"));
+    }
+}
