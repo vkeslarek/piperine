@@ -1,0 +1,23 @@
+//! Every form of a function value in a param value (§8.1.16): an `if` tail, a `match` tail, a generic call in tail position, a generic
+//! function that keeps its argument, `return f;` and a tail after it, each as in an analog body: 34 060 610 + 800 000 000 + 6 000 000 000.
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+fn dbl(x: f64) -> f64 { x * 2.0 }
+fn inc(x: f64) -> f64 { x + 1.0 }
+fn chosen(c: bool) -> fn(f64) -> f64 { if c { dbl } else { inc } }
+fn same<T>(x: T) -> T { x }
+fn through(c: bool) -> fn(f64) -> f64 { same(chosen(c)) }
+fn early(c: bool) -> fn(f64) -> f64 { if c { return dbl; } inc }
+
+fn by_match(n: u8) -> fn(f64) -> f64 { match n { 0 => dbl, _ => inc } }
+fn keep<F: Fn(f64) -> f64>(c: bool, f: F) -> F { if c { f } else { f } }
+fn all() -> f64 {
+    chosen(true)(5.0) + 100.0 * chosen(false)(5.0) + 10000.0 * through(true)(3.0) + 1000000.0 * early(true)(2.0) + 10000000.0 * early(false)(2.0) + 100000000.0 * by_match(0)(4.0) + 1000000000.0 * keep(true, |q: f64| q * 3.0)(2.0)
+}
+module P(p: Electrical) { level: f64 = all(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> all(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }

@@ -206,7 +206,7 @@ impl ConstEval<'_, '_> {
     // ---- decisions ---------------------------------------------------------------------------
 
     /// A condition: a `bool`, or `let pat = e` (which binds when it matches).
-    fn condition(&mut self, cond: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
+    pub(super) fn condition(&mut self, cond: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
         if let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.design.expression_node(cond).kind.clone() {
             let value = self.fold(expr, bindings)?;
             return self.matches(pat, value, expr, bindings);
