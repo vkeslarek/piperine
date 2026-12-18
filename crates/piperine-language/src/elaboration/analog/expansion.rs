@@ -224,9 +224,11 @@ impl AnalogLowering<'_, '_, '_> {
         let params: Vec<DeclarationId> = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
         let mut arguments = Vec::new();
         for (index, (param, slot)) in params.iter().zip(slots).enumerate() {
-            let argument = match (self.typed_local(*param), *slot) {
-                (Some(CheckedType::Option(payload)), slot) => {
-                    let [flag, payload] = self.values().lower_option_slot(scope, slot, &payload, call)?;
+            let local = self.typed_local(*param);
+            let argument = match (local.as_ref(), *slot) {
+                (Some(local), slot) if local.is_optional(self.state.design) => {
+                    let payload = local.optional_payload(self.state.design)?;
+                    let [flag, payload] = self.values().lower_option_slot(scope, slot, payload, call)?;
                     ExpansionArgument::Option { param: *param, flag, payload }
                 }
                 // a parameter left out is `Omittable::omitted()` of its type (§3.2.2)

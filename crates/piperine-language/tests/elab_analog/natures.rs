@@ -84,7 +84,9 @@ fn resolve_is_instantiated_once_per_drive_count() {
     let source = format!("{TOTAL}module Top() {{ signal n: Total; signal m: Total; let a = Driver(n); let b = Driver(n); let c = Driver(m); let d = Driver(m); }}");
     let ir = SourceElaboration::ir(&source, "Top");
     let text = ir.print_structural();
-    assert!(text.contains("resolve [\"Total.resolve::<f64>::<0>\", \"Total.resolve::<f64>::<1>\", \"Total.resolve::<f64>::<2>\"]"), "{text}");
+    // re-pinned by T180: an impl function's name carries the path of its trait (`FunctionName`)
+    let resolver = |count: u32| format!("\"Total.std::traits::Resolve.resolve::<f64>::<{count}>\"");
+    assert!(text.contains(&format!("resolve [{}, {}, {}]", resolver(0), resolver(1), resolver(2))), "{text}");
     assert_eq!(text.matches("body \"Total<f64>$resolve~2\"").count(), 1, "one resolver body for both nets:\n{text}");
     assert!(text.contains("resolved by Top.n$resolve") && text.contains("resolved by Top.m$resolve"), "{text}");
 }

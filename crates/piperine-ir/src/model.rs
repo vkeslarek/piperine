@@ -19,6 +19,7 @@ mod analog;
 mod body;
 mod digital;
 mod function;
+mod function_names;
 mod observables;
 mod types;
 mod value;
@@ -29,6 +30,7 @@ pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, Emit
 pub(crate) use observables::ObservableNames;
 pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedPlacement};
 pub use function::{FunctionData, GenericInstance};
+pub use function_names::FunctionName;
 pub use types::{AggregateData, TypeConstant, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, ValueType, TypeVariantData, WideData};
 pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expression, ExpressionData, ValueExtrapolation, LevelPart, MathFn, ValueMethod, Operator, Place, Projection, QuantityRole, Statement, TableControl, TableDegree, UnaryOp};
 

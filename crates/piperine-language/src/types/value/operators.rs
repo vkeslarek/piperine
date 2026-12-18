@@ -245,13 +245,15 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn logical_operator_call(&mut self, whole: BodyExpressionId, is_and: bool, lhs_ty: &CheckedType, rhs: BodyExpressionId) -> Option<CheckedType> {
         let (file, span) = (self.file_of_expression(whole), self.state.design.expression_node(whole).span);
         let (trait_item, function_item, symbol) = if is_and { (LanguageItem::LogicalAnd, LanguageItem::LogicalAndFunction, "&&") } else { (LanguageItem::LogicalOr, LanguageItem::LogicalOrFunction, "||") };
-        let functions = if matches!(lhs_ty, CheckedType::Param(_)) { Vec::new() } else { self.state.traits.library_functions(function_item, lhs_ty) };
         let trait_declaration = self.state.design.language_items().declaration(trait_item);
-        let headers: Vec<(DeclarationId, Vec<GenericValue>)> = functions.iter().filter_map(|function| {
-            let owner = self.state.design.declaration_data(*function).parent?;
-            let (_, arguments) = BoundCheck::new(self).impl_header(owner, trait_declaration?, lhs_ty)?;
-            Some((*function, arguments))
-        }).collect();
+        let headers = match lhs_ty {
+            CheckedType::Param(param) => self.bound_logical_headers(*param, function_item, trait_declaration),
+            _ => self.state.traits.library_functions(function_item, lhs_ty).into_iter().filter_map(|function| {
+                let owner = self.state.design.declaration_data(function).parent?;
+                let (_, arguments) = BoundCheck::new(self).impl_header(owner, trait_declaration?, lhs_ty)?;
+                Some((function, arguments))
+            }).collect(),
+        };
         let Some(rhs_ty) = self.infer(rhs) else { return None };
         let taking: Vec<&(DeclarationId, Vec<GenericValue>)> = headers.iter().filter(|(_, arguments)| matches!(arguments.first(), Some(GenericValue::Type(wanted)) if rhs_ty.fits(wanted))).collect();
         let name = lhs_ty.source_name(self.state.design);
@@ -284,6 +286,16 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The function of the logical trait (`function_item`) with the arguments the bounds of the type parameter `param` give the trait
+    /// (`Rhs`, `Out`, the defaults filled): what an `impl` header is for a concrete type, so an operator through a bound takes the
+    /// bound's trait as every other operator does.
+    fn bound_logical_headers(&mut self, param: DeclarationId, function_item: LanguageItem, trait_declaration: Option<DeclarationId>) -> Vec<(DeclarationId, Vec<GenericValue>)> {
+        let design = self.state.design;
+        let Some(name) = design.language_items().declaration(function_item).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())) else { return Vec::new() };
+        let given = self.generics().trait_member_candidates(param, AssociatedName::function(&name));
+        given.into_iter().filter(|(function, _)| self.trait_of_function(*function) == trait_declaration).filter_map(|(function, arguments)| Some((function, arguments?.values))).collect()
+    }
+
     /// `E0181` for `symbol` on `name`: two `impl`s of `trait_name` take the operands.
     fn ambiguous_operator_named(&mut self, file: FileId, span: Span, symbol: &str, name: &str, trait_name: &str) {
         self.coded(file, "E0181", span, format!("`{symbol}` on `{name}` is given by two `impl {trait_name}` that both take its operands, and nothing says which one is wanted (D-6)"), "an operator two impls give");
@@ -294,6 +306,16 @@ impl ExpressionTyping<'_, '_> {
         self.state.traits.library_functions(operator.function_item(), ty)
     }
 
+    /// Whether a bound of the type parameter `param` (or a supertrait of one) is the trait of `operator`, which gives the
+    /// function the operator calls.
+    pub(super) fn bound_gives_operator(&mut self, param: DeclarationId, operator: OperatorTrait) -> bool {
+        let design = self.state.design;
+        let Some(name) = design.language_items().declaration(operator.function_item()).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())) else { return false };
+        let own_trait = design.language_items().declaration(operator.trait_item());
+        let given = self.generics().trait_member_candidates(param, AssociatedName::function(&name));
+        given.iter().any(|(function, _)| self.trait_of_function(*function) == own_trait)
+    }
+
     /// `lhs op rhs` where `lhs` has the type parameter `param`: the call `Tr::f(lhs, rhs)` of the trait its bounds give, the
     /// one call `lhs.f(rhs)` makes (D-10), so the bound's arguments pick the `impl` the instance runs. `E0180` naming the
     /// missing bound when no bound of `param` is the operator's trait.
@@ -302,9 +324,7 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expression(whole);
         let span = design.expression_node(whole).span;
         let name = design.language_items().declaration(operator.function_item()).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone()))?;
-        let own_trait = design.language_items().declaration(operator.trait_item());
-        let given = self.generics().trait_member_candidates(param, AssociatedName::function(&name));
-        if !given.iter().any(|(function, _)| self.trait_of_function(*function) == own_trait) {
+        if !self.bound_gives_operator(param, operator) {
             self.operator_refused(file, span, operator, &CheckedType::Param(param), rhs, true);
             return None;
         }

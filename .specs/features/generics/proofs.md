@@ -34,7 +34,7 @@
 | C16 | `run srcgen / test a_decode_returning_none_is_returned_to_the_caller ... ok` | pass |
 | C17 | `run srcgen / test generic_structs_and_enums_instantiate_per_argument_list ... ok` | pass |
 | C18 | `run srcgen / test a_generic_repr_instance_is_laid_out_per_section_2 ... ok` | pass |
-| C18 | `run typesgen / test a_generic_repr_type_over_an_argument_without_repr_is_e0110 ... ok` | pass |
+| C18 | `run typesgen / test a_generic_repr_type_over_an_argument_without_repr_is_refused_where_a_repr_is_needed ... ok` | pass |
 | C19 | `run typesgen / test a_generic_body_is_checked_once_at_its_definition ... ok` | pass |
 | C20 | `run typesgen / test a_member_no_bound_gives_is_refused_at_the_definition ... ok` | pass |
 | C21 | `run elabgen / test instantiation_errors_name_the_item_and_its_arguments ... ok` | pass |

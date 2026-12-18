@@ -486,11 +486,11 @@ fn signal_is_declared_in_its_module_only() {
 
 #[test]
 fn params_type_default_where_required() {
-    let design = PomSource::with_traits("module P() { r: f64 where r > 0.0; tc1: f64 = 0.0; o: Option<f64>; }");
+    let design = PomSource::with_traits("module P() { r: f64 where r > 0.0; tc1: f64 = 0.0; o: Option<f64>; k: f64?; }");
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let m = design.module("P").unwrap();
     let params = m.params();
-    assert_eq!(params.iter().map(|p| p.name()).collect::<Vec<_>>(), [Some("r"), Some("tc1"), Some("o")]);
+    assert_eq!(params.iter().map(|p| p.name()).collect::<Vec<_>>(), [Some("r"), Some("tc1"), Some("o"), Some("k")]);
     let r = m.param("r").unwrap();
     assert_eq!(r.value_type().text(), "f64");
     assert!(r.default().is_none());
@@ -503,6 +503,10 @@ fn params_type_default_where_required() {
     let o = m.param("o").unwrap();
     assert!(o.default().is_none());
     assert!(!o.is_required());
+    // `f64?` is `Option<f64>` written short: also not required (NAME-13)
+    let k = m.param("k").unwrap();
+    assert!(k.default().is_none());
+    assert!(!k.is_required());
 }
 
 #[test]

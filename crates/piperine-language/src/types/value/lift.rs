@@ -1,7 +1,7 @@
 //! `Lift`, the one implicit conversion (§3.2.3): an argument that does not unify with its parameter's type `P` is passed as
 //! `Lift::lift(x)` through the one impl `P: Lift<U>` that accepts it. It is consulted at an argument of a call, a connection
 //! of a placement and a value of a param block alone, once, never in a chain, and never for a bare type parameter. The
-//! checker names no type for this: `x` for an `Option<T>` parameter is `Some(x)` because `std` writes
+//! checker names no type for this: `x` for a `T?` parameter is `Some(x)` because `std` writes
 //! `impl<T> Lift<T> for T?`, and a model's own impl lifts its type the same way.
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
@@ -126,10 +126,6 @@ impl ExpressionTyping<'_, '_> {
             _ => self.position_typed_at_lift_site(expr, &expected, alternatives.clone()),
         };
         self.state.result.expressions[expr.index()] = Some(found.clone().unwrap_or(expected));
-        // `Some(e)` is narrowed by `e`, typed at the payloads of the alternatives that are an `Option` (`some_at_lift_site`)
-        if self.payload_at_lift_site(expr, &alternatives) {
-            return found;
-        }
         self.narrowed_by_part(found, &alternatives)
     }
 
@@ -150,13 +146,6 @@ impl ExpressionTyping<'_, '_> {
                     self.narrow_by_parts(part, &part_alternatives, choice);
                 }
             }
-            BodyExpressionKind::Call { arguments, .. } if arguments.len() == 1 && self.payload_at_lift_site(expr, alternatives) => {
-                let payloads = alternatives.part(|alternative| match alternative {
-                    CheckedType::Option(payload) => Some((**payload).clone()),
-                    _ => None,
-                });
-                self.narrow_by_parts(arguments[0].value, &payloads, choice);
-            }
             _ => match self.waiting_form(expr) {
                 Some(form) => choice.narrow_by_form(alternatives, &form),
                 None => self.narrow_by_type(expr, alternatives, choice),
@@ -169,13 +158,6 @@ impl ExpressionTyping<'_, '_> {
         if let Some(found) = &self.state.result.expressions[expr.index()] {
             choice.narrow(alternatives, found);
         }
-    }
-
-    /// Whether `expr` is `Some(e)` where one of `alternatives` is an `Option`: `e` is then typed at their payloads
-    /// (`some_at_lift_site`), and is what narrows the choice.
-    fn payload_at_lift_site(&self, expr: BodyExpressionId, alternatives: &LiftAlternatives) -> bool {
-        let payloads = alternatives.types().iter().any(|alternative| matches!(alternative, CheckedType::Option(_)));
-        payloads && self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome))
     }
 
     /// `found`, the type of a part of an argument typed where it may take `alternatives`, after it narrows the argument's
@@ -219,7 +201,15 @@ impl ExpressionTyping<'_, '_> {
         for (part, part_alternatives) in &parts {
             self.state.values.lift_parts.insert(*part, part_alternatives.clone());
         }
+        // the outermost form owns the scope: a block or a branch inside it reports into the same one
+        let owns_scope = self.state.values.part_ambiguous_reported.is_none();
+        if owns_scope {
+            self.state.values.part_ambiguous_reported = Some(false);
+        }
         let found = self.infer(expr);
+        if owns_scope {
+            self.state.values.part_ambiguous_reported = None;
+        }
         for (part, _) in parts {
             self.state.values.lift_parts.remove(&part);
         }
@@ -274,6 +264,16 @@ impl ExpressionTyping<'_, '_> {
     /// `E0181` at `call`, a generic call at a `Lift` position: `count` types the `Lift` impls of the position accept fit it,
     /// each teaching it something else (§3.2.3).
     pub(in crate::types) fn ambiguous_call(&mut self, call: BodyExpressionId, count: usize) {
+        // a part of a form at a `Lift` position that waits for its type is judged with its siblings (`narrow_by_parts`): a
+        // literal or `Some(1.5)` beside `Some(7.0f64)` leaves one impl
+        if self.state.values.part_ambiguous_reported.is_some() && self.waiting_form(call).is_some() {
+            return;
+        }
+        if let Some(reported) = self.state.values.part_ambiguous_reported.as_mut() {
+            if std::mem::replace(reported, true) {
+                return;
+            }
+        }
         let span = self.state.design.expression_node(call).span;
         let file = self.file_of_expression(call);
         let message = format!("{count} impls of `Lift` accept this call, each with other arguments for it: the lift is ambiguous (§3.2.3)");
@@ -289,9 +289,9 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Records that the argument `expr` is passed as `lift(expr)` for a parameter of type `expected`; the lift of `std` into
-    /// an `Option` is also read as `Some` of it.
+    /// an enum is also read as the wrapping variant of it (`Some`).
     fn record_lift(&mut self, expr: BodyExpressionId, expected: &CheckedType, lift: Instantiation) {
-        if matches!(expected, CheckedType::Option(_)) && self.state.design.is_declared_in_std(lift.item) {
+        if matches!(expected, CheckedType::Enum(_)) && self.state.design.is_declared_in_std(lift.item) {
             self.state.result.somes.insert(expr);
         }
         self.reach(lift.item);

@@ -5,7 +5,7 @@ use piperine_ir::{ValueType};
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::value::expressions::ValueTypes;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
-use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Substitution, CheckedType};
+use crate::types::{CheckedType, ConstTerm, GenericSignature, GenericValue, Length, Nominal, Substitution};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -27,13 +27,13 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The IR type of a type of the subset; `None` when no value has it in the IR.
     pub(in crate::elaboration) fn value_type(&self, ty: &CheckedType) -> Option<ValueType> {
-        ValueTypes { arena: &self.state.values.type_arena }.of(ty)
+        ValueTypes { arena: &self.state.values.type_arena, design: self.state.design }.of(ty)
     }
 
     /// The IR type of a value of `ty` held as one value: [`Self::value_type`], and for an `Option` the packed pair
     /// (`ValueType::Option`), as a carrier, a param or an observable holds it.
     pub(in crate::elaboration) fn stored_value_type(&self, ty: &CheckedType) -> Option<ValueType> {
-        let types = ValueTypes { arena: &self.state.values.type_arena };
+        let types = ValueTypes { arena: &self.state.values.type_arena, design: self.state.design };
         types.of(ty).or_else(|| types.packed_option(ty))
     }
 
@@ -54,7 +54,13 @@ impl<'d, 't> Elaboration<'d, 't> {
             }
             CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.with_hand_written_widths(element)), length.clone()),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.with_hand_written_widths(item)).collect()),
-            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.with_hand_written_widths(inner))),
+            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
+                declaration: nominal.declaration,
+                arguments: nominal.arguments.iter().map(|argument| match argument {
+                    GenericValue::Type(held) => GenericValue::Type(self.with_hand_written_widths(held)),
+                    other => other.clone(),
+                }).collect(),
+            }),
             other => other.clone(),
         }
     }

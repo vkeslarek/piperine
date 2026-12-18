@@ -149,8 +149,8 @@ impl AnalogTyping<'_, '_> {
                 Some(node @ CheckedType::Node(_)) => natures.push(node),
                 Some(CheckedType::AnyNode) => {}
                 Some(generic) if self.modules().is_nature_parameter(&generic) => natures.push(generic),
-                // the optional second node of a probe function, `Option<N>`
-                Some(CheckedType::Option(inner)) if matches!(*inner, CheckedType::Node(_)) || self.modules().is_nature_parameter(&inner) => {}
+                // the optional second node of a probe function: a value that may be left out, over a node
+                Some(optional) if self.is_optional_node(&optional) => {}
                 Some(other) => {
                     let span = self.state.design.expression_node(*value).span;
                     self.checker.mismatch_text(file, span, "a node", &other.name(self.checker.state.design));

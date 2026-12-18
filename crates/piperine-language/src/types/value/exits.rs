@@ -63,7 +63,7 @@ impl ExpressionTyping<'_, '_> {
         };
         let (Some(GenericValue::Type(payload)), Some(GenericValue::Type(result))) = (arguments.first(), arguments.get(1)) else { return None };
         // a model's own `impl` is the call `?` makes; the `Option`'s is the lowering's own pair
-        if !matches!(operand_ty, CheckedType::Option(_)) && let Some(function) = impls.first() {
+        if !operand_ty.is_optional(design) && let Some(function) = impls.first() {
             self.state.result.callees.insert(expr, Callee::Method(*function));
             if self.state.values.places.in_closure() {
                 self.state.result.closure_exits.insert(expr);

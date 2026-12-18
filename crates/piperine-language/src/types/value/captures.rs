@@ -58,7 +58,6 @@ impl CaptureVariables {
                 self.feed(variable, capture.clone());
                 CheckedType::Fn(params.clone(), ret.clone(), Capture::Found(BTreeSet::from([variable])))
             }
-            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.opened(inner))),
             CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.opened(element)), length.clone()),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.opened(item)).collect()),
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
@@ -106,7 +105,7 @@ impl CaptureVariables {
                     self.feed(*source, capture.clone());
                 }
             }
-            (CheckedType::Option(found), CheckedType::Option(wanted)) | (CheckedType::Array(found, _), CheckedType::Array(wanted, _)) => self.convert(file, span, found, wanted),
+            (CheckedType::Array(found, _), CheckedType::Array(wanted, _)) => self.convert(file, span, found, wanted),
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.iter().zip(wanted).for_each(|(found, wanted)| self.convert(file, span, found, wanted)),
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) => {
                 for pair in found.arguments.iter().zip(&wanted.arguments) {

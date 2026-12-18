@@ -4980,8 +4980,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C103 (NAME-13 AC 4): `parser::name13_ac4_x_t_written_read_operator_applied_x` passes (`lang-msl`)
-- [ ] `print::an_optional_type_prints_back_as_written` passes (`lang-msl`)
+- [x] C103 (NAME-13 AC 4): `parser::name13_ac4_x_t_written_read_operator_applied_x` passes (`lang-msl`)
+- [x] `print::an_optional_type_prints_back_as_written` passes (`lang-msl`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/parser.rs`, `print.rs`
 **Gate**: Build; Run lang-msl
@@ -6345,7 +6345,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C76 (NAME-07 AC 7): `generics::name07_ac7_two_traits_give_one_type_function_same` passes (`transpile-print`)
+- [x] C76 (NAME-07 AC 7): `generics::name07_ac7_two_traits_give_one_type_function_same` passes (`transpile-print`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/print/generics.rs`
 **Gate**: Build; Run transpile-print
@@ -6504,8 +6504,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C102 (NAME-13 AC 3): `options::name13_ac3_t_written_type_position_type_let_field` passes (`lang-types-values`)
-- [ ] `options::no_checker_source_names_option` passes (`lang-types-values`)
+- [x] C102 (NAME-13 AC 3): `options::name13_ac3_t_written_type_position_type_let_field` passes (`lang-types-values`)
+- [x] `options::no_checker_source_names_option` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/options.rs`
 **Gate**: Build; Run lang-types-values
@@ -6526,7 +6526,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C101 (NAME-13 AC 2): `composite_shape::name13_ac2_lay_option_t_out_derived_enum_rule` passes (`plan-shape`)
+- [x] C101 (NAME-13 AC 2): `composite_shape::name13_ac2_lay_option_t_out_derived_enum_rule` passes (`plan-shape`)
 
 **Tests**: unit: `crates/piperine-plan/tests/shape/composite_shape.rs`
 **Gate**: Build; Run plan-shape
@@ -6766,7 +6766,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `generics::trait_items_of_one_name_print_distinct_rust_names` passes: two traits with one item name on a type, and two traits of one name in two modules, both compile and each runs its own item (`transpile-print`)
+- [x] `generics::trait_items_of_one_name_print_distinct_rust_names` passes: two traits with one item name on a type, and two traits of one name in two modules, both compile and each runs its own item (`transpile-print`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/print/generics.rs`
 **Gate**: Build; Run transpile-print

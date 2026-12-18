@@ -7,7 +7,8 @@ use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyE
 
 use super::check;
 use super::crate_check::CrateCheck;
-use super::callee::{Builtin, Callee, CalleeMethod};
+use super::callee::{Builtin, Callee};
+use crate::pom::CalleeMethod;
 use super::{GenericBound, GenericValue, Nominal, CheckedType, Length, Substitution};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
@@ -126,12 +127,22 @@ pub struct BoundValues {
 /// (§3.7.3), with what the parameters of the traits whose clauses were read stand for there: `{ M + 1 }` of
 /// `trait B<const M: usize>: A<{ M + 1 }, u8>`, reached through `trait C<const K: usize>: B<K>`, reads `M` as `K`, and folds once
 /// the instance gives `K` its value.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Eq)]
 pub struct TraitArguments {
     /// The trait's arguments, types and constants by position, the defaults filled.
     pub values: Vec<GenericValue>,
     /// What the parameters of each trait whose clause was read on the way stand for.
     pub through: Substitution,
+}
+
+/// Two readings of a trait's arguments are one when their values are one: what the parameters of the clauses read on the way stand
+/// for only says how the values were reached, so a trait reached by two routes (`Ord` and `Repr` both require `PartialEq`) with the
+/// same values is one instance of it.
+impl PartialEq for TraitArguments {
+    /// Whether the two give the trait the same values.
+    fn eq(&self, other: &Self) -> bool {
+        self.values == other.values
+    }
 }
 
 /// A read of a trait's constant through a type, judged as the call of a trait function with no parameter is (§3.7.1, §3.7.8):
@@ -610,7 +621,6 @@ impl Types<'_> {
         match ty {
             CheckedType::Tuple(items) => sum(items),
             CheckedType::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
-            CheckedType::Option(inner) => self.repr_levels(inner)?.checked_add(1),
             CheckedType::Struct(nominal) => sum(&self.instance_fields(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>()),
             CheckedType::Enum(nominal) => {
                 let tag = self.enum_tag(nominal.declaration)?.tag_levels;

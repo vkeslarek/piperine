@@ -46,7 +46,7 @@ impl ExpressionTyping<'_, '_> {
         self.finish_call(expr, callee, function, params, ret, args)
     }
 
-    /// What the type segment of the callee path writes (`Option::<u8>::default()`, `W::<16>::mk(..)`): its generic arguments are the arguments of the
+    /// What the type segment of the callee path writes (`Mine::<u8>::default()`, `W::<16>::mk(..)`): its generic arguments are the arguments of the
     /// type the `impl` `owner` is written for, so each one, a type or a const, gives its parameter.
     fn learn_from_type_segment(&mut self, inference: &mut Inference<'_>, callee: BodyExpressionId, owner: DeclarationId) {
         let design = self.state.design;
@@ -56,7 +56,6 @@ impl ExpressionTyping<'_, '_> {
         let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { return };
         let declared_arguments: Vec<GenericValue> = match self.lower_type_quietly(data.self_value_type) {
             Some(CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) => nominal.arguments,
-            Some(CheckedType::Option(payload)) => vec![GenericValue::Type(*payload)],
             _ => return,
         };
         let file = self.file_of_expression(callee);

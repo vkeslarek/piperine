@@ -98,7 +98,7 @@ impl<'s> Inference<'s> {
                 Some(GenericValue::Type(found)) => given.fits(found) && found.fits(given),
                 _ => true,
             },
-            (CheckedType::Option(declared), CheckedType::Option(given)) | (CheckedType::Array(declared, _), CheckedType::Array(given, _)) => self.agrees(declared, given),
+            (CheckedType::Array(declared, _), CheckedType::Array(given, _)) => self.agrees(declared, given),
             (CheckedType::Tuple(declared), CheckedType::Tuple(given)) => declared.len() == given.len() && declared.iter().zip(given).all(|(declared, given)| self.agrees(declared, given)),
             (CheckedType::Struct(declared), CheckedType::Struct(given)) | (CheckedType::Enum(declared), CheckedType::Enum(given)) => {
                 declared.declaration == given.declaration
@@ -144,7 +144,6 @@ impl<'s> Inference<'s> {
                 self.unify(declared, given);
                 self.unify_length(declared_length, given_length);
             }
-            (CheckedType::Option(declared), CheckedType::Option(given)) => self.unify(declared, given),
             // a carrier meeting a carrier: what each holds (`Bit<T>` meeting `Bit<u8>`)
             (CheckedType::Carrier { nature, value: declared }, CheckedType::Carrier { nature: given_nature, value: given }) if self.owns(*nature) => {
                 // the carrier of a nature parameter: the parameter takes the nature given, and what it holds is unified too
@@ -221,7 +220,12 @@ impl<'s> Inference<'s> {
         match declared {
             CheckedType::Param(parameter) if self.owns(*parameter) && self.found.get(*parameter).is_none() => self.found.bind(*parameter, GenericValue::Type(given.clone())),
             CheckedType::Fn(parameters, result, _) => parameters.iter().chain(std::iter::once(&**result)).for_each(|part| self.settle_open_parameters(part, given)),
-            CheckedType::Option(inner) | CheckedType::Array(inner, _) => self.settle_open_parameters(inner, given),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => nominal.arguments.iter().for_each(|argument| {
+                if let GenericValue::Type(held) = argument {
+                    self.settle_open_parameters(held, given);
+                }
+            }),
+            CheckedType::Array(inner, _) => self.settle_open_parameters(inner, given),
             CheckedType::Tuple(items) => items.iter().for_each(|item| self.settle_open_parameters(item, given)),
             _ => {}
         }
@@ -563,6 +567,12 @@ impl GenericsSolver<'_, '_> {
             return;
         }
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {
+            // a result that cannot be the expected type is the mismatch of the position, not a parameter left open
+            if !inference.agrees(result, &expected) && !expected.has_param() {
+                let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+                self.expressions().mismatch(file, span, &expected, result);
+                return;
+            }
             inference.unify(result, &expected);
         }
     }
@@ -584,7 +594,8 @@ impl GenericsSolver<'_, '_> {
                 GenericValue::Const(ConstTerm::Param(parameter)) => inference.open().iter().any(|open| open.declaration == *parameter),
                 _ => false,
             }),
-            CheckedType::Array(element, _) | CheckedType::Option(element) => self.mentions_open_parameter(element, inference),
+            // an array teaches its length too: `[T; N]` with `T` found still has `N` to learn
+            CheckedType::Array(element, length) => self.mentions_open_parameter(element, inference) || matches!(length, Length::Generic(ConstTerm::Param(parameter)) if inference.open().iter().any(|open| open.declaration == *parameter)),
             CheckedType::Tuple(items) => items.iter().any(|item| self.mentions_open_parameter(item, inference)),
             CheckedType::Fn(params, result, _) => params.iter().any(|param| self.mentions_open_parameter(param, inference)) || self.mentions_open_parameter(result, inference),
             _ => false,

@@ -393,12 +393,12 @@ impl BoundCheck<'_, '_> {
     }
 
     /// Whether `ty` implements `TableRow` (§22.6.4): the leaves by the impls of `std/io.msl`, and structurally (P1.12) a
-    /// tuple, an array and a struct whose every part has it. An `Option` of no leaf (`Option<[f64; 0]>`) is none: its `None`,
-    /// `none` in each of its columns, could never be written.
+    /// tuple, an array and a struct whose every part has it. An enum over a type argument of no leaf (`Option<[f64; 0]>`)
+    /// is none: its `None`, `none` in each of its columns, could never be written.
     pub(in crate::types) fn carries_table_row(&mut self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::TableRow),
-            CheckedType::Option(inner) if !self.has_table_leaf(inner) => false,
+            CheckedType::Enum(_) if !self.has_table_leaf(ty) => false,
             CheckedType::Tuple(parts) => !parts.is_empty() && parts.iter().all(|part| self.carries_table_row(part)),
             CheckedType::Array(element, _) => self.carries_table_row(element),
             CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
@@ -409,14 +409,15 @@ impl BoundCheck<'_, '_> {
         }
     }
 
-    /// Whether a row part of type `ty` has at least one leaf, one column of the text: a tuple, a struct or an `Option` when a
-    /// part has one, an array when it is not empty and its element has one, every other type (a leaf, a parameter) itself.
+    /// Whether a row part of type `ty` has at least one leaf, one column of the text: a tuple, a struct or an enum when a
+    /// part or an argument has one, an array when it is not empty and its element has one, every other type (a leaf, a parameter) itself.
     fn has_table_leaf(&mut self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::Unit => false,
             CheckedType::Tuple(parts) => parts.iter().any(|part| self.has_table_leaf(part)),
             CheckedType::Array(_, Length::Fixed(0)) => false,
-            CheckedType::Array(element, _) | CheckedType::Option(element) => self.has_table_leaf(element),
+            CheckedType::Array(element, _) => self.has_table_leaf(element),
+            CheckedType::Enum(nominal) => nominal.arguments.is_empty() || nominal.arguments.iter().any(|argument| matches!(argument, GenericValue::Type(held) if self.has_table_leaf(held))),
             CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
                 Some(fields) => fields.iter().any(|field| self.has_table_leaf(&field.value_type)),
                 None => false,
@@ -426,7 +427,7 @@ impl BoundCheck<'_, '_> {
     }
 
     /// Whether `ty` implements `RecordValue` (§3.2.13): the leaves by the impls of `std/records.msl`, and structurally
-    /// (P1.12) a tuple, an array, an `Option`, a struct and an enum whose every part has it, or a type parameter
+    /// (P1.12) a tuple, an array, a struct and an enum whose every part has it, or a type parameter
     /// bounded by it. `()` has it, with a `Repr` of width 0 (H.8 rule 7).
     pub(in crate::types) fn carries_record_value(&mut self, ty: &CheckedType) -> bool {
         match ty {
@@ -434,7 +435,7 @@ impl BoundCheck<'_, '_> {
             // H.8 rule 7: `()` has every derivable trait
             CheckedType::Unit => true,
             CheckedType::Tuple(parts) if !parts.is_empty() => parts.iter().all(|part| self.record_part(part)),
-            CheckedType::Array(element, _) | CheckedType::Option(element) => self.record_part(element),
+            CheckedType::Array(element, _) => self.record_part(element),
             CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
                 Some(fields) => fields.iter().all(|field| self.record_part(&field.value_type)),
                 None => false,
@@ -781,7 +782,7 @@ impl GenericsSolver<'_, '_> {
             return Some(None);
         }
         self.expressions().check_argument(args[0].value, &levels);
-        Some(Some(CheckedType::Option(Box::new(CheckedType::Param(param)))))
+        Some(CheckedType::optional(self.state.design, CheckedType::Param(param)))
     }
 
     /// A method call on a value of the type parameter `param`: what its bounds give, else `E0161`

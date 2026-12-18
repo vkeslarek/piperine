@@ -279,7 +279,7 @@ fn name06_ac6_encode_decode_width_on_builtin_and_derived_types() {
     assert_eq!(types("", built_in, &["l", "w", "p", "b", "m", "g"]), Ok(["l = [bool; 8]", "w = u32", "p = [bool; 8]", "b = [bool; 1]", "m = [bool; 16]", "g = [bool; 64]"].map(String::from).to_vec()));
     let derived = "#[derive(Repr)] struct Pair { a: u3, b: bool }\n#[derive(Repr, PartialEq)] enum Mode { A, B }\n";
     let used = "let s = Pair { a: 1, b: true }; let l = s.encode(); let w = Pair::WIDTH; let p = Repr::encode(s); let d = Pair::decode(l); let m = Mode::A; let n = m.encode();";
-    assert_eq!(types(derived, used, &["l", "w", "p", "d", "n"]), Ok(["l = [bool; 4]", "w = u32", "p = [bool; 4]", "d = Option<struct `Pair`>", "n = [bool; 1]"].map(String::from).to_vec()));
+    assert_eq!(types(derived, used, &["l", "w", "p", "d", "n"]), Ok(["l = [bool; 4]", "w = u32", "p = [bool; 4]", "d = Option<Pair>", "n = [bool; 1]"].map(String::from).to_vec()));
     // a type that derives nothing has no `Repr`: the method is `E0161`, the path form `E0187`
     let bare = "struct Plain { a: u8 }\n";
     let found = types(bare, "let s = Plain { a: 1 }; let l = s.encode();", &["l"]).expect_err("no Repr");

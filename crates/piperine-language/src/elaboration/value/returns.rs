@@ -21,7 +21,7 @@ use crate::elaboration::functions::variants::Half;
 use crate::refusal::forms::{GenericsForm, ValueForm};
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyStatementKind};
-use crate::types::{Callee, CheckedType};
+use crate::types::Callee;
 
 /// What a `return` of the function being lowered must give.
 #[derive(Clone)]
@@ -60,11 +60,8 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
         };
-        let payload = match &declared {
-            Some(CheckedType::Option(payload)) => self.value_type(payload),
-            _ => None,
-        };
-        if matches!(declared, Some(CheckedType::Option(_))) && (payload.is_none() || half == Half::Whole) {
+        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.value_type(payload));
+        if declared.as_ref().is_some_and(|declared| declared.is_optional(self.state.design)) && (payload.is_none() || half == Half::Whole) {
             self.refuse(file, body.span, ValueForm::FunctionReturningOptionWhosePayloadHasNo);
             return None;
         }
@@ -307,10 +304,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
         };
-        let payload = match &declared {
-            Some(CheckedType::Option(payload)) => self.value_type(payload),
-            _ => None,
-        };
+        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.value_type(payload));
         let Some(payload) = payload else {
             self.refuse(scope.values.file, span, ValueForm::FunctionReturningOptionWhosePayloadHasNo);
             return None;
@@ -400,14 +394,14 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn calls_option_function(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Function(function)) = self.state.types.callee(expr) else { return None };
         let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, CheckedType::Option(_))).then_some(function)
+        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design)).then_some(function)
     }
 
     /// The method `expr` calls when its result is an `Option`.
     pub(super) fn calls_option_method(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Method(function)) = self.state.types.callee(expr) else { return None };
         let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, CheckedType::Option(_))).then_some(function)
+        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design)).then_some(function)
     }
 
     /// A call `receiver.f(arguments)` of a method that returns an `Option`: the pair of its two halves, each a call of

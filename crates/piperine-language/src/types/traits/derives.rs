@@ -6,7 +6,6 @@
 //! `Default` is never derived on an enum (rule 4). `Clone` and `Copy` are not traits: a value is
 //! copied where it is used (§1.4.6), so the table holds seven.
 
-use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
 use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, PomResolution};
 
@@ -106,17 +105,17 @@ impl TraitTyping<'_, '_> {
             CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::Str => {
                 BoundCheck::new(&mut *self.checker).impl_exists(which.item(), ty)
             }
-            // H.8 rule 6: a generic type implements a trait when it derives it and its arguments do
+            // H.8 rule 6: a generic type implements a trait when it derives it and its arguments do, or when an `impl` is
+            // written for it (that `impl` states what its arguments must have)
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
-                (self.expressions().derives(nominal.declaration, which.item()) || self.written_impl(ty, which))
+                let derived = self.expressions().derives(nominal.declaration, which.item())
                     && nominal.arguments.iter().all(|argument| match argument {
                         GenericValue::Type(ty) => self.implements(ty, which),
                         _ => true,
-                    })
+                    });
+                derived || self.written_impl(ty, which)
             }
             // the structural types are answered above, by `structural_implements`
-            // an `Option` is the one structural type that is also written in `std`: its `Default` is that `impl` (H.8 rule 4)
-            CheckedType::Option(_) => self.written_impl(ty, which),
             CheckedType::Unit | CheckedType::Array(..) | CheckedType::Tuple(_) => false,
             CheckedType::Fn(..) => which == DerivedTrait::Debug,
             CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Record(_) => false,
@@ -208,7 +207,7 @@ impl TraitTyping<'_, '_> {
         }
         let span = self.state.design.expression_node(expr).span;
         let file = self.file_of_expression(expr);
-        let owner_type = if self.state.design.language_items().names(owner.resolution, LanguageItem::Option) { self.option_owner_type(file, span, owner.arguments.as_ref()) } else { self.default_owner_type(expr, owner, file, span) };
+        let owner_type = self.default_owner_type(expr, owner, file, span);
         let Some(ty) = owner_type else { return Some(None) };
         // `T::default()` of a type parameter: a call through its bound, of the impl its type has in each instance (§3.8.6)
         if matches!(ty, CheckedType::Param(_))
@@ -255,22 +254,8 @@ impl TraitTyping<'_, '_> {
 }
 
 impl TraitTyping<'_, '_> {
-    /// The type `Option::<T>` of the owner of `Option::<T>::default()` (H.8 rule 7): `Option` of the
-    /// one type argument the turbofish gives. `None` after a diagnostic when it gives none.
-    fn option_owner_type(&mut self, file: FileId, span: Span, args: Option<&crate::pom::GenericArgumentsNode>) -> Option<CheckedType> {
-        match args {
-            Some(crate::pom::GenericArgumentsNode::Angle { arguments: args, .. }) if let [crate::pom::GenericArgumentNode::Type(payload)] = args.as_slice() => Some(CheckedType::Option(Box::new(self.expressions().lower_type(*payload)?))),
-            _ => {
-                self.refuse(file, span, GenericsForm::OptionDefaultWithoutPayloadTypeWrittenAs);
-                None
-            }
-        }
-    }
-}
-
-impl TraitTyping<'_, '_> {
-    /// The number of levels of `ty`'s `Repr` (§2 table): the built-in layouts, a tuple, an array and
-    /// an `Option` over parts that have one, a struct or an enum that derives `Repr`. `None` for a
+    /// The number of levels of `ty`'s `Repr` (§2 table): the built-in layouts, a tuple and an array
+    /// over parts that have one, a struct or an enum that derives `Repr`. `None` for a
     /// type without `Repr`.
     pub(in crate::types) fn repr_levels(&mut self, ty: &CheckedType) -> Option<u32> {
         if let Some(structural) = self.structural_repr_levels(ty) {

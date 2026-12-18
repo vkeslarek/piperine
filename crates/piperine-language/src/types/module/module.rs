@@ -760,9 +760,7 @@ impl ModuleTyping<'_, '_> {
             }
             match declared {
                 Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Module(_))) => self.expressions().check(field.value, &ty),
-                // a value of the block is an argument of the one rule: one that does not unify is lifted, `Some` of a `T`
-                // bound to an `Option<T>` param (§3.2.3, §8.1.18, PI-03 AC 2)
-                Some(option @ CheckedType::Option(_)) => self.expressions().check_argument(field.value, &option),
+                // a value of the block is an argument of the one rule: one that does not unify is lifted (§3.2.3, §8.1.18, PI-03 AC 2)
                 Some(plain) if self.expressions().is_param_type(&plain) => self.expressions().check_argument(field.value, &plain),
                 _ => {
                     self.expressions().infer(field.value);

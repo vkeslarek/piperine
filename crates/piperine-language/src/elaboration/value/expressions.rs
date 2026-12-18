@@ -25,16 +25,16 @@ use crate::types::{Callee, CalleeMethod, CheckedType};
 /// The IR type of a type of the subset.
 pub(in crate::elaboration) struct ValueTypes<'a> {
     pub(in crate::elaboration) arena: &'a super::types::TypeArena,
+    /// The design, which says which enum is `T?`.
+    pub(in crate::elaboration) design: &'a crate::pom::Design,
 }
 
 impl ValueTypes<'_> {
     /// The IR type of an `Option` held as one value (`ValueType::Option`) where it is an element of an array or an item of a
     /// tuple, as it is a field of a struct; `None` for any other type. An `Option` of value code is the pair of its halves.
     pub(in crate::elaboration) fn packed_option(&self, ty: &CheckedType) -> Option<ValueType> {
-        match ty {
-            CheckedType::Option(inner) => self.of(inner).or_else(|| self.packed_option(inner)).map(|payload| ValueType::Option(Box::new(payload))),
-            _ => None,
-        }
+        let inner = ty.optional_payload(self.design)?;
+        self.of(inner).or_else(|| self.packed_option(inner)).map(|payload| ValueType::Option(Box::new(payload)))
     }
 
     /// `None` for a type no value has in the IR: a node, a module, an `Option` (a pair of values).
@@ -53,8 +53,9 @@ impl ValueTypes<'_> {
                 Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
             }
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
+            CheckedType::Enum(_) if ty.is_optional(self.design) => None,
             CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.of(part).or_else(|| self.packed_option(part))),
-            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Option(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
+            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
             // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
             CheckedType::Record(_) => None,
             // the elaborator reads types through the substitution (T32): a parameter never reaches the IR
@@ -176,8 +177,8 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *lhs, &[*rhs], origin),
             // an operator on a type parameter is the trait function its bound gives, which the instance dispatches to its `impl`
-            BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.instance_takes_operator_call(&[*operand]) => self.lower_bound_call(scope, expr, item, *operand, &[], origin),
-            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.instance_takes_operator_call(&[*lhs, *rhs]) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),
+            BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.bound_operator_runs_a_body(expr, item, *operand) => self.lower_bound_call(scope, expr, item, *operand, &[], origin),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.bound_operator_runs_a_body(expr, item, *lhs) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),
             // `||` and `&&` of a struct or an enum with no chosen `impl` is never lowered as the `bool` operator: refused by name
             BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, .. } if matches!(self.typed(*lhs), Some(CheckedType::Struct(_) | CheckedType::Enum(_))) => {
                 let span = self.state.design.expression_node(expr).span;
@@ -186,7 +187,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
             BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
-            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if self.typed(*lhs).is_some_and(|ty| ty.is_optional(self.state.design)) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => self.lower_if_let(scope, *cond, then, *else_, ty, None, origin),
             // A condition that reads only key params and constants is folded: only the arm it
@@ -718,8 +719,9 @@ impl ValueLowering<'_, '_, '_> {
         let mut lowered = Vec::new();
         let mut ok = true;
         for (index, (param, slot)) in params.iter().zip(slots.iter().copied()).enumerate() {
-            match self.typed_local(*param) {
-                Some(CheckedType::Option(payload)) => match self.lower_option_slot(scope, slot, &payload, expr) {
+            let local = self.typed_local(*param);
+            match local.as_ref().and_then(|ty| ty.optional_payload(self.state.design)) {
+                Some(payload) => match self.lower_option_slot(scope, slot, payload, expr) {
                     Some(pair) => lowered.extend(pair),
                     None => ok = false,
                 },
@@ -889,7 +891,7 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: crate::pom::PatternId, init: BodyExpressionId, file: FileId, span: Span) -> bool {
         match self.state.design.pattern_node(pat).kind.clone() {
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) => self.digital().lower_text_let(scope, binding, init),
-            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Option(_))) => self.lower_option_let(scope, out, binding, init),
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.typed_local(binding).is_some_and(|ty| ty.is_optional(self.state.design)) => self.lower_option_let(scope, out, binding, init),
             // An iterator or a range holds no value: the name stands for the chain it was bound to (`iterators.rs`).
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) => {
                 self.bind_source(scope, binding, init);

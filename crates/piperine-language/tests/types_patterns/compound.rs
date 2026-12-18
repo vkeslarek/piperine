@@ -104,7 +104,7 @@ fn option_values_and_their_methods_are_typed() {
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     let fault = NamedDeclaration::declaration(&design, "Fault", true);
-    let opt = |t: CheckedType| CheckedType::Option(Box::new(t));
+    let opt = |t: CheckedType| CheckedSource::optional_in(&design, t);
     let got: Vec<CheckedType> = ["a", "b", "c", "f", "g", "s", "n", "u", "v"].iter().map(|n| types.local(NamedDeclaration::declaration(&design, n, false)).cloned().expect("typed")).collect();
     assert_eq!(got, [opt(CheckedType::F64), opt(CheckedType::UnsignedInteger(8)), opt(CheckedType::UnsignedInteger(8)), opt(CheckedType::enumeration(fault)), opt(CheckedType::F64), CheckedType::Bool, CheckedType::Bool, CheckedType::UnsignedInteger(8), CheckedType::F64]);
     assert_eq!(opt(CheckedType::UnsignedInteger(8)).name(&design), "Option<u8>");
@@ -288,7 +288,8 @@ fn if_let_some_binds_the_payload() {
     // The value must be an `Option`; the pattern must be `Some(p)`.
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 1.0; let y = if let Some(v) = x { v } else { 0.0 };");
     assert_eq!(CheckedSource::codes(&d)[0], "E0180", "{src}");
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "x");
+    // a `Some(v)` pattern over a value that is no option is the mismatch of the pattern, as for any variant (NAME-13)
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "Some(v)");
     // `if let` takes any refutable pattern (§1.8.2): `None` is one.
     let src = CheckedSource::source("", "let o: Option<f64> = None; let y = if let None = o { 1.0 } else { 0.0 };");
     CheckedSource::checked(&CheckedSource::design_of(&src), &src);
@@ -298,28 +299,29 @@ fn if_let_some_binds_the_payload() {
 fn every_option_and_bool_row_types_with_a_closure_or_value() {
     // CAT-03 (Appendix H.3 and H.4): the rows, each with its signature. A closure takes the
     // payload as its parameter and its body's type is the result's.
-    let opt = |t: CheckedType| CheckedType::Option(Box::new(t));
-    let rows: [(&str, CalleeMethod, CheckedType); 12] = [
-        ("o.unwrap()", CalleeMethod::Unwrap, CheckedType::UnsignedInteger(8)),
-        ("o.expect(\"it is there\")", CalleeMethod::Expect, CheckedType::UnsignedInteger(8)),
-        ("o.unwrap_or(4)", CalleeMethod::UnwrapOr, CheckedType::UnsignedInteger(8)),
-        ("o.unwrap_or_else(|| 4)", CalleeMethod::UnwrapOrElse, CheckedType::UnsignedInteger(8)),
-        ("o.map(|x| x + 1)", CalleeMethod::Map, opt(CheckedType::UnsignedInteger(8))),
-        ("o.map(|x| 2.5)", CalleeMethod::Map, opt(CheckedType::F64)),
-        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", CalleeMethod::AndThen, opt(CheckedType::F64)),
-        ("o.or(p)", CalleeMethod::Or, opt(CheckedType::UnsignedInteger(8))),
-        ("o.is_some()", CalleeMethod::IsSome, CheckedType::Bool),
-        ("o.is_none()", CalleeMethod::IsNone, CheckedType::Bool),
-        ("c.then(|| 2.5)", CalleeMethod::Then, opt(CheckedType::F64)),
+    // the second field of each row says whether the result is the optional of the type
+    let rows: [(&str, CalleeMethod, CheckedType, bool); 12] = [
+        ("o.unwrap()", CalleeMethod::Unwrap, CheckedType::UnsignedInteger(8), false),
+        ("o.expect(\"it is there\")", CalleeMethod::Expect, CheckedType::UnsignedInteger(8), false),
+        ("o.unwrap_or(4)", CalleeMethod::UnwrapOr, CheckedType::UnsignedInteger(8), false),
+        ("o.unwrap_or_else(|| 4)", CalleeMethod::UnwrapOrElse, CheckedType::UnsignedInteger(8), false),
+        ("o.map(|x| x + 1)", CalleeMethod::Map, CheckedType::UnsignedInteger(8), true),
+        ("o.map(|x| 2.5)", CalleeMethod::Map, CheckedType::F64, true),
+        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", CalleeMethod::AndThen, CheckedType::F64, true),
+        ("o.or(p)", CalleeMethod::Or, CheckedType::UnsignedInteger(8), true),
+        ("o.is_some()", CalleeMethod::IsSome, CheckedType::Bool, false),
+        ("o.is_none()", CalleeMethod::IsNone, CheckedType::Bool, false),
+        ("c.then(|| 2.5)", CalleeMethod::Then, CheckedType::F64, true),
         // An unsuffixed integer literal with no position to take a type from is an `i32`.
-        ("c.then_some(7)", CalleeMethod::ThenSome, opt(CheckedType::Integer(32))),
+        ("c.then_some(7)", CalleeMethod::ThenSome, CheckedType::Integer(32), true),
     ];
     let lets: String = rows.iter().enumerate().map(|(i, (call, ..))| format!("let r{i} = {call}; ")).collect();
     let src = CheckedSource::source("", &format!("let o: Option<u8> = Some(3); let p: Option<u8> = None; let c = 2.0 > 1.0; {lets}"));
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    for (i, (call, method, ty)) in rows.iter().enumerate() {
-        assert_eq!(types.local(NamedDeclaration::declaration(&design, &format!("r{i}"), false)), Some(ty), "{call}");
+    for (i, (call, method, ty, wrapped)) in rows.iter().enumerate() {
+        let wanted = if *wrapped { CheckedSource::optional_in(&design, ty.clone()) } else { ty.clone() };
+        assert_eq!(types.local(NamedDeclaration::declaration(&design, &format!("r{i}"), false)), Some(&wanted), "{call}");
         let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
         assert_eq!(types.method(at), Some(*method), "{call}");
     }

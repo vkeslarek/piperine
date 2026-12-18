@@ -1,6 +1,6 @@
 //! The types of the supported subset, as data.
 
-use crate::pom::{DeclarationId, Design, BodyExpressionId, NumberFamily, PrimitiveType};
+use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, Design, NumberFamily, PrimitiveType};
 
 /// A type of the subset. There is no inference variable but the capture of a function type ([`Capture`]): what is outside
 /// the subset is refused by the checker, never given a `CheckedType`. The one open type is [`CheckedType::Param`], a generic parameter of the
@@ -52,8 +52,6 @@ pub enum CheckedType {
     },
     /// An enum of unit variants deriving `Repr`, by its declaration.
     Enum(Nominal),
-    /// `Option<T>`.
-    Option(Box<CheckedType>),
     /// `(A, B, ..)` (§1.2.4), and `(A,)` of one field.
     Tuple(Vec<CheckedType>),
     /// A discrete carrier of the nature `Bit<value>` (a `signal` or a port). Reading one gives
@@ -240,7 +238,6 @@ impl CheckedType {
     pub fn fits(&self, expected: &CheckedType) -> bool {
         match (self, expected) {
             (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => found.fits(wanted) && found_length.fits(wanted_length),
-            (CheckedType::Option(found), CheckedType::Option(wanted)) => found.fits(wanted),
             // `gnd` is a node of every continuous nature (§6 rule 1): it stands where a node of a nature is wanted, and one such
             // node where any node is (the arms of a node chosen at elaboration, §1.4.7)
             (CheckedType::AnyNode, CheckedType::Node(_)) | (CheckedType::Node(_), CheckedType::AnyNode) => true,
@@ -294,7 +291,6 @@ impl CheckedType {
                 }
                 pairs
             }
-            (CheckedType::Option(found), CheckedType::Option(wanted)) => found.deferred_lengths(wanted),
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.iter().zip(wanted).flat_map(|(found, wanted)| found.deferred_lengths(wanted)).collect(),
             _ => Vec::new(),
         }
@@ -314,7 +310,7 @@ impl CheckedType {
                     out.push(nominal.clone());
                 }
             }
-            CheckedType::Option(inner) | CheckedType::Array(inner, _) => inner.generic_instances(out),
+            CheckedType::Array(inner, _) => inner.generic_instances(out),
             CheckedType::Tuple(items) => items.iter().for_each(|item| item.generic_instances(out)),
             CheckedType::Fn(params, ret, _) => {
                 params.iter().for_each(|param| param.generic_instances(out));
@@ -329,7 +325,7 @@ impl CheckedType {
         match self {
             CheckedType::Param(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } => true,
             CheckedType::Fn(params, ret, _) => params.iter().any(CheckedType::has_param) || ret.has_param(),
-            CheckedType::Option(inner) | CheckedType::Range { element: inner, .. } | CheckedType::Iterator { element: inner, .. } | CheckedType::Carrier { value: inner, .. } => inner.has_param(),
+            CheckedType::Range { element: inner, .. } | CheckedType::Iterator { element: inner, .. } | CheckedType::Carrier { value: inner, .. } => inner.has_param(),
             CheckedType::Tuple(items) => items.iter().any(CheckedType::has_param),
             CheckedType::Record(record) => record.forward.is_some() || record.fields.iter().any(|field| field.value_type.has_param()),
             CheckedType::Array(element, length) => element.has_param() || matches!(length, Length::Generic(_)),
@@ -350,6 +346,41 @@ impl CheckedType {
     /// The struct `decl`, not generic.
     pub fn structure(decl: DeclarationId) -> CheckedType {
         CheckedType::Struct(Nominal::plain(decl))
+    }
+
+    /// Whether the iterator the row `row` yields from a receiver of this type can run backwards, which `Iterator<T>` does not
+    /// write (H.7 rule 3, H.9 names one type): `iter` of an array and `rev` give one that can, `map` and `enumerate` keep the
+    /// receiver's, `filter` gives one that cannot. `None` for a row that yields no iterator, and for `zip`, whose result also depends on its argument.
+    pub fn iterator_result_can_run_backward(&self, row: CalleeMethod) -> Option<bool> {
+        match row {
+            CalleeMethod::ArrayIter | CalleeMethod::IteratorRev => Some(true),
+            CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate => Some(matches!(self, CheckedType::Iterator { reversible: true, .. })),
+            CalleeMethod::IteratorFilter => Some(false),
+            _ => None,
+        }
+    }
+
+    /// The payload type when this is the optional enum `std` declares (`T?`); `None` for any other type.
+    pub fn optional_payload(&self, design: &Design) -> Option<&CheckedType> {
+        let CheckedType::Enum(nominal) = self else { return None };
+        if design.language_items().optional_type_declaration() != Some(nominal.declaration) {
+            return None;
+        }
+        match nominal.arguments.as_slice() {
+            [GenericValue::Type(held)] => Some(held),
+            _ => None,
+        }
+    }
+
+    /// Whether this is the optional enum `std` declares (`T?`).
+    pub fn is_optional(&self, design: &Design) -> bool {
+        self.optional_payload(design).is_some()
+    }
+
+    /// The type `held?` (§3.3): the enum the form stands for, applied to `held`; `None` when `std` declares no such enum.
+    pub fn optional(design: &Design, held: CheckedType) -> Option<CheckedType> {
+        let declaration = design.language_items().optional_type_declaration()?;
+        Some(CheckedType::Enum(Nominal { declaration, arguments: vec![GenericValue::Type(held)] }))
     }
 
     /// The enum `decl`, not generic.
@@ -608,9 +639,9 @@ impl CheckedType {
         self.is_float() || self.is_integer()
     }
 
-    /// Whether this is a type made of parts: a struct, an enum, a tuple, an array or an `Option`.
+    /// Whether this is a type made of parts: a struct, an enum, a tuple or an array.
     pub fn is_composite(&self) -> bool {
-        matches!(self, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) | CheckedType::Option(_))
+        matches!(self, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..))
     }
 
     /// Whether this type is an integer or a float, of a width or of a width a parameter names.
@@ -628,7 +659,7 @@ impl CheckedType {
     pub fn is_value(&self) -> bool {
         match self {
             CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::Unit | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Enum(_) | CheckedType::Struct(_) | CheckedType::Str => true,
-            CheckedType::Option(inner) | CheckedType::Array(inner, _) => inner.is_value(),
+            CheckedType::Array(inner, _) => inner.is_value(),
             CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. } => element.is_value(),
             CheckedType::Tuple(items) => items.iter().all(CheckedType::is_value),
             CheckedType::Fn(..) | CheckedType::Param(_) => true,
@@ -708,7 +739,6 @@ impl CheckedType {
             CheckedType::GenericInteger { signed, width } => format!("{}<{}>", if *signed { "Int" } else { "UInt" }, Length::Generic(width.clone()).name(design)),
             CheckedType::GenericFloat { width } => format!("Float<{}>", Length::Generic(width.clone()).name(design)),
             CheckedType::Enum(_) => self.source_name(design),
-            CheckedType::Option(inner) => format!("Option<{}>", inner.name(design)),
             CheckedType::Tuple(items) => {
                 let names: Vec<String> = items.iter().map(|t| t.name(design)).collect();
                 if items.len() == 1 { format!("({},)", names[0]) } else { format!("({})", names.join(", ")) }

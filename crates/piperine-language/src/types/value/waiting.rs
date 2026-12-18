@@ -1,11 +1,12 @@
-//! The forms that take their type from their position (§1.4.2, §1.4.4): an integer or float literal with no suffix, `None`,
-//! `Some` of such a form and a call of a generic function whose result is what such forms give its type parameter. An argument of a generic call written so teaches the call nothing on its own: the call learns
+//! The forms that take their type from their position (§1.4.2, §1.4.4): an integer or float literal with no suffix, a variant
+//! of a generic enum whose type argument nothing in it gives (`None`), a one-field variant of such an enum over such a form
+//! (`Some(3)`) and a call of a generic function whose result is what such forms give its type parameter. An argument of a generic call written so teaches the call nothing on its own: the call learns
 //! from its other arguments first, then from the type its position gives, and the form takes what they found.
 
-use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
 
 use super::ExpressionTyping;
-use crate::types::CheckedType;
+use crate::types::{CheckedType, GenericValue};
 
 /// A form whose type its position gives, by what it may become.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,10 +15,20 @@ pub(in crate::types) enum WaitingForm {
     Integer,
     /// A float literal with no suffix: any float type.
     Float,
-    /// `None`: any `Option`.
-    Nothing,
-    /// `Some(e)`: an `Option` whose payload `e` may become.
-    Something(Box<WaitingForm>),
+    /// A variant of the generic enum `enumeration` whose type arguments its own fields leave open (`None`), or whose one field
+    /// is of the argument at position `payload.0` and is itself a form that waits (`Some(3)`): any instance of the enum
+    /// whose argument that form may become.
+    Variant {
+        /// The generic enum the variant belongs to.
+        enumeration: DeclarationId,
+        /// The position of the type argument the one field is of, and the form of the field's value; none for a unit variant.
+        payload: Option<(usize, Box<WaitingForm>)>,
+    },
+    /// A tuple written with a part that waits (`(4, false)`): any tuple whose part at that position the part's form may become;
+    /// a part with a type of its own has none.
+    Tuple(Vec<Option<WaitingForm>>),
+    /// An array written with an item that waits (`[1, 2]`): any array whose item type every item's form may become.
+    Array(Vec<Option<WaitingForm>>),
 }
 
 impl WaitingForm {
@@ -27,8 +38,12 @@ impl WaitingForm {
             (_, CheckedType::Param(_)) => true,
             (WaitingForm::Integer, ty) => ty.is_integer(),
             (WaitingForm::Float, ty) => ty.is_float() || matches!(ty, CheckedType::GenericFloat { .. }),
-            (WaitingForm::Nothing, CheckedType::Option(_)) => true,
-            (WaitingForm::Something(payload), CheckedType::Option(inner)) => payload.fits(inner),
+            (WaitingForm::Variant { enumeration, payload }, CheckedType::Enum(nominal)) if nominal.declaration == *enumeration => payload.as_ref().is_none_or(|(position, form)| match nominal.arguments.get(*position) {
+                Some(GenericValue::Type(held)) => form.fits(held),
+                _ => true,
+            }),
+            (WaitingForm::Array(forms), CheckedType::Array(item, _)) => forms.iter().all(|form| form.as_ref().is_none_or(|form| form.fits(item))),
+            (WaitingForm::Tuple(forms), CheckedType::Tuple(items)) => forms.len() == items.len() && forms.iter().zip(items).all(|(form, item)| form.as_ref().is_none_or(|form| form.fits(item))),
             _ => false,
         }
     }
@@ -42,11 +57,52 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Parenthesized(inner) => self.waiting_form(inner),
             BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) => Some(WaitingForm::Integer),
             BodyExpressionKind::Literal(_) if self.bare_float_literal(expr) => Some(WaitingForm::Float),
-            BodyExpressionKind::Path(_) if self.is_none_literal(expr) => Some(WaitingForm::Nothing),
-            BodyExpressionKind::Call { callee, arguments, .. } if arguments.len() == 1 && self.callee_resolution(callee).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => {
-                self.waiting_form(arguments[0].value).map(|payload| WaitingForm::Something(Box::new(payload)))
+            BodyExpressionKind::Path(_) => match self.open_variant(expr)? {
+                (enumeration, None) => Some(WaitingForm::Variant { enumeration, payload: None }),
+                (_, Some(_)) => None,
+            },
+            BodyExpressionKind::Call { callee, arguments, .. } if arguments.len() == 1 && self.open_variant(callee).is_some_and(|(_, payload)| payload.is_some()) => {
+                let (enumeration, position) = self.open_variant(callee)?;
+                let payload = self.waiting_form(arguments[0].value)?;
+                Some(WaitingForm::Variant { enumeration, payload: Some((position?, Box::new(payload))) })
             }
             BodyExpressionKind::Call { callee, arguments, .. } => self.generic_call_form(callee, &arguments),
+            BodyExpressionKind::Tuple(parts) => self.parts_form(&parts).map(WaitingForm::Tuple),
+            BodyExpressionKind::Array(parts) => self.parts_form(&parts).map(WaitingForm::Array),
+            BodyExpressionKind::ArrayRepeat { element, .. } => self.parts_form(&[element]).map(WaitingForm::Array),
+            _ => None,
+        }
+    }
+
+    /// The form of each of `parts`, a tuple's or an array's; `None` when no part waits, for then the whole has a type of its own.
+    fn parts_form(&mut self, parts: &[BodyExpressionId]) -> Option<Vec<Option<WaitingForm>>> {
+        let forms: Vec<Option<WaitingForm>> = parts.iter().map(|part| self.waiting_form(*part)).collect();
+        forms.iter().any(Option::is_some).then_some(forms)
+    }
+
+    /// Whether `expr` is a unit variant of a generic enum, through parentheses (`None`): a value that takes the type of its position.
+    pub(super) fn is_open_unit_variant(&mut self, expr: BodyExpressionId) -> bool {
+        matches!(self.waiting_form(expr), Some(WaitingForm::Variant { payload: None, .. }))
+    }
+
+    /// The generic enum the path `expr` names a variant of, when the variant leaves the enum's type arguments open: a unit
+    /// variant (`None`), or one with one field of one of the enum's own type parameters, with the position of that parameter
+    /// (`Some`). `None` for any other path, a variant of a type that is not generic among them.
+    pub(in crate::types) fn open_variant(&mut self, expr: BodyExpressionId) -> Option<(DeclarationId, Option<usize>)> {
+        let Some(PomResolution::Declaration(variant)) = self.callee_resolution(expr) else { return None };
+        if !matches!(self.state.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) {
+            return None;
+        }
+        let enumeration = self.state.design.declaration_data(variant).parent?;
+        self.state.design.declaration_data(enumeration).generics_span?;
+        let fields = self.fields_of(variant)?;
+        match fields.as_slice() {
+            [] => Some((enumeration, None)),
+            [field] => {
+                let CheckedType::Param(parameter) = field.value_type else { return None };
+                let position = self.generics().generic_signature(enumeration).parameters().iter().position(|candidate| candidate.declaration == parameter)?;
+                Some((enumeration, Some(position)))
+            }
             _ => None,
         }
     }
@@ -72,9 +128,9 @@ impl ExpressionTyping<'_, '_> {
         for (declared, argument) in params.iter().zip(arguments) {
             let form = match declared {
                 declared if *declared == own => self.waiting_form(argument.value)?,
-                CheckedType::Option(inner) if **inner == own => match self.waiting_form(argument.value)? {
-                    WaitingForm::Something(payload) => *payload,
-                    WaitingForm::Nothing => continue,
+                CheckedType::Enum(nominal) if nominal.arguments == [GenericValue::Type(own.clone())] => match self.waiting_form(argument.value)? {
+                    WaitingForm::Variant { enumeration, payload: Some((_, payload)) } if enumeration == nominal.declaration => *payload,
+                    WaitingForm::Variant { enumeration, payload: None } if enumeration == nominal.declaration => continue,
                     form => form,
                 },
                 declared if declared.has_param() => return None,

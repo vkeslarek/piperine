@@ -284,7 +284,7 @@ impl FunctionLowering<'_, '_, '_> {
             steps.push(SymbolicStep::Expression { expression: arms[selected].body, value: true });
             return Some(SymbolicFlow::Next);
         }
-        let subject = if matches!(self.typed(scrutinee), Some(CheckedType::Option(_))) { PatternSubject::RereadPair(scrutinee) } else { PatternSubject::Reread(scrutinee) };
+        let subject = if self.typed(scrutinee).is_some_and(|ty| ty.is_optional(self.state.design)) { PatternSubject::RereadPair(scrutinee) } else { PatternSubject::Reread(scrutinee) };
         for arm in arms {
             let span = self.state.design.expression_node(arm.body).span;
             if arm.guard.is_some() {

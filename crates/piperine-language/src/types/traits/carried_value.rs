@@ -3,7 +3,7 @@
 //! the one of another `impl` (do the two overlap). One reading serves both questions, so a primitive, a struct, an
 //! enum, an `Option`, an array with its length and a tuple with its parts are all told apart by what they are, not by their kind.
 
-use crate::pom::{BodyTypeId, BodyTypeKind, DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PomResolution};
+use crate::pom::{BodyTypeId, BodyTypeKind, DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, PomResolution};
 use crate::types::value::lengths::IntegerFolder;
 use crate::types::{CheckedType, Length};
 
@@ -17,8 +17,6 @@ pub enum CarriedShape {
     Primitive(CheckedType),
     /// A struct or an enum, by its declaration, with the shapes of the arguments it is written with.
     Nominal(DeclarationId, Vec<CarriedShape>),
-    /// `Option<T>` or `T?`.
-    Option(Box<CarriedShape>),
     /// `[T; N]`, the length when it is a number the header writes.
     Array(Box<CarriedShape>, Option<u128>),
     /// `(A, B)`.
@@ -31,7 +29,7 @@ impl CarriedShape {
     /// The shape of the type `written` of `design`.
     pub fn of(design: &Design, written: BodyTypeId) -> CarriedShape {
         match &design.type_node(written).kind {
-            BodyTypeKind::Optional(inner) => CarriedShape::Option(Box::new(Self::of(design, *inner))),
+            BodyTypeKind::Optional(inner) => design.language_items().optional_type_declaration().map_or(CarriedShape::Open, |declaration| CarriedShape::Nominal(declaration, vec![Self::of(design, *inner)])),
             BodyTypeKind::Array { element, len } => CarriedShape::Array(Box::new(Self::of(design, *element)), IntegerFolder::of(design).fold(*len, NESTING)),
             BodyTypeKind::Tuple(items) => CarriedShape::Tuple(items.iter().map(|item| Self::of(design, *item)).collect()),
             BodyTypeKind::Path(path) => Self::of_path(design, *path),
@@ -51,9 +49,6 @@ impl CarriedShape {
         }
         let PomResolution::Declaration(declaration) = segment.resolution else { return CarriedShape::Open };
         match &design.declaration_data(declaration).kind {
-            DeclarationKind::Struct(_) | DeclarationKind::Enum(_) if design.language_items().item(declaration) == Some(LanguageItem::Option) => {
-                arguments.first().map_or(CarriedShape::Open, |inner| CarriedShape::Option(Box::new(Self::of(design, *inner))))
-            }
             DeclarationKind::Struct(_) | DeclarationKind::Enum(_) => CarriedShape::Nominal(declaration, arguments.iter().map(|argument| Self::of(design, *argument)).collect()),
             _ => CarriedShape::Open,
         }
@@ -65,7 +60,6 @@ impl CarriedShape {
             (CarriedShape::Open, _) => true,
             (CarriedShape::Primitive(primitive), other) => primitive == other,
             (CarriedShape::Nominal(declaration, arguments), CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) => nominal.declaration == *declaration && Self::arguments_hold(arguments, &nominal.arguments),
-            (CarriedShape::Option(inner), CheckedType::Option(held)) => inner.holds(held),
             (CarriedShape::Array(element, length), CheckedType::Array(held, held_length)) => element.holds(held) && Self::length_fits(*length, held_length),
             (CarriedShape::Tuple(items), CheckedType::Tuple(held)) => items.len() == held.len() && items.iter().zip(held).all(|(item, held)| item.holds(held)),
             _ => false,
@@ -95,7 +89,6 @@ impl CarriedShape {
             (CarriedShape::Nominal(first, first_arguments), CarriedShape::Nominal(second, second_arguments)) => {
                 first == second && (first_arguments.len() != second_arguments.len() || first_arguments.iter().zip(second_arguments).all(|(first, second)| first.overlaps(second)))
             }
-            (CarriedShape::Option(first), CarriedShape::Option(second)) => first.overlaps(second),
             (CarriedShape::Array(first, first_length), CarriedShape::Array(second, second_length)) => first.overlaps(second) && first_length.zip(*second_length).is_none_or(|(first, second)| first == second),
             (CarriedShape::Tuple(first), CarriedShape::Tuple(second)) => first.len() == second.len() && first.iter().zip(second).all(|(first, second)| first.overlaps(second)),
             _ => false,

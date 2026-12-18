@@ -36,7 +36,7 @@ impl ConstEval<'_, '_> {
         let parts = |types: Vec<CheckedType>| types.iter().try_fold(0usize, |sum, part| self.table_columns(expr, part).map(|columns| sum + columns));
         match ty {
             CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => Ok(1),
-            CheckedType::Option(inner) => self.table_columns(expr, inner),
+            CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.design) => self.table_columns(expr, inner),
             CheckedType::Tuple(items) => parts(items.clone()),
             CheckedType::Array(element, Length::Fixed(length)) => {
                 let length = usize::try_from(*length).map_err(|_| ConstFault::refused(expr, ConstantForm::ArrayTooLongToParse))?;
@@ -62,7 +62,7 @@ impl ConstEval<'_, '_> {
             CheckedType::Bool => Ok(TypeConstant::Bool(self.next_cell(site, cells)?.boolean().map_err(|fault| site.fault(fault))?)),
             CheckedType::UnsignedInteger(bits) => self.read_integer_cell(site, cells, *bits, false),
             CheckedType::Integer(bits) => self.read_integer_cell(site, cells, *bits, true),
-            CheckedType::Option(inner) => self.read_option_cell(site, inner, cells),
+            CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.design) => self.read_option_cell(site, inner, cells),
             CheckedType::Tuple(items) => self.read_cells(site, CompositeKind::Tuple, items, cells),
             CheckedType::Array(element, Length::Fixed(length)) => {
                 let length = usize::try_from(*length).map_err(|_| ConstFault::refused(site.expression, ConstantForm::ArrayTooLongToParse))?;

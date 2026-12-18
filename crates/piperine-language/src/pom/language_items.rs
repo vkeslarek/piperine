@@ -1029,6 +1029,11 @@ impl LanguageItems {
         self.by_item.get(&item).copied()
     }
 
+    /// The declaration the type form `T?` stands for (§3.3): `T?` is that declaration applied to `T`, an enum like any other.
+    pub fn optional_type_declaration(&self) -> Option<DeclarationId> {
+        self.declaration(LanguageItem::Option)
+    }
+
     /// The language item `declaration` is, `None` for any other declaration (a model's own among them).
     pub fn item(&self, declaration: DeclarationId) -> Option<LanguageItem> {
         self.by_declaration.get(&declaration).copied()

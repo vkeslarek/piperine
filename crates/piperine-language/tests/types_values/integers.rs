@@ -356,9 +356,9 @@ fn every_integer_method_row_types_with_its_signature() {
     // CAT-02 AC 1 (Appendix H.1): 13 rows on `UInt<N>` and `Int<N>`; `pow` takes a `u32`;
     // `checked_*` give `Option<Self>`; every other row gives `Self`.
     use piperine_language::types::CalleeMethod::*;
-    type Row = (&'static str, piperine_language::types::CalleeMethod, fn(CheckedType) -> CheckedType);
-    let same: fn(CheckedType) -> CheckedType = |t| t;
-    let option: fn(CheckedType) -> CheckedType = |t| CheckedType::Option(Box::new(t));
+    type Row = (&'static str, piperine_language::types::CalleeMethod, bool);
+    // the third field of a row says whether its result is the optional of `Self`
+    let (same, option) = (false, true);
     let rows: [Row; 13] = [
         ("abs()", IntegerAbs, same),
         ("min(y)", Min, same),
@@ -384,7 +384,7 @@ fn every_integer_method_row_types_with_its_signature() {
         let design = CheckedSource::design_of(&src);
         let types = CheckedSource::checked(&design, &src);
         for (i, (call, method, result)) in rows.iter().enumerate() {
-            assert_eq!(types.local(CheckedSource::binding(&design, &format!("r{i}"))), Some(&result(ty.clone())), "{decl}.{call}");
+            assert_eq!(types.local(CheckedSource::binding(&design, &format!("r{i}"))), Some(&if *result { CheckedSource::optional_in(&design, ty.clone()) } else { ty.clone() }), "{decl}.{call}");
             let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == format!("x.{call}")).unwrap_or_else(|| panic!("{call}"));
             assert_eq!(types.method(at), Some(*method), "{decl}.{call}");
         }

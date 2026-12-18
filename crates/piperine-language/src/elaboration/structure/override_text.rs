@@ -73,19 +73,19 @@ impl StructureLowering<'_, '_, '_> {
                 let value = LiteralText::integer(text).ok_or_else(|| format!("it is not an integer literal of {}, from {low} to {high}", ty.name(self.state.design)))?;
                 if (low..=high).contains(&value) { Ok(TypeConstant::Integer(value)) } else { Err(format!("it is outside the range of {}, from {low} to {high}", ty.name(self.state.design))) }
             }
-            CheckedType::Enum(nominal) => self.variant_constant(ty, nominal.declaration, text),
-            CheckedType::Option(inner) => {
+            CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.state.design) => {
                 let stored = self.values().stored_type(ty).ok_or_else(|| "its type has no value in the IR".to_string())?;
                 let parts = match LiteralWord::some_payload(text) {
                     _ if LiteralWord::is_none(text) => Vec::new(),
                     Some(payload) => vec![self.constant_as(inner, payload.trim())?],
                     None => vec![self.constant_as(inner, text)?],
                 };
-                if matches!(inner.as_ref(), CheckedType::Tuple(_) | CheckedType::Array(..) | CheckedType::Struct(_) | CheckedType::Option(_)) {
+                if matches!(inner, CheckedType::Tuple(_) | CheckedType::Array(..) | CheckedType::Struct(_)) || inner.is_optional(self.state.design) {
                     return Err("the payload is a composite: set its leaves".to_string());
                 }
                 Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored, variant: None, parts })))
             }
+            CheckedType::Enum(nominal) => self.variant_constant(ty, nominal.declaration, text),
             _ => Err("a composite param is set by its leaves".to_string()),
         }
     }

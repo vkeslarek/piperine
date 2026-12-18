@@ -173,7 +173,8 @@ fn control_refuses_a_logic_and_an_option() {
         subject.assert_refused("", "let a = true || q;", "E0180", &[&named, "`bool`"]);
     }
     Subject::STAND_IN.assert_refused("", "let o: Option<u4> = None; if o { }", "E0180", &["`Option<u4>`", "`bool`"]);
-    Subject::STAND_IN.assert_refused("", "let o: Option<u4> = None; let a = o && true;", "E0180", &["`Option<u4>`", "`bool`"]);
+    // `Option` is an ordinary enum (T188): `&&` on it is the call of its `LogicalAnd`, so the `E0180` names the missing trait
+    Subject::STAND_IN.assert_refused("", "let o: Option<u4> = None; let a = o && true;", "E0180", &["`Option<u4>`", "LogicalAnd"]);
 }
 
 #[test]

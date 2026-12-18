@@ -75,7 +75,6 @@ impl Substitution {
                 _ => ty.clone(),
             },
             CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|p| self.apply(p)).collect(), Box::new(self.apply(ret)), capture.clone()),
-            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.apply(inner))),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.apply(item)).collect()),
             CheckedType::Carrier { nature, value } => CheckedType::Carrier { nature: self.replaced_nature(*nature), value: Box::new(self.apply(value)) },
             CheckedType::Struct(nominal) => CheckedType::Struct(self.apply_nominal(nominal)),
@@ -216,7 +215,6 @@ impl GenericsSolver<'_, '_> {
         // the declaration is typed over its own parameters once, for every use (fields, derives, E0186)
         let declared = if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { self.expressions().enum_type(decl, file, span) } else { self.expressions().struct_type(decl, file, span) };
         declared?;
-        self.arguments_have_repr(decl, &arguments, file, span)?;
         let nominal = Nominal { declaration: decl, arguments };
         Some(if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { CheckedType::Enum(nominal) } else { CheckedType::Struct(nominal) })
     }
@@ -303,24 +301,6 @@ impl GenericsSolver<'_, '_> {
             }
         }
         satisfied.then_some(())
-    }
-
-    /// H.8 rule 6, §2 rule 3: `#[derive(Repr)]` on a generic type holds for the instance whose every type
-    /// argument has a `Repr`; one that has none is `E0110` naming the argument. `None` after a refusal.
-    fn arguments_have_repr(&mut self, decl: DeclarationId, arguments: &[GenericValue], file: FileId, span: Span) -> Option<()> {
-        if !self.expressions().derives(decl, crate::pom::LanguageItem::Repr) {
-            return Some(());
-        }
-        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let mut holds = true;
-        for argument in arguments {
-            let GenericValue::Type(ty) = argument else { continue };
-            if !ty.has_param() && self.trait_typing().repr_levels(ty).is_none() {
-                self.checker.coded(file, "E0110", span, format!("`{name}` derives `Repr`, and its argument `{}` has no `Repr` (§2 rule 3)", ty.source_name(self.checker.state.design)), "an argument without `Repr`");
-                holds = false;
-            }
-        }
-        holds.then_some(())
     }
 
     /// The argument `node` for `parameter`: a type for a type or nature parameter, a const for a

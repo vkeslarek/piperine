@@ -5,8 +5,6 @@ front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-spec-closure	C101	run plan-shape names no test composite_shape::name13_ac2_lay_option_t_out_derived_enum_rule
-spec-closure	C102	run lang-types-values names no test options::name13_ac3_t_written_type_position_type_let_field
 spec-closure	C104	run lang-elab-values names no test elaboration_values::elab01_ac1_treat_value_whose_type_has_no_repr
 spec-closure	C105	run lang-elab-values names no test closures::elab01_ac2_closure_reassigned_under_run_time_reassigned_inside
 spec-closure	C106	run lang-elab-values names no test closures::elab01_ac3_closure_captures_local_capture_value_local_had
@@ -256,7 +254,6 @@ spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_ho
 spec-closure	C383	run lang-elab-values names no test evaluation::edge7_recursion_s_type_const_arguments_grow_level
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
 spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
-spec-closure	C76	run transpile-print names no test generics::name07_ac7_two_traits_give_one_type_function_same
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
 spec-closure	C391	run lang-std names no test library::sm19_ac1_declare_behavioral_sources_controls_param_value_f
 spec-closure	C392	run parity-behavior names no test behavioral_sources::sm19_ac2_sensing_source_closure_reads_i_sp_sn

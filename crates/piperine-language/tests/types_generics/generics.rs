@@ -167,13 +167,13 @@ fn a_substitution_replaces_parameters_through_every_part_of_a_type() {
     let declarations = Declarations { design: &design };
     let (t, u, n) = (declarations.parameter("T"), declarations.parameter("U"), declarations.parameter("N"));
     let pair = declarations.item("Pair");
-    let generic = CheckedType::Struct(Nominal { declaration: pair, arguments: vec![GenericValue::Type(CheckedType::Param(t)), GenericValue::Type(CheckedType::Option(Box::new(CheckedType::Param(u))))] });
+    let generic = CheckedType::Struct(Nominal { declaration: pair, arguments: vec![GenericValue::Type(CheckedType::Param(t)), GenericValue::Type(CheckedSource::optional_in(&design, CheckedType::Param(u)))] });
     let array = CheckedType::Array(Box::new(generic.clone()), Length::Generic(ConstTerm::Param(n)));
     let mut inner = Substitution::new();
     inner.bind(t, GenericValue::Type(CheckedType::UnsignedInteger(8)));
     inner.bind(n, GenericValue::Const(ConstTerm::Value(4)));
     let once = inner.apply(&array);
-    let expected_pair = CheckedType::Struct(Nominal { declaration: pair, arguments: vec![GenericValue::Type(CheckedType::UnsignedInteger(8)), GenericValue::Type(CheckedType::Option(Box::new(CheckedType::Param(u))))] });
+    let expected_pair = CheckedType::Struct(Nominal { declaration: pair, arguments: vec![GenericValue::Type(CheckedType::UnsignedInteger(8)), GenericValue::Type(CheckedSource::optional_in(&design, CheckedType::Param(u)))] });
     assert_eq!(once, CheckedType::Array(Box::new(expected_pair), Length::Fixed(4)), "a generic length that becomes a number is fixed");
     let mut outer = Substitution::new();
     outer.bind(u, GenericValue::Type(CheckedType::Bool));
@@ -430,14 +430,16 @@ fn generic_structs_and_enums_type_check_per_instance() {
 }
 
 #[test]
-fn a_generic_repr_type_over_an_argument_without_repr_is_e0110() {
-    // §2 rule 3, H.8 rule 6: `#[derive(Repr)]` on a generic type holds for the arguments that have a `Repr`
+fn a_generic_repr_type_over_an_argument_without_repr_is_refused_where_a_repr_is_needed() {
+    // §2 rule 3, H.8 rule 6: `#[derive(Repr)]` on a generic type holds for the arguments that have a `Repr`. Re-pinned by T188:
+    // `Option<str>` is written in `std`, and `Option` is an ordinary generic enum, so `Cell<str>` is a legal type to write and
+    // the missing `Repr` is judged where a `Repr` is needed: a carrier holding it is `E0112`, not `E0110` at every written use.
     let items = "#[derive(PartialEq, Repr)] struct Cell<T> { v: T }\n";
-    let found = GenericSources::model_errors(&format!("{items}fn f(c: Cell<str>) -> f64 {{ 1.0 }}\n"));
-    assert_eq!(GenericSources::codes_of(&found), ["E0110"], "{found:?}");
-    assert!(found[0].diagnostic.message.contains("`Cell` derives `Repr`, and its argument `str` has no `Repr`"), "{:?}", found[0]);
-    let design = PomSource::with_core(&format!("{HEAD}{items}fn g(c: Cell<u8>) -> f64 {{ 1.0 }}\nfn h(c: Cell<(f64, bool)>) -> f64 {{ 1.0 }}\n"));
-    assert_eq!(Types::check_model(&design), Ok(()), "u8 and a tuple of a float and a bool have layouts");
+    let found = GenericSources::model_errors(&format!("{items}module Top() {{ signal s: Bit<Cell<str>>; }}\n"));
+    assert_eq!(GenericSources::codes_of(&found), ["E0112"], "{found:?}");
+    assert!(found[0].diagnostic.message.contains("has no `Repr`"), "{:?}", found[0]);
+    let design = PomSource::with_core(&format!("{HEAD}{items}fn g(c: Cell<u8>) -> f64 {{ 1.0 }}\nfn h(c: Cell<(f64, bool)>) -> f64 {{ 1.0 }}\nfn k(c: Cell<str>) -> f64 {{ 1.0 }}\n"));
+    assert_eq!(Types::check_model(&design), Ok(()), "u8 and a tuple of a float and a bool have layouts; a function may take a `Cell<str>`");
 }
 
 /// The forms of generics phases C, D and E that stay refused by name.

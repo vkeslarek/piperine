@@ -7,6 +7,7 @@ mod expected_types;
 mod explicit;
 mod integers;
 mod number_widths;
+mod options;
 mod operators;
 mod records;
 mod try_operator;

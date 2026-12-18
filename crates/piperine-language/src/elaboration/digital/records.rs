@@ -563,8 +563,9 @@ impl DigitalLowering<'_, '_, '_> {
     /// The value of the field expression `value` of a record that is no text: an `Option` packed as its presence and its
     /// payload (§19 rule 11, D8), any other value as it is. `None` after a diagnostic.
     fn record_field_value(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
-        match self.typed(value) {
-            Some(CheckedType::Option(payload)) => match self.value_type(&payload) {
+        let typed = self.typed(value);
+        match typed.as_ref().and_then(|ty| ty.optional_payload(self.state.design)) {
+            Some(payload) => match self.value_type(payload) {
                 Some(payload) => self.values().lower_stored(scope, value, &ValueType::Option(Box::new(payload))),
                 None => {
                     let span = self.state.design.expression_node(value).span;

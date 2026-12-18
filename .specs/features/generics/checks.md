@@ -125,7 +125,7 @@ Proof: run srcgen | test generic_structs_and_enums_instantiate_per_argument_list
 
 **C18** - A generic `#[derive(Repr)]` type is laid out per §2 for an argument with `Repr`, and is `E0110` for one without. (GN-06, AC 2; T31, T38)
 Proof: run srcgen | test a_generic_repr_instance_is_laid_out_per_section_2 ... ok
-Proof: run typesgen | test a_generic_repr_type_over_an_argument_without_repr_is_e0110 ... ok
+Proof: run typesgen | test a_generic_repr_type_over_an_argument_without_repr_is_refused_where_a_repr_is_needed ... ok
 
 **C19** - A generic body is checked once at its definition with its parameters opaque (Q1 (c)). (GN-07, AC 1; T18)
 Proof: run typesgen | test a_generic_body_is_checked_once_at_its_definition ... ok

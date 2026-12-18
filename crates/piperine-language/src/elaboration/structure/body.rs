@@ -127,12 +127,11 @@ impl StructureLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(input).clone();
         let DeclarationKind::Port(port) = &data.kind else { return None };
         let written = self.typed_written(port.value_type)?;
-        let default = match &written {
-            crate::types::CheckedType::Option(_) => {
-                let stored = self.values().stored_type(&written)?;
-                self.digital().default_constant(&written, &stored)
-            }
-            _ => None,
+        let default = if written.is_optional(self.state.design) {
+            let stored = self.values().stored_type(&written)?;
+            self.digital().default_constant(&written, &stored)
+        } else {
+            None
         };
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         Some(ParamPlan { declaration: input, name, default, default_over_params: None, where_: None })
@@ -175,11 +174,17 @@ impl StructureLowering<'_, '_, '_> {
     /// rule the checker's templates follow) has no default to give (explicit-unknowns D4: no numeric, `bool` or enum `Default`).
     pub(super) fn absent_option(&mut self, declared: &crate::pom::ParamData) -> Option<TypeConstant> {
         let written = self.typed_written(declared.value_type)?;
-        if crate::types::ParamRequirement::new(declared, Some(&written)).is_required() {
+        if crate::types::ParamRequirement::new(declared, self.is_omittable(&written)).is_required() {
             return None;
         }
         let stored = self.values().stored_type(&written)?;
         self.digital().default_constant(&written, &stored)
+    }
+
+    /// Whether `ty` implements `Omittable` (§3.2.2): a param of it may be left out.
+    fn is_omittable(&self, ty: &crate::types::CheckedType) -> bool {
+        let Some(omitted) = self.state.design.language_items().declaration(crate::pom::LanguageItem::OmittableOmitted) else { return false };
+        self.state.impls.implementation(omitted, ty, &mut |_, _| true).is_some()
     }
 
     /// Lower the body `key` of the module `module`, whose key params hold `keys`, and remember

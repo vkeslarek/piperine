@@ -3,7 +3,7 @@
 //! (§1.6.11), when nothing is left out.
 //!
 //! The judgement is the usual one over rows of patterns: the first column is split into the
-//! constructors of its type (a variant, `Some`/`None`, `true`/`false`, a run of integers, the one
+//! constructors of its type (a variant, `true`/`false`, a run of integers, the one
 //! constructor of a tuple, a struct or an array), each constructor keeps the rows that cover it,
 //! and the columns it opens (its fields) are judged with the rest.
 
@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 use crate::pom::{DeclarationId, DeclarationKind, Design};
 
 use crate::types::value::aggregate::FieldType;
-use crate::types::{Length, Nominal, CheckedType};
+use crate::types::generics::generics::GenericSignature;
+use crate::types::{CheckedType, Length, Nominal, Substitution};
 
 /// What one alternative of a pattern covers of its scrutinee.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,10 +33,6 @@ pub(in crate::types) enum Covers {
     /// A value the checker cannot list: a float, or a `const` it does not fold. It covers nothing
     /// that `missing` counts, so only `_` or a binding completes a `match` over such a type.
     Opaque,
-    /// `None` of an `Option`.
-    Nothing,
-    /// `Some(p)`, with what `p` covers of the payload.
-    Some(Vec<Covers>),
 }
 
 /// One row of the matrix: what one alternative covers in each column.
@@ -75,29 +72,9 @@ impl<'d> Coverage<'d> {
                 });
                 self.missing_rows(rest, &sub).map(|w| Self::prefixed(value.to_string(), w))
             }),
-            CheckedType::Option(inner) => {
-                let none = Self::specialize(rows, |c| match c {
-                    Covers::All | Covers::Nothing => vec![vec![]],
-                    _ => vec![],
-                });
-                if let Some(found) = self.missing_rows(rest, &none) {
-                    return Some(Self::prefixed("None".to_string(), found));
-                }
-                let some = Self::specialize(rows, |c| match c {
-                    Covers::All => vec![vec![Covers::All]],
-                    Covers::Some(alternatives) => alternatives.iter().map(|a| vec![a.clone()]).collect(),
-                    _ => vec![],
-                });
-                let mut columns = vec![(**inner).clone()];
-                columns.extend_from_slice(rest);
-                self.missing_rows(&columns, &some).map(|mut w| {
-                    let rest = w.split_off(1);
-                    Self::prefixed(format!("Some({})", w[0]), rest)
-                })
-            }
-            CheckedType::Enum(Nominal { declaration: decl, .. }) => self.missing_variant(*decl, rest, rows),
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => {
-                let fields = self.layouts.get(decl).cloned().unwrap_or_default();
+            CheckedType::Enum(nominal) => self.missing_variant(nominal, rest, rows),
+            CheckedType::Struct(nominal @ Nominal { declaration: decl, .. }) => {
+                let fields = self.instance_fields(*decl, nominal);
                 let types: Vec<CheckedType> = fields.iter().map(|f| f.value_type.clone()).collect();
                 let name = self.design.declaration_data(*decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                 self.missing_product(&types, rest, rows, |parts| Self::spell_fields(&name, &fields, parts))
@@ -167,12 +144,23 @@ impl<'d> Coverage<'d> {
         format!("{name} {{ {} }}", named.join(", "))
     }
 
+    /// The typed fields of the struct or variant `owner` as the instance `nominal` has them: the declared field types with
+    /// the arguments of `nominal` in the place of the type parameters.
+    fn instance_fields(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<FieldType> {
+        let declared = self.layouts.get(&owner).cloned().unwrap_or_default();
+        if nominal.arguments.is_empty() {
+            return declared;
+        }
+        let substitution = Substitution::of(&GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
+        declared.into_iter().map(|field| FieldType { value_type: substitution.apply(&field.value_type), ..field }).collect()
+    }
+
     /// An enum: each variant is a constructor opening its fields as columns.
-    fn missing_variant(&self, decl: DeclarationId, rest: &[CheckedType], rows: &[Row]) -> Option<Vec<String>> {
-        let data = self.design.declaration_data(decl);
+    fn missing_variant(&self, nominal: &Nominal, rest: &[CheckedType], rows: &[Row]) -> Option<Vec<String>> {
+        let data = self.design.declaration_data(nominal.declaration);
         let enum_name = data.name.as_ref().map_or("", |n| n.text.as_str());
         for variant in data.children.iter().copied().filter(|v| matches!(self.design.declaration_data(*v).kind, DeclarationKind::Variant(_))) {
-            let fields = self.layouts.get(&variant).cloned().unwrap_or_default();
+            let fields = self.instance_fields(variant, nominal);
             let arity = fields.len();
             let sub = Self::specialize(rows, |c| match c {
                 Covers::All => vec![vec![Covers::All; arity]],

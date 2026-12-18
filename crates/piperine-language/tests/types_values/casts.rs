@@ -28,3 +28,12 @@ fn name10_ac2_x_t_has_no_impl_report_e0182() {
         assert!(found.iter().any(|(code, message)| code == "E0182" && message.contains(from) && message.contains(to)), "`{body}`: {found:?}");
     }
 }
+
+#[test]
+fn a_cast_of_a_type_parameter_is_the_as_impl_its_bound_gives() {
+    // `a as f64` through `T: As<f64>` is the bound's `cast` and types as `f64`; a target the bound does not give is `E0182`
+    let items = "fn wide<T: As<f64>>(a: T) -> f64 { a as f64 }\nfn narrow<T: As<f64>>(a: T) -> u8 { a as u8 }";
+    let found = CheckedSource::outcome(&CheckedSource::source(items, "let w = wide(1.5); let n = narrow(1.5);"));
+    assert!(found.iter().filter(|(code, _)| code == "E0182").count() == 1, "{found:?}");
+    assert!(found.iter().any(|(code, message)| code == "E0182" && message.contains("u8")), "{found:?}");
+}

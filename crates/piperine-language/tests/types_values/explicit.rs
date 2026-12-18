@@ -114,19 +114,22 @@ fn the_intrinsics_are_typed_at_the_concrete_type() {
     // `cast` is an `Option<B>` (§22.1.3): `None` when `B` rejects the levels
     let body = "let b = same(3_u8, 4_u8); let c: Option<u2> = cast::<Mode, u2>(Mode::Run); let d = cast::<u8, i8>(3_u8); let e: Option<Mode> = cast(2_u2);";
     let t = CheckedSource::standard_local_types(MODE, body, &["b", "c", "d", "e"]);
+    let design = CheckedSource::standard_design_of(&CheckedSource::source(MODE, body));
     assert_eq!(t[0], CheckedType::Bool);
-    assert_eq!(t[1], CheckedType::Option(Box::new(CheckedType::UnsignedInteger(2))));
-    assert_eq!(t[2], CheckedType::Option(Box::new(CheckedType::Integer(8))));
-    assert!(matches!(&t[3], CheckedType::Option(inner) if matches!(**inner, CheckedType::Enum(_))), "{:?}", t[3]);
+    assert_eq!(t[1], CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(2)));
+    assert_eq!(t[2], CheckedSource::optional_in(&design, CheckedType::Integer(8)));
+    assert!(matches!(CheckedSource::optional_payload_in(&design, &t[3]), Some(CheckedType::Enum(_))), "{:?}", t[3]);
 }
 
 #[test]
 fn a_cast_into_a_sequence_that_holds_an_enum_is_typed() {
     // GAPS L58 closed (generics T55): `cast` is the generic function of `std/values.msl`, so a target that is a tuple or an
     // array holding an enum type-checks as an `Option` of it, like any other target (§22.1.3 rule 1)
-    let t = CheckedSource::standard_local_types(MODE, "let a = cast::<u4, (Mode, u2)>(5_u4); let b = cast::<u4, [Mode; 2]>(5_u4);", &["a", "b"]);
-    assert!(matches!(&t[0], CheckedType::Option(inner) if matches!(&**inner, CheckedType::Tuple(_))), "{:?}", t[0]);
-    assert!(matches!(&t[1], CheckedType::Option(inner) if matches!(&**inner, CheckedType::Array(..))), "{:?}", t[1]);
+    let (items, body) = (MODE, "let a = cast::<u4, (Mode, u2)>(5_u4); let b = cast::<u4, [Mode; 2]>(5_u4);");
+    let t = CheckedSource::standard_local_types(items, body, &["a", "b"]);
+    let design = CheckedSource::standard_design_of(&CheckedSource::source(items, body));
+    assert!(matches!(CheckedSource::optional_payload_in(&design, &t[0]), Some(CheckedType::Tuple(_))), "{:?}", t[0]);
+    assert!(matches!(CheckedSource::optional_payload_in(&design, &t[1]), Some(CheckedType::Array(..))), "{:?}", t[1]);
 }
 
 #[test]

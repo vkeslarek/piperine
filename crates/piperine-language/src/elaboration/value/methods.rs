@@ -137,11 +137,15 @@ impl ValueLowering<'_, '_, '_> {
         }).or_else(|| self.state.constants.bound_impl_arguments(expr, receiver_type))
     }
 
-    /// Whether an operator the checker read through a type parameter's bound is, in this instance, the call of an `impl`: some operand
-    /// is a struct or an enum there. Where every operand is a built-in type (`T` of `a > b` is a `u8`), the operator is the built-in one,
-    /// which `std`'s `impl`s of the number types only describe.
-    pub(super) fn instance_takes_operator_call(&mut self, operands: &[BodyExpressionId]) -> bool {
-        operands.iter().any(|operand| matches!(self.typed(*operand), Some(CheckedType::Struct(_) | CheckedType::Enum(_))))
+    /// Whether an operator the checker read through a type parameter's bound runs, in this instance, the body of an `impl`: the
+    /// `impl` the instance picks for the receiver, written in a crate or the default of its trait, gives the function a body.
+    /// An `impl` whose function is `extern "intrinsic"` (`std/numbers.msl`) runs the engine's operator, and a type with no `impl`
+    /// item, which the check proved to have the trait, has it by a derive, whose body is the structural one: both lower as the
+    /// operator is lowered where no bound is.
+    pub(super) fn bound_operator_runs_a_body(&mut self, expr: BodyExpressionId, item: DeclarationId, receiver: BodyExpressionId) -> bool {
+        let Some(receiver_type) = self.typed(receiver) else { return false };
+        let Some(target) = self.bound_implementation(expr, item, &receiver_type) else { return false };
+        !matches!(&self.state.design.declaration_data(target).kind, DeclarationKind::Fn(function) if function.is_intrinsic())
     }
 
     /// The call `receiver.f(arguments)` through a bound (`Callee::Bound { item }`, the trait's own function): the
@@ -200,7 +204,7 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether the function `target` returns an `Option`, which value code calls as its two halves (MD-67).
     fn returns_option(&self, target: DeclarationId) -> bool {
         match &self.state.design.declaration_data(target).kind {
-            DeclarationKind::Fn(function) => function.return_type.and_then(|written| self.typed_written(written)).is_some_and(|result| matches!(result, CheckedType::Option(_))),
+            DeclarationKind::Fn(function) => function.return_type.and_then(|written| self.typed_written(written)).is_some_and(|result| result.is_optional(self.state.design)),
             _ => false,
         }
     }

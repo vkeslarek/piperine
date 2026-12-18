@@ -82,7 +82,8 @@ fn a_match_that_misses_a_variant_stops_the_build() {
     assert_eq!(faulty.first("E0184").message, "a `match` over `Level` is not exhaustive: `Level::Over` is not covered (§1.8.6)");
     // the first row of the table: an `Option<f64>` is not an `f64`
     let added = ValueFile::refused("types~39ba351d", "", "let limit: Option<f64> = Some(3.3); let x = limit + 1.0; emit(\"r\", x: x);");
-    assert_eq!(added.first("E0180").message, "mismatched types: expected `f64`, found `Option<f64>`");
+    // re-pinned by T188: `Option` is an ordinary enum, so `+` on it is refused as it is on any enum without an `Add` impl
+    assert_eq!(added.first("E0180").message, "mismatched types: `Option<f64>` has no `Add`, so `+` does not apply to it (Appendix H.10 rule 1)");
     let fixed = ValueFile::written("", "let limit: Option<f64> = Some(3.3); let x = limit.unwrap_or(0.0) + 1.0; emit(\"r\", x: x);");
     Printed::holds("4.300000e0", Fields::real(&fixed, "x"), "the fix of the table");
 }
