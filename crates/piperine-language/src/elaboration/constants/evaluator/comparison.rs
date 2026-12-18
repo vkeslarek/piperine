@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use piperine_ir::{TypeConstant};
 use super::{CompositeKind, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{BinaryOperator, BodyExpressionId};
+use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId, DeclarationKind};
 use crate::types::Callee;
 
 impl ConstEval<'_, '_> {
@@ -54,9 +54,8 @@ impl ConstEval<'_, '_> {
     /// `a op b` over two operands one of which is a composite: `==`, `!=`, `<`, `<=`, `>`, `>=`.
     pub(super) fn composite_binary(&self, expr: BodyExpressionId, op: BinaryOperator, a: TypeConstant, b: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let holds = |value: bool| Ok(TypeConstant::Bool(value));
-        // an operator the checker resolved to the function of a written `impl` is that function's value, which a const context does
-        // not run yet (T197): it is refused, never read as the structural comparison of its operands
-        if matches!(self.types.callee(expr), Some(Callee::Method(_) | Callee::Bound { .. })) {
+        // an operator the checker resolved to an `extern "intrinsic"` function of `std` over a composite has no structural reading
+        if matches!(self.types.callee(expr), Some(Callee::Method(_))) {
             return Err(ConstFault::refused(expr, ConstantForm::OperatorOtherThanComparisonOnCompositeValue));
         }
         match op {
@@ -72,5 +71,20 @@ impl ConstEval<'_, '_> {
             },
             _ => Err(ConstFault::refused(expr, ConstantForm::OperatorOtherThanComparisonOnCompositeValue)),
         }
+    }
+
+    /// The function a written `impl` gives the operator `expr` over the left operand `lhs`: the method the check resolved, or the
+    /// item the instance picks through a bound. `None` for a derived impl and an `extern "intrinsic"` one, whose operator is the
+    /// structural one.
+    pub(super) fn written_operator(&mut self, expr: BodyExpressionId, lhs: BodyExpressionId) -> Option<DeclarationId> {
+        let picked = match self.types.callee(expr)? {
+            Callee::Method(function) => function,
+            Callee::Bound { item } => {
+                let receiver = self.typed(lhs)?;
+                self.bound_implementation(expr, item, &receiver)?
+            }
+            _ => return None,
+        };
+        (!matches!(&self.design.declaration_data(picked).kind, DeclarationKind::Fn(function) if function.is_intrinsic())).then_some(picked)
     }
 }

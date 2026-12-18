@@ -301,6 +301,16 @@ impl ExpressionTyping<'_, '_> {
         self.state.traits.library_functions(operator.function_item(), ty)
     }
 
+    /// Whether a bound of the type parameter `param` (or a supertrait of one) is the trait of `operator`, which gives the
+    /// function the operator calls.
+    pub(super) fn bound_gives_operator(&mut self, param: DeclarationId, operator: OperatorTrait) -> bool {
+        let design = self.state.design;
+        let Some(name) = design.language_items().declaration(operator.function_item()).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())) else { return false };
+        let own_trait = design.language_items().declaration(operator.trait_item());
+        let given = self.generics().trait_member_candidates(param, AssociatedName::function(&name));
+        given.iter().any(|(function, _)| self.trait_of_function(*function) == own_trait)
+    }
+
     /// `lhs op rhs` where `lhs` has the type parameter `param`: the call `Tr::f(lhs, rhs)` of the trait its bounds give, the
     /// one call `lhs.f(rhs)` makes (D-10), so the bound's arguments pick the `impl` the instance runs. `E0180` naming the
     /// missing bound when no bound of `param` is the operator's trait.
@@ -309,9 +319,7 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expression(whole);
         let span = design.expression_node(whole).span;
         let name = design.language_items().declaration(operator.function_item()).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone()))?;
-        let own_trait = design.language_items().declaration(operator.trait_item());
-        let given = self.generics().trait_member_candidates(param, AssociatedName::function(&name));
-        if !given.iter().any(|(function, _)| self.trait_of_function(*function) == own_trait) {
+        if !self.bound_gives_operator(param, operator) {
             self.operator_refused(file, span, operator, &CheckedType::Param(param), rhs, true);
             return None;
         }

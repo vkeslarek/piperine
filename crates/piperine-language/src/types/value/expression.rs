@@ -396,6 +396,12 @@ impl ExpressionTyping<'_, '_> {
                 {
                     return self.operator_call(whole, operator, lhs, ty, Some(rhs));
                 }
+                // a value of a type parameter takes `==` from the `PartialEq` its bounds give, which the instance dispatches to its `impl`
+                if let (Some(CheckedType::Param(param)), Some(operator), true) = (&first_ty, OperatorTrait::of_binary(op), first == lhs)
+                    && self.bound_gives_operator(*param, operator)
+                {
+                    return self.operator_call(whole, operator, lhs, &CheckedType::Param(*param), Some(rhs));
+                }
                 match first_ty {
                     Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
                     // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array or an `Option` compares
@@ -544,13 +550,6 @@ impl ExpressionTyping<'_, '_> {
         }
         let source = self.infer(operand);
         let target = target?;
-        // §1.3.7: an enum without fields converts to an integer type; its value is the discriminant.
-        if let Some(CheckedType::Enum(Nominal { declaration: decl, .. })) = &source
-            && target.is_integer()
-            && !self.has_payload(*decl)
-        {
-            return Some(target);
-        }
         if let Some(source) = &source
             && *source != target
             && !self.cast_has_impl(source, &target)
@@ -572,6 +571,17 @@ impl ExpressionTyping<'_, '_> {
     /// impl's self type and its argument read against the two types by the one comparison, the impl's parameters free.
     fn cast_has_impl(&mut self, source: &CheckedType, target: &CheckedType) -> bool {
         let design = self.state.design;
+        // a type parameter casts as its bounds say (`T: As<f64>`), as every item through a bound is read
+        if let CheckedType::Param(param) = source {
+            return self.bound_gives_cast(*param, target);
+        }
+        // §1.3.7: an enum without fields implements `As<uN>` and `As<iN>` by its declaration, as a derive implements a trait
+        if let CheckedType::Enum(Nominal { declaration, .. }) = source
+            && target.is_integer()
+            && !self.has_payload(*declaration)
+        {
+            return true;
+        }
         let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let owners: Vec<DeclarationId> = self.state.traits.impls().iter().filter(|entry| entry.trait_declaration == Some(trait_declaration) && self.state.traits.targets(entry, source)).map(|entry| entry.declaration).collect();
@@ -584,6 +594,17 @@ impl ExpressionTyping<'_, '_> {
             inference.unify(wanted, target);
             let found = inference.found();
             self.state.traits.item(owner, &name).is_some() && found.apply(&self_type).fits(source) && found.apply(wanted).fits(target)
+        })
+    }
+
+    /// Whether a bound of the type parameter `param` is `As<target>`: the `cast` the bound gives, with the target its argument.
+    fn bound_gives_cast(&mut self, param: DeclarationId, target: &CheckedType) -> bool {
+        let design = self.state.design;
+        let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
+        let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let given = self.generics().trait_member_candidates(param, crate::types::AssociatedName::function(&name));
+        given.into_iter().any(|(item, arguments)| {
+            design.declaration_data(item).parent == Some(trait_declaration) && arguments.is_some_and(|arguments| matches!(arguments.values.first(), Some(GenericValue::Type(wanted)) if wanted == target))
         })
     }
 

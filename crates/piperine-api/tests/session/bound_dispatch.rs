@@ -99,6 +99,16 @@ impl BoundDispatchDesign {
         }).collect()
     }
 
+    /// Asserts that `expression` is `wanted` in a param (`a`), in an analog body (`b`) and in a digital body (`r`), with `items`
+    /// written before the modules and after them.
+    fn assert_in_every_position(items: &str, expression: &str, wanted: f64) {
+        let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
+        for (before, after) in [(items, ""), ("", items)] {
+            Self::assert_values(&format!("{before}\n{}\n{after}", Self::driving("", (expression, expression))), wanted, wanted);
+            assert_eq!(Self::emitted(&format!("{before}\n{digital}\n{after}")), [("g".to_string(), wanted)], "`{expression}` in a digital body");
+        }
+    }
+
     /// Asserts that `g` gives 3.0 and `h` 2.0: `a` is 3 V and `b` is 3 + 10 * 2 = 23 V, at the operating point and at the end of
     /// a transient.
     fn assert_three_and_two(design: &str) {
@@ -520,4 +530,39 @@ fn an_operator_through_a_bound_runs_the_impl_of_a_struct_and_the_built_in_of_a_n
     let items = "fn larger<T: PartialOrd>(a: T, b: T) -> T { if a > b { a } else { b } }\nfn negate<T: Neg>(a: T) -> T { -a }\n#[derive(Repr)] struct Q { x: f64 }\nimpl Neg for Q { fn neg(self) -> Q { Q { x: 0.0 - self.x } } }";
     let (a_sum, b_sum) = ("larger(3u8, 200) as f64 + larger(2.5, 1.5)", "larger(3u8, 200) as f64 + larger(2.5, 1.5) + negate(Q { x: 4.0 }).x + negate(2.0)");
     BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (a_sum, b_sum)), 202.5, 196.5);
+}
+
+/// An operator through a bound runs the impl the instance picks, whatever the type is: the derived `PartialOrd` and `PartialEq` of a
+/// struct and of an enum, a written `impl`, a number type (`extern "intrinsic"`) and the built-in `As` of an enum, in a param, an
+/// analog body and a digital body, the items written before and after the modules.
+#[test]
+fn an_operator_through_a_bound_runs_the_impl_the_instance_picks_in_every_position() {
+    let derived = "#[derive(Repr, PartialEq, PartialOrd)] struct S { x: f64, y: u8 }\n#[derive(Repr, PartialEq, PartialOrd)] enum E { A, B, C }\n\
+                   fn less<T: PartialOrd>(a: T, b: T) -> bool { a < b }\nfn at_least<T: PartialOrd>(a: T, b: T) -> bool { a >= b }\n\
+                   fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn differ<T: PartialEq>(a: T, b: T) -> bool { a != b }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let struct_order = [decide("less(S { x: 1.0, y: 2 }, S { x: 1.0, y: 3 })", "1.0"), decide("at_least(S { x: 1.0, y: 2 }, S { x: 1.0, y: 3 })", "10.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(derived, &struct_order, 1.0);
+    let enum_order = [decide("less(E::A, E::C)", "1.0"), decide("less(E::C, E::B)", "10.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(derived, &enum_order, 1.0);
+    let equality = [decide("same(S { x: 1.0, y: 2 }, S { x: 1.0, y: 2 })", "1.0"), decide("differ(S { x: 1.0, y: 2 }, S { x: 2.0, y: 2 })", "10.0"), decide("differ(E::B, E::B)", "100.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(derived, &equality, 11.0);
+    let written = "struct V { x: f64 }\nimpl PartialEq for V { fn eq(self, other: V) -> bool { self.x + 1.0 == other.x } fn ne(self, other: V) -> bool { self.x + 1.0 != other.x } }\n\
+                   impl Add for V { fn add(self, rhs: V) -> V { V { x: self.x * 10.0 + rhs.x } } }\n\
+                   fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn plus<T: Add<T, T>>(a: T, b: T) -> T { a + b }";
+    let by_impl = format!("{} + plus(V {{ x: 2.0 }}, V {{ x: 3.0 }}).x", decide("same(V { x: 1.0 }, V { x: 2.0 })", "1.0"));
+    BoundDispatchDesign::assert_in_every_position(written, &by_impl, 24.0);
+    let numbers = "fn less<T: PartialOrd>(a: T, b: T) -> bool { a < b }\nfn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn plus<T: Add<T, T>>(a: T, b: T) -> T { a + b }";
+    let by_builtin = [decide("less(3u8, 4u8)", "1.0"), decide("same(2.5, 2.5)", "10.0"), "(plus(20u8, 30u8) as f64)".to_string(), decide("less(-3i16, 2i16)", "100.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(numbers, &by_builtin, 161.0);
+}
+
+/// `x as T` is the `As` impl the instance picks: the enum without fields to an integer (its discriminant), and `x as f64` through a bound
+/// `T: As<f64>`, in a param, an analog body and a digital body, the items written before and after the modules.
+#[test]
+fn a_cast_runs_the_as_impl_the_instance_picks_in_every_position() {
+    let discriminant = "enum E { A, B, C }\nfn code(e: E) -> f64 { (e as u8) as f64 }";
+    BoundDispatchDesign::assert_in_every_position(discriminant, "code(E::A) + code(E::C) * 10.0", 20.0);
+    let through_bound = "fn wide<T: As<f64>>(a: T) -> f64 { a as f64 }";
+    BoundDispatchDesign::assert_in_every_position(through_bound, "wide(7u8) + wide(2.5) * 10.0 + wide(-3i16) * 100.0", -268.0);
 }

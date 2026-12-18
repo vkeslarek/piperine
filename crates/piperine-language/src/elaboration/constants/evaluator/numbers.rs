@@ -428,6 +428,10 @@ impl ConstEval<'_, '_> {
             _ => {}
         }
         let right = self.fold(rhs, bindings)?;
+        // an operator a written `impl` gives is that function run over its operands, as a method call is
+        if self.written_operator(expr, lhs).is_some() {
+            return self.method(expr, lhs, &[rhs], bindings);
+        }
         if self.composite_of(left).is_some() || self.composite_of(right).is_some() {
             return self.composite_binary(expr, op, left, right);
         }
