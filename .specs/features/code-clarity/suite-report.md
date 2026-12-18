@@ -54,7 +54,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi` | 2 | 91 | 101 | 0 | 4482 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 76 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 79 | 53 | 0 | 2635 | 0 |
-| `piperine-api` | 6 | 319 | 93 | 1 | 11379 | 172 |
+| `piperine-api` | 6 | 320 | 93 | 1 | 11397 | 172 |
 | `piperine-cli` | 3 | 145 | 10 | 0 | 3872 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 539 | 0 |
 | `piperine-digital-solver` | 3 | 212 | 8 | 0 | 6687 | 0 |
@@ -73,7 +73,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 318 | 40 | 1 | 10519 | 1 |
 | `piperine-transpile` | 6 | 202 | 82 | 1 | 12755 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **83** | **4997** | **653** | **6** | **161092** | **1377** |
+| **total** | **83** | **4998** | **653** | **6** | **161110** | **1377** |
 
 ## Difference
 
@@ -85,7 +85,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-abi` | -9 | +39 | +0 |
 | `piperine-abi-macros` | +1 | +4 | +0 |
 | `piperine-analog-solver` | -10 | +13 | +0 |
-| `piperine-api` | -20 | +91 | -211 |
+| `piperine-api` | -20 | +92 | -211 |
 | `piperine-cli` | -7 | -50 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
 | `piperine-digital-solver` | -13 | +48 | +0 |
@@ -104,7 +104,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-solver` | -49 | -26 | -2 |
 | `piperine-transpile` | -23 | +85 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-291** | **+938** | **-825** |
+| **total** | **-291** | **+939** | **-825** |
 
 The suite is 83 targets, not 374, with 4 985 integration tests, not 4 059, the unit tests rising from 306 to 653 (tests that
 moved into `src/`), and 6 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

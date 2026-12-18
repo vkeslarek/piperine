@@ -2,6 +2,9 @@
 
 use std::cmp::Ordering;
 use piperine_ir::{TypeConstant};
+use piperine_numbers::half::Float16;
+use piperine_numbers::quad::Float128;
+use super::floats::Ieee754;
 use super::{CompositeKind, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
 use crate::pom::{BinaryOperator, BodyExpressionId};
@@ -67,7 +70,7 @@ impl ConstEval<'_, '_> {
                 };
                 holds(equal == (op == BinaryOperator::Eq))
             }
-            BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => match self.ordering(a, b) {
+            BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => match self.ordering_of(self.typed(lhs).as_ref(), a, b) {
                 None => holds(false),
                 Some(order) => holds(match op {
                     BinaryOperator::LessThan => order.is_lt(),
@@ -84,7 +87,7 @@ impl ConstEval<'_, '_> {
     /// when some part compares by one, else structurally.
     fn equal_by_plan(&mut self, expr: BodyExpressionId, own: &CheckedType, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
         match self.equality_plan(own) {
-            EqualityPlan::Structural => Ok(self.equal(a, b)),
+            EqualityPlan::Structural => self.structural_equal(expr, own, a, b),
             EqualityPlan::Written(written) => self.written_equal(expr, written, a, b),
             EqualityPlan::Parts => self.equal_parts(expr, own, a, b),
         }
@@ -115,6 +118,60 @@ impl ConstEval<'_, '_> {
             }
         }
         Ok(true)
+    }
+
+    /// Whether `a` and `b`, values of `own` none of whose parts writes an `impl PartialEq`, are equal part by part, a float of a
+    /// narrow or wide format compared as that format compares (`-0.0 == 0.0`, a NaN equal to nothing).
+    fn structural_equal(&mut self, expr: BodyExpressionId, own: &CheckedType, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
+        if self.composite_of(a).is_some() && self.composite_of(b).is_some() {
+            return self.equal_parts(expr, own, a, b);
+        }
+        Ok(match self.float_order(own, a, b) {
+            Some(order) => order == Some(Ordering::Equal),
+            None => self.equal(a, b),
+        })
+    }
+
+    /// The order of `a` and `b`, values of `own` when it is known, under the derived `PartialOrd`: field by field, each part as its
+    /// own type orders it, the first difference deciding.
+    fn ordering_of(&self, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Option<Ordering> {
+        let Some(own) = own else { return self.ordering(a, b) };
+        let (Some(first), Some(second)) = (self.composite_of(a), self.composite_of(b)) else {
+            return self.float_order(own, a, b).unwrap_or_else(|| self.ordering(a, b));
+        };
+        let types = self.part_types(own, first.kind, first.parts.len());
+        if types.len() < first.parts.len() || types.len() < second.parts.len() {
+            return self.ordering(a, b);
+        }
+        let by_kind = match (first.kind, second.kind) {
+            (CompositeKind::Variant(p), CompositeKind::Variant(q)) => p.cmp(&q),
+            (CompositeKind::Option, CompositeKind::Option) => first.parts.len().cmp(&second.parts.len()),
+            _ => Ordering::Equal,
+        };
+        if by_kind != Ordering::Equal {
+            return Some(by_kind);
+        }
+        for ((left, right), ty) in first.parts.iter().zip(&second.parts).zip(&types) {
+            match self.ordering_of(Some(ty), *left, *right) {
+                Some(Ordering::Equal) => {}
+                other => return other,
+            }
+        }
+        Some(first.parts.len().cmp(&second.parts.len()))
+    }
+
+    /// The IEEE 754 order of `a` and `b` when `own` is a float of the narrow or the wide format (the outer `None` otherwise); the
+    /// inner `None` is a NaN, which orders against nothing.
+    fn float_order(&self, own: &CheckedType, a: TypeConstant, b: TypeConstant) -> Option<Option<Ordering>> {
+        if !own.is_other_float() {
+            return None;
+        }
+        let (x, y) = (Self::float_pattern(a)?, Self::float_pattern(b)?);
+        Some(match own {
+            CheckedType::F32 => f32::from_pattern(x).partial_cmp(&f32::from_pattern(y)),
+            CheckedType::F16 => Float16::from_pattern(x).partial_cmp(&Float16::from_pattern(y)),
+            _ => Float128::from_pattern(x).partial_cmp(&Float128::from_pattern(y)),
+        })
     }
 
     /// The types of the `count` parts of a composite of `kind` that is a value of `own`.

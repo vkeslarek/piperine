@@ -71,7 +71,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The bit pattern of the float `constant` of format `ty`.
-    fn float_pattern(constant: TypeConstant) -> Option<u128> {
+    pub(super) fn float_pattern(constant: TypeConstant) -> Option<u128> {
         match constant {
             TypeConstant::FloatBits(bits) => Some(bits),
             TypeConstant::Real(real) => Some(u128::from(real.get().to_bits())),

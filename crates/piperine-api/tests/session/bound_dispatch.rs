@@ -593,3 +593,21 @@ fn a_derived_equality_compares_each_part_through_its_own_impl_in_every_position(
     let by_option = [decide("some(1.0, 1) == some(1.0, 9)", "1.0"), decide("some(1.0, 1) == some(2.0, 1)", "10.0"), decide("some(1.0, 1) == none()", "100.0"), decide("none() == some(1.0, 1)", "1000.0"), decide("none() == none()", "10000.0"), decide("same(some(1.0, 1), some(1.0, 9))", "100000.0"), decide("some(1.0, 1) != some(2.0, 1)", "1000000.0")].join(" + ");
     BoundDispatchDesign::assert_in_every_position(&optional, &by_option, 1_110_001.0);
 }
+
+/// A derived `PartialOrd` over `f32` and `f64` fields, mixed with an integer field, orders field by field, the first difference
+/// deciding, through the four comparison operators of a `T: PartialOrd` bound, and a derived `==` over an `f32` field reads
+/// `0.0 == -0.0`, in a param, an analog body and a digital body.
+#[test]
+fn a_derived_order_over_float_fields_decides_at_the_first_difference_in_every_position() {
+    let items = "#[derive(PartialEq, PartialOrd)] struct H { v: f32 }\n#[derive(PartialEq, PartialOrd)] struct D { v: f64 }\n#[derive(PartialEq, PartialOrd)] struct M { a: u8, v: f32, w: f64 }\n\
+                 fn less<T: PartialOrd>(a: T, b: T) -> bool { a < b }\nfn le<T: PartialOrd>(a: T, b: T) -> bool { a <= b }\nfn gt<T: PartialOrd>(a: T, b: T) -> bool { a > b }\nfn ge<T: PartialOrd>(a: T, b: T) -> bool { a >= b }\nfn same<T: PartialEq>(a: T, b: T) -> bool { a == b }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let m = |a: u8, v: &str, w: &str| format!("M {{ a: {a}, v: {v}, w: {w} }}");
+    let ordered = [
+        decide("less(H { v: 0.1 }, H { v: 0.2 })", "1.0"), decide("less(H { v: 0.2f32 }, H { v: 0.1f32 })", "1000000.0"), decide("less(D { v: 0.1 }, D { v: 0.2 })", "10.0"),
+        decide("le(H { v: 0.5 }, H { v: 0.5 })", "100.0"), decide("gt(H { v: 0.7 }, H { v: 0.5 })", "1000.0"), decide("ge(H { v: 0.3 }, H { v: 0.7 })", "2000000.0"),
+        decide(&format!("less({}, {})", m(1, "0.9", "0.1"), m(2, "0.1", "0.0")), "10000.0"), decide(&format!("gt({}, {})", m(1, "0.5", "0.9"), m(1, "0.5", "0.1")), "100000.0"),
+        decide(&format!("ge({}, {})", m(1, "0.5", "0.1"), m(1, "0.5", "0.1")), "20000000.0"), decide("same(H { v: 0.0 }, H { v: -0.0 })", "200000000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &ordered, 220_111_111.0);
+}
