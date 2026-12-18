@@ -23,6 +23,10 @@ impl<'d, 't> Elaboration<'d, 't> {
         let own = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let Some(parent) = data.parent else { return own };
         // an `impl` with parameters is told apart by the arguments of its instances
+        // a default function of a trait is named by the trait, so two traits of one default `get` stay two functions
+        if matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_)) {
+            return FunctionName::of(&self.declaration_path(parent), None, &own, "");
+        }
         let DeclarationKind::Impl(owner) = &self.state.design.declaration_data(parent).kind else { return own };
         // an `impl` with parameters is told apart by the arguments of its instances, and a trait `impl` also by its type and
         // its trait arguments (`impl BitAnd for Logic<N>` and `impl BitAnd<UInt<N>, Logic<N>> for Logic<N>` give two `bitand`)

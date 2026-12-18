@@ -6766,7 +6766,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `generics::trait_items_of_one_name_print_distinct_rust_names` passes: two traits with one item name on a type, and two traits of one name in two modules, both compile and each runs its own item (`transpile-print`)
+- [x] `generics::trait_items_of_one_name_print_distinct_rust_names` passes: two traits with one item name on a type, and two traits of one name in two modules, both compile and each runs its own item (`transpile-print`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/print/generics.rs`
 **Gate**: Build; Run transpile-print

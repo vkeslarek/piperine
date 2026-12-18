@@ -406,6 +406,24 @@ fn an_inherent_function_comes_before_a_trait_function_of_its_name_in_either_orde
     }
 }
 
+/// Two traits that give `S` a `get`, a `K` and a default `dflt` of one name, and two traits of one name in two modules: each
+/// runs its own item, in either order of the `impl`s, in a param (`a`) and in an analog body (`b`). `via_one` is
+/// `get + K + dflt / 10` of the first trait, 11.6 for `m1::T` and 22.7 for `m2::T`; `a` and `b` are `via_one + 1000 * via_two`.
+#[test]
+fn two_traits_that_give_one_type_an_item_of_one_name_run_their_own_items_in_either_order() {
+    let (first, second) = ("impl m1::T for S { fn get(self) -> f64 { self.a + 1.0 } const K: f64 = 10.0; }", "impl m2::T for S { fn get(self) -> f64 { self.a + 2.0 } const K: f64 = 20.0; }");
+    for impls in [format!("{first}\n{second}"), format!("{second}\n{first}")] {
+        let items = format!(
+            "mod m1 {{ pub trait T {{ fn get(self) -> f64; fn dflt(self) -> f64 {{ 1.0 }} const K: f64; }} }}\n\
+             mod m2 {{ pub trait T {{ fn get(self) -> f64; fn dflt(self) -> f64 {{ 2.0 }} const K: f64; }} }}\n\
+             #[derive(Repr)] struct S {{ a: f64 }}\n{impls}\n\
+             fn one<X: m1::T>(t: X) -> f64 {{ t.get() + X::K + t.dflt() * 0.1 }}\nfn two<X: m2::T>(t: X) -> f64 {{ t.get() + X::K + t.dflt() * 0.1 }}"
+        );
+        let sum = "one(S { a: 0.5 }) + 1000.0 * two(S { a: 0.5 })";
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, (sum, sum)), 22711.6, 22711.6);
+    }
+}
+
 /// `impl S { const K }` and `impl A for S { const K }`: `S::K` is the inherent `K` (5) whichever `impl` is written first
 /// (§3.7.8).
 #[test]

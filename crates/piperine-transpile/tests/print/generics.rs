@@ -364,3 +364,20 @@ fn name07_ac7_two_traits_give_one_type_function_same() {
     let with_inherent = [items[0].clone(), items[1].clone(), (FunctionName::of("Cell", None, "get", ""), 3.5)];
     assert_eq!(TraitItems::run(&with_inherent), ["1.5", "2.5", "3.5"]);
 }
+
+#[test]
+fn trait_items_of_one_name_print_distinct_rust_names() {
+    // T533: two traits with one item name on a type, and two traits of one name in two modules, the items a function and a
+    // constant (a function of no argument) alike, print distinct Rust names, each running its own item; the trait arguments of
+    // two `impl`s of one trait still tell them apart
+    let items = [
+        (FunctionName::of("Cell", Some("m1::T"), "get", ""), 1.0),
+        (FunctionName::of("Cell", Some("m2::T"), "get", ""), 2.0),
+        (FunctionName::of("Cell", Some("m1::T"), "K", ""), 10.0),
+        (FunctionName::of("Cell", Some("m2::T"), "K", ""), 20.0),
+        (FunctionName::of("Cell", Some("m1::A"), "K", ""), 30.0),
+        (FunctionName::of("Cell", Some("m1::A"), "get", "::<f64>"), 40.0),
+        (FunctionName::of("Cell", Some("m1::A"), "get", "::<u8>"), 50.0),
+    ];
+    assert_eq!(TraitItems::run(&items), ["1", "2", "10", "20", "30", "40", "50"]);
+}
