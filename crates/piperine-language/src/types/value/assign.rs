@@ -21,7 +21,7 @@ struct Root {
 
 /// What the checker records about places while it types a body (§1.5.12).
 #[derive(Debug, Default)]
-pub(super) struct Places {
+pub(in crate::types) struct Places {
     /// The spans of the closures whose body is being typed, the innermost last.
     closures: Vec<Span>,
     /// The locals some assignment of the body writes: the elaborator makes exactly these assignable.
@@ -43,12 +43,17 @@ pub(in crate::types) struct WrittenValue {
 
 impl Places {
     /// A closure whose body starts being typed.
-    pub(super) fn enter_closure(&mut self, span: Span) {
+    pub(in crate::types) fn enter_closure(&mut self, span: Span) {
         self.closures.push(span);
     }
 
+    /// Whether the code being typed is inside a closure.
+    pub(super) fn in_closure(&self) -> bool {
+        !self.closures.is_empty()
+    }
+
     /// The closure whose body was being typed is done.
-    pub(super) fn leave_closure(&mut self) {
+    pub(in crate::types) fn leave_closure(&mut self) {
         self.closures.pop();
     }
 

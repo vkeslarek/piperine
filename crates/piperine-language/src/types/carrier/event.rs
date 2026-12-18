@@ -70,10 +70,20 @@ impl CarrierTyping<'_, '_> {
     /// is an `Event` when `ev` is and `guard` is a `bool`; such an `Event` is judged where it
     /// stands, like any other. Otherwise both operands are `bool`.
     pub(in crate::types) fn logical(&mut self, whole: BodyExpressionId, is_and: bool, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
-        let file = self.file_of_expression(whole);
-        let span = self.state.design.expression_node(whole).span;
         let in_event_position = self.state.values.event_slot() == Some(whole);
         let left = self.infer_event_position(lhs);
+        // the right operand is the closure `|| rhs` of `LogicalOr` or `LogicalAnd` (H.10): a name it captures is no place (§1.5.12)
+        let closure = self.state.design.expression_node(rhs).span;
+        self.state.values.places.enter_closure(closure);
+        let typed = self.logical_right(whole, (is_and, in_event_position), (lhs, rhs), left);
+        self.state.values.places.leave_closure();
+        typed
+    }
+
+    /// The type of `a || b` or `a && b` once `a` has the type `left` and `b` is read as the closure it is.
+    fn logical_right(&mut self, whole: BodyExpressionId, (is_and, in_event_position): (bool, bool), (lhs, rhs): (BodyExpressionId, BodyExpressionId), left: Option<CheckedType>) -> Option<CheckedType> {
+        let file = self.file_of_expression(whole);
+        let span = self.state.design.expression_node(whole).span;
         match (is_and, left) {
             (true, Some(CheckedType::Event)) => {
                 let outer = self.state.values.replace_in_guard(true);
@@ -91,8 +101,8 @@ impl CarrierTyping<'_, '_> {
             // `bool && Event` in an event position says where the event goes (§13 rule 1).
             (_, Some(CheckedType::Bool)) if in_event_position => match self.infer_event_position(rhs) {
                 Some(CheckedType::Event) if is_and => {
-                    let message = "`&&` with a `bool` on the left and an `Event` on the right: the event goes on the left, `ev && guard` (§13 rule 1)".to_string();
-                    self.coded(file, "E0440", span, message, "a `bool` guards nothing here");
+                    let message = "mismatched types: `bool` has no `LogicalAnd<Event>`, so `&&` does not apply to a `bool` and an `Event`: the event goes on the left, `ev && guard` (§13 rule 1, Appendix H.10)".to_string();
+                    self.coded(file, "E0180", span, message, "an operator no `impl` gives");
                     None
                 }
                 Some(CheckedType::Event) => {
@@ -110,6 +120,8 @@ impl CarrierTyping<'_, '_> {
                 self.infer_event_position(rhs);
                 None
             }
+            // a struct, an enum or a type parameter takes `||` and `&&` from its `impl` of `LogicalOr` or `LogicalAnd` (H.10)
+            (_, Some(ty)) if matches!(ty, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_)) => self.expressions().logical_operator_call(whole, is_and, &ty, rhs),
             (_, left) => {
                 if let Some(other) = left.filter(|t| *t != CheckedType::Bool) {
                     self.checker.mismatch(file, self.checker.state.design.expression_node(lhs).span, &CheckedType::Bool, &other);
@@ -121,7 +133,7 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// `!` on an `Event`, `operand` the event: inside a guard or a reaction body the event reads
-    /// as a `bool` and `!` is the ordinary one (§13 rules 2 and 9); anywhere else `E0440` (§13
+    /// as a `bool` and `!` is the ordinary one (§13 rules 2 and 9); anywhere else `E0180` naming the missing `Not` (§13
     /// rule 1).
     pub(in crate::types) fn negated_event(&mut self, whole: BodyExpressionId, operand: BodyExpressionId) -> Option<CheckedType> {
         if self.reads_events() {
@@ -131,8 +143,8 @@ impl CarrierTyping<'_, '_> {
         }
         let file = self.file_of_expression(whole);
         let span = self.state.design.expression_node(whole).span;
-        let message = "`!` applied to an `Event` outside a guard or a reaction body: `!` applies to a `bool` (§13 rule 1)".to_string();
-        self.coded(file, "E0440", span, message, "`!` on an `Event`");
+        let message = "mismatched types: `Event` has no `Not`, so `!` does not apply to it outside a guard or a reaction body (§13 rule 1, Appendix H.10)".to_string();
+        self.coded(file, "E0180", span, message, "an operator no `impl` gives");
         None
     }
 

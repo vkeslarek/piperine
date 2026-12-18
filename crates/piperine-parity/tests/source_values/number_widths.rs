@@ -104,6 +104,7 @@ impl Reference for SingleReference {
             "sub" => x - y,
             "mul" => x * y,
             "div" => x / y,
+            "rem" => x % y,
             "min" => x.min(y),
             "max" => x.max(y),
             "atan2" => x.atan2(y),
@@ -224,6 +225,7 @@ impl Reference for ExactReference {
             "sub" => oracle.subtract(x, y),
             "mul" => oracle.multiply(x, y),
             "div" => oracle.divide(x, y),
+            "rem" => oracle.remainder_truncated(x, y),
             "min" => oracle.minimum(x, y),
             "max" => oracle.maximum(x, y),
             "hypot" => oracle.hypot(x, y),
@@ -363,9 +365,11 @@ impl FloatTable<'_> {
         let ty = reference.name();
         let (a, b, c) = (self.decimal("2.5"), self.decimal("0.1"), self.decimal("-3.75"));
         let mut cases = Vec::new();
-        for (row, symbol) in [("add", "+"), ("sub", "-"), ("mul", "*"), ("div", "/")] {
+        for (row, symbol) in [("add", "+"), ("sub", "-"), ("mul", "*"), ("div", "/"), ("rem", "%")] {
             cases.push(self.float(row, &format!("xa {symbol} xb"), reference.binary(row, a, b)));
         }
+        // NAME-07 AC 4: `%` of two floats of one width is the truncated remainder, with the sign of the dividend
+        cases.push(self.float("rem_negative", "xc % xa", reference.binary("rem", c, a)));
         for (row, symbol) in [("lt", "<"), ("le", "<="), ("gt", ">"), ("ge", ">="), ("eq", "=="), ("ne", "!=")] {
             cases.push(self.boolean(row, &format!("xa {symbol} xb"), reference.compares(row, a, b)));
         }
@@ -392,7 +396,7 @@ impl FloatTable<'_> {
         }
         self.casts(&mut cases, a, c);
         // the same expressions over consts, folded at elaboration, are the values the run commits (CV-36)
-        for (row, expression) in [("k_add", "KA + KB"), ("k_mul", "KA * KB"), ("k_div", "KA / KB"), ("k_sin", "KC.sin()"), ("k_floor", "KC.floor()")].into_iter().filter(|(row, _)| reference.transcendental() || *row != "k_sin") {
+        for (row, expression) in [("k_add", "KA + KB"), ("k_mul", "KA * KB"), ("k_div", "KA / KB"), ("k_rem", "KA % KB"), ("k_rem_negative", "KC % KA"), ("k_sin", "KC.sin()"), ("k_floor", "KC.floor()")].into_iter().filter(|(row, _)| reference.transcendental() || *row != "k_sin") {
             let twin = cases.iter().find(|case| case.name == row.trim_start_matches("k_")).expect("the run's twin").expected.clone();
             cases.push(WidthCase { name: row.into(), carrier_type: ty.into(), zero: "0.0".into(), expression: expression.into(), expected: twin });
         }
@@ -796,4 +800,22 @@ fn a_param_of_each_width_holds_its_exact_default() {
     assert_eq!(committed[1], ValueBytes::of_pattern(half.decimal("0.1"), 2));
     assert_eq!(committed[2], ValueBytes::of_limbs(&[12345, 0, 0, 0]));
     assert_eq!(committed[3], ValueBytes::of_pattern(quad.decimal("0.1"), 16));
+}
+
+#[test]
+fn name07_ac4_applied_two_floats_one_width_f16_f32() {
+    // NAME-07 AC 4: `%` of two floats of one width is the truncated remainder, with the sign of the dividend: `-3.75 % 2.5` is
+    // exactly -1.25 (`f16` 0xBD00, `f32` 0xBF A0 00 00) from a carrier and folded from consts, and `2.5 % 0.1` is the remainder of
+    // the two rounded operands, which the exact reference computes, from a carrier and folded
+    let negative = [("f16.msl", ValueBytes::of_pattern(0xBD00, 2)), ("f32.msl", ValueBytes::of_pattern(0xBFA0_0000, 4))];
+    for (file, wanted) in negative {
+        assert_eq!(widths::WidthBench::first_commits(file, &["rem_negative", "k_rem_negative"]), vec![wanted.clone(), wanted], "{file}: -3.75 % 2.5");
+    }
+    let single = SingleReference.binary("rem", u128::from(2.5f32.to_bits()), u128::from(0.1f32.to_bits()));
+    let half = FloatTable { reference: &ExactReference { format: BinaryFormat::HALF, name: "f16" } };
+    let (a, b) = (half.decimal("2.5"), half.decimal("0.1"));
+    let exact_half = ExactOracle::new(BinaryFormat::HALF).remainder_truncated(a, b);
+    for (file, wanted) in [("f16.msl", ValueBytes::of_pattern(exact_half, 2)), ("f32.msl", ValueBytes::of_pattern(single, 4))] {
+        assert_eq!(widths::WidthBench::first_commits(file, &["rem", "k_rem"]), vec![wanted.clone(), wanted], "{file}: 2.5 % 0.1");
+    }
 }

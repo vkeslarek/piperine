@@ -7,7 +7,7 @@
 //! for that `impl`.
 
 use crate::msl::words::PathWord;
-use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FnParamData, GenericParamData, PomResolution};
+use crate::pom::{BodyArgument, BodyTypeId, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FnParamData, GenericParamData, PomResolution};
 
 use std::ops::ControlFlow;
 
@@ -18,7 +18,7 @@ use crate::types::traits::derives::DerivedTrait;
 use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, GenericSignature, GenericValue, Substitution, TraitArguments};
 
 /// What the lookup of an item through a type gives.
-enum AssociatedLookup {
+pub(super) enum AssociatedLookup {
     /// One candidate, which the instance dispatches.
     Read(AssociatedRead),
     /// No trait gives the item through this type: it is read or called as the path names it (a free item).
@@ -39,10 +39,54 @@ impl From<Option<AssociatedRead>> for AssociatedLookup {
 impl ExpressionTyping<'_, '_> {
     /// Judges the read `expr` of the constant `constant` through a type, and records how the instance dispatches it. Nothing
     /// is recorded for a constant that is no trait's (a free `const`, an inherent `impl`'s), which is read as it is named.
-    pub(super) fn associated_constant(&mut self, expr: BodyExpressionId, constant: DeclarationId) {
-        if let AssociatedLookup::Read(read) = self.associated_item(expr, None, constant, &[]) {
-            self.record_read(expr, read);
+    pub(super) fn associated_constant(&mut self, expr: BodyExpressionId, constant: DeclarationId, declared: BodyTypeId) -> Option<CheckedType> {
+        match self.associated_item(expr, None, constant, &[]) {
+            AssociatedLookup::Read(read) => {
+                let value = self.associated_constant_type(&read, declared);
+                self.record_read(expr, read);
+                value
+            }
+            AssociatedLookup::AsNamed if self.written_for_other_arguments(expr, constant) => {
+                self.unimplemented_item(expr, expr);
+                None
+            }
+            AssociatedLookup::Refused => None,
+            _ => self.lower_type(declared),
         }
+    }
+
+    /// The type of the constant `read` names, as its trait declares it with `Self` the type it is read through and the trait's
+    /// parameters the arguments the read gives it (`T::ZERO` of `T: Zero` is a `T`, though the trait writes `Self`).
+    fn associated_constant_type(&mut self, read: &AssociatedRead, declared: BodyTypeId) -> Option<CheckedType> {
+        let value = self.lower_type(declared)?;
+        let Some(trait_declaration) = self.trait_declaring(read.item) else { return Some(value) };
+        let values = match read.implementation {
+            Some(entry) => BoundCheck::new(self).impl_header(entry, trait_declaration, &read.receiver).map_or_else(Vec::new, |(_, header)| header),
+            None => read.arguments.values.clone(),
+        };
+        let mut substitution = Substitution::of(&self.generics().generic_signature(trait_declaration), &values);
+        substitution.bind(trait_declaration, GenericValue::Type(read.receiver.clone()));
+        Some(substitution.apply(&value))
+    }
+
+    /// Whether the path `callee` writes arguments on its owner type (`W::<4>::z()`) and `item` is an item of an `impl` of a trait:
+    /// the path then reached an `impl` written for other arguments, not one the lookup of §3.7.8 found for `W<4>`.
+    fn written_for_other_arguments(&mut self, callee: BodyExpressionId, item: DeclarationId) -> bool {
+        let design = self.state.design;
+        let in_impl = design.declaration_data(item).parent.is_some_and(|parent| matches!(&design.declaration_data(parent).kind, DeclarationKind::Impl(data) if data.trait_.is_some()));
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return false };
+        let written = matches!(design.path_node(*path).segments.as_slice(), [.., owner, _] if owner.arguments.is_some());
+        in_impl && written && matches!(self.path_owner_type(callee), Some(CheckedType::Struct(_) | CheckedType::Enum(_)))
+    }
+
+    /// `E0187` at `expr` for the item the path `callee` names through a type no `impl` of its trait is written for (§3.7.8).
+    fn unimplemented_item(&mut self, expr: BodyExpressionId, callee: BodyExpressionId) {
+        let design = self.state.design;
+        let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return };
+        let [.., owner, member] = design.path_node(*path).segments.as_slice() else { return };
+        let message = format!("`{}` with the arguments written here does not implement the trait that gives `{}` (§3.7.8)", owner.name.text, member.name.text);
+        self.checker.coded(file, "E0187", span, message, "a type that does not implement the trait");
     }
 
     /// The call `expr` of the function `function` with no `self` through a type (`W::f(..)`, `Self::f(..)`, `S::f(..)`,
@@ -65,12 +109,17 @@ impl ExpressionTyping<'_, '_> {
                     return ControlFlow::Continue(own);
                 }
                 let Some((params, ret)) = self.associated_signature(&read) else { return ControlFlow::Break(None) };
+                let (params, ret, read) = self.settle_implementation_parameters(read, params, ret, args);
                 let item = read.item;
                 self.record_read(callee, read);
                 ControlFlow::Break(self.finish_call(expr, callee, item, params, ret, args))
             }
             // a trait's own function no candidate gives: the type does not implement its trait
             AssociatedLookup::AsNamed if self.trait_declaring(function).is_some() => {
+                self.unimplemented_call(expr, callee, args);
+                ControlFlow::Break(None)
+            }
+            AssociatedLookup::AsNamed if self.written_for_other_arguments(callee, function) => {
                 self.unimplemented_call(expr, callee, args);
                 ControlFlow::Break(None)
             }
@@ -82,7 +131,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Records the read `read` of the path `expr` for the instance to dispatch, and reaches every item it may dispatch to, as a
     /// call through a bound reaches every `impl`'s function.
-    fn record_read(&mut self, expr: BodyExpressionId, read: AssociatedRead) {
+    pub(super) fn record_read(&mut self, expr: BodyExpressionId, read: AssociatedRead) {
         self.reach(read.item);
         let implementations = self.state.traits.implementations_of(read.item);
         implementations.into_iter().for_each(|implementation| self.reach(implementation));
@@ -253,7 +302,7 @@ impl ExpressionTyping<'_, '_> {
     /// `S::NAME` at `expr` through the named type `owner_type`: the ranks of the lookup on that type. Rank 1 is read as it is
     /// named; one `impl` of a trait in rank 2, once a call's arguments `arguments` narrowed them, is the read's; two are `E0164`,
     /// naming each `impl` by its trait's arguments.
-    fn item_through_type(&mut self, expr: BodyExpressionId, owner_type: &CheckedType, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
+    pub(super) fn item_through_type(&mut self, expr: BodyExpressionId, owner_type: &CheckedType, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
         if let Some(item) = self.inherent_item(owner_type, expr, name) {
             return AssociatedLookup::Inherent(item);
         }
@@ -291,6 +340,10 @@ impl ExpressionTyping<'_, '_> {
                     found => found,
                 },
             };
+        }
+        // the type written for this position was refused already: its call has no `Self` to read, and says nothing more
+        if call.is_some_and(|call| self.state.values.refused_positions.contains(&call)) {
+            return AssociatedLookup::Refused;
         }
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         let written = match name.kind {
@@ -370,6 +423,29 @@ impl ExpressionTyping<'_, '_> {
         let params = params.iter().map(|param| self.settle_repr_width(trait_declaration, &read.receiver, substitution.apply(param))).collect();
         let ret = self.settle_repr_width(trait_declaration, &read.receiver, substitution.apply(&ret));
         Some((params, ret))
+    }
+
+    /// The signature `params` and `ret` of a read through an `impl` with parameters of its own (`impl<T> A<T> for S`), those the
+    /// call's arguments give read from them (`S::q(2.0)` makes `T` an `f64`): each argument's type against its parameter by the one
+    /// comparison, as a generic function's are (§3.8.5). The read then carries the `impl`'s header under what was found, for the
+    /// instance to choose by. A signature the `impl` leaves no parameter free in is unchanged.
+    fn settle_implementation_parameters(&mut self, mut read: AssociatedRead, params: Vec<CheckedType>, ret: CheckedType, args: &[BodyArgument]) -> (Vec<CheckedType>, CheckedType, AssociatedRead) {
+        let Some(entry) = read.implementation else { return (params, ret, read) };
+        let signature = self.generics().generic_signature(entry);
+        if signature.parameters().is_empty() || args.len() != params.len() {
+            return (params, ret, read);
+        }
+        let mut inference = Inference::new(&signature);
+        for (parameter, argument) in params.iter().zip(args) {
+            if let Some(given) = self.infer(argument.value) {
+                inference.unify(parameter, &given);
+            }
+        }
+        let found = inference.found().clone();
+        if let Some(header) = self.state.result.impl_headers.get(&entry) {
+            read.arguments.values = header.trait_arguments.iter().map(|value| found.apply_value(value)).collect();
+        }
+        (params.iter().map(|parameter| found.apply(parameter)).collect(), found.apply(&ret), read)
     }
 
     /// What the item `name` names, in a diagnostic: `constant` or `function`.

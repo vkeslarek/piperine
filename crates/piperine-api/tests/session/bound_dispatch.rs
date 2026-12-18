@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{ApiProject, ApiRecordField, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::{Ignore, Kept};
@@ -430,4 +430,76 @@ fn self_in_a_trait_impl_reads_the_impl_own_item_before_an_inherent_one() {
             BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(&items, ("S::w()", "S::w()")), 20.0, 20.0);
         }
     }
+}
+
+/// `W::<3>::z()` and `W::<3>::K` read the `impl A for W<3>` (3 and 30), `W::<2>::z()` and `W::<2>::K` the one for `W<2>` (2 and 20): the
+/// arguments written on the owner of the path choose the `impl` the instance runs, in a param (`a`) and in an analog body (`b`).
+/// `a` is 3 + 20 = 23 and `b` is 3 + 20 + 100 * 2 + 1000 * 30 = 30223.
+#[test]
+fn turbofish_on_an_owner_type_runs_the_impl_of_its_arguments() {
+    let items = "trait A { fn z() -> f64; const K: f64; }\n#[derive(Repr)] struct W<const N: usize> { a: f64 }\nimpl A for W<2> { fn z() -> f64 { 2.0 } const K: f64 = 20.0; }\nimpl A for W<3> { fn z() -> f64 { 3.0 } const K: f64 = 30.0; }";
+    let swapped = "trait A { fn z() -> f64; const K: f64; }\n#[derive(Repr)] struct W<const N: usize> { a: f64 }\nimpl A for W<3> { fn z() -> f64 { 3.0 } const K: f64 = 30.0; }\nimpl A for W<2> { fn z() -> f64 { 2.0 } const K: f64 = 20.0; }";
+    for items in [items, swapped] {
+        BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("W::<3>::z() + W::<2>::K", "W::<3>::z() + W::<2>::K + 100.0 * W::<2>::z() + 1000.0 * W::<3>::K")), 23.0, 30223.0);
+    }
+}
+
+/// `T::from(x)` through `T: From<f64>` and `T::ZERO` through `T: Zero` run the impl of the instance's type: `Q`'s `from` doubles (2.5 gives 5),
+/// `Zero` of an `f64` is 0 and `Q`'s own `ONE` is 7, in a param (`a`) and in an analog body (`b`).
+#[test]
+fn a_built_in_trait_item_through_a_bound_runs_the_impl_of_the_instance() {
+    let items = "#[derive(Repr)] struct Q { x: f64 }\nimpl From<f64> for Q { fn from(v: f64) -> Q { Q { x: v * 2.0 } } }\nfn conv<T: From<f64>>(x: f64) -> T { T::from(x) }\nfn zed<T: Zero>() -> T { T::ZERO }\n\
+                 trait One { const ONE: Self; }\nimpl One for Q { const ONE: Q = Q { x: 7.0 }; }\nfn one<T: One>() -> T { T::ONE }";
+    let (a_sum, b_sum) = ("conv::<Q>(2.5).x + zed::<f64>() + one::<Q>().x", "conv::<Q>(2.5).x + 10.0 * (zed::<f64>() + 1.0) + 100.0 * one::<Q>().x");
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (a_sum, b_sum)), 12.0, 715.0);
+}
+
+/// `S::q(2.0)` of `impl<T> A<T> for S` and a trait default `fn q(x: T) -> f64`: the call's argument gives `T` (an `f64`), so the call
+/// checks and runs the default for that impl (7 + the argument), in a param (`a`) and in an analog body (`b`); an argument of another type
+/// gives the default for that `T`, and a second `impl` for another `Self` is read apart.
+#[test]
+fn a_trait_default_through_a_generic_impl_reads_its_parameter_from_the_argument() {
+    let items = "trait A<T> { fn q(x: T) -> f64 { 7.0 } }\n#[derive(Repr)] struct S { a: f64 }\nimpl<T> A<T> for S {}";
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, ("S::q(2.0)", "S::q(2.0) + 10.0 * S::q(true)")), 7.0, 77.0);
+}
+
+/// `#[derive(Default)] struct S(Q); impl Default for S { .. }`: the derive is an `impl` of `Default` beside the written one, `E0187` at the
+/// written `impl` in a param value and in an analog body, in both declaration orders, never the written impl's value (9).
+#[test]
+fn a_derive_beside_a_written_impl_is_refused_in_a_value_and_a_body() {
+    let defined = "#[derive(Repr)] struct Q { x: f64 }\nimpl Default for Q { fn default() -> Q { Q { x: 4.0 } } }\n";
+    let (derive, written) = ("#[derive(Repr, Default)] struct S(Q);\n", "impl Default for S { fn default() -> S { S(Q { x: 9.0 }) } }\n");
+    for (first, second) in [(derive, written), (written, derive)] {
+        for (a_sum, b_sum) in [("S::default().0.x", "1.0"), ("1.0", "S::default().0.x")] {
+            let design = BoundDispatchDesign::driving(&format!("{defined}{first}{second}"), (a_sum, b_sum));
+            let directory = tempfile::tempdir().expect("tmp");
+            let file = directory.path().join("dispatch.msl");
+            std::fs::write(&file, &design).expect("write");
+            let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+            let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
+            let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+            let Err(Failure::Diagnostics { found, .. }) = Session::open(&project, &spec, &CompileCache::shared().settings()) else { panic!("`{a_sum}` / `{b_sum}` with `{first}{second}` was not refused") };
+            let message = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect::<Vec<_>>().join("; ");
+            assert!(message.contains("E0187"), "{message}");
+        }
+    }
+}
+
+/// `Default` through an owner type runs: `G::default()` where a `G<D2>` is expected and `G::<Q>::default()` give `Q`'s 3, and `Default::default()`
+/// where `()` is expected runs, in a param (`a`) and in an analog body (`b`): `a` is 3 + 3 + 5 = 11, `b` is 3 + 10 * 3 + 100 * 5 = 533.
+#[test]
+fn default_through_an_owner_type_runs() {
+    let items = "#[derive(Repr)] struct Q { x: f64 }\nimpl Default for Q { fn default() -> Q { Q { x: 3.0 } } }\n#[derive(Repr, Default)] struct D2 { a: Q }\n#[derive(Repr, Default)] struct G<T> { v: T }\n\
+                 fn through_position() -> f64 { let h: G<D2> = G::default(); h.v.a.x }\nfn through_owner() -> f64 { G::<Q>::default().v.x }\nfn through_unit() -> f64 { let u: () = Default::default(); 5.0 }";
+    let (a_sum, b_sum) = ("through_position() + through_owner() + through_unit()", "through_owner() + 10.0 * through_position() + 100.0 * through_unit()");
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (a_sum, b_sum)), 11.0, 533.0);
+}
+
+/// An operator on a type parameter is the call of its bound, which the instance runs: for a struct the `impl`'s `neg`, for a number type the
+/// built-in operator (`larger(3u8, 200)` is 200, `neg(2.0)` is -2), in a param (`a`) and in an analog body (`b`).
+#[test]
+fn an_operator_through_a_bound_runs_the_impl_of_a_struct_and_the_built_in_of_a_number() {
+    let items = "fn larger<T: PartialOrd>(a: T, b: T) -> T { if a > b { a } else { b } }\nfn negate<T: Neg>(a: T) -> T { -a }\n#[derive(Repr)] struct Q { x: f64 }\nimpl Neg for Q { fn neg(self) -> Q { Q { x: 0.0 - self.x } } }";
+    let (a_sum, b_sum) = ("larger(3u8, 200) as f64 + larger(2.5, 1.5)", "larger(3u8, 200) as f64 + larger(2.5, 1.5) + negate(Q { x: 4.0 }).x + negate(2.0)");
+    BoundDispatchDesign::assert_values(&BoundDispatchDesign::driving(items, (a_sum, b_sum)), 202.5, 196.5);
 }

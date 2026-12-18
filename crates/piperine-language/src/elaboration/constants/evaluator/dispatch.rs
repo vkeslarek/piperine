@@ -109,6 +109,10 @@ impl ConstEval<'_, '_> {
     /// such path. The check proved one `impl` fits by the same comparison, so none, or a receiver still a parameter, is an
     /// internal error (`P0004`), never another `impl`'s item.
     pub(in crate::elaboration) fn associated_item(&self, expr: BodyExpressionId) -> Result<Option<AssociatedItem>, ConstFault> {
+        // `u8::MAX`: the constant of an inherent `impl`, with what the primitive type gives the `impl`'s parameters
+        if let Some(inherent) = self.types.inherent_constant(expr) {
+            return Ok(Some(AssociatedItem { item: inherent.item, substitution: inherent.bindings.clone() }));
+        }
         let Some(read) = self.types.associated_read(expr) else { return Ok(None) };
         let missed = |what: &str| ConstFault::Internal { expression: expr, what: format!("the trait item reached here {what}") };
         let receiver = match self.substitution.folded_value(self.design, &GenericValue::Type(read.receiver.clone())) {
@@ -118,6 +122,11 @@ impl ConstEval<'_, '_> {
         };
         let trait_decl = self.design.declaration_data(read.item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_))).ok_or_else(|| missed("is of no trait"))?;
         let (chosen, found) = match read.implementation {
+            // a read through an `impl` with parameters of its own carries its header as the call's arguments gave them
+            Some(entry) if !read.arguments.values.is_empty() => {
+                let wanted: Vec<GenericValue> = read.arguments.values.iter().map(|value| self.substitution.folded_value(self.design, value)).collect();
+                (entry, self.header_fits(entry, &receiver, &wanted, &[]).unwrap_or_else(|| self.self_type_bindings(entry, &receiver)))
+            }
             Some(entry) => (entry, self.self_type_bindings(entry, &receiver)),
             None => self.chosen_impl(trait_decl, &receiver, &read.arguments.values, Some(&read.arguments.through)).ok_or_else(|| missed("is given by no single `impl` of the type the check proved has one"))?,
         };

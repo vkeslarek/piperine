@@ -89,6 +89,11 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
     pub fn self_types(&mut self, declared: &CheckedType, given: &CheckedType) -> bool {
         let fits = match (declared, given) {
             (CheckedType::Struct(_), CheckedType::Struct(_)) | (CheckedType::Enum(_), CheckedType::Enum(_)) | (CheckedType::Module(_), CheckedType::Module(_)) => self.types(declared, given),
+            // `impl Float<16>` is not written for `f64`, nor `impl<const N: usize> UInt<N>` for `i8`: the family and the width both count
+            (declared, given) if given.is_number_width_type() && declared.is_number_type() => {
+                let settled = self.bound.apply(declared);
+                settled.has_param() || settled == *given
+            }
             _ => true,
         };
         self.differs |= !fits;

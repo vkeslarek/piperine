@@ -13,7 +13,8 @@
 //! the first arm that matches, a loop runs while its condition holds. A read that has no constant
 //! at elaboration is a fault at that read.
 
-use crate::types::{Callee, ConstTerm, GenericValue, Intrinsic};
+use crate::pom::LanguageItem;
+use crate::types::{Callee, CheckedType, ConstTerm, GenericValue};
 use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
@@ -64,8 +65,39 @@ impl ConstEval<'_, '_> {
             BodyExpressionKind::Break(value) => self.exit(expr, FaultExit::Break, *value, bindings),
             BodyExpressionKind::Continue => self.exit(expr, FaultExit::Continue, None, bindings),
             BodyExpressionKind::Return(value) => self.exit(expr, FaultExit::Return, *value, bindings),
+            // `?` the checker resolved to the `impl` function of `Try` for a model's own type
+            BodyExpressionKind::Try(operand) if let Some(Callee::Method(function)) = self.types.callee(expr) => self.exec_try(expr, function, *operand, bindings).map(Some),
             _ => self.fold(expr, bindings).map(Some),
         }
+    }
+
+    /// `operand?` of the `impl` function `function` of `Try`: the payload of the `Continue` its `branch` gives, or the function returns
+    /// the payload of the `Break` (H.10). The variants of `ControlFlow` are `Continue` then `Break`.
+    fn exec_try(&mut self, expr: BodyExpressionId, function: DeclarationId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // the same refusal as the lowering of a body: a `?` in a closure leaves the closure, which the IR has no form for
+        if self.types.exits_closure(expr) {
+            return Err(ConstFault::refused(expr, ValueForm::TryInClosureOfModelsOwnType));
+        }
+        let receiver = ControlArgument { value: Some(self.fold(operand, bindings)?), function: None };
+        let flow = self.apply_function(expr, function, vec![receiver])?;
+        let (kind, parts) = self.parts_of(expr, flow, "the result of `Try::branch`")?;
+        let payload = parts.first().copied().ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))?;
+        // `Continue` is read from the declaration of the enum `branch` returns, not assumed to come first
+        let continues_at = self.continue_position(function).ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))?;
+        match kind {
+            CompositeKind::Variant(at) if at == continues_at => Ok(payload),
+            _ => {
+                self.leaving = Some(payload);
+                Err(ConstFault::Leaves { expression: expr, exit: FaultExit::Return })
+            }
+        }
+    }
+
+    /// The position of `Continue` among the variants of the enum the `Try` function `branch` returns.
+    fn continue_position(&self, branch: DeclarationId) -> Option<u32> {
+        let DeclarationKind::Fn(signature) = &self.design.declaration_data(branch).kind else { return None };
+        let CheckedType::Enum(flow) = self.typed_written(signature.return_type?)? else { return None };
+        self.design.variant_position(flow.declaration, "Continue")
     }
 
     /// `expr` as a value, for the forms of `exec` that may have none.
@@ -187,7 +219,7 @@ impl ConstEval<'_, '_> {
     // ---- decisions ---------------------------------------------------------------------------
 
     /// A condition: a `bool`, or `let pat = e` (which binds when it matches).
-    fn condition(&mut self, cond: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
+    pub(super) fn condition(&mut self, cond: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
         if let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.design.expression_node(cond).kind.clone() {
             let value = self.fold(expr, bindings)?;
             return self.matches(pat, value, expr, bindings);
@@ -495,11 +527,10 @@ impl ConstEval<'_, '_> {
     /// A call of a function of the reachable set, or of a function a local holds: its body
     /// evaluated over its arguments. Every other callee needs a run.
     pub(super) fn call(&mut self, expr: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        if let Some(Callee::Intrinsic(parser @ (Intrinsic::ParseTable | Intrinsic::ParseHex))) = self.types.callee(expr) {
-            return self.parse_array(expr, parser, args, bindings);
-        }
-        if let Some(Callee::Intrinsic(Intrinsic::Logic)) = self.types.callee(expr) {
-            return self.logic_literal(expr, args);
+        match self.text_reader(expr) {
+            Some(parser @ (LanguageItem::ParseTable | LanguageItem::ParseHex)) => return self.parse_array(expr, parser, args, bindings),
+            Some(LanguageItem::LogicFunction) => return self.logic_literal(expr, args),
+            _ => {}
         }
         // a probe, a probe function's call included, has its value from the run (§14.1)
         if self.design.call_is_probe(expr) {

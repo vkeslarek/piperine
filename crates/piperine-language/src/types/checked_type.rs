@@ -613,6 +613,16 @@ impl CheckedType {
         matches!(self, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) | CheckedType::Option(_))
     }
 
+    /// Whether this type is an integer or a float, of a width or of a width a parameter names.
+    pub fn is_number_type(&self) -> bool {
+        self.is_number_width_type() || matches!(self, CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. })
+    }
+
+    /// Whether this type is an integer or a float of a width, the types an `impl` of the family (`impl Float<16>`) is written for.
+    pub fn is_number_width_type(&self) -> bool {
+        matches!(self, CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_))
+    }
+
     /// Whether a value of this type can be bound, stored and passed (§1.2): a type a carrier, a
     /// node, a module or an event is not.
     pub fn is_value(&self) -> bool {

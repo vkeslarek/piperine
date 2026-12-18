@@ -31,7 +31,7 @@ impl Typing {
 
     /// A scalar, tuple, array, struct or `Option` accepted as a laid-out value (§2).
     pub(crate) fn laid_out(t: &ValueType) -> bool {
-        Typing::scalar(t) || matches!(t, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
+        Typing::scalar(t) || matches!(t, ValueType::Unit | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
     }
 
     /// The type of a read of a carrier holding `held`: the value (a carrier always holds one, §3.3.4).
@@ -120,6 +120,8 @@ impl Typing {
     pub(crate) fn levels_in(t: &ValueType, types: &[TypeData]) -> Option<u32> {
         let sum = |parts: &[ValueType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(Typing::levels_in(part, types)?));
         match t {
+            // `()` adds no level (§2)
+            ValueType::Unit => Some(0),
             ValueType::Tuple(parts) => sum(parts),
             ValueType::Array(element, length) => u32::try_from(*length).ok()?.checked_mul(Typing::levels_in(element, types)?),
             ValueType::Option(inner) => Typing::levels_in(inner, types)?.checked_add(1),

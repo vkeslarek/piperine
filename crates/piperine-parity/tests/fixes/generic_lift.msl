@@ -1,0 +1,21 @@
+//! An argument lifted into a generic struct (§3.2.3, `impl<T> Lift<T> for Box<T>`) runs in an analog body as in a param value: a float, an
+//! integer, a `bool`, a tuple into a `Pair`, a negative literal and a constant expression: 7 + 500 + 10 000 + 3 400 000 - 20 000 000 + 3 000.
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+struct Box<T> { v: T }
+struct Pair<T, U> { a: T, b: U }
+impl<T> Lift<T> for Box<T> { fn lift(x: T) -> Box<T> { Box { v: x } } }
+impl<T> Lift<(T, T)> for Pair<T, T> { fn lift(x: (T, T)) -> Pair<T, T> { Pair { a: x.0, b: x.1 } } }
+fn open(b: Box<f64>) -> f64 { b.v * 2.0 }
+fn open_u(b: Box<u8>) -> u8 { b.v + 1 }
+fn open_b(b: Box<bool>) -> f64 { if b.v { 1.0 } else { 0.0 } }
+fn pair(p: Pair<u8, u8>) -> u8 { p.a * 10 + p.b }
+fn neg(b: Box<f64>) -> f64 { b.v }
+fn all() -> f64 { open(3.5) + 100.0 * (open_u(4) as f64) + 10000.0 * open_b(true) + 100000.0 * (pair((3, 4)) as f64) + 10000000.0 * neg(-2.0) + 1000.0 * open(1.0 + 0.5) }
+module P(p: Electrical) { level: f64 = all(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> all(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }

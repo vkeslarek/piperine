@@ -358,3 +358,94 @@ fn each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_s
         assert!(printed.contains(&first) && printed.contains(&second) && !printed.contains(&format!("{site}2(")), "{printed}");
     }
 }
+
+#[test]
+fn name11_ac2_b_b_evaluated_b_type_bool_evaluate() {
+    // NAME-11 AC 2, C89: `a && b` and `a || b` of two `bool`s evaluate `b` only where `a` does not decide: the IR keeps the
+    // short-circuit operators, `i < n && xs[i] > 0.0` never reads `xs[i]` at `i == n`
+    let items = "fn guarded(xs: [f64; 3], i: u8) -> bool { i < 3 && xs[i] > 0.0 }\nfn either(xs: [f64; 3], i: u8) -> bool { i >= 3 || xs[i] > 0.0 }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["guarded([1.0, 2.0, 3.0], 3)", "either([1.0, 2.0, 3.0], 3)"]), "Top");
+    let guarded = IrReading::function_text(&ir, "guarded");
+    let either = IrReading::function_text(&ir, "either");
+    assert!(guarded.contains("(i < 3u8) && ") && guarded.contains("xs[i]"), "{guarded}");
+    assert!(either.contains("(i >= 3u8) || ") && either.contains("xs[i]"), "{either}");
+}
+
+#[test]
+fn name11_ac7_model_implements_logicalor_logicaland_type_crate_call() {
+    // NAME-11 AC 7, C94: a model's `impl LogicalOr` and `impl LogicalAnd` for its type are what `||` and `&&` call, the right operand
+    // passed as the closure `|| rhs`: the IR calls the instance of the `impl` function with a closure, never the `bool` operator
+    let items = "struct Flag { lit: bool, weight: f64 }\n\
+                 impl LogicalOr for Flag { fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag { if self.lit { self } else { rhs() } } }\n\
+                 impl LogicalAnd for Flag { fn logical_and<F: Fn() -> Flag>(self, rhs: F) -> Flag { if self.lit { rhs() } else { self } } }\n\
+                 fn flag(lit: bool, weight: f64) -> Flag { Flag { lit: lit, weight: weight } }\n\
+                 fn pick() -> f64 { let a = flag(false, 4.0) || flag(true, 8.0); let b = a && flag(true, 16.0); b.weight }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["pick()"]), "Top");
+    let pick = IrReading::function_text(&ir, "pick");
+    assert!(pick.contains("let a = \"Flag.logical_or::<fn() -> struct `Flag`>\"(flag(false, 4.0), || flag(true, 8.0))"), "{pick}");
+    assert!(pick.contains("let b = \"Flag.logical_and::<fn() -> struct `Flag`>\"(a, || flag(true, 16.0))"), "the left operand is `self`, the right a closure: {pick}");
+    let printed = ir.print_structural();
+    assert!(printed.contains("// instance of Flag.logical_or") && printed.contains("if (self.0 : bool) { self } else { rhs() }"), "the impl calls its closure where it runs it: {printed}");
+}
+
+#[test]
+fn name12_ac4_model_implements_try_type_crate_value_type() {
+    // NAME-12 AC 4, C99: a model's `impl Try` for its type is what `?` calls: the IR calls the instance of its `branch`, holds the
+    // `ControlFlow` it gives, reads the payload of `Continue` and returns the payload of `Break`
+    let items = "struct Reading { ok: bool, value: f64 }\n\
+                 struct Failed { code: f64 }\n\
+                 impl Try<f64, Failed> for Reading { fn branch(self) -> ControlFlow<f64, Failed> { if self.ok { ControlFlow::Continue(self.value) } else { ControlFlow::Break(Failed { code: self.value }) } } }\n\
+                 fn twice(r: Reading) -> Failed { let x = r?; Failed { code: x * 2.0 } }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["twice(Reading { ok: true, value: 5.0 })"]), "Top");
+    let twice = IrReading::function_text(&ir, "twice");
+    assert!(twice.contains("let branch = \"Reading.branch::<f64, Failed>\"(r);"), "the call of the impl, held in a local: {twice}");
+    assert!(twice.contains("if matches!(branch, \"ControlFlow<f64, Failed>\"::Continue) {") && twice.contains("(return (^5 as variant 1 .0 : t1) : f64)"), "`Continue` gives its payload and `Break` returns its own: {twice}");
+}
+
+/// The three places a value is lowered or folded: a param value, an analog body and a digital reaction, each calling `call`.
+struct ThreePositions;
+
+impl ThreePositions {
+    /// The source of a design whose `Top` reads `call` as a param value, in an analog body and in a reaction, after the `items`.
+    fn sources(items: &str, call: &str) -> Vec<(&'static str, String)> {
+        let param = format!("{items}\nmodule Src(p: Electrical) {{ level: f64 = {call}; }}\nanalog for Src {{ v(p, gnd) +> level; }}\nmodule Top() {{ signal a: Electrical; let s = Src(a); }}");
+        let body = format!("{items}\nmodule Src(p: Electrical) {{}}\nanalog for Src {{ v(p, gnd) +> {call}; }}\nmodule Top() {{ signal a: Electrical; let s = Src(a); }}");
+        let reaction = format!("{items}\nmodule Src(in clk: Bit, out lv: Bit<f64> = 0.0) {{}}\ndigital for Src {{ on clk.rise() {{ lv <- {call}; }} }}\nmodule Top() {{ signal clk: Bit = false; signal lv: Bit<f64>; let s = Src(clk, lv); }}");
+        vec![("a param value", param), ("an analog body", body), ("a digital reaction", reaction)]
+    }
+}
+
+#[test]
+fn a_try_of_a_models_own_type_in_a_closure_is_refused_by_name_in_every_position() {
+    // §1.5.15: `?` leaves the innermost closure, which the IR cannot express (`return` inside a closure is ill-formed): refused by name,
+    // the same in a param value, an analog body and a reaction, never an internal error
+    let items = "struct M { ok: bool, value: f64 }\n\
+                 impl Try<f64, f64> for M { fn branch(self) -> ControlFlow<f64, f64> { if self.ok { ControlFlow::Continue(self.value) } else { ControlFlow::Break(self.value) } } }\n\
+                 fn closure_use(x: M) -> f64 { let f = |q: M| -> f64 { q? + 0.25 }; f(x) + 100.0 }";
+    for (position, source) in ThreePositions::sources(items, "closure_use(M { ok: false, value: 2.0 })") {
+        let refused = SourceElaboration::run(&source, "Top").expect_err(position);
+        assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{position}");
+        assert!(refused[0].diagnostic.message.contains("`?` of a model's own `impl Try` inside a closure"), "{position}: {:?}", refused[0].diagnostic.message);
+    }
+}
+
+#[test]
+fn a_right_operand_that_assigns_a_captured_local_is_refused_for_every_logical_operator() {
+    // §1.5.12 and H.10: the right operand of `||` and `&&` is a closure, and a name a closure captures is no place: `E0183`, as for a
+    // closure written out, for a user type's operator and for `bool`'s alike
+    let flag = "struct Flag { lit: bool, weight: f64 }\n\
+                impl LogicalOr for Flag { fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag { if self.lit { self } else { rhs() } } }\n\
+                fn flag(lit: bool, weight: f64) -> Flag { Flag { lit: lit, weight: weight } }";
+    let user = format!("{flag}\nfn pick() -> f64 {{ let n = 0.0; let b = flag(false, 4.0) || {{ n = n + 10.0; flag(true, 8.0) }}; b.weight + n }}");
+    let cases = [
+        user.as_str(),
+        "fn pick() -> f64 { let n = 0.0; let b = false || { n = n + 10.0; true }; if b { n } else { 1.0 } }",
+        "fn pick() -> f64 { let n = 0.0; let b = true && { n = n + 10.0; true }; if b { n } else { 1.0 } }",
+    ];
+    for items in cases {
+        for (position, source) in ThreePositions::sources(items, "pick()") {
+            let refused = SourceElaboration::run(&source, "Top").expect_err(position);
+            assert_eq!(SourceElaboration::codes(&refused), ["E0183"], "{position}: {items}");
+        }
+    }
+}

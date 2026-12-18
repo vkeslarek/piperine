@@ -1,0 +1,30 @@
+//! `x as T` as the function `As<T>::cast` of the one `impl` `std` writes for the type of `x` (§1.4.5, Appendix H.10): the rows of the table
+//! type, an enum without fields takes the integer types by its declaration, and a pair no impl gives is `E0182`.
+
+use piperine_language::types::CheckedType;
+use piperine_language_fixtures::checked::CheckedSource;
+
+#[test]
+fn name10_ac1_type_x_t_t_cast_x_one() {
+    // every row of §1.4.5 is an `impl As<T>` of `std` and types as the target: an integer to an integer or a float, a float
+    // to an integer or a float, a `bool` to an integer, an enum without fields to an integer, and a type to itself
+    let body = "let n: u8 = 7; let s: i16 = -3; let x: f64 = 2.5; let h: f16 = 1.5; let flag = true; let color = Pick::Two;\
+                let a = n as u32; let b = s as u8; let c = n as f64; let d = x as i32; let e = x as f32; let f = h as f64; let g = flag as u4; let i = color as u8; let j = x as f64;";
+    let items = "enum Pick { One, Two }";
+    let source = CheckedSource::source(items, body);
+    CheckedSource::assert_clean(&source);
+    for (name, wanted) in [("a", CheckedType::UnsignedInteger(32)), ("b", CheckedType::UnsignedInteger(8)), ("c", CheckedType::F64), ("d", CheckedType::Integer(32)), ("e", CheckedType::F32), ("f", CheckedType::F64), ("g", CheckedType::UnsignedInteger(4)), ("i", CheckedType::UnsignedInteger(8)), ("j", CheckedType::F64)] {
+        assert_eq!(CheckedSource::local_type(&source, name), wanted, "`{name}` has the type of the cast");
+    }
+}
+
+#[test]
+fn name10_ac2_x_t_has_no_impl_report_e0182() {
+    // a pair no `impl As<T>` gives is `E0182` naming both types: a float to a `bool`, a `str` to a number, a struct to an
+    // integer, an enum with fields to an integer, an integer to an enum
+    let items = "struct Plain { a: u8 }\nfn plain() -> Plain { Plain { a: 1 } }\nenum Choice { Empty, Full(u8) }\nenum Pick { One, Two }";
+    for (body, from, to) in [("let x: f64 = 1.0; let y = x as bool;", "f64", "bool"), ("let y = \"a\" as f64;", "str", "f64"), ("let y = plain() as u8;", "Plain", "u8"), ("let y = Choice::Empty as u8;", "Choice", "u8"), ("let n: u8 = 1; let y = n as Pick;", "u8", "Pick")] {
+        let found = CheckedSource::outcome(&CheckedSource::source(items, body));
+        assert!(found.iter().any(|(code, message)| code == "E0182" && message.contains(from) && message.contains(to)), "`{body}`: {found:?}");
+    }
+}

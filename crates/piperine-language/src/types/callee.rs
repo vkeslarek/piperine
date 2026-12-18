@@ -2,7 +2,7 @@
 
 use crate::pom::{DeclarationId, LanguageItem};
 
-use super::{Intrinsic, CheckedType};
+use super::CheckedType;
 
 /// What a `Deferred` method call of the reachable set resolves to: a row of the Appendix H
 /// catalogue.
@@ -185,17 +185,9 @@ pub enum CalleeMethod {
 }
 
 impl CalleeMethod {
-    /// Whether the row is typed by its contract rather than by the signature its declaration writes (§3 rule 10): `sum`,
-    /// whose element must be an integer or a float; `fold`, whose accumulator is an integer literal's of the element's type; and
-    /// `zip`, whose argument is an iterator or an integer range. None is a signature of §3 (there is no bound for a numeric
-    /// type, a literal is `i32` to the inference of a generic method, and a range is an iterator only by H.6 rule 3).
-    pub fn is_typed_by_contract(self) -> bool {
-        matches!(self, CalleeMethod::IteratorSum | CalleeMethod::IteratorFold | CalleeMethod::IteratorZip)
-    }
-
     /// Whether the iterator the row yields can run backwards, which `Iterator<T>` does not write (H.7 rule 3, H.9 names one
     /// type): `iter` of an array and `rev` give one that can, `map` and `enumerate` keep the receiver's, `filter` gives one
-    /// that cannot. `None` for a row that yields no iterator, and for `zip`, typed by its contract.
+    /// that cannot. `None` for a row that yields no iterator, and for `zip`, whose result also depends on its argument.
     pub fn result_can_run_backward(self, receiver: &CheckedType) -> Option<bool> {
         match self {
             CalleeMethod::ArrayIter | CalleeMethod::IteratorRev => Some(true),
@@ -396,7 +388,4 @@ pub enum Callee {
         /// The trait's function.
         item: DeclarationId,
     },
-    /// A function of §22.1 typed by its contract at the concrete type (`merge`, `same`, `cast`,
-    /// `logic`, `matches_bits`), until `generics` lets it compile from its stdlib source.
-    Intrinsic(Intrinsic),
 }

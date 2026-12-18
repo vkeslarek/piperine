@@ -137,6 +137,13 @@ impl ValueLowering<'_, '_, '_> {
         }).or_else(|| self.state.constants.bound_impl_arguments(expr, receiver_type))
     }
 
+    /// Whether an operator the checker read through a type parameter's bound is, in this instance, the call of an `impl`: some operand
+    /// is a struct or an enum there. Where every operand is a built-in type (`T` of `a > b` is a `u8`), the operator is the built-in one,
+    /// which `std`'s `impl`s of the number types only describe.
+    pub(super) fn instance_takes_operator_call(&mut self, operands: &[BodyExpressionId]) -> bool {
+        operands.iter().any(|operand| matches!(self.typed(*operand), Some(CheckedType::Struct(_) | CheckedType::Enum(_))))
+    }
+
     /// The call `receiver.f(arguments)` through a bound (`Callee::Bound { item }`, the trait's own function): the
     /// receiver's type is concrete in the instance being lowered, so the call is the `impl`'s item for that type, or
     /// the trait's default body with `Self` bound to it (static dispatch). `None` after a diagnostic.

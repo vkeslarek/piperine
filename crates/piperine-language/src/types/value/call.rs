@@ -79,7 +79,7 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         match self.callee_resolution(*callee) {
-            Some(resolution) if self.names_primitive(resolution) => self.builtin_call(expr, *callee),
+            Some(resolution) if self.names_primitive(resolution) => self.builtin_call(expr, *callee, args),
             Some(PomResolution::Declaration(decl)) => match &self.state.design.declaration_data(decl).kind {
                 DeclarationKind::Fn(_) => self.function_call(expr, *callee, decl, args),
                 // A local that is no function and hides the function of its name is `E0180` (§3.5.4); a closure still waiting
@@ -103,14 +103,20 @@ impl ExpressionTyping<'_, '_> {
         matches!(resolution, PomResolution::Ground) || self.state.design.language_items().primitive(resolution).is_some()
     }
 
-    /// A call of a primitive type or of `gnd` (`u8(1)`): no function, `P0001` naming it as written.
-    fn builtin_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId) -> Option<CheckedType> {
+    /// A call of a primitive type or of `gnd` (`u8(1)`): no function, so a value that is no function is called, `E0180` naming it as
+    /// written (§1.5); the arguments are typed all the same.
+    fn builtin_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         let written = match &self.state.design.expression_node(callee).kind {
             BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone()),
             _ => String::new(),
         };
-        self.refuse_with(file, span, ValueForm::PrimitiveWithNoSignatureRow, ["built-in".to_string(), written]);
+        let help = if matches!(self.callee_resolution(callee), Some(PomResolution::Ground)) { String::new() } else { format!(": a conversion is written `x as {written}` (§1.4.5)") };
+        let message = format!("mismatched types: expected a function, found `{written}`, which is no function{help}");
+        self.report(file, crate::msl::Diagnostic::new("E0180", message, span, "a type called as a function"));
+        for argument in args {
+            self.infer(argument.value);
+        }
         None
     }
 
@@ -170,9 +176,6 @@ impl ExpressionTyping<'_, '_> {
         if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
             return self.include_str(expr, args);
         }
-        if let Some(intrinsic) = self.intrinsic_of(function) {
-            return self.intrinsic_call(expr, function, intrinsic, args);
-        }
         if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.is_core_function()) {
             return self.analog().core_function_call(expr, function, item, args);
         }
@@ -194,7 +197,9 @@ impl ExpressionTyping<'_, '_> {
             return typed;
         }
         if self.state.design.declaration_data(function).generics_span.is_some() {
-            return self.generics().generic_call(expr, callee, function, args);
+            let typed = self.generics().generic_call(expr, callee, function, args);
+            self.check_text_reader_call(expr, function, args, typed.as_ref());
+            return typed;
         }
         if let Some(owner) = self.generic_impl_of(function) {
             return self.associated_call(expr, callee, function, owner, args);
@@ -578,7 +583,6 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.expressions[recv.index()] = Some(read);
         }
         match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
-            Some(row) if row.is_typed_by_contract() => self.sequence_row(expr, function, row, &receiver, args),
             Some(row) => self.intrinsic_method_call(expr, *recv, &receiver, function, row, args),
             None => self.method_call_of(expr, *recv, &receiver, function, args),
         }

@@ -717,3 +717,53 @@ fn a_trait_function_called_through_a_type_with_two_impls_of_its_trait_is_e0164()
         assert_eq!(GenericSources::standard_codes(&format!("{items}fn g() -> f64 {{ {call} }}\n")), codes, "{call}: {items}");
     }
 }
+
+/// the arguments written on the owner of a path, `W::<3>::z()` and `W::<3>::K`, are the type's arguments for the
+/// lookup of §3.7.8: they choose the `impl` for `W<3>`, and `W::<4>`, which no `impl` is written for, is refused by name.
+#[test]
+fn turbofish_on_an_owner_type_chooses_the_impl_of_its_arguments() {
+    let items = "trait A { fn z() -> f64; const K: f64; }\n#[derive(Repr)] struct W<const N: usize> { a: f64 }\nimpl A for W<2> { fn z() -> f64 { 2.0 } const K: f64 = 20.0; }\nimpl A for W<3> { fn z() -> f64 { 3.0 } const K: f64 = 30.0; }\n";
+    for read in ["W::<3>::z()", "W::<2>::z()", "W::<3>::K", "W::<2>::K"] {
+        let source = format!("{items}fn read() -> f64 {{ {read} }}\n");
+        assert_eq!(GenericSources::standard_codes(&source), Vec::<String>::new(), "{read}");
+    }
+    for read in ["W::<4>::z()", "W::<4>::K"] {
+        let source = format!("{items}fn read() -> f64 {{ {read} }}\n");
+        assert!(!GenericSources::standard_codes(&source).is_empty(), "{read} has no impl");
+    }
+}
+
+/// an item of a built-in trait reached through a bound is looked up as an item of any trait is: `T::from(x)` through
+/// `T: From<f64>` and `T::ZERO` through `T: Zero` check clean, `T::ZERO` is a `T` though `Zero` writes `Self`, and a type parameter with
+/// no such bound has no such name (`E0161`).
+#[test]
+fn a_built_in_trait_item_through_a_bound_is_found() {
+    let from = "#[derive(Repr)] struct Q { x: f64 }\nimpl From<f64> for Q { fn from(v: f64) -> Q { Q { x: v } } }\nfn conv<T: From<f64>>(x: f64) -> T { T::from(x) }\nfn read() -> Q { conv::<Q>(1.0) }\n";
+    assert_eq!(GenericSources::standard_codes(from), Vec::<String>::new());
+    let zero = "fn zed<T: Zero>() -> T { T::ZERO }\nfn read() -> f64 { zed::<f64>() }\n";
+    assert_eq!(GenericSources::standard_codes(zero), Vec::<String>::new());
+    // an item of the trait with a type written for `Self` in another trait of the library is the receiver's as well
+    let mixed = "fn both<T: Zero + From<f64>>(x: f64) -> T { let z: T = T::ZERO; T::from(x) }\n";
+    assert_eq!(GenericSources::standard_codes(mixed), Vec::<String>::new());
+    for missing in ["fn bad<T>() -> T { T::ZERO }", "fn bad<T>(x: f64) -> T { T::from(x) }", "fn bad<T: Zero>(x: f64) -> T { T::from(x) }"] {
+        let found = GenericSources::standard_found(missing);
+        assert!(found.iter().any(|d| d.diagnostic.code == "E0161" || d.diagnostic.code == "E0164" || d.diagnostic.code == "E0187"), "{missing}: {:?}", GenericSources::codes_of(&found));
+    }
+}
+
+/// `Default` through an owner type gives the value, or the one code of the refusal: `G::default()` where a `G<D2>` is
+/// expected and `G::<Q>::default()` read the arguments of the position and of the owner, `G::<f64>::default()` is `E0187` (an `f64` has no
+/// `Default`), `Default::default()` where `()` is expected gives the unit (`<()>::default()` is a qualified path, `E0900`, B.3.6), and
+/// a `P4(i32)` that derives `Default` is `E0187` at the derive alone, its `Default::default()` adding no `E0181`.
+#[test]
+fn default_through_an_owner_type_gives_the_value_or_the_right_code() {
+    let items = "#[derive(Repr)] struct Q { x: f64 }\nimpl Default for Q { fn default() -> Q { Q { x: 3.0 } } }\n#[derive(Repr, Default)] struct D2 { a: Q }\n#[derive(Repr, Default)] struct G<T> { v: T }\n";
+    for read in ["let h: G<D2> = G::default(); h.v.a.x", "G::<Q>::default().v.x", "let u: () = Default::default(); 5.0"] {
+        let source = format!("{items}fn read() -> f64 {{ {read} }}\n");
+        assert_eq!(GenericSources::standard_codes(&source), Vec::<String>::new(), "{read}");
+    }
+    let source = format!("{items}fn read() -> f64 {{ G::<f64>::default().v }}\n");
+    assert_eq!(GenericSources::standard_codes(&source), ["E0187"], "G::<f64>::default()");
+    let source = "#[derive(Repr, Default)] struct P4(i32);\nfn read() -> f64 { let p: P4 = Default::default(); 1.0 }\n";
+    assert_eq!(GenericSources::standard_codes(source), ["E0187"], "P4");
+}

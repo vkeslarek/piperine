@@ -6,16 +6,18 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
+use crate::pom::{DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 
 use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;
-use super::operators::OperatorTrait;
+use super::operators::{OperatorTyping, OperatorTrait};
 use super::widths::FloatText;
-use crate::types::{Capture, Nominal, CheckedType};
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::generics::inference::Inference;
+use crate::types::{Capture, GenericValue, Nominal, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// Check `expr` against `expected`. A mismatch is one diagnostic; the expression then takes
@@ -169,9 +171,10 @@ impl ExpressionTyping<'_, '_> {
                 self.check_as(*operand, expected, code);
                 Some(expected.clone())
             }
-            // a call, a struct expression and a constructor name may take the arguments of a generic type from the type expected
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Path(_) => {
-                self.state.values.call_expected = Some((expr, expected.clone()));
+            // a call, a method call, a struct expression and a constructor name may take the arguments of a generic type from the
+            // type expected (`let total: u8 = xs.iter().fold(0, f)` gives `A = u8`, H.7)
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Path(_) => {
+                self.state.values.call_expected.insert(expr, expected.clone());
                 self.state.values.deferred_call = self.state.values.lift_site.take_if(|site| site.argument == expr);
                 self.infer(expr)
             }
@@ -293,6 +296,8 @@ impl ExpressionTyping<'_, '_> {
                 match self.infer(*operand) {
                     Some(t) if t.is_integer() || t.is_other_float() => Some(t),
                     Some(CheckedType::F64) | None => Some(CheckedType::F64),
+                    // a struct, an enum or a type parameter takes `-` from the `impl` of `Neg` (Appendix H.10)
+                    Some(t) if Self::takes_operator_traits(&t) => self.operator_call(expr, OperatorTrait::Neg, *operand, &t, None),
                     // `-c0.cs`: the minus of an item read through a template is an `f64`, as the M1 operators are
                     Some(_) if self.modules().template_read_of(*operand).is_some() => {
                         self.check(*operand, &CheckedType::F64);
@@ -306,7 +311,7 @@ impl ExpressionTyping<'_, '_> {
                 }
             }
             BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: operand } => {
-                // An `Event` operand is judged here, as `E0440`, not as an `Event` out of place.
+                // An `Event` operand is judged here, as a missing `Not`, not as an `Event` out of place.
                 self.state.values.event_slot = Some(*operand);
                 match self.infer(*operand) {
                     Some(t) if t.is_integer() => Some(t),
@@ -383,7 +388,12 @@ impl ExpressionTyping<'_, '_> {
         match op {
             BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => {
                 let comparison = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
-                let ty = match self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()) {
+                let typed = match self.operator_by_trait(whole, op, lhs, rhs) {
+                    OperatorTyping::Call(typed) => return typed,
+                    OperatorTyping::BuiltIn(first_ty) => self.operands_of(first_ty, lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()),
+                    OperatorTyping::Untouched => self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()),
+                };
+                let ty = match typed {
                     Some(t) => t,
                     None => CheckedType::F64,
                 };
@@ -402,9 +412,9 @@ impl ExpressionTyping<'_, '_> {
                 }
                 match first_ty {
                     Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
-                    // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array or an `Option` compares
+                    // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array, `()` or an `Option` compares
                     // when it implements `PartialEq`.
-                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_)) => {
+                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_) | CheckedType::Unit) => {
                         self.check(second, &t);
                         let span = self.state.design.expression_node(first).span;
                         self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
@@ -422,14 +432,13 @@ impl ExpressionTyping<'_, '_> {
             BinaryOperator::Rem | BinaryOperator::BitXor | BinaryOperator::BitAnd | BinaryOperator::BitOr => {
                 let bitwise = op != BinaryOperator::Rem;
                 let (first, _) = self.literal_last(lhs, rhs);
-                let first_ty = self.infer(first);
-                // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct or an enum takes the operator from the `impl` of its trait; a built-in type does when the
+                // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct, an enum or a type parameter takes the operator from the `impl` of its trait; a built-in type does when the
                 // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
-                if let (Some(ty), Some(operator), true) = (&first_ty, OperatorTrait::of_binary(op), first == lhs)
-                    && (Self::takes_operator_traits(ty) || (self.has_operator_impl(operator, ty) && self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found))))
-                {
-                    return self.operator_call(whole, operator, lhs, ty, Some(rhs));
-                }
+                let first_ty = match self.operator_by_trait(whole, op, lhs, rhs) {
+                    OperatorTyping::Call(typed) => return typed,
+                    OperatorTyping::BuiltIn(first_ty) => first_ty,
+                    OperatorTyping::Untouched => self.infer(first),
+                };
                 match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool) || (!bitwise && t.is_float())) {
                     Some(t) => Some(t),
                     // `%` of operands that are not numbers of one type has its error already (`E0180`), and reads as the
@@ -549,7 +558,6 @@ impl ExpressionTyping<'_, '_> {
         }
         let source = self.infer(operand);
         let target = target?;
-        let numeric = |t: &CheckedType| t.is_numeric();
         // §1.3.7: an enum without fields converts to an integer type; its value is the discriminant.
         if let Some(CheckedType::Enum(Nominal { declaration: decl, .. })) = &source
             && target.is_integer()
@@ -559,7 +567,7 @@ impl ExpressionTyping<'_, '_> {
         }
         if let Some(source) = &source
             && *source != target
-            && !(numeric(&target) && (numeric(source) || (*source == CheckedType::Bool && target.is_integer())))
+            && !self.cast_has_impl(source, &target)
         {
             let file = self.file_of_expression(operand);
             let span = self.state.design.expression_node(operand).span;
@@ -572,6 +580,25 @@ impl ExpressionTyping<'_, '_> {
             self.convert_capture(operand, &source, &target);
         }
         Some(target)
+    }
+
+    /// Whether `source as target` is the function of an `impl As<target> for source` that `std` writes, one per row of §1.4.5: the
+    /// impl's self type and its argument read against the two types by the one comparison, the impl's parameters free.
+    fn cast_has_impl(&mut self, source: &CheckedType, target: &CheckedType) -> bool {
+        let design = self.state.design;
+        let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
+        let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let owners: Vec<DeclarationId> = self.state.traits.impls().iter().filter(|entry| entry.trait_declaration == Some(trait_declaration) && self.state.traits.targets(entry, source)).map(|entry| entry.declaration).collect();
+        owners.into_iter().any(|owner| {
+            let Some((Some(self_type), arguments)) = BoundCheck::new(self).impl_header(owner, trait_declaration, source) else { return false };
+            let Some(GenericValue::Type(wanted)) = arguments.first() else { return false };
+            let signature = self.generics().generic_signature(owner);
+            let mut inference = Inference::new(&signature);
+            inference.unify(&self_type, source);
+            inference.unify(wanted, target);
+            let found = inference.found();
+            self.state.traits.item(owner, &name).is_some() && found.apply(&self_type).fits(source) && found.apply(wanted).fits(target)
+        })
     }
 
     /// `if cond { then } else { else_ }`: with an `else` the common type of the two blocks;
@@ -725,9 +752,9 @@ impl ExpressionTyping<'_, '_> {
     /// as a trait function with no parameter is called (§3.7.1, §3.7.8), and reached, so its value is checked.
     fn constant_read(&mut self, expr: BodyExpressionId, decl: crate::pom::DeclarationId, value_type: crate::pom::BodyTypeId) -> Option<CheckedType> {
         self.require_visible_at(expr, decl);
-        self.associated_constant(expr, decl);
+        let value = self.associated_constant(expr, decl, value_type);
         self.reach(decl);
-        self.lower_type(value_type)
+        value
     }
 
     /// A name: a param, a constant, a parameter or local binding, or a function as a value.
@@ -752,6 +779,7 @@ impl ExpressionTyping<'_, '_> {
             PomResolution::PreludeFamily { .. } => self.primitive_as_value(*path, file, node.span),
             PomResolution::Deferred(_) => match self.carriers().width_read(expr) {
                 Some(width) => Some(width),
+                None if let Some(read) = self.primitive_owned_constant(expr) => read,
                 None => {
                     self.refuse(file, node.span, ValueForm::UnresolvedName);
                     None
@@ -947,6 +975,7 @@ impl ExpressionTyping<'_, '_> {
                 Some(t) => Some(t),
                 None => {
                     if let Some(init) = init {
+                        self.state.values.refused_positions.insert(init);
                         self.infer(init);
                     }
                     self.state.values.poisoned.insert(*binding);

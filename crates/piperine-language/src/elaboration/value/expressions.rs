@@ -170,11 +170,22 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Array(items) => self.lower_array(scope, items, ty, origin),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.lower_array_repeat(scope, *elem, *len, origin),
             BodyExpressionKind::Index { expression: base, index } => self.lower_index(scope, expr, *base, *index, origin),
+            // `||` and `&&` the checker resolved to the `impl` function of `LogicalOr` or `LogicalAnd` pass the right operand as a closure
+            BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, right: rhs } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_logical_call(scope, expr, function, (*lhs, *rhs), origin),
             // an operator the checker resolved to the `impl` function of an operator trait is a call of it (Appendix H.10)
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *lhs, &[*rhs], origin),
+            // an operator on a type parameter is the trait function its bound gives, which the instance dispatches to its `impl`
+            BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.instance_takes_operator_call(&[*operand]) => self.lower_bound_call(scope, expr, item, *operand, &[], origin),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.instance_takes_operator_call(&[*lhs, *rhs]) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),
+            // `||` and `&&` of a struct or an enum with no chosen `impl` is never lowered as the `bool` operator: refused by name
+            BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, .. } if matches!(self.typed(*lhs), Some(CheckedType::Struct(_) | CheckedType::Enum(_))) => {
+                let span = self.state.design.expression_node(expr).span;
+                self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);
+                None
+            }
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
-            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => self.lower_if_let(scope, *cond, then, *else_, ty, None, origin),
@@ -208,6 +219,8 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
             BodyExpressionKind::Continue => self.lower_continue(scope, node.span, origin),
             BodyExpressionKind::Return(value) => self.lower_return(scope, *value, node.span, origin),
+            // `?` the checker resolved to the `impl` function of `Try` for a model's own type is the call of it
+            BodyExpressionKind::Try(inner) if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_try_impl(scope, expr, function, *inner, node.span, origin),
             BodyExpressionKind::Try(inner) => self.lower_try(scope, *inner, node.span, origin),
             BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, args, &method_name.text, ty, origin),
@@ -240,7 +253,8 @@ impl ValueLowering<'_, '_, '_> {
     /// folded at elaboration: the fold's result (`None` after a diagnostic), or `None` when `expr` is neither.
     fn lower_folded_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: &ValueType, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
         if ty.is_integer() && self.constant_form(expr) {
-            return Some(match self.state.constants.value(expr, &Bindings::new()) {
+            // the value as written: the caller lifts what it lowered, so a lifted argument is not folded through its `lift` twice
+            return Some(match self.state.constants.written_value(expr, &Bindings::new()) {
                 Ok(value) => Some(self.constant_expression(value, ty.clone(), origin.clone())),
                 Err(fault) => {
                     self.const_fault(&fault, "a constant expression");
@@ -416,9 +430,10 @@ impl ValueLowering<'_, '_, '_> {
         self.lower_numeric_method(scope, expr, recv, args, name, ty, origin)
     }
 
-    /// A literal, folded to its constant.
+    /// A literal, folded to its constant as written: `lower_expression` lifts the value it lowered, so a lifted argument is not
+    /// folded through its `lift` twice.
     fn lower_literal(&mut self, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        match self.state.constants.value(expr, &Bindings::new()) {
+        match self.state.constants.written_value(expr, &Bindings::new()) {
             Ok(value) => Some(self.constant_expression(value, ty, origin)),
             Err(fault) => {
                 self.const_fault(&fault, "a literal");
@@ -554,6 +569,13 @@ impl ValueLowering<'_, '_, '_> {
     /// however many bodies call it), or of a core primitive or a probe (see `analog.rs`).
     fn lower_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // `logic`, `matches_bits`, `table_model`, `parse_table` and `parse_hex` read the characters of a `str`: typed as any generic
+        // function, lowered by their §22 contract (`intrinsics.rs`)
+        if let Some(Callee::Function(function)) = self.state.types.callee(expr)
+            && let Some(reader) = self.state.design.language_items().item(function).filter(|item| item.reads_text())
+        {
+            return self.lower_intrinsic(scope, expr, reader, args, origin);
+        }
         // `Changes::prev(x)` and the like (§3.1.3): the carrier method called by its path reads as the method call does
         if let Some(builtin) = self.state.types.builtin(expr)
             && let Some(receiver) = args.first()
@@ -649,8 +671,6 @@ impl ValueLowering<'_, '_, '_> {
                 self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);
                 None
             }
-            // Typed by `types::intrinsic`, lowered by its §22.1 contract (`intrinsics.rs`).
-            (_, Some(Callee::Intrinsic(intrinsic))) => self.lower_intrinsic(scope, expr, intrinsic, args, origin),
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_declaration(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
             (_, None) if (scope.digital.no_locals || scope.values.expand_closure_calls) && let Some(expanded) = self.expand_closure_call(scope, expr, args) => expanded,
             (_, None) if let Some(decl) = self.called_local(scope, expr) => self.lower_value_call(scope, expr, decl, args, origin),
@@ -1021,12 +1041,8 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(levels) = self.state.constants.parameter_levels(expr) {
             return Some(self.constant_expression(TypeConstant::Integer(i128::from(levels)), ty, origin));
         }
-        let PomResolution::Declaration(decl) = res else {
-            self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
-            return None;
-        };
         // `W::GIVEN`: the constant of the `impl` the type `W` stands for chooses, or its trait's default for that `impl` (§3.7.1),
-        // as the constant evaluator reads it
+        // as the constant evaluator reads it; `u8::MAX` is the constant of an inherent `impl`
         match self.state.constants.associated_item(expr) {
             Ok(Some(read)) => {
                 let outer = self.state.constants.set_substitution(read.substitution);
@@ -1040,6 +1056,10 @@ impl ValueLowering<'_, '_, '_> {
                 return None;
             }
         }
+        let PomResolution::Declaration(decl) = res else {
+            self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
+            return None;
+        };
         match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Const(_) => self.lower_constant(scope, decl, expr, ty, origin),
             // A unit variant is a value of its enum (§1.3.5).

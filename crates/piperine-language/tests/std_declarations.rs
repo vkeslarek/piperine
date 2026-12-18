@@ -233,23 +233,21 @@ impl ValueKind {
 fn section_19_rule_11_field_types_are_repr_types_or_str() {
     // §19 rule 11: "A field expression has a value type (§1)": bool, the integers, the floats, `str`, `()`, tuples,
     // arrays, structs, enums and `Option<T>` (`Event`, `Analysis`, closures and templates are values without a field
-    // type, §1 rule 9). Today every one is accepted as an `emit` field and every one but two implements `Repr` (an `in`
-    // port of type `Bit<type_text>` checks): `str`, which the spec excludes (§1 rule 8), and `()`, which the §2 table has no row
-    // for and which is `E0112`. Rule 11 as amended (T118): a field's type implements `RecordValue`, the `Repr` types and
-    // `str`, so `()` is the one value type refused as a field (`E0606`, T116's decision).
+    // type, §1 rule 9). Today every one is accepted as an `emit` field and every one but one implements `Repr` (an `in`
+    // port of type `Bit<type_text>` checks): `str`, which the spec excludes (§1 rule 8). `()` has a `Repr` of width 0 since
+    // NAME-08 AC 2 (T194), so it is no longer `E0112`; it is a field of `emit` too since NAME-08 AC 3 (T195).
     let mut without_repr = Vec::new();
     for kind in ValueKind::all() {
         let carried = kind.carried_findings();
-        if kind.carried {
+        if kind.carried || kind.type_text == "()" {
             assert!(carried.is_empty(), "{} (`{}`) must be a Repr type: {carried:?}", kind.name, kind.type_text);
         } else {
             assert_eq!(carried, ["E0112"], "{} (`{}`) must be one without Repr", kind.name, kind.type_text);
             without_repr.push(kind.type_text);
         }
-        let wanted: &[&str] = if kind.type_text == "()" { &["E0606"] } else { &[] };
-        assert_eq!(kind.field_findings(), wanted, "{} (`{}`) as a field of `emit`", kind.name, kind.type_text);
+        assert_eq!(kind.field_findings(), Vec::<String>::new(), "{} (`{}`) as a field of `emit`", kind.name, kind.type_text);
     }
-    assert_eq!(without_repr, ["str", "()"], "`str` is outside `Repr` by the spec, `()` by a gap");
+    assert_eq!(without_repr, ["str"], "`str` is outside `Repr` by the spec");
 }
 
 #[test]
@@ -266,8 +264,8 @@ fn every_language_item_is_found_in_the_embedded_std() {
 #[test]
 fn a_shadowed_intrinsic_is_the_models_own_function() {
     // T101: the model's own `parse_hex` is another declaration than `std::io::parse_hex`, so a call of it is an
-    // ordinary call; the std one, called where no model item shadows it, is still the intrinsic (its contract refuses a
-    // result type that is not written).
+    // ordinary call; the std one, called where no model item shadows it, is still the intrinsic (a generic function whose
+    // parameters no argument and no expected type give, `E0181`; it was `P0001`, the refusal of a contract row T192 deleted).
     let intrinsic = "pub const extern \"intrinsic\" fn parse_hex<T, const N: usize>(text: str) -> [T; N];\n";
     let shadowed = StdCrate::declaring("pub use crate::io::*;\n", &format!("fn parse_hex(x: f64) -> f64 {{ x + x }}\n{TOP}analog for Top {{ let y = parse_hex(2.0); }}"))
         .with_namespace("io", intrinsic);
@@ -278,8 +276,8 @@ fn a_shadowed_intrinsic_is_the_models_own_function() {
     assert_eq!(design.language_items().item(own), None);
     assert_ne!(design.language_items().declaration(LanguageItem::ParseHex), Some(own));
     let unshadowed = StdCrate::declaring("pub use crate::io::*;\n", &format!("{TOP}analog for Top {{ let y = parse_hex(\"0a\"); }}")).with_namespace("io", intrinsic);
-    assert_eq!(unshadowed.codes(), ["P0001"]);
-    assert!(unshadowed.findings()[0].1.contains("`parse_hex` whose result type is not written"), "{:?}", unshadowed.findings());
+    assert_eq!(unshadowed.codes(), ["E0181"]);
+    assert!(unshadowed.findings()[0].1.contains("cannot infer the type parameter `T` of `parse_hex`"), "{:?}", unshadowed.findings());
 }
 
 #[test]

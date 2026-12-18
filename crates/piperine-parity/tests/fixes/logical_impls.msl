@@ -1,0 +1,29 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+#[derive(PartialEq)]
+struct Flag { lit: bool, weight: f64 }
+impl LogicalOr for Flag {
+    fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag {
+        if self.lit { self } else { rhs() }
+    }
+}
+impl LogicalAnd for Flag {
+    fn logical_and<F: Fn() -> Flag>(self, rhs: F) -> Flag {
+        if self.lit { let r = rhs(); Flag { lit: r.lit, weight: self.weight + r.weight } } else { self }
+    }
+}
+fn flag(lit: bool, weight: f64) -> Flag { Flag { lit: lit, weight: weight } }
+fn pick() -> f64 {
+    let a = flag(true, 1.0) || flag(true, 2.0);
+    let b = flag(false, 4.0) || flag(true, 8.0);
+    let c = flag(true, 16.0) && flag(true, 32.0);
+    let d = flag(false, 64.0) && flag(true, 128.0);
+    a.weight + b.weight + c.weight + d.weight + (if c.lit { 1000.0 } else { 0.0 }) + (if d.lit { 10000.0 } else { 0.0 })
+}
+module P(p: Electrical) { level: f64 = pick(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> pick(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }

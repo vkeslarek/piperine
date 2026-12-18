@@ -64,6 +64,8 @@ impl CellShape {
         match ty {
             ValueType::Bool | ValueType::F64 | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Some(CellShape::Scalar(ty.clone())),
             ValueType::Tuple(parts) => parts.iter().map(|part| CellShape::of(ir, part)).collect::<Option<Vec<_>>>().map(CellShape::Tuple),
+            // `()` is the tuple of nothing: no bytes, written `()` (§2: a value of width 0)
+            ValueType::Unit => Some(CellShape::Tuple(Vec::new())),
             ValueType::Array(element, length) => Some(CellShape::Array(Box::new(CellShape::of(ir, element)?), usize::try_from(*length).ok()?)),
             ValueType::Option(inner) => Some(CellShape::Option(Box::new(CellShape::of(ir, inner)?))),
             ValueType::Struct(id) => {
@@ -81,7 +83,7 @@ impl CellShape {
                 Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), variants })
             }
             // a pin of a number-width type is no composite shape: the host reads it as an exact number cell
-            ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Unit | ValueType::Fn(..) => None,
+            ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => None,
         }
     }
 

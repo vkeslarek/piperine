@@ -162,7 +162,9 @@ fn a_misplaced_not_or_and_is_e0440() {
     for head in ["!clk.rise()", "(!clk.fall()) || clk.rise()", "en && clk.rise()", "clk.rise() || (en && clk.fall())"] {
         let src = ReactionSource::with_heads(&[head]);
         let d = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&d), ["E0440"], "{head}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::codes(&d), ["E0180"], "{head}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        // re-pinned by T182: the code that named the misplaced operator is retired, the message names the missing impl
+        assert!(d[0].diagnostic.message.contains("`Not`") || d[0].diagnostic.message.contains("LogicalAnd<Event>"), "{head}: {}", d[0].diagnostic.message);
     }
     let src = ReactionSource::with_heads(&["!clk.rise()"]);
     assert_eq!(CheckedSource::snippet(&src, &CheckedSource::standard_expected_diagnostics(&src)[0]), "!clk.rise()");
@@ -604,14 +606,14 @@ fn a_guard_reads_an_event_as_a_bool() {
 #[test]
 fn negating_an_event_outside_a_guard_or_body_is_e0440() {
     // UE-02 AC 3, §13 rule 1: `!` applies to a `bool`. Outside a guard and a reaction body (a head,
-    // an operand of `||`, a body `let` of a module) it is `E0440` at the `!` expression.
+    // an operand of `||`, a body `let` of a module) it is `E0180` naming the missing `Not`, at the `!` expression.
     for (src, at) in [
         (ReactionSource::with_heads(&["!clk.rise()"]), "!clk.rise()"),
         (ReactionSource::with_heads(&["clk.rise() || !clk.fall()"]), "!clk.fall()"),
         ("module Top(in clk: Bit) { let e = !clk.rise(); }".to_string(), "!clk.rise()"),
     ] {
         let d = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&d), ["E0440"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::codes(&d), ["E0180"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{src}");
     }
 }
@@ -619,11 +621,11 @@ fn negating_an_event_outside_a_guard_or_body_is_e0440() {
 #[test]
 fn a_bool_and_an_event_in_an_event_position_is_e0440() {
     // UE-02 AC 3, §13 rule 1: `&&` has the event on the left, `ev && guard`; a `bool` on the left
-    // and an `Event` on the right in an event position is `E0440` at the `&&` expression.
+    // and an `Event` on the right in an event position is `E0180` naming the missing `LogicalAnd<Event>`, at the `&&` expression.
     for head in ["en && clk.rise()", "clk.rise() || (en && clk.fall())"] {
         let src = ReactionSource::with_heads(&[head]);
         let d = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&d), ["E0440"], "{head}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::codes(&d), ["E0180"], "{head}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     }
     // In a reaction body the same `&&` is an ordinary `bool` expression (§13 rule 2).
     let src = ReactionSource::with_body("clk.changed()", "if en && clk.rise() { q <- true; }");
@@ -707,4 +709,36 @@ fn an_emit_to_a_reserved_stream_is_e0603() {
         let d = CheckedSource::standard_expected_diagnostics(src);
         assert_eq!(CheckedSource::codes(&d), ["E0603"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     }
+}
+
+#[test]
+fn name11_ac5_event_guard_reaction_body_receiver_operand_function() {
+    // NAME-11 AC 5 (T181, H.10): `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`.
+    // An `Event` in a guard or in a reaction body takes the second rank of the lookup and is read as a `bool`, so as the receiver of the function it is the `bool` impl's; a struct with its own impl takes the operator from it, and its `Out` is the result
+    let src = ReactionSource::with_body("clk.changed()", "if clk.changed() && en { q <- true; }");
+    CheckedSource::checked(&CheckedSource::standard_design_of(&src), &src);
+    let flag = "#[derive(Repr)] struct Flag { up: bool }\nimpl LogicalOr for Flag { fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag { self } }\nimpl LogicalAnd<Flag, bool> for Flag { fn logical_and<F: Fn() -> Flag>(self, rhs: F) -> bool { self.up } }\nfn flag() -> Flag { Flag { up: true } }\n";
+    let source = CheckedSource::source(flag, "let either = flag() || flag(); let both = flag() && flag();");
+    assert!(matches!(CheckedSource::local_type(&source, "either"), CheckedType::Struct(_)), "`||` takes the `Out` of its impl, a `Flag`");
+    assert_eq!(CheckedSource::local_type(&source, "both"), CheckedType::Bool, "`&&` takes the `Out` of its impl, a `bool`");
+    // no impl is `E0180` naming the trait; an impl whose `Rhs` the right operand does not have is `E0180` naming the operand
+    let plain = CheckedSource::outcome(&CheckedSource::source("struct Plain { a: u4 }\nfn plain() -> Plain { Plain { a: 1_u4 } }\n", "let x = plain() || plain();"));
+    assert!(plain.len() == 1 && plain[0].0 == "E0180" && plain[0].1.contains("LogicalOr") && plain[0].1.contains("`Plain`"), "{plain:?}");
+    let wrong = CheckedSource::outcome(&CheckedSource::source(flag, "let x = flag() || true;"));
+    assert!(wrong.len() == 1 && wrong[0].0 == "E0180" && wrong[0].1.contains("`bool`"), "{wrong:?}");
+}
+
+#[test]
+fn name11_ac6_applied_event_joins_bool_left_event_outside() {
+    // NAME-11 AC 6 (T182, H.10): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180` naming the
+    // missing impl (`Not for Event`, `LogicalAnd<Event> for bool`); the code `E0440` is retired and no check names the operators
+    for (head, words) in [("!clk.rise()", "`Not`"), ("en && clk.rise()", "LogicalAnd<Event>")] {
+        let src = ReactionSource::with_heads(&[head]);
+        let d = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&d), ["E0180"], "{head}");
+        assert!(d[0].diagnostic.message.contains(words), "{head}: {}", d[0].diagnostic.message);
+    }
+    // inside a reaction body both are the ordinary `bool` operators
+    let src = ReactionSource::with_body("clk.changed()", "if !clk.rise() && en { q <- true; }");
+    CheckedSource::checked(&CheckedSource::standard_design_of(&src), &src);
 }

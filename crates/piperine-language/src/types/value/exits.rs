@@ -1,7 +1,10 @@
 //! `return` and `?` (§1.5.15, §1.8.11): the exits of the innermost function or closure.
-//! `return` and `?` outside one are `E0185`, and so is `?` in one whose result is not an `Option`.
+//! `return` and `?` outside one are `E0185`; `?` is the function of `Try` (H.10).
 
-use crate::pom::BodyExpressionId;
+use crate::pom::{BodyExpressionId, LanguageItem};
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::generics::inference::Inference;
+use crate::types::{Callee, GenericValue};
 
 use super::ExpressionTyping;
 use crate::types::CheckedType;
@@ -36,26 +39,50 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::Never)
     }
 
-    /// `operand?` (§1.5.15): the `T` of an `Option<T>`, in a function or closure whose result is an
-    /// `Option`.
+    /// `operand?` (§1.5.15) is `match Try::branch(operand) { Continue(v) => v, Break(r) => return r }` (H.10): the `T` of the one
+    /// `impl Try<T, R> for` the type of the operand, `R` being the result of the innermost function or closure, which the
+    /// impl's `R` is read against. `?` outside a function or a closure is `E0185`; an operand with no `impl`, or a result no
+    /// `impl` gives, is `E0180` naming `Try`.
     pub(super) fn try_expression(&mut self, expr: BodyExpressionId, operand: BodyExpressionId) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        match self.state.values.flow.exit.as_ref().map(|frame| frame.result.clone()) {
-            None => self.coded(file, "E0185", span, "`?` outside a function or a closure (§1.5.15)".to_string(), "not in a function"),
-            Some(Some(result)) if !matches!(result, CheckedType::Option(_)) => {
-                let message = format!("`?` in a function whose result is `{}`, not an `Option` (§1.5.15)", result.name(self.state.design));
-                self.coded(file, "E0185", span, message, "the result is not an `Option`");
-            }
-            Some(_) => {}
+        let enclosing = self.state.values.flow.exit.as_ref().map(|frame| frame.result.clone());
+        if enclosing.is_none() {
+            self.coded(file, "E0185", span, "`?` outside a function or a closure (§1.5.15)".to_string(), "not in a function");
         }
-        match self.infer(operand)? {
-            CheckedType::Option(inner) => Some(*inner),
-            other => {
-                let operand_span = self.state.design.expression_node(operand).span;
-                self.checker.mismatch_text(file, operand_span, "an `Option`", &other.name(self.checker.state.design));
-                None
+        let operand_ty = self.infer(operand)?;
+        let operand_span = self.state.design.expression_node(operand).span;
+        let design = self.state.design;
+        let trait_declaration = design.language_items().declaration(LanguageItem::Try)?;
+        let impls = self.state.traits.library_functions(LanguageItem::TryBranchFunction, &operand_ty);
+        let header = impls.first().and_then(|function| design.declaration_data(*function).parent).and_then(|owner| BoundCheck::new(self).impl_header(owner, trait_declaration, &operand_ty).map(|header| (owner, header)));
+        let Some((owner, (Some(self_type), arguments))) = header else {
+            let message = format!("mismatched types: `{}` has no `Try`, so `?` does not apply to it (Appendix H.10)", operand_ty.name(design));
+            self.coded(file, "E0180", operand_span, message, "an operand no `impl` of `Try` takes");
+            return None;
+        };
+        let (Some(GenericValue::Type(payload)), Some(GenericValue::Type(result))) = (arguments.first(), arguments.get(1)) else { return None };
+        // a model's own `impl` is the call `?` makes; the `Option`'s is the lowering's own pair
+        if !matches!(operand_ty, CheckedType::Option(_)) && let Some(function) = impls.first() {
+            self.state.result.callees.insert(expr, Callee::Method(*function));
+            if self.state.values.places.in_closure() {
+                self.state.result.closure_exits.insert(expr);
             }
+            self.reach(*function);
         }
+        let signature = self.generics().generic_signature(owner);
+        let mut inference = Inference::new(&signature);
+        inference.unify(&self_type, &operand_ty);
+        if let Some(Some(returned)) = &enclosing {
+            inference.unify(result, returned);
+        }
+        let (payload, result) = (inference.found().apply(payload), inference.found().apply(result));
+        if let Some(Some(returned)) = &enclosing
+            && !returned.fits(&result)
+        {
+            let message = format!("mismatched types: `?` on `{}` returns `{}`, but the result of the function is `{}` (`Try`, Appendix H.10)", operand_ty.name(design), result.name(design), returned.name(design));
+            self.coded(file, "E0180", span, message, "the result is not the one `Try` gives");
+        }
+        Some(payload)
     }
 }

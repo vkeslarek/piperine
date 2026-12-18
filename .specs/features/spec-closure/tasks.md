@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**533 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T535, 2026-12-16; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**536 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -140,7 +140,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4d | Names by declaration identity | T144–T151 | 8 |
 | 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
 | 4f | The one binder and expected types | T525–T527, T169–T176, T503 | 12 |
-| 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T535 | 27 |
+| 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T537 | 29 |
 | 4h | Phase 4's forms on today's lowering | T196–T201, T504 | 7 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223 | 11 |
@@ -168,11 +168,11 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 10b | Verdicts, host params, run keys, the ABI, the solvers | T404–T416 | 13 |
 | 11a | Proof: re-runs, twins, galleries, Part V | T417–T440 | 24 |
 | 11b | Records and the Book | T441–T456, T485 | 17 |
-| 12 | Fable simplification review | T457–T458 | 2 |
+| 12 | Fable simplification review | T457–T458, T538 | 3 |
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**533 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 111, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 2, 13: 2, 14: 2.
+**536 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 113, 5: 29, 6: 82, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 3, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -899,7 +899,7 @@ T173 -> T503
 Every operator a trait call (`||`, `&&` and `?` included), `As<T>`, associated constants, the structural derive, Appendix H typed from signatures, the trait in the IR function name.
 
 ```
-starts: T177, T191, T192, T194, T528, T529, T530, T531, T532, T534, T535
+starts: T177, T191, T192, T194, T528, T529, T530, T531, T532, T534, T535, T536, T537
 T503 -> T528
 T503 -> T529
 T503 -> T530
@@ -908,6 +908,9 @@ T503 -> T532
 T180 -> T533
 T503 -> T534
 T503 -> T535
+T503 -> T536
+T503 -> T537
+T535 -> T537
 T139 -> T177
 T173 -> T177
 T177 -> T178
@@ -941,7 +944,7 @@ T194 -> T195
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T177, T178, T181, T182, T186, T188, T190, T191, T192, T193, T194, T528, T531, T532, T534, T535 | — |
+| front end: checker | T177, T178, T181, T182, T186, T188, T190, T191, T192, T193, T194, T528, T531, T532, T534, T535, T536, T537 | — |
 | front end: elaboration | T179, T183, T184, T187, T195, T529, T530 | T177, T182, T186, T194 |
 | piperine-ir | T180, T533 | T177 |
 | the Book | T185 | T183 |
@@ -1920,13 +1923,14 @@ An independent Fable pass over the feature's whole diff and the amended spec, wi
 ```
 starts: T457
 T457 -> T458
+T457 -> T538
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| records: simplification-review.md | T457, T458 | — |
+| records: simplification-review.md | T457, T458, T538 | — |
 
-**Merge point 12**: after T458, every lane of 12 is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 12**: after T458 and T538, every lane of 12 is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 13: Fable correctness and bug review
 
@@ -6322,7 +6326,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C73 (NAME-07 AC 4): `number_widths::name07_ac4_applied_two_floats_one_width_f16_f32` passes (`parity-values`)
+- [x] C73 (NAME-07 AC 4): `number_widths::name07_ac4_applied_two_floats_one_width_f16_f32` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/number_widths.rs`
 **Gate**: Build; Run parity-values
@@ -6399,10 +6403,10 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C89 (NAME-11 AC 2): `control::name11_ac2_b_b_evaluated_b_type_bool_evaluate` passes (`lang-elab-values`)
-- [ ] C90 (NAME-11 AC 3): `digital::name11_ac3_e1_e2_written_two_event_values_give` passes (`lang-elab-digital`)
-- [ ] C91 (NAME-11 AC 4): `digital::name11_ac4_e_c_written_e_event_c_bool` passes (`lang-elab-digital`)
-- [ ] C388 (edge case 12): `digital::edge12_guard_reads_rise_b_changed_event_fire` passes (`lang-elab-digital`)
+- [x] C89 (NAME-11 AC 2): `control::name11_ac2_b_b_evaluated_b_type_bool_evaluate` passes (`lang-elab-values`)
+- [x] C90 (NAME-11 AC 3): `digital::name11_ac3_e1_e2_written_two_event_values_give` passes (`lang-elab-digital`)
+- [x] C91 (NAME-11 AC 4): `digital::name11_ac4_e_c_written_e_event_c_bool` passes (`lang-elab-digital`)
+- [x] C388 (edge case 12): `digital::edge12_guard_reads_rise_b_changed_event_fire` passes (`lang-elab-digital`)
 
 **Tests**: integration: `elab_values/control.rs`, `elab_digital/digital.rs`
 **Gate**: Build; Run lang-elab-values; Run lang-elab-digital
@@ -6422,7 +6426,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C94 (NAME-11 AC 7): `control::name11_ac7_model_implements_logicalor_logicaland_type_crate_call` passes (`lang-elab-values`)
+- [x] C94 (NAME-11 AC 7): `control::name11_ac7_model_implements_logicalor_logicaland_type_crate_call` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values
@@ -6481,7 +6485,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C99 (NAME-12 AC 4): `control::name12_ac4_model_implements_try_type_crate_value_type` passes (`lang-elab-values`)
+- [x] C99 (NAME-12 AC 4): `control::name12_ac4_model_implements_try_type_crate_value_type` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values
@@ -6562,7 +6566,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C82 (NAME-09 AC 1): `values::name09_ac1_resolve_min_max_bits_integer_types_epsilon` passes (`lang-elab-values`)
+- [x] C82 (NAME-09 AC 1): `values::name09_ac1_resolve_min_max_bits_integer_types_epsilon` passes (`lang-elab-values`)
 
 **Note**: once `u8::MAX` and `f16::PI` resolve, test the associated constants' values at each width (Int MIN/MAX rely on wrapping shifts) (found by the 4c verifier, 2026-12-14).
 **Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`
@@ -6582,7 +6586,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C83 (NAME-09 AC 2): `values::name09_ac2_type_appendix_h_method_declared_signature_no` passes (`lang-types-values`)
+- [x] C83 (NAME-09 AC 2): `values::name09_ac2_type_appendix_h_method_declared_signature_no` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/values.rs`
 **Gate**: Build; Run lang-types-values
@@ -6601,7 +6605,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C84 (NAME-09 AC 3): `values::name09_ac3_parse_table_parse_hex_table_model_logic` passes (`lang-types-values`)
+- [x] C84 (NAME-09 AC 3): `values::name09_ac3_parse_table_parse_hex_table_model_logic` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/values.rs`
 **Gate**: Build; Run lang-types-values
@@ -6620,9 +6624,9 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C78 (NAME-08 AC 1): `traits::name08_ac1_part_tuple_array_implements_derivable_trait_partialeq` passes (`lang-types-generics`)
-- [ ] C79 (NAME-08 AC 2): `traits::name08_ac2_give_derivable_trait_repr_width_0_so` passes (`lang-types-generics`)
-- [ ] C81 (NAME-08 AC 4): `traits::name08_ac4_recordvalue_written_derive_report_e0904` passes (`lang-types-generics`)
+- [x] C78 (NAME-08 AC 1): `traits::name08_ac1_part_tuple_array_implements_derivable_trait_partialeq` passes (`lang-types-generics`)
+- [x] C79 (NAME-08 AC 2): `traits::name08_ac2_give_derivable_trait_repr_width_0_so` passes (`lang-types-generics`)
+- [x] C81 (NAME-08 AC 4): `traits::name08_ac4_recordvalue_written_derive_report_e0904` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/traits.rs`
 **Gate**: Build; Run lang-types-generics
@@ -6641,7 +6645,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C80 (NAME-08 AC 3): `zero_width::name08_ac3_type_whose_repr_has_width_0_unit` passes (`lang-elab-digital`)
+- [x] C80 (NAME-08 AC 3): `zero_width::name08_ac3_type_whose_repr_has_width_0_unit` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/zero_width.rs`
 **Gate**: Build; Run lang-elab-digital
@@ -6681,7 +6685,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `fixes::every_function_form_runs_in_a_param_value` passes: the `if` tail, the generic tail call and `return f;` give their values in a param value and in a body (`parity-values`)
+- [x] `fixes::every_function_form_runs_in_a_param_value` passes: the `if` tail, the generic tail call and `return f;` give their values in a param value and in a body (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -6701,7 +6705,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `fixes::a_literal_lifted_into_a_generic_struct_runs_in_an_analog_body` passes: the same value in a param and in an analog body, with no `P0001` (`parity-values`)
+- [x] `fixes::a_literal_lifted_into_a_generic_struct_runs_in_an_analog_body` passes: the same value in a param and in an analog body, with no `P0001` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -6821,6 +6825,53 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`, `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run lang-types-generics; Run api-session
 **Commit**: `fix(lang): a built-in trait's items through a bound`
+
+---
+
+#### T536: A derive and a written impl of one trait overlap (`E0187`)
+
+**What**: `#[derive(Default)] struct S(Q); impl Default for S { .. }` gives the written impl's value silently (9.0) on the base of merge point 4f (`v-merge-4f2`, non-blocking 1). A derive IS an implementation of the trait for the type (Appendix H.8 rule 6), so the pair is the overlap of §3.7.6 and the code is `E0187`, reported at the written impl. The coherence check reads the derived impls beside the written ones, for any derivable trait (`Default` and `PartialEq` are the probes). Spec amendment: one sentence in H.8 rule 6 says a derive is an impl for §3.7.6.
+**Where**: `crates/piperine-language/src/types/traits/coherence.rs`
+**Depends on**: T503
+**Requirement**: NAME-06
+**Touches**: front end
+**Owner**: front end: checker lane of 4g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `coherence::a_derive_and_a_written_impl_overlap` passes: `Default` and `PartialEq`, in both declaration orders, are `E0187` at the written impl (`lang-types-generics`)
+- [ ] `bound_dispatch::a_derive_beside_a_written_impl_is_refused_in_a_value_and_a_body` passes: the same pair is `E0187` in a param value and in an analog body, never a value (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_generics/coherence.rs`, `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run lang-types-generics; Run api-session
+**Commit**: `fix(lang): a derive and a written impl overlap`
+
+---
+
+#### T537: Loud refusals of `Default` that give values or the right code
+
+**What**: Five forms are loud on the base and on merge point 4f (`v-merge-4f2`, non-blocking 2) with the wrong code or no value; each is made right:
+- `let h: G<D2> = G::default()` is `E0180` (found `G`): it gives the value;
+- `G::<Q>::default()` is `E0186`: it gives the value;
+- `G::<f64>::default()` is `P0001` in a body and `P0004` in a param: it is `E0187`;
+- `<()>::default()` is `E0900`: it gives the value;
+- `let p: P4 = Default::default()` with `P4(i32)` gives `E0181` beside the correct `E0187`: it gives `E0187` alone.
+**Where**: `crates/piperine-language/src/types/value/associated_items.rs`
+**Depends on**: T503, T535
+**Requirement**: NAME-06
+**Touches**: front end
+**Owner**: front end: checker lane of 4g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `lookup::default_through_an_owner_type_gives_the_value_or_the_right_code` passes for the five forms (`lang-types-generics`)
+- [ ] `bound_dispatch::default_through_an_owner_type_runs` passes, with the values in a param value and in an analog body (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`, `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run lang-types-generics; Run api-session
+**Commit**: `fix(lang): default through an owner type`
 
 ---
 
@@ -12643,6 +12694,26 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
+#### T538: Delete `Expression::Default`
+
+**What**: Nothing produces `Expression::Default` since 057cce39c (`v-merge-4f2`, non-blocking 3). The variant is deleted from `piperine-ir`, the transpiler and the plan, with its printer, parser and check arms.
+**Where**: `crates/piperine-ir/src/`, `crates/piperine-transpile/src/`, `crates/piperine-plan/src/`
+**Depends on**: T457
+**Requirement**: EXC-01
+**Touches**: front end
+**Owner**: Fable simplification lane
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] no `Expression::Default` remains in the workspace (`ir-model`, `plan-shape`, `transpile-print`)
+
+**Tests**: integration: the existing `ir-model`, `plan-shape` and `transpile-print` targets
+**Gate**: Build; Run ir-model; Run plan-shape; Run transpile-print
+**Commit**: `refactor(ir): delete expression default`
+
+---
+
 ### Phase 13: Fable correctness and bug review
 
 #### T459: Fable: the correctness review
@@ -14142,7 +14213,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
 | NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475, T525, T526 | 4c, 4e, 4f |
 | NAME-05 | 5 | C58–C62 | T129, T149, T150 | 4b, 4d |
-| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535 | 4e, 4g |
+| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535, T536, T537 | 4e, 4g |
 | NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199 | 4c, 4g, 4h |
 | NAME-08 | 4 | C78–C81 | T194, T195 | 4g |
 | NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508 | 4c, 4g |
@@ -14211,7 +14282,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | GEN-02 | 3 | C299–C301 | T325 | 7c |
 | GEN-03 | 5 | C302–C306 | T315, T316, T317, T318, T319 | 7b |
 | CODE-01 | 4 | C307–C310 | T22, T85, T154, T156, T166, T182, T213, T215, T245, T280, T321, T346, T367, T368, T369, T375, T381, T389, T390, T391 | 0c, 2b, 4e, 4g, 5b, 6a, 6f, 7c, 8b, 9a, 9b, 9c, 9d |
-| EXC-01 | 3 | C311–C313 | T164, T392, T457, T458 | 4e, 9d, 12 |
+| EXC-01 | 3 | C311–C313 | T164, T392, T457, T458, T538 | 4e, 9d, 12 |
 | REF-01 | 1 | C314–C314 | T264 | 6c |
 | REF-02 | 1 | C315–C315 | T271 | 6e |
 | REF-03 | 1 | C316–C316 | T278 | 6e |

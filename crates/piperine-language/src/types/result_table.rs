@@ -60,6 +60,8 @@ pub struct Types<'d> {
     pub(super) bindings: BTreeMap<BodyExpressionId, Vec<Option<BodyExpressionId>>>,
     pub(super) reached: Vec<DeclarationId>,
     pub(super) somes: BTreeSet<BodyExpressionId>,
+    /// The `?` of a model's own `impl Try` written inside a closure: it would leave the closure, which the IR has no form for.
+    pub(super) closure_exits: BTreeSet<BodyExpressionId>,
     /// The `omitted` function each parameter left out of a call takes its value from (§3.2.2), by the call and the slot.
     pub(super) omissions: BTreeMap<(BodyExpressionId, usize), Instantiation>,
     /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
@@ -88,6 +90,9 @@ pub struct Types<'d> {
     pub(super) bound_arguments: BTreeMap<BodyExpressionId, TraitArguments>,
     /// How each read of a trait's constant through a type (`W::NAME`, `Self::NAME`, `S::NAME`) is dispatched (`associated.rs`).
     pub(super) associated_reads: BTreeMap<BodyExpressionId, AssociatedRead>,
+    /// The constant of an inherent `impl` each read through a primitive type (`u8::MAX`, `f64::EPSILON`) names, with what the
+    /// type gives the `impl`'s parameters (`associated.rs`).
+    pub(super) inherent_constants: BTreeMap<BodyExpressionId, InherentConstant>,
     /// The arguments each trait bound with written arguments gives its trait, read (`generics.rs`).
     pub(super) bound_values: Vec<BoundValues>,
     /// The header of each trait `impl` the check judged: its self type and its trait's arguments (`coherence.rs`).
@@ -146,6 +151,16 @@ pub struct AssociatedRead {
     pub implementation: Option<DeclarationId>,
 }
 
+/// The constant of an inherent `impl` that a read through a primitive type names (`u8::MAX` is the `MAX` of `impl<const N: usize>
+/// UInt<N>`, with `N = 8`): the instance reads it under these bindings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InherentConstant {
+    /// The `const` the `impl` writes.
+    pub item: DeclarationId,
+    /// What the type read through gives the parameters of the `impl`.
+    pub bindings: Substitution,
+}
+
 /// The header of a trait `impl` as the check reads it (§3.7.6): what an `impl` is chosen by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImplHeader {
@@ -157,7 +172,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.closure_exits == other.closure_exits && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -173,6 +188,7 @@ impl<'d> Types<'d> {
             bindings: BTreeMap::new(),
             reached: Vec::new(),
             somes: BTreeSet::new(),
+            closure_exits: BTreeSet::new(),
             omissions: BTreeMap::new(),
             lifts: BTreeMap::new(),
             carriers: BTreeMap::new(),
@@ -190,6 +206,7 @@ impl<'d> Types<'d> {
             resolve_tables: BTreeMap::new(),
             bound_arguments: BTreeMap::new(),
             associated_reads: BTreeMap::new(),
+            inherent_constants: BTreeMap::new(),
             bound_values: Vec::new(),
             impl_headers: BTreeMap::new(),
             instantiations: BTreeMap::new(),
@@ -247,6 +264,11 @@ impl<'d> Types<'d> {
     pub fn literal(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
         let is_integer_literal = matches!(&self.design.expression_node(expr).kind, BodyExpressionKind::Literal(lit) if matches!(&lit.kind, LiteralKind::Integer(text) if !crate::msl::lexer::NumberLiteral::new(text).has_double_suffix()));
         self.value_type(expr).filter(|ty| is_integer_literal && ty.is_integer())
+    }
+
+    /// Whether `expr`, a `?` of a model's own `impl Try`, is written inside a closure.
+    pub fn exits_closure(&self, expr: BodyExpressionId) -> bool {
+        self.closure_exits.contains(&expr)
     }
 
     /// Whether `expr`, an argument of type `T` for a parameter of type `Option<T>`, is read as
@@ -481,6 +503,11 @@ impl<'d> Types<'d> {
     /// What the trait bound `bound`, written with arguments, gives its trait; `None` for a bound written with none.
     pub fn bound_values(&self, bound: &GenericBound) -> Option<&BoundValues> {
         self.bound_values.iter().find(|written| &written.bound == bound)
+    }
+
+    /// The inherent constant the read `expr` through a primitive type names; `None` for any other expression.
+    pub fn inherent_constant(&self, expr: BodyExpressionId) -> Option<&InherentConstant> {
+        self.inherent_constants.get(&expr)
     }
 
     /// The header of the trait `impl` `declaration`: its self type and its trait's arguments; `None` for one the check did not judge.

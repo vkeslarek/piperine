@@ -141,6 +141,8 @@ impl TypeCheck<'_> {
                         ModelTypeKind::Enum { variants, .. } => stack.extend(variants.iter().flat_map(|v| v.fields.iter().map(|(_, field)| field))),
                     }
                 }
+                // `()` is a value of width 0 (§2): a pin holds it, in no byte
+                ValueType::Unit => {}
                 scalar if Typing::scalar(scalar) => {}
                 _ => return false,
             }

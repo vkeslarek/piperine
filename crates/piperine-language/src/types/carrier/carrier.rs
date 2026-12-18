@@ -12,7 +12,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 use super::CarrierTyping;
 use crate::types::generics::generics::GenericSignature;
 use crate::types::analog::nature_rules::NatureRules;
-use crate::types::{Builtin, Nominal, CheckedType};
+use crate::types::{Builtin, CheckedType};
 
 impl CarrierTyping<'_, '_> {
     /// A discrete nature written at `path`, the stdlib's `Bit<T>` or a project's (§4 rule 12): a
@@ -74,8 +74,8 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The type a carrier holds, `T` of `Bit<T>`: a type with `Repr` (part I §2), else `E0112`.
-    /// An enum that does not derive `Repr` is `E0112` as well; a single-variant enum has a tag of
-    /// zero levels and is `P0001`.
+    /// An enum that does not derive `Repr` is `E0112` as well; a type of width 0 (`()`, a unit struct, a
+    /// single-variant enum, `[T; 0]`) is carried like any other (§2).
     fn carried_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.declaration_data(node.owner).file;
@@ -94,11 +94,6 @@ impl CarrierTyping<'_, '_> {
             CheckedType::Event => {
                 let message = "`Event` has no `Repr`: it is never carried, committed or stored (§13 rule 8)".to_string();
                 self.coded(file, "E0441", node.span, message, "an `Event` is not carried");
-                None
-            }
-            CheckedType::Enum(Nominal { declaration: e, .. }) if self.state.design.declaration_data(*e).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Variant(_))).count() == 1 => {
-                let name = self.state.design.declaration_data(*e).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                self.refuse_with(file, node.span, DigitalForm::CarrierOfSingleVariantEnumItsTag, [name.to_string()]);
                 None
             }
             // a type parameter bound by `Repr` is a type with one (`fn f<T: Repr>(a: Bit<T>)`, §3.8.6)

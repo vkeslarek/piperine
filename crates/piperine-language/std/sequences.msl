@@ -61,14 +61,11 @@ impl<T> Iterator<T> {
     /// `init` replaced by `f(acc, x)` for each element, the last `acc`.
     pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
 
-    /// The elements added with `+` from `T::ZERO`; `T: Add + Zero`.
-    pub extern "intrinsic" fn sum(self) -> T;
-
     /// The number of elements.
     pub extern "intrinsic" fn count(self) -> usize;
 
     /// The pairs of the elements at the same position, ending when either ends.
-    pub extern "intrinsic" fn zip<U>(self, o: Iterator<U>) -> Iterator<(T, U)>;
+    pub extern "intrinsic" fn zip<U, I: IntoIterator<U>>(self, o: I) -> Iterator<(T, U)>;
 
     /// `(k, x)` with `k` counting from 0.
     pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
@@ -81,6 +78,13 @@ impl<T> Iterator<T> {
 
     /// Whether `f` is true for every element, stopping at the first for which it is false.
     pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
+}
+
+/// The consumer of an iterator whose elements can be added (Appendix H.7): the bounds are those of the `impl`, so `sum` is no
+/// method of an iterator over a type without `Add` and `Zero`.
+impl<T: Add + Zero> Iterator<T> {
+    /// The elements added with `+` from `T::ZERO`.
+    pub extern "intrinsic" fn sum(self) -> T;
 }
 
 /// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,

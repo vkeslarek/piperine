@@ -975,3 +975,58 @@ fn an_event_passed_as_self_to_a_method_is_refused_by_its_own_row() {
     assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
     assert!(refused[0].diagnostic.message.contains("an `Event` passed as `self` to a method of an `impl` for `Event`"), "{}", refused[0].diagnostic.message);
 }
+
+#[test]
+fn name11_ac3_e1_e2_written_two_event_values_give() {
+    // NAME-11 AC 3, C90: `e1 || e2` of two `Event`s is an event that fires when either fires, and the one reaction on it is one
+    // reaction (it runs once in a microstep that both fire in)
+    let src = EdgeSource::edges("on c.changed() || d.changed() { q <- true; }");
+    let ir = SourceElaboration::ir(&src, "Top");
+    let read = Read { ir: &ir };
+    let m = read.body("M");
+    let c = m.carriers().iter().position(|k| k.name == "c").expect("c") as u32;
+    let d = m.carriers().iter().position(|k| k.name == "d").expect("d") as u32;
+    use piperine_ir::EventSource;
+    let sources: Vec<EventSource> = m.events().iter().map(|event| event.source.clone()).collect();
+    assert_eq!(sources, vec![EventSource::Changed(c), EventSource::Changed(d)], "either event fires it");
+    assert_eq!(m.reactions().len(), 1, "one reaction, however many of the two fire in the microstep");
+    assert!(m.events().iter().all(|event| event.guard.is_none()), "no guard: an event alone decides");
+}
+
+#[test]
+fn name11_ac4_e_c_written_e_event_c_bool() {
+    // NAME-11 AC 4, C91: `e && c` with `e: Event` and `c: bool` is an event that fires when `e` fires and `c`, read in that microstep,
+    // holds: `c` is the guard of the event of `e`
+    let src = EdgeSource::edges("on c.changed() && d == 3 { q <- true; }");
+    let ir = SourceElaboration::ir(&src, "Top");
+    let read = Read { ir: &ir };
+    let m = read.body("M");
+    let c = m.carriers().iter().position(|k| k.name == "c").expect("c") as u32;
+    use piperine_ir::EventSource;
+    assert_eq!(m.events().len(), 1);
+    assert_eq!(m.events()[0].source, EventSource::Changed(c));
+    let guard = m.events()[0].guard.expect("the `bool` is the guard");
+    assert_eq!(ir.expression_type(guard), &ValueType::Bool);
+    let text = ir.print_structural();
+    assert!(text.contains("guard (d == 3u8)"), "{text}");
+}
+
+#[test]
+fn edge12_guard_reads_rise_b_changed_event_fire() {
+    // edge case 12, C388: `on c.rise() && !d.changed()` fires when `c` rises in a microstep in which `d` did not change: `!d.changed()`
+    // is the `bool` "the event of `d` did not fire in this microstep", a guard of the event of `c`
+    let src = EdgeSource::edges("on c.rise() && !d.changed() { q <- true; }");
+    let ir = SourceElaboration::ir(&src, "Top");
+    let read = Read { ir: &ir };
+    let m = read.body("M");
+    let c = m.carriers().iter().position(|k| k.name == "c").expect("c") as u32;
+    let d = m.carriers().iter().position(|k| k.name == "d").expect("d") as u32;
+    use piperine_ir::EventSource;
+    let sources: Vec<EventSource> = m.events().iter().map(|event| event.source.clone()).collect();
+    assert_eq!(sources, vec![EventSource::Changed(d), EventSource::Changed(c)], "the event `!d.changed()` reads is the one of `d`");
+    assert_eq!(m.reactions().len(), 1, "one reaction, on the event of `c` alone");
+    let guard = m.events()[1].guard.expect("the guard of the event of `c`");
+    assert_eq!(ir.expression_type(guard), &ValueType::Bool);
+    let text = ir.print_structural();
+    assert!(text.contains("guard (((!c.prev()) && c) && (!fired(E0)))"), "{text}");
+}

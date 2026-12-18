@@ -156,6 +156,11 @@ impl ExpressionTyping<'_, '_> {
         }
         let crate::pom::PomResolution::Declaration(declared) = owner.resolution else { return None };
         match self.state.design.declaration_data(declared).kind {
+            // `W::<3>::z()`: the arguments written on the owner are the type's (§3.7.8)
+            DeclarationKind::Struct(_) | DeclarationKind::Enum(_) if owner.arguments.is_some() => {
+                let (file, span) = (self.file_of_expression(callee), self.state.design.expression_node(callee).span);
+                self.generics().owner_nominal(owner, declared, file, span)
+            }
             DeclarationKind::Struct(_) => Some(CheckedType::structure(declared)),
             DeclarationKind::Enum(_) => Some(CheckedType::enumeration(declared)),
             // `T::default()`: a type parameter, whose bounds give its functions (§3.8.6)
@@ -461,10 +466,23 @@ impl ExpressionTyping<'_, '_> {
         self.state.generics.replace_length_under(outer);
         bound?;
         self.state.result.methods.insert(expr, row);
-        Some(match (result, row.result_can_run_backward(recv_ty)) {
+        let reversible = if row == CalleeMethod::IteratorZip { self.zip_can_run_backward(recv_ty, args) } else { row.result_can_run_backward(recv_ty) };
+        Some(match (result, reversible) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },
             (result, _) => result,
         })
+    }
+
+    /// Whether the iterator `a.zip(b)` yields can run backwards (H.7 rule 3: `Reversible` is implemented for a `zip` of reversible
+    /// sources): the receiver `recv_ty` and the argument `b`, an iterator, an integer range or an array, both can.
+    fn zip_can_run_backward(&mut self, recv_ty: &CheckedType, args: &[BodyArgument]) -> Option<bool> {
+        let receiver = matches!(recv_ty, CheckedType::Iterator { reversible: true, .. });
+        let other = match args.first().and_then(|argument| self.infer(argument.value))? {
+            CheckedType::Array(..) | CheckedType::Range { iterable: true, .. } => true,
+            CheckedType::Iterator { reversible, .. } => reversible,
+            _ => false,
+        };
+        Some(receiver && other)
     }
 
     /// The signature of the method `function` called on a receiver of type `recv_ty`: the parameters after `self` and the

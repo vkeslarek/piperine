@@ -533,7 +533,7 @@ impl StdCalls {
 #[test]
 fn no_intrinsic_stands_for_cast_or_same() {
     // GN-27 AC 1, GN-01 AC 1 (T55): `cast` and `same` are ordinary generic functions of `std/values.msl`, so the checker
-    // records a `Callee::Function` of each call, never a `Callee::Intrinsic` (the enum has no variant for either)
+    // records a `Callee::Function` of each call, never an intrinsic callee (the enum has no variant for either)
     let names = StdCalls::function_names("module Top() { }\nanalog for Top { let a = same(3_u8, 4_u8); let b = cast::<u8, i8>(3_u8); }\n");
     assert!(names.iter().any(|name| name == "same") && names.iter().any(|name| name == "cast"), "{names:?}");
 }

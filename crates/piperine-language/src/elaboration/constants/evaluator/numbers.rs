@@ -11,7 +11,9 @@
 //! own arms (`f64`, integers up to 64 bits) run unchanged for them.
 
 use super::{Bindings, CompositeKind, Width};
-use crate::types::Nominal;
+use crate::pom::DeclarationId;
+use crate::types::{Callee, Nominal};
+use super::control::{ControlArgument, FnValue};
 use std::cmp::Ordering;
 
 use piperine_ir::{TypeConstant, IrReal, WideData, WideId};
@@ -420,6 +422,10 @@ impl ConstEval<'_, '_> {
 
     /// A binary operator over `lhs` and `rhs`: `&&` and `||` stop at a left operand that decides.
     pub(super) fn binary(&mut self, expr: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // `&&` and `||` the checker resolved to the `impl` function of `LogicalAnd` or `LogicalOr` run it with the right operand as a closure
+        if matches!(op, BinaryOperator::And | BinaryOperator::Or) && let Some(Callee::Method(function)) = self.types.callee(expr) {
+            return self.logical_impl(expr, function, lhs, rhs, bindings);
+        }
         let left = self.fold(lhs, bindings)?;
         // `&&` and `||` short-circuit on the left operand, as in the source: the right side is not read.
         match op {
@@ -432,6 +438,14 @@ impl ConstEval<'_, '_> {
             return self.composite_binary(expr, op, left, right);
         }
         self.known_binary(expr, op, (lhs, left), (rhs, right))
+    }
+
+    /// `lhs || rhs` or `lhs && rhs` of the `impl` function `function`: its body over the left operand and the closure `|| rhs`, which
+    /// reads what the operator's locals hold where it is written, so the right operand runs only where the `impl` calls it (H.10).
+    fn logical_impl(&mut self, expr: BodyExpressionId, function: DeclarationId, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let receiver = ControlArgument { value: Some(self.fold(lhs, bindings)?), function: None };
+        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), functions: self.fn_values.clone() };
+        self.apply_function(expr, function, vec![receiver, ControlArgument { value: None, function: Some(closure) }])
     }
 
     /// An operator over two operands, `(expression, value)` each.

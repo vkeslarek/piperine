@@ -479,3 +479,82 @@ fn a_call_whose_result_is_a_function_runs_in_a_param_value() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 23_428.0, FixesReadings::source_op("function_result.msl", top));
     }
 }
+
+#[test]
+fn a_unit_field_runs_in_every_position() {
+    // NAME-08 AC 3, §2: a `()` field of a `#[derive(Repr)]` struct, of a tuple and of a generic argument (`G<()>`) gives the digits
+    // 3000 + 700 + 40 + 2 + 0.5 + 0.09 and 10000 for `==`: 13 742.59 in a param value, in an analog body and in a digital
+    // reaction (each was a rustc error, `(): Carried` not satisfied)
+    for top in ["ParamBench", "BodyBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 13_742.59, FixesReadings::source_op("unit_fields.msl", top));
+    }
+    let committed = FixesReadings::first_commit("unit_fields.msl", "DigitalBench", "DigitalBench.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(13_742.59))], "the reaction commits the same value at the first rising edge");
+    // the same structs carried (`Bit<W>`, `Bit<G<()>>`, `Bit<()>`, `Bit<(u8, ())>`) and read in an analog body: 3457.2
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("CarrierBench", "v(a)", Coordinate::OperatingPoint), 3_457.2, FixesReadings::source_op("unit_fields.msl", "CarrierBench"));
+}
+
+#[test]
+fn the_derivative_of_a_float_remainder_follows_the_truncated_quotient() {
+    // NAME-07 AC 4: `ddx` of `x % y` is `dx - dy * trunc(x / y)`: with `a` at 7.3 V, `a % 2.0` has 1, `30.0 % (a + 2.0)` has
+    // `-trunc(30 / 9.3)` = -3 and `(a + 1.0) % (a * 0.5 + 2.0)` has `1 - 0.5 * trunc(8.3 / 5.65)` = 0.5
+    for (top, derivative) in [("B1", 1.0), ("B2", -3.0), ("B3", 0.5)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::OperatingPoint), derivative, FixesReadings::node_op("remainder_derivative.msl", top, "o"));
+    }
+}
+
+#[test]
+fn a_user_logical_impl_runs_in_a_param_value_and_an_analog_body() {
+    // NAME-11 AC 7: `||` and `&&` of a `Flag` call its `impl LogicalOr` and `impl LogicalAnd`, the right operand a closure that runs
+    // only where the impl calls it: weights 1 + 8 + 48 + 64 and 1000 for the `lit` of `c` give 1121, in a param value and in an analog
+    // body, with the impls written before the functions that use them and after
+    for file in ["logical_impls.msl", "logical_impls_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 1_121.0, FixesReadings::source_op(file, top));
+        }
+    }
+}
+
+#[test]
+fn a_user_try_impl_runs_in_a_param_value_an_analog_body_and_a_reaction() {
+    // NAME-12 AC 4: `?` on a `Reading` calls its `impl Try`: `Continue` gives the payload, `Break` makes the function return the
+    // `Failed` it holds, so `twice` gives 10 for 5 and 7 for a failed 7, and `pick` reads 10 * 100 + 7 = 1 007, in a param value, an
+    // analog body and a digital reaction, with the impl written before the functions that use it and after
+    for file in ["try_impls.msl", "try_impls_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 1_007.0, FixesReadings::source_op(file, top));
+        }
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(1_007.0))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+}
+
+#[test]
+fn every_function_form_runs_in_a_param_value() {
+    // CALL-01, §8.1.16: a function value written as an `if` tail, a `match` tail, a call of a generic function in tail position
+    // (`same(chosen(c))`, `keep(true, |q| q * 3.0)`) or `return f;` with a tail after it runs in a param value as in an analog body:
+    // 10 + 600 + 60 000 + 4 000 000 + 30 000 000 + 800 000 000 + 6 000 000 000 (each was a fault of the const evaluator)
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 6_834_060_610.0, FixesReadings::source_op("function_forms.msl", top));
+    }
+}
+
+#[test]
+fn a_literal_lifted_into_a_generic_struct_runs_in_an_analog_body() {
+    // CALL-02, §3.2.3: a literal passed where `Box<f64>`, `Box<u8>`, `Box<bool>` or `Pair<u8, u8>` is wanted goes through the generic `Lift`
+    // impl in an analog body as in a param value: -16 586 493 in both (the body was P0001, a composite where a scalar is required)
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), -16_586_493.0, FixesReadings::source_op("generic_lift.msl", top));
+    }
+}
+
+#[test]
+fn a_derived_encode_and_decode_with_a_unit_field_run_in_a_body_and_a_reaction() {
+    // §2: `()` adds no level, so `W { a: u8, u: (), b: u8 }.encode()` is the 16 levels of `V { a: u8, b: u8 }`: 1027 for both (3 + 4 * 256),
+    // `W::decode` gives 3 and 9 back (309) and `W::WIDTH` is 16: 16 * 10^12 + 309 * 10^9 + 1027 * 1000 + 1027, in an analog body and
+    // in a reaction (the cast was an ill-formed IR). A param value refuses `encode` by name for `V` as for `W`.
+    let expected = 16_309_001_028_027.0;
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchB", "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("unit_encode.msl", "BenchB"));
+    let committed = FixesReadings::first_commit("unit_encode.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
+}

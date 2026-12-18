@@ -64,6 +64,8 @@ impl ValueLowering<'_, '_, '_> {
             (ConstTree::Composite { kind, parts }, _) => {
                 let wanted = match (kind, ty) {
                     (CompositeKind::Tuple, ValueType::Tuple(types)) => types.clone(),
+                    // `()` folds to the tuple of nothing
+                    (CompositeKind::Tuple, ValueType::Unit) => Vec::new(),
                     (CompositeKind::Array, ValueType::Array(element, count)) => vec![(**element).clone(); *count as usize],
                     (CompositeKind::Struct, ValueType::Struct(id)) => self.state.values.type_arena.field_types(*id).to_vec(),
                     (CompositeKind::Variant(position), ValueType::Enum(id)) => self.state.values.type_arena.variant_field_types(*id, *position).to_vec(),
@@ -74,6 +76,7 @@ impl ValueLowering<'_, '_, '_> {
                     lowered.push(self.tree_expression(part, part_ty, origin)?);
                 }
                 let built = match (kind, ty) {
+                    (CompositeKind::Tuple, ValueType::Unit) => Expression::Unit,
                     (CompositeKind::Tuple, _) => Expression::Tuple(lowered),
                     (CompositeKind::Array, _) => Expression::Array(lowered),
                     (CompositeKind::Struct, ValueType::Struct(id)) => Expression::StructOf { value_type: *id, fields: lowered },
@@ -103,6 +106,7 @@ impl ValueLowering<'_, '_, '_> {
             (ConstTree::Composite { kind, parts }, _) => {
                 let (variant, wanted) = match (kind, ty) {
                     (CompositeKind::Tuple, ValueType::Tuple(types)) => (None, types.clone()),
+                    (CompositeKind::Tuple, ValueType::Unit) => (None, Vec::new()),
                     (CompositeKind::Array, ValueType::Array(element, count)) => (None, vec![(**element).clone(); *count as usize]),
                     (CompositeKind::Struct, ValueType::Struct(id)) => (None, self.state.values.type_arena.field_types(*id).to_vec()),
                     (CompositeKind::Variant(position), ValueType::Enum(id)) => (Some(*position), self.state.values.type_arena.variant_field_types(*id, *position).to_vec()),

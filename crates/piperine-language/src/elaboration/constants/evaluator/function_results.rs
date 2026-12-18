@@ -2,7 +2,7 @@
 //! closure it was given, and `idt(|q: f64| q)(2.0)` calls it. A function value is no [`TypeConstant`], so such a call is run
 //! up to the function value its body ends in, which is then called or bound as any other.
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationKind};
+use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationKind};
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::types::CheckedType;
 
@@ -69,25 +69,95 @@ impl ConstEval<'_, '_> {
         result
     }
 
-    /// The function value `body` ends in: the last statement of a block, after the others run, else `body` itself.
+    /// The function value `body` ends in: the last statement of a block, after the others run, the branch an `if` or a `match` takes,
+    /// the value of a `return`, else `body` itself.
     fn function_of_expression(&mut self, expr: BodyExpressionId, body: BodyExpressionId, bindings: &Bindings) -> Result<FnValue, ConstFault> {
-        match &self.design.expression_node(self.peel(body)).kind {
-            BodyExpressionKind::Block(block) => {
-                let statements = block.statements.clone();
-                self.function_of_statements(expr, &statements, bindings)
+        let body = self.peel(body);
+        match self.design.expression_node(body).kind.clone() {
+            BodyExpressionKind::Block(block) => self.function_of_statements(expr, &block.statements, bindings),
+            BodyExpressionKind::If { condition, then, else_ } => {
+                if self.condition(condition, bindings)? {
+                    return self.function_of_statements(expr, &then.statements, bindings);
+                }
+                match else_ {
+                    Some(otherwise) => self.function_of_expression(expr, otherwise, bindings),
+                    None => Err(ConstFault::refused(expr, ConstantForm::FunctionBodyWithNoValue)),
+                }
             }
+            BodyExpressionKind::Match { scrutinee, arms } => {
+                let arm = self.taken_arm(expr, scrutinee, &arms, bindings)?;
+                self.function_of_expression(expr, arm, bindings)
+            }
+            BodyExpressionKind::Return(Some(value)) => self.function_of_expression(expr, value, bindings),
             _ => self.function_value(body, bindings)?.ok_or(ConstFault::refused(expr, ConstantForm::FunctionBodyWithNoValue)),
         }
     }
 
-    /// The function value `statements` end in: each statement but the last runs, and the last is an expression with no `;`
-    /// whose value is a function.
+    /// The body of the first arm of `arms` whose pattern matches the value of `scrutinee` and whose guard holds.
+    fn taken_arm(&mut self, expr: BodyExpressionId, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Result<BodyExpressionId, ConstFault> {
+        let subject = self.fold(scrutinee, bindings)?;
+        for arm in arms {
+            if !self.matches(arm.pattern, subject, scrutinee, bindings)? {
+                continue;
+            }
+            if let Some(guard) = arm.guard {
+                let held = self.fold(guard, bindings)?;
+                if !Self::boolean(guard, held)? {
+                    continue;
+                }
+            }
+            return Ok(arm.body);
+        }
+        Err(ConstFault::refused(expr, ConstantForm::MatchNoArmOfWhichMatches))
+    }
+
+    /// The function value `statements` end in: each statement but the last runs, a `return f;` among them ends it with `f`, and the last is
+    /// an expression whose value is a function.
     fn function_of_statements(&mut self, expr: BodyExpressionId, statements: &[BodyStatementId], bindings: &Bindings) -> Result<FnValue, ConstFault> {
         let Some((last, before)) = statements.split_last() else { return Err(ConstFault::refused(expr, ConstantForm::FunctionBodyWithNoValue)) };
-        self.exec_block(expr, before, bindings)?;
+        if let Some(returned) = self.returned_function(expr, before, bindings)? {
+            return Ok(returned);
+        }
         match self.design.statement_node(*last).kind {
             BodyStatementKind::Expression { expression, semi: false } => self.function_of_expression(expr, expression, bindings),
+            BodyStatementKind::Expression { expression, semi: true } if matches!(self.design.expression_node(self.peel(expression)).kind, BodyExpressionKind::Return(Some(_))) => self.function_of_expression(expr, expression, bindings),
             _ => Err(ConstFault::refused(expr, ConstantForm::FunctionBodyWithNoValue)),
+        }
+    }
+
+    /// `statements` run in order: the function a `return f;` in them ends with, directly or inside the branch of an `if` they run, else `None`
+    /// after every one ran.
+    fn returned_function(&mut self, expr: BodyExpressionId, statements: &[BodyStatementId], bindings: &Bindings) -> Result<Option<FnValue>, ConstFault> {
+        for statement in statements {
+            let BodyStatementKind::Expression { expression, .. } = self.design.statement_node(*statement).kind else {
+                self.exec_block(expr, &[*statement], bindings)?;
+                continue;
+            };
+            let found = match self.design.expression_node(self.peel(expression)).kind.clone() {
+                BodyExpressionKind::Return(Some(value)) => Some(self.function_of_expression(expr, value, bindings)?),
+                BodyExpressionKind::If { condition, then, else_ } => self.returned_from_branch(expr, (condition, &then.statements, else_), bindings)?,
+                _ => {
+                    self.exec_block(expr, &[*statement], bindings)?;
+                    None
+                }
+            };
+            if found.is_some() {
+                return Ok(found);
+            }
+        }
+        Ok(None)
+    }
+
+    /// The function a `return f;` ends with in the branch of the `if` that `condition` chooses, `else_` being the other one.
+    fn returned_from_branch(&mut self, expr: BodyExpressionId, (condition, then, else_): (BodyExpressionId, &[BodyStatementId], Option<BodyExpressionId>), bindings: &Bindings) -> Result<Option<FnValue>, ConstFault> {
+        if self.condition(condition, bindings)? {
+            return self.returned_function(expr, then, bindings);
+        }
+        let Some(otherwise) = else_ else { return Ok(None) };
+        match self.design.expression_node(self.peel(otherwise)).kind.clone() {
+            BodyExpressionKind::Block(block) => self.returned_function(expr, &block.statements, bindings),
+            BodyExpressionKind::If { condition, then, else_ } => self.returned_from_branch(expr, (condition, &then.statements, else_), bindings),
+            _ => Ok(None),
         }
     }
 }

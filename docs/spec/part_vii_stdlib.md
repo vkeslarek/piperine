@@ -2902,7 +2902,7 @@ The types of a range and of an iterator are declared in `std::sequences`, file `
 
 The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds finds those of the iterator it is in rank 1 like any inherent function (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value; `and_then` alone wants a closure literal, because a function whose result is an `Option` is no value. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
 
-`sum` is bounded by `Add` and `Zero` (`fn sum(self) -> T where T: Add + Zero`); `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on the trait the reversible sources implement (`Reversible`, §22.7). `impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of `Iterator<T>` that H.6 gives a range, each written in MSL as `self.into_iter().f(..)`.
+`sum` is declared in its own `impl<T: Add + Zero> Iterator<T>`, so it is a method of an iterator over a type that has `Add` and `Zero` only; `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on the trait the reversible sources implement (`Reversible`, §22.7). `impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of `Iterator<T>` that H.6 gives a range, each written in MSL as `self.into_iter().f(..)`.
 
 ```rust
 /// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
@@ -2964,14 +2964,11 @@ impl<T> Iterator<T> {
     /// `init` replaced by `f(acc, x)` for each element, the last `acc`.
     pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
 
-    /// The elements added with `+` from `T::ZERO`; `T: Add + Zero`.
-    pub extern "intrinsic" fn sum(self) -> T;
-
     /// The number of elements.
     pub extern "intrinsic" fn count(self) -> usize;
 
     /// The pairs of the elements at the same position, ending when either ends.
-    pub extern "intrinsic" fn zip<U>(self, o: Iterator<U>) -> Iterator<(T, U)>;
+    pub extern "intrinsic" fn zip<U, I: IntoIterator<U>>(self, o: I) -> Iterator<(T, U)>;
 
     /// `(k, x)` with `k` counting from 0.
     pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
@@ -2987,9 +2984,16 @@ impl<T> Iterator<T> {
 }
 ```
 
-`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0180`:
+`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0180`. The fence below opens with the `impl` of `sum`, then declares `Reversible` and the iterable sources:
 
 ```rust
+/// The consumer of an iterator whose elements can be added (Appendix H.7): the bounds are those of the `impl`, so `sum` is no
+/// method of an iterator over a type without `Add` and `Zero`.
+impl<T: Add + Zero> Iterator<T> {
+    /// The elements added with `+` from `T::ZERO`.
+    pub extern "intrinsic" fn sum(self) -> T;
+}
+
 /// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
 /// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
 pub trait Reversible<T> {

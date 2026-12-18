@@ -117,7 +117,7 @@ fn return_and_question_mark_type_check() {
     CheckedSource::assert_refused(&CheckedSource::source("fn f(x: f64) -> f64 { return true; }", "let y = f(1.0);"), "E0180", "expected `f64`");
     CheckedSource::assert_refused(&CheckedSource::source("fn f(x: f64) -> f64 { return; }", "let y = f(1.0);"), "E0180", "expected `f64`");
     // the operand of `?` is an `Option`
-    CheckedSource::assert_refused(&CheckedSource::source("fn f(a: u8) -> Option<u8> { let x = a?; Some(x) }", "let y = f(1);"), "E0180", "an `Option`");
+    CheckedSource::assert_refused(&CheckedSource::source("fn f(a: u8) -> Option<u8> { let x = a?; Some(x) }", "let y = f(1);"), "E0180", "no `Try`");
 }
 
 #[test]
@@ -125,8 +125,9 @@ fn return_outside_a_function_is_e0185() {
     // §1.8.11, §1.5.15: `return` and `?` belong to a function or a closure.
     CheckedSource::assert_refused(&CheckedSource::source("", "return;"), "E0185", "`return` outside a function or a closure");
     CheckedSource::assert_refused(&CheckedSource::source("", "let o: Option<u8> = Some(1); let x = o?;"), "E0185", "`?` outside a function or a closure");
-    // `?` in a function whose result is not an `Option`
-    CheckedSource::assert_refused(&CheckedSource::source("fn f(o: Option<u8>) -> u8 { let x = o?; x }", "let y = f(Some(1));"), "E0185", "not an `Option`");
+    // `?` in a function whose result no `impl Try` gives (re-pinned by T186: `E0185` is for `?` outside a function alone; the result
+    // `Option<u8>`'s `Try` gives is `U?`, so a `u8` result is `E0180` naming `Try`)
+    CheckedSource::assert_refused(&CheckedSource::source("fn f(o: Option<u8>) -> u8 { let x = o?; x }", "let y = f(Some(1));"), "E0180", "`Try`");
 }
 
 // ---- T14: guards, range patterns, or-bindings and `@` ------------------------------------------

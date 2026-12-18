@@ -1,0 +1,39 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+struct Reading { ok: bool, value: f64 }
+struct Failed { code: f64 }
+fn reading(ok: bool, value: f64) -> Reading { Reading { ok: ok, value: value } }
+fn twice(r: Reading) -> Failed {
+    let x = r?;
+    Failed { code: x * 2.0 }
+}
+fn pick() -> f64 {
+    let a = twice(reading(true, 5.0));
+    let b = twice(reading(false, 7.0));
+    a.code * 100.0 + b.code
+}
+module P(p: Electrical) { level: f64 = pick(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> pick(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
+
+/// The same in a digital reaction, committed at the first rising edge.
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- pick(); } }
+module BenchD() {
+    signal clk: Bit;
+    signal lv: Bit<f64>;
+    let o = Osc(clk);
+    let d = Drive(clk, lv);
+}
+impl Try<f64, Failed> for Reading {
+    fn branch(self) -> ControlFlow<f64, Failed> {
+        if self.ok { ControlFlow::Continue(self.value) } else { ControlFlow::Break(Failed { code: self.value }) }
+    }
+}

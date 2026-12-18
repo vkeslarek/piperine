@@ -19,13 +19,14 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::refused(expr, ConstantForm::Name));
         };
         let res = self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-        let PomResolution::Declaration(decl) = res else {
-            return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
-        };
-        // `W::GIVEN`: the constant of the `impl` the type `W` stands for chooses, or its trait's default for that `impl` (§3.7.1)
+        // `W::GIVEN`: the constant of the `impl` the type `W` stands for chooses, or its trait's default for that `impl` (§3.7.1);
+        // `u8::MAX`: the constant of an inherent `impl`, through a type no declaration names
         if let Some(read) = self.associated_item(expr)? {
             return self.associated_value(expr, read);
         }
+        let PomResolution::Declaration(decl) = res else {
+            return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
+        };
         match &self.design.declaration_data(decl).kind {
             DeclarationKind::Const(_) => self.constant_name(expr, decl),
             DeclarationKind::GenericParam(_) => self.generic_parameter_name(expr, decl, bindings),

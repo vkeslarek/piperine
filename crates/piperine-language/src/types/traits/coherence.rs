@@ -55,6 +55,9 @@ impl TraitTyping<'_, '_> {
         // a hand-written `Repr` is held to its own rule (§2 rule 2), so it is judged here against a derive only: a derive
         // is an `impl` too, and two of one trait for one type are `E0187` (§3.7.6)
         let repr = current.language_trait == Some(LanguageItem::Repr);
+        if self.overlaps_a_derive(decl, &current) {
+            return;
+        }
         let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.declaration_data(decl).span);
         let others: Vec<_> = if repr { table.impls().iter().filter(|entry| entry.derived).cloned().collect() } else { table.impls()[..position].to_vec() };
         for earlier in &others {
@@ -78,6 +81,26 @@ impl TraitTyping<'_, '_> {
             self.coded(file, "E0187", span, format!("two `impl`s of `{name}` apply to `{target}`: at most one may (§3.7.6)"), "an impl that overlaps an earlier one");
             return;
         }
+    }
+
+    /// A derive is an `impl` of its trait for the type (H.8 rule 6), so a written `impl` of a trait of H.8 beside the type's own
+    /// `#[derive(..)]` of it is the overlap of §3.7.6, in whichever order they are written: `E0187` at the written `impl`, when the
+    /// arguments that tell the two apart (the `Rhs`) are the same. The derive of a trait a type does not list is no `impl`.
+    fn overlaps_a_derive(&mut self, decl: DeclarationId, written: &crate::types::ImplEntry) -> bool {
+        let design = self.state.design;
+        let (Some(item), Some(trait_declaration), crate::types::ImplTarget::Declared(type_declaration)) = (written.language_trait, written.trait_declaration, &written.target) else { return false };
+        let is_type = matches!(design.declaration_data(*type_declaration).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_));
+        if !is_type || super::derives::DerivedTrait::of_item(item).is_none() || !super::derives::DerivedTrait::is_listed(design, *type_declaration, item) {
+            return false;
+        }
+        if !crate::types::generics::bounds::BoundCheck::new(self).impl_arguments_overlap((*type_declaration, decl), trait_declaration, true) {
+            return false;
+        }
+        let (file, span) = (design.declaration_data(decl).file, design.declaration_data(decl).span);
+        let name = design.declaration_data(trait_declaration).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let target = design.declaration_data(*type_declaration).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        self.coded(file, "E0187", span, format!("two `impl`s of `{name}` apply to `{target}`: its `#[derive({name})]` is one, and at most one may (§3.7.6, H.8 rule 6)"), "an impl beside a derive of the same trait");
+        true
     }
 
     /// The rules of `impl Tr for T` (§3.7.3, §3.7.4, §3.7.7, §3.7.11), each `E0187` naming the trait and

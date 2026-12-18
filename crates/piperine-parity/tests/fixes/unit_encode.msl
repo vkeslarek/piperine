@@ -1,0 +1,22 @@
+//! `encode` and `decode` of a `#[derive(Repr)]` struct with a `()` field (§2): the unit adds no level, so `W { a, u, b }` has the 16 levels of
+//! `V { a, b }` and the same bits: 1027 for each, `decode` gives 3 and 9 back, and `W::WIDTH` is 16, in an analog body and in a reaction.
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+#[derive(Repr, PartialEq)] struct W { a: u8, u: (), b: u8 }
+#[derive(Repr, PartialEq)] struct V { a: u8, b: u8 }
+fn bits<T: Repr>(x: T) -> [bool; T::WIDTH] { x.encode() }
+fn fold(l: [bool; 16]) -> f64 { let s = 0.0; for k in 0..16 { if l[k] { s = s + (1 << k) as f64; } } s }
+fn viaw() -> f64 { fold(W { a: 3, u: (), b: 4 }.encode()) }
+fn viav() -> f64 { fold(V { a: 3, b: 4 }.encode()) }
+fn back() -> f64 { let w = W::decode(W { a: 3, u: (), b: 9 }.encode()).unwrap(); (w.a as f64) * 100.0 + (w.b as f64) }
+fn width() -> f64 { W::WIDTH as f64 }
+fn all() -> f64 { viaw() * 1000.0 + viav() + back() * 1000000000.0 + width() * 1000000000000.0 }
+module Osc(out clk: Bit = false) { f: f64 = 500M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- all(); } }
+module BenchD() { signal clk: Bit; signal lv: Bit<f64>; let o = Osc(clk); let d = Drive(clk, lv); }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> all(); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }

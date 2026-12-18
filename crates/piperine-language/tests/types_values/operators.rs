@@ -168,7 +168,8 @@ fn control_refuses_a_logic_and_an_option() {
         let named = format!("`{}`", subject.written);
         subject.assert_refused("", "if q { }", "E0180", &[&named, "`bool`"]);
         subject.assert_refused("", "while q { break; }", "E0180", &[&named, "`bool`"]);
-        subject.assert_refused("", "let a = q && true;", "E0180", &[&named, "`bool`"]);
+        // re-pinned by T181: `&&` on a struct is the call of its `LogicalAnd`, so the `E0180` names the missing trait
+        subject.assert_refused("", "let a = q && true;", "E0180", &[&named, "LogicalAnd"]);
         subject.assert_refused("", "let a = true || q;", "E0180", &[&named, "`bool`"]);
     }
     Subject::STAND_IN.assert_refused("", "let o: Option<u4> = None; if o { }", "E0180", &["`Option<u4>`", "`bool`"]);
@@ -197,7 +198,15 @@ fn arithmetic_and_ordering_refuse_a_logic() {
             assert!(!found.is_empty(), "`q {operator} q` on `{}` is refused", subject.written);
             for (code, message) in &found {
                 assert_eq!(code, "E0180", "`q {operator} q` on `{}`: {found:?}", subject.written);
-                let needs = if operator.starts_with('<') || operator.starts_with('>') { "PartialOrd" } else { "`f64`" };
+                // re-pinned by T177 (NAME-07 AC 3): an arithmetic operator on a struct is the call of its trait, so the `E0180` names
+                // the missing `Add`, `Sub`, `Mul` or `Div` where it named the `f64` the operator took before
+                let needs = match operator {
+                    "+" => "Add",
+                    "-" => "Sub",
+                    "*" => "Mul",
+                    "/" => "Div",
+                    _ => "PartialOrd",
+                };
                 assert!(message.contains(subject.written) && message.contains(needs), "`q {operator} q`: `{message}` names the type and what the operator needs ({needs})");
             }
         }
@@ -266,5 +275,129 @@ fn an_option_is_compared_with_a_bare_none_and_defaulted_by_its_type_arguments() 
         "Slots::default().a.unwrap_or(7) == 7",
     ] {
         assert_eq!(OptionComparisons::codes(body), Vec::<String>::new(), "{body}");
+    }
+}
+
+/// A value type with every arithmetic operator trait of H.10 written the way a model writes them.
+const ARITHMETIC: &str = "
+#[derive(Repr)] struct Amount { value: f64 }
+impl PartialEq for Amount { fn eq(self, r: Amount) -> bool { self.value == r.value } fn ne(self, r: Amount) -> bool { self.value != r.value } }
+fn amount(value: f64) -> Amount { Amount { value: value } }
+impl Add for Amount { fn add(self, r: Amount) -> Amount { Amount { value: self.value + r.value } } }
+impl Sub for Amount { fn sub(self, r: Amount) -> Amount { Amount { value: self.value - r.value } } }
+impl Mul<f64, Amount> for Amount { fn mul(self, r: f64) -> Amount { Amount { value: self.value * r } } }
+impl Div<f64, Amount> for Amount { fn div(self, r: f64) -> Amount { Amount { value: self.value / r } } }
+impl Rem<f64, Amount> for Amount { fn rem(self, r: f64) -> Amount { Amount { value: self.value % r } } }
+impl Neg for Amount { fn neg(self) -> Amount { Amount { value: 0.0 - self.value } } }
+impl PartialOrd for Amount {
+    fn lt(self, r: Amount) -> bool { self.value < r.value }
+    fn le(self, r: Amount) -> bool { self.value <= r.value }
+    fn gt(self, r: Amount) -> bool { self.value > r.value }
+    fn ge(self, r: Amount) -> bool { self.value >= r.value }
+}
+";
+
+#[test]
+fn name07_ac1_declare_add_sub_mul_div_rem_neg() {
+    // NAME-07 AC 1 (T177): `+`, `-`, `*`, `/`, `%` and `-a` on a struct are the function of the one `impl` of `Add`, `Sub`,
+    // `Mul`, `Div`, `Rem` and `Neg` for the operand types and give its `Out`; `<`, `<=`, `>`, `>=` are the `PartialOrd` functions
+    let body = "let a = amount(1.0); let b = amount(2.0); let sum = a + b; let difference = a - b; let scaled = a * 2.0; let quotient = a / 2.0; let remainder = a % 2.0; let negated = -a; let below = a < b; let at_most = a <= b; let above = a > b; let at_least = a >= b;";
+    let source = CheckedSource::source(ARITHMETIC, body);
+    CheckedSource::assert_clean(&source);
+    let wanted = CheckedSource::local_type(&source, "a");
+    assert!(matches!(wanted, CheckedType::Struct(_)), "`amount(1.0)` is a struct: {wanted:?}");
+    for name in ["sum", "difference", "scaled", "quotient", "remainder", "negated"] {
+        assert_eq!(CheckedSource::local_type(&source, name), wanted, "`{name}` is the `Out` of its `impl`, an `Amount`");
+    }
+    for name in ["below", "at_most", "above", "at_least"] {
+        assert_eq!(CheckedSource::local_type(&source, name), CheckedType::Bool, "`{name}` is the `bool` of `PartialOrd`");
+    }
+    // a type parameter takes the operator from its bound: the call of the bound's function, the one `a.add(b)` makes
+    let generic = "fn add_twice<T: Add>(a: T, b: T) -> T { a + b }\nfn negate_it<T: Neg>(a: T) -> T { -a }\nfn is_below<T: PartialOrd>(a: T, b: T) -> bool { a < b }\n";
+    CheckedSource::assert_clean(&CheckedSource::source(&format!("{ARITHMETIC}{generic}"), "let sum = add_twice(amount(1.0), amount(2.0)); let negated = negate_it(amount(1.0));"));
+}
+
+#[test]
+fn name07_ac3_operator_applied_operands_no_impl_report_e0180() {
+    let model = |items: &str| Types::check_model(&CheckedSource::design_of(&CheckedSource::source(items, "let x = 1.0;"))).err().unwrap_or_default().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>();
+    // NAME-07 AC 3 (T177, H.10 rule 1): no `impl` for the operands is `E0180` naming the trait, and in a generic body the
+    // missing bound; a right operand no `impl` takes is `E0180` naming it
+    let plain = "struct Plain { a: u4 }\nfn plain() -> Plain { Plain { a: 1_u4 } }\n";
+    for (operator, body, trait_name) in [("+", "plain() + plain()", "Add"), ("-", "plain() - plain()", "Sub"), ("*", "plain() * plain()", "Mul"), ("/", "plain() / plain()", "Div"), ("%", "plain() % plain()", "Rem"), ("-a", "-plain()", "Neg")] {
+        let found = CheckedSource::outcome(&CheckedSource::source(plain, &format!("let x = {body};")));
+        Verdict::assert_one(&found, operator, "E0180", &["`Plain`", trait_name]);
+    }
+    let found = CheckedSource::outcome(&CheckedSource::source(ARITHMETIC, "let x = amount(1.0) * true;"));
+    Verdict::assert_one(&found, "an `Amount` times a `bool`", "E0180", &["`bool`"]);
+    // an ordering with no `PartialOrd` impl of the struct is still the mismatch of the built-in rule: `Plain` has no order
+    let found = CheckedSource::outcome(&CheckedSource::source(plain, "let x = plain() < plain();"));
+    assert!(found.iter().all(|(code, _)| code == "E0180") && !found.is_empty(), "an order on a struct with no `PartialOrd`: {found:?}");
+    // a type parameter without the bound: the message names the bound to write
+    let unbounded = "fn twice<T>(a: T, b: T) -> T { a + b }\n";
+    let found = model(unbounded);
+    Verdict::assert_one(&found, "`a + b` on an unbounded `T`", "E0180", &["`T`", "add `T: Add`"]);
+    // a bound of another trait is no bound of `Add`
+    let other = "fn twice<T: Neg>(a: T, b: T) -> T { a + b }\n";
+    let found = model(other);
+    Verdict::assert_one(&found, "`a + b` on a `T: Neg`", "E0180", &["`T`", "add `T: Add`"]);
+}
+
+#[test]
+fn name07_ac8_two_impls_one_operator_differ_only_out() {
+    // NAME-07 AC 8 (T177): two `impl`s of one operator trait for one type and one `Rhs` that differ only in `Out` are one
+    // operator with two results: H.10 rule 2 and §3.7.6 hold that at most one `impl` exists for a `Rhs`, so the pair is `E0187`
+    // at the second, where a program could never say which result `a * b` has (the spec's own rule decides the pair, see the
+    // decision log); the operator is typed through the first and is never given the second silently
+    let items = "struct Money { value: f64 }\nfn money() -> Money { Money { value: 1.0 } }\nimpl Mul<f64, Money> for Money { fn mul(self, r: f64) -> Money { self } }\nimpl Mul<f64, f64> for Money { fn mul(self, r: f64) -> f64 { 7.0 } }\n";
+    let found = CheckedSource::outcome(&CheckedSource::source(items, "let x = 1.0;"));
+    Verdict::assert_one(&found, "two `impl Mul<f64, _> for Money`", "E0187", &["Mul", "Money"]);
+    // a use of the pair is never typed through the first: it is `E0181` beside the `E0187`
+    let used = CheckedSource::outcome(&CheckedSource::source(items, "let x = money() * 2.0;"));
+    assert!(used.iter().any(|(code, _)| code == "E0181"), "`money() * 2.0` with two impls taking it is E0181: {used:?}");
+    // two `impl`s that differ in `Rhs` are two operators: each right operand picks its own
+    let by_rhs = "struct Money { value: f64 }\nfn money() -> Money { Money { value: 1.0 } }\nimpl Mul<f64, Money> for Money { fn mul(self, r: f64) -> Money { self } }\nimpl Mul<Money, f64> for Money { fn mul(self, r: Money) -> f64 { 7.0 } }\n";
+    let source = CheckedSource::source(by_rhs, "let scaled = money() * 2.0; let dot = money() * money();");
+    assert!(matches!(CheckedSource::local_type(&source, "scaled"), CheckedType::Struct(_)));
+    assert_eq!(CheckedSource::local_type(&source, "dot"), CheckedType::F64);
+}
+
+#[test]
+fn edge13_user_nature_implements_add_b_written_two() {
+    // edge case 13 (NAME-07, D-10): `a + b` on two carriers of a nature that implements `Add` is `Add::add(a, b)`: the nature's
+    // `impl` first, so it types as `a.add(b)` does and not as the two values added
+    let nature = "nature Mine;\nimpl Potential<Voltage> for Mine {}\nimpl Add<Mine, f64> for Mine { fn add(self, r: Mine) -> f64 { 100.0 } }\n";
+    let module = |sum: &str| format!("{nature}module Top() {{ signal a: Mine; signal b: Mine; signal c: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; v(b) +> 2.0; v(c) +> {sum}; }}\n");
+    assert_eq!(CheckedSource::standard_findings(&module("a.add(b)")), []);
+    assert_eq!(CheckedSource::standard_findings(&module("a + b")), []);
+    // the nature's `Out` is an `f64`, so a `Mine` is no result of the sum
+    let found = CheckedSource::standard_findings(&module("a + b").replace("v(c) +> a + b", "v(c) +> (a + b) + a"));
+    assert!(found.iter().any(|(code, _)| code == "E0180"), "an `f64` plus a node of `Mine` has no `Add`: {found:?}");
+}
+
+#[test]
+fn name07_ac6_applied_two_bool_two_option_bool_values() {
+    // NAME-07 AC 6 (T178, H.8 rule 3): `<`, `<=`, `>`, `>=` on two `bool` or two `Option<bool>` is `E0180` naming `PartialOrd`: `bool`
+    // has no order, and an `Option<bool>` is ordered only when its payload is
+    for operator in ["<", "<=", ">", ">="] {
+        let found = CheckedSource::outcome(&CheckedSource::source("", &format!("let a = true {operator} false;")));
+        Verdict::assert_one(&found, operator, "E0180", &["`bool`", "PartialOrd"]);
+        let items = format!("fn order(a: bool?, b: bool?) -> bool {{ a {operator} b }}");
+        let found = Types::check_model(&CheckedSource::design_of(&CheckedSource::source(&items, "let a = 1.0;"))).err().unwrap_or_default().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>();
+        assert!(!found.is_empty() && found.iter().all(|(code, message)| code == "E0180" && message.contains("PartialOrd")), "`Option<bool> {operator}`: {found:?}");
+    }
+    // `str` is ordered and gives a `bool`; an `Option<u8>` is ordered as its payload is
+    let source = CheckedSource::source("fn named(a: str, b: str) -> bool { a < b }\nfn counted(a: u8?, b: u8?) -> bool { a < b }", "let first = \"a\" < \"b\";");
+    assert_eq!(CheckedSource::local_type(&source, "first"), CheckedType::Bool);
+}
+
+#[test]
+fn a_long_chain_of_operators_types_each_operand_once() {
+    // a sum of numbers is the built-in operator: the left operand of each `+` is typed once, whichever side the chain nests on, so
+    // a chain of a hundred and twenty operands is typed in time linear in its length (typing an operand twice doubles per level)
+    let left = vec!["x"; 120].join(" + ");
+    let right = format!("{}{}", "x + (".repeat(119), format!("x{}", ")".repeat(119)));
+    for sum in [left, right] {
+        let items = format!("fn total(x: f64) -> f64 {{ {sum} }}\n");
+        CheckedSource::assert_clean(&CheckedSource::source(&items, "let t = total(1.0);"));
     }
 }

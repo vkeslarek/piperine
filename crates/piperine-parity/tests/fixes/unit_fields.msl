@@ -1,0 +1,75 @@
+//! A type of width 0 restricts nothing (NAME-08 AC 3, §2): a `()` is a field of a `#[derive(Repr)]` struct, of a tuple and of a
+//! generic argument, and such a value is a param value, a value of an analog body, a value of a digital reaction and a carried
+//! value. Each position reads the same digits.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+#[derive(Repr, PartialEq)]
+struct W { a: u8, u: (), b: u8 }
+#[derive(Repr, PartialEq)]
+struct N { a: u8, n: ((), [(); 2]), b: u8 }
+#[derive(Repr, PartialEq)]
+struct G<X> { a: u8, x: X, b: u8 }
+
+fn mk(b: u8) -> W { W { a: 3, u: (), b: b } }
+fn mkn(b: u8) -> N { N { a: 4, n: ((), [(), ()]), b: b } }
+fn mkg(b: u8) -> G<()> { G { a: 5, x: (), b: b } }
+fn total(w: W, n: N, g: G<()>) -> f64 { (w.a as f64) * 1000.0 + (w.b as f64) * 100.0 + (n.a as f64) * 10.0 + (n.b as f64) + (g.a as f64) * 0.1 + (g.b as f64) * 0.01 }
+fn same(w: W) -> f64 { if w == mk(7) { 1.0 } else { 0.0 } }
+
+/// 3000 + 700 + 40 + 2 + 0.5 + 0.09 + 10000 = 13 742.59 in a param value.
+module ParamSource(p: Electrical) {
+    level: f64 = total(mk(7), mkn(2), mkg(9)) + same(mk(7)) * 10000.0;
+}
+analog for ParamSource { v(p, gnd) +> level; }
+
+/// The same in an analog body.
+module BodySource(p: Electrical) {}
+analog for BodySource { v(p, gnd) +> total(mk(7), mkn(2), mkg(9)) + same(mk(7)) * 10000.0; }
+
+module ParamBench() {
+    signal a: Electrical;
+    let s = ParamSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+module BodyBench() {
+    signal a: Electrical;
+    let s = BodySource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+/// A free-running oscillator, its first change at half a period (1 ns at 500 MHz).
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// The same in a digital reaction, committed at the first rising edge.
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- total(mk(7), mkn(2), mkg(9)) + same(mk(7)) * 10000.0; } }
+
+module DigitalBench() {
+    signal clk: Bit;
+    signal lv: Bit<f64>;
+    let o = Osc(clk);
+    let d = Drive(clk, lv);
+}
+
+/// Values carried as `Bit<W>`, `Bit<G<()>>`, `Bit<()>` and `Bit<(u8, ())>`, read by an analog body: 3000 + 400 + 50 + 6 + 0.7 + 0.5.
+module CarrierSource(p: Electrical, in w: Bit<W>, in g: Bit<G<()>>, in u: Bit<()>, in t: Bit<(u8, ())>) {}
+analog for CarrierSource { v(p, gnd) +> (w.a as f64) * 1000.0 + (w.b as f64) * 100.0 + (g.a as f64) * 10.0 + (g.b as f64) + (t.0 as f64) * 0.1 + if u == () { 0.5 } else { 0.0 }; }
+
+module CarrierBench() {
+    signal a: Electrical;
+    signal w: Bit<W> = W { a: 3, u: (), b: 4 };
+    signal g: Bit<G<()>> = G { a: 5, x: (), b: 6 };
+    signal u: Bit<()> = ();
+    signal t: Bit<(u8, ())> = (7, ());
+    let s = CarrierSource(a, w, g, u, t);
+    let r = Resistor { r: 1k }(a, gnd);
+}

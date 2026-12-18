@@ -292,7 +292,7 @@ impl RefusalLedger {
     /// function with no `self`, whose `Self` became the type expected (§1.4.4); less the default of a type the constant
     /// evaluator could not build, since every default is built by the one per-part builder, the written `impl` first (H.8 rule 4).
     fn family_sums() -> [(&'static str, usize); 9] {
-        [("Value", 208), ("Constant", 98), ("Analog", 56), ("Structure", 41), ("Digital", 29), ("Pattern", 24), ("Item", 23), ("EventFunction", 11), ("Generics", 9)]
+        [("Value", 208), ("Constant", 98), ("Analog", 54), ("Structure", 41), ("Digital", 28), ("Pattern", 24), ("Item", 23), ("EventFunction", 11), ("Generics", 9)]
     }
 }
 
@@ -309,7 +309,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 499, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted, the one T152 emptied, the three T161 emptied, the two T170 emptied (a value input and a `ddx` argument left out), the one T172 emptied (a named argument of a constructor) and the one T173 emptied (a trait function with no `self`), and the one the 4f merge emptied (the default of a type the evaluator could not build), plus the one the 4e merge gave T279 (an `Event` passed as `self`)");
+    assert_eq!(ledger.rows.len(), 496, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted, the one T152 emptied, the three T161 emptied, the two T170 emptied (a value input and a `ddx` argument left out), the one T172 emptied (a named argument of a constructor) and the one T173 emptied (a trait function with no `self`), and the one the 4f merge emptied (the default of a type the evaluator could not build), plus the one the 4e merge gave T279 (an `Event` passed as `self`), less the one T192 deleted (a call of a primitive's name, which is `E0180` as the call of any value that is no function) and the two T192 emptied (`logic` of a pattern that is no literal where no `Logic<N>` is expected and a parser whose array type is not written, both the `E0181` of any generic call whose parameter nothing gives), less the one T195 deleted (a carrier of a one-variant enum, which is a carrier like any other), plus the one round 2 of 4g added (`?` of a model's own `Try` inside a closure)");
 }
 
 #[test]
@@ -321,16 +321,16 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 499, "the nine sums add up to 499 = 208 + 98 + 56 + 41 + 29 + 24 + 23 + 11 + 9 (510 less the two rows of T474, the one of 3b, the one of T152, the three of T161, the two of T170, the one of T172, the one of T173 and the one of the 4f merge, plus the one of T279 the 4e merge added)");
+    assert_eq!(total, 496, "the nine sums add up to 496 = 208 + 98 + 54 + 41 + 28 + 24 + 23 + 11 + 9 (510 less the three rows of T192, the two rows of T474, the one of 3b, the one of T152, the three of T161, the two of T170, the one of T172, the one of T173, the one of T195 and the one of the 4f merge, plus the one of T279 the 4e merge added and the one of round 2 of 4g)");
 }
 
-/// The twenty rows (twenty-one before `MethodOnThisReceiver` was emptied) no sub-family of the design's refusal map names (design item D-1), each with the outcome and the task that
+/// The nineteen rows (twenty-one before `MethodOnThisReceiver` and `PrimitiveWithNoSignatureRow` were emptied) no sub-family of the design's refusal map names (design item D-1), each with the outcome and the task that
 /// empties it: the table "The twenty-one refusal rows no sub-family names" of `tasks.md`, in the order of the ledger.
 struct UnnamedRows;
 
 impl UnnamedRows {
     /// Family, variant, outcome, task and the phase of that task, the order of the ledger.
-    const EXPECTED: [(&'static str, &'static str, &'static str, &'static str, &'static str); 20] = [
+    const EXPECTED: [(&'static str, &'static str, &'static str, &'static str, &'static str); 19] = [
         ("Value", "ComparisonOfValuesThatAreNeitherFloatBoolNorInteger", "E0180", "T302", "6"),
         ("Value", "IndexOfValueThatIsNotArray", "E0180", "T302", "6"),
         ("Value", "IsEmptyOfRangeWithMissingBound", "implemented", "T302", "6"),
@@ -341,7 +341,6 @@ impl UnnamedRows {
         ("Value", "NodeOfChildReadAsValue", "E0180", "T302", "6"),
         ("Value", "PatternOtherThanNameOrTupleOf", "implemented", "T302", "6"),
         ("Value", "PatternWithFieldsThatNamesNoVariant", "E0161", "T302", "6"),
-        ("Value", "PrimitiveWithNoSignatureRow", "deleted (every primitive has a signature)", "T192", "4"),
         ("Value", "ResolvedCarrierWhoseDriveTypeHasNo", "E0187", "T302", "6"),
         ("Value", "ThatReadsParam", "implemented (T1)", "T302", "6"),
         ("Value", "TuplePatternOverValueThatIsNot", "E0180", "T302", "6"),
@@ -365,5 +364,5 @@ fn ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub() {
     let unnamed: Vec<(&str, &str, String, &str)> =
         ledger.rows.iter().filter(|row| row.sub_family == RefusalLedger::UNNAMED).map(|row| (row.family.as_str(), row.variant.as_str(), row.outcome.clone(), row.phase.as_str())).collect();
     let expected: Vec<(&str, &str, String, &str)> = UnnamedRows::EXPECTED.iter().map(|(family, variant, outcome, task, phase)| (*family, *variant, UnnamedRows::outcome_cell(outcome, task), *phase)).collect();
-    assert_eq!(unnamed, expected, "the twenty rows no sub-family pattern names, each with its outcome, its task and the phase of that task");
+    assert_eq!(unnamed, expected, "the nineteen rows no sub-family pattern names, each with its outcome, its task and the phase of that task");
 }
