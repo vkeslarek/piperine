@@ -24,6 +24,9 @@ impl ConstEval<'_, '_> {
             // a trait's own body runs with `Self` the receiver's type and the trait's parameters the chosen `impl`'s arguments; a
             // function of a generic `impl` with the `impl`'s parameters the receiver and the call give
             let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
+            // a generic method reads its own parameters as the arguments the check recorded for this call, after its `impl`'s
+            // (§3.8.5), as a body's method call does
+            let own = self.method_own_substitution(expr, function, own);
             let outer = own.map(|own| self.set_substitution(own));
             let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(args.iter().copied()).collect();
             let result = self.bound_arguments(expr, &operands, bindings).and_then(|arguments| self.apply_value(expr, FnValue::Named(function), arguments, bindings));
@@ -57,6 +60,18 @@ impl ConstEval<'_, '_> {
         };
         let (receiver, values) = (receiver?, values.into_iter().collect::<Result<Vec<_>, _>>()?);
         self.known_method(expr, recv, args, method, receiver, values)
+    }
+
+    /// `around` (the substitution of the method's `impl` or trait, if any) with the method `function`'s own parameters bound to
+    /// the arguments the check recorded for the call `expr`, each read under the substitution being evaluated. `around`
+    /// unchanged for a method with no parameters of its own.
+    fn method_own_substitution(&self, expr: BodyExpressionId, function: DeclarationId, around: Option<Substitution>) -> Option<Substitution> {
+        let Some(own) = self.types.method_arguments(expr) else { return around };
+        let mut substitution = around.unwrap_or_else(|| self.substitution.clone());
+        for (parameter, value) in GenericSignature::of(self.design, function).parameters().iter().zip(own) {
+            substitution.bind(parameter.declaration, self.substitution.apply_value(value));
+        }
+        Some(substitution)
     }
 
     /// What the body of `function` reads its generic parameters as when it is a trait's own function the call `expr` runs on

@@ -303,6 +303,14 @@ impl GenericsSolver<'_, '_> {
             let Some(readings) = self.state.floats.lookup_readings(&ty) else { break };
             let entries = BoundCheck::under(self, device.clone()).trait_impls(&readings, bound);
             if entries.is_empty() {
+                // a type that derives the trait has it through its parts: the parts choose by the same bound (`Option<G<_>>`
+                // with `PartialEq` written for `G<f32>` and `G<f64>` chooses as `G<_>` does)
+                for part in self.derived_parts(&ty, bound) {
+                    if self.state.floats.lookups(&part).is_some() {
+                        self.bound_choice(&part, (std::slice::from_ref(bound), device), parameter, (file, span)).map_err(|_| ty.clone())?;
+                    }
+                }
+                ty = self.state.floats.read_for_choice(&ty);
                 continue;
             }
             let taking: Vec<(DeclarationId, CheckedType, Substitution)> = entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, &ty).map(|(own, arguments_of)| (entry, own, arguments_of))).collect();
@@ -322,6 +330,24 @@ impl GenericsSolver<'_, '_> {
             }
         }
         Ok(self.state.floats.read_for_choice(&ty))
+    }
+
+    /// The type arguments of `ty` when it is a struct or an enum that derives the trait `bound` names, the parts a derived impl
+    /// reads the trait of (H.8); none for any other type or bound.
+    fn derived_parts(&mut self, ty: &CheckedType, bound: &GenericBound) -> Vec<CheckedType> {
+        let item = match bound {
+            GenericBound::Library(item) => Some(*item),
+            GenericBound::Trait { declaration, .. } => self.state.design.language_items().item(*declaration),
+            _ => None,
+        };
+        let (Some(item), CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) = (item, ty) else { return Vec::new() };
+        if !self.expressions().derives(nominal.declaration, item) {
+            return Vec::new();
+        }
+        nominal.arguments.iter().filter_map(|argument| match argument {
+            GenericValue::Type(part) => Some(part.clone()),
+            _ => None,
+        }).collect()
     }
 
     /// The bounds of the parameters of the `impl` `entry` a choice took, each parameter's value learned from the type it

@@ -25,6 +25,30 @@ pub(in crate::types) struct Inference<'s> {
     deferred: Option<DeferredCall>,
 }
 
+/// What a call of a generic item gives the one check of its bounds (`GenericsSolver::call_bounds_hold`): the signature the
+/// bounds are read from and the item a refusal names, under `outer` (the `impl` around a method); the receiver, where the call has one, as
+/// found and as the item's self type declares it; the parameters after the receiver and the arguments passed for them; the
+/// substitution the call learned; the place of the call. Every call form (a function, a method with its own parameters,
+/// a method of a generic `impl`) is checked through it, so each runs the same steps in the same order.
+pub(in crate::types) struct BoundedCall<'a> {
+    /// The signature whose bounds are checked: the function's, the method's or the `impl`'s.
+    pub(in crate::types) signature: &'a GenericSignature,
+    /// The item a refusal names: the function or the method called.
+    pub(in crate::types) item: DeclarationId,
+    /// The arguments of an `impl` around the item, under which its bounds are read.
+    pub(in crate::types) outer: &'a Substitution,
+    /// The receiver as found and the self type the item declares for it; `None` for a call with no receiver.
+    pub(in crate::types) receiver: Option<(&'a CheckedType, &'a CheckedType)>,
+    /// The parameters after the receiver, as declared.
+    pub(in crate::types) params: &'a [CheckedType],
+    /// The arguments passed for `params`, aligned with them.
+    pub(in crate::types) arguments: &'a [BodyArgument],
+    /// The arguments the call gives the item's parameters.
+    pub(in crate::types) substitution: &'a Substitution,
+    /// The file and span of the call.
+    pub(in crate::types) at: (FileId, Span),
+}
+
 /// A call of a generic function at a `Lift` position (§3.2.3): what it leaves open is learnt from the types the position may
 /// take once its arguments have spoken.
 pub(in crate::types) struct DeferredCall {
@@ -279,9 +303,8 @@ impl GenericsSolver<'_, '_> {
         self.refuse_misfit_argument(&inference, &aligned, &given)?;
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
-        // every argument meets its parameter first: a bound chooses on `T` as all the arguments make it (§1.4.2)
-        self.arguments_meet_their_parameters(&aligned, &given, &substitution);
-        self.arguments_satisfy_bounds(&signature, &arguments, (function, &Substitution::new()), file, span)?;
+        let no_impl = Substitution::new();
+        self.call_bounds_hold(&BoundedCall { signature: &signature, item: function, outer: &no_impl, receiver: None, params: &aligned, arguments: &given, substitution: &substitution, at: (file, span) }, &arguments)?;
         self.state.result.instantiations.insert(expr, Instantiation { item: function, arguments });
         let params: Vec<CheckedType> = params.iter().map(|param| self.substitute(&substitution, param)).collect();
         let ret = self.substitute(&substitution, &ret);
@@ -315,7 +338,7 @@ impl GenericsSolver<'_, '_> {
         self.refuse_misfit_argument(&inference, &aligned, &given)?;
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
-        self.arguments_satisfy_bounds(&signature, &arguments, (function, outer), file, span)?;
+        self.call_bounds_hold(&BoundedCall { signature: &signature, item: function, outer, receiver: None, params: &aligned, arguments: &given, substitution: &substitution, at: (file, span) }, &arguments)?;
         Some((substitution, arguments))
     }
 
@@ -630,6 +653,23 @@ impl GenericsSolver<'_, '_> {
         Some(())
     }
 
+    /// The one check of a call's bounds, for every call form (§3.8.7): the receiver, where there is one, meets the self type
+    /// the item declares; every argument meets its parameter (`arguments_meet_their_parameters`); only then do the bounds
+    /// choose among their impls (`FloatVariables::choose`, through `arguments_satisfy_bounds`), so a float width that any
+    /// argument fixes is fixed before a bound reads it, whichever argument fixes it. `arguments` are the values the call gives
+    /// the item's parameters, in their order. `None` after a refusal.
+    pub(in crate::types) fn call_bounds_hold(&mut self, call: &BoundedCall<'_>, arguments: &[GenericValue]) -> Option<()> {
+        if let Some((found, declared)) = call.receiver {
+            let wanted = self.substitute(call.substitution, declared);
+            if self.state.floats.takes_as(found, &wanted) {
+                // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
+                let _met = self.state.floats.meet(found, &wanted);
+            }
+        }
+        self.arguments_meet_their_parameters(call.params, call.arguments, call.substitution);
+        self.arguments_satisfy_bounds(call.signature, arguments, (call.item, call.outer), call.at.0, call.at.1)
+    }
+
     /// Each argument of `args` meets the open float widths of its parameter in `params`, read under the call's `substitution`:
     /// `same(G { v: 0.2 }, b)` with `b: G<f32>` makes `T` a `G<f32>` before the bounds of `T` choose among their impls, so a
     /// later argument fixes a width as an earlier one does (§1.4.2). An argument that does not take its parameter is left
@@ -639,8 +679,16 @@ impl GenericsSolver<'_, '_> {
             if !declared.has_param() || self.callable_bound_of(declared).is_some() {
                 continue;
             }
-            // the type the argument was already found to have: one that waits for its type (`None`, an open literal) is not typed here
-            let Some(found) = self.state.result.expressions[arg.value.index()].clone() else { continue };
+            // the type the argument was already found to have, else its own type when it has one (a call of a generic `impl`'s
+            // method types no argument its receiver settles): one that waits for its type (`None`) or may be lifted is not
+            // typed here
+            let recorded = self.state.result.expressions[arg.value.index()].clone();
+            let found = match recorded {
+                Some(found) => Some(found),
+                None if self.argument_stage(declared, arg.value) == ArgumentStage::Own => self.expressions().infer(arg.value),
+                None => None,
+            };
+            let Some(found) = found else { continue };
             let wanted = self.substitute(substitution, declared);
             if self.state.floats.takes_as(&found, &wanted) {
                 // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict

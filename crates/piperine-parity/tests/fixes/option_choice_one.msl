@@ -1,0 +1,15 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// A derived trait chooses through its parts (merge point 4g round 4): `Option<G<_>>` derives `PartialEq`, so `same(Some(G { v:
+// 0.1 }), ..)` chooses among the impls of `G` as `same(G { v: 0.1 }, ..)` does. Read in param values; an `Option` through a
+// generic parameter in a body is T545's.
+struct G<T> { v: T }
+impl PartialEq for G<f32> { fn eq(self, o: G<f32>) -> bool { self.v != o.v } fn ne(self, o: G<f32>) -> bool { self.v == o.v } }
+fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }
+// an argument fixed later
+fn row1() -> f64 { { let b: Option<G<f32>> = Some(G { v: 0.1f32 }); if same(Some(G { v: 0.1 }), b) { 1.0 } else { 2.0 } } }
+// both open, one impl
+fn row2() -> f64 { if same(Some(G { v: 0.1 }), Some(G { v: 0.1 })) { 1.0 } else { 2.0 } }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s1 = P { level: row1() }(a1); let s2 = P { level: row2() }(a2); }

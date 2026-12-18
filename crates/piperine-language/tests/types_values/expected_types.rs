@@ -274,6 +274,10 @@ impl LogicalOr for Oh<f32> { fn logical_or<F: Fn() -> Oh<f32>>(self, rhs: F) -> 
 impl LogicalOr for Oh<f64> { fn logical_or<F: Fn() -> Oh<f64>>(self, rhs: F) -> Oh<f64> { if self.lit { self } else { rhs() } } }
 fn equal<T: PartialEq>(a: T, b: T) -> bool { a == b }
 fn sum2<T: Add>(a: T, b: T) -> T { a + b }
+pub struct Om { k: f64 }
+impl Om { fn same<T: PartialEq>(self, a: T, b: T) -> bool { a == b } }
+pub struct Ow<T> { g: T }
+impl<T: PartialEq> Ow<T> { fn same(self, o: T) -> bool { self.g == o } }
 pub struct Oq<T> { v: T }
 impl Mul<f32> for Oq<f32> { fn mul(self, rhs: f32) -> Oq<f32> { Oq { v: self.v * rhs } } }
 impl Mul<f64> for Oq<f32> { fn mul(self, rhs: f64) -> Oq<f32> { Oq { v: self.v } } }";
@@ -590,6 +594,12 @@ fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() 
         ("(Oh { lit: true, v: 1.0 } || Oh { lit: true, v: 2.0 }).v", "the impls `LogicalOr` for `Oh<f32>` and `LogicalOr` for `Oh<f64>` each take the operands of `||`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)".to_string()),
         ("if equal(Og { v: 2.0 }, Og { v: 1.0 }) { 1.0 } else { 0.0 }", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
         ("sum2(Og { v: 2.0 }, Og { v: 1.0 }).v", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
+        // every call form runs one check of its bounds, so each is the bound's `E0181` when every argument leaves the width
+        // open (merge point 4g round 4): a generic method, a method of a generic `impl`, a derived `Option`, a trait path
+        ("if (Om { k: 1.0 }).same(Og { v: 2.0 }, Og { v: 1.0 }) { 1.0 } else { 0.0 }", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
+        ("if (Ow { g: Og { v: 2.0 } }).same(Og { v: 1.0 }) { 1.0 } else { 0.0 }", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
+        ("if equal(Some(Og { v: 2.0 }), Some(Og { v: 1.0 })) { 1.0 } else { 0.0 }", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
+        ("if PartialEq::eq(Og { v: 2.0 }, Og { v: 1.0 }) { 1.0 } else { 0.0 }", "the trait function `eq` is given a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
         // two impls for one self type that differ in `Rhs` are named by that self type, never the receiver's default reading
         ("(Oq { v: 1.0 } * 2.0).v as f64", "the impls `Mul<f32>` and `Mul<f64>` of `Oq<f32>` each take the right operand of `*`, whose type nothing fixes: the operator is ambiguous (§1.4.4)".to_string()),
     ] {
@@ -597,7 +607,7 @@ fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() 
         assert_eq!(LiftedValues::messages(value), [wanted.clone(), wanted], "{value}");
     }
     // one operand fixes the width: no error
-    for value in ["(Og { v: 1.0 } + Og { v: 2.0f32 }).v as f64", "(Og { v: 1.0f64 } + Og { v: 2.0 }).v", "(-Og { v: 1.0f32 }).v as f64", "(Oh { lit: true, v: 1.0 } || Oh { lit: false, v: 2.0f64 }).v", "if equal(Og { v: 2.0 }, Og { v: 1.0f32 }) { 1.0 } else { 0.0 }", "sum2(Og { v: 2.0 }, Og { v: 1.0f64 }).v"] {
+    for value in ["(Og { v: 1.0 } + Og { v: 2.0f32 }).v as f64", "(Og { v: 1.0f64 } + Og { v: 2.0 }).v", "(-Og { v: 1.0f32 }).v as f64", "(Oh { lit: true, v: 1.0 } || Oh { lit: false, v: 2.0f64 }).v", "if equal(Og { v: 2.0 }, Og { v: 1.0f32 }) { 1.0 } else { 0.0 }", "sum2(Og { v: 2.0 }, Og { v: 1.0f64 }).v", "if (Om { k: 1.0 }).same(Og { v: 2.0 }, Og { v: 1.0f32 }) { 1.0 } else { 0.0 }", "if (Ow { g: Og { v: 2.0 } }).same(Og { v: 1.0f32 }) { 1.0 } else { 0.0 }", "if equal(Some(Og { v: 2.0 }), Some(Og { v: 1.0f32 })) { 1.0 } else { 0.0 }", "if PartialEq::eq(Og { v: 2.0 }, Og { v: 1.0f32 }) { 1.0 } else { 0.0 }", "if (Og { v: 2.0 }).eq(Og { v: 1.0f32 }) { 1.0 } else { 0.0 }"] {
         assert_eq!(LiftedValues::messages(value), [Vec::new(), Vec::new()], "{value}");
     }
 }

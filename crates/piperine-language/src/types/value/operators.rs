@@ -265,7 +265,7 @@ impl ExpressionTyping<'_, '_> {
             [(function, arguments)] => {
                 // the chosen impl settles the receiver's open widths, in the one write of a choice, as any operator's does
                 if !matches!(lhs_ty, CheckedType::Param(_)) && let Some(own) = self.receiver_taken_by(*function, lhs_ty) {
-                    self.receiver_settled(whole, *function, lhs_ty, own)?;
+                    self.receiver_settled(lhs_ty, own);
                 }
                 // the call the expression makes is the `impl`'s function, whose closure argument the lowering builds from `rhs`; through a
                 // bound it is the trait's function, which the instance dispatches to the `impl` of its type (rule of every operator)
@@ -379,9 +379,7 @@ impl ExpressionTyping<'_, '_> {
             ([only], _) => Some(only.clone()),
             ([], _) => None,
             (several, Some(rhs)) => {
-                let rhs_ty = self.infer(rhs);
-                let given: Vec<CheckedType> = rhs_ty.into_iter().collect();
-                let accepting = if given.is_empty() { Vec::new() } else { self.fitting(&given, several, |this, given, (function, own): &(DeclarationId, CheckedType)| this.accepts_arguments(*function, own, given)) };
+                let accepting = self.accepting_arguments(several, &[rhs]);
                 // two `impl`s that take the operands (a float literal whose width nothing fixed): neither is chosen
                 if accepting.len() > 1 {
                     self.two_operator_impls(span, file, operator, lhs_ty, &accepting);
@@ -400,7 +398,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         // the chosen impl settles the receiver's open widths, in the one write of a choice
-        let lhs_ty = &self.receiver_settled(whole, function, lhs_ty, own)?;
+        let lhs_ty = &self.receiver_settled(lhs_ty, own);
         let args: Vec<BodyArgument> = rhs.map(|value| BodyArgument { name: None, forward: false, value, resolution: PomResolution::Unresolved, span: self.state.design.expression_node(value).span }).into_iter().collect();
         self.method_call_of(whole, lhs, lhs_ty, function, &args)
     }
@@ -424,20 +422,25 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The receiver type `lhs_ty` once the `impl` whose function is `function`, which reads it as `own`, is the one chosen: its
-    /// open widths meet `own` in the one write of a choice (`FloatVariables::choose`), and the bounds of the impl's own
-    /// parameters choose those it leaves generic. `lhs_ty` unchanged when nothing in it is open; `None` after a diagnostic.
-    pub(super) fn receiver_settled(&mut self, whole: BodyExpressionId, function: DeclarationId, lhs_ty: &CheckedType, own: CheckedType) -> Option<CheckedType> {
+    /// open widths meet `own` in the one write of a choice (`FloatVariables::choose`). The bounds of the impl's own parameters
+    /// choose those it leaves generic in the one check of the call (`GenericsSolver::call_bounds_hold`), once the operands have
+    /// met them. `lhs_ty` unchanged when nothing in it is open.
+    pub(super) fn receiver_settled(&mut self, lhs_ty: &CheckedType, own: CheckedType) -> CheckedType {
         if self.state.floats.lookups(lhs_ty).is_none() {
-            return Some(lhs_ty.clone());
+            return lhs_ty.clone();
         }
-        let owner = self.state.design.declaration_data(function).parent?;
-        let arguments_of = BoundCheck::new(self).impl_takes(owner, lhs_ty).map(|(_, arguments_of)| arguments_of);
-        let WidthChoice::Chosen(read) = self.state.floats.choose(lhs_ty, vec![own]) else { return Some(lhs_ty.clone()) };
-        if let Some(arguments_of) = arguments_of {
-            let at = (self.file_of_expression(whole), self.state.design.expression_node(whole).span);
-            self.generics().open_floats_for_impl_bounds(owner, &arguments_of, at).ok()?;
-        }
-        Some(self.state.floats.read_for_choice(&read))
+        let WidthChoice::Chosen(read) = self.state.floats.choose(lhs_ty, vec![own]) else { return lhs_ty.clone() };
+        self.state.floats.read_for_choice(&read)
+    }
+
+    /// Of the `receiving` functions (each with the self type its `impl` reads the receiver as), those whose parameters after
+    /// the receiver take the arguments `args`: the arguments meet the parameters before an impl is chosen, so an argument whose
+    /// width is fixed chooses among impls the receiver alone leaves open (§1.4.2), for an operator's right operand and a trait
+    /// function called by its path alike. Empty when an argument has no type.
+    pub(super) fn accepting_arguments(&mut self, receiving: &[(DeclarationId, CheckedType)], args: &[BodyExpressionId]) -> Vec<(DeclarationId, CheckedType)> {
+        let given: Option<Vec<CheckedType>> = args.iter().map(|arg| self.infer(*arg)).collect();
+        let Some(given) = given else { return Vec::new() };
+        self.fitting(&given, receiving, |this, given, (function, own): &(DeclarationId, CheckedType)| this.accepts_arguments(*function, own, given))
     }
 
     /// `E0181`: the `accepting` `impl`s of the operator's trait for `lhs_ty`, each with the self type it reads `lhs_ty` as, take

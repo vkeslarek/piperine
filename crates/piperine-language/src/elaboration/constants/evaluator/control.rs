@@ -552,6 +552,11 @@ impl ConstEval<'_, '_> {
             self.set_substitution(outer);
             return result;
         }
+        // `Tr::f(x, ..)` by path: the checker chose the `impl` function for the first argument, the receiver, which runs as the
+        // method call `x.f(..)` does, as a body lowers it (§3.7.8)
+        if let (Some(Callee::Method(_) | Callee::Bound { .. }), Some((receiver, rest))) = (self.types.callee(expr), args.split_first()) {
+            return self.method(expr, *receiver, rest, bindings);
+        }
         let function = self.called_function(expr, bindings)?;
         let arguments = self.bound_arguments(expr, args, bindings)?;
         let outer = self.enter_instance(expr);

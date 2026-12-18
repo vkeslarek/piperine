@@ -64,7 +64,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let operand_ty = match impls.first().and_then(|function| self.receiver_taken_by(*function, &operand_ty).map(|own| (*function, own))) {
-            Some((function, own)) => self.receiver_settled(expr, function, &operand_ty, own)?,
+            Some((_, own)) => self.receiver_settled(&operand_ty, own),
             None => operand_ty,
         };
         let header = impls.first().and_then(|function| design.declaration_data(*function).parent).and_then(|owner| BoundCheck::new(self).impl_header(owner, trait_declaration, &operand_ty).map(|header| (owner, header)));

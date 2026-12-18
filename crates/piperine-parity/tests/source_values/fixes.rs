@@ -594,6 +594,41 @@ fn a_bound_chooses_after_every_argument_meets_its_parameter() {
 }
 
 #[test]
+fn every_call_form_chooses_after_its_arguments_meet_their_parameters() {
+    // §1.4.2, §3.7.8, §3.8.7 (merge point 4g round 4): one check of a call's bounds for every call form. With `PartialEq` and
+    // `Add` written for `G<f32>` (the `f32` `eq` reversed, `+ 1 000`) and for `G<f64>` too (`call_check_two`) or not
+    // (`call_check_one`), an argument fixed after an open one chooses the `f32` impl: a generic method with the later (2) and
+    // the first (2) argument fixed, `T: Add` (1 003), a method of a generic `impl` whose receiver is open (2), `PartialEq::eq`
+    // (2) and `Add::add` (1 003) by their paths, and `.eq` by the dot (2); each was `E0181` (and `P0001` in a param value for a
+    // generic method or a trait path), in a param value, an analog body and a reaction, the items before and after the modules
+    let values = [2.0, 2.0, 1_003.0, 2.0, 2.0, 1_003.0, 2.0];
+    for file in ["call_check_two.msl", "call_check_two_after.msl", "call_check_one.msl", "call_check_one_after.msl"] {
+        for (row, value) in values.iter().enumerate() {
+            let node = format!("a{}", row + 1);
+            for top in ["BenchP", "BenchB"] {
+                ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, &format!("v({node})"), Coordinate::OperatingPoint), *value, FixesReadings::node_op(file, top, &node));
+            }
+            let committed = FixesReadings::first_commit(file, "BenchD", &format!("BenchD.lv{}", row + 1));
+            assert_eq!(committed, vec![(NS, CarrierBytes::real(*value))], "{file} row {}: the reaction commits the same value", row + 1);
+        }
+    }
+}
+
+#[test]
+fn a_derived_option_chooses_through_its_parts() {
+    // §1.4.2, H.8 (merge point 4g round 4): `Option<G<_>>` derives `PartialEq`, so a bound on it chooses among the impls of `G`:
+    // with impls for `G<f32>` (reversed) and `G<f64>`, `same(Some(G { v: 0.1 }), b)` with `b` an `Option<G<f32>>` is 2; with the
+    // `f32` impl alone, that row and `same(Some(G { v: 0.1 }), Some(G { v: 0.1 }))` are 2 (it was 1, the structural `==` of an
+    // `f64`, silent); in a param value, both item orders (an `Option` through a generic parameter in a body is T545's)
+    for (file, values) in [("option_choice_two.msl", vec![2.0]), ("option_choice_two_after.msl", vec![2.0]), ("option_choice_one.msl", vec![2.0, 2.0]), ("option_choice_one_after.msl", vec![2.0, 2.0])] {
+        for (row, value) in values.iter().enumerate() {
+            let node = format!("a{}", row + 1);
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", &format!("v({node})"), Coordinate::OperatingPoint), *value, FixesReadings::node_op(file, "BenchP", &node));
+        }
+    }
+}
+
+#[test]
 fn a_carrier_starts_at_the_default_its_own_type_chooses() {
     // H.8 rule 4 (merge point 4g round 3): with `impl Default` written for `G<u8>` (7) and `G<f64>` (2.5), a `Bit<G<f64>>` and a
     // `Bit<G<u8>>` with no initial value each start at their own impl's value, never at the first impl of the head `G`:

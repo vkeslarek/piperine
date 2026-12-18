@@ -12,10 +12,19 @@ use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
 use super::float_variables::WidthChoice;
 use super::call::CallParameters;
-use crate::types::generics::inference::Inference;
+use crate::types::generics::inference::{BoundedCall, Inference};
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
 use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericValue, Instantiation, Length, MethodCandidates, Nominal, Substitution};
+
+/// How `open_receiver_choice` words the `E0181` of a call whose receiver two impls take: what is given the open float
+/// (`the method \`f\` is given to`, `the trait function \`eq\` is given`) and the label at the call.
+pub(super) struct OpenReceiverRefusal {
+    /// The subject of the message, up to the float literal it is given.
+    pub(super) named: String,
+    /// The label at the call's span.
+    pub(super) label: &'static str,
+}
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -71,8 +80,11 @@ impl ExpressionTyping<'_, '_> {
         self.generics().open_argument_types(&mut inference, &aligned, &given);
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
-        // §3.8.7: the receiver's types satisfy the bounds of the `impl` (`impl<T: PartialEq, const N: usize> [T; N]`)
-        self.generics().arguments_satisfy_bounds(&signature, &arguments, (function, &Substitution::new()), file, span)?;
+        // §3.8.7: the receiver's types satisfy the bounds of the `impl` (`impl<T: PartialEq, const N: usize> [T; N]`), checked
+        // once the receiver and every argument have met their parameters
+        let no_impl = Substitution::new();
+        let call = BoundedCall { signature: &signature, item: function, outer: &no_impl, receiver: Some((recv_ty, own)), params: &aligned, arguments: &given, substitution: &substitution, at: (file, span) };
+        self.generics().call_bounds_hold(&call, &arguments)?;
         Some((substitution, Some(Instantiation { item: owner, arguments })))
     }
 
@@ -103,7 +115,7 @@ impl ExpressionTyping<'_, '_> {
         }
         // §3.7.8: the path form chooses among the trait's impls the nature's first, then the value's
         let declared = self.modules().carrier_named(first.value).unwrap_or_else(|| read_ty.clone());
-        let Ok(declared) = self.trait_path_receiver(expr, function, &declared) else {
+        let Ok(declared) = self.trait_path_receiver(expr, function, &declared, rest) else {
             for arg in rest {
                 self.infer(arg.value);
             }
@@ -157,36 +169,49 @@ impl ExpressionTyping<'_, '_> {
 
     /// The receiver type the trait function `function` called by its path chooses its `impl` by, `declared` read by the one
     /// choice of a float width (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2). The alternatives are
-    /// the trait's `impl`s: the one that takes the receiver settles the widths it fixes; two are `E0181` at the call naming
-    /// them (§1.4.4): `Err` after it; none leaves the default `f64` for `E0187`.
-    fn trait_path_receiver(&mut self, expr: BodyExpressionId, function: DeclarationId, declared: &CheckedType) -> Result<CheckedType, ()> {
+    /// the trait's `impl`s that take the receiver and, when more than one does, whose function takes the arguments `rest`, as
+    /// an operator's impls are chosen (`accepting_arguments`): the one left settles the widths it fixes; two are `E0181` at the
+    /// call naming them (§1.4.4): `Err` after it; none leaves the default `f64` for `E0187`.
+    fn trait_path_receiver(&mut self, expr: BodyExpressionId, function: DeclarationId, declared: &CheckedType, rest: &[BodyArgument]) -> Result<CheckedType, ()> {
         let Some(lookups) = self.state.floats.lookups(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
-        let mut entries: Vec<DeclarationId> = Vec::new();
+        let mut receiving: Vec<(DeclarationId, CheckedType)> = Vec::new();
         for reading in &lookups {
-            for (entry, _) in self.trait_path_entries(function, reading).map_or_else(Vec::new, |(found, _)| found) {
-                if !entries.contains(&entry) {
-                    entries.push(entry);
+            for (entry, item) in self.trait_path_entries(function, reading).map_or_else(Vec::new, |(found, _)| found) {
+                if receiving.iter().any(|(known, _)| *known == item) {
+                    continue;
+                }
+                if let Some((own, _)) = BoundCheck::new(self).impl_takes(entry, declared) {
+                    receiving.push((item, own));
                 }
             }
         }
-        let taking: Vec<(DeclarationId, CheckedType, Substitution)> = entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, declared).map(|(own, arguments_of)| (entry, own, arguments_of))).collect();
-        let chosen = (taking.len() == 1).then(|| (taking[0].0, taking[0].2.clone()));
-        match self.state.floats.choose(declared, taking.into_iter().map(|(_, own, _)| own).collect()) {
-            // the bounds of the impl's own parameters choose too (`impl<T: Wd> Bx for T`)
-            WidthChoice::Chosen(read) => match chosen {
-                Some((entry, arguments_of)) => {
-                    let at = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-                    self.generics().open_floats_for_impl_bounds(entry, &arguments_of, at)?;
-                    Ok(self.state.floats.read_for_choice(&read))
-                }
-                None => Ok(read),
-            },
+        let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let args: Vec<BodyExpressionId> = rest.iter().map(|arg| arg.value).collect();
+        let refusal = OpenReceiverRefusal { named: format!("the trait function `{name}` is given"), label: "more than one impl of the trait takes it" };
+        self.open_receiver_choice(expr, declared, receiving, &args, &refusal)
+    }
+
+    /// The receiver type `declared`, which holds an open float width, once the call `expr` has chosen among the functions
+    /// `receiving` (each with the self type its `impl` reads the receiver as) by the one choice of a float width
+    /// (`FloatVariables::choose`): when more than one takes the receiver, the arguments `args` meet the parameters first and
+    /// keep those whose parameters take them (`accepting_arguments`), so an argument fixed after an open receiver chooses as a
+    /// fixed receiver does (§1.4.2). The one left settles the widths it fixes; the bounds of its `impl`'s parameters choose in
+    /// the one check of the call (`GenericsSolver::call_bounds_hold`). Two left are `E0181` naming them, worded by `refusal`:
+    /// `Err` after it; none leaves the default `f64`.
+    pub(super) fn open_receiver_choice(&mut self, expr: BodyExpressionId, declared: &CheckedType, mut receiving: Vec<(DeclarationId, CheckedType)>, args: &[BodyExpressionId], refusal: &OpenReceiverRefusal) -> Result<CheckedType, ()> {
+        if receiving.len() > 1 && !args.is_empty() {
+            let accepting = self.accepting_arguments(&receiving, args);
+            if !accepting.is_empty() {
+                receiving = accepting;
+            }
+        }
+        match self.state.floats.choose(declared, receiving.into_iter().map(|(_, own)| own).collect()) {
+            WidthChoice::Chosen(read) => Ok(self.state.floats.read_for_choice(&read)),
             WidthChoice::Untaken(read) => Ok(read),
             WidthChoice::Several(several) => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-                let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-                let message = format!("the trait function `{name}` is given a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", WidthChoice::names(&several, self.state.design));
-                self.coded(file, "E0181", span, message, "more than one impl of the trait takes it");
+                let message = format!("{} a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", refusal.named, WidthChoice::names(&several, self.state.design));
+                self.coded(file, "E0181", span, message, refusal.label);
                 Err(())
             }
         }
