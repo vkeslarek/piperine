@@ -110,6 +110,56 @@ impl Leaves {
     }
 }
 
+/// The derived two-variant enum `enum Maybe { None, Some(payload) }`, the shape `std` declares `Option<T>` as.
+struct DerivedOption;
+
+impl DerivedOption {
+    /// The arena entry of `enum Maybe<name> { None = 0, Some(payload) = 1 }` with the two tag levels the derive gives it.
+    fn add(b: &mut IrBuilder, name: &str, payload: ValueType) -> IrTypeId {
+        let variants = vec![
+            TypeVariantData { name: "None".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
+            TypeVariantData { name: "Some".into(), discriminant: 1, form: TypeFieldsForm::Tuple, fields: vec![("0".into(), payload)] },
+        ];
+        b.type_data(TypeData {
+            name: name.into(),
+            path: format!("m::{name}"),
+            origin: Types::origin(),
+            kind: ModelTypeKind::Enum { tag_levels: 2, variants },
+            derives: Types::derives(),
+            instance: None,
+            repr: Default::default(),
+        })
+    }
+
+    /// The leaves of `ty` after its tag as `(leaf, offset)`, the offset of the tag, and the width of the whole.
+    fn shape(ir: &Ir, ty: &ValueType) -> (Vec<(u32, u32)>, u32, u32) {
+        let layout = CompositeLayout::of(ir, ty).expect("a layout");
+        let leaves = layout.leaves();
+        (leaves[1..].iter().map(|l| (l.leaf, l.offset)).collect(), leaves[0].offset, layout.width())
+    }
+}
+
+#[test]
+fn name13_ac2_lay_option_t_out_derived_enum_rule() {
+    // NAME-13 AC 2, §2: `Option<T>` is laid out by the rule of every derived enum, one tag then the payload of `Some`: the same
+    // offsets and width as the two-variant enum written out, for a scalar, a narrow integer, a tuple, a struct and an option of one
+    let mut maybes = Vec::new();
+    let (ir, _) = Design::of(|b, types| {
+        let payloads = [ValueType::F64, ValueType::UnsignedInteger(3), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), ValueType::Struct(types.pair), ValueType::Option(Box::new(ValueType::Bool))];
+        for (k, payload) in payloads.into_iter().enumerate() {
+            maybes.push((payload.clone(), DerivedOption::add(b, &format!("Maybe{k}"), payload)));
+        }
+    });
+    for (payload, enumeration) in maybes {
+        let option = ValueType::Option(Box::new(payload.clone()));
+        let derived = ValueType::Enum(enumeration);
+        assert_eq!(DerivedOption::shape(&ir, &option), DerivedOption::shape(&ir, &derived), "Option<{payload:?}> lays out as the derived enum");
+    }
+    // the host's names and the tag's leaf are the host's reading of the same layout: `some` is a `BOOL`, `value` follows it
+    let option = ValueType::Option(Box::new(ValueType::F64));
+    assert_eq!(Leaves::of(&ir, &option), (Leaves::named(&[("some", leaf::BOOL, 0), ("value", leaf::F64, 1)]), 9));
+}
+
 #[test]
 fn composite_layouts_list_their_leaves() {
     // §2: a struct's fields first-lowest, nested fields dotted, a tuple's items numbered, an

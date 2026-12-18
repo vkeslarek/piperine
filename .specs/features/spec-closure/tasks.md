@@ -6526,7 +6526,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C101 (NAME-13 AC 2): `composite_shape::name13_ac2_lay_option_t_out_derived_enum_rule` passes (`plan-shape`)
+- [x] C101 (NAME-13 AC 2): `composite_shape::name13_ac2_lay_option_t_out_derived_enum_rule` passes (`plan-shape`)
 
 **Tests**: unit: `crates/piperine-plan/tests/shape/composite_shape.rs`
 **Gate**: Build; Run plan-shape
