@@ -815,7 +815,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 50);
+    assert_eq!(intrinsics.len(), 51);
 }
 
 #[test]
@@ -1420,8 +1420,10 @@ fn every_cast_row_has_its_impl() {
     }
     for to in ["UInt<M>", "Int<M>"] {
         rows.insert(format!("bool -> As<{to}>"));
+        // the enum row: an enum without fields, by the engine's `EnumWithoutFields` (`impl<T: EnumWithoutFields, ..> As<..> for T`)
+        rows.insert(format!("T -> As<{to}>"));
     }
-    assert_eq!(pairs, rows, "one impl per row of 1.4.5 that a type can write; the enum row is a derive, the identity row a definition");
+    assert_eq!(pairs, rows, "one impl per row of 1.4.5 that a type can write, the enum row over `EnumWithoutFields`; the identity row a definition");
 }
 
 #[test]

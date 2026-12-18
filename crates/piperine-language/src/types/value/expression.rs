@@ -410,6 +410,7 @@ impl ExpressionTyping<'_, '_> {
                         self.check(second, &t);
                         let span = self.state.design.expression_node(first).span;
                         self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
+                        self.trait_typing().reach_part_equal_functions(&t);
                     }
                     Some(_) => {
                         let span = self.state.design.expression_node(first).span;
@@ -577,7 +578,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        // the impls that apply to the source: written for it, or blanket with every bound met (an enum without fields, `FieldlessEnum`)
+        // the impls that apply to the source: written for it, or blanket with every bound met (an enum without fields, `EnumWithoutFields`)
         let table = std::rc::Rc::clone(&self.state.traits);
         let owners: Vec<DeclarationId> = table.implementing(source, trait_declaration, &mut |candidate, bound| BoundCheck::new(&mut *self).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect();
         owners.into_iter().any(|owner| {

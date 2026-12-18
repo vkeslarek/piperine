@@ -12,6 +12,7 @@ mod generated;
 mod methods;
 mod names;
 mod numbers;
+pub(in crate::elaboration) mod operator_plan;
 mod options;
 mod parsed;
 mod patterns;

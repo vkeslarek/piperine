@@ -32,4 +32,5 @@ mod faults;
 
 pub use bindings::Bindings;
 pub use evaluator::{CompositeKind, ConstEval, ConstTree};
+pub(in crate::elaboration) use evaluator::operator_plan::{EqualityPlan, OperatorImplementation};
 pub use faults::{ConstFault, FaultExit};

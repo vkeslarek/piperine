@@ -170,6 +170,28 @@ impl TraitTyping<'_, '_> {
         clean
     }
 
+    /// Brings every written `impl PartialEq` that a derived `==` over `ty` compares a part by into the check: the `eq` of a part that
+    /// writes one, found through the fields of a struct, of every variant of an enum, the items of a tuple and the element of an
+    /// array (H.8 rule 2: each part through its own impl).
+    pub(in crate::types) fn reach_part_equal_functions(&mut self, ty: &CheckedType) {
+        match ty {
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
+                let table = std::rc::Rc::clone(&self.state.traits);
+                if let Some(function) = table.library_functions(LanguageItem::EqualFunction, ty).first() {
+                    self.reach(*function);
+                    return;
+                }
+                let design = self.state.design;
+                let owners: Vec<DeclarationId> = if matches!(ty, CheckedType::Struct(_)) { vec![nominal.declaration] } else { design.declaration_data(nominal.declaration).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Variant(_))).collect() };
+                let parts: Vec<CheckedType> = owners.into_iter().flat_map(|owner| self.state.result.instance_fields(owner, nominal)).map(|field| field.value_type).collect();
+                parts.iter().for_each(|part| self.reach_part_equal_functions(part));
+            }
+            CheckedType::Tuple(items) => items.iter().for_each(|item| self.reach_part_equal_functions(item)),
+            CheckedType::Array(element, _) => self.reach_part_equal_functions(element),
+            _ => {}
+        }
+    }
+
     /// A derive that does not hold: `E0180`, the type the position needs lacks the trait.
     fn derive_refused(&mut self, file: FileId, span: Span, message: String) {
         self.coded(file, "E0180", span, message, "a derive that does not hold");

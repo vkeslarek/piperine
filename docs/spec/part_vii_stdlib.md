@@ -87,6 +87,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `impl Option<T>` | §22.11 | the representation the core gives an option (H.4) |
 | `impl bool` | §22.12 | an `Option` made from a condition (H.3) |
 | `impl N` | §22.8.1 | the history, the drives and the flow of a carrier, which only the engine holds (§5.1.7, §5.2.7, §6 rule 10) |
+| `impl T` | §22.8.1 | the discriminant of an enum without fields, which only the engine knows (§1.3.7, §1.4.5) |
 | `impl Event` | §22.7 | the events only the engine holds (§13 rule 1) |
 | `impl str` | §22.12 | the comparison of strings, which only the engine holds (H.8 rules 2 and 3) |
 
@@ -161,7 +162,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | trait | §22.8.1 | §4 |
 | `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
 | `RecordFields` | intrinsic trait | §22.8.1 | §3.2.13 |
-| `FieldlessEnum` | intrinsic trait | §22.8.1 | §1.3.7, §1.4.5 |
+| `EnumWithoutFields` | intrinsic trait | §22.8.1 | §1.3.7, §1.4.5 |
 | `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §5.1.7, §5.2.7, §6 rule 10 |
 | `As` | intrinsic trait | §22.8.1 | §1.4.5 |
 | `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
@@ -2643,7 +2644,7 @@ pub extern "intrinsic" trait RecordFields {}
 
 /// An enum none of whose variants has fields (§1.3.7). The engine implements it for each such enum; no `impl` of it is written.
 /// Its impls of `As` give the enum its discriminant as an integer.
-pub extern "intrinsic" trait FieldlessEnum {}
+pub extern "intrinsic" trait EnumWithoutFields {}
 
 /// The history of a carrier (§5.1.7, §5.3.1): `V` is the value type of its nature. The impl below gives it to every
 /// discrete nature; the engine gives it to a param name and to a field or element of a discrete carrier.
@@ -2682,7 +2683,7 @@ impl<N: Conservative> Conserved for N {
 }
 
 /// `x as T` (§1.4.5): one `impl` per row of the table, each with the row's text as its body. An enum without fields
-/// implements `As<uN>` and `As<iN>` by its declaration: the two impls at the end of this file, over the engine's `FieldlessEnum`.
+/// implements `As<uN>` and `As<iN>` by its declaration: the two impls at the end of this file, over the engine's `EnumWithoutFields`.
 /// A model writes no impl of `As`.
 pub extern "intrinsic" trait As<T> {
     /// `self as T`.
@@ -2765,12 +2766,12 @@ impl<const M: usize> As<Int<M>> for bool {
 }
 
 /// `x as UInt<M>` for an enum without fields: its discriminant (§1.3.7, §1.4.5).
-impl<T: FieldlessEnum, const M: usize> As<UInt<M>> for T {
+impl<T: EnumWithoutFields, const M: usize> As<UInt<M>> for T {
     extern "intrinsic" fn cast(self) -> UInt<M>;
 }
 
 /// `x as Int<M>` for an enum without fields: its discriminant (§1.3.7, §1.4.5).
-impl<T: FieldlessEnum, const M: usize> As<Int<M>> for T {
+impl<T: EnumWithoutFields, const M: usize> As<Int<M>> for T {
     extern "intrinsic" fn cast(self) -> Int<M>;
 }
 ```

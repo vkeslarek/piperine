@@ -4,8 +4,12 @@ use std::cmp::Ordering;
 use piperine_ir::{TypeConstant};
 use super::{CompositeKind, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId, DeclarationKind};
-use crate::types::Callee;
+use crate::pom::{BinaryOperator, BodyExpressionId};
+use crate::types::CheckedType;
+use crate::elaboration::value::compound::EnumLayout;
+use super::control::ControlArgument;
+use super::dispatch::AssociatedItem;
+use super::operator_plan::EqualityPlan;
 
 impl ConstEval<'_, '_> {
     /// Whether `a` and `b` are equal under the derived `==` (H.8 rule 2): the same variant and equal
@@ -51,15 +55,18 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// `a op b` over two operands one of which is a composite: `==`, `!=`, `<`, `<=`, `>`, `>=`.
-    pub(super) fn composite_binary(&self, expr: BodyExpressionId, op: BinaryOperator, a: TypeConstant, b: TypeConstant) -> Result<TypeConstant, ConstFault> {
+    /// `a op b` over two operands one of which is a composite: `==`, `!=`, `<`, `<=`, `>`, `>=`. The left operand `lhs` gives the type
+    /// whose parts a derived `==` compares, each through its own impl (H.8 rule 2).
+    pub(super) fn composite_binary(&mut self, expr: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, a: TypeConstant, b: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let holds = |value: bool| Ok(TypeConstant::Bool(value));
-        // an operator the checker resolved to an `extern "intrinsic"` function of `std` over a composite has no structural reading
-        if matches!(self.types.callee(expr), Some(Callee::Method(_))) {
-            return Err(ConstFault::refused(expr, ConstantForm::OperatorOtherThanComparisonOnCompositeValue));
-        }
         match op {
-            BinaryOperator::Eq | BinaryOperator::Ne => holds(self.equal(a, b) == (op == BinaryOperator::Eq)),
+            BinaryOperator::Eq | BinaryOperator::Ne => {
+                let equal = match self.typed(lhs) {
+                    Some(own) => self.equal_by_plan(expr, &own, a, b)?,
+                    None => self.equal(a, b),
+                };
+                holds(equal == (op == BinaryOperator::Eq))
+            }
             BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => match self.ordering(a, b) {
                 None => holds(false),
                 Some(order) => holds(match op {
@@ -73,18 +80,52 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// The function a written `impl` gives the operator `expr` over the left operand `lhs`: the method the check resolved, or the
-    /// item the instance picks through a bound. `None` for a derived impl and an `extern "intrinsic"` one, whose operator is the
-    /// structural one.
-    pub(super) fn written_operator(&mut self, expr: BodyExpressionId, lhs: BodyExpressionId) -> Option<DeclarationId> {
-        let picked = match self.types.callee(expr)? {
-            Callee::Method(function) => function,
-            Callee::Bound { item } => {
-                let receiver = self.typed(lhs)?;
-                self.bound_implementation(expr, item, &receiver)?
+    /// Whether `a` and `b`, values of `own`, are equal as `own` compares them: through the whole type's written `impl`, part by part
+    /// when some part compares by one, else structurally.
+    fn equal_by_plan(&mut self, expr: BodyExpressionId, own: &CheckedType, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
+        match self.equality_plan(own) {
+            EqualityPlan::Structural => Ok(self.equal(a, b)),
+            EqualityPlan::Written(written) => self.written_equal(expr, written, a, b),
+            EqualityPlan::Parts => self.equal_parts(expr, own, a, b),
+        }
+    }
+
+    /// The `bool` the written `eq` `written` gives for `a` and `b`.
+    fn written_equal(&mut self, expr: BodyExpressionId, written: AssociatedItem, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
+        let arguments = [a, b].map(|value| ControlArgument { value: Some(value), function: None }).into();
+        let outer = self.set_substitution(written.substitution);
+        let result = self.apply_function(expr, written.item, arguments);
+        self.set_substitution(outer);
+        match result? {
+            TypeConstant::Bool(equal) => Ok(equal),
+            _ => Err(ConstFault::internal(expr, "the `eq` of a written `impl PartialEq` gave no `bool`")),
+        }
+    }
+
+    /// Whether the parts of `a` and `b`, values of `own`, are equal, each as its own type compares them (H.8 rule 2).
+    fn equal_parts(&mut self, expr: BodyExpressionId, own: &CheckedType, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
+        let (Some(first), Some(second)) = (self.composite_of(a).cloned(), self.composite_of(b).cloned()) else { return Ok(self.equal(a, b)) };
+        if first.kind != second.kind || first.parts.len() != second.parts.len() {
+            return Ok(false);
+        }
+        let types = self.part_types(own, first.kind, first.parts.len());
+        for ((left, right), ty) in first.parts.iter().zip(&second.parts).zip(&types) {
+            if !self.equal_by_plan(expr, ty, *left, *right)? {
+                return Ok(false);
             }
-            _ => return None,
-        };
-        (!matches!(&self.design.declaration_data(picked).kind, DeclarationKind::Fn(function) if function.is_intrinsic())).then_some(picked)
+        }
+        Ok(true)
+    }
+
+    /// The types of the `count` parts of a composite of `kind` that is a value of `own`.
+    fn part_types(&self, own: &CheckedType, kind: CompositeKind, count: usize) -> Vec<CheckedType> {
+        match (own, kind) {
+            (CheckedType::Enum(nominal), CompositeKind::Variant(tag)) => {
+                let variant = self.variants_of(nominal.declaration).into_iter().find(|variant| EnumLayout::variant_tag(self.design, *variant) == Some(tag as i128));
+                variant.map(|variant| self.types.instance_fields(variant, nominal).into_iter().map(|field| field.value_type).collect()).unwrap_or_default()
+            }
+            (CheckedType::Array(element, _), _) => vec![(**element).clone(); count],
+            _ => self.equality_parts(own),
+        }
     }
 }

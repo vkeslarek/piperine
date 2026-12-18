@@ -7117,6 +7117,7 @@ digital for Watchdog {
 <tr><td><code>Discrete</code>, <code>Conservative</code></td><td>The capabilities of a nature: a discrete one carries a value of the type <code>V</code> in <code>Discrete&lt;V&gt;</code>, a conservative one a potential and a flow. The engine gives them to each <code>nature</code> you declare.</td></tr>
 <tr><td><code>Changes</code>, <code>Shared</code>, <code>Conserved</code></td><td>The traits behind the carrier methods: <code>changed</code> and <code>prev</code> of <code>Changes&lt;V&gt;</code>, <code>others</code> of <code>Shared&lt;V&gt;</code> and <code>inflow</code> of <code>Conserved</code>. You write no impl of them.</td></tr>
 <tr><td><code>As</code></td><td>The trait of <code>x as T</code>: one impl in <code>std</code> for each conversion the language has. You write no impl of it.</td></tr>
+<tr><td><code>EnumWithoutFields</code></td><td>The trait of an enum none of whose variants has fields, which the engine implements. The impls of <code>As</code> to the integer types are written over it, so such an enum casts to an integer by its discriminant, and meets a bound <code>T: As&lt;u8&gt;</code>. You write no impl of it.</td></tr>
 </tbody></table></div>
 
 <h3>A memory kernel: <code>convolve</code></h3>
@@ -7225,6 +7226,7 @@ analog for Lowpass { v(b) +> y; }</pre>
 <tr><td><code>impl Int&lt;N&gt;</code></td><td>The methods of the signed integers.</td></tr>
 <tr><td><code>impl bool</code></td><td>The methods that make an <code>Option</code> from a condition.</td></tr>
 <tr><td><code>impl N</code></td><td>The history, the drives and the flow of a carrier: <code>changed</code>, <code>prev</code>, <code>others</code> and <code>inflow</code>.</td></tr>
+<tr><td><code>impl T</code></td><td>The discriminant of an enum without fields, read as an integer by <code>as</code>.</td></tr>
 <tr><td><code>impl Event</code></td><td>The <code>||</code> and <code>&amp;&amp;</code> of events.</td></tr>
 <tr><td><code>impl str</code></td><td>The comparison of strings, by code point.</td></tr>
 <tr><td><code>impl [T; N]</code></td><td>The methods of arrays.</td></tr>

@@ -278,7 +278,7 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
     let mut intrinsics: Vec<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(engine_name).collect();
     let mut seen = std::collections::BTreeSet::new();
     intrinsics.retain(|name| seen.insert(name.clone()));
-    assert_eq!(intrinsics.len(), 50, "{intrinsics:?}");
+    assert_eq!(intrinsics.len(), 51, "{intrinsics:?}");
     let part = html
         .split("<h3>")
         .skip(1)

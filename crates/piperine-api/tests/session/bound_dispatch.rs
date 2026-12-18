@@ -568,3 +568,25 @@ fn a_cast_runs_the_as_impl_the_instance_picks_in_every_position() {
     let through_bound = "fn wide<T: As<f64>>(a: T) -> f64 { a as f64 }";
     BoundDispatchDesign::assert_in_every_position(through_bound, "wide(7u8) + wide(2.5) * 10.0 + wide(-3i16) * 100.0", -268.0);
 }
+
+/// A derived `==` compares part by part, each part through its own impl (H.8 rule 2): a struct, a generic struct, an enum payload, a
+/// tuple, a nested struct and an array whose part writes an `impl PartialEq` that looks at `x` only (so `tag` differs and the
+/// values are equal), directly and through a `T: PartialEq` bound, `!=` the negation, in a param, an analog body and a digital body.
+#[test]
+fn a_derived_equality_compares_each_part_through_its_own_impl_in_every_position() {
+    let part = "#[derive(Repr)] struct V { x: f64, tag: u8 }\nimpl PartialEq for V { fn eq(self, o: V) -> bool { self.x == o.x } fn ne(self, o: V) -> bool { self.x != o.x } }\nfn same<T: PartialEq>(a: T, b: T) -> bool { a == b }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let (one, nine, other) = ("V { x: 1.0, tag: 1 }", "V { x: 1.0, tag: 9 }", "V { x: 2.0, tag: 1 }");
+    let record = format!("{part}\n#[derive(Repr, PartialEq)] struct W {{ v: V, k: u8 }}");
+    let direct = [decide(&format!("(W {{ v: {one}, k: 3 }}) == (W {{ v: {nine}, k: 3 }})"), "1.0"), decide(&format!("same(W {{ v: {one}, k: 3 }}, W {{ v: {nine}, k: 3 }})"), "10.0"), decide(&format!("(W {{ v: {one}, k: 3 }}) != (W {{ v: {other}, k: 3 }})"), "100.0"), decide(&format!("same(W {{ v: {one}, k: 3 }}, W {{ v: {one}, k: 4 }})"), "1000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&record, &direct, 111.0);
+    let generic = format!("{part}\n#[derive(Repr, PartialEq)] struct G<U> {{ v: U }}");
+    let by_generic = [decide(&format!("same(G {{ v: {one} }}, G {{ v: {nine} }})"), "10.0"), decide("same(G { v: 2u8 }, G { v: 2u8 })", "1.0"), decide("same(G { v: 2u8 }, G { v: 3u8 })", "100.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&generic, &by_generic, 11.0);
+    let variants = format!("{part}\n#[derive(Repr, PartialEq)] enum E {{ A, B(V), C(V, u8) }}");
+    let by_variant = [decide(&format!("same(E::B({one}), E::B({nine}))"), "10.0"), decide("same(E::A, E::A)", "1.0"), decide(&format!("same(E::B({one}), E::A)"), "100.0"), decide(&format!("(E::C({one}, 1)) == (E::C({nine}, 2))"), "1000.0"), decide(&format!("(E::B({one})) != (E::B({nine}))"), "10000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&variants, &by_variant, 11.0);
+    let nested = format!("{part}\n#[derive(Repr, PartialEq)] struct T2 {{ t: (V, u8) }}\n#[derive(Repr, PartialEq)] struct Outer {{ w: T2, n: u8 }}\n#[derive(Repr, PartialEq)] struct Row {{ a: [V; 2] }}");
+    let by_nesting = [decide(&format!("same(Outer {{ w: T2 {{ t: ({one}, 2) }}, n: 1 }}, Outer {{ w: T2 {{ t: ({nine}, 2) }}, n: 1 }})"), "1.0"), decide(&format!("same(Outer {{ w: T2 {{ t: ({one}, 2) }}, n: 1 }}, Outer {{ w: T2 {{ t: ({nine}, 3) }}, n: 1 }})"), "100.0"), decide(&format!("same(Row {{ a: [{one}, {one}] }}, Row {{ a: [{nine}, {one}] }})"), "10.0"), decide(&format!("same(Row {{ a: [{one}, {one}] }}, Row {{ a: [{nine}, {other}] }})"), "1000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&nested, &by_nesting, 11.0);
+}

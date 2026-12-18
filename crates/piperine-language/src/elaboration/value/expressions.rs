@@ -16,7 +16,8 @@ use crate::elaboration::functions::variants::Half;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
 use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::{StructureForm, ValueForm};
+use crate::refusal::forms::{GenericsForm, StructureForm, ValueForm};
+use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
@@ -175,8 +176,16 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *lhs, &[*rhs], origin),
             // an operator on a type parameter is the trait function its bound gives, which the instance dispatches to its `impl`
-            BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.bound_operator_runs_a_body(expr, item, *operand) => self.lower_bound_call(scope, expr, item, *operand, &[], origin),
-            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.bound_operator_runs_a_body(expr, item, *lhs) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),
+            BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && matches!(self.bound_operator_implementation(expr, *operand), Some(OperatorImplementation::Written)) => self.lower_bound_call(scope, expr, item, *operand, &[], origin),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && matches!(self.bound_operator_implementation(expr, *lhs), Some(OperatorImplementation::Written)) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),
+            // an operator through a bound that no impl and no derive gives for the instance's type is refused by name, never run as the structural one
+            BodyExpressionKind::Unary { expression: operand, .. } | BodyExpressionKind::Binary { left: operand, .. } if matches!(self.state.types.callee(expr), Some(Callee::Bound { .. })) && matches!(self.bound_operator_implementation(expr, *operand), Some(OperatorImplementation::Missing)) => {
+                let span = self.state.design.expression_node(expr).span;
+                self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
+                None
+            }
+            // `==` and `!=` over a derive whose parts some written impl compares: each part through its own impl (H.8 rule 2)
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne), left: lhs, right: rhs } if self.equality_compares_by_parts(*lhs) => self.lower_equality_by_parts(scope, expr, *op, (*lhs, *rhs), origin),
             // `||` and `&&` of a struct or an enum are the call of its `LogicalOr` or `LogicalAnd` (H.10), whose closure argument the
             // lowering does not build yet: refused by name, never lowered as the `bool` operator
             BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, .. } if matches!(self.typed(*lhs), Some(CheckedType::Struct(_) | CheckedType::Enum(_))) => {

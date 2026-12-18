@@ -24,7 +24,8 @@ use piperine_numbers::quad::Float128;
 use super::floats::Ieee754;
 use piperine_numbers::dynamic::DynamicInteger;
 use super::{ConstEval, ConstFault};
-use crate::refusal::forms::ConstantForm;
+use crate::refusal::forms::{ConstantForm, GenericsForm};
+use super::operator_plan::OperatorImplementation;
 use crate::msl::lexer::NumberLiteral;
 use crate::pom::{BinaryOperator, BodyExpressionId, LiteralKind, SyntaxUnaryOperator};
 use crate::types::{FloatText, CalleeMethod, CheckedType};
@@ -428,12 +429,15 @@ impl ConstEval<'_, '_> {
             _ => {}
         }
         let right = self.fold(rhs, bindings)?;
-        // an operator a written `impl` gives is that function run over its operands, as a method call is
-        if self.written_operator(expr, lhs).is_some() {
-            return self.method(expr, lhs, &[rhs], bindings);
+        // an operator a written `impl` gives is that function run over its operands, as a method call is; one no impl and no derive
+        // gives is refused by name, never read as the structural operator
+        match self.operator_implementation(expr, lhs) {
+            Some(OperatorImplementation::Written) => return self.method(expr, lhs, &[rhs], bindings),
+            Some(OperatorImplementation::Missing) => return Err(ConstFault::refused(expr, GenericsForm::MethodCallThroughBoundThatNoImpl)),
+            Some(OperatorImplementation::Structural) | None => {}
         }
         if self.composite_of(left).is_some() || self.composite_of(right).is_some() {
-            return self.composite_binary(expr, op, left, right);
+            return self.composite_binary(expr, op, lhs, left, right);
         }
         self.known_binary(expr, op, (lhs, left), (rhs, right))
     }

@@ -1569,6 +1569,8 @@ impl From<StructureForm> for RefusedForm {
 /// The generics forms the front end refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GenericsForm {
+    /// a derived `==` over an `Option` whose payload compares by a written impl
+    DerivedEqualityOverOptionOfWrittenImpl,
     /// a discriminant of `{}` that is not an integer literal, a `const` or integer arithmetic of them
     DiscriminantOfThatIsNotIntegerLiteral,
     /// a method call through a bound that no impl gives for this type
@@ -1592,6 +1594,7 @@ pub enum GenericsForm {
 impl GenericsForm {
     /// Every form of the family, in declaration order.
     pub const ALL: &[GenericsForm] = &[
+        GenericsForm::DerivedEqualityOverOptionOfWrittenImpl,
         GenericsForm::DiscriminantOfThatIsNotIntegerLiteral,
         GenericsForm::MethodCallThroughBoundThatNoImpl,
         GenericsForm::MethodOfGenericImplWhoseParametersReceiver,
@@ -1605,6 +1608,7 @@ impl GenericsForm {
 
     /// The rows of the family, one per form in declaration order.
     const ROWS: &[RefusalRow] = &[
+        RefusalRow { form: RefusedForm::Generics(GenericsForm::DerivedEqualityOverOptionOfWrittenImpl), text: "a derived `==` over an `Option` whose payload compares by a written impl", owner: RefusalOwner::Gap("L110") },
         RefusalRow { form: RefusedForm::Generics(GenericsForm::DiscriminantOfThatIsNotIntegerLiteral), text: "a discriminant of `{}` that is not an integer literal, a `const` or integer arithmetic of them", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Generics(GenericsForm::MethodCallThroughBoundThatNoImpl), text: "a method call through a bound that no impl gives for this type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Generics(GenericsForm::MethodOfGenericImplWhoseParametersReceiver), text: "a method of a generic impl whose parameters the receiver leaves open", owner: RefusalOwner::Unswept },
