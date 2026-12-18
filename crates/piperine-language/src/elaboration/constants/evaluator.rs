@@ -326,6 +326,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.binary(expr, *op, *lhs, *rhs, bindings),
             // the forms that may have no value, or that leave (`control.rs`)
             BodyExpressionKind::If { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Assign { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(_) => self.exec_value(expr, bindings),
+            BodyExpressionKind::Try(_) if matches!(self.types.callee(expr), Some(crate::types::Callee::Method(_))) => self.exec_value(expr, bindings),
             BodyExpressionKind::Call { .. } if let Some(some) = self.option_value(expr, bindings) => some,
             BodyExpressionKind::Call { callee, arguments: args, .. } if let Some(owner) = self.constructed(*callee) => self.constructor_value(expr, owner, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::Call { arguments: args, .. } => self.call(expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),

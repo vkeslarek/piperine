@@ -21,6 +21,7 @@ mod repr;
 mod assignments;
 mod replays;
 mod returns;
+mod try_impls;
 pub(super) mod state;
 mod table_model;
 pub(super) mod tables;

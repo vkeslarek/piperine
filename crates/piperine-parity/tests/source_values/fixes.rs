@@ -514,3 +514,17 @@ fn a_user_logical_impl_runs_in_a_param_value_and_an_analog_body() {
         }
     }
 }
+
+#[test]
+fn a_user_try_impl_runs_in_a_param_value_an_analog_body_and_a_reaction() {
+    // NAME-12 AC 4: `?` on a `Reading` calls its `impl Try`: `Continue` gives the payload, `Break` makes the function return the
+    // `Failed` it holds, so `twice` gives 10 for 5 and 7 for a failed 7, and `pick` reads 10 * 100 + 7 = 1 007, in a param value, an
+    // analog body and a digital reaction, with the impl written before the functions that use it and after
+    for file in ["try_impls.msl", "try_impls_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 1_007.0, FixesReadings::source_op(file, top));
+        }
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(1_007.0))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+}

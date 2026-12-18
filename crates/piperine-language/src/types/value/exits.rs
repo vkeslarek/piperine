@@ -4,7 +4,7 @@
 use crate::pom::{BodyExpressionId, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
-use crate::types::GenericValue;
+use crate::types::{Callee, GenericValue};
 
 use super::ExpressionTyping;
 use crate::types::CheckedType;
@@ -62,6 +62,11 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         let (Some(GenericValue::Type(payload)), Some(GenericValue::Type(result))) = (arguments.first(), arguments.get(1)) else { return None };
+        // a model's own `impl` is the call `?` makes; the `Option`'s is the lowering's own pair
+        if !matches!(operand_ty, CheckedType::Option(_)) && let Some(function) = impls.first() {
+            self.state.result.callees.insert(expr, Callee::Method(*function));
+            self.reach(*function);
+        }
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
         inference.unify(&self_type, &operand_ty);

@@ -65,7 +65,25 @@ impl ConstEval<'_, '_> {
             BodyExpressionKind::Break(value) => self.exit(expr, FaultExit::Break, *value, bindings),
             BodyExpressionKind::Continue => self.exit(expr, FaultExit::Continue, None, bindings),
             BodyExpressionKind::Return(value) => self.exit(expr, FaultExit::Return, *value, bindings),
+            // `?` the checker resolved to the `impl` function of `Try` for a model's own type
+            BodyExpressionKind::Try(operand) if let Some(Callee::Method(function)) = self.types.callee(expr) => self.exec_try(expr, function, *operand, bindings).map(Some),
             _ => self.fold(expr, bindings).map(Some),
+        }
+    }
+
+    /// `operand?` of the `impl` function `function` of `Try`: the payload of the `Continue` its `branch` gives, or the function returns
+    /// the payload of the `Break` (H.10). The variants of `ControlFlow` are `Continue` then `Break`.
+    fn exec_try(&mut self, expr: BodyExpressionId, function: DeclarationId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let receiver = ControlArgument { value: Some(self.fold(operand, bindings)?), function: None };
+        let flow = self.apply_function(expr, function, vec![receiver])?;
+        let (kind, parts) = self.parts_of(expr, flow, "the result of `Try::branch`")?;
+        let payload = parts.first().copied().ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))?;
+        match kind {
+            CompositeKind::Variant(0) => Ok(payload),
+            _ => {
+                self.leaving = Some(payload);
+                Err(ConstFault::Leaves { expression: expr, exit: FaultExit::Return })
+            }
         }
     }
 

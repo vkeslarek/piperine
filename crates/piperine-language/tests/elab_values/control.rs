@@ -387,3 +387,17 @@ fn name11_ac7_model_implements_logicalor_logicaland_type_crate_call() {
     let printed = ir.print_structural();
     assert!(printed.contains("// instance of Flag.logical_or") && printed.contains("if (self.0 : bool) { self } else { rhs() }"), "the impl calls its closure where it runs it: {printed}");
 }
+
+#[test]
+fn name12_ac4_model_implements_try_type_crate_value_type() {
+    // NAME-12 AC 4, C99: a model's `impl Try` for its type is what `?` calls: the IR calls the instance of its `branch`, holds the
+    // `ControlFlow` it gives, reads the payload of `Continue` and returns the payload of `Break`
+    let items = "struct Reading { ok: bool, value: f64 }\n\
+                 struct Failed { code: f64 }\n\
+                 impl Try<f64, Failed> for Reading { fn branch(self) -> ControlFlow<f64, Failed> { if self.ok { ControlFlow::Continue(self.value) } else { ControlFlow::Break(Failed { code: self.value }) } } }\n\
+                 fn twice(r: Reading) -> Failed { let x = r?; Failed { code: x * 2.0 } }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["twice(Reading { ok: true, value: 5.0 })"]), "Top");
+    let twice = IrReading::function_text(&ir, "twice");
+    assert!(twice.contains("let branch = \"Reading.branch::<f64, Failed>\"(r);"), "the call of the impl, held in a local: {twice}");
+    assert!(twice.contains("if matches!(branch, \"ControlFlow<f64, Failed>\"::Continue) {") && twice.contains("(return (^5 as variant 1 .0 : t1) : f64)"), "`Continue` gives its payload and `Break` returns its own: {twice}");
+}

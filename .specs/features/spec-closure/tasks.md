@@ -6485,7 +6485,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C99 (NAME-12 AC 4): `control::name12_ac4_model_implements_try_type_crate_value_type` passes (`lang-elab-values`)
+- [x] C99 (NAME-12 AC 4): `control::name12_ac4_model_implements_try_type_crate_value_type` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values
