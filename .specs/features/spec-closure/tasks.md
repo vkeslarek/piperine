@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**558 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T560, 2026-12-18 (T539 to T558 in phase 4h, T559 in 6h, T560 in 12); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**563 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T565, 2026-12-18 (T539 to T558 and T561 to T565 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -141,7 +141,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
 | 4f | The one binder and expected types | T525–T527, T169–T176, T503 | 12 |
 | 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T537 | 29 |
-| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558 | 27 |
+| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T565 | 32 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223 | 11 |
 | 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**558 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 133, 5: 29, 6: 83, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**563 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 138, 5: 29, 6: 83, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -957,7 +957,7 @@ T194 -> T195
 The bridge that lets the new typing run on the old evaluator and inliners until phase 6 (design, "Rework": about 25 forms), then the close.
 
 ```
-starts: T196, T199, T200, T539, T540, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558
+starts: T561, T562, T196, T199, T200, T539, T540, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T563, T564, T565
 T177 -> T196
 T196 -> T197
 T196 -> T198
@@ -1025,6 +1025,11 @@ T503 -> T555
 T177 -> T556
 T503 -> T557
 T177 -> T558
+T177 -> T561
+T177 -> T562
+T177 -> T563
+T190 -> T564
+T177 -> T565
 T539 -> T201
 T540 -> T201
 T541 -> T201
@@ -1045,15 +1050,20 @@ T555 -> T201
 T556 -> T201
 T557 -> T201
 T558 -> T201
+T561 -> T201
+T562 -> T201
+T563 -> T201
+T564 -> T201
+T565 -> T201
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T196, T197, T198, T504, T540, T541, T544, T545, T547, T550, T551, T553, T554, T558 | — |
+| front end: elaboration | T561, T562, T196, T197, T198, T504, T540, T541, T544, T545, T547, T550, T551, T553, T554, T558, T563, T565 | — |
 | piperine-transpile | T199, T542 | — |
 | piperine-ir | T548 | — |
-| front end: checker | T200, T539, T543, T546, T549, T552, T555, T556, T557 | — |
-| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558 |
+| front end: checker | T200, T539, T543, T546, T549, T552, T555, T556, T557, T564 | — |
+| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565 |
 
 **Merge point 4h**: after T504 and T201, every lane of 4h is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -6931,6 +6941,46 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ### Phase 4h: Phase 4's forms on today's lowering
 
+#### T561: Every param-value comparison reads a value by its type
+
+**What**: SILENT. The param evaluator compares some values by their bits, not by their type (`v4g-checker3`): `[f32].contains` does not find `-0.0` and finds a NaN (a param value reads 110 where an analog and a digital body read 101); a float literal pattern misses (`match -0.0 { 0.0 => .. }` falls through in a param value, for `f64` too); `Range::contains` and `Range::is_empty` over an `f32` range compare bits. One rule: every comparison of the evaluator goes through `float_order` and `structural_equal` (`elaboration/constants/evaluator/comparison.rs`), and no other path compares two values bitwise; a search of the evaluator for a bitwise compare finds none.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator/comparison.rs`
+**Depends on**: T177
+**Requirement**: NAME-07
+**Touches**: front end
+**Owner**: front end: elaboration lane of 4h
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `bound_dispatch::every_comparison_reads_a_value_by_its_type` passes: `contains` over `[f32]` and `[f64]` with `-0.0` and NaN, a float literal pattern against `-0.0`, and `contains`/`is_empty` over an `f32` range, by value equal in a param value, an analog body and a digital body (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): every param comparison reads a value by its type`
+
+---
+
+#### T562: `contains` compares through the element's `PartialEq`
+
+**What**: SILENT. `[V].contains(x)` with `V` a struct whose `PartialEq` is a written impl ignores the impl in a param value and a digital body (0 where the impl gives 1); an analog body refuses it with `E0801` (`v4g-checker3`). `contains` is the element's `==` applied element by element, so it runs the element's impl, written, derived or intrinsic, in every position.
+**Where**: `crates/piperine-language/src/elaboration/value/methods.rs`
+**Depends on**: T177
+**Requirement**: NAME-07
+**Touches**: front end
+**Owner**: front end: elaboration lane of 4h
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `bound_dispatch::contains_compares_through_the_element_impl` passes: `contains` over an array of a struct with a written `PartialEq` and of a derived one, by value in a param value, an analog body and a digital body (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): contains compares through the element impl`
+
+---
+
 #### T196: A model's operator impl in a reaction and in `analog`
 
 **What**: A user impl of an operator trait is called by the operator in a reaction and in `analog`, on today's lowering.
@@ -7035,7 +7085,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-4.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558
+**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -7460,7 +7510,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T558: `Option` and `str` through a bound, unary operators in a param value
 
-**What**: An `Option` or a `str` reached through a bound in an analog or a digital body is `P0001` ("no value type"); a unary written operator (`impl Neg`, `impl Not`) in a param value is `P0001`. Each runs (`v4g-checker2r`).
+**What**: An `Option` or a `str` reached through a bound in an analog or a digital body is `P0001` ("no value type"); a unary written operator (`impl Neg`, `impl Not`) in a param value is `P0001`; an `Option` ordered through a bound, or ordered as a field of a derived `PartialOrd`, is `P0001` in an analog and a digital body (`v4g-checker3`). Each runs (`v4g-checker2r`). `bool` meeting `T: PartialOrd` stays `E0187`: `bool` has no `PartialOrd` (H.8 rule 7).
 **Where**: `crates/piperine-language/src/elaboration/value/methods.rs`
 **Depends on**: T177
 **Requirement**: NAME-07
@@ -7471,10 +7521,71 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] `bound_dispatch::an_option_and_a_str_through_a_bound_and_a_unary_impl_run` passes, by value in a param value, an analog body and a digital body (`api-session`)
+- [ ] `bound_dispatch::an_option_orders_through_a_bound_and_as_a_field` passes: `<` over `Option<f64>` through `T: PartialOrd` and over a derived struct with an `Option` field, by value in a param value, an analog body and a digital body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
 **Commit**: `fix(lang): option and str through a bound, unary impls`
+
+---
+
+#### T563: `()` through a bound lowers to well-formed IR
+
+**What**: `same((), ())` through `T: PartialEq` checks clean and gives `P0004` (ill-formed IR) in an analog and a digital body (`v4g-checker3`). `()` has every derivable trait (H.8 rule 7), so the call runs: `==` over two units is `true` in every position.
+**Where**: `crates/piperine-language/src/elaboration/value/expressions.rs`
+**Depends on**: T177
+**Requirement**: NAME-07
+**Touches**: front end
+**Owner**: front end: elaboration lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::the_unit_through_a_bound_runs` passes: `==` and `!=` over `()` through `T: PartialEq`, by value in a param value, an analog body and a digital body (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): the unit through a bound lowers`
+
+---
+
+#### T564: A cast bound reads the impls a bound implies
+
+**What**: `fn c<T: EnumWithoutFields>(x: T) -> u8 { x as u8 }` is `E0182`, though `EnumWithoutFields` gives `As<uN>` by its blanket impl (`v4g-checker3`, N-1). `bound_gives_cast` reads the impls a bound implies, as the bound check does, through one lookup.
+**Where**: `crates/piperine-language/src/types/value/expression.rs`
+**Depends on**: T190
+**Requirement**: NAME-06
+**Touches**: front end
+**Owner**: front end: checker lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `types_values::a_cast_through_a_bound_reads_the_impls_it_implies` passes: the cast through `T: EnumWithoutFields` checks clean and a target no implied impl gives is `E0182` (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_values/casts.rs`
+**Gate**: Build; Run lang-types-values
+**Commit**: `fix(lang): a cast bound reads the impls it implies`
+
+---
+
+#### T565: An untyped receiver of an operator is refused, never built in
+
+**What**: `operator_implementation` (`elaboration/constants/evaluator/operator_plan.rs`) returns `None` when the left operand has no checked type (`self.typed(lhs)?`), and `None` reads as the built-in operator (`v4g-checker3`). An operator through a bound whose receiver has no type is `Missing`, refused by name.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator/operator_plan.rs`
+**Depends on**: T177
+**Requirement**: NAME-07
+**Touches**: front end
+**Owner**: front end: elaboration lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `elab_values::an_operator_on_an_untyped_receiver_is_refused` passes: the plan of an operator through a bound with no receiver type is `Missing` and the run is refused by name (`lang-elab-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
+**Gate**: Build; Run lang-elab-values
+**Commit**: `fix(lang): an untyped operator receiver is refused`
 
 ---
 
@@ -14717,8 +14828,8 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
 | NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475, T525, T526 | 4c, 4e, 4f |
 | NAME-05 | 5 | C58–C62 | T129, T149, T150 | 4b, 4d |
-| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535, T536, T537, T549, T555 | 4e, 4g, 4h |
-| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T559 | 4c, 4g, 4h, 6h |
+| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535, T536, T537, T549, T555, T564 | 4e, 4g, 4h |
+| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T561, T562, T563, T565, T559 | 4c, 4g, 4h, 6h |
 | NAME-08 | 4 | C78–C81 | T194, T195, T557 | 4g, 4h |
 | NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508, T550 | 4c, 4g, 4h |
 | NAME-10 | 3 | C85–C87 | T141, T190, T261, T368, T551 | 4c, 4g, 6c, 9a, 4h |
