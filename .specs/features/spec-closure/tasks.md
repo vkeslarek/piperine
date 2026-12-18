@@ -6445,7 +6445,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C95 (NAME-11 AC 8): `digital::name11_ac8_book_s_listings_write_rise_b_rise` passes (`book`)
+- [x] C95 (NAME-11 AC 8): `digital::name11_ac8_book_s_listings_write_rise_b_rise` passes (`book`)
 
 **Tests**: the Book: `tests/book/digital.rs`
 **Gate**: Build; Run book

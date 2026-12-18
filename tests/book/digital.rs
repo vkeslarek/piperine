@@ -239,6 +239,39 @@ fn the_phase_detector_runs_assignment_and_events_read_as_bools() {
 }
 
 #[test]
+fn name11_ac8_book_s_listings_write_rise_b_rise() {
+    // digital#6 (run), NAME-11 AC 8: `||` and `&&` are the calls of `LogicalOr` and `LogicalAnd`, and the
+    // event listings give what they gave before. `on fref.rise() || fvco.rise()` (the `Pfd3` of digital#6) tested as
+    // bools in its body; `on d.changed() && en && !en.changed()` (the guard `en` read as a `bool` beside two events);
+    // `on settle() || ev` (one reaction on both). Each is read by value, in the table or in the records of a run.
+    let chapter = Chapter::read();
+    let pfd = "module Top() { signal a: Bit = false; signal b: Bit = false; signal up: Bit; signal dn: Bit; let p = Pfd3(a, b, up, dn); }\ndigital for Top { on at(1u) { a <- true; } on at(2u) { b <- true; } on at(2.2u) { a <- false; b <- false; } on at(3u) { a <- true; b <- true; } }\n";
+    let overrides = RequestOverrides { print_step: Some(5e-7), ..Commands::transient_of("Top", 4e-6) };
+    let ran = chapter.wrapped("pfd.msl", "", "digital#6", pfd).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    let at = |microseconds: f64| ran.table.rows.iter().position(|row| matches!(row[0], TableCell::Real(time) if (time - microseconds * 1e-6).abs() < 1e-9)).unwrap_or_else(|| panic!("no row at {microseconds} us"));
+    let up = |microseconds: f64| Table::text(&ran, at(microseconds), "Top.up");
+    assert_eq!((up(0.5), up(1.5), up(2.5), up(3.5)), ("Bool(false)".to_string(), "Bool(true)".to_string(), "Bool(false)".to_string(), "Bool(false)".to_string()), "`||` of two edges: each fires the reaction, both together give up then down");
+    // `d.changed() && en && !en.changed()`: `d` changes at 1, 2, 3 and 4 us. `en` is low at 2 us, and rises at 3 us in the
+    // microstep of `d`'s change, so only the changes at 1 us and at 4 us pass the guard
+    let guarded = "module Guard(in d: Bit, in en: Bit, out hits: Bit<u8> = 0) { }\n\
+        digital for Guard { on d.changed() && en && !en.changed() { hits <- hits + 1; } }\n\
+        module Top() { signal d: Bit = false; signal en: Bit = true; signal hits: Bit<u8>; let g = Guard(d, en, hits); }\n\
+        digital for Top { on at(1u) { d <- true; } on at(1.5u) { en <- false; } on at(2u) { d <- false; } on at(3u) { d <- true; en <- true; } on at(4u) { d <- false; } }\n";
+    let ran = Model::written("guard.msl", guarded).run(RequestOverrides { print_step: Some(5e-7), ..Commands::transient_of("Top", 5e-6) }).unwrap_or_else(|failure| panic!("{failure}"));
+    let at = |microseconds: f64| ran.table.rows.iter().position(|row| matches!(row[0], TableCell::Real(time) if (time - microseconds * 1e-6).abs() < 1e-9)).unwrap_or_else(|| panic!("no row at {microseconds} us"));
+    let hits: Vec<i128> = [0.5, 1.5, 2.5, 3.5, 4.5].iter().map(|microseconds| Table::integer(&ran, at(*microseconds), "Top.hits")).collect();
+    assert_eq!(hits, [0, 1, 1, 1, 2], "a change with `en` high and steady counts; one with `en` low, or `en` rising in the same microstep, does not");
+    // `settle() || ev`: one reaction on the accepted time points and on the changes of `x`, which the first 1 us step
+    // does not hide: the record of the change at 1 us is there beside the time points
+    let either = "module Top() { signal x: Bit = false; }\n\
+        digital for Top { on settle() || x.changed() { emit(\"hit\", t: now(), x: x); } on at(1u) { x <- true; } }\n";
+    let ran = Model::written("either.msl", either).run(Commands::transient_of("Top", 2e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let hits = ran.stream("hit");
+    assert!(!hits.is_empty(), "the reaction runs on `settle()`");
+    assert!(hits.iter().any(|record| (record.time - 1e-6).abs() < 1e-12), "and at the change of `x` at 1 us: {:?}", hits.iter().map(|record| record.time).collect::<Vec<_>>());
+}
+
+#[test]
 fn the_debouncer_pwm_and_pwm_check_print_their_records() {
     // digital#7, digital#11 and digital#14 (run, L28 closed by params-and-io PI-01): the Book's own files, their
     // integer params `n: u8`, `period: u8`, `limit: u8` and `cycles: u32` unedited, build and print the records the
