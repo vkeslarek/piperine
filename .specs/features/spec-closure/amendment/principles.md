@@ -121,8 +121,8 @@ Appendix A (contextual keywords, rule 8), Appendix B (the type form `T?`), Appen
     and `ge`. H.10 rule 5 ("the arithmetic and ordering operators have no trait") is reversed: a model may implement
     them for its own types. An operator applied to operands with no impl is `E0180`, naming the missing impl and, in a
     generic body, the missing bound (CD-82 item 8). **Settlements.** (D-6) `Out` is inferred like any generic argument;
-    two impls that differ only in `Out` make `a * b` with no expected type `E0181`, as §5.2.15 rules for `Resolve`
-    (NAME-07 AC 8). (D-10) An operator is typed as the path form `Add::add(a, b)`, never as the dot form `a.add(b)`:
+    two impls with the same `Rhs` are `E0187` (H.10 rule 2), and two with different `Rhs` that both take the operands
+    make the operator `E0181` (NAME-07 AC 8). (D-10) An operator is typed as the path form `Add::add(a, b)`, never as the dot form `a.add(b)`:
     the path form chooses the nature's impl first and the value's after (P1.9), so for operands that are carriers it
     agrees with P2.8 ("an operand of an operator reads") and a user nature with `impl Add for MyNature` is added as
     that impl says; every program accepted today is unchanged, because no `std` nature implements an operator.

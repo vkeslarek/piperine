@@ -446,7 +446,7 @@ other four principles are stated over.
 5. WHEN two `str` values are compared with `<`, `<=`, `>` or `>=` THEN the system SHALL order them lexicographically by code point.
 6. IF `<`, `<=`, `>` or `>=` is applied to two `bool` or two `Option<bool>` values THEN the system SHALL report `E0180` naming `PartialOrd`.
 7. WHEN two traits give one type a function of the same name THEN the IR function name SHALL include the trait and both SHALL compile.
-8. IF two impls of one operator differ only in `Out` and the expression has no expected type THEN the system SHALL report `E0181`.
+8. IF two impls of one operator trait for one type have the same `Rhs` THEN the system SHALL report `E0187` at the second (H.10 rule 2), and IF two impls of one operator with different `Rhs` both take the operands THEN the system SHALL report `E0181`.
 
 **NAME-08. Structural types derive; width 0 restricts nothing (P1.12; CD-16).**
 

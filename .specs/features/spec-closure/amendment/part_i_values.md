@@ -129,8 +129,8 @@ and likewise `Sub`, `Mul`, `Div`, `Rem` and `Neg` for `-a`; `a == b` and `a != b
 their traits as H.10 declares them. Each of `Add`, `Sub`, `Mul`, `Div`, `Rem` has the form `<Rhs = Self, Out = Self>`; `Neg` has
 no `Rhs`. An operator is typed as the path form `Add::add(a, b)`, never as the dot form `a.add(b)`: the path form chooses the
 nature's impl first and the value's after (§3.7.8), so an operand that is a carrier reads (P2.8) and a user nature with
-`impl Add for MyNature` is added as that impl says. `Out` is inferred like any generic argument; two impls that differ only in `Out`
-make `a * b` with no expected type `E0181`. An operator applied to operands with no impl is `E0180`, naming the missing impl and,
+`impl Add for MyNature` is added as that impl says. `Out` is inferred like any generic argument; two impls with the same `Rhs`
+are `E0187` (H.10 rule 2), and two with different `Rhs` that both take the operands make the operator `E0181`. An operator applied to operands with no impl is `E0180`, naming the missing impl and,
 in a generic body, the missing bound. [NAME-07; CD-15, CD-18, SC-26, S9, D-6, D-10]
 
 The impls of the number types are written in `std` with intrinsic bodies: `Add`, `Sub`, `Mul`, `Div` and `Neg` for the integers and

@@ -6331,7 +6331,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 #### T177: Every operator a trait call
 
-**What**: `types/value/operators.rs` types each operator as the call of its trait function, the path form `Add::add(a, b)` (D-10); the type lists go; no impl is `E0180` naming it, inside a generic body the missing bound; two impls that differ only in `Out` with no expected type are `E0181` (D-6).
+**What**: `types/value/operators.rs` types each operator as the call of its trait function, the path form `Add::add(a, b)` (D-10); the type lists go; no impl is `E0180` naming it, inside a generic body the missing bound; two impls with the same `Rhs` are `E0187` (H.10 rule 2), and two with different `Rhs` that both take the operands are `E0181` (D-6, 4g ruling).
 **Where**: `crates/piperine-language/src/types/value/operators.rs`
 **Depends on**: T139, T173
 **Requirement**: NAME-07
@@ -13669,7 +13669,7 @@ Proof: run lang-types-values | test operators::name07_ac6_applied_two_bool_two_o
 **C76** - WHEN two traits give one type a function of the same name THEN the IR function name SHALL include the trait and both SHALL compile. (NAME-07, AC 7)
 Proof: run transpile-print | test generics::name07_ac7_two_traits_give_one_type_function_same ... ok
 
-**C77** - IF two impls of one operator differ only in `Out` and the expression has no expected type THEN the system SHALL report `E0181`. (NAME-07, AC 8)
+**C77** - IF two impls of one operator trait for one type have the same `Rhs` THEN the system SHALL report `E0187` at the second (H.10 rule 2), and IF two impls of one operator with different `Rhs` both take the operands THEN the system SHALL report `E0181`. (NAME-07, AC 8)
 Proof: run lang-types-values | test operators::name07_ac8_two_impls_one_operator_differ_only_out ... ok
 
 **C78** - WHEN every part of a tuple or an array implements a derivable trait (`PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`, `Debug`, `Default`, `Repr`, `RecordValue`, `TableRow`) THEN the tuple or array SHALL implement it. (NAME-08, AC 1)
