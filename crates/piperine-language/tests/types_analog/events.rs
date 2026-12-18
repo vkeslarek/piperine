@@ -729,6 +729,26 @@ fn name11_ac5_event_guard_reaction_body_receiver_operand_function() {
 }
 
 #[test]
+fn a_logical_operator_through_a_bound_takes_the_trait_of_the_bound() {
+    // NAME-11 (T181, H.10): `x || y` on a type parameter bounded by `LogicalOr<T, T>` is the call of that trait, as every other operator
+    // through a bound is: it checks, its result is the bound's `Out`, and without the bound it is still `E0180` naming the bound to write
+    let items = "#[derive(Repr)] struct W { a: f64 }\nimpl LogicalOr<W, W> for W { fn logical_or<F: Fn() -> W>(self, rhs: F) -> W { self } }\nimpl LogicalAnd<W, bool> for W { fn logical_and<F: Fn() -> W>(self, rhs: F) -> bool { true } }\n";
+    for bound in ["LogicalOr<T, T>", "LogicalOr<T, T> + LogicalAnd<T, bool>"] {
+        let function = format!("{items}fn either<T: {bound}>(x: T, y: T) -> T {{ x || y }}\nfn both<T: LogicalAnd<T, bool>>(x: T, y: T) -> bool {{ x && y }}\n");
+        let body = format!("{function}module Top() {{ }}\nanalog for Top {{ let r = either(W {{ a: 1.0 }}, W {{ a: 2.0 }}); let b = both(W {{ a: 1.0 }}, W {{ a: 2.0 }}); }}");
+        assert_eq!(CheckedSource::standard_findings(&body), Vec::<(String, String)>::new(), "in a body");
+        let param = format!("{function}module Top() {{ k: f64 = either(W {{ a: 1.0 }}, W {{ a: 2.0 }}).a; }}");
+        assert_eq!(CheckedSource::standard_findings(&param), Vec::<(String, String)>::new(), "in a param value");
+    }
+    let used = "module Top() { }\nanalog for Top { let r = either(W { a: 1.0 }, W { a: 2.0 }); }";
+    let unbound = CheckedSource::standard_findings(&format!("{items}fn either<T>(x: T, y: T) -> T {{ x || y }}\n{used}"));
+    assert!(unbound.len() == 1 && unbound[0].0 == "E0180" && unbound[0].1.contains("add `T: LogicalOr` to its bounds"), "{unbound:?}");
+    // a bound whose `Rhs` the right operand does not have is `E0180` naming the operand
+    let wrong = CheckedSource::standard_findings(&format!("{items}fn either<T: LogicalOr<bool, T>>(x: T, y: T) -> T {{ x || y }}\n{used}"));
+    assert!(wrong.iter().any(|(code, message)| code == "E0180" && message.contains("`T`")), "{wrong:?}");
+}
+
+#[test]
 fn name11_ac6_applied_event_joins_bool_left_event_outside() {
     // NAME-11 AC 6 (T182, H.10): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180` naming the
     // missing impl (`Not for Event`, `LogicalAnd<Event> for bool`); the code `E0440` is retired and no check names the operators
