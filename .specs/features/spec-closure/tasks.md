@@ -6665,7 +6665,11 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `expected_types::a_float_literal_default_is_settled_as_an_inference_variable` passes: each of the six forms is the `E0181` or the value the test states (`lang-types-values`)
+- [x] `expected_types::a_float_literal_default_is_settled_as_an_inference_variable` passes: each of the six forms is the `E0181` or the value the test states (`lang-types-values`)
+- [x] round 2 (verification `v4g-infer`): `expected_types::a_bound_float_literal_is_f64_and_a_pattern_meets_its_width` passes (`lang-types-values`) and `fixes::bound_float_literals_take_the_f64_alternative_in_a_param_and_a_body` reads 24 in a param value and 27 in a body (15 and 18 at round 2; round 3 added the R-3 rows and the bound rows) (`parity-values`): a binding of a `let` or a pattern is an `f64` that only `f64` alternatives take (R-2, D-1), a literal or range pattern and `table_model` meet an open width (R-0, R-1), and a later `f32` use is `E0181`
+- [x] round 3 (verification `v4g-infer2`): the same two tests hold R-3: a binding that is one part of a lifted argument beside a literal is read as the `f64` it is by the narrowing too (`tt((x, 2.5))`, `vr(match .. { 0 => 2.5, _ => x })`), and an open literal that the impls of a bound or of a method take as `f32` and as `f64` is `E0181` (`gw(1.5)`, `1.5.wd()`)
+- [x] round 4 (verification `v4g-infer3`): a choice that decides a width settles it, one write (`FloatVariables::choose`) for the impls of a method, of a bound and of a trait called by its path. `expected_types::a_choice_of_a_float_width_settles_it` passes (`lang-types-values`): `Gen { v: 0.1 }.gb()` with the one impl for `Gen<f32>` is the `f32` `0.1` (F-1, it read the `f64` bits), `{ let g = Gen { v: 1.5 }; g.gb() }` is `E0161` on `Gen<f64>` (ruling c), `ggq(Gen { v: 1.5 })`, `gpu(P2 { a: 1.5, b: 2.5 })` and `gpw(P2 { a: 1.5, b: 2.5f32 })` and their method forms are `E0181` (F-2), `{ let x = 1.5; Wd::wd(x) }` checks clean and `Wd::wd(1.5)` is `E0181` (F-3); and `fixes::a_float_width_a_choice_takes_is_settled_in_a_param_and_a_body` reads 6 in a param value and 8 in a body at round 4 (`parity-values`)
+- [x] round 5 (verification `v4g-infer4`, ruling f: the alternatives are impls, never readings): each candidate impl's self type is unified with the receiver or argument, a literal's open width an inference variable of it, with no enumeration of widths and no cap. The one impl that takes it settles the widths it fixes and ties those it keeps generic; two are `E0181` naming them; none leaves the `f64` default for the refusal that follows. The same two tests pass: `P5 { 5 open }.p5w()` and `gp5w(..)` with impls for `P5<f32 ×5>` and `P5<f64, f32 ×4>` are `E0181` (new F-1), the mixed impl alone gives the value, and `impl<T> Pz for P2<T, T>`, `gpz` and the inherent `same2` take `P2 { a: 1.5, b: 2.5 }` (new F-2); the parity bench reads 8 in a param value and 10 in a body
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values
@@ -6786,16 +6790,18 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `expected_types::two_fitting_alternatives_are_e0181_at_every_site` passes: one input per site the sweep found, each `E0181` naming both alternatives; the test lists the sites (`lang-types-values`)
-- [ ] the same test holds the sites that the binder lane's round-7 verification found silent (`v4f-binder7`, "Pre-existing"). Each one gives `f64` today where two `Lift` impls accept (`VR`/`TR` impls f32 first, `TT`/`VV` as in that report), and each is `E0181` after the sweep:
+- [x] `expected_types::two_fitting_alternatives_are_e0181_at_every_site` passes: one input per site the sweep found, each `E0181` naming both alternatives; the test lists the sites (`lang-types-values`)
+- [x] the same test holds the sites that the binder lane's round-7 verification found silent (`v4f-binder7`, "Pre-existing"). Each one gives `f64` today where two `Lift` impls accept (`VR`/`TR` impls f32 first, `TT`/`VV` as in that report), and each is `E0181` after the sweep:
   - generic methods, which no deferral reaches: `vr(Hd(0.0).get(1.5))`, `vr(Hd(0.0).two(1.5, 2.5))`, `tt(Hd(0.0).get(Some(1.5)))` and `tt(Hd(0.0).get((1.5, 2.5)))`;
   - tuple, array, block, `if`, negated and arithmetic arguments of a generic call: `tt(pair((1.5, 2.5), (0.5, 0.5)))`, `tr(pair((1.5, 2.5), (0.5, 0.5)))`, `tt(same((1.5, 2.5)))`, `tr(same((1.5, 2.5)))`, `tt(same([1.5, 2.5]))`, `tr(same([1.5; 2]))`, `vr(pair({ 1.5 }, 2.5))`, `vr(pair(if true { 1.5 } else { 0.5 }, 2.5))`, `vr(pair(-1.5, 2.5))`, `vr(same(-1.5))` and `vr(pair(1.5 + 1.0, 2.5))`;
   - closure and method results: `vr({ let f = |x: _| x; f(1.5) })`, `vr(Some(1.5).unwrap())`, `vr(Some(1.5).unwrap_or(0.5))` and `vr(1.5.abs())` (with T528);
   - each holds in a param value and in an analog body (`lang-types-values`).
-- [ ] the codes of the "Cosmetic" rows of `v4f-binder7` are exact:
+- [x] the codes of the "Cosmetic" rows of `v4f-binder7` are exact:
   - a later written `f32`/`f64` that picks one impl is `E0180` alone, with no extra `E0181`: `tt(if true { none() } else { Some(1.5f32) })`, `np((none(), 2.5f32))` and `vr(if true { pair(1.5, 2.5) } else { 0.5f64 })`;
   - two impls that accept a bare `None` are `E0181`, not `E0180`: `tt(None)` and `oo(None)`;
+  - (sc-4g-infer) after T528 the third row is no longer an order artifact: the branches of the `if` are one type, so the written `0.5f64` fixes the literals `pair` is given, one impl accepts the `f64`, and the row reads `1.5`, as `vr(if true { 1.5 } else { 0.5f64 })` does; the test pins that value, chosen by the written type;
   - `lang-types-values`.
+- [x] rounds 3 to 5 (with T528): the rule holds at a bound, a method and a trait's path, where the alternatives are the impls (ruling f): two impls whose self types unify with a literal's open widths are `E0181` naming them, in both impl orders, and one generic impl is one alternative (`expected_types::a_bound_float_literal_is_f64_and_a_pattern_meets_its_width`, `expected_types::a_choice_of_a_float_width_settles_it`, `lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values

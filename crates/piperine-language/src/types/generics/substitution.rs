@@ -14,12 +14,15 @@ use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
 use crate::types::value::lengths::IntegerFolder;
+use crate::types::value::float_variables::WidthChoice;
 use crate::pom::Design;
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Substitution {
     values: BTreeMap<DeclarationId, GenericValue>,
+    /// What each float width variable (§1.4.4) is replaced by: the width it settled to, or the variable it stands for.
+    widths: BTreeMap<u32, ConstTerm>,
 }
 
 impl Substitution {
@@ -43,6 +46,11 @@ impl Substitution {
         self.values.insert(parameter, value);
     }
 
+    /// Replaces the float width variable `variable` (§1.4.4) by `term`.
+    pub fn bind_width(&mut self, variable: u32, term: ConstTerm) {
+        self.widths.insert(variable, term);
+    }
+
     /// What `parameter` is replaced by.
     pub fn get(&self, parameter: DeclarationId) -> Option<&GenericValue> {
         self.values.get(&parameter)
@@ -59,6 +67,12 @@ impl Substitution {
             GenericValue::Const(term) => Some((parameter, term.clone())),
             _ => None,
         }).collect()
+    }
+
+    /// This substitution with what each parameter is replaced by settled by `widths`: its float width variables replaced
+    /// (§1.4.4).
+    pub fn settled_by(&self, widths: &Substitution) -> Substitution {
+        Substitution { values: self.values.iter().map(|(parameter, value)| (*parameter, widths.apply_value(value))).collect(), widths: self.widths.clone() }
     }
 
     /// Whether nothing is replaced.
@@ -146,6 +160,7 @@ impl Substitution {
                 Some(GenericValue::Type(CheckedType::Param(replacement))) => ConstTerm::Width(*replacement),
                 _ => term.clone(),
             },
+            ConstTerm::Inferred(variable) => self.widths.get(variable).cloned().unwrap_or_else(|| term.clone()),
             ConstTerm::Value(_) | ConstTerm::Bool(_) | ConstTerm::Expression(_) => term.clone(),
         }
     }
@@ -272,6 +287,57 @@ impl GenericsSolver<'_, '_> {
         Some(arguments)
     }
 
+    /// `ty`, an argument for a parameter with `bounds`, as the bounds judge it, by the one choice of a float width
+    /// (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2). For each trait bound the alternatives are its
+    /// `impl`s: the one that takes `ty` settles the widths it fixes and leaves those it keeps generic open, and the bounds of
+    /// its own parameters then choose the same way (`impl<T: Wd> Bx for T`); two that take it are `E0181` at the call naming
+    /// them (§1.4.4), never the first or the default; none leaves the default `f64` for `E0187`.
+    fn open_floats_for_bounds(&mut self, ty: &CheckedType, bounds: (&[GenericBound], &Substitution), parameter: &str, at: (FileId, Span)) -> CheckedType {
+        self.bound_choice(ty, bounds, parameter, at).unwrap_or_else(|several| several)
+    }
+
+    /// `open_floats_for_bounds`, with `Err` after the `E0181` that two `impl`s taking `ty` are, holding the first.
+    fn bound_choice(&mut self, ty: &CheckedType, (bounds, device): (&[GenericBound], &Substitution), parameter: &str, (file, span): (FileId, Span)) -> Result<CheckedType, CheckedType> {
+        let mut ty = self.state.floats.read_for_choice(ty);
+        for bound in bounds {
+            let Some(lookups) = self.state.floats.lookups(&ty) else { break };
+            let entries = BoundCheck::under(self, device.clone()).trait_impls(&lookups, bound);
+            if entries.is_empty() {
+                continue;
+            }
+            let taking: Vec<(DeclarationId, CheckedType, Substitution)> = entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, &ty).map(|(own, arguments_of)| (entry, own, arguments_of))).collect();
+            let chosen = (taking.len() == 1).then(|| (taking[0].0, taking[0].2.clone()));
+            match self.state.floats.choose(&ty, taking.into_iter().map(|(_, own, _)| own).collect()) {
+                WidthChoice::Chosen(read) => ty = read,
+                WidthChoice::Untaken(read) => return Ok(read),
+                WidthChoice::Several(several) => {
+                    let message = format!("the bounds of `{parameter}` take a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", WidthChoice::names(&several, self.state.design));
+                    self.coded(file, "E0181", span, message, "more than one impl meets the bounds");
+                    return Err(several[0].clone());
+                }
+            }
+            if let Some((entry, arguments_of)) = chosen {
+                self.open_floats_for_impl_bounds(entry, &arguments_of, (file, span)).map_err(|()| ty.clone())?;
+                ty = self.state.floats.read_for_choice(&ty);
+            }
+        }
+        Ok(self.state.floats.read_for_choice(&ty))
+    }
+
+    /// The bounds of the parameters of the `impl` `entry` a choice took, each parameter's value learned from the type it
+    /// took: a value that still holds an open float width chooses by them as every bound does (`open_floats_for_bounds`), so
+    /// `impl<T: Wd> Bx for T` given a literal chooses among the `impl`s of `Wd`. `Err` after an `E0181` of theirs.
+    pub(in crate::types) fn open_floats_for_impl_bounds(&mut self, entry: DeclarationId, arguments_of: &Substitution, (file, span): (FileId, Span)) -> Result<(), ()> {
+        let signature = GenericSignature::of(self.state.design, entry);
+        for own in signature.parameters() {
+            let Some(GenericValue::Type(value)) = arguments_of.get(own.declaration) else { continue };
+            if !own.bounds.is_empty() && self.state.floats.lookups(value).is_some() {
+                self.bound_choice(value, (&own.bounds, arguments_of), &own.name, (file, span)).map_err(|_| ())?;
+            }
+        }
+        Ok(())
+    }
+
     /// Every argument satisfies every bound of its parameter (§3.8.7); one that does not is `E0187`
     /// naming the argument and the bound. A template parameter (`C: Fn(..)`, phase D) takes a template of a module whose ports fit
     /// (§8.4.5) or a generic parameter of the caller bounded by the same `Fn` (the caller's template, forwarded); any other argument
@@ -286,6 +352,7 @@ impl GenericsSolver<'_, '_> {
         }
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
             let GenericValue::Type(ty) = argument else { continue };
+            let ty = &self.open_floats_for_bounds(ty, (&parameter.bounds, &device), &parameter.name, (file, span));
             for bound in &parameter.bounds {
                 if let (GenericBound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
                     // §8.4.5: a template of a module whose ports have the types of `P`

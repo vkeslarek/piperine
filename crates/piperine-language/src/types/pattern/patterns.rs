@@ -155,8 +155,10 @@ impl PatternTyping<'_, '_> {
             self.coded(file, "E0184", span, format!("the name `{}` is bound twice in one pattern (§1.6.10)", name.text), "bound twice");
             return None;
         }
-        self.state.result.locals.insert(binding, scrut.clone());
-        matched.bound.push(PatternBound { name: name.text.clone(), value_type: scrut.clone() });
+        // a name a pattern binds is a local as a `let`'s is (§1.4.4)
+        let bound = self.state.floats.bound(scrut);
+        self.state.result.locals.insert(binding, bound.clone());
+        matched.bound.push(PatternBound { name: name.text.clone(), value_type: bound });
         Some(matched)
     }
 
@@ -186,7 +188,9 @@ impl PatternTyping<'_, '_> {
     /// A literal pattern: a `bool`, an integer or a float matched against its own type.
     fn literal_pattern(&mut self, file: FileId, span: Span, expr: BodyExpressionId, scrut: &CheckedType) -> Option<Matched> {
         match scrut {
-            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 => self.expressions().check(expr, scrut),
+            // a float of any width, a float literal's open one included: the pattern's literal meets it (§1.4.4)
+            float if float.is_float() => self.expressions().check(expr, scrut),
+            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => self.expressions().check(expr, scrut),
             other => {
                 let found = self.expressions().infer(expr)?;
                 self.mismatch(file, span, other, &found);
@@ -200,10 +204,12 @@ impl PatternTyping<'_, '_> {
     /// of the scrutinee's type, and the range is not empty (`E0184`). Any other scrutinee is a
     /// plain mismatch.
     fn range_pattern(&mut self, file: FileId, span: Span, lo: Option<BodyExpressionId>, hi: Option<BodyExpressionId>, inclusive: bool, scrut: &CheckedType) -> Option<Matched> {
-        if !(scrut.is_integer() || *scrut == CheckedType::F64) {
+        // a range pattern over floats is over `f64`: a float literal's open width meets it (§1.4.4)
+        if !(scrut.is_integer() || self.state.floats.takes(scrut, &CheckedType::F64)) {
             self.checker.mismatch_text(file, span, &scrut.name(self.checker.state.design), "a range pattern");
             return None;
         }
+        let scrut = &self.state.floats.resolved(scrut);
         for bound in lo.iter().chain(hi.iter()) {
             self.expressions().check(*bound, scrut);
         }

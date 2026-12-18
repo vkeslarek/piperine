@@ -14,6 +14,7 @@ mod control;
 pub(super) mod enums;
 mod exits;
 mod expression;
+pub(super) mod float_variables;
 pub(super) mod flow;
 mod function_values;
 mod functions;

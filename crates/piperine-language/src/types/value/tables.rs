@@ -36,10 +36,6 @@ pub(in crate::types) struct ValueTables {
     /// The locals bound to a bare integer literal whose type no use has fixed yet (§1.4.4), each
     /// with the literal expression: `let mut total = 0;` waits for `total += k`.
     pub(super) open_literals: BTreeMap<DeclarationId, BodyExpressionId>,
-    /// The locals bound by `let` to a bare float literal: `f64` by the default of §1.4.2, and no later use gives them another type (`E0181`).
-    pub(super) defaulted_floats: BTreeSet<DeclarationId>,
-    /// The expressions whose `f64` is only the default of an unsuffixed float literal they carry (`carries_float_default`).
-    pub(super) float_defaults: BTreeSet<BodyExpressionId>,
     /// The type each `_` of a written type stands for, paired with the type found where it is written (`placeholders.rs`).
     pub(super) fills: BTreeMap<crate::pom::BodyTypeId, CheckedType>,
     /// The locals declared without a value (`let x;`, §1.7.5).
@@ -69,11 +65,15 @@ pub(in crate::types) struct ValueTables {
     /// the items of a tuple or an array), each with the types it may take there: inferring one types it at that position
     /// (`typed_at_lift_site`), so the form's type is read from parts typed once.
     pub(super) lift_parts: BTreeMap<BodyExpressionId, LiftAlternatives>,
-    /// Inside the parts of one form at a `Lift` position: whether a part already reported the ambiguity of the lift, which the
-    /// other parts then leave to it (one finding for the one position); `None` outside such a form.
-    pub(super) part_ambiguous_reported: Option<bool>,
     /// What the parts of the argument being typed at a `Lift` position leave of the types it may be (`lifted_argument`).
     pub(super) lift_choice: Option<LiftChoice>,
+    /// The argument being typed at a `Lift` position, whole (`lifted_argument`).
+    pub(super) lift_argument: Option<BodyExpressionId>,
+    /// The parameter type of that argument, whose `Lift` impls a diagnostic names.
+    pub(super) lift_expected: Option<CheckedType>,
+    /// The generic calls, parts of such an argument, that two `Lift` impls fit on their own, with the impls (by index) they
+    /// fit: the argument's other parts decide among those (`ambiguous_call`).
+    pub(super) ambiguous_parts: BTreeMap<BodyExpressionId, BTreeSet<usize>>,
     /// The enums whose variants are typed (`enums.rs`).
     pub(super) declared: BTreeSet<DeclarationId>,
     /// The structs and enums whose fields are being typed: meeting one again is a type that
@@ -132,7 +132,8 @@ impl LiftChoice {
         self.literal |= !own;
     }
 
-    /// Narrows the choice by a part typed `found` where it may take `alternatives`.
+    /// Narrows the choice by a part typed `found` where it may take `alternatives`; `found` is read as every choice reads a
+    /// type (`FloatVariables::read_for_choice`).
     pub(in crate::types) fn narrow(&mut self, alternatives: &LiftAlternatives, found: &CheckedType) {
         self.own &= alternatives.own.as_ref().is_some_and(|own| found.fits(own));
         self.impls.retain(|index| alternatives.accepted.iter().any(|(at, ty)| at == index && found.fits(ty)));
@@ -143,6 +144,11 @@ impl LiftAlternatives {
     /// The first type the value may take: its own, else the first a `Lift` impl accepts.
     pub(in crate::types) fn first(&self) -> Option<&CheckedType> {
         self.own.as_ref().or(self.accepted.first().map(|(_, ty)| ty))
+    }
+
+    /// Every type the value may take, its own first.
+    pub(in crate::types) fn types(&self) -> Vec<CheckedType> {
+        self.own.iter().chain(self.accepted.iter().map(|(_, ty)| ty)).cloned().collect()
     }
 
     /// Whether no type reaches the value.
@@ -168,11 +174,11 @@ impl Default for ValueTables {
             let_values: BTreeMap::new(),
             places: Places::default(),
             open_literals: BTreeMap::new(),
-            defaulted_floats: BTreeSet::new(),
-            float_defaults: BTreeSet::new(),
             lift_parts: BTreeMap::new(),
-            part_ambiguous_reported: None,
             lift_choice: None,
+            lift_argument: None,
+            lift_expected: None,
+            ambiguous_parts: BTreeMap::new(),
             fills: BTreeMap::new(),
             deferred: BTreeSet::new(),
             flow: ValueFlow::default(),

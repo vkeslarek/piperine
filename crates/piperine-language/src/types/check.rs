@@ -70,6 +70,9 @@ pub(super) struct CheckState<'d> {
     pub(super) traits: std::rc::Rc<super::ImplTable<'d>>,
     /// Method lookup over `traits` (§3.7.8), built once with the crates each crate sees.
     pub(super) lookup: std::rc::Rc<super::MethodLookup<'d>>,
+    /// The float width variables of the check (§1.4.4): the open types of unsuffixed float literals, kept across the
+    /// declarations a declaration checks ahead.
+    pub(super) floats: super::value::float_variables::FloatVariables,
     /// The tables the elaborator reads once the check is done: types, callees, layouts, instantiations.
     pub(super) result: Types<'d>,
 }
@@ -109,6 +112,7 @@ impl<'d> CheckState<'d> {
             generics: GenericsTables::default(),
             traits: std::rc::Rc::clone(&traits),
             lookup: std::rc::Rc::new(super::MethodLookup::new(design, traits)),
+            floats: Default::default(),
             result: Types::empty(design),
         }
     }
@@ -167,6 +171,8 @@ impl<'d> Checker<'d> {
         self.report_misplaced_attributes();
         self.reach(top);
         self.drain();
+        let settled = self.state.floats.settled();
+        self.state.result.settle_float_widths(&settled);
         let headers = Checker::new(self.state.design).every_impl_header();
         self.state.result.adopt_impl_headers(headers);
         for found in Checker::new(self.state.design).impl_diagnostics() {
@@ -301,6 +307,7 @@ impl<'d> Checker<'d> {
             return;
         }
         self.state.values.begin_declaration(decl);
+        let floats = self.state.floats.mark();
         match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Module(_) => self.modules().module(decl),
             DeclarationKind::Fn(_) => self.expressions().function(decl),
@@ -313,6 +320,7 @@ impl<'d> Checker<'d> {
             other => self.refuse_declaration(decl, RefusedForm::item(other)),
         }
         self.expressions().report_uncalled_closures();
+        self.expressions().close_float_literals(floats);
     }
 
     /// `P0001` at the declaration `decl`, naming `form`.

@@ -11,6 +11,7 @@ use crate::pom::{GenericArgumentNode, GenericArgumentsNode, BodyArgument, Bundle
 
 use crate::types::check::Checker;
 use super::GenericsSolver;
+use super::inference::Inference;
 use crate::types::traits::derives::DerivedTrait;
 use super::generics::{GenericBound, GenericSignature, ParameterDefault};
 use crate::types::{ArgumentMatch, AssociatedName, BoundValues, TraitArguments, Capture, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType};
@@ -116,13 +117,51 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         {
             return true;
         }
+        !self.fitting_impls(ty, decl, wanted).is_empty()
+    }
+
+    /// The `impl`s of the trait `decl` that give `ty` the arguments `wanted` (§3.8.7): those a bound on `ty` is met by.
+    fn fitting_impls(&mut self, ty: &CheckedType, decl: DeclarationId, wanted: Vec<GenericValue>) -> Vec<DeclarationId> {
         let table = std::rc::Rc::clone(&self.checker.state.traits);
         let entries: Vec<DeclarationId> = {
             let checker = &mut *self.checker;
             table.implementing(ty, decl, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect()
         };
         let asked = self.asked(decl, wanted, ty);
-        entries.into_iter().any(|entry| self.impl_fits(entry, decl, ty, &asked))
+        entries.into_iter().filter(|entry| self.impl_fits(*entry, decl, ty, &asked)).collect()
+    }
+
+    /// The `impl`s of the trait `bound` names that give it to any of `lookups` (`FloatVariables::lookups`): the candidates of
+    /// a choice of a float width at a bound, each once. Empty for any other bound, which every float type meets alike.
+    pub(in crate::types) fn trait_impls(&mut self, lookups: &[CheckedType], bound: &GenericBound) -> Vec<DeclarationId> {
+        let GenericBound::Trait { declaration, arguments } = bound else { return Vec::new() };
+        let wanted: Option<Vec<GenericValue>> = arguments.iter().map(|argument| self.bound_value(argument)).collect();
+        let Some(wanted) = wanted else { return Vec::new() };
+        let mut found: Vec<DeclarationId> = Vec::new();
+        for ty in lookups {
+            for entry in self.fitting_impls(ty, *declaration, wanted.clone()) {
+                if !found.contains(&entry) {
+                    found.push(entry);
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether the `impl` `entry` takes `ty`, whose float literals' open widths are inference variables: its parameters
+    /// learned from `ty`, its self type unified with `ty` (`FloatVariables::takes_as`). The self type it reads `ty` as and its
+    /// parameters' values when it does; anything that is no `impl` (a derive) takes `ty` as it is.
+    pub(in crate::types) fn impl_takes(&mut self, entry: DeclarationId, ty: &CheckedType) -> Option<(CheckedType, Substitution)> {
+        let design = self.checker.state.design;
+        let read = self.checker.state.floats.read_for_choice(ty);
+        let DeclarationKind::Impl(data) = &design.declaration_data(entry).kind else { return Some((read, Substitution::new())) };
+        let declared = self.checker.expressions().lower_type_quietly(data.self_value_type)?;
+        let signature = GenericSignature::of(design, entry);
+        let mut inference = Inference::new(&signature);
+        inference.unify(&declared, &read);
+        let arguments_of = inference.found().clone();
+        let own = arguments_of.apply(&declared);
+        self.checker.state.floats.takes_as(ty, &own).then_some((own, arguments_of))
     }
 
     /// Whether the `impl` `entry` of the trait `decl` gives `ty` the arguments `asked`: its self type fits `ty` (`impl A for W<2>`

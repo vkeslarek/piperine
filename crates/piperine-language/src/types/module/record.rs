@@ -191,6 +191,8 @@ impl ModuleTyping<'_, '_> {
                 let sites: Vec<(String, Vec<(String, CheckedType, Span, FileId)>)> = self.state.modules.records.sites.iter().filter(|s| s.owner == owner).map(|s| (s.stream.clone(), s.fields.clone())).collect();
                 for (stream, fields) in sites {
                     for (field, ty, span, file) in fields {
+                        // a float literal's width is settled once every declaration is checked (§1.4.4)
+                        let ty = self.state.floats.with_widths(&ty);
                         match types.get(&(stream.clone(), field.clone())) {
                             Some(first) if *first != ty => {
                                 let message = format!("the field `{field}` of the stream `{stream}` has type `{}` here and `{}` at another site (§19 rule 12)", ty.name(self.state.design), first.name(self.state.design));

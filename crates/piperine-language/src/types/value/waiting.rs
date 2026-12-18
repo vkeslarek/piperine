@@ -32,6 +32,16 @@ pub(in crate::types) enum WaitingForm {
 }
 
 impl WaitingForm {
+    /// Whether the form is a float literal with no suffix, or a variant holding one (`Some(1.5)`): it has the type `Float<_>`
+    /// (or the enum over it) of its own, whose width is an inference variable (§1.4.4), so only the enum's choice waits in it.
+    pub(in crate::types) fn is_float_literal(&self) -> bool {
+        match self {
+            WaitingForm::Float => true,
+            WaitingForm::Variant { payload: Some((_, form)), .. } => form.is_float_literal(),
+            WaitingForm::Integer | WaitingForm::Variant { payload: None, .. } | WaitingForm::Tuple(_) | WaitingForm::Array(_) => false,
+        }
+    }
+
     /// Whether the form may become a value of `ty`; a type parameter still open may be anything.
     pub(in crate::types) fn fits(&self, ty: &CheckedType) -> bool {
         match (self, ty) {

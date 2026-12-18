@@ -25,7 +25,9 @@ impl ExpressionTyping<'_, '_> {
                 return None;
             }
         };
+        // a range of floats is a range of `f64`s: a float literal's width nothing fixed has its default (§1.4.2)
         let element = self.infer(first)?;
+        let element = if element.is_integer() || !self.state.floats.takes(&element, &CheckedType::F64) { element } else { CheckedType::F64 };
         if !(element.is_integer() || element == CheckedType::F64) {
             let span = self.state.design.expression_node(first).span;
             self.checker.mismatch_text(file, span, "an integer or a float type", &element.name(self.checker.state.design));

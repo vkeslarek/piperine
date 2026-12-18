@@ -187,6 +187,40 @@ impl PartialEq for Types<'_> {
     }
 }
 
+impl Types<'_> {
+    /// Replaces every float width variable (§1.4.4) the tables hold by the width it settled to, through `settled`: once the
+    /// check is done no variable is left, and the elaborator reads float types alone.
+    pub(super) fn settle_float_widths(&mut self, settled: &Substitution) {
+        for ty in self.expressions.iter_mut().flatten() {
+            *ty = settled.apply(ty);
+        }
+        let types = self.locals.values_mut().chain(self.carriers.values_mut()).chain(self.written.values_mut()).chain(self.template_items.values_mut());
+        for ty in types {
+            *ty = settled.apply(ty);
+        }
+        let instantiations = self.instantiations.values_mut().chain(self.lifts.values_mut()).chain(self.omissions.values_mut());
+        for instantiation in instantiations {
+            instantiation.arguments = instantiation.arguments.iter().map(|argument| settled.apply_value(argument)).collect();
+        }
+        for arguments in self.method_arguments.values_mut() {
+            *arguments = arguments.iter().map(|argument| settled.apply_value(argument)).collect();
+        }
+        for arguments in self.bound_arguments.values_mut() {
+            Self::settle_trait_arguments(arguments, settled);
+        }
+        for read in self.associated_reads.values_mut() {
+            read.receiver = settled.apply(&read.receiver);
+            Self::settle_trait_arguments(&mut read.arguments, settled);
+        }
+    }
+
+    /// [`Types::settle_float_widths`] of the arguments a bound or a read gives a trait.
+    fn settle_trait_arguments(arguments: &mut TraitArguments, settled: &Substitution) {
+        arguments.values = arguments.values.iter().map(|value| settled.apply_value(value)).collect();
+        arguments.through = arguments.through.settled_by(settled);
+    }
+}
+
 impl<'d> Types<'d> {
     /// The empty table of a check of `design`, which the check fills as it goes.
     pub(super) fn empty(design: &'d Design) -> Self {

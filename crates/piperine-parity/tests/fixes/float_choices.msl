@@ -1,0 +1,87 @@
+//! A choice of a float width settles it (§1.4.4, §3.2.3): of the impls of a method, of a bound or of a trait called by its
+//! path, the one float type an impl takes for a literal's open width is its type, and the literal and the struct literal
+//! around it are elaborated in that type. `Gen { v: 0.1 }` given to the one impl for `Gen<f32>` holds the `f32` `0.1`, never
+//! the `f64` bits read as an `f32`; two literals take the one impl of a mixed reading (`P2<f64, f32>`); a written `f32`
+//! leaves one impl of two; one generic impl over `P2<T, T>` is one alternative; a `let`-bound float is an `f64` at a trait's path. Each row reads 1 when the width the choice
+//! settled is the one the impl reads (1001 otherwise), summed, in a param value and in an analog body.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A generic struct of one value.
+pub struct Gen<T> { v: T }
+
+/// A trait one impl gives `Gen<f32>` alone.
+pub trait Gb {
+    /// 1 when the value is the `f32` `0.1`, or the `f32` sum `3.5`; 1001 for any other bits.
+    fn gb(self) -> f64;
+}
+impl Gb for Gen<f32> { fn gb(self) -> f64 { if self.v == 0.1 || self.v == 3.5 { 1.0 } else { 1001.0 } } }
+fn ggb<T: Gb>(x: T) -> f64 { x.gb() }
+
+/// A generic struct of two values.
+pub struct P2<A, B> { a: A, b: B }
+
+/// A trait one impl gives the mixed reading `P2<f64, f32>` alone.
+pub trait Pv {
+    /// 1 when both fields hold `0.1` in their own type.
+    fn pv(self) -> f64;
+}
+impl Pv for P2<f64, f32> { fn pv(self) -> f64 { if self.a == 0.1 && self.b == 0.1 { 1.0 } else { 1001.0 } } }
+
+/// A trait two impls give, one for each of `P2<f32, f32>` and `P2<f64, f64>`.
+pub trait Pu {
+    /// 1 for the `P2<f32, f32>` holding `0.1`, 1001 for the other impl.
+    fn pu(self) -> f64;
+}
+impl Pu for P2<f32, f32> { fn pu(self) -> f64 { if self.b == 0.1 { 1.0 } else { 1001.0 } } }
+impl Pu for P2<f64, f64> { fn pu(self) -> f64 { 1001.0 } }
+fn gpu<T: Pu>(x: T) -> f64 { x.pu() }
+
+/// One generic impl over tied parameters: one alternative, which ties the two widths.
+pub trait Pz {
+    /// 1 always: the impl is taken.
+    fn pz(self) -> f64;
+}
+impl<T> Pz for P2<T, T> { fn pz(self) -> f64 { 1.0 } }
+
+/// A generic struct of five values.
+pub struct P5<A, B, C, D, E> { a: A, b: B, c: C, d: D, e: E }
+
+/// A trait one impl gives the mixed `P5<f64, f32, f32, f32, f32>` alone.
+pub trait P5v {
+    /// 1 when the first and the last field hold `0.1` in their own type.
+    fn p5v(self) -> f64;
+}
+impl P5v for P5<f64, f32, f32, f32, f32> { fn p5v(self) -> f64 { if self.a == 0.1 && self.e == 0.1 { 1.0 } else { 1001.0 } } }
+
+/// A trait two impls give, `f32` first.
+pub trait Wd {
+    /// 1 for an `f64`, 1001 for an `f32`.
+    fn wd(self) -> f64;
+}
+impl Wd for f32 { fn wd(self) -> f64 { 1001.0 } }
+impl Wd for f64 { fn wd(self) -> f64 { 1.0 } }
+
+/// The six rows a param value reads, without the two calls by a trait's path (a param default does not run one yet, P0001
+/// as on the base): 8.
+module ChoiceSource(p: Electrical) {
+    level: f64 = Gen { v: 0.1 }.gb() + Gen { v: 2.5 + 1.0 }.gb() + ggb(Gen { v: 0.1 }) + P2 { a: 0.1, b: 0.1 }.pv() + gpu(P2 { a: 0.1f32, b: 0.1 }) + P2 { a: 0.1f32, b: 0.1 }.pu() + P2 { a: 0.1, b: 0.1 }.pz() + P5 { a: 0.1, b: 0.1, c: 0.1, d: 0.1, e: 0.1 }.p5v();
+}
+analog for ChoiceSource { v(p, gnd) +> level; }
+
+module ParamBench() {
+    signal a: Electrical;
+    let s = ChoiceSource(a);
+    let r = Resistor { r: 1k }(a, gnd);
+}
+
+/// The ten rows in an analog body, the two by a trait's path with them: 10.
+module BodyBench() {
+    signal a: Electrical;
+    let r = Resistor { r: 1k }(a, gnd);
+}
+analog for BodyBench { v(a, gnd) +> Gen { v: 0.1 }.gb() + Gen { v: 2.5 + 1.0 }.gb() + ggb(Gen { v: 0.1 }) + Gb::gb(Gen { v: 0.1 }) + P2 { a: 0.1, b: 0.1 }.pv() + gpu(P2 { a: 0.1f32, b: 0.1 }) + P2 { a: 0.1f32, b: 0.1 }.pu() + { let x = 0.1; Wd::wd(x) } + P2 { a: 0.1, b: 0.1 }.pz() + P5 { a: 0.1, b: 0.1, c: 0.1, d: 0.1, e: 0.1 }.p5v(); }

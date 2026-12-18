@@ -130,7 +130,8 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                 }
             }
-            ConstTerm::Param(_) | ConstTerm::Width(_) => {
+            // a float literal's width is settled by the check, so one left open is a term no instance gives
+            ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => {
                 self.refuse(file, span, StructureForm::ConstArgumentThatIsStillParameter);
                 None
             }

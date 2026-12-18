@@ -326,10 +326,12 @@ fn call01_ac6_parameter_s_type_bare_type_parameter_argument() {
     for call in ["let x = tt((1.5, 2.5));", "let x = tt([1.5, 2.5]);", "let x = tt([1.5; 2]);", "let x = tt(Some(1.5));", "let x = tt({ (1.5, 2.5) });"] {
         assert_eq!(BoundCalls::codes(&parts, call), ["E0181"], "{call}");
     }
-    // the branches of an `if` narrow the impls together: two literal branches stay ambiguous, and a branch that no type of the
-    // other takes is the one mismatch (`E0180` alone)
+    // the branches of an `if` narrow the impls together: two literal branches stay ambiguous; a written `f32` in one branch
+    // fixes the float literals of both, which the `if` joins (§1.4.4), so the argument is a `(f32, f32)` and one impl lifts it
+    // (re-pinned from `E0180`: the literal `(1.5, 2.5)` was typed as the first impl's `(f64, f64)` before the join, T528)
     assert_eq!(BoundCalls::codes(&parts, "let x = tt(if true { (1.5, 2.5) } else { (0.5, 0.5) });"), ["E0181"]);
-    assert_eq!(BoundCalls::codes(&parts, "let x = tt(if false { (1.5, 2.5) } else { (0.5f32, 0.5) });"), ["E0180"]);
+    let joined = BoundCalls::of(&parts, "", "let x = tt(if false { (1.5, 2.5) } else { (0.5f32, 0.5) });");
+    assert_eq!(joined.lift_of("if false { (1.5, 2.5) } else { (0.5f32, 0.5) }"), Some((false, "TT".to_string())));
     // `None` waits for its type as a literal does: beside `Some(1.5)` in another branch or arm, or beside a literal in a tuple,
     // it narrows the impls by the types it may become, never by the type the other part gave it, so two impls accepting the
     // argument are `E0181`, in a body and in a param value (it took the `f64?` impl, silently)

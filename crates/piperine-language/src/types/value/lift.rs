@@ -6,6 +6,7 @@
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
+use crate::types::generics::inference::AmbiguousCall;
 use crate::types::{CheckedType, Instantiation};
 
 use super::tables::{LiftAlternatives, LiftChoice, LiftSite};
@@ -69,10 +70,14 @@ impl ExpressionTyping<'_, '_> {
         }
         let alternatives = LiftAlternatives { own: Some(expected.clone()), accepted: candidates.iter().map(|candidate| candidate.accepts.clone()).enumerate().collect() };
         let outer = self.state.values.lift_choice.replace(LiftChoice::start(candidates.len()));
+        let outer_argument = self.state.values.lift_argument.replace(expr);
+        let outer_expected = self.state.values.lift_expected.replace(expected.clone());
         let reported = self.state.diagnostics.count();
         let typed = self.typed_at_lift_site(expr, alternatives.clone());
         self.state.values.lift_choice = outer;
-        let Some(found) = typed else { return };
+        self.state.values.lift_argument = outer_argument;
+        self.state.values.lift_expected = outer_expected;
+        let Some(found) = typed.map(|found| self.resolved(&found)) else { return };
         // every value part, of every branch and arm, read once the argument is typed, so their order decides nothing
         let mut choice = LiftChoice::start(candidates.len());
         self.narrow_by_parts(expr, &alternatives, &mut choice);
@@ -84,7 +89,8 @@ impl ExpressionTyping<'_, '_> {
             // a literal with no suffix, written as the argument or as the value of a part of it, that the types of two impls
             // may take with every other part: the lift is ambiguous (§3.2.3)
             if choice.impls.len() > 1 {
-                self.two_lifts(expr, expected, choice.impls.len());
+                let accepted: Vec<CheckedType> = choice.impls.iter().filter_map(|index| candidates.get(*index)).map(|candidate| candidate.accepts.clone()).collect();
+                self.two_lifts(expr, expected, &accepted);
                 return;
             }
         }
@@ -92,34 +98,54 @@ impl ExpressionTyping<'_, '_> {
             self.settle_checked(expr, Some(found), expected);
             return;
         }
-        let accepting: Vec<LiftCandidate> = candidates.into_iter().filter(|candidate| self.generics().compatible(expr, &found, &candidate.accepts)).collect();
+        let accepting = self.fitting(std::slice::from_ref(&found), &candidates, |this, found, candidate: &LiftCandidate| this.generics().compatible(expr, &found[0], &candidate.accepts));
+        // a part refused while it was typed is the one diagnostic of the argument
+        if accepting.len() > 1 && self.state.diagnostics.count() > reported {
+            return;
+        }
         match &accepting[..] {
-            [only] => self.record_lift(expr, expected, only.lift.clone()),
+            [only] => {
+                // the one impl that accepts the argument fixes the float literals it carries (§1.4.4)
+                self.meet_floats(expr, &found, &only.accepts);
+                self.record_lift(expr, expected, only.lift.clone());
+            }
             [] => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 self.report_found_mismatch(expr, file, span, Some(found.clone()), expected, "E0180");
                 self.settle_checked(expr, Some(found), expected);
             }
-            _ => self.two_lifts(expr, expected, accepting.len()),
+            _ => {
+                let accepted: Vec<CheckedType> = accepting.iter().map(|candidate| candidate.accepts.clone()).collect();
+                self.two_lifts(expr, expected, &accepted);
+            }
         }
     }
 
     /// The type of `expr`, typed once where a `Lift` position (§3.2.3) wants one of `alternatives`: the type the parameter's
     /// own type gives it first, then the type each `Lift` impl of it accepts. A form that takes its type from its position (`None`, `..`, a
     /// path, a call or a constructor generic over its result, `Some(e)`, whose `e` is typed the same way) is typed against
-    /// the first, and a generic call learns from all of them after its own arguments (`learn_from_expected`); a literal with
-    /// no suffix takes the one alternative of its kind; a form whose type is read from its parts (a block, a branch, a
-    /// `match`, a tuple, an array) is inferred with each value part typed at the position (`lift_parts`); a loop and a
-    /// closure are inferred. Nothing is reported when the type found is not the first: the position judges it. Recorded as
-    /// found.
+    /// the first, and a generic call learns from all of them after its own arguments (`learn_from_expected`); an integer
+    /// literal with no suffix takes the one alternative of its kind; a form whose type is read from its parts (a block, a
+    /// branch, a `match`, a tuple, an array) is inferred with each value part typed at the position (`lift_parts`); any other
+    /// literal, a loop and a closure are inferred, a float literal with no suffix as `Float<_>` (§1.4.4), whose width the one
+    /// type that accepts the whole argument fixes. Nothing is reported when the type found is not the first: the position
+    /// judges it. Recorded as found.
     pub(in crate::types) fn typed_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: LiftAlternatives) -> Option<CheckedType> {
-        let Some(expected) = alternatives.first().cloned() else { return self.infer(expr) };
+        let Some(first) = alternatives.first().cloned() else { return self.infer(expr) };
+        // a form that waits for its type (`None`) is typed against a type it may become: which one is decided after, by every
+        // type of the position it fits (`narrow_by_form`)
+        let expected = match self.waiting_form(expr) {
+            Some(form) => alternatives.types().into_iter().find(|alternative| form.fits(alternative)).unwrap_or(first),
+            None => first,
+        };
         let node = self.state.design.expression_node(expr).clone();
         let found = match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.typed_at_lift_site(*inner, alternatives.clone()),
-            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) || self.bare_float_literal(expr) => return self.literal_at_lift_site(expr, &alternatives),
+            // an integer literal with no suffix takes one of the types the position may take; a float literal with no suffix is
+            // `Float<_>`, its width fixed once the whole argument is read, by the one type that accepts it (§1.4.4)
+            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) => return self.literal_at_lift_site(expr, &alternatives),
             BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => return self.parts_at_lift_site(expr, &node.kind, &alternatives),
-            BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } => {
+            BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } | BodyExpressionKind::Literal(_) => {
                 let found = self.infer(expr);
                 return self.narrowed_by_part(found, &alternatives);
             }
@@ -134,6 +160,13 @@ impl ExpressionTyping<'_, '_> {
     /// another part gave it; any other part by the type it was found to be. Every branch of an `if` and every arm of a `match`
     /// is read, whichever was typed first.
     fn narrow_by_parts(&mut self, expr: BodyExpressionId, alternatives: &LiftAlternatives, choice: &mut LiftChoice) {
+        // a generic call two impls fit on its own (`ambiguous_call`) leaves those, and waits for its type as a literal does
+        if let Some(impls) = self.state.values.ambiguous_parts.remove(&expr) {
+            choice.own = false;
+            choice.impls.retain(|index| impls.contains(index));
+            choice.literal = true;
+            return;
+        }
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.narrow_by_parts(*inner, alternatives, choice),
@@ -156,22 +189,25 @@ impl ExpressionTyping<'_, '_> {
     /// Narrows `choice` by the type `expr` was found to be, where it may take `alternatives`.
     fn narrow_by_type(&self, expr: BodyExpressionId, alternatives: &LiftAlternatives, choice: &mut LiftChoice) {
         if let Some(found) = &self.state.result.expressions[expr.index()] {
-            choice.narrow(alternatives, found);
+            choice.narrow(alternatives, &self.state.floats.read_for_choice(found));
         }
     }
 
     /// `found`, the type of a part of an argument typed where it may take `alternatives`, after it narrows the argument's
     /// `lift_choice`.
     fn narrowed_by_part(&mut self, found: Option<CheckedType>, alternatives: &LiftAlternatives) -> Option<CheckedType> {
-        if let (Some(choice), Some(found)) = (self.state.values.lift_choice.as_mut(), found.as_ref()) {
-            choice.narrow(alternatives, found);
+        if let Some(found) = found.as_ref() {
+            let read = self.state.floats.read_for_choice(found);
+            if let Some(choice) = self.state.values.lift_choice.as_mut() {
+                choice.narrow(alternatives, &read);
+            }
         }
         found
     }
 
-    /// `typed_at_lift_site` of a literal with no suffix, the argument or a part of it: the type the parameter's own type gives
-    /// it when the literal may be one (§3.2.3), else the one type the `Lift` impls accept that it may become (an integer
-    /// type for an integer literal, a float type for a float one); with none it has its default type, which the position
+    /// `typed_at_lift_site` of an integer literal with no suffix, the argument or a part of it: the type the parameter's own
+    /// type gives it when the literal may be one (§3.2.3), else the one integer type the `Lift` impls accept; with none it has
+    /// its default type, which the position
     /// then judges; with more than one, the first that every part typed so far leaves (`lift_choice`), and the lift is
     /// ambiguous when the parts typed after leave two (`E0181` at the argument). A part the parameter's type has no part for
     /// (an item of a tuple for a parameter that is no tuple) has no own type.
@@ -201,15 +237,7 @@ impl ExpressionTyping<'_, '_> {
         for (part, part_alternatives) in &parts {
             self.state.values.lift_parts.insert(*part, part_alternatives.clone());
         }
-        // the outermost form owns the scope: a block or a branch inside it reports into the same one
-        let owns_scope = self.state.values.part_ambiguous_reported.is_none();
-        if owns_scope {
-            self.state.values.part_ambiguous_reported = Some(false);
-        }
         let found = self.infer(expr);
-        if owns_scope {
-            self.state.values.part_ambiguous_reported = None;
-        }
         for (part, _) in parts {
             self.state.values.lift_parts.remove(&part);
         }
@@ -261,31 +289,46 @@ impl ExpressionTyping<'_, '_> {
         found
     }
 
-    /// `E0181` at `call`, a generic call at a `Lift` position: `count` types the `Lift` impls of the position accept fit it,
-    /// each teaching it something else (§3.2.3).
-    pub(in crate::types) fn ambiguous_call(&mut self, call: BodyExpressionId, count: usize) {
-        // a part of a form at a `Lift` position that waits for its type is judged with its siblings (`narrow_by_parts`): a
-        // literal or `Some(1.5)` beside `Some(7.0f64)` leaves one impl
-        if self.state.values.part_ambiguous_reported.is_some() && self.waiting_form(call).is_some() {
+    /// A generic call at a `Lift` position that two types the `Lift` impls of the position accept fit, each teaching it
+    /// something else (§3.2.3): `E0181` at the call when it is the whole argument. A call that is a part of the argument (a
+    /// block's value, a branch, an item) is judged with the other parts, which may leave one impl (`narrow_by_parts`).
+    pub(in crate::types) fn ambiguous_call(&mut self, ambiguous: AmbiguousCall) {
+        if self.state.values.lift_argument != Some(ambiguous.call) {
+            self.state.values.ambiguous_parts.insert(ambiguous.call, ambiguous.impls);
             return;
         }
-        if let Some(reported) = self.state.values.part_ambiguous_reported.as_mut() {
-            if std::mem::replace(reported, true) {
-                return;
-            }
-        }
+        let call = ambiguous.call;
         let span = self.state.design.expression_node(call).span;
         let file = self.file_of_expression(call);
-        let message = format!("{count} impls of `Lift` accept this call, each with other arguments for it: the lift is ambiguous (§3.2.3)");
+        let named = match self.state.values.lift_expected.clone() {
+            Some(expected) => {
+                let candidates = self.lifts_into(&expected);
+                let accepted: Vec<CheckedType> = ambiguous.impls.iter().filter_map(|index| candidates.get(*index)).map(|candidate| candidate.accepts.clone()).collect();
+                self.lift_impls_named(&expected, &accepted)
+            }
+            None => format!("{} impls of `Lift`", ambiguous.count),
+        };
+        let message = format!("{named} each accept this call, with other arguments for it: the lift is ambiguous (§3.2.3)");
         self.coded(file, "E0181", span, message, "more than one `Lift` impl accepts it");
     }
 
-    /// `E0181` at `expr`: `accepting` impls of `Lift` for `expected` accept it (§3.2.3).
-    fn two_lifts(&mut self, expr: BodyExpressionId, expected: &CheckedType, accepting: usize) {
+    /// `E0181` at `expr`: the impls of `Lift` for `expected` that accept the types `accepted` each accept it (§3.2.3).
+    fn two_lifts(&mut self, expr: BodyExpressionId, expected: &CheckedType, accepted: &[CheckedType]) {
         let span = self.state.design.expression_node(expr).span;
         let file = self.file_of_expression(expr);
-        let message = format!("{accepting} impls of `Lift` for `{}` accept this argument: the lift is ambiguous (§3.2.3)", expected.name(self.state.design));
+        let message = format!("{} each accept this argument: the lift is ambiguous (§3.2.3)", self.lift_impls_named(expected, accepted));
         self.coded(file, "E0181", span, message, "more than one `Lift` impl accepts it");
+    }
+
+    /// The impls of `Lift` for `expected` that accept `accepted`, named: "the impls `Lift<f32>` and `Lift<f64>` of `VR`".
+    fn lift_impls_named(&self, expected: &CheckedType, accepted: &[CheckedType]) -> String {
+        let names: Vec<String> = accepted.iter().map(|ty| format!("`Lift<{}>`", ty.name(self.state.design))).collect();
+        let listed = match names.split_last() {
+            Some((last, [])) => last.clone(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+            None => String::new(),
+        };
+        format!("the impls {listed} of `{}`", expected.source_name(self.state.design))
     }
 
     /// Records that the argument `expr` is passed as `lift(expr)` for a parameter of type `expected`; the lift of `std` into

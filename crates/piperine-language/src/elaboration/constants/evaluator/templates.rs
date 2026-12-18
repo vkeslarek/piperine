@@ -61,7 +61,7 @@ impl ConstEval<'_, '_> {
                     TypeConstant::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
                     _ => Err(ConstFault::refused(expr, ConstantForm::ConstArgumentOfTemplateThatIsNot)),
                 },
-                ConstTerm::Param(_) | ConstTerm::Width(_) => Err(ConstFault::refused(expr, ConstantForm::GenericArgumentOfTemplateThatIsStill)),
+                ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => Err(ConstFault::refused(expr, ConstantForm::GenericArgumentOfTemplateThatIsStill)),
             },
         }
     }

@@ -504,6 +504,20 @@ fn the_derivative_of_a_float_remainder_follows_the_truncated_quotient() {
 }
 
 #[test]
+fn bound_float_literals_take_the_f64_alternative_in_a_param_and_a_body() {
+    // §1.4.2, §1.4.4: a local a `let`, a destructuring `let`, a `match` arm or an `if let` binds to a float literal is an
+    // `f64`, so of two `Lift` impls, two impls of a method's trait or of an operator the `f64` one takes it, in either order;
+    // a literal pattern and a range pattern meet the scrutinee's width, and `table_model` takes a table of literals. Each row
+    // reads 1 (1001 for the `f32` impl or the other arm): 24 in a param value, 27 in a body with the operators and
+    // `table_model` (round 1 of T528 refused them: E0181, P0001 and E0180). The same rule holds where the binding is one part
+    // of a lifted argument beside a literal (`td((x, 2.5))`, `e(match .. { 0 => 2.5, _ => x })`; round 2 was E0181, and some
+    // were E0180 or E0181 on the base) and at a bound two impls meet (`gw(x)`, `gr(x)`, `x.wd()`)
+    for (top, wanted) in [("ParamBench", 24.0), ("BodyBench", 27.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("float_bindings.msl", top));
+    }
+}
+
+#[test]
 fn a_user_logical_impl_runs_in_a_param_value_and_an_analog_body() {
     // NAME-11 AC 7: `||` and `&&` of a `Flag` call its `impl LogicalOr` and `impl LogicalAnd`, the right operand a closure that runs
     // only where the impl calls it: weights 1 + 8 + 48 + 64 and 1000 for the `lit` of `c` give 1121, in a param value and in an analog
@@ -557,4 +571,19 @@ fn a_derived_encode_and_decode_with_a_unit_field_run_in_a_body_and_a_reaction() 
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchB", "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("unit_encode.msl", "BenchB"));
     let committed = FixesReadings::first_commit("unit_encode.msl", "BenchD", "BenchD.lv");
     assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
+}
+
+#[test]
+fn a_float_width_a_choice_takes_is_settled_in_a_param_and_a_body() {
+    // §1.4.4, §3.2.3 (T528/T534 round 4): of the impls of a method, of a bound or of a trait called by its path, the one float
+    // type an impl takes for a literal's open width settles it, so the literal and the struct literal around it run in that
+    // type: `Gen { v: 0.1 }.gb()` with the one impl for `Gen<f32>` reads the `f32` `0.1` (round 3 read the `f64` bits as an
+    // `f32`: 0 in a param value, ill-formed IR in a body), two literals take the mixed `P2<f64, f32>`, a written `f32` leaves
+    // one impl of two, and `{ let x = 0.1; Wd::wd(x) }` takes the binding's `f64` (round 3: E0187). Each row reads 1 (1001 for
+    // the other width). Round 5 (ruling f, the alternatives are impls): one generic impl over `P2<T, T>` is taken (round 4:
+    // E0181), and the one impl for the mixed `P5<f64, f32, f32, f32, f32>` takes five literals. 8 in a param value (a param
+    // default does not run a call by a trait's path yet, P0001 as on the base) and 10 in a body
+    for (top, wanted) in [("ParamBench", 8.0), ("BodyBench", 10.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("float_choices.msl", top));
+    }
 }

@@ -343,18 +343,21 @@ impl ExpressionTyping<'_, '_> {
             return self.bound_operator_call(whole, operator, lhs, *param, rhs);
         }
         let candidates = self.operator_functions(operator, lhs_ty);
-        let chosen = match candidates.as_slice() {
-            [only] => Some(*only),
-            [] => None,
-            several => match self.taking_right_operand(several, lhs_ty, rhs).as_slice() {
-                [one] => Some(*one),
-                [] => None,
-                _ => {
-                    self.ambiguous_operator(file, span, operator, lhs_ty);
-                    self.infer_right_operand(rhs);
+        let chosen = match (candidates.as_slice(), rhs) {
+            ([only], _) => Some(*only),
+            ([], _) => None,
+            (several, Some(rhs)) => {
+                let rhs_ty = self.infer(rhs);
+                let given: Vec<CheckedType> = rhs_ty.into_iter().collect();
+                let accepting = if given.is_empty() { Vec::new() } else { self.fitting(&given, several, |this, given, function: &DeclarationId| this.accepts_arguments(*function, lhs_ty, given)) };
+                // two `impl`s that take the right operand (a float literal whose width nothing fixed): neither is chosen
+                if accepting.len() > 1 {
+                    self.two_operator_impls(span, file, operator, lhs_ty, &accepting);
                     return None;
                 }
-            },
+                accepting.first().copied()
+            }
+            (_, None) => None,
         };
         let Some(function) = chosen else {
             self.operator_refused(file, span, operator, lhs_ty, rhs, candidates.is_empty());
@@ -364,14 +367,6 @@ impl ExpressionTyping<'_, '_> {
         self.method_call_of(whole, lhs, lhs_ty, function, &args)
     }
 
-    /// Of the `functions` of one operator trait, those whose right operand takes the type of `rhs`; all of them for a unary
-    /// operator.
-    fn taking_right_operand(&mut self, functions: &[DeclarationId], lhs_ty: &CheckedType, rhs: Option<BodyExpressionId>) -> Vec<DeclarationId> {
-        let Some(rhs) = rhs else { return functions.to_vec() };
-        let Some(rhs_ty) = self.infer(rhs) else { return Vec::new() };
-        functions.iter().copied().filter(|function| self.accepts_arguments(*function, lhs_ty, std::slice::from_ref(&rhs_ty))).collect()
-    }
-
     /// Types the right operand after a refusal, so its own mistakes are still reported.
     fn infer_right_operand(&mut self, rhs: Option<BodyExpressionId>) {
         if let Some(rhs) = rhs {
@@ -379,12 +374,14 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `E0181`: two `impl`s of the operator's trait for `lhs_ty` take the operands (D-6); the first is never taken for the other.
-    fn ambiguous_operator(&mut self, file: FileId, span: Span, operator: OperatorTrait, lhs_ty: &CheckedType) {
-        let name = lhs_ty.source_name(self.state.design);
+    /// `E0181`: the `accepting` `impl`s of the operator's trait for `lhs_ty` each take the right operand, whose type nothing
+    /// fixed (§1.4.4): each is named by its right operand's type.
+    fn two_operator_impls(&mut self, span: Span, file: FileId, operator: OperatorTrait, lhs_ty: &CheckedType, accepting: &[DeclarationId]) {
         let trait_name = self.operator_trait_name(operator);
-        let message = format!("`{}` on `{name}` is given by two `impl {trait_name}` that both take its operands, and nothing says which one is wanted (D-6)", operator.symbol());
-        self.coded(file, "E0181", span, message, "an operator two impls give");
+        let signatures: Vec<Vec<CheckedType>> = accepting.iter().filter_map(|function| self.declared_signature(*function)).map(|(params, _)| params).collect();
+        let named: Vec<String> = signatures.iter().filter_map(|params| params.get(1)).map(|rhs| format!("`{trait_name}<{}>`", rhs.name(self.state.design))).collect();
+        let message = format!("the impls {} of `{}` each take the right operand of `{}`, whose type nothing fixes: the operator is ambiguous (§1.4.4)", named.join(" and "), lhs_ty.source_name(self.state.design), operator.symbol());
+        self.coded(file, "E0181", span, message, "more than one `impl` takes it");
     }
 
     /// The name of the library trait of `operator`, for messages.

@@ -320,9 +320,38 @@ impl CheckedType {
         }
     }
 
+    /// The float width variables (§1.4.4) the type holds, in the order met: the open widths of float literals.
+    pub fn inferred_widths(&self) -> Vec<u32> {
+        let mut found = Vec::new();
+        self.collect_inferred_widths(&mut found);
+        found
+    }
+
+    /// Adds the float width variables of the type to `found`.
+    fn collect_inferred_widths(&self, found: &mut Vec<u32>) {
+        match self {
+            CheckedType::GenericFloat { width: ConstTerm::Inferred(variable) } => found.push(*variable),
+            CheckedType::Fn(params, ret, _) => {
+                params.iter().for_each(|param| param.collect_inferred_widths(found));
+                ret.collect_inferred_widths(found);
+            }
+            CheckedType::Array(inner, _) | CheckedType::Range { element: inner, .. } | CheckedType::Iterator { element: inner, .. } | CheckedType::Carrier { value: inner, .. } => inner.collect_inferred_widths(found),
+            CheckedType::Tuple(items) => items.iter().for_each(|item| item.collect_inferred_widths(found)),
+            CheckedType::Record(record) => record.fields.iter().for_each(|field| field.value_type.collect_inferred_widths(found)),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal) => nominal.arguments.iter().for_each(|argument| match argument {
+                GenericValue::Type(ty) => ty.collect_inferred_widths(found),
+                GenericValue::Const(ConstTerm::Inferred(variable)) => found.push(*variable),
+                _ => {}
+            }),
+            _ => {}
+        }
+    }
+
     /// Whether a type parameter is mentioned anywhere in the type, an argument and a length included.
     pub fn has_param(&self) -> bool {
         match self {
+            // the open width of a float literal is an inference variable, not a parameter
+            CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } => false,
             CheckedType::Param(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } => true,
             CheckedType::Fn(params, ret, _) => params.iter().any(CheckedType::has_param) || ret.has_param(),
             CheckedType::Range { element: inner, .. } | CheckedType::Iterator { element: inner, .. } | CheckedType::Carrier { value: inner, .. } => inner.has_param(),
@@ -440,6 +469,7 @@ impl Length {
             Length::Generic(ConstTerm::Param(param)) => design.declaration_data(*param).name.as_ref().map_or_else(|| "N".to_string(), |n| n.text.clone()),
             Length::Generic(ConstTerm::Expression(expr)) => format!("{{{}}}", design.expression(*expr).text()),
             Length::Generic(ConstTerm::Width(param)) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
+            Length::Generic(ConstTerm::Inferred(_)) => "_".to_string(),
         }
     }
 }
@@ -493,6 +523,10 @@ pub enum ConstTerm {
     /// `T::WIDTH` of a type parameter bound by `Repr` (§2): the number of levels of whatever `T` is
     /// instantiated with.
     Width(DeclarationId),
+    /// The width of the float type of an unsuffixed float literal (§1.4.2), by its number: an inference variable of the
+    /// body (§1.4.4) that the first use that fixes it settles, `64` when nothing does. `Float<_>` with this width is the type
+    /// of such a literal while it is open.
+    Inferred(u32),
 }
 
 impl ConstTerm {
@@ -626,7 +660,17 @@ impl CheckedType {
 
     /// Whether this is a float of any width: `f64`, `f32`, `f16` or `f128`.
     pub fn is_float(&self) -> bool {
-        matches!(self, CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128)
+        matches!(self, CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128) || self.is_open_float()
+    }
+
+    /// Whether this is the type of an unsuffixed float literal whose width no use has fixed yet (`Float<_>`, §1.4.4).
+    pub fn is_open_float(&self) -> bool {
+        matches!(self, CheckedType::GenericFloat { width: ConstTerm::Inferred(_) })
+    }
+
+    /// The type of an unsuffixed float literal whose width is the inference variable `variable` (§1.4.4).
+    pub fn open_float(variable: u32) -> CheckedType {
+        CheckedType::GenericFloat { width: ConstTerm::Inferred(variable) }
     }
 
     /// Whether this is a float of a width other than `f64`.
@@ -737,6 +781,8 @@ impl CheckedType {
             CheckedType::UnsignedInteger(n) => format!("u{n}"),
             CheckedType::Integer(n) => format!("i{n}"),
             CheckedType::GenericInteger { signed, width } => format!("{}<{}>", if *signed { "Int" } else { "UInt" }, Length::Generic(width.clone()).name(design)),
+            // a float literal's type still open is named by the type it has when nothing fixes it (§1.4.2)
+            CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } => "f64".to_string(),
             CheckedType::GenericFloat { width } => format!("Float<{}>", Length::Generic(width.clone()).name(design)),
             CheckedType::Enum(_) => self.source_name(design),
             CheckedType::Tuple(items) => {

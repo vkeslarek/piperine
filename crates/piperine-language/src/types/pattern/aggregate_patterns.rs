@@ -108,8 +108,9 @@ impl PatternTyping<'_, '_> {
                 Some(node) => match (node.pattern, node.binding) {
                     (Some(pat), _) => self.pattern(file, pat, &field.value_type)?,
                     (None, Some(binding)) => {
-                        self.state.result.locals.insert(binding, field.value_type.clone());
-                        Matched::new(vec![Covers::All], vec![PatternBound::new(node.name.text.clone(), field.value_type.clone())])
+                        let bound = self.state.floats.bound(&field.value_type);
+                        self.state.result.locals.insert(binding, bound.clone());
+                        Matched::new(vec![Covers::All], vec![PatternBound::new(node.name.text.clone(), bound)])
                     }
                     (None, None) => Matched::covering(Covers::All),
                 },
@@ -174,8 +175,9 @@ impl PatternTyping<'_, '_> {
     /// The binding of `name @ ..` typed as `ty`; nothing for a bare `..`.
     fn rest_binding(&mut self, pat: PatternId, ty: &CheckedType) -> Option<Matched> {
         let BodyPatternKind::Identifier { name, binding, .. } = &self.state.design.pattern_node(pat).kind.clone() else { return None };
-        self.state.result.locals.insert(*binding, ty.clone());
-        Some(Matched::new(vec![Covers::All], vec![PatternBound::new(name.text.clone(), ty.clone())]))
+        let bound = self.state.floats.bound(ty);
+        self.state.result.locals.insert(*binding, bound.clone());
+        Some(Matched::new(vec![Covers::All], vec![PatternBound::new(name.text.clone(), bound)]))
     }
 
     /// The pattern of each of `arity` fields, `..` standing for those between the patterns before

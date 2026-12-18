@@ -10,6 +10,7 @@ use crate::pom::{BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKin
 use crate::types::generics::bounds::BoundCheck;
 use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
+use super::float_variables::WidthChoice;
 use super::call::CallParameters;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
@@ -102,12 +103,13 @@ impl ExpressionTyping<'_, '_> {
         }
         // §3.7.8: the path form chooses among the trait's impls the nature's first, then the value's
         let declared = self.modules().carrier_named(first.value).unwrap_or_else(|| read_ty.clone());
-        let table = std::rc::Rc::clone(&self.state.traits);
-        let found = ReferenceRanks::of(&declared).into_iter().find_map(|receiver| {
-            let entries = table.implementations(function, &receiver, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound));
-            let items: Vec<DeclarationId> = entries.into_iter().filter(|(entry, _)| BoundCheck::new(self).self_type_admits(*entry, &receiver)).map(|(_, item)| item).collect();
-            (!items.is_empty()).then_some((items, receiver))
-        });
+        let Ok(declared) = self.trait_path_receiver(expr, function, &declared) else {
+            for arg in rest {
+                self.infer(arg.value);
+            }
+            return None;
+        };
+        let found = self.trait_path_items(function, &declared);
         // two `impl`s of the trait for the receiver: the path names the trait, not its arguments, so only the call's arguments
         // may pick one, as the method form's do (§3.7.8)
         let found = found.map(|(items, receiver)| match self.taking_arguments(&items, &receiver, rest) {
@@ -134,6 +136,60 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         self.method_call_of(expr, first.value, &recv_ty, item, rest)
+    }
+
+    /// The `impl` functions of the trait function `function` for a receiver of type `declared`, with the receiver they are
+    /// for: the first of its reference ranks that some `impl` of the trait is written for (§3.7.8). `None` when none is.
+    fn trait_path_items(&mut self, function: DeclarationId, declared: &CheckedType) -> Option<(Vec<DeclarationId>, CheckedType)> {
+        self.trait_path_entries(function, declared).map(|(entries, receiver)| (entries.into_iter().map(|(_, item)| item).collect(), receiver))
+    }
+
+    /// The `impl`s of the trait function `function` for a receiver of type `declared`, each with its function, and the
+    /// receiver they are for: the first of its reference ranks that some `impl` of the trait is written for (§3.7.8).
+    fn trait_path_entries(&mut self, function: DeclarationId, declared: &CheckedType) -> Option<(Vec<(DeclarationId, DeclarationId)>, CheckedType)> {
+        let table = std::rc::Rc::clone(&self.state.traits);
+        ReferenceRanks::of(declared).into_iter().find_map(|receiver| {
+            let entries = table.implementations(function, &receiver, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound));
+            let kept: Vec<(DeclarationId, DeclarationId)> = entries.into_iter().filter(|(entry, _)| BoundCheck::new(self).self_type_admits(*entry, &receiver)).collect();
+            (!kept.is_empty()).then_some((kept, receiver))
+        })
+    }
+
+    /// The receiver type the trait function `function` called by its path chooses its `impl` by, `declared` read by the one
+    /// choice of a float width (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2). The alternatives are
+    /// the trait's `impl`s: the one that takes the receiver settles the widths it fixes; two are `E0181` at the call naming
+    /// them (§1.4.4): `Err` after it; none leaves the default `f64` for `E0187`.
+    fn trait_path_receiver(&mut self, expr: BodyExpressionId, function: DeclarationId, declared: &CheckedType) -> Result<CheckedType, ()> {
+        let Some(lookups) = self.state.floats.lookups(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
+        let mut entries: Vec<DeclarationId> = Vec::new();
+        for reading in &lookups {
+            for (entry, _) in self.trait_path_entries(function, reading).map_or_else(Vec::new, |(found, _)| found) {
+                if !entries.contains(&entry) {
+                    entries.push(entry);
+                }
+            }
+        }
+        let taking: Vec<(DeclarationId, CheckedType, Substitution)> = entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, declared).map(|(own, arguments_of)| (entry, own, arguments_of))).collect();
+        let chosen = (taking.len() == 1).then(|| (taking[0].0, taking[0].2.clone()));
+        match self.state.floats.choose(declared, taking.into_iter().map(|(_, own, _)| own).collect()) {
+            // the bounds of the impl's own parameters choose too (`impl<T: Wd> Bx for T`)
+            WidthChoice::Chosen(read) => match chosen {
+                Some((entry, arguments_of)) => {
+                    let at = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+                    self.generics().open_floats_for_impl_bounds(entry, &arguments_of, at)?;
+                    Ok(self.state.floats.read_for_choice(&read))
+                }
+                None => Ok(read),
+            },
+            WidthChoice::Untaken(read) => Ok(read),
+            WidthChoice::Several(several) => {
+                let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+                let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+                let message = format!("the trait function `{name}` is given a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", WidthChoice::names(&several, self.state.design));
+                self.coded(file, "E0181", span, message, "more than one impl of the trait takes it");
+                Err(())
+            }
+        }
     }
 
     /// The type a path writes before its last segment, when that is a type with items of its own: a struct or an
@@ -294,7 +350,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let given: Option<Vec<CheckedType>> = rest.iter().map(|argument| self.infer(argument.value)).collect();
         let given = given?;
-        let taking: Vec<DeclarationId> = items.iter().copied().filter(|function| self.accepts_arguments(*function, recv_ty, &given)).collect();
+        let taking = self.fitting(&given, items, |this, given, function: &DeclarationId| this.accepts_arguments(*function, recv_ty, given));
         match taking.as_slice() {
             [one] => Some(*one),
             _ => None,
