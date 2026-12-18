@@ -1233,8 +1233,6 @@ pub enum DigitalForm {
     ArrayOfResolvedCarriers,
     /// an array of {} whose length is not a constant yet
     ArrayOfWhoseLengthIsNotConstant,
-    /// a carrier of the single-variant enum `{}` (its tag has zero levels)
-    CarrierOfSingleVariantEnumItsTag,
     /// a carrier whose value type has no value in the IR
     CarrierWhoseValueTypeHasNoValue,
     /// a commit or a definition of a whole array of carriers, or of a part of one: name an element
@@ -1292,7 +1290,6 @@ impl DigitalForm {
         DigitalForm::ArrayOfNodesOrPartOfNested,
         DigitalForm::ArrayOfResolvedCarriers,
         DigitalForm::ArrayOfWhoseLengthIsNotConstant,
-        DigitalForm::CarrierOfSingleVariantEnumItsTag,
         DigitalForm::CarrierWhoseValueTypeHasNoValue,
         DigitalForm::CommitOrDefinitionOfWholeArrayOf,
         DigitalForm::DelayedDefinitionOfElementOfArrayOf,
@@ -1325,7 +1322,6 @@ impl DigitalForm {
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfNodesOrPartOfNested), text: "an array of nodes, or a part of a nested one, as a node argument: name an element", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfResolvedCarriers), text: "an array of resolved carriers", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfWhoseLengthIsNotConstant), text: "an array of {} whose length is not a constant yet", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::CarrierOfSingleVariantEnumItsTag), text: "a carrier of the single-variant enum `{}` (its tag has zero levels)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::CarrierWhoseValueTypeHasNoValue), text: "a carrier whose value type has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::CommitOrDefinitionOfWholeArrayOf), text: "a commit or a definition of a whole array of carriers, or of a part of one: name an element", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::DelayedDefinitionOfElementOfArrayOf), text: "a delayed definition of an element of an array of carriers", owner: RefusalOwner::Unswept },

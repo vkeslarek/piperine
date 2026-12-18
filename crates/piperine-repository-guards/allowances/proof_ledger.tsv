@@ -259,7 +259,6 @@ spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accep
 spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
 spec-closure	C73	run parity-values names no test number_widths::name07_ac4_applied_two_floats_one_width_f16_f32
 spec-closure	C76	run transpile-print names no test generics::name07_ac7_two_traits_give_one_type_function_same
-spec-closure	C80	run lang-elab-digital names no test zero_width::name08_ac3_type_whose_repr_has_width_0_unit
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
 spec-closure	C89	run lang-elab-values names no test control::name11_ac2_b_b_evaluated_b_type_bool_evaluate
 spec-closure	C90	run lang-elab-digital names no test digital::name11_ac3_e1_e2_written_two_event_values_give
@@ -321,3 +320,4 @@ msl-stdlib	C88	run resolve names no test the_constants_are_not_builtin
 msl-stdlib	C91	run resolve names no test the_core_rows_are_unchanged
 msl-stdlib	C95	run docs names no test the_builtin_table_doc_has_no_const_row
 value-semantics	C32	run resolve names no test resolve::builtin_table_matches_appendix_methods
+msl-digital	C165	run tcar names no test a_single_variant_enum_cannot_be_carried

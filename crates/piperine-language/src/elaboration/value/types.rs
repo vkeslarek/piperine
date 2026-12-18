@@ -237,6 +237,7 @@ impl ValueLowering<'_, '_, '_> {
     /// value has.
     pub(in crate::elaboration) fn stored_type(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
+            CheckedType::Unit => Some(ValueType::Unit),
             CheckedType::Option(inner) => self.stored_type(inner).map(|inner| ValueType::Option(Box::new(inner))),
             CheckedType::Tuple(items) => items.iter().map(|item| self.stored_type(item)).collect::<Option<Vec<_>>>().map(ValueType::Tuple),
             CheckedType::Array(element, Length::Fixed(length)) => self.stored_type(element).map(|element| ValueType::Array(Box::new(element), *length)),

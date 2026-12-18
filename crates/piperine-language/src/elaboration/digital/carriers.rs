@@ -256,10 +256,10 @@ impl DigitalLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         let carried = match self.state.constants.typed_carrier(decl).as_ref() {
-            Some(CheckedType::Carrier { value, .. }) if !value.holds_unit() => self.values().stored_type(value),
+            Some(CheckedType::Carrier { value, .. }) => self.values().stored_type(value),
             // an array of carriers holds its elements' value type (`carrier_arrays.rs`)
             Some(array @ CheckedType::Array(..)) => match array.innermost() {
-                CheckedType::Carrier { value, .. } if !value.holds_unit() => self.values().stored_type(value),
+                CheckedType::Carrier { value, .. } => self.values().stored_type(value),
                 _ => None,
             },
             _ => None,
@@ -387,7 +387,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn carrier_initial_value_over(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<TypeConstant> {
         let bindings = bindings.clone();
         // a composite folds to a constant of the IR's arena (`consts/imported.rs`)
-        let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &bindings) } else { self.state.constants.value(expr, &bindings) };
+        let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite() || ty == CheckedType::Unit) { self.values().composite_constant(expr, &bindings) } else { self.state.constants.value(expr, &bindings) };
         match folded {
             Ok(value) => Some(value),
             Err(fault) => {
@@ -411,6 +411,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn default_constant(&mut self, ty: &CheckedType, stored: &ValueType) -> Option<TypeConstant> {
         let (variant, parts) = match (ty, stored) {
             (CheckedType::Option(_), ValueType::Option(_)) => (None, Vec::new()),
+            (CheckedType::Unit, ValueType::Unit) => (None, Vec::new()),
             (CheckedType::Tuple(items), ValueType::Tuple(held)) => (None, items.iter().zip(held).map(|(item, held)| self.default_constant(item, held)).collect::<Option<Vec<_>>>()?),
             (CheckedType::Array(element, Length::Fixed(length)), ValueType::Array(held, _)) => {
                 let one = self.default_constant(element, held)?;

@@ -415,12 +415,14 @@ fn an_emit_site_prints_and_checks() {
             fields: vec![StreamField { name: "a".into(), value_type: ValueType::Bool }, StreamField { name: "a".into(), value_type: ValueType::Bool }],
         },
     ).expect("a body this builder handed out");
-    b.stream(body, Stream { name: "t".into(), fields: vec![StreamField { name: "u".into(), value_type: ValueType::Unit }] }).expect("a body this builder handed out");
+    b.stream(body, Stream { name: "t".into(), fields: vec![StreamField { name: "u".into(), value_type: ValueType::Fn(vec![], Box::new(ValueType::Bool)) }] }).expect("a body this builder handed out");
     let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Design::origin(F, 5, 8) }).expect("a body this builder handed out");
     Buck::reaction(&mut b, body, vec![changed], vec![in_reaction, no_stream, no_field], vec![], F, 5);
     let broken = Design::place(b, body, 0, &[ValueType::Bool], vec![]).check();
     let has = |what: &str| broken.iter().filter(|e| e.what.contains(what)).count();
-    assert_eq!(has("a stream field holds `bool`, `f64` or an integer type, found () for u"), 1, "{broken:#?}");
+    // `()` is a value of width 0 and a field (NAME-08 AC 3, T195); a function type is no field
+    assert_eq!(has("a stream field holds `bool`, `f64` or an integer type, found"), 1, "{broken:#?}");
+    assert_eq!(has("for u"), 1, "{broken:#?}");
     assert_eq!(has("stream s has two fields named a"), 1, "{broken:#?}");
     assert_eq!(has("the value of an emit field must be bool, found f64"), 1, "{broken:#?}");
     assert_eq!(has("emit to stream 9, out of range (2 streams)"), 1, "{broken:#?}");

@@ -235,7 +235,7 @@ fn section_19_rule_11_field_types_are_repr_types_or_str() {
     // arrays, structs, enums and `Option<T>` (`Event`, `Analysis`, closures and templates are values without a field
     // type, §1 rule 9). Today every one is accepted as an `emit` field and every one but one implements `Repr` (an `in`
     // port of type `Bit<type_text>` checks): `str`, which the spec excludes (§1 rule 8). `()` has a `Repr` of width 0 since
-    // NAME-08 AC 2 (T194), so it is no longer `E0112`; it stays the one value type refused as a field (`E0606`) until T195.
+    // NAME-08 AC 2 (T194), so it is no longer `E0112`; it is a field of `emit` too since NAME-08 AC 3 (T195).
     let mut without_repr = Vec::new();
     for kind in ValueKind::all() {
         let carried = kind.carried_findings();
@@ -245,8 +245,7 @@ fn section_19_rule_11_field_types_are_repr_types_or_str() {
             assert_eq!(carried, ["E0112"], "{} (`{}`) must be one without Repr", kind.name, kind.type_text);
             without_repr.push(kind.type_text);
         }
-        let wanted: &[&str] = if kind.type_text == "()" { &["E0606"] } else { &[] };
-        assert_eq!(kind.field_findings(), wanted, "{} (`{}`) as a field of `emit`", kind.name, kind.type_text);
+        assert_eq!(kind.field_findings(), Vec::<String>::new(), "{} (`{}`) as a field of `emit`", kind.name, kind.type_text);
     }
     assert_eq!(without_repr, ["str"], "`str` is outside `Repr` by the spec");
 }

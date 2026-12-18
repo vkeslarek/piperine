@@ -6645,7 +6645,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C80 (NAME-08 AC 3): `zero_width::name08_ac3_type_whose_repr_has_width_0_unit` passes (`lang-elab-digital`)
+- [x] C80 (NAME-08 AC 3): `zero_width::name08_ac3_type_whose_repr_has_width_0_unit` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/zero_width.rs`
 **Gate**: Build; Run lang-elab-digital

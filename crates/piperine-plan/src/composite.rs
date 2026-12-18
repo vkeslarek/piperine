@@ -195,7 +195,8 @@ impl LeafWalk<'_> {
                 self.scalar(leaf::BOOL, 1, &LeafName::join(name, "some"));
                 self.place(inner, &LeafName::join(name, "value"))?;
             }
-            ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Unit | ValueType::Fn(..) => return None,
+            ValueType::Unit => {}
+            ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => return None,
         }
         Some(())
     }
@@ -287,6 +288,8 @@ impl ConstantBytes<'_> {
                 self.put(&v.to_le_bytes()[..TagWidth::bytes_of_bits(*n) as usize], at)
             }
             (ValueType::Tuple(items), TypeConstant::Aggregate(id)) => self.parts(items.iter(), id, at),
+            // `()` has no bytes: its constant is the aggregate of no parts
+            (ValueType::Unit, TypeConstant::Aggregate(id)) => self.parts(std::iter::empty(), id, at),
             (ValueType::Array(element, count), TypeConstant::Aggregate(id)) => self.parts(std::iter::repeat_n(&**element, *count as usize), id, at),
             (ValueType::Struct(type_id), TypeConstant::Aggregate(id)) => {
                 let ModelTypeKind::Struct { fields, .. } = &self.ir.type_data(*type_id).kind else { return None };

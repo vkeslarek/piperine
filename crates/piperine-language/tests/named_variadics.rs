@@ -156,15 +156,19 @@ fn a_repeated_field_is_refused() {
 
 #[test]
 fn a_field_type_must_implement_record_value() {
-    // §3.2.13: a field's type implements `RecordValue`: the `Repr` types and `str`; `()` has no `Repr` and is refused
+    // §3.2.13: a field's type implements `RecordValue`: the `Repr` types and `str`; `()` implements it with a width of 0 (NAME-08 AC 3, T195), so a `()` field is a field
     let record = VariadicCall::record_of(
         "note(1.0, a: 1u8, b: (1u8, true), c: [1u8, 2u8], d: Pair { a: 1u8, b: true }, e: Some(1u8), f: \"t\");",
         "note(1.0, a: 1u8, b: (1u8, true), c: [1u8, 2u8], d: Pair { a: 1u8, b: true }, e: Some(1u8), f: \"t\")",
     );
     assert_eq!(record.fields.len(), 6);
-    let unit = VariadicCall::outcome("", "note(1.0, u: ());");
-    assert_eq!(unit.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0606"], "{unit:?}");
-    assert!(unit[0].1.contains("RecordValue"), "{unit:?}");
+    let unit = VariadicCall::record_of("note(1.0, u: ());", "note(1.0, u: ())");
+    assert_eq!(unit.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["u"]);
+    assert_eq!(unit.fields[0].value_type, CheckedType::Unit);
+    // a type with no `RecordValue` is still `E0606`
+    let closure = VariadicCall::outcome("", "note(1.0, f: |x: f64| x);");
+    assert_eq!(closure.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0606"], "{closure:?}");
+    assert!(closure[0].1.contains("RecordValue"), "{closure:?}");
     // a type parameter carries what its bound gives
     let bounded = "fn pass<T: RecordValue, G: RecordFields>(v: T, ..rest: G) { note(1.0, 2.0, v, ..rest); }\n";
     assert_eq!(VariadicCall::codes(bounded, "pass(1u8, a: 1.0);"), Vec::<String>::new());

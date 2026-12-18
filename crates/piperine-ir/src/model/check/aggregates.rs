@@ -442,6 +442,8 @@ impl TypeCheck<'_> {
     fn aggregate_mismatch(&self, data: &AggregateData) -> Option<String> {
         let (wanted, variant): (Vec<ValueType>, Option<u32>) = match &data.value_type {
             ValueType::Tuple(parts) => (parts.clone(), None),
+            // `()` is the constant of no parts
+            ValueType::Unit => (Vec::new(), None),
             ValueType::Array(element, length) => (vec![(**element).clone(); *length as usize], None),
             ValueType::Struct(id) => (self.struct_fields(*id)?, None),
             ValueType::Enum(id) => {

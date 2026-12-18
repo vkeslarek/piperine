@@ -191,6 +191,18 @@ impl PinField {
     }
 }
 
+/// `()`: a value of width 0 (§2): no value bytes and no levels, so it adds nothing to the composite that holds it.
+impl Carried for () {
+    const WIDTH: usize = 0;
+    fn encode(self, _out: &mut [u8]) {}
+    fn decode(_bytes: &[u8]) -> () {}
+    const LEVELS: u32 = 0;
+    fn to_levels(self) -> LevelWords {
+        LevelWords::zeros(0)
+    }
+    fn from_levels(_words: &LevelWords) -> () {}
+}
+
 impl Carried for bool {
     const WIDTH: usize = 1;
     fn encode(self, out: &mut [u8]) {

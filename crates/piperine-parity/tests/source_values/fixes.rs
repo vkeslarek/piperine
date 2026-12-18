@@ -479,3 +479,17 @@ fn a_call_whose_result_is_a_function_runs_in_a_param_value() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 23_428.0, FixesReadings::source_op("function_result.msl", top));
     }
 }
+
+#[test]
+fn a_unit_field_runs_in_every_position() {
+    // NAME-08 AC 3, §2: a `()` field of a `#[derive(Repr)]` struct, of a tuple and of a generic argument (`G<()>`) gives the digits
+    // 3000 + 700 + 40 + 2 + 0.5 + 0.09 and 10000 for `==`: 13 742.59 in a param value, in an analog body and in a digital
+    // reaction (each was a rustc error, `(): Carried` not satisfied)
+    for top in ["ParamBench", "BodyBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 13_742.59, FixesReadings::source_op("unit_fields.msl", top));
+    }
+    let committed = FixesReadings::first_commit("unit_fields.msl", "DigitalBench", "DigitalBench.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(13_742.59))], "the reaction commits the same value at the first rising edge");
+    // the same structs carried (`Bit<W>`, `Bit<G<()>>`, `Bit<()>`, `Bit<(u8, ())>`) and read in an analog body: 3457.2
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("CarrierBench", "v(a)", Coordinate::OperatingPoint), 3_457.2, FixesReadings::source_op("unit_fields.msl", "CarrierBench"));
+}

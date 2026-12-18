@@ -18,10 +18,11 @@ impl RecordField {
 #[test]
 fn name03_ac3_tuple_array_struct_enum_has_part_implementing() {
     let items = "struct Pair { a: u8, b: str }\nenum Mode { Idle, Busy(str) }\n";
-    for value in ["(1u8, \"text\")", "[\"a\", \"b\"]", "Some(\"a\")", "Pair { a: 1u8, b: \"x\" }", "Mode::Busy(\"x\")", "Mode::Idle", "true", "1.5", "\"t\""] {
+    for value in ["(1u8, \"text\")", "[\"a\", \"b\"]", "Some(\"a\")", "Pair { a: 1u8, b: \"x\" }", "Mode::Busy(\"x\")", "Mode::Idle", "true", "1.5", "\"t\"", "()", "((), 1u8)"] {
         assert_eq!(RecordField::codes(items, value), Vec::<String>::new(), "`{value}` is a record field");
     }
-    assert_eq!(RecordField::codes(items, "()"), ["E0606"], "`()` alone is no field");
+    // `()` has a `Repr` of width 0 and is a field alone and as a part (NAME-08 AC 3, T195); a closure is no field
+    assert_eq!(RecordField::codes(items, "|x: f64| x"), ["E0606"], "a closure is no field");
 }
 
 #[test]
