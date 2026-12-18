@@ -115,7 +115,9 @@ impl TraitTyping<'_, '_> {
                     })
             }
             // the structural types are answered above, by `structural_implements`
-            CheckedType::Unit | CheckedType::Option(_) | CheckedType::Array(..) | CheckedType::Tuple(_) => false,
+            // an `Option` is the one structural type that is also written in `std`: its `Default` is that `impl` (H.8 rule 4)
+            CheckedType::Option(_) => self.written_impl(ty, which),
+            CheckedType::Unit | CheckedType::Array(..) | CheckedType::Tuple(_) => false,
             CheckedType::Fn(..) => which == DerivedTrait::Debug,
             CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Record(_) => false,
             // what a parameter implements is what its bounds give (§3 rule 9)

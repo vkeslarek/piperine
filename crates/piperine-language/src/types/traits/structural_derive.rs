@@ -1,5 +1,5 @@
 //! The structural types and the derivable traits (P1.12, H.8 rule 7): a tuple or an array implements a trait when every part
-//! does, an `Option` when its payload does (and `Default` whatever the payload), and `()`, the tuple of no part, implements
+//! does, an `Option` when its payload does (`Default` is std's own impl, whatever the payload), and `()`, the tuple of no part, implements
 //! every one of them with a `Repr` of width 0 (§2 table), so `() == ()` is `true`.
 
 use super::TraitTyping;
@@ -8,11 +8,13 @@ use crate::types::{CheckedType, Length};
 
 impl TraitTyping<'_, '_> {
     /// Whether the structural type `ty` implements `which`, `None` for a type that is no structural one. `()` has the trait,
-    /// a tuple and an array have it by their parts, and an `Option` by its payload, except `Default` (H.8 rule 4).
+    /// a tuple and an array have it by their parts, and an `Option` by its payload, except `Default`, which no structural rule
+    /// gives it: the impl of `std/option.msl` does (H.8 rule 4).
     pub(in crate::types) fn structural_implements(&mut self, ty: &CheckedType, which: DerivedTrait) -> Option<bool> {
         match ty {
             CheckedType::Unit => Some(true),
-            CheckedType::Option(_) if which == DerivedTrait::Default => Some(true),
+            // the `Default` of an `Option` is the impl `std/option.msl` declares, found by the ordinary lookup (H.8 rule 4)
+            CheckedType::Option(_) if which == DerivedTrait::Default => None,
             CheckedType::Option(inner) | CheckedType::Array(inner, _) => Some(self.implements(inner, which)),
             CheckedType::Tuple(items) => Some(items.iter().all(|item| self.implements(item, which))),
             _ => None,
