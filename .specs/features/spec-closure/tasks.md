@@ -6685,7 +6685,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `fixes::every_function_form_runs_in_a_param_value` passes: the `if` tail, the generic tail call and `return f;` give their values in a param value and in a body (`parity-values`)
+- [x] `fixes::every_function_form_runs_in_a_param_value` passes: the `if` tail, the generic tail call and `return f;` give their values in a param value and in a body (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -6705,7 +6705,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] `fixes::a_literal_lifted_into_a_generic_struct_runs_in_an_analog_body` passes: the same value in a param and in an analog body, with no `P0001` (`parity-values`)
+- [x] `fixes::a_literal_lifted_into_a_generic_struct_runs_in_an_analog_body` passes: the same value in a param and in an analog body, with no `P0001` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

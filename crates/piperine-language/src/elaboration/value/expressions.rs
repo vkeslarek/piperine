@@ -253,7 +253,8 @@ impl ValueLowering<'_, '_, '_> {
     /// folded at elaboration: the fold's result (`None` after a diagnostic), or `None` when `expr` is neither.
     fn lower_folded_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: &ValueType, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
         if ty.is_integer() && self.constant_form(expr) {
-            return Some(match self.state.constants.value(expr, &Bindings::new()) {
+            // the value as written: the caller lifts what it lowered, so a lifted argument is not folded through its `lift` twice
+            return Some(match self.state.constants.written_value(expr, &Bindings::new()) {
                 Ok(value) => Some(self.constant_expression(value, ty.clone(), origin.clone())),
                 Err(fault) => {
                     self.const_fault(&fault, "a constant expression");
@@ -429,9 +430,10 @@ impl ValueLowering<'_, '_, '_> {
         self.lower_numeric_method(scope, expr, recv, args, name, ty, origin)
     }
 
-    /// A literal, folded to its constant.
+    /// A literal, folded to its constant as written: `lower_expression` lifts the value it lowered, so a lifted argument is not
+    /// folded through its `lift` twice.
     fn lower_literal(&mut self, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        match self.state.constants.value(expr, &Bindings::new()) {
+        match self.state.constants.written_value(expr, &Bindings::new()) {
             Ok(value) => Some(self.constant_expression(value, ty, origin)),
             Err(fault) => {
                 self.const_fault(&fault, "a literal");

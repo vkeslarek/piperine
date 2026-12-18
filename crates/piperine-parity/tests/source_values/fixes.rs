@@ -528,3 +528,22 @@ fn a_user_try_impl_runs_in_a_param_value_an_analog_body_and_a_reaction() {
         assert_eq!(committed, vec![(NS, CarrierBytes::real(1_007.0))], "{file}: the reaction commits the same value at the first rising edge");
     }
 }
+
+#[test]
+fn every_function_form_runs_in_a_param_value() {
+    // CALL-01, §8.1.16: a function value written as an `if` tail, a `match` tail, a call of a generic function in tail position
+    // (`same(chosen(c))`, `keep(true, |q| q * 3.0)`) or `return f;` with a tail after it runs in a param value as in an analog body:
+    // 10 + 600 + 60 000 + 4 000 000 + 30 000 000 + 800 000 000 + 6 000 000 000 (each was a fault of the const evaluator)
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 6_834_060_610.0, FixesReadings::source_op("function_forms.msl", top));
+    }
+}
+
+#[test]
+fn a_literal_lifted_into_a_generic_struct_runs_in_an_analog_body() {
+    // CALL-02, §3.2.3: a literal passed where `Box<f64>`, `Box<u8>`, `Box<bool>` or `Pair<u8, u8>` is wanted goes through the generic `Lift`
+    // impl in an analog body as in a param value: -16 586 493 in both (the body was P0001, a composite where a scalar is required)
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), -16_586_493.0, FixesReadings::source_op("generic_lift.msl", top));
+    }
+}

@@ -291,6 +291,13 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.scalar(expr, value)
     }
 
+    /// The value of `expr` as it is written, with the params of `bindings` bound: an argument the checker lifted is not passed through its
+    /// `lift` (the lowering of a body lifts the value it lowered, `lower_lift`).
+    pub fn written_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let value = self.fold_written(expr, bindings)?;
+        self.scalar(expr, value)
+    }
+
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
     /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
