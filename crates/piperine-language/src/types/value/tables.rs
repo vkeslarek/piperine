@@ -32,7 +32,7 @@ pub(in crate::types) struct ValueTables {
     /// The initializer of each `let` with a name, which says whether the name's value depends on the run.
     pub(super) let_values: BTreeMap<DeclarationId, BodyExpressionId>,
     /// Which names are places and which locals the body assigns (§1.5.12).
-    pub(super) places: Places,
+    pub(in crate::types) places: Places,
     /// The locals bound to a bare integer literal whose type no use has fixed yet (§1.4.4), each
     /// with the literal expression: `let mut total = 0;` waits for `total += k`.
     pub(super) open_literals: BTreeMap<DeclarationId, BodyExpressionId>,

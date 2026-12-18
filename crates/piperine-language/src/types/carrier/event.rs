@@ -70,10 +70,20 @@ impl CarrierTyping<'_, '_> {
     /// is an `Event` when `ev` is and `guard` is a `bool`; such an `Event` is judged where it
     /// stands, like any other. Otherwise both operands are `bool`.
     pub(in crate::types) fn logical(&mut self, whole: BodyExpressionId, is_and: bool, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
-        let file = self.file_of_expression(whole);
-        let span = self.state.design.expression_node(whole).span;
         let in_event_position = self.state.values.event_slot() == Some(whole);
         let left = self.infer_event_position(lhs);
+        // the right operand is the closure `|| rhs` of `LogicalOr` or `LogicalAnd` (H.10): a name it captures is no place (§1.5.12)
+        let closure = self.state.design.expression_node(rhs).span;
+        self.state.values.places.enter_closure(closure);
+        let typed = self.logical_right(whole, (is_and, in_event_position), (lhs, rhs), left);
+        self.state.values.places.leave_closure();
+        typed
+    }
+
+    /// The type of `a || b` or `a && b` once `a` has the type `left` and `b` is read as the closure it is.
+    fn logical_right(&mut self, whole: BodyExpressionId, (is_and, in_event_position): (bool, bool), (lhs, rhs): (BodyExpressionId, BodyExpressionId), left: Option<CheckedType>) -> Option<CheckedType> {
+        let file = self.file_of_expression(whole);
+        let span = self.state.design.expression_node(whole).span;
         match (is_and, left) {
             (true, Some(CheckedType::Event)) => {
                 let outer = self.state.values.replace_in_guard(true);
