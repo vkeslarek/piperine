@@ -1,13 +1,14 @@
 //! `return` and `?` (§1.5.15, §1.8.11): the exits of the innermost function or closure.
 //! `return` and `?` outside one are `E0185`; `?` is the function of `Try` (H.10).
 
-use crate::pom::{BodyExpressionId, LanguageItem};
+use crate::pom::{BodyExpressionId, DeclarationId, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
 use crate::types::{Callee, GenericValue};
 
 use super::ExpressionTyping;
 use crate::types::CheckedType;
+use super::float_variables::WidthChoice;
 
 impl ExpressionTyping<'_, '_> {
     /// `return` or `return value` (§1.8.11): the value has the innermost function's or closure's
@@ -54,7 +55,18 @@ impl ExpressionTyping<'_, '_> {
         let operand_span = self.state.design.expression_node(operand).span;
         let design = self.state.design;
         let trait_declaration = design.language_items().declaration(LanguageItem::Try)?;
-        let impls = self.state.traits.library_functions(LanguageItem::TryBranchFunction, &operand_ty);
+        // the impls that take the operand (one per float width of an open field): one settles its widths, two are `E0181` (§1.4.2)
+        let impls: Vec<DeclarationId> = self.state.traits.library_functions(LanguageItem::TryBranchFunction, &operand_ty).into_iter().filter(|function| self.receiver_taken_by(*function, &operand_ty).is_some()).collect();
+        if impls.len() > 1 {
+            let owns: Vec<CheckedType> = impls.iter().filter_map(|function| self.receiver_taken_by(*function, &operand_ty)).collect();
+            let message = format!("the impls of `Try` for {} each take the operand of `?`, whose float widths nothing fixes: its type is ambiguous (§1.4.2)", WidthChoice::names(&owns, design));
+            self.coded(file, "E0181", operand_span, message, "more than one impl takes it");
+            return None;
+        }
+        let operand_ty = match impls.first().and_then(|function| self.receiver_taken_by(*function, &operand_ty).map(|own| (*function, own))) {
+            Some((function, own)) => self.receiver_settled(expr, function, &operand_ty, own)?,
+            None => operand_ty,
+        };
         let header = impls.first().and_then(|function| design.declaration_data(*function).parent).and_then(|owner| BoundCheck::new(self).impl_header(owner, trait_declaration, &operand_ty).map(|header| (owner, header)));
         let Some((owner, (Some(self_type), arguments))) = header else {
             let message = format!("mismatched types: `{}` has no `Try`, so `?` does not apply to it (Appendix H.10)", operand_ty.name(design));

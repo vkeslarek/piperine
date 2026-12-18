@@ -259,7 +259,20 @@ impl P5w for P5<f64, f32, f32, f32, f32> { fn p5w(self) -> f64 { self.a } }
 fn gp5w<T: P5w>(x: T) -> f64 { x.p5w() }
 pub trait P5v { fn p5v(self) -> f64; }
 impl P5v for P5<f64, f32, f32, f32, f32> { fn p5v(self) -> f64 { self.a + (self.e as f64) } }
-fn gp5v<T: P5v>(x: T) -> f64 { x.p5v() }";
+fn gp5v<T: P5v>(x: T) -> f64 { x.p5v() }
+pub struct Og<T> { v: T }
+pub struct Oh<T> { lit: bool, v: T }
+impl Add for Og<f32> { fn add(self, rhs: Og<f32>) -> Og<f32> { Og { v: self.v + rhs.v } } }
+impl Add for Og<f64> { fn add(self, rhs: Og<f64>) -> Og<f64> { Og { v: self.v + rhs.v } } }
+impl Mul<f32> for Og<f32> { fn mul(self, rhs: f32) -> Og<f32> { Og { v: self.v * rhs } } }
+impl Mul<f64> for Og<f64> { fn mul(self, rhs: f64) -> Og<f64> { Og { v: self.v * rhs } } }
+impl Neg for Og<f32> { fn neg(self) -> Og<f32> { Og { v: 0.0 - self.v } } }
+impl Neg for Og<f64> { fn neg(self) -> Og<f64> { Og { v: 0.0 - self.v } } }
+impl PartialEq for Og<f32> { fn eq(self, o: Og<f32>) -> bool { self.v == o.v } fn ne(self, o: Og<f32>) -> bool { self.v != o.v } }
+impl PartialEq for Og<f64> { fn eq(self, o: Og<f64>) -> bool { self.v == o.v } fn ne(self, o: Og<f64>) -> bool { self.v != o.v } }
+impl LogicalOr for Oh<f32> { fn logical_or<F: Fn() -> Oh<f32>>(self, rhs: F) -> Oh<f32> { if self.lit { self } else { rhs() } } }
+impl LogicalOr for Oh<f64> { fn logical_or<F: Fn() -> Oh<f64>>(self, rhs: F) -> Oh<f64> { if self.lit { self } else { rhs() } } }
+fn equal<T: PartialEq>(a: T, b: T) -> bool { a == b }";
 
 /// Reads the value of one expression over `LIFTS`: in a param's const evaluation and in the code of an `analog` block.
 struct LiftedValues;
@@ -555,5 +568,28 @@ fn a_choice_of_a_float_width_settles_it() {
     ] {
         let wanted = vec![("E0181".to_string(), message)];
         assert_eq!(LiftedValues::messages(value), [wanted.clone(), wanted], "{value}");
+    }
+}
+
+#[test]
+fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() {
+    // §1.4.2, §1.5 (merge point 4g round 2): impls of one operator for `Og<f32>` and `Og<f64>` both take a receiver whose field is
+    // an open float literal when nothing else fixes it; the operator is `E0181` naming each impl by the self type it reads the
+    // receiver as (before the fix it named both "of `Og<f32>`"), for a binary operator, a scalar right operand, a unary one and
+    // `||`; a bound the two impls meet is the bound's own `E0181`
+    let impls = |a: &str, b: &str, symbol: &str| format!("the impls {a} for `Og<f32>` and {b} for `Og<f64>` each take the operands of `{symbol}`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)");
+    for (value, message) in [
+        ("(Og { v: 1.0 } + Og { v: 2.0 }).v", impls("`Add<Og<f32>>`", "`Add<Og<f64>>`", "+")),
+        ("(Og { v: 3.0 } * 2.0).v", impls("`Mul<f32>`", "`Mul<f64>`", "*")),
+        ("(-Og { v: 1.0 }).v", impls("`Neg`", "`Neg`", "-")),
+        ("(Oh { lit: true, v: 1.0 } || Oh { lit: true, v: 2.0 }).v", "the impls `LogicalOr` for `Oh<f32>` and `LogicalOr` for `Oh<f64>` each take the operands of `||`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)".to_string()),
+        ("if equal(Og { v: 2.0 }, Og { v: 1.0 }) { 1.0 } else { 0.0 }", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
+    ] {
+        let wanted = vec![("E0181".to_string(), message)];
+        assert_eq!(LiftedValues::messages(value), [wanted.clone(), wanted], "{value}");
+    }
+    // one operand fixes the width: no error
+    for value in ["(Og { v: 1.0 } + Og { v: 2.0f32 }).v as f64", "(Og { v: 1.0f64 } + Og { v: 2.0 }).v", "(-Og { v: 1.0f32 }).v as f64", "(Oh { lit: true, v: 1.0 } || Oh { lit: false, v: 2.0f64 }).v"] {
+        assert_eq!(LiftedValues::messages(value), [Vec::new(), Vec::new()], "{value}");
     }
 }

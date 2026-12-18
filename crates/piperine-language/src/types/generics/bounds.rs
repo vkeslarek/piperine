@@ -132,15 +132,28 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         entries.into_iter().filter(|entry| self.impl_fits(*entry, decl, ty, &asked)).collect()
     }
 
-    /// The `impl`s of the trait `bound` names that give it to any of `lookups` (`FloatVariables::lookups`): the candidates of
-    /// a choice of a float width at a bound, each once. Empty for any other bound, which every float type meets alike.
-    pub(in crate::types) fn trait_impls(&mut self, lookups: &[CheckedType], bound: &GenericBound) -> Vec<DeclarationId> {
-        let GenericBound::Trait { declaration, arguments } = bound else { return Vec::new() };
-        let wanted: Option<Vec<GenericValue>> = arguments.iter().map(|argument| self.bound_value(argument)).collect();
-        let Some(wanted) = wanted else { return Vec::new() };
+    /// The `impl`s of the trait `bound` names that give it to any of `readings` (`FloatVariables::lookup_readings`), the bound's
+    /// arguments read alike: the candidates of a choice of a float width at a bound, each once. Empty for any other bound.
+    pub(in crate::types) fn trait_impls(&mut self, readings: &[(CheckedType, Substitution)], bound: &GenericBound) -> Vec<DeclarationId> {
+        // a trait of Appendix H.8 (`T: PartialEq`) chooses by its `impl`s as any trait does, its arguments the defaults
+        let (declaration, wanted) = match bound {
+            GenericBound::Trait { declaration, arguments } => {
+                let wanted: Option<Vec<GenericValue>> = arguments.iter().map(|argument| self.bound_value(argument)).collect();
+                let Some(wanted) = wanted else { return Vec::new() };
+                (*declaration, wanted)
+            }
+            GenericBound::Library(item) => match self.checker.state.design.language_items().declaration(*item) {
+                Some(declaration) => (declaration, Vec::new()),
+                None => return Vec::new(),
+            },
+            _ => return Vec::new(),
+        };
+        let declaration = &declaration;
         let mut found: Vec<DeclarationId> = Vec::new();
-        for ty in lookups {
-            for entry in self.fitting_impls(ty, *declaration, wanted.clone()) {
+        for (ty, reading) in readings {
+            // the arguments the bound asks hold the same open widths as `ty` (`T: PartialEq` asks `PartialEq<T>`): read alike
+            let asked: Vec<GenericValue> = wanted.iter().map(|value| reading.apply_value(value)).collect();
+            for entry in self.fitting_impls(ty, *declaration, asked) {
                 if !found.contains(&entry) {
                     found.push(entry);
                 }

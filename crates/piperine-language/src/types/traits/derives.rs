@@ -179,8 +179,10 @@ impl TraitTyping<'_, '_> {
         match ty {
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 let table = std::rc::Rc::clone(&self.state.traits);
-                if let Some(function) = table.library_functions(LanguageItem::EqualFunction, ty).first() {
-                    self.reach(*function);
+                // every impl the type's head has (one per float width of an open field): the elaborator runs the one its type settled to
+                let written = table.library_functions(LanguageItem::EqualFunction, ty);
+                if !written.is_empty() {
+                    written.into_iter().for_each(|function| self.reach(function));
                     return;
                 }
                 let design = self.state.design;

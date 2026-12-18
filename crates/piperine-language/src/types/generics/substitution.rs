@@ -300,8 +300,8 @@ impl GenericsSolver<'_, '_> {
     fn bound_choice(&mut self, ty: &CheckedType, (bounds, device): (&[GenericBound], &Substitution), parameter: &str, (file, span): (FileId, Span)) -> Result<CheckedType, CheckedType> {
         let mut ty = self.state.floats.read_for_choice(ty);
         for bound in bounds {
-            let Some(lookups) = self.state.floats.lookups(&ty) else { break };
-            let entries = BoundCheck::under(self, device.clone()).trait_impls(&lookups, bound);
+            let Some(readings) = self.state.floats.lookup_readings(&ty) else { break };
+            let entries = BoundCheck::under(self, device.clone()).trait_impls(&readings, bound);
             if entries.is_empty() {
                 continue;
             }

@@ -306,6 +306,13 @@ impl FloatVariables {
     /// type): what gathers the candidate `impl`s of a choice, never what decides it (`takes_as`, `choose`). `None` when nothing
     /// in `ty` is open: there is nothing to choose.
     pub(in crate::types) fn lookups(&self, ty: &CheckedType) -> Option<Vec<CheckedType>> {
+        self.lookup_readings(ty).map(|readings| readings.into_iter().map(|(reading, _)| reading).collect())
+    }
+
+    /// `lookups`, each type with the substitution that reads `ty` as it (none for `ty` as a choice reads it, then one float
+    /// type for every open width): what else the choice reads under the same widths, the arguments a bound asks of the trait
+    /// (`T: PartialEq` asks `PartialEq<T>`), is read by it too.
+    pub(in crate::types) fn lookup_readings(&self, ty: &CheckedType) -> Option<Vec<(CheckedType, Substitution)>> {
         let read = self.read_for_choice(ty);
         let open = read.inferred_widths();
         if open.is_empty() {
@@ -316,9 +323,9 @@ impl FloatVariables {
             for variable in &open {
                 substitution.bind_width(*variable, ConstTerm::Value(i128::from(*width)));
             }
-            substitution.apply(&read)
+            (substitution.apply(&read), substitution)
         });
-        Some(std::iter::once(read.clone()).chain(uniform).collect())
+        Some(std::iter::once((read.clone(), Substitution::new())).chain(uniform).collect())
     }
 
     /// Whether an `impl` whose self type, its parameters learned from `ty`, is `own` takes `ty`: the open widths of `ty`

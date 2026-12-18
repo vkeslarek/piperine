@@ -543,6 +543,37 @@ fn a_logical_operator_through_a_bound_runs_the_impl_the_instance_picks() {
 }
 
 #[test]
+fn an_operator_on_an_open_float_receiver_runs_the_impl_the_operands_choose() {
+    // §1.4.2, §1.5 (merge point 4g round 2): the impl an operator's operands choose settles the open float width of its receiver
+    // in the one write of a choice, as a method's does: `G { v: 1.0 } + G { v: 2.0f32 }` runs `Add for G<f32>` with the left
+    // field an `f32` (it read 0 in a param value and was ill-formed IR in a body). Each row in a param value (node `a<k>` of
+    // BenchP), an analog body (BenchB) and a reaction (`lv<k>` of BenchD), the impls written before the functions and after
+    // the modules; the negation row has no param instance (a written unary operator in a param value is T558). With one impl
+    // for `G<f32>`: the right operand fixes the receiver (1 003), both open take the impl's `f32` (the sum rounded in `f32`),
+    // a scalar right operand (6), the receiver fixes the right operand (1 003), `||` (1 001), `==` through `T: PartialEq` (the
+    // reversed impl: 1), `?` through the `Try` impl (its payload an `f32`) and `-` (999).
+    let both_open = ((0.1f32 + 0.2f32 + 1000.0f32) as f64 - 1000.3) * 1_000_000.0;
+    let tried = ((0.1f32 + 1000.0f32) as f64 - 1000.1) * 1_000_000.0;
+    let one = [1_003.0, both_open, 6.0, 1_003.0, 1_001.0, 1.0, tried, 999.0];
+    // with impls for `G<f32>` and `G<f64>` too (`+ 2 000`, a factor 2 for `G<f64>`): the right operand chooses (1 003 and 2 003),
+    // the receiver chooses (1 003), a fixed scalar (6), `||` (1 001 and 2 001), `==` (1), `?` (2 000.5) and `-` (999)
+    let two = [1_003.0, 2_003.0, 1_003.0, 6.0, 1_001.0, 2_001.0, 1.0, 2_000.5, 999.0];
+    for (files, values) in [(["operator_choice_one.msl", "operator_choice_one_after.msl"], &one[..]), (["operator_choice_two.msl", "operator_choice_two_after.msl"], &two[..])] {
+        for file in files {
+            for (row, value) in values.iter().enumerate() {
+                let node = format!("a{}", row + 1);
+                let tops: &[&str] = if row + 1 == values.len() { &["BenchB"] } else { &["BenchP", "BenchB"] };
+                for top in tops {
+                    ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, &format!("v({node})"), Coordinate::OperatingPoint), *value, FixesReadings::node_op(file, top, &node));
+                }
+                let committed = FixesReadings::first_commit(file, "BenchD", &format!("BenchD.lv{}", row + 1));
+                assert_eq!(committed, vec![(NS, CarrierBytes::real(*value))], "{file} row {}: the reaction commits the same value", row + 1);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_user_try_impl_runs_in_a_param_value_an_analog_body_and_a_reaction() {
     // NAME-12 AC 4: `?` on a `Reading` calls its `impl Try`: `Continue` gives the payload, `Break` makes the function return the
     // `Failed` it holds, so `twice` gives 10 for 5 and 7 for a failed 7, and `pick` reads 10 * 100 + 7 = 1 007, in a param value, an
