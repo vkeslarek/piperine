@@ -161,6 +161,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | trait | §22.8.1 | §4 |
 | `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
 | `RecordFields` | intrinsic trait | §22.8.1 | §3.2.13 |
+| `FieldlessEnum` | intrinsic trait | §22.8.1 | §1.3.7, §1.4.5 |
 | `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §5.1.7, §5.2.7, §6 rule 10 |
 | `As` | intrinsic trait | §22.8.1 | §1.4.5 |
 | `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
@@ -2640,6 +2641,10 @@ pub extern "intrinsic" trait Probe {}
 /// `impl` of it is written.
 pub extern "intrinsic" trait RecordFields {}
 
+/// An enum none of whose variants has fields (§1.3.7). The engine implements it for each such enum; no `impl` of it is written.
+/// Its impls of `As` give the enum its discriminant as an integer.
+pub extern "intrinsic" trait FieldlessEnum {}
+
 /// The history of a carrier (§5.1.7, §5.3.1): `V` is the value type of its nature. The impl below gives it to every
 /// discrete nature; the engine gives it to a param name and to a field or element of a discrete carrier.
 pub extern "intrinsic" trait Changes<V> {
@@ -2677,7 +2682,8 @@ impl<N: Conservative> Conserved for N {
 }
 
 /// `x as T` (§1.4.5): one `impl` per row of the table, each with the row's text as its body. An enum without fields
-/// implements `As<uN>` and `As<iN>` by its declaration. A model writes no impl of `As`.
+/// implements `As<uN>` and `As<iN>` by its declaration: the two impls at the end of this file, over the engine's `FieldlessEnum`.
+/// A model writes no impl of `As`.
 pub extern "intrinsic" trait As<T> {
     /// `self as T`.
     fn cast(self) -> T;
@@ -2755,6 +2761,16 @@ impl<const M: usize> As<UInt<M>> for bool {
 
 /// `x as Int<M>` for a `bool` (0 for `false`, 1 for `true`, §1.4.5).
 impl<const M: usize> As<Int<M>> for bool {
+    extern "intrinsic" fn cast(self) -> Int<M>;
+}
+
+/// `x as UInt<M>` for an enum without fields: its discriminant (§1.3.7, §1.4.5).
+impl<T: FieldlessEnum, const M: usize> As<UInt<M>> for T {
+    extern "intrinsic" fn cast(self) -> UInt<M>;
+}
+
+/// `x as Int<M>` for an enum without fields: its discriminant (§1.3.7, §1.4.5).
+impl<T: FieldlessEnum, const M: usize> As<Int<M>> for T {
     extern "intrinsic" fn cast(self) -> Int<M>;
 }
 ```

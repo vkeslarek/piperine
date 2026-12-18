@@ -106,6 +106,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         match self.checker.state.design.language_items().item(decl) {
             Some(LanguageItem::RecordValue) => return self.carries_record_value(ty),
             Some(LanguageItem::RecordFields) => return self.is_record_fields(ty),
+            Some(LanguageItem::FieldlessEnum) => return self.is_fieldless_enum(ty),
             Some(LanguageItem::TableRow) => return self.carries_table_row(ty),
             _ => {}
         }
@@ -436,6 +437,15 @@ impl BoundCheck<'_, '_> {
     /// Whether one part of a structural `RecordValue` has it: `()` is a part, as it is of `Repr` types.
     fn record_part(&mut self, part: &CheckedType) -> bool {
         *part == CheckedType::Unit || self.carries_record_value(part)
+    }
+
+    /// Whether `ty` implements `FieldlessEnum` (§1.3.7): an enum none of whose variants has fields, or a type parameter bounded by it.
+    pub(in crate::types) fn is_fieldless_enum(&mut self, ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::FieldlessEnum),
+            CheckedType::Enum(Nominal { declaration, .. }) => !self.checker.expressions().has_payload(*declaration),
+            _ => false,
+        }
     }
 
     /// Whether `ty` implements `RecordFields` (§3.2.13): an anonymous record type whose every field carries a

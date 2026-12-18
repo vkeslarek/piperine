@@ -17,7 +17,7 @@ use super::operators::{OperatorTyping, OperatorTrait};
 use super::widths::FloatText;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
-use crate::types::{Capture, GenericValue, Nominal, CheckedType};
+use crate::types::{Capture, GenericValue, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// Check `expr` against `expected`. A mismatch is one diagnostic; the expression then takes
@@ -575,16 +575,11 @@ impl ExpressionTyping<'_, '_> {
         if let CheckedType::Param(param) = source {
             return self.bound_gives_cast(*param, target);
         }
-        // §1.3.7: an enum without fields implements `As<uN>` and `As<iN>` by its declaration, as a derive implements a trait
-        if let CheckedType::Enum(Nominal { declaration, .. }) = source
-            && target.is_integer()
-            && !self.has_payload(*declaration)
-        {
-            return true;
-        }
         let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        let owners: Vec<DeclarationId> = self.state.traits.impls().iter().filter(|entry| entry.trait_declaration == Some(trait_declaration) && self.state.traits.targets(entry, source)).map(|entry| entry.declaration).collect();
+        // the impls that apply to the source: written for it, or blanket with every bound met (an enum without fields, `FieldlessEnum`)
+        let table = std::rc::Rc::clone(&self.state.traits);
+        let owners: Vec<DeclarationId> = table.implementing(source, trait_declaration, &mut |candidate, bound| BoundCheck::new(&mut *self).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect();
         owners.into_iter().any(|owner| {
             let Some((Some(self_type), arguments)) = BoundCheck::new(self).impl_header(owner, trait_declaration, source) else { return false };
             let Some(GenericValue::Type(wanted)) = arguments.first() else { return false };

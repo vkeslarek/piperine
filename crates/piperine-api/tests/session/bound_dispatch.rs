@@ -563,6 +563,8 @@ fn an_operator_through_a_bound_runs_the_impl_the_instance_picks_in_every_positio
 fn a_cast_runs_the_as_impl_the_instance_picks_in_every_position() {
     let discriminant = "enum E { A, B, C }\nfn code(e: E) -> f64 { (e as u8) as f64 }";
     BoundDispatchDesign::assert_in_every_position(discriminant, "code(E::A) + code(E::C) * 10.0", 20.0);
+    let enum_bound = "#[derive(Repr)] enum E { A, B, C }\nfn narrow<T: As<u8>>(x: T) -> u8 { x as u8 }\nfn signed<T: As<i16>>(x: T) -> i16 { x as i16 }";
+    BoundDispatchDesign::assert_in_every_position(enum_bound, "(narrow(E::C) as f64) + (narrow(E::A) as f64) * 10.0 + (signed(E::B) as f64) * 100.0", 102.0);
     let through_bound = "fn wide<T: As<f64>>(a: T) -> f64 { a as f64 }";
     BoundDispatchDesign::assert_in_every_position(through_bound, "wide(7u8) + wide(2.5) * 10.0 + wide(-3i16) * 100.0", -268.0);
 }

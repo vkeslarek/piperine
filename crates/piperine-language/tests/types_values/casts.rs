@@ -37,3 +37,15 @@ fn a_cast_of_a_type_parameter_is_the_as_impl_its_bound_gives() {
     assert!(found.iter().filter(|(code, _)| code == "E0182").count() == 1, "{found:?}");
     assert!(found.iter().any(|(code, message)| code == "E0182" && message.contains("u8")), "{found:?}");
 }
+
+#[test]
+fn an_enum_without_fields_satisfies_an_as_bound_and_one_with_fields_does_not() {
+    // §1.3.7: an enum without fields implements `As<uN>` and `As<iN>`, a row the trait table answers as it answers for any type, so
+    // the bound check and the cast read the one row; an enum with a field has none: `E0187` at the call, `E0182` at the cast
+    let items = "enum Plain { One, Two }\nenum Full { Empty, Held(u8) }\nfn narrow<T: As<u8>>(x: T) -> u8 { x as u8 }";
+    assert_eq!(CheckedSource::outcome(&CheckedSource::source(items, "let n = narrow(Plain::Two);")), []);
+    let found = CheckedSource::outcome(&CheckedSource::source(items, "let n = narrow(Full::Empty);"));
+    assert!(found.iter().any(|(code, message)| code == "E0187" && message.contains("As")), "{found:?}");
+    let found = CheckedSource::outcome(&CheckedSource::source(items, "let n = Full::Empty as u8;"));
+    assert!(found.iter().any(|(code, _)| code == "E0182"), "{found:?}");
+}

@@ -33,6 +33,8 @@ pub enum LanguageItem {
     RecordValue,
     /// `std::core::RecordFields`, the trait of the anonymous record type of a call's fields (§3.2.13).
     RecordFields,
+    /// `std::core::FieldlessEnum`, the trait of an enum none of whose variants has fields (§1.3.7), which the `As` impls to the integer types are written over.
+    FieldlessEnum,
     /// `std::records::emit`, the function that writes a record (§19).
     Emit,
     /// `std::io::finish`, the function that writes the reserved stream `sim` (§19 rule 4).
@@ -498,7 +500,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 238] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 239] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -507,6 +509,7 @@ impl LanguageItem {
         (LanguageItem::Logic, "logic::Logic", ItemShape::Struct),
         (LanguageItem::RecordValue, "records::RecordValue", ItemShape::Trait),
         (LanguageItem::RecordFields, "core::RecordFields", ItemShape::Trait),
+        (LanguageItem::FieldlessEnum, "core::FieldlessEnum", ItemShape::Trait),
         (LanguageItem::Emit, "records::emit", ItemShape::Function),
         (LanguageItem::Finish, "io::finish", ItemShape::Function),
         (LanguageItem::Check, "io::check", ItemShape::Function),
