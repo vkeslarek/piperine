@@ -1,0 +1,14 @@
+// The start value of a carrier with no initial value is the `default` of the impl its type's own choice gives (merge point 4g
+// round 3): `impl Default` is written for `G<u8>` and for `G<f64>`, and each carrier starts at its own impl's value, never the
+// first impl of the head `G`, in both item orders.
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Start(in clk: Bit, out lv: Bit<f64> = 0.0) { signal wide: Bit<G<f64>>; signal narrow: Bit<G<u8>>; }
+digital for Start { on clk.rise() { lv <- wide.v * 10.0 + (narrow.v as f64); } }
+module BenchD() { signal clk: Bit; signal lv: Bit<f64>; let o = Osc(clk); let s = Start(clk, lv); }
+#[derive(Repr, PartialEq)]
+struct G<T> { v: T }
+impl Default for G<u8> { fn default() -> G<u8> { G { v: 7 } } }
+impl Default for G<f64> { fn default() -> G<f64> { G { v: 2.5 } } }

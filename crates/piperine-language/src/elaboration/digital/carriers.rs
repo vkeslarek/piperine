@@ -432,7 +432,8 @@ impl DigitalLowering<'_, '_, '_> {
     /// The constant a hand-written `impl Default` gives the struct `nominal`, held as `stored`: the tail of its `default`,
     /// folded for the arguments of the `impl` (`N` of a `Logic<N>`). `None` when the body is no tail expression that folds.
     fn written_default(&mut self, ty: &CheckedType, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
-        let function = *self.state.impls.library_functions(crate::pom::LanguageItem::DefaultFunction, ty).first()?;
+        // the impl the type's own choice gives (`chosen_impl`), as the value path reads it: never the first impl of the head
+        let function = self.state.constants.written_default(ty)?.item;
         let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return None };
         let body = data.body.clone()?;
         let Some(crate::pom::BodyStatementKind::Expression { expression: expr, semi: false }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };

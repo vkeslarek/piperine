@@ -16,6 +16,7 @@ use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
+use crate::types::generics::bounds::BoundCheck;
 
 impl ModuleTyping<'_, '_> {
     /// Whether `ty` is what a port or a signal records as its carrier type: a carrier, or an array of carriers, of nodes, or of a
@@ -819,9 +820,13 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn reach_written_defaults(&mut self, ty: &CheckedType) {
         match ty {
             CheckedType::Struct(nominal) => {
+                // the impl whose self type takes `ty` (`impl Default for G<f32>` and one for `G<f64>`: a `G<f64>` reaches the second),
+                // never the first of the head; a carrier's type is written, so at most one takes it
                 let table = std::rc::Rc::clone(&self.state.traits);
-                if let Some(function) = table.library_functions(crate::pom::LanguageItem::DefaultFunction, ty).first() {
-                    self.reach(*function);
+                let design = self.state.design;
+                let taking: Vec<DeclarationId> = table.library_functions(crate::pom::LanguageItem::DefaultFunction, ty).into_iter().filter(|function| design.declaration_data(*function).parent.is_some_and(|owner| BoundCheck::new(self.checker).impl_takes(owner, ty).is_some())).collect();
+                if !taking.is_empty() {
+                    taking.into_iter().for_each(|function| self.reach(function));
                 } else if self.expressions().derives(nominal.declaration, crate::pom::LanguageItem::Default) {
                     let substitution = self.generics().nominal_substitution(nominal);
                     let fields: Vec<CheckedType> = self.expressions().fields_of(nominal.declaration).unwrap_or_default().into_iter().map(|field| self.generics().substitute(&substitution, &field.value_type)).collect();

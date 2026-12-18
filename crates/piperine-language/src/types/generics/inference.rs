@@ -279,6 +279,8 @@ impl GenericsSolver<'_, '_> {
         self.refuse_misfit_argument(&inference, &aligned, &given)?;
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, &aligned, &given, &substitution)).collect();
+        // every argument meets its parameter first: a bound chooses on `T` as all the arguments make it (§1.4.2)
+        self.arguments_meet_their_parameters(&aligned, &given, &substitution);
         self.arguments_satisfy_bounds(&signature, &arguments, (function, &Substitution::new()), file, span)?;
         self.state.result.instantiations.insert(expr, Instantiation { item: function, arguments });
         let params: Vec<CheckedType> = params.iter().map(|param| self.substitute(&substitution, param)).collect();
@@ -626,6 +628,25 @@ impl GenericsSolver<'_, '_> {
             return None;
         }
         Some(())
+    }
+
+    /// Each argument of `args` meets the open float widths of its parameter in `params`, read under the call's `substitution`:
+    /// `same(G { v: 0.2 }, b)` with `b: G<f32>` makes `T` a `G<f32>` before the bounds of `T` choose among their impls, so a
+    /// later argument fixes a width as an earlier one does (§1.4.2). An argument that does not take its parameter is left
+    /// for the binder to refuse.
+    fn arguments_meet_their_parameters(&mut self, params: &[CheckedType], args: &[BodyArgument], substitution: &Substitution) {
+        for (declared, arg) in params.iter().zip(args) {
+            if !declared.has_param() || self.callable_bound_of(declared).is_some() {
+                continue;
+            }
+            // the type the argument was already found to have: one that waits for its type (`None`, an open literal) is not typed here
+            let Some(found) = self.state.result.expressions[arg.value.index()].clone() else { continue };
+            let wanted = self.substitute(substitution, declared);
+            if self.state.floats.takes_as(&found, &wanted) {
+                // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
+                let _met = self.state.floats.meet(&found, &wanted);
+            }
+        }
     }
 
     /// An argument that cannot be the type its parameter declares, while a parameter of the call is still open, is the mismatch

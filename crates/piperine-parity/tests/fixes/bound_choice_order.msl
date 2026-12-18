@@ -1,0 +1,58 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// A bound chooses on `T` after every argument has met it (§1.4.2, merge point 4g round 3): with `PartialEq` and `Add` written for
+// `G<f32>` and `G<f64>`, an argument fixed after an open one fixes `T`'s width as an earlier one does. Each row is a node `a<k>`
+// of BenchP and BenchB and a net `lv<k>` of BenchD.
+struct G<T> { v: T }
+impl PartialEq for G<f32> { fn eq(self, o: G<f32>) -> bool { self.v != o.v } fn ne(self, o: G<f32>) -> bool { self.v == o.v } }
+impl PartialEq for G<f64> { fn eq(self, o: G<f64>) -> bool { self.v == o.v } fn ne(self, o: G<f64>) -> bool { self.v != o.v } }
+impl Add for G<f32> { fn add(self, rhs: G<f32>) -> G<f32> { G { v: self.v + rhs.v + 1000.0 } } }
+impl Add for G<f64> { fn add(self, rhs: G<f64>) -> G<f64> { G { v: self.v + rhs.v + 2000.0 } } }
+fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }
+fn plus<T: Add>(a: T, b: T) -> T { a + b }
+fn later(b: G<f32>) -> f64 { if same(G { v: 0.2 }, b) { 1.0 } else { 2.0 } }
+// a later parameter fixes T
+fn row1() -> f64 { later(G { v: 0.1f32 }) }
+// a later literal fixes T
+fn row2() -> f64 { if same(G { v: 0.1 }, G { v: 0.1f32 }) { 1.0 } else { 2.0 } }
+// a later let fixes T
+fn row3() -> f64 { { let b = G { v: 0.1f32 }; if same(G { v: 0.1 }, b) { 1.0 } else { 2.0 } } }
+// the first argument fixes T
+fn row4() -> f64 { if same(G { v: 0.1f64 }, G { v: 0.1 }) { 1.0 } else { 2.0 } }
+// a later argument fixes T: Add
+fn row5() -> f64 { plus(G { v: 1.0 }, G { v: 2.0f32 }).v as f64 }
+// the first argument fixes T: Add
+fn row6() -> f64 { plus(G { v: 1.0f64 }, G { v: 2.0 }).v }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module B1(p: Electrical) {}
+analog for B1 { v(p, gnd) +> row1(); }
+module B2(p: Electrical) {}
+analog for B2 { v(p, gnd) +> row2(); }
+module B3(p: Electrical) {}
+analog for B3 { v(p, gnd) +> row3(); }
+module B4(p: Electrical) {}
+analog for B4 { v(p, gnd) +> row4(); }
+module B5(p: Electrical) {}
+analog for B5 { v(p, gnd) +> row5(); }
+module B6(p: Electrical) {}
+analog for B6 { v(p, gnd) +> row6(); }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s1 = P { level: row1() }(a1); let s2 = P { level: row2() }(a2); let s3 = P { level: row3() }(a3); let s4 = P { level: row4() }(a4); let s5 = P { level: row5() }(a5); let s6 = P { level: row6() }(a6); }
+module BenchB() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s1 = B1(a1); let s2 = B2(a2); let s3 = B3(a3); let s4 = B4(a4); let s5 = B5(a5); let s6 = B6(a6); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive1(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive1 { on clk.rise() { lv <- row1(); } }
+module Drive2(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive2 { on clk.rise() { lv <- row2(); } }
+module Drive3(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive3 { on clk.rise() { lv <- row3(); } }
+module Drive4(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive4 { on clk.rise() { lv <- row4(); } }
+module Drive5(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive5 { on clk.rise() { lv <- row5(); } }
+module Drive6(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive6 { on clk.rise() { lv <- row6(); } }
+module BenchD() { signal clk: Bit; let o = Osc(clk); signal lv1: Bit<f64>; let d1 = Drive1(clk, lv1); signal lv2: Bit<f64>; let d2 = Drive2(clk, lv2); signal lv3: Bit<f64>; let d3 = Drive3(clk, lv3); signal lv4: Bit<f64>; let d4 = Drive4(clk, lv4); signal lv5: Bit<f64>; let d5 = Drive5(clk, lv5); signal lv6: Bit<f64>; let d6 = Drive6(clk, lv6); }

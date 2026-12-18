@@ -453,7 +453,9 @@ impl ExpressionTyping<'_, '_> {
             if one_self { format!("`{written}`") } else { format!("`{written}` for `{}`", own.source_name(design)) }
         }).collect();
         let message = if one_self {
-            format!("the impls {} of `{}` each take the right operand of `{}`, whose type nothing fixes: the operator is ambiguous (§1.4.4)", named.join(" and "), lhs_ty.source_name(design), operator.symbol())
+            // named by the self type the impls are written for, never the receiver's default reading (`G<f64>` for an open `G`)
+            let own = accepting.first().map_or_else(|| lhs_ty.clone(), |(_, own)| own.clone());
+            format!("the impls {} of `{}` each take the right operand of `{}`, whose type nothing fixes: the operator is ambiguous (§1.4.4)", named.join(" and "), own.source_name(design), operator.symbol())
         } else {
             format!("the impls {} each take the operands of `{}`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)", named.join(" and "), operator.symbol())
         };

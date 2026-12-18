@@ -574,6 +574,37 @@ fn an_operator_on_an_open_float_receiver_runs_the_impl_the_operands_choose() {
 }
 
 #[test]
+fn a_bound_chooses_after_every_argument_meets_its_parameter() {
+    // §1.4.2, §3.8 (merge point 4g round 3): `PartialEq` and `Add` written for `G<f32>` (the `f32` `eq` reversed, `+ 1 000`) and
+    // `G<f64>` (`+ 2 000`); the bound of `T` chooses its impl only after every argument has met `T`, so an argument fixed after an
+    // open one fixes the width as a first one does (it was `E0181` for `T: PartialEq` and `T: Add`): a later parameter (1), a
+    // later literal (2), a later `let` (2), the first argument (1), `plus` with the later (1 003) and the first (2 003) fixed, in
+    // a param value, an analog body and a reaction, the items before the functions and after the modules
+    let values = [1.0, 2.0, 2.0, 1.0, 1_003.0, 2_003.0];
+    for file in ["bound_choice_order.msl", "bound_choice_order_after.msl"] {
+        for (row, value) in values.iter().enumerate() {
+            let node = format!("a{}", row + 1);
+            for top in ["BenchP", "BenchB"] {
+                ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, &format!("v({node})"), Coordinate::OperatingPoint), *value, FixesReadings::node_op(file, top, &node));
+            }
+            let committed = FixesReadings::first_commit(file, "BenchD", &format!("BenchD.lv{}", row + 1));
+            assert_eq!(committed, vec![(NS, CarrierBytes::real(*value))], "{file} row {}: the reaction commits the same value", row + 1);
+        }
+    }
+}
+
+#[test]
+fn a_carrier_starts_at_the_default_its_own_type_chooses() {
+    // H.8 rule 4 (merge point 4g round 3): with `impl Default` written for `G<u8>` (7) and `G<f64>` (2.5), a `Bit<G<f64>>` and a
+    // `Bit<G<u8>>` with no initial value each start at their own impl's value, never at the first impl of the head `G`:
+    // 2.5 * 10 + 7 = 32 at the first rising edge, the impls before and after the modules
+    for file in ["carrier_default_choice.msl", "carrier_default_choice_after.msl"] {
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(32.0))], "{file}: each carrier starts at its own default");
+    }
+}
+
+#[test]
 fn a_user_try_impl_runs_in_a_param_value_an_analog_body_and_a_reaction() {
     // NAME-12 AC 4: `?` on a `Reading` calls its `impl Try`: `Continue` gives the payload, `Break` makes the function return the
     // `Failed` it holds, so `twice` gives 10 for 5 and 7 for a failed 7, and `pick` reads 10 * 100 + 7 = 1 007, in a param value, an
