@@ -392,9 +392,33 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 - **§1.4.2** An integer literal with a suffix has the type of the suffix
   ([A.8](appendix_a_lexical.md#a8-literals)). Without a suffix it takes the integer type its
   position requires, and `i32` when the position requires none. A float literal with a suffix
-  has that type; without one it takes the float type its position requires, and `f64` when the
-  position requires none. An SI-suffixed literal is always an `f64`
-  ([A.2](appendix_a_lexical.md#a2-si-suffixed-reals) rule 1).
+  has that type. An SI-suffixed literal is always an `f64`
+  ([A.2](appendix_a_lexical.md#a2-si-suffixed-reals) rule 1). A float literal without a suffix is
+  **open**: its type is `Float<_>`, whose width is an inference variable of the body (§1.4.4); an
+  open width that meets another (the operands an `impl` ties, the branches of one `if` or `match`)
+  is one variable with it, and the values made of the literal carry it. Its width is settled once,
+  by the first of these that reaches it:
+  **a written type decides**: a position whose type is written fixes the width to that type's;
+  **a binding settles it at `f64`**: a `let` without a type and a name a pattern binds (a
+  destructuring `let`, a `match` arm, an `if let`) take the value's type with each open width
+  settled at `f64`, and a later use that requires another float type is `E0181` (§1.4.4); a literal
+  pattern or a range pattern binds nothing and meets the scrutinee's width (§1.6.3, §1.6.4);
+  **otherwise a choice weighs the candidate `impl`s, never readings**: where a position chooses
+  among `impl`s (a `Lift`, §3.2.3; an operator, §1.5; a method, §3.7.8; a bound, §3.8; a trait
+  called by its path, §3.7.9), each candidate `impl` is unified with the type, the open widths
+  inference variables (a width the `impl` writes fixes one, a parameter it writes twice ties two);
+  when exactly one `impl` fits, its substitution is applied, in one write, so the widths it fixes
+  are settled and those its generic parameters leave stay open, tied as its parameters tie them;
+  when two or more fit, the choice is `E0181`; when none fits, the width is `f64`, which the
+  position then refuses if `f64` does not fit either. A generic `impl` that takes several widths
+  (`impl<const N: usize> Float<N>`) is one alternative, never one per width. **With nothing
+  deciding, the width is `f64`**: the end of the body (§1.4.4) settles every width left open at
+  `f64`, and the literal's range is judged in the width it settled to (`E0909`,
+  [A.8](appendix_a_lexical.md#a8-literals) rule 8). A use that requires another width than the
+  settled one is `E0180`, or `E0181` when a binding settled it. So an open literal that two
+  alternatives accept is `E0181` at a `Lift`, an operator, a method, a bound or a trait path,
+  never the first alternative or the `f64` one: `let x = 1.5; vr(x)` takes `vr`'s `Lift<f64>`
+  where `vr(1.5)`, with a `Lift<f32>` and a `Lift<f64>`, is `E0181`.
 - **§1.4.3** There is no implicit conversion between types: an expression of type `T` is
   accepted only where a `T` is required. An integer literal is not a float, and an integer of
   one width is not an integer of another. The single exception is
@@ -404,9 +428,10 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   literal, `None`, `[]`, `..`, a closure parameter, a generic constructor, a trait function with no `self` (`Default::default()`)
   and the argument of a generic placement take their type from the position. Generic and const arguments are inferred from
   everything the use gives: the arguments, the param block, the expected type (`W::<16>::mk(192)` types the literal `192` as
-  `Int<16>`). A `let` without a type takes the type of its initializer. Inference from later uses of the binding stays for the
-  unsuffixed integer literal and the closure parameter only; the type of `None`, `[]` or a float literal that only a later use fixes
-  is `E0181`, as is any type the body leaves unfixed after the defaults of rule 2.
+  `Int<16>`). A `let` without a type takes the type of its initializer, an open float width settled at `f64` (rule 2). Inference
+  from later uses of the binding stays for the unsuffixed integer literal and the closure parameter only; the type of `None` or
+  `[]` that only a later use fixes is `E0181`, and so is a later use that requires another float type than the `f64` a `let` or a
+  pattern settled a float literal at (rule 2), as is any type the body leaves unfixed after the defaults of rule 2.
 - **§1.4.5** `expr as T` is the function `As<T>::cast` of an intrinsic trait of
   `std::core`, `trait As<T> { fn cast(self) -> T; }`, whose impls are written in `std`, one per row of the table below, each with an
   intrinsic body that is the row's text. A model writes no impl of `As`. `x as T` with no impl is `E0182`. The last row, a type to
@@ -471,7 +496,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
-| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None`, `[]` or a float literal fixed only by a later use (§1.4.4); two impls of `Lift` that accept one argument (§3.2.3); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
+| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None` or `[]` fixed only by a later use (§1.4.4), or a float literal a `let` or a pattern settled at `f64` that a later use requires as another float type (§1.4.2); two impls of `Lift` that accept one argument (§3.2.3); two or more `impl`s that take an open float literal at an operator, a method, a bound or a trait path (§1.4.2); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
 | `E0182` | an `as` with no `As` impl for the pair, that is no row of §1.4.5 | elaboration |
 | `E0183` | a variable read before it was assigned ([§1.7.5](#17-statements-and-blocks)); an assignment to something that is not a place ([§1.5.12](#15-expressions)) | elaboration |
 
