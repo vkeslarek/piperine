@@ -289,7 +289,6 @@ Digital	ArgumentAtArrayPortOfNodesThat	arrays of carriers	implemented, element b
 Digital	ArrayOfNodesOrPartOfNested	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ArrayOfResolvedCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ArrayOfWhoseLengthIsNotConstant	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	CarrierOfSingleVariantEnumItsTag	CarrierOfSingleVariantEnum, CarrierWhoseValueTypeHasNoValue	implemented (single variant), E0112 (no value)	8
 Digital	CarrierWhoseValueTypeHasNoValue	CarrierOfSingleVariantEnum, CarrierWhoseValueTypeHasNoValue	implemented (single variant), E0112 (no value)	8
 Digital	CommitOrDefinitionOfWholeArrayOf	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	DelayedDefinitionOfElementOfArrayOf	arrays of carriers	implemented, element by element; a length not const E0188	8
