@@ -161,7 +161,8 @@ fn a_placeholder_shape_the_value_cannot_fill_is_a_mismatch() {
 /// first), two with two impls of the trait `Tk` (`f32` first, `f64` first), one with a lone `Lift<f32>`, an `f32` function, and two traits whose `f32` and `f64` impls a bound meets.
 /// And the generic structs `Gen` and `P2` with traits whose impls take some float types of their arguments: `Gb` only
 /// `Gen<f32>`, `Gq` and `Gr` both `Gen<f32>` and `Gen<f64>` (in both orders), `Pv` only `P2<f64, f32>`, `Pu` `P2<f32, f32>` and
-/// `P2<f64, f64>`, `Pw` `P2<f32, f32>` and `P2<f64, f32>`, each through a bound too.
+/// `P2<f64, f64>`, `Pw` `P2<f32, f32>` and `P2<f64, f32>`, each through a bound too; `Pz` and an inherent `same2` one generic
+/// impl over `P2<T, T>`; `P5w` two impls of five fields (`P5<f32 ×5>`, `P5<f64, f32 ×4>`), `P5v` the mixed one alone.
 const LIFTS: &str = "pub struct VV(f64);
 impl Lift<f64> for VV { fn lift(x: f64) -> VV { VV(x) } }
 impl Lift<f32> for VV { fn lift(x: f32) -> VV { VV(20.0 + (x as f64)) } }
@@ -245,7 +246,19 @@ fn gpu<T: Pu>(x: T) -> f64 { x.pu() }
 pub trait Pw { fn pw(self) -> f64; }
 impl Pw for P2<f32, f32> { fn pw(self) -> f64 { 20.0 + (self.a as f64) } }
 impl Pw for P2<f64, f32> { fn pw(self) -> f64 { self.a } }
-fn gpw<T: Pw>(x: T) -> f64 { x.pw() }";
+fn gpw<T: Pw>(x: T) -> f64 { x.pw() }
+pub trait Pz { fn pz(self) -> f64; }
+impl<T> Pz for P2<T, T> { fn pz(self) -> f64 { 3.0 } }
+fn gpz<T: Pz>(x: T) -> f64 { x.pz() }
+impl<T> P2<T, T> { fn same2(self) -> f64 { 4.0 } }
+pub struct P5<A, B, C, D, E> { a: A, b: B, c: C, d: D, e: E }
+pub trait P5w { fn p5w(self) -> f64; }
+impl P5w for P5<f32, f32, f32, f32, f32> { fn p5w(self) -> f64 { 20.0 + (self.a as f64) } }
+impl P5w for P5<f64, f32, f32, f32, f32> { fn p5w(self) -> f64 { self.a } }
+fn gp5w<T: P5w>(x: T) -> f64 { x.p5w() }
+pub trait P5v { fn p5v(self) -> f64; }
+impl P5v for P5<f64, f32, f32, f32, f32> { fn p5v(self) -> f64 { self.a + (self.e as f64) } }
+fn gp5v<T: P5v>(x: T) -> f64 { x.p5v() }";
 
 /// Reads the value of one expression over `LIFTS`: in a param's const evaluation and in the code of an `analog` block.
 struct LiftedValues;
@@ -470,11 +483,11 @@ fn a_bound_float_literal_is_f64_and_a_pattern_meets_its_width() {
 
 #[test]
 fn a_choice_of_a_float_width_settles_it() {
-    // §1.4.4, §3.2.3 (T528/T534 round 4): a choice among the impls of a method, of a bound or of a trait called by its path
-    // reads a float literal's open width in every float type, every combination of them for two literals; the one reading an
-    // impl takes is the type and settles the width, so the literal and the struct literal around it are that type (it was
-    // the receiver alone: `Gen { v: 1.5 }.gb()` read the `f64` bits of the literal as an `f32`, 0 in a param value). Two
-    // readings taken are `E0181`; a width every float type takes alike stays open. Checked clean in a param and in a body:
+    // §1.4.4, §3.2.3 (T528/T534 rounds 4 and 5): at a method, a bound or a trait called by its path the alternatives are the
+    // impls (ruling f): each impl's self type is unified with the receiver or argument, a literal's open width an inference
+    // variable of it. The one impl that takes it settles the widths it fixes, so the literal and the struct literal around it
+    // are that type (round 3: `Gen { v: 1.5 }.gb()` read the `f64` bits of the literal as an `f32`, 0 in a param value), and
+    // leaves those it keeps generic open; two impls that take it are `E0181`. Checked clean in a param and in a body:
     for value in [
         "Gen { v: 1.5 }.gb()",
         "Gen { v: 2.5 + 1.0 }.gb()",
@@ -487,6 +500,19 @@ fn a_choice_of_a_float_width_settles_it() {
         "P2 { a: 1.5f32, b: 2.5 }.pu()",
     ] {
         assert_eq!(LiftedValues::codes(value), [Vec::<String>::new(), Vec::new()], "{value}");
+    }
+    // one generic impl over tied parameters is one alternative, never an ambiguity (round 4 was `E0181`): it ties the two
+    // widths and leaves them open; a mixed impl alone takes five literals at once, whatever their number (round 4 had a cap
+    // past which only one width for all was tried)
+    for (value, wanted) in [
+        ("P2 { a: 1.5, b: 2.5 }.pz()", 3.0),
+        ("gpz(P2 { a: 1.5, b: 2.5 })", 3.0),
+        ("P2 { a: 1.5, b: 2.5 }.same2()", 4.0),
+        ("P2 { a: 1.5f32, b: 2.5 }.pz()", 3.0),
+        ("P5 { a: 1.5, b: 2.5, c: 2.5, d: 2.5, e: 2.5 }.p5v()", 4.0),
+        ("gp5v(P5 { a: 1.5, b: 2.5, c: 2.5, d: 2.5, e: 2.5 })", 4.0),
+    ] {
+        assert_eq!(LiftedValues::value("f64", value), TypeConstant::Real(wanted.into()), "{value}");
     }
     // the settled width is the literal's own type: the `f32` the struct literal holds, never the `f64` default read as an `f32`
     for value in ["Gen { v: 0.1 }.gb()", "ggb(Gen { v: 0.1 })"] {
@@ -520,6 +546,9 @@ fn a_choice_of_a_float_width_settles_it() {
         // bound does not need the two fields to share one width
         ("gpw(P2 { a: 1.5, b: 2.5f32 })", bound("`P2<f32, f32>`, `P2<f64, f32>`")),
         ("P2 { a: 1.5, b: 2.5f32 }.pw()", method("pw", "`P2<f32, f32>`, `P2<f64, f32>`")),
+        // five open widths, two impls: `E0181` at any number of literals (round 4 read 21.5 past its cap)
+        ("P5 { a: 1.5, b: 2.5, c: 2.5, d: 2.5, e: 2.5 }.p5w()", method("p5w", "`P5<f32, f32, f32, f32, f32>`, `P5<f64, f32, f32, f32, f32>`")),
+        ("gp5w(P5 { a: 1.5, b: 2.5, c: 2.5, d: 2.5, e: 2.5 })", bound("`P5<f32, f32, f32, f32, f32>`, `P5<f64, f32, f32, f32, f32>`")),
         ("Wd::wd(1.5)", path("wd")),
         ("Wr::wr(1.5)", path("wr")),
     ] {

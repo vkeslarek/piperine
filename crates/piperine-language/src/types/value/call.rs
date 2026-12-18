@@ -635,27 +635,39 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The receiver type the method `name` is looked up on, `declared` read by the one choice of a float width
-    /// (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2), so only an `f64` receiver's methods reach it;
-    /// an open width stays open when every float type has the same methods `name`; of the float types only some have, the one
-    /// is the receiver's type, settled, and two are `E0181` at the call naming them (§1.4.4): `Err` after it.
+    /// (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2), so only an `f64` receiver's methods reach it.
+    /// The alternatives are the `impl`s that give `name`: the one that takes the receiver settles the widths it fixes and
+    /// leaves those it keeps generic open (`impl<T> P2<T, T>` ties them); two are `E0181` at the call naming them (§1.4.4):
+    /// `Err` after it; none leaves the default `f64` for `E0161`.
     fn method_of_open_float(&mut self, expr: BodyExpressionId, declared: &CheckedType, name: &str) -> Result<CheckedType, ()> {
-        let Some(readings) = self.state.floats.readings(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
+        let Some(lookups) = self.state.floats.lookups(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
-        let offered: Vec<(CheckedType, Option<Vec<DeclarationId>>)> = readings.into_iter().map(|reading| {
-            let given = match crate::types::generics::bounds::BoundCheck::new(self).method_candidates(&reading, name, calling_crate) {
-                MethodCandidates::One(function) => Some(vec![function]),
-                MethodCandidates::Ambiguous(functions) => Some(functions),
-                MethodCandidates::None => None,
-            };
-            (reading, given)
-        }).collect();
-        match self.state.floats.choose(declared, offered) {
-            WidthChoice::Open(read) | WidthChoice::Chosen(read) | WidthChoice::Untaken(read) => Ok(read),
+        let mut entries: Vec<DeclarationId> = Vec::new();
+        for reading in &lookups {
+            for (entry, _) in crate::types::generics::bounds::BoundCheck::new(self).member_entries(reading, crate::types::AssociatedName::function(name), calling_crate) {
+                if !entries.contains(&entry) {
+                    entries.push(entry);
+                }
+            }
+        }
+        let taking: Vec<(DeclarationId, CheckedType, crate::types::Substitution)> = entries.into_iter().filter_map(|entry| crate::types::generics::bounds::BoundCheck::new(self).impl_takes(entry, declared).map(|(own, arguments_of)| (entry, own, arguments_of))).collect();
+        let chosen = (taking.len() == 1).then(|| (taking[0].0, taking[0].2.clone()));
+        match self.state.floats.choose(declared, taking.into_iter().map(|(_, own, _)| own).collect()) {
+            // the bounds of the impl's own parameters choose too (`impl<T: Wd> Bx for T`)
+            WidthChoice::Chosen(read) => match chosen {
+                Some((entry, arguments_of)) => {
+                    let at = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+                    self.generics().open_floats_for_impl_bounds(entry, &arguments_of, at)?;
+                    Ok(self.state.floats.read_for_choice(&read))
+                }
+                None => Ok(read),
+            },
+            WidthChoice::Untaken(read) => Ok(read),
             WidthChoice::Several(several) => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 let message = format!("the method `{name}` is given to a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", WidthChoice::names(&several, self.state.design));
-                self.coded(file, "E0181", span, message, "more than one float type has the method");
+                self.coded(file, "E0181", span, message, "more than one impl gives the method");
                 Err(())
             }
         }

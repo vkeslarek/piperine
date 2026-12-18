@@ -18,10 +18,6 @@ const DEFAULT_WIDTH: u32 = 64;
 /// The widths of the float types, in the order a reading lists them.
 const FLOAT_WIDTHS: [u32; 4] = [16, 32, 64, 128];
 
-/// The most open widths a choice reads in every combination of float types (4^4 readings); past it, each reading gives
-/// every open width one float type.
-const MIXED_READINGS_UP_TO: usize = 4;
-
 /// What one variable is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FloatSlot {
@@ -46,24 +42,28 @@ pub(in crate::types) enum FloatConflict {
     FixedLater,
 }
 
-/// What a choice among alternatives made of a type with a float literal's open width (`FloatVariables::choose`).
+/// What a choice among `impl`s made of a type with a float literal's open width (`FloatVariables::choose`). The
+/// alternatives are the `impl`s, never the float types: one generic `impl` that takes several widths is one alternative.
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::types) enum WidthChoice {
-    /// Nothing was chosen: the type as a choice reads it, its width left open, since every float type is given the same.
-    Open(CheckedType),
-    /// The one reading the alternatives take, its widths now settled.
+    /// The one `impl` that takes the type: the widths it fixes are settled, those it leaves generic stay open, tied as its
+    /// parameters tie them. The type as it now reads.
     Chosen(CheckedType),
-    /// No reading is taken: the type read with its default `f64` (§1.4.2), which nothing takes either, for the caller's
+    /// No `impl` takes the type: the type read with its default `f64` (§1.4.2), which nothing takes either, for the caller's
     /// refusal; never a lookup that would take an open width as any float.
     Untaken(CheckedType),
-    /// Several readings are taken: the type is ambiguous (`E0181`, §1.4.4).
+    /// Two or more `impl`s take the type, each the type its self type reads: the type is ambiguous (`E0181`, §1.4.4).
     Several(Vec<CheckedType>),
 }
 
 impl WidthChoice {
-    /// The names of the readings `Several` lists, each in backquotes, for the `E0181` that refuses them.
-    pub(in crate::types) fn names(readings: &[CheckedType], design: &crate::pom::Design) -> String {
-        readings.iter().map(|reading| format!("`{}`", reading.source_name(design))).collect::<Vec<_>>().join(", ")
+    /// The types the `impl`s `Several` lists are written for, each in backquotes, in one order whatever the order of the
+    /// `impl`s, for the `E0181` that refuses them.
+    pub(in crate::types) fn names(types: &[CheckedType], design: &crate::pom::Design) -> String {
+        let mut names: Vec<String> = types.iter().map(|ty| format!("`{}`", ty.source_name(design))).collect();
+        names.sort();
+        names.dedup();
+        names.join(", ")
     }
 }
 
@@ -91,7 +91,7 @@ pub(in crate::types) struct FloatMark {
 }
 
 /// The float width variables of one check and the literals they type.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(in crate::types) struct FloatVariables {
     /// Each variable by its number.
     slots: Vec<FloatSlot>,
@@ -302,32 +302,35 @@ impl FloatVariables {
         self.with_widths(ty)
     }
 
-    /// The readings of `ty` with every width still open (`read_for_choice`) given a float type: each open width `f16`, `f32`,
-    /// `f64` or `f128`, every combination of them (`P2<f64, f32>` is a reading of two literals' widths). Past
-    /// `MIXED_READINGS_UP_TO` open widths, each reading gives every open width one float type, so a choice stays small.
-    /// `None` when nothing in `ty` is open: there is nothing to choose. A choice weighs them alike, by `choose`.
-    pub(in crate::types) fn readings(&self, ty: &CheckedType) -> Option<Vec<CheckedType>> {
+    /// The types an `impl` that takes `ty` may be found by (`ty` as a choice reads it, then with every open width one float
+    /// type): what gathers the candidate `impl`s of a choice, never what decides it (`takes_as`, `choose`). `None` when nothing
+    /// in `ty` is open: there is nothing to choose.
+    pub(in crate::types) fn lookups(&self, ty: &CheckedType) -> Option<Vec<CheckedType>> {
         let read = self.read_for_choice(ty);
-        let mut open = read.inferred_widths();
-        open.sort_unstable();
-        open.dedup();
+        let open = read.inferred_widths();
         if open.is_empty() {
             return None;
         }
-        let mixed = open.len() <= MIXED_READINGS_UP_TO;
-        let count = if mixed { FLOAT_WIDTHS.len().pow(open.len() as u32) } else { FLOAT_WIDTHS.len() };
-        let readings = (0..count).map(|index| {
+        let uniform = FLOAT_WIDTHS.iter().map(|width| {
             let mut substitution = Substitution::new();
-            for (place, variable) in open.iter().enumerate() {
-                let digit = if mixed { index / FLOAT_WIDTHS.len().pow(place as u32) % FLOAT_WIDTHS.len() } else { index };
-                substitution.bind_width(*variable, ConstTerm::Value(i128::from(FLOAT_WIDTHS[digit])));
+            for variable in &open {
+                substitution.bind_width(*variable, ConstTerm::Value(i128::from(*width)));
             }
             substitution.apply(&read)
         });
-        Some(readings.collect())
+        Some(std::iter::once(read.clone()).chain(uniform).collect())
     }
 
-    /// `ty` read with every width still open given the default `f64` (§1.4.2): what a choice no reading meets names.
+    /// Whether an `impl` whose self type, its parameters learned from `ty`, is `own` takes `ty`: the open widths of `ty`
+    /// unified with `own` as inference variables, in a copy of the table (a width `own` writes fixes one, a parameter `own`
+    /// writes twice ties two), and the two types then equal. Linear in the type; nothing is written.
+    pub(in crate::types) fn takes_as(&self, ty: &CheckedType, own: &CheckedType) -> bool {
+        let read = self.read_for_choice(ty);
+        let mut trial = self.clone();
+        trial.meet(&read, own).is_ok() && trial.with_widths(&read).fits(&trial.with_widths(own))
+    }
+
+    /// `ty` read with every width still open given the default `f64` (§1.4.2): what a choice no `impl` takes names.
     fn default_reading(&self, ty: &CheckedType) -> CheckedType {
         let read = self.read_for_choice(ty);
         let mut substitution = Substitution::new();
@@ -337,26 +340,22 @@ impl FloatVariables {
         substitution.apply(&read)
     }
 
-    /// The one choice of a float width among alternatives (the `impl`s of a method, of a bound, of a trait called by its path):
-    /// `offered` pairs each of the `readings` of `ty` with what the alternatives give it (`None` when none takes it). When
-    /// every float type is given the same, nothing is chosen and the width stays open (`impl<const N: usize> Float<N>`). When
-    /// one reading is given anything, it is the type, and its widths are settled here, the one write of a choice, so the
-    /// literal, the values made of it and the elaboration all read that width. Two are `E0181` (§1.4.4), never the default.
-    pub(in crate::types) fn choose<K: PartialEq>(&mut self, ty: &CheckedType, offered: Vec<(CheckedType, Option<K>)>) -> WidthChoice {
-        let unchosen = offered.first().is_some_and(|(_, first)| first.is_some() && offered.iter().all(|(_, given)| given == first));
-        if unchosen {
-            return WidthChoice::Open(self.read_for_choice(ty));
-        }
-        let mut taken: Vec<CheckedType> = offered.into_iter().filter_map(|(reading, given)| given.map(|_| reading)).collect();
-        match taken.len() {
+    /// The one choice of a float width among `impl`s (of a method, of a bound, of a trait called by its path): `taking` holds,
+    /// for each `impl` that takes `ty` (`takes_as`), the self type it reads `ty` as. One `impl` is the type: `ty` meets its self
+    /// type here, the one write of a choice, so the widths it fixes are settled and those it leaves generic stay open, tied as
+    /// its parameters tie them; the literal, the values made of it and the elaboration all read that. None leaves the default
+    /// `f64` for the caller's refusal. Two are `E0181` (§1.4.4), never the first or the default.
+    pub(in crate::types) fn choose(&mut self, ty: &CheckedType, mut taking: Vec<CheckedType>) -> WidthChoice {
+        match taking.len() {
             0 => WidthChoice::Untaken(self.default_reading(ty)),
             1 => {
-                let one = taken.remove(0);
-                // the reading agrees with `ty` at every open width by construction: the meet settles them and cannot conflict
-                let _agreed = self.meet(ty, &one);
-                WidthChoice::Chosen(one)
+                let own = taking.remove(0);
+                let read = self.read_for_choice(ty);
+                // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
+                let _agreed = self.meet(&read, &own);
+                WidthChoice::Chosen(self.with_widths(&read))
             }
-            _ => WidthChoice::Several(taken),
+            _ => WidthChoice::Several(taking.iter().map(|own| self.with_widths(own)).collect()),
         }
     }
 

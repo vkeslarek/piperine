@@ -269,23 +269,54 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// `ty`, an argument for a parameter with `bounds`, as the bounds judge it, by the one choice of a float width
-    /// (`FloatVariables::choose`): a width a `let` defaulted is `f64`; an open one stays open when every float type meets the
-    /// bounds alike (`impl<const N: usize> Add for Float<N>`); of the float types only some meet, the one is its type, settled,
-    /// and two are `E0181` at the call naming them (§1.4.4), never the default.
-    fn open_floats_for_bounds(&mut self, ty: &CheckedType, (bounds, device): (&[GenericBound], &Substitution), parameter: &str, (file, span): (FileId, Span)) -> CheckedType {
-        let Some(readings) = self.state.floats.readings(ty) else { return self.state.floats.read_for_choice(ty) };
-        let offered: Vec<(CheckedType, Option<Vec<Vec<DeclarationId>>>)> = readings.into_iter().map(|reading| {
-            let met: Option<Vec<Vec<DeclarationId>>> = bounds.iter().map(|bound| BoundCheck::under(self, device.clone()).meeting(&reading, bound)).collect();
-            (reading, met)
-        }).collect();
-        match self.state.floats.choose(ty, offered) {
-            WidthChoice::Open(read) | WidthChoice::Chosen(read) | WidthChoice::Untaken(read) => read,
-            WidthChoice::Several(several) => {
-                let message = format!("the bounds of `{parameter}` take a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", WidthChoice::names(&several, self.state.design));
-                self.coded(file, "E0181", span, message, "more than one float type meets the bounds");
-                several[0].clone()
+    /// (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2). For each trait bound the alternatives are its
+    /// `impl`s: the one that takes `ty` settles the widths it fixes and leaves those it keeps generic open, and the bounds of
+    /// its own parameters then choose the same way (`impl<T: Wd> Bx for T`); two that take it are `E0181` at the call naming
+    /// them (§1.4.4), never the first or the default; none leaves the default `f64` for `E0187`.
+    fn open_floats_for_bounds(&mut self, ty: &CheckedType, bounds: (&[GenericBound], &Substitution), parameter: &str, at: (FileId, Span)) -> CheckedType {
+        self.bound_choice(ty, bounds, parameter, at).unwrap_or_else(|several| several)
+    }
+
+    /// `open_floats_for_bounds`, with `Err` after the `E0181` that two `impl`s taking `ty` are, holding the first.
+    fn bound_choice(&mut self, ty: &CheckedType, (bounds, device): (&[GenericBound], &Substitution), parameter: &str, (file, span): (FileId, Span)) -> Result<CheckedType, CheckedType> {
+        let mut ty = self.state.floats.read_for_choice(ty);
+        for bound in bounds {
+            let Some(lookups) = self.state.floats.lookups(&ty) else { break };
+            let entries = BoundCheck::under(self, device.clone()).trait_impls(&lookups, bound);
+            if entries.is_empty() {
+                continue;
+            }
+            let taking: Vec<(DeclarationId, CheckedType, Substitution)> = entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, &ty).map(|(own, arguments_of)| (entry, own, arguments_of))).collect();
+            let chosen = (taking.len() == 1).then(|| (taking[0].0, taking[0].2.clone()));
+            match self.state.floats.choose(&ty, taking.into_iter().map(|(_, own, _)| own).collect()) {
+                WidthChoice::Chosen(read) => ty = read,
+                WidthChoice::Untaken(read) => return Ok(read),
+                WidthChoice::Several(several) => {
+                    let message = format!("the bounds of `{parameter}` take a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", WidthChoice::names(&several, self.state.design));
+                    self.coded(file, "E0181", span, message, "more than one impl meets the bounds");
+                    return Err(several[0].clone());
+                }
+            }
+            if let Some((entry, arguments_of)) = chosen {
+                self.open_floats_for_impl_bounds(entry, &arguments_of, (file, span)).map_err(|()| ty.clone())?;
+                ty = self.state.floats.read_for_choice(&ty);
             }
         }
+        Ok(self.state.floats.read_for_choice(&ty))
+    }
+
+    /// The bounds of the parameters of the `impl` `entry` a choice took, each parameter's value learned from the type it
+    /// took: a value that still holds an open float width chooses by them as every bound does (`open_floats_for_bounds`), so
+    /// `impl<T: Wd> Bx for T` given a literal chooses among the `impl`s of `Wd`. `Err` after an `E0181` of theirs.
+    pub(in crate::types) fn open_floats_for_impl_bounds(&mut self, entry: DeclarationId, arguments_of: &Substitution, (file, span): (FileId, Span)) -> Result<(), ()> {
+        let signature = GenericSignature::of(self.state.design, entry);
+        for own in signature.parameters() {
+            let Some(GenericValue::Type(value)) = arguments_of.get(own.declaration) else { continue };
+            if !own.bounds.is_empty() && self.state.floats.lookups(value).is_some() {
+                self.bound_choice(value, (&own.bounds, arguments_of), &own.name, (file, span)).map_err(|_| ())?;
+            }
+        }
+        Ok(())
     }
 
     /// Every argument satisfies every bound of its parameter (§3.8.7); one that does not is `E0187`

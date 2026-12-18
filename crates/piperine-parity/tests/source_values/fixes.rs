@@ -501,9 +501,10 @@ fn a_float_width_a_choice_takes_is_settled_in_a_param_and_a_body() {
     // type: `Gen { v: 0.1 }.gb()` with the one impl for `Gen<f32>` reads the `f32` `0.1` (round 3 read the `f64` bits as an
     // `f32`: 0 in a param value, ill-formed IR in a body), two literals take the mixed `P2<f64, f32>`, a written `f32` leaves
     // one impl of two, and `{ let x = 0.1; Wd::wd(x) }` takes the binding's `f64` (round 3: E0187). Each row reads 1 (1001 for
-    // the other width): 6 in a param value (a param default does not run a call by a trait's path yet, P0001 as on the base)
-    // and 8 in a body
-    for (top, wanted) in [("ParamBench", 6.0), ("BodyBench", 8.0)] {
+    // the other width). Round 5 (ruling f, the alternatives are impls): one generic impl over `P2<T, T>` is taken (round 4:
+    // E0181), and the one impl for the mixed `P5<f64, f32, f32, f32, f32>` takes five literals. 8 in a param value (a param
+    // default does not run a call by a trait's path yet, P0001 as on the base) and 10 in a body
+    for (top, wanted) in [("ParamBench", 8.0), ("BodyBench", 10.0)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("float_choices.msl", top));
     }
 }
