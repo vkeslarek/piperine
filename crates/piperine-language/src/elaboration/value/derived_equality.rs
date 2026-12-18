@@ -4,7 +4,7 @@
 //! `Binary` on two aggregates.
 
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, LevelPart, UnaryOp, ValueType};
 
 use super::compound::EnumLayout;
 use crate::elaboration::constants::EqualityPlan;
@@ -72,15 +72,30 @@ impl ValueLowering<'_, '_, '_> {
                 let parts = vec![(**element).clone(); *count as usize];
                 self.equal_fields(scope, expr, &parts, operands, PartRead::Element, origin)
             }
-            CheckedType::Enum(nominal) if own.optional_payload(self.state.design).is_none() => {
+            CheckedType::Enum(_) if let Some(payload) = own.optional_payload(self.state.design) => self.equal_options(scope, expr, payload, operands, origin),
+            CheckedType::Enum(nominal) => {
                 let variants = self.state.constants.variants_of(nominal.declaration);
                 self.equal_variants(scope, expr, own, &variants, operands, origin)
             }
             _ => {
-                self.refuse(scope.values.file, span, GenericsForm::DerivedEqualityOverOptionOfWrittenImpl);
+                self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
                 None
             }
         }
+    }
+
+    /// Two `Option`s, which value code holds as the pair (flag, payload), equal when both are `None`, or both are `Some` and their
+    /// payloads are equal as the payload type compares them: the two variants of an enum, with the tag the flag.
+    fn equal_options(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, payload: &CheckedType, (left, right): (LoweredExpr, LoweredExpr), origin: &IrOrigin) -> Option<LoweredExpr> {
+        let stored = self.stored_type(payload)?;
+        let half = |this: &mut Self, option: LoweredExpr, part: LevelPart, ty: ValueType| this.emit(Expression::OptionPart { option, part }, ty, origin.clone());
+        let (left_is, right_is) = (half(self, left, LevelPart::Is, ValueType::Bool), half(self, right, LevelPart::Is, ValueType::Bool));
+        let (first, second) = (half(self, left, LevelPart::Value, stored.clone()), half(self, right, LevelPart::Value, stored));
+        let payloads = self.equal_values(scope, expr, payload, (first, second), origin)?;
+        let falls = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
+        let both_some = self.emit(Expression::If { condition: right_is, then: payloads, otherwise: falls }, ValueType::Bool, origin.clone());
+        let right_none = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: right_is }, ValueType::Bool, origin.clone());
+        Some(self.emit(Expression::If { condition: left_is, then: both_some, otherwise: right_none }, ValueType::Bool, origin.clone()))
     }
 
     /// The parts `types` of two values joined by `&&`, each compared as its type compares it, read as `how` says. `true` for none.

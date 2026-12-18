@@ -570,7 +570,7 @@ fn a_cast_runs_the_as_impl_the_instance_picks_in_every_position() {
 }
 
 /// A derived `==` compares part by part, each part through its own impl (H.8 rule 2): a struct, a generic struct, an enum payload, a
-/// tuple, a nested struct and an array whose part writes an `impl PartialEq` that looks at `x` only (so `tag` differs and the
+/// tuple, a nested struct, an array and an `Option` whose part writes an `impl PartialEq` that looks at `x` only (so `tag` differs and the
 /// values are equal), directly and through a `T: PartialEq` bound, `!=` the negation, in a param, an analog body and a digital body.
 #[test]
 fn a_derived_equality_compares_each_part_through_its_own_impl_in_every_position() {
@@ -589,4 +589,7 @@ fn a_derived_equality_compares_each_part_through_its_own_impl_in_every_position(
     let nested = format!("{part}\n#[derive(Repr, PartialEq)] struct T2 {{ t: (V, u8) }}\n#[derive(Repr, PartialEq)] struct Outer {{ w: T2, n: u8 }}\n#[derive(Repr, PartialEq)] struct Row {{ a: [V; 2] }}");
     let by_nesting = [decide(&format!("same(Outer {{ w: T2 {{ t: ({one}, 2) }}, n: 1 }}, Outer {{ w: T2 {{ t: ({nine}, 2) }}, n: 1 }})"), "1.0"), decide(&format!("same(Outer {{ w: T2 {{ t: ({one}, 2) }}, n: 1 }}, Outer {{ w: T2 {{ t: ({nine}, 3) }}, n: 1 }})"), "100.0"), decide(&format!("same(Row {{ a: [{one}, {one}] }}, Row {{ a: [{nine}, {one}] }})"), "10.0"), decide(&format!("same(Row {{ a: [{one}, {one}] }}, Row {{ a: [{nine}, {other}] }})"), "1000.0")].join(" + ");
     BoundDispatchDesign::assert_in_every_position(&nested, &by_nesting, 11.0);
+    let optional = format!("{part}\n#[derive(Repr, PartialEq)] struct W {{ o: V? }}\nfn some(x: f64, t: u8) -> W {{ W {{ o: Some(V {{ x: x, tag: t }}) }} }}\nfn none() -> W {{ W {{ o: None }} }}");
+    let by_option = [decide("some(1.0, 1) == some(1.0, 9)", "1.0"), decide("some(1.0, 1) == some(2.0, 1)", "10.0"), decide("some(1.0, 1) == none()", "100.0"), decide("none() == some(1.0, 1)", "1000.0"), decide("none() == none()", "10000.0"), decide("same(some(1.0, 1), some(1.0, 9))", "100000.0"), decide("some(1.0, 1) != some(2.0, 1)", "1000000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(&optional, &by_option, 1_110_001.0);
 }
