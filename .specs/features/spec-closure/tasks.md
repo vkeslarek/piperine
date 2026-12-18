@@ -6345,7 +6345,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C76 (NAME-07 AC 7): `generics::name07_ac7_two_traits_give_one_type_function_same` passes (`transpile-print`)
+- [x] C76 (NAME-07 AC 7): `generics::name07_ac7_two_traits_give_one_type_function_same` passes (`transpile-print`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/print/generics.rs`
 **Gate**: Build; Run transpile-print

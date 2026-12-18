@@ -186,7 +186,8 @@ fn a_bound_that_writes_the_trait_arguments_picks_the_impl_of_that_list() {
     // the result its type)
     let items = "trait Convert<T> { fn to(self) -> T; }\nstruct Cell;\nimpl Convert<f64> for Cell { fn to(self) -> f64 { 1.5 } }\nimpl Convert<u8> for Cell { fn to(self) -> u8 { 7 } }\nfn as_real<C: Convert<f64>>(c: C) -> f64 { c.to() }\nfn as_byte<C: Convert<u8>>(c: C) -> u8 { c.to() }";
     let ir = IrFunctions::of(items, "v(o) +> as_real(Cell) + as_byte(Cell) as f64;");
-    assert_eq!(IrFunctions::names(&ir), ["as_real::<Cell>", "Cell.to::<f64>", "as_byte::<Cell>", "Cell.to::<u8>"]);
+    // re-pinned by T180: an impl function's name carries the path of its trait (`FunctionName`)
+    assert_eq!(IrFunctions::names(&ir), ["as_real::<Cell>", "Cell.Convert.to::<f64>", "as_byte::<Cell>", "Cell.Convert.to::<u8>"]);
 }
 
 #[test]

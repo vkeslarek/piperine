@@ -443,7 +443,8 @@ fn an_inlined_call_binds_each_parameter_by_its_slot() {
     // A function inlined at its call binds each parameter to the argument of its slot in the checker's binding (§3.2): the
     // named `c: W(3.0)` binds `c`, not the next parameter by position, and the `b` left out is `Omittable::omitted()`.
     let ir = SourceElaboration::ir(INLINED, "Top");
+    // re-pinned by T180: an impl function's name carries the path of its trait (`FunctionName`)
     let printed = ir.print_structural();
-    assert!(printed.contains("let scaled.b = W.omitted(); let scaled.c = (W(3.0) : t0);"), "`b` is `Omittable::omitted()`, `c` the argument named for it:\n{printed}");
-    assert!(printed.contains("fn W.omitted() -> t0\n  (W(5.0) : t0)"), "{printed}");
+    assert!(printed.contains("let scaled.b = \"W.std::traits::Omittable.omitted\"(); let scaled.c = (W(3.0) : t0);"), "`b` is `Omittable::omitted()`, `c` the argument named for it:\n{printed}");
+    assert!(printed.contains("fn \"W.std::traits::Omittable.omitted\"() -> t0\n  (W(5.0) : t0)"), "{printed}");
 }

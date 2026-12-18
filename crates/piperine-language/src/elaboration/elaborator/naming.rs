@@ -1,7 +1,8 @@
 //! The names the elaborator gives what it lowers: the qualified name of an `impl` item, of a closure and of an instance.
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericArgumentNode};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericArgumentNode, Reflect};
 use crate::types::GenericSignature;
+use piperine_ir::FunctionName;
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -15,8 +16,8 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.state.design.declaration_data(function).parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(parent).generics_span.is_some())
     }
 
-    /// The name of `function` as written; a function of an `impl` with no parameters is named by the type the `impl` is for, `Sq.area`, so
-    /// two types giving one method name stay two IR functions.
+    /// The name of `function` as written; a function of an `impl` is named by the type the `impl` is for and the trait it implements,
+    /// `Sq.shapes::Area.area` (`FunctionName`), so two types, and two traits, giving one method name stay two IR functions.
     pub(in crate::elaboration) fn impl_qualified_name(&self, function: DeclarationId) -> String {
         let data = self.state.design.declaration_data(function);
         let own = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
@@ -29,33 +30,31 @@ impl<'d, 't> Elaboration<'d, 't> {
             return own;
         }
         let suffix = self.trait_arguments_suffix(parent);
-        // a trait `impl`'s item beside an inherent item of its name on the same type (`S::z` and `<S as A>::z`) is named by its
-        // trait too, so the two print apart
-        let own = match self.inherent_twin_trait(parent, &own) {
-            Some(trait_name) => format!("{trait_name}.{own}"),
-            None => own,
-        };
+        let trait_path = self.implemented_trait_path(parent);
         // the type as written, under no substitution: the name of an instance is the same wherever it is asked
         match self.state.constants.written_as_declared(owner.self_value_type) {
-            Some(ty) => format!("{}.{own}{suffix}", ty.source_name(self.state.design)),
+            Some(ty) => FunctionName::of(&ty.source_name(self.state.design), trait_path.as_deref(), &own, &suffix),
             None => match self.nature_target_name(parent) {
-                Some(nature) => format!("{nature}.{own}{suffix}"),
+                Some(nature) => FunctionName::of(&nature, trait_path.as_deref(), &own, &suffix),
                 None => own,
             },
         }
     }
 
-    /// The name of the trait the `impl` `owner` implements, when an inherent `impl` for the same type also writes an item named
-    /// `name`; `None` for an inherent `impl`, and for a trait `impl` whose item has no inherent twin.
-    fn inherent_twin_trait(&self, owner: DeclarationId, name: &str) -> Option<String> {
-        let design = self.state.design;
-        let impls = self.state.impls.impls();
-        let entry = impls.iter().find(|entry| entry.declaration == owner && !entry.derived)?;
-        let trait_declaration = entry.trait_declaration?;
-        let twin = impls.iter().filter(|other| other.trait_declaration.is_none() && !other.derived && other.target == entry.target).any(|other| {
-            design.declaration_data(other.declaration).children.iter().any(|child| design.declaration_data(*child).name.as_ref().is_some_and(|written| written.text == name))
-        });
-        twin.then(|| design.declaration_data(trait_declaration).name.as_ref().map_or_else(String::new, |written| written.text.clone()))
+    /// The path of the trait the `impl` `owner` implements (`declaration_path`), so two traits that give one type an item of one
+    /// name, and two traits of one name in two modules, are two functions; `None` for an inherent `impl` and for one the library
+    /// derives.
+    fn implemented_trait_path(&self, owner: DeclarationId) -> Option<String> {
+        let entry = self.state.impls.impls().iter().find(|entry| entry.declaration == owner && !entry.derived)?;
+        Some(self.declaration_path(entry.trait_declaration?))
+    }
+
+    /// The path of the declaration `decl` as the arena names it: its qualified name, prefixed with `std::` when the library
+    /// declares it, so a project's own `ops::Add` is not the library's `std::ops::Add`.
+    fn declaration_path(&self, decl: DeclarationId) -> String {
+        let declaration = self.state.design.declaration(decl);
+        let qualified = declaration.qualified_name();
+        if declaration.owning_crate().is_std() { format!("std::{qualified}") } else { qualified }
     }
 
     /// The name of the item a closure is written in: two items each have a `closure$0`, so the instance names the item too.

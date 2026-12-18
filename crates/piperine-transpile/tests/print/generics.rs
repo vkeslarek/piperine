@@ -11,7 +11,7 @@ use piperine_parity::mixed_design;
 use single_body::Alone;
 use devices::{Devices, ExpressionBuilder};
 use digital::{DigitalExpressionBuilder, ValueAliases};
-use piperine_ir::{Addend, Branch, BranchKind, BodyId, BodyNode, BodySpec, InstanceSpec, NodeRef, NodeRole, Operator, QuantityRole, Statement, Terminal};
+use piperine_ir::{FunctionName, Addend, Branch, BranchKind, BodyId, BodyNode, BodySpec, InstanceSpec, NodeRef, NodeRole, Operator, QuantityRole, Statement, Terminal};
 use piperine_transpile::Transpiler;
 use std::sync::Arc;
 use piperine_ir::{Derives, Expression, TypeFieldsForm, BuildFunctionSpec, GenericInstance, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
@@ -322,4 +322,45 @@ fn a_cased_name_is_spelled_once() {
         assert_eq!(Text::characters_walked() - before, name.chars().count() as u64, "`{name}` is walked once, one character at a time");
         assert_eq!(spelled, ChainedSpelling::of(name), "`{name}` is spelled as one replacement per mark spells it");
     }
+}
+
+/// Zero-argument functions of one type named as the front end names the items of its traits, built by hand.
+struct TraitItems;
+
+impl TraitItems {
+    /// The design of one function `fn <name>() -> f64 { <value> }` for each `(name, value)`.
+    fn design(items: &[(String, f64)]) -> Ir {
+        let mut b = IrBuilder::new();
+        for (k, (name, value)) in items.iter().enumerate() {
+            let line = 10 + k as u32;
+            let body = DigitalExpressionBuilder::new(&mut b, FILE, line, 5).real(*value);
+            b.function(BuildFunctionSpec { name: name.clone(), origin: Instances::origin(line), params: vec![], return_type: ValueType::F64, locals: vec![], body });
+        }
+        Alone::finish(b)
+    }
+
+    /// What the program built from `items` prints: the value each function gives, in order, one a line; the printed Rust
+    /// names must be distinct for the program to build.
+    fn run(items: &[(String, f64)]) -> Vec<String> {
+        let ir = Self::design(items);
+        assert_eq!(ir.check(), vec![], "{ir}");
+        let texts: Vec<String> = ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))).collect();
+        let spelled: Vec<String> = items.iter().map(|(name, _)| Text::identifier(name)).collect();
+        let distinct: std::collections::BTreeSet<&String> = spelled.iter().collect();
+        assert_eq!(distinct.len(), items.len(), "every name prints as its own Rust name: {spelled:?}");
+        let calls: String = spelled.iter().map(|name| format!("    println!(\"{{}}\", {name}::<f64>());\n")).collect();
+        let out = Probe::run(&texts, &format!("fn main() {{\n{calls}}}\n"));
+        out.lines().map(str::to_string).collect()
+    }
+}
+
+#[test]
+fn name07_ac7_two_traits_give_one_type_function_same() {
+    // NAME-07 AC 7 (CD-18): `impl A for Cell { fn get }` and `impl B for Cell { fn get }` are two IR functions, named by their
+    // trait, and both compile and run their own body
+    let items = [(FunctionName::of("Cell", Some("m::A"), "get", ""), 1.5), (FunctionName::of("Cell", Some("m::B"), "get", ""), 2.5)];
+    assert_eq!(TraitItems::run(&items), ["1.5", "2.5"]);
+    // an inherent `get` beside them is a third
+    let with_inherent = [items[0].clone(), items[1].clone(), (FunctionName::of("Cell", None, "get", ""), 3.5)];
+    assert_eq!(TraitItems::run(&with_inherent), ["1.5", "2.5", "3.5"]);
 }
