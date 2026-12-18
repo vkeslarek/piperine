@@ -43,7 +43,7 @@
 | C15 | `source_generics.rs` `a_hand_written_repr_carries_its_own_layout`; `composite_shape.rs` `a_hand_written_repr_is_one_leaf_of_its_width`; ir `a_type_instance_and_a_hand_written_repr_are_built_checked_and_printed` | yes |
 | C16 | `source_generics.rs` `a_decode_returning_none_is_returned_to_the_caller` | yes |
 | C17 | `source_generics.rs` `generic_structs_and_enums_instantiate_per_argument_list` | yes |
-| C18 | `source_generics.rs` `a_generic_repr_instance_is_laid_out_per_section_2`; `types_generics.rs` `a_generic_repr_type_over_an_argument_without_repr_is_e0110` | yes |
+| C18 | `source_generics.rs` `a_generic_repr_instance_is_laid_out_per_section_2`; `types_generics.rs` `a_generic_repr_type_over_an_argument_without_repr_is_refused_where_a_repr_is_needed` | yes |
 | C19 | `types_generics.rs` `a_generic_body_is_checked_once_at_its_definition` | yes |
 | C20 | `types_generics.rs` `a_member_no_bound_gives_is_refused_at_the_definition` | yes - codes and the named bound asserted per case |
 | C21 | `elab_generics.rs` `instantiation_errors_name_the_item_and_its_arguments` | yes |

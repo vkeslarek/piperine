@@ -170,8 +170,11 @@ impl AnalogLowering<'_, '_, '_> {
     fn checked_has_repr(&self, checked: &CheckedType) -> bool {
         match checked {
             CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => true,
-            CheckedType::Enum(nominal) | CheckedType::Struct(nominal) => self.declares_repr(nominal.declaration),
-            CheckedType::Array(element, _) | CheckedType::Option(element) => self.checked_has_repr(element),
+            CheckedType::Enum(nominal) | CheckedType::Struct(nominal) => self.declares_repr(nominal.declaration) && nominal.arguments.iter().all(|argument| match argument {
+                crate::types::GenericValue::Type(held) => self.checked_has_repr(held),
+                _ => true,
+            }),
+            CheckedType::Array(element, _) => self.checked_has_repr(element),
             CheckedType::Tuple(parts) => parts.iter().all(|part| self.checked_has_repr(part)),
             _ => false,
         }

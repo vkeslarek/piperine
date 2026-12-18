@@ -74,14 +74,15 @@ fn a_type_generic_read_as_a_value_is_refused() {
 fn call02_ac3_type_none_float_literal_fixed_only_later() {
     // §1.4.4: the type of `None`, `[]` or a float literal that only a later use fixes is `E0181`; the unsuffixed integer literal
     // and the closure parameter stay inferred from later uses
-    let none = "the type of `None` is fixed by no position: write it where an `Option<T>` is expected, a later use does not give it one (§1.4.4)";
+    // `None` is a variant of a generic enum like any other: its type parameter is the general `E0181` (no rule of its own, NAME-13)
+    let none = "cannot infer the type parameter `T` of `Option`: no argument or expected type gives it; write it as `Option::<..>` (§3.8.7)";
     let empty = "an empty array has no element type: write the type where it is used (§1.4.4)";
     let float = "the type of `x` is fixed only by a later use, as `f32`: a float literal has its default type `f64` (write the literal where `f32` is required, or type `x`, §1.4.4)";
     for (body, code, message) in [
         ("let n = None; let m: u8? = n;", "E0181", none),
         ("let e = []; let f: [f64; 0] = e;", "E0181", empty),
         ("let x = 1.5; let y: f32 = x;", "E0181", float),
-        ("let m: u8 = None;", "E0180", "mismatched types: expected `u8`, found `None`"),
+        ("let m: u8 = None;", "E0180", "mismatched types: expected `u8`, found `Option<T>`"),
     ] {
         let found = CheckedSource::messages(&CheckedSource::standard_body_diagnostics(ITEMS, body).1);
         assert_eq!(found, [(code.to_string(), message.to_string())], "{body}");

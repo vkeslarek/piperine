@@ -850,7 +850,7 @@ Quantity	ReflectedQuantity	type	piperine-language	crates/piperine-language/src/p
 Resolution	PomResolution	type	piperine-language	crates/piperine-language/src/pom/resolution.rs		T131
 Frame	NameFrame	type	piperine-language	crates/piperine-language/src/pom/resolve/names.rs		T131
 Continuity	AnalogContinuity	type	piperine-language	crates/piperine-language/src/types/analog/continuity.rs		T131
-Method	CalleeMethod	type	piperine-language	crates/piperine-language/src/types/callee.rs		T131
+Method	CalleeMethod	type	piperine-language	crates/piperine-language/src/pom/intrinsic_binding.rs		T131
 Step	ElementTargetStep	type	piperine-language	crates/piperine-language/src/types/carrier/element_target.rs		T131
 Context	TypeCheckContext	type	piperine-language	crates/piperine-language/src/types/check.rs		T131
 Bound	GenericBound	type	piperine-language	crates/piperine-language/src/types/generics/generics.rs		T131

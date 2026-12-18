@@ -50,9 +50,6 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         if self.refuse_forward(file, *callee, args) { return None; }
-        if self.callee_resolution(*callee).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) {
-            return self.some(expr, args, None);
-        }
         if let Some(found) = self.call_by_declaration(expr, *callee, args) {
             return found;
         }

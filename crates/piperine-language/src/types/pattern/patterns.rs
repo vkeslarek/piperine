@@ -8,7 +8,7 @@
 use crate::refusal::forms::PatternForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOperator};
+use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOperator};
 
 use super::PatternTyping;
 use super::cover::{Coverage, Covers};
@@ -69,18 +69,6 @@ impl PatternTyping<'_, '_> {
             }
             BodyPatternKind::Literal(expr) => self.literal_pattern(file, node.span, *expr, scrut),
             BodyPatternKind::Range { low: lo, high: hi, inclusive } => self.range_pattern(file, node.span, *lo, *hi, *inclusive, scrut),
-            BodyPatternKind::TupleStruct { path, patterns: pats } if self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.resolution, LanguageItem::OptionSome)) => {
-                let CheckedType::Option(inner) = scrut else {
-                    self.checker.mismatch_text(file, node.span, &scrut.name(self.checker.state.design), "an `Option`");
-                    return None;
-                };
-                let [p] = pats.as_slice() else {
-                    self.mismatch_text(file, node.span, "`Some` of one pattern", &format!("`Some` of {}", pats.len()));
-                    return None;
-                };
-                let payload = self.pattern(file, *p, inner)?;
-                Some(Matched { covers: vec![Covers::Some(payload.covers)], bound: payload.bound })
-            }
             BodyPatternKind::Or(alternatives) => self.or_pattern(file, node.span, alternatives, scrut),
             BodyPatternKind::Tuple(pats) => self.tuple_pattern(file, node.span, pats, scrut),
             BodyPatternKind::TupleStruct { path, patterns: pats } => self.constructor_pattern(file, node.owner, node.span, *path, pats, scrut),
@@ -276,13 +264,6 @@ impl PatternTyping<'_, '_> {
     /// A path pattern: a unit variant of the scrutinee's enum, a constant of its type, or `None`.
     fn path_pattern(&mut self, file: FileId, span: Span, res: PomResolution, scrut: &CheckedType) -> Option<Matched> {
         match res {
-            res if self.state.design.language_items().names(res, LanguageItem::OptionNone) => match scrut {
-                CheckedType::Option(_) => Some(Matched::covering(Covers::Nothing)),
-                other => {
-                    self.checker.mismatch_text(file, span, &other.name(self.checker.state.design), "`None`");
-                    None
-                }
-            },
             PomResolution::Declaration(d) => match self.state.design.declaration_data(d).kind.clone() {
                 DeclarationKind::Variant(_) => {
                     let parent = self.state.design.declaration_data(d).parent?;

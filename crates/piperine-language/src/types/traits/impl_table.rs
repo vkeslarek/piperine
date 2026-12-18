@@ -269,8 +269,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Integer { signed: true }, CheckedType::Integer(_) | CheckedType::GenericInteger { signed: true, .. }) => true,
             (ImplTarget::Float, CheckedType::F16 | CheckedType::F32 | CheckedType::F64 | CheckedType::F128 | CheckedType::GenericFloat { .. }) => true,
             (ImplTarget::Array, CheckedType::Array(..)) => true,
-            // `Option`, `Range` and `Iterator` are declarations of `std` the checker holds as its own types
-            (ImplTarget::Declared(decl), CheckedType::Option(_)) => self.design.language_items().item(*decl) == Some(LanguageItem::Option),
+            // `Range` and `Iterator` are declarations of `std` the checker holds as its own types
             (ImplTarget::Declared(decl), CheckedType::Range { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Range),
             (ImplTarget::Declared(decl), CheckedType::Iterator { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Iterator),
             (ImplTarget::Blanket(_), _) => true,
@@ -339,7 +338,7 @@ impl<'d> ImplTable<'d> {
             BodyTypeKind::Path(path) => path,
             BodyTypeKind::Array { .. } => return ImplTarget::Array,
             // `T?` is `Option<T>` in every type position (Appendix B, `type`)
-            BodyTypeKind::Optional(_) => return design.language_items().declaration(LanguageItem::Option).map_or(ImplTarget::Other, ImplTarget::Declared),
+            BodyTypeKind::Optional(_) => return design.language_items().optional_type_declaration().map_or(ImplTarget::Other, ImplTarget::Declared),
             _ => return ImplTarget::Other,
         };
         match design.path_node(*path).segments.last().map(|segment| segment.resolution) {

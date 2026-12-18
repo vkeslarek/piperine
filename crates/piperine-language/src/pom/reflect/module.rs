@@ -285,7 +285,7 @@ impl<'d> ReflectedParam<'d> {
         self.data().where_.map(|e| self.declaration.design().expression(e))
     }
 
-    /// No default, and a type that is not the `Option` of `std/option.msl` (§3.2.7).
+    /// No default, and a type that is neither `Option<t>` nor `t?` of `std/option.msl` (§3.2.7).
     pub fn is_required(self) -> bool {
         if self.data().default.is_some() {
             return false;
@@ -293,6 +293,8 @@ impl<'d> ReflectedParam<'d> {
         let design = self.declaration.design();
         match &design.type_node(self.data().value_type).kind {
             BodyTypeKind::Path(p) => design.path_node(*p).segments.last().is_none_or(|s| !design.language_items().names(s.resolution, LanguageItem::Option)),
+            // `t?` is the same type as `Option<t>`: omitting it is allowed
+            BodyTypeKind::Optional(_) => false,
             _ => true,
         }
     }

@@ -141,7 +141,7 @@ impl AnalogLowering<'_, '_, '_> {
                 let text = self.digital().text_of(scope, init)?;
                 scope.digital.texts.insert(binding, text);
             }
-            Some(CheckedType::Option(_)) => {
+            Some(ty) if ty.is_optional(self.state.design) => {
                 let pair = self.values().lower_option(scope, init)?;
                 scope.analog.option_values.insert(binding, (pair.is, pair.value));
             }

@@ -31,8 +31,9 @@ impl FunctionLowering<'_, '_, '_> {
         for param in declared {
             // An `Option<T>` parameter is two: `name.is` and `name.val` (§3.2), read as the pair
             // of an `Option` local.
-            if let Some(CheckedType::Option(payload)) = self.typed_local(param) {
-                let Some(payload) = self.value_type(&payload) else {
+            let local = self.typed_local(param);
+            if let Some(payload) = local.as_ref().and_then(|ty| ty.optional_payload(design)) {
+                let Some(payload) = self.value_type(payload) else {
                     self.elaboration.refuse(data.file, self.state.design.declaration_data(param).span, ValueForm::OptionParameterWhosePayloadHasNoValue);
                     ok = false;
                     continue;
@@ -57,7 +58,7 @@ impl FunctionLowering<'_, '_, '_> {
         // The declared result is checked for a type the IR has; the variant's result is its body's.
         let declared_ret = match f.return_type {
             // an `Option` result is two IR functions (`returns.rs`), each with the type of its half
-            Some(ty) if matches!(self.typed_written(ty), Some(CheckedType::Option(_))) => true,
+            Some(ty) if self.typed_written(ty).is_some_and(|written| written.is_optional(self.state.design)) => true,
             Some(ty) => self.lower_type(data.file, ty).is_some(),
             None => true,
         };

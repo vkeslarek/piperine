@@ -21,7 +21,6 @@ impl HeaderOverlap {
             (CheckedType::Struct(first), CheckedType::Struct(second)) | (CheckedType::Enum(first), CheckedType::Enum(second)) | (CheckedType::Module(first), CheckedType::Module(second)) => {
                 first.declaration == second.declaration && first.arguments.iter().zip(&second.arguments).all(|(first, second)| Self::values(first, second))
             }
-            (CheckedType::Option(first), CheckedType::Option(second)) => Self::between(first, second),
             (CheckedType::Tuple(first), CheckedType::Tuple(second)) => first.len() == second.len() && first.iter().zip(second).all(|(first, second)| Self::between(first, second)),
             (CheckedType::Array(first, first_length), CheckedType::Array(second, second_length)) => Self::between(first, second) && first_length.overlaps(second_length),
             (CheckedType::GenericInteger { signed: first, .. }, CheckedType::GenericInteger { signed: second, .. }) => first == second,

@@ -4,7 +4,7 @@ use piperine_ir::{TypeConstant};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
-use crate::types::{CalleeMethod, CheckedType};
+use crate::types::CalleeMethod;
 
 impl ConstEval<'_, '_> {
     /// `Some(x)` or `None` named as a value; `None` for any other call or name.
@@ -23,7 +23,7 @@ impl ConstEval<'_, '_> {
     /// `expect`, `unwrap_or`, `unwrap_or_else`, `map`, `and_then` and `or` over a composite
     /// `Option`; `None` for any other method.
     pub(super) fn option_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        if !matches!(method, CalleeMethod::IsSome | CalleeMethod::IsNone | CalleeMethod::Unwrap | CalleeMethod::Expect | CalleeMethod::UnwrapOr | CalleeMethod::UnwrapOrElse | CalleeMethod::Map | CalleeMethod::AndThen | CalleeMethod::Or) || !matches!(self.typed(recv), Some(CheckedType::Option(_))) {
+        if !matches!(method, CalleeMethod::IsSome | CalleeMethod::IsNone | CalleeMethod::Unwrap | CalleeMethod::Expect | CalleeMethod::UnwrapOr | CalleeMethod::UnwrapOrElse | CalleeMethod::Map | CalleeMethod::AndThen | CalleeMethod::Or) || !self.typed(recv).is_some_and(|ty| ty.is_optional(self.design)) {
             return None;
         }
         Some(self.run_option_row(expr, method, recv, args, bindings))

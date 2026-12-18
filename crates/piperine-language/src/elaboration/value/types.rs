@@ -133,6 +133,9 @@ impl ValueLowering<'_, '_, '_> {
             }
             next += 1;
         }
+        // the enum `T?` is lowered as a presence and a payload, never as an entry of the arena
+        let design = self.state.design;
+        found.retain(|nominal| !CheckedType::Enum(nominal.clone()).is_optional(design));
         found
     }
 
@@ -159,7 +162,8 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn register_instances(&mut self, ty: &CheckedType) {
         let mut found = Vec::new();
         ty.generic_instances(&mut found);
-        for nominal in found {
+        let design = self.state.design;
+        for nominal in found.into_iter().filter(|nominal| !CheckedType::Enum(nominal.clone()).is_optional(design)) {
             self.register_instance(&nominal);
         }
     }
@@ -225,9 +229,9 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The IR type of a field: the type a value of it has, `Option` held as one value.
     fn field_type(&self, ty: &CheckedType) -> ValueType {
-        match ty {
-            CheckedType::Option(inner) => ValueType::Option(Box::new(self.field_type(inner))),
-            other => self.value_type(other).unwrap_or(ValueType::Unit),
+        match ty.optional_payload(self.state.design) {
+            Some(inner) => ValueType::Option(Box::new(self.field_type(inner))),
+            None => self.value_type(ty).unwrap_or(ValueType::Unit),
         }
     }
 
@@ -237,7 +241,7 @@ impl ValueLowering<'_, '_, '_> {
     /// value has.
     pub(in crate::elaboration) fn stored_type(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
-            CheckedType::Option(inner) => self.stored_type(inner).map(|inner| ValueType::Option(Box::new(inner))),
+            CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.state.design) => self.stored_type(inner).map(|inner| ValueType::Option(Box::new(inner))),
             CheckedType::Tuple(items) => items.iter().map(|item| self.stored_type(item)).collect::<Option<Vec<_>>>().map(ValueType::Tuple),
             CheckedType::Array(element, Length::Fixed(length)) => self.stored_type(element).map(|element| ValueType::Array(Box::new(element), *length)),
             other => self.value_type(other),
@@ -270,7 +274,8 @@ impl ValueLowering<'_, '_, '_> {
         match ty {
             CheckedType::Tuple(items) => items.iter().all(|item| self.default_is_derived(item)),
             // the IR reads an `Option` by its payload, as it reads an array by its element
-            CheckedType::Array(element, _) | CheckedType::Option(element) => self.default_is_derived(element),
+            CheckedType::Array(element, _) => self.default_is_derived(element),
+            CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.state.design) => self.default_is_derived(inner),
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 self.state.types.derives(nominal.declaration, LanguageItem::Default)
                     && self.state.types.instance_fields(nominal.declaration, nominal).iter().all(|field| self.default_is_derived(&field.value_type))

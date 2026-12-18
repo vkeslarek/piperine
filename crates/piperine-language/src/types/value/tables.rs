@@ -69,6 +69,9 @@ pub(in crate::types) struct ValueTables {
     /// the items of a tuple or an array), each with the types it may take there: inferring one types it at that position
     /// (`typed_at_lift_site`), so the form's type is read from parts typed once.
     pub(super) lift_parts: BTreeMap<BodyExpressionId, LiftAlternatives>,
+    /// Inside the parts of one form at a `Lift` position: whether a part already reported the ambiguity of the lift, which the
+    /// other parts then leave to it (one finding for the one position); `None` outside such a form.
+    pub(super) part_ambiguous_reported: Option<bool>,
     /// What the parts of the argument being typed at a `Lift` position leave of the types it may be (`lifted_argument`).
     pub(super) lift_choice: Option<LiftChoice>,
     /// The enums whose variants are typed (`enums.rs`).
@@ -142,11 +145,6 @@ impl LiftAlternatives {
         self.own.as_ref().or(self.accepted.first().map(|(_, ty)| ty))
     }
 
-    /// Every type the value may take, its own first.
-    pub(in crate::types) fn types(&self) -> Vec<CheckedType> {
-        self.own.iter().chain(self.accepted.iter().map(|(_, ty)| ty)).cloned().collect()
-    }
-
     /// Whether no type reaches the value.
     pub(in crate::types) fn is_empty(&self) -> bool {
         self.own.is_none() && self.accepted.is_empty()
@@ -173,6 +171,7 @@ impl Default for ValueTables {
             defaulted_floats: BTreeSet::new(),
             float_defaults: BTreeSet::new(),
             lift_parts: BTreeMap::new(),
+            part_ambiguous_reported: None,
             lift_choice: None,
             fills: BTreeMap::new(),
             deferred: BTreeSet::new(),
@@ -288,12 +287,6 @@ impl ValueTables {
     /// The type the context expects of the call `expr`, handed down by `check_as`; taken once.
     pub(in crate::types) fn take_expected_call_type(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty)
-    }
-
-    /// The types `expr` may take when it is the argument being typed at a `Lift` position; taken once.
-    pub(in crate::types) fn take_lift_site(&mut self, expr: BodyExpressionId) -> Option<LiftAlternatives> {
-        let site = self.lift_site.take_if(|site| site.argument == expr)?;
-        Some(site.alternatives)
     }
 
     /// The types the call `expr`, an argument at a `Lift` position, may take, when it is one; taken once with the type it is

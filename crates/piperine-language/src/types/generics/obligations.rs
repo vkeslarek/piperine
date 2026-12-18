@@ -11,7 +11,7 @@ use crate::msl::Span;
 use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 
 use super::GenericsSolver;
-use crate::types::{ConstTerm, Length, Substitution, CheckedType};
+use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal, Substitution};
 
 /// One check a generic item owes at each instantiation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,6 +101,15 @@ impl GenericsSolver<'_, '_> {
         self.fold_lengths(&substitution.apply(ty), &substitution.const_values())
     }
 
+    /// `nominal` with the lengths its type arguments hold folded, as [`Self::fold_lengths`] does for any type.
+    fn fold_nominal_lengths(&self, nominal: &Nominal, values: &BTreeMap<DeclarationId, u128>) -> Nominal {
+        let arguments = nominal.arguments.iter().map(|argument| match argument {
+            GenericValue::Type(held) => GenericValue::Type(self.fold_lengths(held, values)),
+            other => other.clone(),
+        });
+        Nominal { declaration: nominal.declaration, arguments: arguments.collect() }
+    }
+
     /// Folds the lengths of `ty` that are expressions, with the const parameters in `values`.
     fn fold_lengths(&self, ty: &CheckedType, values: &BTreeMap<DeclarationId, u128>) -> CheckedType {
         match ty {
@@ -111,7 +120,8 @@ impl GenericsSolver<'_, '_> {
                 };
                 CheckedType::Array(Box::new(self.fold_lengths(element, values)), folded)
             }
-            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.fold_lengths(inner, values))),
+            CheckedType::Struct(nominal) => CheckedType::Struct(self.fold_nominal_lengths(nominal, values)),
+            CheckedType::Enum(nominal) => CheckedType::Enum(self.fold_nominal_lengths(nominal, values)),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.fold_lengths(item, values)).collect()),
             CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.fold_lengths(param, values)).collect(), Box::new(self.fold_lengths(ret, values)), capture.clone()),
             other => other.clone(),

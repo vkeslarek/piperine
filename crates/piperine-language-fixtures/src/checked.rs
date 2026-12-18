@@ -31,6 +31,23 @@ impl CheckedSource {
         design
     }
 
+    /// The type `held?` of the checked `design`, as the checker types it: the enum `std` declares for the form, applied to `held`.
+    pub fn optional_in(design: &Design, held: CheckedType) -> CheckedType {
+        CheckedType::optional(design, held).expect("std declares the enum `T?` stands for")
+    }
+
+    /// The payload of `ty` when it is the `held?` of the checked `design`; `None` for any other type.
+    pub fn optional_payload_in(design: &Design, ty: &CheckedType) -> Option<CheckedType> {
+        let CheckedType::Enum(nominal) = ty else { return None };
+        if design.language_items().optional_type_declaration() != Some(nominal.declaration) {
+            return None;
+        }
+        match nominal.arguments.as_slice() {
+            [piperine_language::types::GenericValue::Type(held)] => Some(held.clone()),
+            _ => None,
+        }
+    }
+
     /// The diagnostics of checking `Top`, as `(code, message)`; empty when the check passes.
     pub fn outcome(src: &str) -> Vec<(String, String)> {
         match Types::check(&Self::design_of(src), "Top") {

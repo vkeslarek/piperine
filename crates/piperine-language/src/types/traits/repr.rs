@@ -92,7 +92,8 @@ impl TraitTyping<'_, '_> {
         }
         let Some(width) = self.hand_written_levels(&own) else { return };
         let levels = CheckedType::array(CheckedType::Bool, u64::from(width));
-        let expected = [(LanguageItem::ReprEncode, CheckedType::Fn(vec![own.clone()], Box::new(levels.clone()), Capture::nothing())), (LanguageItem::ReprDecode, CheckedType::Fn(vec![levels], Box::new(CheckedType::Option(Box::new(own.clone()))), Capture::nothing()))];
+        let Some(decoded) = CheckedType::optional(self.state.design, own.clone()) else { return };
+        let expected = [(LanguageItem::ReprEncode, CheckedType::Fn(vec![own.clone()], Box::new(levels.clone()), Capture::nothing())), (LanguageItem::ReprDecode, CheckedType::Fn(vec![levels], Box::new(decoded), Capture::nothing()))];
         for (wanted_item, wanted) in expected {
             let Some(item) = self.state.traits.library_item(decl, wanted_item) else { continue };
             let name = self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |name| name.text.clone());

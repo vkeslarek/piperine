@@ -14,7 +14,7 @@ use super::call::CallParameters;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
-use crate::types::{Builtin, Callee, ConstTerm, GenericValue, Length, Instantiation, CalleeMethod, MethodCandidates, Substitution, CheckedType};
+use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericValue, Instantiation, Length, MethodCandidates, Nominal, Substitution};
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -466,7 +466,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.generics.replace_length_under(outer);
         bound?;
         self.state.result.methods.insert(expr, row);
-        Some(match (result, row.result_can_run_backward(recv_ty)) {
+        Some(match (result, recv_ty.iterator_result_can_run_backward(row)) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },
             (result, _) => result,
         })
@@ -527,7 +527,13 @@ impl ExpressionTyping<'_, '_> {
                 Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
                 None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))),
             },
-            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.settle_repr_width(owner, receiver, *inner))),
+            CheckedType::Enum(nominal) => {
+                let arguments = nominal.arguments.into_iter().map(|argument| match argument {
+                    GenericValue::Type(held) => GenericValue::Type(self.settle_repr_width(owner, receiver, held)),
+                    other => other,
+                });
+                CheckedType::Enum(Nominal { declaration: nominal.declaration, arguments: arguments.collect() })
+            }
             other => other,
         }
     }

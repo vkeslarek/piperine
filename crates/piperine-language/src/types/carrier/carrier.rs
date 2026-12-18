@@ -81,7 +81,6 @@ impl CarrierTyping<'_, '_> {
         let file = self.state.design.declaration_data(node.owner).file;
         if let PomResolution::Declaration(d) = self.state.design.type_resolution(ty)
             && matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_))
-            && self.state.design.language_items().item(d) != Some(crate::pom::LanguageItem::Option)
             && !self.expressions().derives(d, crate::pom::LanguageItem::Repr)
             && self.state.traits.hand_written_repr(&CheckedType::enumeration(d)).is_none()
         {
@@ -165,7 +164,7 @@ impl CarrierTyping<'_, '_> {
                 Some(parameter)
             }
             // A value input: a port of a value type (§8.1.4), the expression the caller wrote.
-            value @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Enum(_) | CheckedType::Option(_)) => Some(value),
+            value @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Enum(_)) => Some(value),
             // an operand of a composite value type: a struct, a tuple or an array of values (CALL-06 AC 2)
             composite @ (CheckedType::Struct(_) | CheckedType::Tuple(_) | CheckedType::Array(..)) if composite.is_value() => Some(composite),
             other => {

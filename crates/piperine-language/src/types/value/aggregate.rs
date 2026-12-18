@@ -14,7 +14,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
 use super::call::{CallParameters, PositionalCallee};
-use crate::types::{ConstTerm, Length, Nominal, CheckedType};
+use crate::types::{Capture, CheckedType, ConstTerm, Length, Nominal};
 
 /// One typed field of a struct or of an enum variant, in declaration order.
 #[derive(Debug, Clone, PartialEq)]
@@ -314,6 +314,11 @@ impl ExpressionTyping<'_, '_> {
             self.check(*value, &layout[*slot].value_type);
         }
         self.record_binding(expr, binding, None);
+        // the callee is the constructor, a function value over the fields, as the callee of a declared function is
+        if let BodyExpressionKind::Call { callee, .. } = node.kind {
+            let fields = layout.iter().map(|field| field.value_type.clone()).collect();
+            self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(fields, Box::new(ty.clone()), Capture::nothing()));
+        }
         Some(ty)
     }
 

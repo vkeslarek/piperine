@@ -6,7 +6,7 @@
 //! nothing (§1 rule 14); one that resolves to nothing binds, at any depth (§1.6.2).
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, LanguageItem, BodyPatternKind};
+use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind};
 
 use super::ExpressionTyping;
 use crate::types::pattern::cover::Coverage;
@@ -23,7 +23,7 @@ impl ExpressionTyping<'_, '_> {
         // each name a pattern binds is a place where the values assigned to it meet (§1.2.11)
         let scrut = self.infer(*scrutinee).map(|found| self.opened(&found));
         if let Some(t) = &scrut
-            && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Option(_) | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..))
+            && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..))
         {
             let span = self.state.design.expression_node(*scrutinee).span;
             self.checker.refuse_with(file, span, ValueForm::MatchExpressionOver, [t.name(self.checker.state.design).to_string()]);
@@ -82,7 +82,7 @@ impl ExpressionTyping<'_, '_> {
     /// another's type and does not diverge gives it, and the others are checked against it. All
     /// arms diverging is `!`.
     fn inferred_arms(&mut self, arms: &[BodyArm], before: &Assigned, after_arms: &mut Vec<Assigned>) -> Option<CheckedType> {
-        let first = arms.iter().position(|a| !self.integer_literal_waits(a.body) && !self.is_none_literal(a.body)).unwrap_or(0);
+        let first = arms.iter().position(|a| !self.integer_literal_waits(a.body) && !self.is_open_unit_variant(a.body)).unwrap_or(0);
         if arms.is_empty() {
             return Some(CheckedType::Unit);
         }
@@ -119,20 +119,8 @@ impl ExpressionTyping<'_, '_> {
         };
         let file = self.file_of_expression(cond);
         if let Some(found) = self.infer(*expr).map(|found| self.opened(&found)) {
-            let pat_node = self.state.design.pattern_node(*pat).clone();
-            // `Some(p)` over a value that is no `Option` is a mismatch of the value.
-            if self.is_some_pattern(&pat_node.kind) && !matches!(found, CheckedType::Option(_)) {
-                let span = self.state.design.expression_node(*expr).span;
-                self.checker.mismatch_text(file, span, "an `Option`", &found.name(self.checker.state.design));
-            } else {
-                self.patterns().pattern(file, *pat, &found);
-            }
+            self.patterns().pattern(file, *pat, &found);
         }
         self.state.result.expressions[cond.index()] = Some(CheckedType::Bool);
-    }
-
-    /// Whether a pattern is `Some(p)`.
-    fn is_some_pattern(&self, kind: &BodyPatternKind) -> bool {
-        matches!(kind, BodyPatternKind::TupleStruct { path, patterns: pats } if pats.len() == 1 && self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.resolution, LanguageItem::OptionSome)))
     }
 }

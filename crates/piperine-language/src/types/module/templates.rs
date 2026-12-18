@@ -59,7 +59,7 @@ impl ModuleTyping<'_, '_> {
                 continue;
             }
             let ty = self.expressions().lower_type_quietly(param.value_type);
-            if ParamRequirement::new(param, ty.as_ref()).is_required() {
+            if ParamRequirement::new(param, ty.as_ref().is_some_and(|ty| self.expressions().omission(ty).is_some())).is_required() {
                 missing = child_data.name.as_ref().map(|name| name.text.clone());
                 break;
             }

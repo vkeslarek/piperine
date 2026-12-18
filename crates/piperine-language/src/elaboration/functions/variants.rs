@@ -18,7 +18,6 @@ use piperine_ir::{FunctionId, BuildFunctionSpec, GenericInstance, ValueType};
 use super::instances::{ConcreteValue, FunctionInstance};
 use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind};
-use crate::types::CheckedType;
 
 /// The most instantiations of generic functions that may be open at once: a chain deeper than this never ends (D7).
 const MOST_NESTED_INSTANTIATIONS: usize = 1024;
@@ -170,9 +169,10 @@ impl FunctionLowering<'_, '_, '_> {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)),
             _ => None,
         };
-        match (declared, half) {
-            (Some(CheckedType::Option(_)), Half::Presence) => ValueType::Bool,
-            (Some(CheckedType::Option(payload)), _) => self.value_type(&payload).unwrap_or(ValueType::Unit),
+        let payload = declared.as_ref().and_then(|ty| ty.optional_payload(self.state.design));
+        match (declared.as_ref(), half) {
+            (Some(_), Half::Presence) if payload.is_some() => ValueType::Bool,
+            (Some(_), _) if let Some(payload) = payload => self.value_type(payload).unwrap_or(ValueType::Unit),
             (Some(ty), _) => self.value_type(&ty).unwrap_or(ValueType::Unit),
             (None, _) => ValueType::Unit,
         }

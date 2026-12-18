@@ -63,4 +63,4 @@ crates/piperine-transpile/src/print/analog/site.rs::AnalogPrinter::stimulus	-
 crates/piperine-transpile/src/print/types.rs::TypeItems::enum_carried	-
 crates/piperine-transpile/src/print/types.rs::TypeItems::item	-
 crates/piperine-transpile/src/print/expression.rs::ExpressionPrinter::piece	kept: one arm per variant
-crates/piperine-language/src/types/callee.rs::IntrinsicBinding::method	kept: one arm per variant
+crates/piperine-language/src/pom/intrinsic_binding.rs::IntrinsicBinding::method	kept: one arm per variant

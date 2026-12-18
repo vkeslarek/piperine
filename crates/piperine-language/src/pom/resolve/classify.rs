@@ -282,6 +282,8 @@ impl<'design> Classifier<'design> {
             PomResolution::Unresolved | PomResolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
                 // Tuples of values are values; `_` and a missing name tell nothing.
                 BodyTypeKind::Tuple(_) => PortKind::ValueInput,
+                // `t?` is `Option<t>` written short: a value that may be left out
+                BodyTypeKind::Optional(_) => PortKind::ValueInput,
                 _ => PortKind::Unknown,
             },
         }

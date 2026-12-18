@@ -9,7 +9,7 @@ use super::AnalogTyping;
 use crate::types::carrier::nature_identity::NatureIdentity;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::generics::GenericSignature;
-use crate::types::CheckedType;
+use crate::types::{CheckedType, GenericValue};
 
 /// What the bounds of a probe function say of the nature of a node it is called on.
 pub(super) enum ProbeVerdict {
@@ -49,7 +49,7 @@ impl AnalogTyping<'_, '_> {
         }
     }
 
-    /// Whether `operand` names a function parameter of type `Option<N>`, `N` a nature or a parameter that stands for
+    /// Whether `operand` names a function parameter of a left-out type over a node `N`, `N` a nature or a parameter that stands for
     /// one: the optional second node of a probe function's branch, read through as a handle is (§3 rule 7).
     pub(super) fn is_optional_handle(&mut self, operand: BodyExpressionId) -> bool {
         let design = self.state.design;
@@ -58,10 +58,15 @@ impl AnalogTyping<'_, '_> {
         if !matches!(design.declaration_data(parameter).kind, DeclarationKind::FnParam(FnParamData::Named { .. })) {
             return false;
         }
-        match self.expressions().infer(operand) {
-            Some(CheckedType::Option(inner)) => matches!(*inner, CheckedType::Node(_)) || self.modules().is_nature_parameter(&inner),
-            _ => false,
-        }
+        self.expressions().infer(operand).is_some_and(|ty| self.is_optional_node(&ty))
+    }
+
+    /// Whether `ty` is a type whose value may be left out (`Omittable`, §3.2.2) over one node: a node of a nature, or a
+    /// parameter that stands for one. This is the optional second node of a probe function.
+    pub(super) fn is_optional_node(&mut self, ty: &CheckedType) -> bool {
+        let CheckedType::Enum(nominal) = ty else { return false };
+        let [GenericValue::Type(held)] = nominal.arguments.as_slice() else { return false };
+        (matches!(held, CheckedType::Node(_)) || self.modules().is_nature_parameter(held)) && self.expressions().omission(ty).is_some()
     }
 
     /// Whether `operand` is `gnd` itself, the reference node of every continuous nature (§6 rule 1): a probe function reads

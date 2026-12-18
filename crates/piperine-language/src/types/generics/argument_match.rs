@@ -195,7 +195,6 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
         match (given, wanted) {
             (CheckedType::Param(parameter), other) | (other, CheckedType::Param(parameter)) if self.free.contains(parameter) => self.settle(*parameter, GenericValue::Type(other.clone())),
             (CheckedType::Array(given, given_length), CheckedType::Array(wanted, wanted_length)) => self.types(given, wanted) && self.lengths(given_length, wanted_length),
-            (CheckedType::Option(given), CheckedType::Option(wanted)) => self.types(given, wanted),
             (CheckedType::Tuple(given), CheckedType::Tuple(wanted)) => given.len() == wanted.len() && given.iter().zip(wanted).all(|(given, wanted)| self.types(given, wanted)),
             (CheckedType::Struct(given), CheckedType::Struct(wanted)) | (CheckedType::Enum(given), CheckedType::Enum(wanted)) | (CheckedType::Module(given), CheckedType::Module(wanted)) => self.named_types(given, wanted),
             (given, wanted) => given.fits(wanted),

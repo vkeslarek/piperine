@@ -7,7 +7,7 @@
 use super::ExpressionTyping;
 use crate::pom::DeclarationId;
 
-use crate::types::{GenericBound, Nominal, CheckedType};
+use crate::types::{CheckedType, GenericBound, GenericValue, Nominal};
 
 impl ExpressionTyping<'_, '_> {
     /// Whether `ty` is a struct, a tuple, an array or an `Option` all of whose leaves are plain
@@ -36,10 +36,14 @@ impl ExpressionTyping<'_, '_> {
     /// Whether every leaf of `ty` is a plain scalar, or `str` when `text` is allowed.
     fn is_plain(&mut self, ty: &CheckedType, text: bool) -> bool {
         match ty {
-            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Enum(_) | CheckedType::Unit => true,
+            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Unit => true,
+            CheckedType::Enum(nominal) => nominal.arguments.iter().all(|argument| match argument {
+                GenericValue::Type(held) => self.is_plain(held, text),
+                _ => true,
+            }),
             CheckedType::Str => text,
             CheckedType::Tuple(items) => items.iter().all(|item| self.is_plain(item, text)),
-            CheckedType::Array(element, _) | CheckedType::Option(element) => self.is_plain(element, text),
+            CheckedType::Array(element, _) => self.is_plain(element, text),
             CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.fields_of(*decl) {
                 Some(fields) => fields.iter().all(|field| self.is_plain(&field.value_type, text)),
                 None => false,

@@ -119,19 +119,6 @@ impl ExpressionTyping<'_, '_> {
             }
             // `..` where a range is expected takes the range's element type (§1.4.4); with none it has no type to give (§1.5.11)
             BodyExpressionKind::Range { low: None, high: None, .. } if matches!(expected, CheckedType::Range { .. }) => Some(expected.clone()),
-            // `None` where a type other than an `Option` is expected is a mismatch of its own
-            BodyExpressionKind::Path(_) if !matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => {
-                self.checker.mismatch_coded(file, node.span, code, &expected.name(self.checker.state.design), "None");
-                Some(expected.clone())
-            }
-            // `None` and `Some(e)` where an `Option<T>` is expected.
-            BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => Some(expected.clone()),
-            BodyExpressionKind::Call { arguments: args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match (self.state.values.take_lift_site(expr), expected) {
-                // `Some(e)` at a `Lift` position: `e` is typed against the payload the position may take (`Some` is `fn(T) -> T?`)
-                (Some(alternatives), _) => self.some_at_lift_site(expr, args, &alternatives),
-                (None, CheckedType::Option(inner)) => self.some(expr, args, Some(inner)),
-                (None, _) => self.some(expr, args, None),
-            },
             // An integer literal where an integer type is expected takes that type (§1 rule 7).
             BodyExpressionKind::Literal(lit) if expected.is_integer() && matches!(&lit.kind, LiteralKind::Integer(text) if !FloatText::is(text)) => {
                 let LiteralKind::Integer(text) = &lit.kind else { return None };
@@ -726,10 +713,10 @@ impl ExpressionTyping<'_, '_> {
 
     /// Whether the value of `block` takes its type from another arm: an integer literal with no
     /// suffix, or `None`.
-    fn block_waits(&self, block: &BlockNode) -> bool {
+    fn block_waits(&mut self, block: &BlockNode) -> bool {
         let Some(last) = block.statements.last() else { return false };
         match &self.state.design.statement_node(*last).kind {
-            BodyStatementKind::Expression { expression: expr, semi: false } => self.integer_literal_waits(*expr) || self.is_none_literal(*expr),
+            BodyStatementKind::Expression { expression: expr, semi: false } => self.integer_literal_waits(*expr) || self.is_open_unit_variant(*expr),
             _ => false,
         }
     }
@@ -737,14 +724,6 @@ impl ExpressionTyping<'_, '_> {
     /// Whether `expr` is an integer literal with no suffix, through parentheses: its type is the one its position gives.
     pub(super) fn integer_literal_waits(&self, expr: BodyExpressionId) -> bool {
         self.integer_literal_text(expr).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty())
-    }
-
-    /// The resolution of the callee of the call `expr`.
-    pub(super) fn callee_resolution_of_call(&self, expr: BodyExpressionId) -> Option<PomResolution> {
-        match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Call { callee, .. } => self.callee_resolution(*callee),
-            _ => None,
-        }
     }
 
     /// The read `expr` of the `const` `decl`, of the written type `value_type`: visible where it is read, read through a type
@@ -765,12 +744,6 @@ impl ExpressionTyping<'_, '_> {
         match res {
             // `T::WIDTH` (§2): the level count of the owner's `Repr`, which the core knows for every type that has one
             PomResolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::ReprWidth) => self.repr_width_path(expr, decl, file, node.span),
-            // `None` with no `Option<T>` expected: no type to give it
-            PomResolution::Declaration(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::OptionNone) => {
-                let message = "the type of `None` is fixed by no position: write it where an `Option<T>` is expected, a later use does not give it one (§1.4.4)";
-                self.report(file, Diagnostic::new("E0181", message.to_string(), node.span, "`Option` of what?"));
-                None
-            }
             // a primitive type is no value (`bool`, `u8` below)
             PomResolution::Declaration(_) if self.state.design.language_items().primitive(res).is_some() => self.primitive_as_value(*path, file, node.span),
             PomResolution::Declaration(decl) => self.declaration_value(expr, decl, file, node.span),

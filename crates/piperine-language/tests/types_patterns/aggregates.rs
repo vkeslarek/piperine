@@ -300,9 +300,10 @@ fn the_array_iterator_and_range_rows_type_check() {
                 for x in a { let y: u8 = x; } for x in a.iter().rev() { let y: u8 = x; } for (i, x) in a.iter().enumerate() { let k: usize = i; let y: u8 = x; } \
                 for x in (0u8..4).map(|k| k + 1) { let y: u8 = x; } for (p, q) in a.iter().zip(a.iter()) { let s: u8 = p + q; } for x in 0u8..3 { let y: u8 = x; }";
     let src = CheckedSource::source("", body);
+    let design = CheckedSource::design_of(&src);
     let iterator = |element: CheckedType, reversible: bool| CheckedType::Iterator { element: Box::new(element), reversible };
     let expected = [
-        ("n", CheckedType::UnsignedInteger(64)), ("e", CheckedType::Bool), ("has", CheckedType::Bool), ("f", CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8)))), ("l", CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8)))), ("g", CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8)))),
+        ("n", CheckedType::UnsignedInteger(64)), ("e", CheckedType::Bool), ("has", CheckedType::Bool), ("f", CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(8))), ("l", CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(8))), ("g", CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(8))),
         ("it", iterator(CheckedType::UnsignedInteger(8), true)), ("doubled", iterator(CheckedType::UnsignedInteger(8), true)), ("big", iterator(CheckedType::UnsignedInteger(8), false)),
         ("total", CheckedType::UnsignedInteger(8)), ("s", CheckedType::UnsignedInteger(8)), ("c", CheckedType::UnsignedInteger(64)),
         ("z", iterator(CheckedType::Tuple(vec![CheckedType::UnsignedInteger(8), CheckedType::UnsignedInteger(8)]), true)), ("en", iterator(CheckedType::Tuple(vec![CheckedType::UnsignedInteger(64), CheckedType::UnsignedInteger(8)]), true)), ("r", iterator(CheckedType::UnsignedInteger(8), true)),
@@ -337,11 +338,12 @@ fn a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variab
                 let fallback = o.unwrap_or_else(five); let then = c.then(five); let total = a.iter().fold(0, |acc, x| acc + x);";
     let src = CheckedSource::source(items, body);
     assert_eq!(CheckedSource::diagnostics(&src).iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>(), Vec::<String>::new(), "{src}");
+    let design = CheckedSource::design_of(&src);
     let iterator = |element: CheckedType| CheckedType::Iterator { element: Box::new(element), reversible: true };
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_name"), iterator(CheckedType::UnsignedInteger(8)));
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_variable"), iterator(CheckedType::UnsignedInteger(8)));
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "widened"), iterator(CheckedType::F64));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "option_by_name"), CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8))));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "option_by_name"), CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(8)));
     CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0180", "f64");
 }
 

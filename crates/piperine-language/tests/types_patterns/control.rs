@@ -214,14 +214,14 @@ fn a_non_exhaustive_match_or_refutable_let_is_e0184() {
     let reach = |ty: &str, arms: &str, arg: &str| CheckedSource::source(&format!("#[derive(Repr, PartialEq)]\nenum Mode {{ A, B, C }}\nfn f(x: {ty}) -> u8 {{ match x {{ {arms} }} }}"), &format!("let y = f({arg});"));
     CheckedSource::assert_refused(&reach("bool", "true => 1,", "true"), "E0184", "`false` is not covered");
     CheckedSource::assert_refused(&reach("Mode", "Mode::A => 1, Mode::C => 2,", "Mode::A"), "E0184", "`Mode::B` is not covered");
-    CheckedSource::assert_refused(&reach("Option<u8>", "Some(_) => 1,", "None"), "E0184", "`None` is not covered");
-    CheckedSource::assert_refused(&reach("Option<bool>", "Some(true) => 1, None => 2,", "None"), "E0184", "`Some(false)` is not covered");
+    CheckedSource::assert_refused(&reach("Option<u8>", "Some(_) => 1,", "None"), "E0184", "`Option::None` is not covered");
+    CheckedSource::assert_refused(&reach("Option<bool>", "Some(true) => 1, None => 2,", "None"), "E0184", "`Option::Some(false)` is not covered");
     CheckedSource::assert_refused(&reach("u8", "0..=9 => 1,", "1"), "E0184", "`10..=255` is not covered");
     CheckedSource::assert_refused(&reach("f64", "0.0..=1.0 => 1,", "1.0"), "E0184", "`_` is not covered");
     // a guarded arm covers nothing
     CheckedSource::assert_refused(&reach("bool", "true if true => 1, false => 2,", "true"), "E0184", "`true` is not covered");
     // §1.6.11: a refutable pattern in `let` without `else`, in a `for` and in a closure parameter
-    CheckedSource::assert_refused(&CheckedSource::source("", "let o: Option<u8> = None; let Some(x) = o;"), "E0184", "`None`");
+    CheckedSource::assert_refused(&CheckedSource::source("", "let o: Option<u8> = None; let Some(x) = o;"), "E0184", "`Option::None`");
     CheckedSource::assert_refused(&CheckedSource::source("", "let n = 3u8; let 1..=9 = n;"), "E0184", "irrefutable");
     CheckedSource::assert_refused(&CheckedSource::source("", "let o: Option<u8> = None; let y = o.map(|3| 1u8);"), "E0184", "a closure parameter");
     // §1.7.6: the `else` block of a `let … else` must not complete
@@ -520,7 +520,8 @@ fn an_underscore_in_a_let_or_closure_annotation_is_inferred() {
     let body = "let x = 1.5; let a: _ = x; let b: [_; 2] = [x, x]; let c: Option<_> = Some(3u8); let f = |y: _| y * 2.0; let d = f(x); \
                 let g = |y: f64| -> _ { y }; let e = g(x);";
     let found = CheckedSource::local_types("", body, &names);
-    assert_eq!(found, [CheckedType::F64, CheckedType::Array(Box::new(CheckedType::F64), piperine_language::types::Length::Fixed(2)), CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8))), CheckedType::F64, CheckedType::F64]);
+    let design = CheckedSource::design_of(&CheckedSource::source("", body));
+    assert_eq!(found, [CheckedType::F64, CheckedType::Array(Box::new(CheckedType::F64), piperine_language::types::Length::Fixed(2)), CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(8)), CheckedType::F64, CheckedType::F64]);
     // a `_` the initializer gives no part for is `E0181`; a written shape the value does not have is the mismatch `E0180` against
     // that shape (re-pinned from `E0181`: the `_` of `[_; 2]` is not unfilled, the float is not an array); the written part still
     // has to fit what is found

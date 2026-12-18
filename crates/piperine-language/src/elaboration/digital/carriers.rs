@@ -410,7 +410,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `Default` (H.8 rule 4). `None` for a type that has no default.
     pub(in crate::elaboration) fn default_constant(&mut self, ty: &CheckedType, stored: &ValueType) -> Option<TypeConstant> {
         let (variant, parts) = match (ty, stored) {
-            (CheckedType::Option(_), ValueType::Option(_)) => (None, Vec::new()),
+            (CheckedType::Enum(_), ValueType::Option(_)) if ty.is_optional(self.state.design) => (None, Vec::new()),
             (CheckedType::Tuple(items), ValueType::Tuple(held)) => (None, items.iter().zip(held).map(|(item, held)| self.default_constant(item, held)).collect::<Option<Vec<_>>>()?),
             (CheckedType::Array(element, Length::Fixed(length)), ValueType::Array(held, _)) => {
                 let one = self.default_constant(element, held)?;

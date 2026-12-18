@@ -71,7 +71,7 @@ use std::sync::Arc;
 
 use crate::refusal::forms::ConstantForm;
 use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
-use crate::types::{ConstTerm, GenericValue, Length, CheckedType};
+use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
 const CALL_DEPTH: usize = 1024;
@@ -142,7 +142,13 @@ impl<'d, 't> ConstEval<'d, 't> {
             }
             CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.folded_lengths(element)), length.clone()),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
-            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.folded_lengths(inner))),
+            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
+                declaration: nominal.declaration,
+                arguments: nominal.arguments.iter().map(|argument| match argument {
+                    GenericValue::Type(held) => GenericValue::Type(self.folded_lengths(held)),
+                    other => other.clone(),
+                }).collect(),
+            }),
             CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret)), capture.clone()),
             other => other.clone(),
         }

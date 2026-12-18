@@ -42,7 +42,10 @@ impl ExpressionTyping<'_, '_> {
                 self.state.values.fills.insert(ty, found.clone());
                 None
             }
-            (BodyTypeKind::Optional(inner), CheckedType::Option(payload)) => self.fill_placeholders(*inner, payload),
+            (BodyTypeKind::Optional(inner), CheckedType::Enum(nominal)) if self.state.design.language_items().optional_type_declaration() == Some(nominal.declaration) => match nominal.arguments.as_slice() {
+                [GenericValue::Type(payload)] => self.fill_placeholders(*inner, payload),
+                _ => self.has_placeholder(ty).then_some(ty),
+            },
             (BodyTypeKind::Array { element, .. }, CheckedType::Array(payload, _)) => self.fill_placeholders(*element, payload),
             (BodyTypeKind::Tuple(items), CheckedType::Tuple(parts)) if items.len() == parts.len() => items.iter().zip(parts).filter_map(|(item, part)| self.fill_placeholders(*item, part)).next(),
             (BodyTypeKind::FnPointer { params, return_type }, CheckedType::Fn(parts, result, _)) if params.len() == parts.len() => {
@@ -53,7 +56,6 @@ impl ExpressionTyping<'_, '_> {
                 let arguments = nominal.arguments.iter().filter_map(|argument| if let GenericValue::Type(ty) = argument { Some(ty) } else { None });
                 self.types_inside(ty).into_iter().zip(arguments).filter_map(|(written, part)| self.fill_placeholders(written, part)).next()
             }
-            (BodyTypeKind::Path(_), CheckedType::Option(payload)) => self.types_inside(ty).first().and_then(|written| self.fill_placeholders(*written, payload)),
             _ => self.has_placeholder(ty).then_some(ty),
         }
     }

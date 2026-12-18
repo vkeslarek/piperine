@@ -1598,7 +1598,8 @@ fn the_sources_placed_as_written_on_main_are_refused() {
     let wanted = "cannot infer the const parameter `V` of `BehavioralVoltageSource`: no argument or expected type gives it; write it as `BehavioralVoltageSource::<..>` (§3.8.7)";
     // the third connection of `VoltageSource`, `None`, is read with no `Option` expected (§1.4.4, T175): its type is fixed by
     // no position, `E0181`, after the count it breaks
-    let none = "the type of `None` is fixed by no position: write it where an `Option<T>` is expected, a later use does not give it one (§1.4.4)";
+    // `None` is a variant of a generic enum like any other: its type parameter is the general `E0181` (no rule of its own, NAME-13)
+    let none = "cannot infer the type parameter `T` of `Option`: no argument or expected type gives it; write it as `Option::<..>` (§3.8.7)";
     assert_eq!(length, [none, wanted], "{found:?}");
 }
 

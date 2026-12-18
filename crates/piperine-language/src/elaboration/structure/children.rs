@@ -563,7 +563,7 @@ impl StructureLowering<'_, '_, '_> {
             None
         };
         // an `Option` param of the parent passed on (`{ rs: rs }`): its two halves, packed again
-        if payload.is_none() && matches!(self.typed(expr).as_ref(), Some(crate::types::CheckedType::Option(_))) {
+        if payload.is_none() && self.typed(expr).is_some_and(|ty| ty.is_optional(self.state.design)) {
             let pair = self.values().lower_option(scope, expr)?;
             let origin = self.expression_origin(expr);
             let held = self.type_of(pair.value);

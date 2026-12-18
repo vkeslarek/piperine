@@ -4980,8 +4980,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C103 (NAME-13 AC 4): `parser::name13_ac4_x_t_written_read_operator_applied_x` passes (`lang-msl`)
-- [ ] `print::an_optional_type_prints_back_as_written` passes (`lang-msl`)
+- [x] C103 (NAME-13 AC 4): `parser::name13_ac4_x_t_written_read_operator_applied_x` passes (`lang-msl`)
+- [x] `print::an_optional_type_prints_back_as_written` passes (`lang-msl`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/parser.rs`, `print.rs`
 **Gate**: Build; Run lang-msl
@@ -6504,8 +6504,8 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C102 (NAME-13 AC 3): `options::name13_ac3_t_written_type_position_type_let_field` passes (`lang-types-values`)
-- [ ] `options::no_checker_source_names_option` passes (`lang-types-values`)
+- [x] C102 (NAME-13 AC 3): `options::name13_ac3_t_written_type_position_type_let_field` passes (`lang-types-values`)
+- [x] `options::no_checker_source_names_option` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/options.rs`
 **Gate**: Build; Run lang-types-values

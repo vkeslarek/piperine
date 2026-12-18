@@ -74,7 +74,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `bool` per test, read in `scope`, a scope with no local, so the scrutinee is read again at
     /// each test (`selectors.rs`, a guarded site's `enabled`). `None` after a diagnostic.
     pub(in crate::elaboration) fn standalone_arm_tests(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, earlier: &[PatternId], pat: Option<PatternId>) -> Option<Vec<LoweredExpr>> {
-        let subject = if matches!(self.typed(scrutinee), Some(CheckedType::Option(_))) { PatternSubject::RereadPair(scrutinee) } else { PatternSubject::Reread(scrutinee) };
+        let subject = if self.typed(scrutinee).is_some_and(|ty| ty.is_optional(self.state.design)) { PatternSubject::RereadPair(scrutinee) } else { PatternSubject::Reread(scrutinee) };
         let mut tests = Vec::new();
         for before in earlier {
             if let Some(test) = self.pattern_test(scope, &subject, *before) {
@@ -234,7 +234,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The type of the payload of the `Option` expression `expr`.
     fn payload_type(&self, expr: BodyExpressionId) -> Option<ValueType> {
         match self.typed(expr) {
-            Some(CheckedType::Option(inner)) => self.value_type(&inner),
+            Some(ty) if ty.is_optional(self.state.design) => self.value_type(ty.optional_payload(self.state.design)?),
             // An argument read as `Some` of itself (§3.2.3) keeps its own type.
             Some(other) if self.state.types.implicit_some(expr) => self.value_type(&other),
             _ => None,
@@ -379,7 +379,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreModule(crate::pom::LanguageItem::LastAccepted))) => self.analog().lower_last_accepted_pair(scope, expr, origin),
             // `temperature()`: whether the run set it and the run's kelvin, the two environment reads (`session.rs`)
             BodyExpressionKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreFunction(crate::pom::LanguageItem::Temperature))) => Some(self.analog().lower_temperature_pair(origin)),
-            BodyExpressionKind::Call { arguments: args, .. } if matches!(self.typed(expr), Some(CheckedType::Option(_))) && self.is_some_call(expr) => {
+            BodyExpressionKind::Call { arguments: args, .. } if self.typed(expr).is_some_and(|ty| ty.is_optional(self.state.design)) && self.is_some_call(expr) => {
                 let [arg] = args.as_slice() else { return refused(self) };
                 let val = self.lower_expression(scope, arg.value)?;
                 let is = self.emit(Expression::Bool(true), ValueType::Bool, origin);
@@ -387,7 +387,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             // `Option::<T>::default()`, or a default whose type is an `Option` in this instance: std's `impl Default for Option<T>`,
             // dispatched as every default is (H.8 rule 4), both halves for its instance (`returns.rs`)
-            BodyExpressionKind::Call { .. } if let Some(own @ CheckedType::Option(_)) = self.state.constants.default_read(expr) => {
+            BodyExpressionKind::Call { .. } if let Some(own) = self.state.constants.default_read(expr).filter(|own| own.is_optional(self.state.design)) => {
                 let Some((function, instance)) = self.written_default_instance(scope, expr, &own) else {
                     let name = own.name(self.state.design);
                     self.internal_error(&format!("the default of `{name}` has no `impl Default` to run (H.8 rule 4)"));

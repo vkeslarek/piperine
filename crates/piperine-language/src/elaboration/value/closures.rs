@@ -209,6 +209,6 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether the function `decl` returns an `Option`.
     fn calls_option_function_declaration(&self, decl: DeclarationId) -> bool {
         let DeclarationKind::Fn(f) = &self.state.design.declaration_data(decl).kind else { return false };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, crate::types::CheckedType::Option(_)))
+        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design))
     }
 }

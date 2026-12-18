@@ -4,7 +4,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::Keyword;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, NumberFamily, PathId, PrimitiveType, PomResolution, BodyTypeId, BodyTypeKind};
+use crate::pom::{DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, NumberFamily, PathId, PrimitiveType, PomResolution, BodyTypeId, BodyTypeKind};
 
 use super::ExpressionTyping;
 use crate::types::analog::nature_rules::NatureRules;
@@ -60,6 +60,22 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The type of `T?` written over the type node `inner`: the enum `std` declares for it, applied to the type of `inner`.
+    fn optional_type(&mut self, inner: BodyTypeId) -> Option<CheckedType> {
+        let held = self.lower_type(inner)?;
+        CheckedType::optional(self.state.design, held)
+    }
+
+    /// The type of a function pointer written with the types of its `params` and `result`, a unit when it writes none.
+    fn pointer_type(&mut self, params: &[BodyTypeId], result: Option<BodyTypeId>) -> Option<CheckedType> {
+        let params: Option<Vec<CheckedType>> = params.iter().map(|p| self.lower_type(*p)).collect();
+        let result = match result {
+            Some(result) => self.lower_type(result),
+            None => Some(CheckedType::Unit),
+        };
+        Some(CheckedType::Fn(params?, Box::new(result?), Capture::Pointer))
+    }
+
     /// The type a type node writes, by what its path resolves to: a built-in, a nature, a struct, an enum, a type parameter or a
     /// module; or by its shape, a tuple, an array or a function pointer.
     fn lower_type_node(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
@@ -71,8 +87,6 @@ impl ExpressionTyping<'_, '_> {
         match &node.kind {
             BodyTypeKind::Path(path) => match self.state.design.type_resolution(ty) {
                 resolution if let Some(primitive) = self.state.design.language_items().primitive(resolution) => self.lower_primitive_type(primitive, *path, file, node.span),
-                // §3.3: `Option<T>`, the enum of `std/option.msl`, is the checker's option type
-                PomResolution::Declaration(d) if self.state.design.language_items().item(d) == Some(LanguageItem::Option) => self.option_type(file, node.span, *path),
                 // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
                 PomResolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
                 PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
@@ -101,8 +115,8 @@ impl ExpressionTyping<'_, '_> {
                     None
                 }
             },
-            // §1.2.15: `T?` is `Option<T>`
-            BodyTypeKind::Optional(inner) => Some(CheckedType::Option(Box::new(self.lower_type(*inner)?))),
+            // §1.2.15: `T?` is the enum `std` declares for it, applied to `T`
+            BodyTypeKind::Optional(inner) => self.optional_type(*inner),
             BodyTypeKind::Tuple(items) if items.is_empty() => Some(CheckedType::Unit),
             BodyTypeKind::Tuple(items) => self.tuple_type(items),
             BodyTypeKind::Array { element: elem, len } => self.array_type(file, node.span, *elem, *len),
@@ -112,14 +126,7 @@ impl ExpressionTyping<'_, '_> {
                 self.refuse_type(file, ty);
                 None
             }
-            BodyTypeKind::FnPointer { params, return_type: ret } => {
-                let params: Option<Vec<CheckedType>> = params.iter().map(|p| self.lower_type(*p)).collect();
-                let ret = match ret {
-                    Some(r) => self.lower_type(*r),
-                    None => Some(CheckedType::Unit),
-                };
-                Some(CheckedType::Fn(params?, Box::new(ret?), Capture::Pointer))
-            }
+            BodyTypeKind::FnPointer { params, return_type } => self.pointer_type(params, *return_type),
         }
     }
 

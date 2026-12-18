@@ -14,7 +14,9 @@ fn name12_ac2_give_x_meaning_match_try_branch_x() {
     let inside = CheckedSource::source("fn first(o: u8?) -> u8? { let v = o?; Some(v) }", "let a = 1.0;");
     CheckedSource::assert_clean(&inside);
     let payload = CheckedSource::source("fn first(o: u8?) -> u8? { let v = o?; let w = v; Some(w) }", "let a = 1.0;");
-    assert_eq!(CheckedSource::local_type(&format!("fn first(o: u8?) -> u8? {{ let v = o?; Some(v) }}\nmodule Top() {{ }}\nanalog for Top {{ let r = first(Some(1_u8)); }}"), "r"), CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8))));
+    let applied = "fn first(o: u8?) -> u8? { let v = o?; Some(v) }\nmodule Top() { }\nanalog for Top { let r = first(Some(1_u8)); }";
+    let design = CheckedSource::design_of(applied);
+    assert_eq!(CheckedSource::local_type(applied, "r"), CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(8)));
     CheckedSource::assert_clean(&payload);
 }
 

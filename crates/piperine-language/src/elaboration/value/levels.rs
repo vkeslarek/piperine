@@ -95,7 +95,8 @@ impl ValueLowering<'_, '_, '_> {
         if !self.state.design.language_items().names(member.resolution, LanguageItem::ReprDecode) || self.state.constants.substitution().get(parameter).is_none() {
             return None;
         }
-        let Some(CheckedType::Option(target)) = self.typed(expr) else { return None };
+        let typed = self.typed(expr)?;
+        let target = typed.optional_payload(self.state.design)?.clone();
         let span = self.state.design.expression_node(expr).span;
         let [levels] = args else { return None };
         Some(self.decode_levels(scope, levels.value, &target, span, origin))
@@ -108,7 +109,8 @@ impl ValueLowering<'_, '_, '_> {
         if !self.is_engine_repr_function(function, LanguageItem::ReprDecode) {
             return None;
         }
-        let Some(CheckedType::Option(target)) = self.typed(expr) else { return None };
+        let typed = self.typed(expr)?;
+        let target = typed.optional_payload(self.state.design)?.clone();
         let span = self.state.design.expression_node(expr).span;
         let [levels] = args else { return None };
         Some(self.decode_levels(scope, levels.value, &target, span, origin))

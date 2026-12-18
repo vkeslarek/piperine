@@ -200,7 +200,7 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether the function `target` returns an `Option`, which value code calls as its two halves (MD-67).
     fn returns_option(&self, target: DeclarationId) -> bool {
         match &self.state.design.declaration_data(target).kind {
-            DeclarationKind::Fn(function) => function.return_type.and_then(|written| self.typed_written(written)).is_some_and(|result| matches!(result, CheckedType::Option(_))),
+            DeclarationKind::Fn(function) => function.return_type.and_then(|written| self.typed_written(written)).is_some_and(|result| result.is_optional(self.state.design)),
             _ => false,
         }
     }

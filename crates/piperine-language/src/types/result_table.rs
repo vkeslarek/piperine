@@ -7,7 +7,8 @@ use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyE
 
 use super::check;
 use super::crate_check::CrateCheck;
-use super::callee::{Builtin, Callee, CalleeMethod};
+use super::callee::{Builtin, Callee};
+use crate::pom::CalleeMethod;
 use super::{GenericBound, GenericValue, Nominal, CheckedType, Length, Substitution};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
@@ -583,7 +584,6 @@ impl Types<'_> {
         match ty {
             CheckedType::Tuple(items) => sum(items),
             CheckedType::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
-            CheckedType::Option(inner) => self.repr_levels(inner)?.checked_add(1),
             CheckedType::Struct(nominal) => sum(&self.instance_fields(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>()),
             CheckedType::Enum(nominal) => {
                 let tag = self.enum_tag(nominal.declaration)?.tag_levels;
