@@ -485,9 +485,11 @@ fn bound_float_literals_take_the_f64_alternative_in_a_param_and_a_body() {
     // §1.4.2, §1.4.4: a local a `let`, a destructuring `let`, a `match` arm or an `if let` binds to a float literal is an
     // `f64`, so of two `Lift` impls, two impls of a method's trait or of an operator the `f64` one takes it, in either order;
     // a literal pattern and a range pattern meet the scrutinee's width, and `table_model` takes a table of literals. Each row
-    // reads 1 (1001 for the `f32` impl or the other arm): 15 in a param value, 18 in a body with the operators and
-    // `table_model` (round 1 of T528 refused them: E0181, P0001 and E0180)
-    for (top, wanted) in [("ParamBench", 15.0), ("BodyBench", 18.0)] {
+    // reads 1 (1001 for the `f32` impl or the other arm): 24 in a param value, 27 in a body with the operators and
+    // `table_model` (round 1 of T528 refused them: E0181, P0001 and E0180). The same rule holds where the binding is one part
+    // of a lifted argument beside a literal (`td((x, 2.5))`, `e(match .. { 0 => 2.5, _ => x })`; round 2 was E0181, and some
+    // were E0180 or E0181 on the base) and at a bound two impls meet (`gw(x)`, `gr(x)`, `x.wd()`)
+    for (top, wanted) in [("ParamBench", 24.0), ("BodyBench", 27.0)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("float_bindings.msl", top));
     }
 }

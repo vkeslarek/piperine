@@ -129,7 +129,8 @@ impl LiftChoice {
         self.literal |= !own;
     }
 
-    /// Narrows the choice by a part typed `found` where it may take `alternatives`.
+    /// Narrows the choice by a part typed `found` where it may take `alternatives`; `found` is read as every choice reads a
+    /// type (`FloatVariables::read_for_choice`).
     pub(in crate::types) fn narrow(&mut self, alternatives: &LiftAlternatives, found: &CheckedType) {
         self.own &= alternatives.own.as_ref().is_some_and(|own| found.fits(own));
         self.impls.retain(|index| alternatives.accepted.iter().any(|(at, ty)| at == index && found.fits(ty)));

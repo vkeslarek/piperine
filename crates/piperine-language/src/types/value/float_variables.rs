@@ -15,6 +15,9 @@ use crate::types::{CheckedType, ConstTerm, GenericValue, Substitution};
 /// The default width of a float literal no use fixes (§1.4.2).
 const DEFAULT_WIDTH: u32 = 64;
 
+/// The widths of the float types, in the order a reading lists them.
+const FLOAT_WIDTHS: [u32; 4] = [16, 32, 64, 128];
+
 /// What one variable is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FloatSlot {
@@ -267,6 +270,38 @@ impl FloatVariables {
         substitution.apply(ty)
     }
 
+    /// `ty` as a choice among alternatives reads it (two `Lift` impls, the parts that narrow them, the impls of an operator, of
+    /// a method or of a bound): a width a use fixed, or a `let` or a pattern gave its default `f64` (§1.4.2), is that float
+    /// type; a literal's width nothing fixed stays open, and fits every float type.
+    pub(in crate::types) fn read_for_choice(&self, ty: &CheckedType) -> CheckedType {
+        self.with_widths(ty)
+    }
+
+    /// The readings of `ty` with every width still open (`read_for_choice`) given one float type: `f16`, `f32`, `f64`, `f128`.
+    /// `None` when nothing in `ty` is open: there is nothing to choose. A rule that takes some of them weighs them alike: one
+    /// is the type (`settle_reading`), two are `E0181` (§1.4.4), never the default.
+    pub(in crate::types) fn readings(&self, ty: &CheckedType) -> Option<Vec<CheckedType>> {
+        let read = self.read_for_choice(ty);
+        let open = read.inferred_widths();
+        if open.is_empty() {
+            return None;
+        }
+        let readings = FLOAT_WIDTHS.iter().map(|width| {
+            let mut substitution = Substitution::new();
+            for variable in &open {
+                substitution.bind_width(*variable, ConstTerm::Value(i128::from(*width)));
+            }
+            substitution.apply(&read)
+        });
+        Some(readings.collect())
+    }
+
+    /// Fixes the open widths of `ty` by `reading`, the one of its `readings` a rule took.
+    pub(in crate::types) fn settle_reading(&mut self, ty: &CheckedType, reading: &CheckedType) {
+        // the reading agrees with `ty` at every open width by construction: the meet fixes them and cannot conflict
+        let _agreed = self.meet(ty, reading);
+    }
+
     /// `ty` with every variable that has a width, its default included, replaced by its float type: what a rule that reads
     /// the type sees.
     pub(in crate::types) fn with_widths(&self, ty: &CheckedType) -> CheckedType {
@@ -307,18 +342,12 @@ impl ExpressionTyping<'_, '_> {
         self.state.floats.resolved(ty)
     }
 
-    /// `ty` where a rule needs its type and no use has fixed a float literal's width in it: each such width has its default
-    /// `f64` (§1.4.2), so the rule reads a float type.
-    pub(in crate::types) fn with_default_floats(&mut self, ty: &CheckedType) -> CheckedType {
-        self.state.floats.defaulted(ty)
-    }
-
     /// Of `alternatives` (the `Lift` impls of a position, the `impl`s of an operator or of a method), those that `fits` takes
     /// for values of the types `found`. A width a `let` or a pattern gave its default `f64` (§1.4.2) is that `f64` here, so
     /// only an `f64` alternative fits it; when none does, the open width is weighed, and the one alternative that fits it
     /// is a later use that fixes it (`E0181`, §1.4.4).
     pub(in crate::types) fn fitting<T: Clone>(&mut self, found: &[CheckedType], alternatives: &[T], mut fits: impl FnMut(&mut Self, &[CheckedType], &T) -> bool) -> Vec<T> {
-        let defaulted: Vec<CheckedType> = found.iter().map(|ty| self.state.floats.with_widths(ty)).collect();
+        let defaulted: Vec<CheckedType> = found.iter().map(|ty| self.state.floats.read_for_choice(ty)).collect();
         if defaulted != found {
             let taking: Vec<T> = alternatives.iter().filter(|alternative| fits(self, &defaulted, alternative)).cloned().collect();
             if !taking.is_empty() {

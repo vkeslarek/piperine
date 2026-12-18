@@ -571,13 +571,18 @@ impl ExpressionTyping<'_, '_> {
             found @ Some(_) => found,
             None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
         };
-        // a float literal's open width reaches the methods every float has (`impl<const N: usize> Float<N>`); one of another
-        // `impl` needs its type, which nothing fixed: it has its default `f64` (§1.4.2)
+        // a float literal's open width reaches the methods every float has (`impl<const N: usize> Float<N>`); a method of
+        // another `impl` chooses among the float types as every choice does (`method_of_open_float`)
         let (found, declared) = match found {
-            None if !declared.inferred_widths().is_empty() => {
-                let declared = self.with_default_floats(&declared);
-                (self.method_of(expr, &declared, name), declared)
-            }
+            None if !declared.inferred_widths().is_empty() => match self.method_of_open_float(expr, &declared, name) {
+                Ok(chosen) => (self.method_of(expr, &chosen, name), chosen),
+                Err(()) => {
+                    for arg in args {
+                        self.infer(arg.value);
+                    }
+                    return None;
+                }
+            },
             found => (found, declared),
         };
         let Some((function, receiver)) = found else { return self.method_not_found(node, &declared, file) };
@@ -632,6 +637,31 @@ impl ExpressionTyping<'_, '_> {
             }
         };
         ControlFlow::Continue(builtin)
+    }
+
+    /// The receiver type a method `name` that no `Float<N>` impl gives is looked up on, when `declared` holds a float width a
+    /// literal left open, read as every choice reads it (`FloatVariables::readings`): a width a `let` defaulted is `f64`; of an
+    /// open one, the one float type that has the method, or `declared` when none does (`E0161` follows). Two that have it are
+    /// `E0181` at the call naming them (§1.4.4): `Err` after it.
+    fn method_of_open_float(&mut self, expr: BodyExpressionId, declared: &CheckedType, name: &str) -> Result<CheckedType, ()> {
+        let Some(readings) = self.state.floats.readings(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
+        let lookup = std::rc::Rc::clone(&self.state.lookup);
+        let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
+        let having: Vec<CheckedType> = readings.into_iter().filter(|reading| !matches!(crate::types::generics::bounds::BoundCheck::new(self).method_candidates(reading, name, calling_crate), MethodCandidates::None)).collect();
+        match having.as_slice() {
+            [one] => {
+                self.state.floats.settle_reading(declared, one);
+                Ok(one.clone())
+            }
+            [] => Ok(declared.clone()),
+            several => {
+                let names: Vec<String> = several.iter().map(|reading| format!("`{}`", reading.name(self.state.design))).collect();
+                let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+                let message = format!("the method `{name}` is given to a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", names.join(", "));
+                self.coded(file, "E0181", span, message, "more than one float type has the method");
+                Err(())
+            }
+        }
     }
 
     /// A method no rank of the lookup (§3.7.8) gives the type of its receiver, whatever the type: `E0161` naming it, with the

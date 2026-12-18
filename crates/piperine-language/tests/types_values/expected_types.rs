@@ -158,7 +158,7 @@ fn a_placeholder_shape_the_value_cannot_fill_is_a_mismatch() {
 /// Types that two `Lift` impls accept from, one for each float width, written `f64` first (`VV`, `TT`, `NP`, `OO`) or `f32`
 /// first (`VR`, `TR`), so a pick by the order of the impls would show; the `f32` impls add `20.0`, so the value says which ran.
 /// And the generic functions and methods the arguments go through, two structs with two `Shl` impls (`f64` first, `f32`
-/// first), two with two impls of the trait `Tk` (`f32` first, `f64` first), one with a lone `Lift<f32>`, and an `f32` function.
+/// first), two with two impls of the trait `Tk` (`f32` first, `f64` first), one with a lone `Lift<f32>`, an `f32` function, and two traits whose `f32` and `f64` impls a bound meets.
 const LIFTS: &str = "pub struct VV(f64);
 impl Lift<f64> for VV { fn lift(x: f64) -> VV { VV(x) } }
 impl Lift<f32> for VV { fn lift(x: f32) -> VV { VV(20.0 + (x as f64)) } }
@@ -208,6 +208,14 @@ pub struct W32(f64);
 impl Lift<f32> for W32 { fn lift(x: f32) -> W32 { W32(x as f64) } }
 fn w32(a: W32) -> f64 { a.0 }
 fn q(x: f32) -> f64 { x as f64 }
+pub trait Wd { fn wd(self) -> f64; }
+impl Wd for f32 { fn wd(self) -> f64 { 20.0 + (self as f64) } }
+impl Wd for f64 { fn wd(self) -> f64 { self } }
+fn gw<T: Wd>(x: T) -> f64 { x.wd() }
+pub trait Wr { fn wr(self) -> f64; }
+impl Wr for f64 { fn wr(self) -> f64 { self } }
+impl Wr for f32 { fn wr(self) -> f64 { 20.0 + (self as f64) } }
+fn gr<T: Wr>(x: T) -> f64 { x.wr() }
 fn pair<T>(a: T, b: T) -> T { a }
 fn same<T>(a: T) -> T { a }
 fn none<T>() -> T? { None }
@@ -382,6 +390,42 @@ fn a_bound_float_literal_is_f64_and_a_pattern_meets_its_width() {
     let body = "let x = 1.5; let g = (Gauge { a: 0.0 } << x).a; let c = (Gc { a: 0.0 } << x).a; \
                 let t = table_model(0.5, [(0.0, 0.0), (1.0, 1.0)], \"1L\");";
     assert_eq!(CheckedSource::standard_local_types(LIFTS, body, &["g", "c", "t"]).len(), 3, "{body}");
+    // the binding as one part of a lifted argument beside a literal: the parts narrow the impls reading it as the `f64` it is,
+    // the rule of the final choice (round 3, R-3; round 2 was `E0181`, and the `f32`-first rows were `E0180` or `E0181` on
+    // the base), in both impl orders
+    for (value, wanted) in [
+        ("{ let x = 1.5; tt((x, 2.5)) }", 1.5),
+        ("{ let x = 1.5; tr((x, 2.5)) }", 1.5),
+        ("{ let x = 1.5; tt((2.5, x)) }", 2.5),
+        ("{ let x = 1.5; tr((2.5, x)) }", 2.5),
+        ("{ let x = 1.5; tt([x, 2.5]) }", 1.5),
+        ("{ let x = 1.5; tr([2.5, x]) }", 2.5),
+        ("{ let x = 1.5; vr(if true { x } else { 2.5 }) }", 1.5),
+        ("{ let x = 1.5; vv(if true { 2.5 } else { x }) }", 2.5),
+        ("{ let x = 1.5; vr(match 1u8 { 0 => 2.5, _ => x }) }", 1.5),
+        ("{ let x = 1.5; np((Some(x), 2.5)) }", 2.5),
+        ("{ let x = 1.5; np((None, x)) }", 1.5),
+        ("{ let (a, b) = (1.5, 2.5); tt((a, 0.5)) }", 1.5),
+        ("match same(1.5) { y => tt((y, 2.5)) }", 1.5),
+        ("match same(1.5) { y => vr(if true { y } else { 0.5 }) }", 1.5),
+        ("if let Some(y) = Some(1.5) { tr((0.5, y)) } else { 0.0 }", 0.5),
+        // a bound two impls meet takes the binding's `f64` as a `Lift` does, and a written type as written
+        ("{ let x = 1.5; gw(x) }", 1.5),
+        ("{ let x = 1.5; gr(x) }", 1.5),
+        ("{ let x = 1.5; x.wd() }", 1.5),
+        ("gw(1.5f32)", 21.5),
+        ("1.5f32.wr()", 21.5),
+    ] {
+        assert_eq!(LiftedValues::value("f64", value), TypeConstant::Real(wanted.into()), "{value}");
+    }
+    // a literal whose width nothing fixed, that the bounds of a parameter or the impls of a method take as an `f32` and as an
+    // `f64`, is `E0181` naming both, as two `Lift` impls are (it took the default `f64`, silently), in a param and in a body
+    let bound = |parameter: &str| format!("the bounds of `{parameter}` take a float literal whose width nothing fixes as each of `f32`, `f64`: its type is ambiguous (§1.4.4)");
+    let method = |name: &str| format!("the method `{name}` is given to a float literal whose width nothing fixes as each of `f32`, `f64`: its type is ambiguous (§1.4.4)");
+    for (value, message) in [("gw(1.5)", bound("T")), ("gr(1.5)", bound("T")), ("1.5.wd()", method("wd")), ("1.5.wr()", method("wr"))] {
+        let wanted = vec![("E0181".to_string(), message)];
+        assert_eq!(LiftedValues::messages(value), [wanted.clone(), wanted], "{value}");
+    }
     // a later use that needs an `f32` does not fix the default: `E0181`, in a param and in a body, for every binding
     for value in [
         "{ let x = 1.5; q(x) }",

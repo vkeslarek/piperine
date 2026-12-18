@@ -268,14 +268,28 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// `ty`, an argument for a parameter with `bounds`, as the bounds judge it: a float literal's open width (§1.4.4) stays open
-    /// when every bound is met by every float (`impl<const N: usize> Add for Float<N>`); a bound only some floats meet needs
-    /// the type, which nothing fixed, so the width takes its default `f64` (§1.4.2).
-    fn open_floats_for_bounds(&mut self, ty: &CheckedType, bounds: &[GenericBound], device: &Substitution) -> CheckedType {
+    /// when every bound is met by every float (`impl<const N: usize> Add for Float<N>`). A bound only some floats meet chooses
+    /// among them as every choice does (`FloatVariables::readings`): a width a `let` defaulted is `f64`; of an open one, the
+    /// one float type the bounds take is its type, and two are `E0181` at the call naming them (§1.4.4), never the default.
+    fn open_floats_for_bounds(&mut self, ty: &CheckedType, (bounds, device): (&[GenericBound], &Substitution), parameter: &str, (file, span): (FileId, Span)) -> CheckedType {
         if ty.inferred_widths().is_empty() || bounds.iter().all(|bound| BoundCheck::under(self, device.clone()).satisfies(ty, bound)) {
             return ty.clone();
         }
-        self.state.floats.default_in(ty);
-        self.state.floats.with_widths(ty)
+        let Some(readings) = self.state.floats.readings(ty) else { return self.state.floats.read_for_choice(ty) };
+        let taking: Vec<CheckedType> = readings.into_iter().filter(|reading| bounds.iter().all(|bound| BoundCheck::under(self, device.clone()).satisfies(reading, bound))).collect();
+        match taking.as_slice() {
+            [one] => {
+                self.state.floats.settle_reading(ty, one);
+                one.clone()
+            }
+            [] => self.state.floats.read_for_choice(ty),
+            several => {
+                let names: Vec<String> = several.iter().map(|reading| format!("`{}`", reading.name(self.state.design))).collect();
+                let message = format!("the bounds of `{parameter}` take a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", names.join(", "));
+                self.coded(file, "E0181", span, message, "more than one float type meets the bounds");
+                several[0].clone()
+            }
+        }
     }
 
     /// Every argument satisfies every bound of its parameter (§3.8.7); one that does not is `E0187`
@@ -292,7 +306,7 @@ impl GenericsSolver<'_, '_> {
         }
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
             let GenericValue::Type(ty) = argument else { continue };
-            let ty = &self.open_floats_for_bounds(ty, &parameter.bounds, &device);
+            let ty = &self.open_floats_for_bounds(ty, (&parameter.bounds, &device), &parameter.name, (file, span));
             for bound in &parameter.bounds {
                 if let (GenericBound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
                     // §8.4.5: a template of a module whose ports have the types of `P`

@@ -200,7 +200,7 @@ impl ExpressionTyping<'_, '_> {
     /// Narrows `choice` by the type `expr` was found to be, where it may take `alternatives`.
     fn narrow_by_type(&self, expr: BodyExpressionId, alternatives: &LiftAlternatives, choice: &mut LiftChoice) {
         if let Some(found) = &self.state.result.expressions[expr.index()] {
-            choice.narrow(alternatives, found);
+            choice.narrow(alternatives, &self.state.floats.read_for_choice(found));
         }
     }
 
@@ -214,8 +214,11 @@ impl ExpressionTyping<'_, '_> {
     /// `found`, the type of a part of an argument typed where it may take `alternatives`, after it narrows the argument's
     /// `lift_choice`.
     fn narrowed_by_part(&mut self, found: Option<CheckedType>, alternatives: &LiftAlternatives) -> Option<CheckedType> {
-        if let (Some(choice), Some(found)) = (self.state.values.lift_choice.as_mut(), found.as_ref()) {
-            choice.narrow(alternatives, found);
+        if let Some(found) = found.as_ref() {
+            let read = self.state.floats.read_for_choice(found);
+            if let Some(choice) = self.state.values.lift_choice.as_mut() {
+                choice.narrow(alternatives, &read);
+            }
         }
         found
     }

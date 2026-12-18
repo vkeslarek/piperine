@@ -1,8 +1,9 @@
 //! A float literal's width is an inference variable (§1.4.2, §1.4.4), and a binding takes the default `f64`: a local bound by
 //! a `let`, a destructuring `let`, a `match` arm or an `if let` to a literal is an `f64`, so of two alternatives (two `Lift`
 //! impls, two `impl`s of a method's trait or of an operator) the `f64` one takes it, whichever is written first. A literal
-//! pattern and a range pattern meet the width of the scrutinee, and `table_model` takes a table of literals. Each row reads
-//! 1 when the `f64` alternative ran (1001 for the `f32` one, or for the other arm), summed, in a param value and in an analog body.
+//! pattern and a range pattern meet the width of the scrutinee, and `table_model` takes a table of literals. The same holds
+//! where the binding is one part of a lifted argument beside a literal, and at a bound two impls meet (`gw`, `x.wd()`).
+//! Each row reads 1 when the `f64` alternative ran (1001 for the `f32` one, or for the other arm), summed, in a param value and in an analog body.
 
 /// Ideal resistor.
 module Resistor(p: Electrical, n: Electrical) {
@@ -50,6 +51,24 @@ pub struct SB(f64);
 impl Tk<f64> for SB { fn take(self, x: f64) -> f64 { 1.0 } }
 impl Tk<f32> for SB { fn take(self, x: f32) -> f64 { 1001.0 } }
 
+/// A bound two impls meet, one for each float type, `f32` first.
+pub trait Wd {
+    /// 1 for an `f64`, 1001 for an `f32`.
+    fn wd(self) -> f64;
+}
+impl Wd for f32 { fn wd(self) -> f64 { 1001.0 } }
+impl Wd for f64 { fn wd(self) -> f64 { 1.0 } }
+fn gw<T: Wd>(x: T) -> f64 { x.wd() }
+
+/// A bound two impls meet, `f64` first.
+pub trait Wr {
+    /// 1 for an `f64`, 1001 for an `f32`.
+    fn wr(self) -> f64;
+}
+impl Wr for f64 { fn wr(self) -> f64 { 1.0 } }
+impl Wr for f32 { fn wr(self) -> f64 { 1001.0 } }
+fn gr<T: Wr>(x: T) -> f64 { x.wr() }
+
 /// An operator two impls give, `f32` first.
 pub struct Ga { a: f64 }
 impl Shl<f32, Ga> for Ga { fn shl(self, x: f32) -> Ga { Ga { a: 1001.0 } } }
@@ -60,9 +79,9 @@ pub struct Gb { a: f64 }
 impl Shl<f64, Gb> for Gb { fn shl(self, x: f64) -> Gb { Gb { a: 1.0 } } }
 impl Shl<f32, Gb> for Gb { fn shl(self, x: f32) -> Gb { Gb { a: 1001.0 } } }
 
-/// The fifteen rows in a param value: 15.
+/// The twenty-four rows in a param value: 24.
 module BoundSource(p: Electrical) {
-    level: f64 = { let x = 1.5; d(x) } + { let x = 1.5; e(x) } + { let x = -1.5; e(x) } + { let x = 1.5; td((x, x)) } + { let x = 1.5; te((x, x)) } + { let x = 1.5; SA(0.0).take(x) } + { let x = 1.5; SB(0.0).take(x) } + { let (a, b) = (1.5, 2u8); d(a) } + match (1.5, 1u8) { (y, _) => e(y) } + if let Some(y) = Some(1.5) { d(y) } else { 1001.0 } + match 1.5 { 1.5 => 1.0, _ => 1001.0 } + match 1.5 { 1.0..=2.0 => 1.0, _ => 1001.0 } + match (1.5, 2u8) { (1.5, _) => 1.0, _ => 1001.0 } + match Some(1.5) { Some(1.5) => 1.0, _ => 1001.0 } + match 1.5 { y => y - 0.5 };
+    level: f64 = { let x = 1.5; d(x) } + { let x = 1.5; e(x) } + { let x = -1.5; e(x) } + { let x = 1.5; td((x, x)) } + { let x = 1.5; te((x, x)) } + { let x = 1.5; SA(0.0).take(x) } + { let x = 1.5; SB(0.0).take(x) } + { let (a, b) = (1.5, 2u8); d(a) } + match (1.5, 1u8) { (y, _) => e(y) } + if let Some(y) = Some(1.5) { d(y) } else { 1001.0 } + match 1.5 { 1.5 => 1.0, _ => 1001.0 } + match 1.5 { 1.0..=2.0 => 1.0, _ => 1001.0 } + match (1.5, 2u8) { (1.5, _) => 1.0, _ => 1001.0 } + match Some(1.5) { Some(1.5) => 1.0, _ => 1001.0 } + match 1.5 { y => y - 0.5 } + { let x = 1.5; td((x, 2.5)) } + { let x = 1.5; te((2.5, x)) } + { let x = 1.5; td((2.5, x)) } + { let x = 1.5; d(if true { x } else { 2.5 }) } + { let x = 1.5; e(match 1u8 { 0 => 2.5, _ => x }) } + if let Some(y) = Some(1.5) { td((0.5, y)) } else { 1001.0 } + { let x = 1.5; gw(x) } + { let x = 1.5; gr(x) } + { let x = 1.5; x.wd() };
 }
 analog for BoundSource { v(p, gnd) +> level; }
 
@@ -72,9 +91,9 @@ module ParamBench() {
     let r = Resistor { r: 1k }(a, gnd);
 }
 
-/// The same rows in an analog body, with the two operators and `table_model`: 18.
+/// The same rows in an analog body, with the two operators and `table_model`: 27.
 module BodyBench() {
     signal a: Electrical;
     let r = Resistor { r: 1k }(a, gnd);
 }
-analog for BodyBench { v(a, gnd) +> { let x = 1.5; d(x) } + { let x = 1.5; e(x) } + { let x = -1.5; e(x) } + { let x = 1.5; td((x, x)) } + { let x = 1.5; te((x, x)) } + { let x = 1.5; SA(0.0).take(x) } + { let x = 1.5; SB(0.0).take(x) } + { let (a, b) = (1.5, 2u8); d(a) } + match (1.5, 1u8) { (y, _) => e(y) } + if let Some(y) = Some(1.5) { d(y) } else { 1001.0 } + match 1.5 { 1.5 => 1.0, _ => 1001.0 } + match 1.5 { 1.0..=2.0 => 1.0, _ => 1001.0 } + match (1.5, 2u8) { (1.5, _) => 1.0, _ => 1001.0 } + match Some(1.5) { Some(1.5) => 1.0, _ => 1001.0 } + match 1.5 { y => y - 0.5 } + { let x = 1.5; (Ga { a: 0.0 } << x).a } + { let x = 1.5; (Gb { a: 0.0 } << x).a } + table_model(0.5, [(0.0, 0.0), (1.0, 2.0)], "1L"); }
+analog for BodyBench { v(a, gnd) +> { let x = 1.5; d(x) } + { let x = 1.5; e(x) } + { let x = -1.5; e(x) } + { let x = 1.5; td((x, x)) } + { let x = 1.5; te((x, x)) } + { let x = 1.5; SA(0.0).take(x) } + { let x = 1.5; SB(0.0).take(x) } + { let (a, b) = (1.5, 2u8); d(a) } + match (1.5, 1u8) { (y, _) => e(y) } + if let Some(y) = Some(1.5) { d(y) } else { 1001.0 } + match 1.5 { 1.5 => 1.0, _ => 1001.0 } + match 1.5 { 1.0..=2.0 => 1.0, _ => 1001.0 } + match (1.5, 2u8) { (1.5, _) => 1.0, _ => 1001.0 } + match Some(1.5) { Some(1.5) => 1.0, _ => 1001.0 } + match 1.5 { y => y - 0.5 } + { let x = 1.5; (Ga { a: 0.0 } << x).a } + { let x = 1.5; (Gb { a: 0.0 } << x).a } + table_model(0.5, [(0.0, 0.0), (1.0, 2.0)], "1L") + { let x = 1.5; td((x, 2.5)) } + { let x = 1.5; te((2.5, x)) } + { let x = 1.5; td((2.5, x)) } + { let x = 1.5; d(if true { x } else { 2.5 }) } + { let x = 1.5; e(match 1u8 { 0 => 2.5, _ => x }) } + if let Some(y) = Some(1.5) { td((0.5, y)) } else { 1001.0 } + { let x = 1.5; gw(x) } + { let x = 1.5; gr(x) } + { let x = 1.5; x.wd() }; }
