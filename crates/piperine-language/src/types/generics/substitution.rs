@@ -14,6 +14,7 @@ use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
 use crate::types::value::lengths::IntegerFolder;
+use crate::types::value::float_variables::WidthChoice;
 use crate::pom::Design;
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
@@ -267,25 +268,20 @@ impl GenericsSolver<'_, '_> {
         Some(arguments)
     }
 
-    /// `ty`, an argument for a parameter with `bounds`, as the bounds judge it: a float literal's open width (§1.4.4) stays open
-    /// when every bound is met by every float (`impl<const N: usize> Add for Float<N>`). A bound only some floats meet chooses
-    /// among them as every choice does (`FloatVariables::readings`): a width a `let` defaulted is `f64`; of an open one, the
-    /// one float type the bounds take is its type, and two are `E0181` at the call naming them (§1.4.4), never the default.
+    /// `ty`, an argument for a parameter with `bounds`, as the bounds judge it, by the one choice of a float width
+    /// (`FloatVariables::choose`): a width a `let` defaulted is `f64`; an open one stays open when every float type meets the
+    /// bounds alike (`impl<const N: usize> Add for Float<N>`); of the float types only some meet, the one is its type, settled,
+    /// and two are `E0181` at the call naming them (§1.4.4), never the default.
     fn open_floats_for_bounds(&mut self, ty: &CheckedType, (bounds, device): (&[GenericBound], &Substitution), parameter: &str, (file, span): (FileId, Span)) -> CheckedType {
-        if ty.inferred_widths().is_empty() || bounds.iter().all(|bound| BoundCheck::under(self, device.clone()).satisfies(ty, bound)) {
-            return ty.clone();
-        }
         let Some(readings) = self.state.floats.readings(ty) else { return self.state.floats.read_for_choice(ty) };
-        let taking: Vec<CheckedType> = readings.into_iter().filter(|reading| bounds.iter().all(|bound| BoundCheck::under(self, device.clone()).satisfies(reading, bound))).collect();
-        match taking.as_slice() {
-            [one] => {
-                self.state.floats.settle_reading(ty, one);
-                one.clone()
-            }
-            [] => self.state.floats.read_for_choice(ty),
-            several => {
-                let names: Vec<String> = several.iter().map(|reading| format!("`{}`", reading.name(self.state.design))).collect();
-                let message = format!("the bounds of `{parameter}` take a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", names.join(", "));
+        let offered: Vec<(CheckedType, Option<Vec<Vec<DeclarationId>>>)> = readings.into_iter().map(|reading| {
+            let met: Option<Vec<Vec<DeclarationId>>> = bounds.iter().map(|bound| BoundCheck::under(self, device.clone()).meeting(&reading, bound)).collect();
+            (reading, met)
+        }).collect();
+        match self.state.floats.choose(ty, offered) {
+            WidthChoice::Open(read) | WidthChoice::Chosen(read) | WidthChoice::Untaken(read) => read,
+            WidthChoice::Several(several) => {
+                let message = format!("the bounds of `{parameter}` take a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", WidthChoice::names(&several, self.state.design));
                 self.coded(file, "E0181", span, message, "more than one float type meets the bounds");
                 several[0].clone()
             }

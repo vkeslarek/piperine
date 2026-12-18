@@ -493,3 +493,17 @@ fn bound_float_literals_take_the_f64_alternative_in_a_param_and_a_body() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("float_bindings.msl", top));
     }
 }
+
+#[test]
+fn a_float_width_a_choice_takes_is_settled_in_a_param_and_a_body() {
+    // §1.4.4, §3.2.3 (T528/T534 round 4): of the impls of a method, of a bound or of a trait called by its path, the one float
+    // type an impl takes for a literal's open width settles it, so the literal and the struct literal around it run in that
+    // type: `Gen { v: 0.1 }.gb()` with the one impl for `Gen<f32>` reads the `f32` `0.1` (round 3 read the `f64` bits as an
+    // `f32`: 0 in a param value, ill-formed IR in a body), two literals take the mixed `P2<f64, f32>`, a written `f32` leaves
+    // one impl of two, and `{ let x = 0.1; Wd::wd(x) }` takes the binding's `f64` (round 3: E0187). Each row reads 1 (1001 for
+    // the other width): 6 in a param value (a param default does not run a call by a trait's path yet, P0001 as on the base)
+    // and 8 in a body
+    for (top, wanted) in [("ParamBench", 6.0), ("BodyBench", 8.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("float_choices.msl", top));
+    }
+}

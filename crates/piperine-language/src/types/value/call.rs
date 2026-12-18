@@ -14,6 +14,7 @@ use crate::types::generics::GenericsSolver;
 use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
+use super::float_variables::WidthChoice;
 use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, Instantiation, MethodCandidates};
 
 impl ExpressionTyping<'_, '_> {
@@ -567,23 +568,17 @@ impl ExpressionTyping<'_, '_> {
         // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an
         // enum, and the intrinsic methods `std` declares (Appendix H); an integer range with both bounds also has the methods
         // of the iterator it is (H.6 rule 3)
+        // a float literal's width in the receiver is read as every choice reads it, and the one float type that has the method
+        // settles it (`method_of_open_float`); the methods every float has (`impl<const N: usize> Float<N>`) leave it open
+        let Ok(declared) = self.method_of_open_float(expr, &declared, name) else {
+            for arg in args {
+                self.infer(arg.value);
+            }
+            return None;
+        };
         let found = match self.method_of(expr, &declared, name) {
             found @ Some(_) => found,
             None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
-        };
-        // a float literal's open width reaches the methods every float has (`impl<const N: usize> Float<N>`); a method of
-        // another `impl` chooses among the float types as every choice does (`method_of_open_float`)
-        let (found, declared) = match found {
-            None if !declared.inferred_widths().is_empty() => match self.method_of_open_float(expr, &declared, name) {
-                Ok(chosen) => (self.method_of(expr, &chosen, name), chosen),
-                Err(()) => {
-                    for arg in args {
-                        self.infer(arg.value);
-                    }
-                    return None;
-                }
-            },
-            found => (found, declared),
         };
         let Some((function, receiver)) = found else { return self.method_not_found(node, &declared, file) };
         // an `Event` whose method `bool` gave is read as that `bool` (§13 rule 2)
@@ -639,25 +634,27 @@ impl ExpressionTyping<'_, '_> {
         ControlFlow::Continue(builtin)
     }
 
-    /// The receiver type a method `name` that no `Float<N>` impl gives is looked up on, when `declared` holds a float width a
-    /// literal left open, read as every choice reads it (`FloatVariables::readings`): a width a `let` defaulted is `f64`; of an
-    /// open one, the one float type that has the method, or `declared` when none does (`E0161` follows). Two that have it are
-    /// `E0181` at the call naming them (§1.4.4): `Err` after it.
+    /// The receiver type the method `name` is looked up on, `declared` read by the one choice of a float width
+    /// (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2), so only an `f64` receiver's methods reach it;
+    /// an open width stays open when every float type has the same methods `name`; of the float types only some have, the one
+    /// is the receiver's type, settled, and two are `E0181` at the call naming them (§1.4.4): `Err` after it.
     fn method_of_open_float(&mut self, expr: BodyExpressionId, declared: &CheckedType, name: &str) -> Result<CheckedType, ()> {
         let Some(readings) = self.state.floats.readings(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
-        let having: Vec<CheckedType> = readings.into_iter().filter(|reading| !matches!(crate::types::generics::bounds::BoundCheck::new(self).method_candidates(reading, name, calling_crate), MethodCandidates::None)).collect();
-        match having.as_slice() {
-            [one] => {
-                self.state.floats.settle_reading(declared, one);
-                Ok(one.clone())
-            }
-            [] => Ok(declared.clone()),
-            several => {
-                let names: Vec<String> = several.iter().map(|reading| format!("`{}`", reading.name(self.state.design))).collect();
+        let offered: Vec<(CheckedType, Option<Vec<DeclarationId>>)> = readings.into_iter().map(|reading| {
+            let given = match crate::types::generics::bounds::BoundCheck::new(self).method_candidates(&reading, name, calling_crate) {
+                MethodCandidates::One(function) => Some(vec![function]),
+                MethodCandidates::Ambiguous(functions) => Some(functions),
+                MethodCandidates::None => None,
+            };
+            (reading, given)
+        }).collect();
+        match self.state.floats.choose(declared, offered) {
+            WidthChoice::Open(read) | WidthChoice::Chosen(read) | WidthChoice::Untaken(read) => Ok(read),
+            WidthChoice::Several(several) => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-                let message = format!("the method `{name}` is given to a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", names.join(", "));
+                let message = format!("the method `{name}` is given to a float literal whose width nothing fixes as each of {}: its type is ambiguous (§1.4.4)", WidthChoice::names(&several, self.state.design));
                 self.coded(file, "E0181", span, message, "more than one float type has the method");
                 Err(())
             }

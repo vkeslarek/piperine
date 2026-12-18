@@ -116,13 +116,30 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         {
             return true;
         }
+        !self.fitting_impls(ty, decl, wanted).is_empty()
+    }
+
+    /// The `impl`s of the trait `decl` that give `ty` the arguments `wanted` (§3.8.7): those a bound on `ty` is met by.
+    fn fitting_impls(&mut self, ty: &CheckedType, decl: DeclarationId, wanted: Vec<GenericValue>) -> Vec<DeclarationId> {
         let table = std::rc::Rc::clone(&self.checker.state.traits);
         let entries: Vec<DeclarationId> = {
             let checker = &mut *self.checker;
             table.implementing(ty, decl, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect()
         };
         let asked = self.asked(decl, wanted, ty);
-        entries.into_iter().any(|entry| self.impl_fits(entry, decl, ty, &asked))
+        entries.into_iter().filter(|entry| self.impl_fits(*entry, decl, ty, &asked)).collect()
+    }
+
+    /// What meets `bound` for `ty`, as a choice of a float width weighs it (`FloatVariables::choose`): `None` when `ty` does
+    /// not satisfy it; the `impl`s that give a trait bound, so two float types met by two `impl`s are told apart; nothing
+    /// more for any other bound, which every float type meets alike.
+    pub(in crate::types) fn meeting(&mut self, ty: &CheckedType, bound: &GenericBound) -> Option<Vec<DeclarationId>> {
+        if !self.satisfies(ty, bound) {
+            return None;
+        }
+        let GenericBound::Trait { declaration, arguments } = bound else { return Some(Vec::new()) };
+        let wanted: Option<Vec<GenericValue>> = arguments.iter().map(|argument| self.bound_value(argument)).collect();
+        Some(wanted.map_or_else(Vec::new, |wanted| self.fitting_impls(ty, *declaration, wanted)))
     }
 
     /// Whether the `impl` `entry` of the trait `decl` gives `ty` the arguments `asked`: its self type fits `ty` (`impl A for W<2>`
