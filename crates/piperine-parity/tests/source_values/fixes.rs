@@ -530,6 +530,19 @@ fn a_user_logical_impl_runs_in_a_param_value_and_an_analog_body() {
 }
 
 #[test]
+fn a_logical_operator_through_a_bound_runs_the_impl_the_instance_picks() {
+    // NAME-11 AC 7 with §3.8 (merge point 4g): `a || b` and `a && b` on a `T: LogicalOr<T, T>` / `T: LogicalAnd<T, T>` run the `impl`
+    // of the instance's type, the right operand a closure that runs only where the impl calls it: weights 1 + 8 + 48 + 64 for `Flag`
+    // and 1000 for `bool`'s own `||` through `T: LogicalOr`, 1121 in a param value, an analog body and a reaction (the checker
+    // lane typed it, the elaboration lane lowered `||` of a concrete struct; through a bound it was P0001 at the merge)
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 1_121.0, FixesReadings::source_op("logical_bounds.msl", top));
+    }
+    let committed = FixesReadings::first_commit("logical_bounds.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(1_121.0))], "the reaction commits the same value at the first rising edge");
+}
+
+#[test]
 fn a_user_try_impl_runs_in_a_param_value_an_analog_body_and_a_reaction() {
     // NAME-12 AC 4: `?` on a `Reading` calls its `impl Try`: `Continue` gives the payload, `Break` makes the function return the
     // `Failed` it holds, so `twice` gives 10 for 5 and 7 for a failed 7, and `pick` reads 10 * 100 + 7 = 1 007, in a param value, an

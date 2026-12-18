@@ -260,9 +260,16 @@ impl ExpressionTyping<'_, '_> {
         let trait_name = self.state.design.language_items().declaration(trait_item).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(String::new, |name| name.text.clone());
         match taking.as_slice() {
             [(function, arguments)] => {
-                // the call the expression makes is the `impl`'s function, whose closure argument the lowering builds from `rhs`
-                self.state.result.callees.insert(whole, Callee::Method(*function));
+                // the call the expression makes is the `impl`'s function, whose closure argument the lowering builds from `rhs`; through a
+                // bound it is the trait's function, which the instance dispatches to the `impl` of its type (rule of every operator)
+                let callee = if matches!(lhs_ty, CheckedType::Param(_)) { Callee::Bound { item: *function } } else { Callee::Method(*function) };
+                self.state.result.callees.insert(whole, callee);
                 self.reach(*function);
+                // through a bound every `impl` of the trait function may be the one an instance picks, as for any method (`method_call_of`)
+                if matches!(lhs_ty, CheckedType::Param(_)) {
+                    let implementations = self.state.traits.implementations_of(*function);
+                    implementations.into_iter().for_each(|item| self.reach(item));
+                }
                 match arguments.get(1) {
                     Some(GenericValue::Type(out)) => Some(out.clone()),
                     _ => Some(lhs_ty.clone()),

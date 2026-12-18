@@ -176,6 +176,8 @@ impl ValueLowering<'_, '_, '_> {
             // an operator the checker resolved to the `impl` function of an operator trait is a call of it (Appendix H.10)
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *lhs, &[*rhs], origin),
+            // `||` and `&&` on a type parameter: the `impl` the instance picks, the right operand passed as its closure (H.10)
+            BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, right: rhs } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.bound_operator_runs_a_body(expr, item, *lhs) => self.lower_bound_logical_call(scope, expr, item, (*lhs, *rhs), origin),
             // an operator on a type parameter is the trait function its bound gives, which the instance dispatches to its `impl`
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.bound_operator_runs_a_body(expr, item, *operand) => self.lower_bound_call(scope, expr, item, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.bound_operator_runs_a_body(expr, item, *lhs) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),

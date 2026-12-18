@@ -12,7 +12,7 @@
 
 use super::{Bindings, CompositeKind, Width};
 use crate::pom::DeclarationId;
-use crate::types::{Callee, Nominal};
+use crate::types::Nominal;
 use super::control::{ControlArgument, FnValue};
 use std::cmp::Ordering;
 
@@ -422,8 +422,9 @@ impl ConstEval<'_, '_> {
 
     /// A binary operator over `lhs` and `rhs`: `&&` and `||` stop at a left operand that decides.
     pub(super) fn binary(&mut self, expr: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        // `&&` and `||` the checker resolved to the `impl` function of `LogicalAnd` or `LogicalOr` run it with the right operand as a closure
-        if matches!(op, BinaryOperator::And | BinaryOperator::Or) && let Some(Callee::Method(function)) = self.types.callee(expr) {
+        // `&&` and `||` the checker resolved to the `impl` function of `LogicalAnd` or `LogicalOr`, or that a bound gives and the instance
+        // picks the `impl` of, run it with the right operand as a closure
+        if matches!(op, BinaryOperator::And | BinaryOperator::Or) && let Some(function) = self.written_operator(expr, lhs) {
             return self.logical_impl(expr, function, lhs, rhs, bindings);
         }
         let left = self.fold(lhs, bindings)?;

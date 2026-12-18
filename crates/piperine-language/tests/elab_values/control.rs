@@ -382,10 +382,11 @@ fn name11_ac7_model_implements_logicalor_logicaland_type_crate_call() {
                  fn pick() -> f64 { let a = flag(false, 4.0) || flag(true, 8.0); let b = a && flag(true, 16.0); b.weight }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["pick()"]), "Top");
     let pick = IrReading::function_text(&ir, "pick");
-    assert!(pick.contains("let a = \"Flag.logical_or::<fn() -> struct `Flag`>\"(flag(false, 4.0), || flag(true, 8.0))"), "{pick}");
-    assert!(pick.contains("let b = \"Flag.logical_and::<fn() -> struct `Flag`>\"(a, || flag(true, 16.0))"), "the left operand is `self`, the right a closure: {pick}");
+    // re-pinned at merge point 4g: T533 qualifies the IR name of a trait item by the trait's path (`Flag.std::traits::LogicalOr.logical_or`)
+    assert!(pick.contains("let a = \"Flag.std::traits::LogicalOr.logical_or::<fn() -> struct `Flag`>\"(flag(false, 4.0), || flag(true, 8.0))"), "{pick}");
+    assert!(pick.contains("let b = \"Flag.std::traits::LogicalAnd.logical_and::<fn() -> struct `Flag`>\"(a, || flag(true, 16.0))"), "the left operand is `self`, the right a closure: {pick}");
     let printed = ir.print_structural();
-    assert!(printed.contains("// instance of Flag.logical_or") && printed.contains("if (self.0 : bool) { self } else { rhs() }"), "the impl calls its closure where it runs it: {printed}");
+    assert!(printed.contains("// instance of Flag.std::traits::LogicalOr.logical_or") && printed.contains("if (self.0 : bool) { self } else { rhs() }"), "the impl calls its closure where it runs it: {printed}");
 }
 
 #[test]
@@ -398,7 +399,8 @@ fn name12_ac4_model_implements_try_type_crate_value_type() {
                  fn twice(r: Reading) -> Failed { let x = r?; Failed { code: x * 2.0 } }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["twice(Reading { ok: true, value: 5.0 })"]), "Top");
     let twice = IrReading::function_text(&ir, "twice");
-    assert!(twice.contains("let branch = \"Reading.branch::<f64, Failed>\"(r);"), "the call of the impl, held in a local: {twice}");
+    // re-pinned at merge point 4g: T533 qualifies the IR name of a trait item by the trait's path
+    assert!(twice.contains("let branch = \"Reading.std::traits::Try.branch::<f64, Failed>\"(r);"), "the call of the impl, held in a local: {twice}");
     assert!(twice.contains("if matches!(branch, \"ControlFlow<f64, Failed>\"::Continue) {") && twice.contains("(return (^5 as variant 1 .0 : t1) : f64)"), "`Continue` gives its payload and `Break` returns its own: {twice}");
 }
 

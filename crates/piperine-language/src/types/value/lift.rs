@@ -308,7 +308,8 @@ impl ExpressionTyping<'_, '_> {
             }
             None => format!("{} impls of `Lift`", ambiguous.count),
         };
-        let message = format!("{named} each accept this call, with other arguments for it: the lift is ambiguous (§3.2.3)");
+        // the call is the whole argument: the one wording of an ambiguous lift (`two_lifts`), whatever form the argument has
+        let message = format!("{named} each accept this argument: the lift is ambiguous (§3.2.3)");
         self.coded(file, "E0181", span, message, "more than one `Lift` impl accepts it");
     }
 

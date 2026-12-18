@@ -1,0 +1,50 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+// `||` and `&&` on a type parameter bounded by `LogicalOr<T, T>` and `LogicalAnd<T, T>`: the instance runs the `impl` of
+// its type, the right operand passed as the closure (H.10); `bool` runs its own short-circuit through `LogicalOr` and
+// `LogicalAnd` written with their defaults (written as `LogicalOr<T, T>` the bound is E0180 for `bool`: T556)
+fn either<T: LogicalOr<T, T>>(a: T, b: T) -> T { a || b }
+fn both<T: LogicalAnd<T, T>>(a: T, b: T) -> T { a && b }
+fn either_default<T: LogicalOr>(a: T, b: T) -> T { a || b }
+fn both_default<T: LogicalAnd>(a: T, b: T) -> T { a && b }
+
+#[derive(PartialEq)]
+struct Flag { lit: bool, weight: f64 }
+impl LogicalOr for Flag {
+    fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag {
+        if self.lit { self } else { rhs() }
+    }
+}
+impl LogicalAnd for Flag {
+    fn logical_and<F: Fn() -> Flag>(self, rhs: F) -> Flag {
+        if self.lit { let r = rhs(); Flag { lit: r.lit, weight: self.weight + r.weight } } else { self }
+    }
+}
+fn flag(lit: bool, weight: f64) -> Flag { Flag { lit: lit, weight: weight } }
+fn pick() -> f64 {
+    let a = either(flag(true, 1.0), flag(true, 2.0));
+    let b = either(flag(false, 4.0), flag(true, 8.0));
+    let c = both(flag(true, 16.0), flag(true, 32.0));
+    let d = both(flag(false, 64.0), flag(true, 128.0));
+    let bools = (if either_default(false, true) { 1000.0 } else { 0.0 }) + (if both_default(true, false) { 10000.0 } else { 0.0 });
+    a.weight + b.weight + c.weight + d.weight + bools
+}
+module P(p: Electrical) { level: f64 = pick(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> pick(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- pick(); } }
+module BenchD() {
+    signal clk: Bit;
+    signal lv: Bit<f64>;
+    let o = Osc(clk);
+    let d = Drive(clk, lv);
+}
