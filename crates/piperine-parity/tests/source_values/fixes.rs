@@ -502,3 +502,15 @@ fn the_derivative_of_a_float_remainder_follows_the_truncated_quotient() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::OperatingPoint), derivative, FixesReadings::node_op("remainder_derivative.msl", top, "o"));
     }
 }
+
+#[test]
+fn a_user_logical_impl_runs_in_a_param_value_and_an_analog_body() {
+    // NAME-11 AC 7: `||` and `&&` of a `Flag` call its `impl LogicalOr` and `impl LogicalAnd`, the right operand a closure that runs
+    // only where the impl calls it: weights 1 + 8 + 48 + 64 and 1000 for the `lit` of `c` give 1121, in a param value and in an analog
+    // body, with the impls written before the functions that use them and after
+    for file in ["logical_impls.msl", "logical_impls_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 1_121.0, FixesReadings::source_op(file, top));
+        }
+    }
+}

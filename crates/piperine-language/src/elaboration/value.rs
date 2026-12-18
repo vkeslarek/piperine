@@ -13,6 +13,7 @@ mod imported;
 mod intrinsics;
 mod iterators;
 mod levels;
+mod logical_impls;
 mod methods;
 pub(super) mod bound_lets;
 pub(super) mod patterns;

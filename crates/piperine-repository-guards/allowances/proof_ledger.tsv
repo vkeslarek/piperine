@@ -254,15 +254,10 @@ spec-closure	C380	run lang-elab-structure names no test generation::edge4_genera
 spec-closure	C381	run lang-elab-structure names no test anonymous::edge5_module_holds_two_anonymous_placements_filter_x
 spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_holds_let_idt_under_anonymous_idt
 spec-closure	C383	run lang-elab-values names no test evaluation::edge7_recursion_s_type_const_arguments_grow_level
-spec-closure	C388	run lang-elab-digital names no test digital::edge12_guard_reads_rise_b_changed_event_fire
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
 spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
 spec-closure	C76	run transpile-print names no test generics::name07_ac7_two_traits_give_one_type_function_same
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
-spec-closure	C89	run lang-elab-values names no test control::name11_ac2_b_b_evaluated_b_type_bool_evaluate
-spec-closure	C90	run lang-elab-digital names no test digital::name11_ac3_e1_e2_written_two_event_values_give
-spec-closure	C91	run lang-elab-digital names no test digital::name11_ac4_e_c_written_e_event_c_bool
-spec-closure	C94	run lang-elab-values names no test control::name11_ac7_model_implements_logicalor_logicaland_type_crate_call
 spec-closure	C95	run book names no test digital::name11_ac8_book_s_listings_write_rise_b_rise
 spec-closure	C99	run lang-elab-values names no test control::name12_ac4_model_implements_try_type_crate_value_type
 spec-closure	C391	run lang-std names no test library::sm19_ac1_declare_behavioral_sources_controls_param_value_f

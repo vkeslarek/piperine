@@ -6403,10 +6403,10 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C89 (NAME-11 AC 2): `control::name11_ac2_b_b_evaluated_b_type_bool_evaluate` passes (`lang-elab-values`)
-- [ ] C90 (NAME-11 AC 3): `digital::name11_ac3_e1_e2_written_two_event_values_give` passes (`lang-elab-digital`)
-- [ ] C91 (NAME-11 AC 4): `digital::name11_ac4_e_c_written_e_event_c_bool` passes (`lang-elab-digital`)
-- [ ] C388 (edge case 12): `digital::edge12_guard_reads_rise_b_changed_event_fire` passes (`lang-elab-digital`)
+- [x] C89 (NAME-11 AC 2): `control::name11_ac2_b_b_evaluated_b_type_bool_evaluate` passes (`lang-elab-values`)
+- [x] C90 (NAME-11 AC 3): `digital::name11_ac3_e1_e2_written_two_event_values_give` passes (`lang-elab-digital`)
+- [x] C91 (NAME-11 AC 4): `digital::name11_ac4_e_c_written_e_event_c_bool` passes (`lang-elab-digital`)
+- [x] C388 (edge case 12): `digital::edge12_guard_reads_rise_b_changed_event_fire` passes (`lang-elab-digital`)
 
 **Tests**: integration: `elab_values/control.rs`, `elab_digital/digital.rs`
 **Gate**: Build; Run lang-elab-values; Run lang-elab-digital
@@ -6426,7 +6426,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 **Done when**:
 
-- [ ] C94 (NAME-11 AC 7): `control::name11_ac7_model_implements_logicalor_logicaland_type_crate_call` passes (`lang-elab-values`)
+- [x] C94 (NAME-11 AC 7): `control::name11_ac7_model_implements_logicalor_logicaland_type_crate_call` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values

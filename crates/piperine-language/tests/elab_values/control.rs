@@ -358,3 +358,32 @@ fn each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_s
         assert!(printed.contains(&first) && printed.contains(&second) && !printed.contains(&format!("{site}2(")), "{printed}");
     }
 }
+
+#[test]
+fn name11_ac2_b_b_evaluated_b_type_bool_evaluate() {
+    // NAME-11 AC 2, C89: `a && b` and `a || b` of two `bool`s evaluate `b` only where `a` does not decide: the IR keeps the
+    // short-circuit operators, `i < n && xs[i] > 0.0` never reads `xs[i]` at `i == n`
+    let items = "fn guarded(xs: [f64; 3], i: u8) -> bool { i < 3 && xs[i] > 0.0 }\nfn either(xs: [f64; 3], i: u8) -> bool { i >= 3 || xs[i] > 0.0 }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["guarded([1.0, 2.0, 3.0], 3)", "either([1.0, 2.0, 3.0], 3)"]), "Top");
+    let guarded = IrReading::function_text(&ir, "guarded");
+    let either = IrReading::function_text(&ir, "either");
+    assert!(guarded.contains("(i < 3u8) && ") && guarded.contains("xs[i]"), "{guarded}");
+    assert!(either.contains("(i >= 3u8) || ") && either.contains("xs[i]"), "{either}");
+}
+
+#[test]
+fn name11_ac7_model_implements_logicalor_logicaland_type_crate_call() {
+    // NAME-11 AC 7, C94: a model's `impl LogicalOr` and `impl LogicalAnd` for its type are what `||` and `&&` call, the right operand
+    // passed as the closure `|| rhs`: the IR calls the instance of the `impl` function with a closure, never the `bool` operator
+    let items = "struct Flag { lit: bool, weight: f64 }\n\
+                 impl LogicalOr for Flag { fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag { if self.lit { self } else { rhs() } } }\n\
+                 impl LogicalAnd for Flag { fn logical_and<F: Fn() -> Flag>(self, rhs: F) -> Flag { if self.lit { rhs() } else { self } } }\n\
+                 fn flag(lit: bool, weight: f64) -> Flag { Flag { lit: lit, weight: weight } }\n\
+                 fn pick() -> f64 { let a = flag(false, 4.0) || flag(true, 8.0); let b = a && flag(true, 16.0); b.weight }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["pick()"]), "Top");
+    let pick = IrReading::function_text(&ir, "pick");
+    assert!(pick.contains("let a = \"Flag.logical_or::<fn() -> struct `Flag`>\"(flag(false, 4.0), || flag(true, 8.0))"), "{pick}");
+    assert!(pick.contains("let b = \"Flag.logical_and::<fn() -> struct `Flag`>\"(a, || flag(true, 16.0))"), "the left operand is `self`, the right a closure: {pick}");
+    let printed = ir.print_structural();
+    assert!(printed.contains("// instance of Flag.logical_or") && printed.contains("if (self.0 : bool) { self } else { rhs() }"), "the impl calls its closure where it runs it: {printed}");
+}

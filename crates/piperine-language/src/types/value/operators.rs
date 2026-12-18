@@ -9,7 +9,7 @@ use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, DeclarationId, 
 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::{AssociatedName, CheckedType, GenericValue};
+use crate::types::{AssociatedName, Callee, CheckedType, GenericValue};
 
 /// An operator whose meaning on a library type is a trait function (H.10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,10 +257,15 @@ impl ExpressionTyping<'_, '_> {
         let name = lhs_ty.source_name(self.state.design);
         let trait_name = self.state.design.language_items().declaration(trait_item).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(String::new, |name| name.text.clone());
         match taking.as_slice() {
-            [(_, arguments)] => match arguments.get(1) {
-                Some(GenericValue::Type(out)) => Some(out.clone()),
-                _ => Some(lhs_ty.clone()),
-            },
+            [(function, arguments)] => {
+                // the call the expression makes is the `impl`'s function, whose closure argument the lowering builds from `rhs`
+                self.state.result.callees.insert(whole, Callee::Method(*function));
+                self.reach(*function);
+                match arguments.get(1) {
+                    Some(GenericValue::Type(out)) => Some(out.clone()),
+                    _ => Some(lhs_ty.clone()),
+                }
+            }
             [] => {
                 let message = if matches!(lhs_ty, CheckedType::Param(_)) {
                     format!("mismatched types: `{name}` has no `{trait_name}`, so `{symbol}` does not apply to it: add `{name}: {trait_name}` to its bounds (Appendix H.10)")

@@ -170,14 +170,15 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Array(items) => self.lower_array(scope, items, ty, origin),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.lower_array_repeat(scope, *elem, *len, origin),
             BodyExpressionKind::Index { expression: base, index } => self.lower_index(scope, expr, *base, *index, origin),
+            // `||` and `&&` the checker resolved to the `impl` function of `LogicalOr` or `LogicalAnd` pass the right operand as a closure
+            BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, right: rhs } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_logical_call(scope, expr, function, (*lhs, *rhs), origin),
             // an operator the checker resolved to the `impl` function of an operator trait is a call of it (Appendix H.10)
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *lhs, &[*rhs], origin),
             // an operator on a type parameter is the trait function its bound gives, which the instance dispatches to its `impl`
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.instance_takes_operator_call(&[*operand]) => self.lower_bound_call(scope, expr, item, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && self.instance_takes_operator_call(&[*lhs, *rhs]) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),
-            // `||` and `&&` of a struct or an enum are the call of its `LogicalOr` or `LogicalAnd` (H.10), whose closure argument the
-            // lowering does not build yet: refused by name, never lowered as the `bool` operator
+            // `||` and `&&` of a struct or an enum with no chosen `impl` is never lowered as the `bool` operator: refused by name
             BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, .. } if matches!(self.typed(*lhs), Some(CheckedType::Struct(_) | CheckedType::Enum(_))) => {
                 let span = self.state.design.expression_node(expr).span;
                 self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);
