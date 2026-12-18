@@ -496,7 +496,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
-| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None` or `[]` fixed only by a later use (§1.4.4), or a float literal a `let` or a pattern settled at `f64` that a later use requires as another float type (§1.4.2); two impls of `Lift` that accept one argument (§3.2.3); two or more `impl`s that take an open float literal at an operator, a method, a bound or a trait path (§1.4.2); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
+| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None` or `[]` fixed only by a later use (§1.4.4), or a float literal a `let` or a pattern settled at `f64` that a later use requires as another float type (§1.4.2); two impls of `Lift` that accept one argument (§3.2.3); two or more `impl`s that take an open float literal at a method, a bound or a trait path (§1.4.2); two impls of one operator trait with different `Rhs` that both take the operands (§1.5); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
 | `E0182` | an `as` with no `As` impl for the pair, that is no row of §1.4.5 | elaboration |
 | `E0183` | a variable read before it was assigned ([§1.7.5](#17-statements-and-blocks)); an assignment to something that is not a place ([§1.5.12](#15-expressions)) | elaboration |
 
@@ -550,9 +550,10 @@ and likewise `Sub`, `Mul`, `Div`, `Rem` and `Neg` for `-a`; `a == b` and `a != b
 their traits as H.10 declares them. Each of `Add`, `Sub`, `Mul`, `Div`, `Rem` has the form `<Rhs = Self, Out = Self>`; `Neg` has
 no `Rhs`. An operator is typed as the path form `Add::add(a, b)`, never as the dot form `a.add(b)`: the path form chooses the
 nature's impl first and the value's after (§3.7.8), so an operand that is a carrier reads (P2.8) and a user nature with
-`impl Add for MyNature` is added as that impl says. `Out` is inferred like any generic argument; two impls that differ only in `Out`
-make `a * b` with no expected type `E0181`. An operator applied to operands with no impl is `E0180`, naming the missing impl and,
-in a generic body, the missing bound.
+`impl Add for MyNature` is added as that impl says. `Out` is inferred like any generic argument. For one operator trait, one type
+and one `Rhs` at most one impl exists, so two impls that differ only in `Out` overlap (`E0187`, §3.7.6, H.10 rule 2); two impls
+with different `Rhs` that both take the operands (an open float literal on the right, §1.4.2) make the operator `E0181`. An
+operator applied to operands with no impl is `E0180`, naming the missing impl and, in a generic body, the missing bound.
 
 The impls of the number types are written in `std` with intrinsic bodies: `Add`, `Sub`, `Mul`, `Div` and `Neg` for the integers and
 the floats, `Rem` for the integers and for the four float widths, the bitwise and shift traits for the integers, the bitwise traits
