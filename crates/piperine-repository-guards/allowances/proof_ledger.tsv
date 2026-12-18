@@ -258,7 +258,6 @@ spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accep
 spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
 spec-closure	C76	run transpile-print names no test generics::name07_ac7_two_traits_give_one_type_function_same
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
-spec-closure	C95	run book names no test digital::name11_ac8_book_s_listings_write_rise_b_rise
 spec-closure	C391	run lang-std names no test library::sm19_ac1_declare_behavioral_sources_controls_param_value_f
 spec-closure	C392	run parity-behavior names no test behavioral_sources::sm19_ac2_sensing_source_closure_reads_i_sp_sn
 spec-closure	C393	run parity-behavior names no test behavioral_sources::sm19_ac3_closure_over_two_controls_infer_v_2
