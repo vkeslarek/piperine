@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**567 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T569, 2026-12-18 (T539 to T558 and T561 to T569 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**568 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T570, 2026-12-18 (T539 to T558 and T561 to T570 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -141,7 +141,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
 | 4f | The one binder and expected types | T525–T527, T169–T176, T503 | 12 |
 | 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T537 | 29 |
-| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T569 | 36 |
+| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T570 | 37 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223 | 11 |
 | 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**567 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 142, 5: 29, 6: 83, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**568 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 143, 5: 29, 6: 83, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -957,7 +957,7 @@ T194 -> T195
 The bridge that lets the new typing run on the old evaluator and inliners until phase 6 (design, "Rework": about 25 forms), then the close.
 
 ```
-starts: T561, T562, T196, T199, T200, T539, T540, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T563, T564, T565, T566, T567, T568, T569
+starts: T561, T562, T196, T199, T200, T539, T540, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T563, T564, T565, T566, T567, T568, T569, T570
 T177 -> T196
 T196 -> T197
 T196 -> T198
@@ -1063,16 +1063,17 @@ T566 -> T201
 T567 -> T201
 T568 -> T201
 T569 -> T201
+T570 -> T201
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: elaboration | T561, T562, T196, T197, T198, T504, T540, T541, T544, T545, T547, T550, T551, T553, T554, T558, T563, T565, T566, T567 | — |
-| piperine-transpile | T199, T542 | — |
+| piperine-transpile | T199, T542, T570 | — |
 | piperine-ir | T548 | — |
 | piperine-api | T569 | — |
 | front end: checker | T200, T539, T543, T546, T549, T552, T555, T556, T557, T564, T568 | — |
-| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569 |
+| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570 |
 
 **Merge point 4h**: after T504 and T201, every lane of 4h is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -7094,7 +7095,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-4.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569
+**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -7675,6 +7676,28 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-api/tests/session/session.rs`
 **Gate**: Build; Run api-session
 **Commit**: `fix(api): a carrier of an f32 struct prints`
+
+---
+
+#### T570: The user compile cache is bounded
+
+**What**: The user compile cache (`PIPERINE_CACHE_DIR`, else `$XDG_CACHE_HOME/piperine`, else `~/.cache/piperine`) has no eviction (`cache.rs`: "There is no eviction"), and probe runs grew it to 78 GB, which filled `/home` (merge point 4g, item 28). It is bounded like the compile cache of the tests (`piperine-parity` `CompileCache`): a size bound, with a default and a setting `PIPERINE_CACHE_LIMIT`, read where `PIPERINE_CACHE_DIR` is (`SettingsTable`); a value that does not parse is named, as the directory's is. When an entry is stored and the cache holds more than the bound, the least recently used entries are removed until it fits. A load marks its entry used. An entry that a running process has loaded or is building is never removed, and staging directories are not counted as entries. The module header of `cache.rs` states the bound in place of "There is no eviction".
+**Where**: `crates/piperine-transpile/src/cache.rs`
+**Depends on**: —
+**Requirement**: 
+**Touches**: TRANSPILER
+**Owner**: piperine-transpile lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `cache::a_cache_over_its_bound_drops_the_least_recently_used_entries` passes: with a bound of three stand-in entries, storing a fourth removes the entry used longest ago, and an entry loaded since is kept (`cargo test -p piperine-transpile --test compile`)
+- [ ] `cache::an_entry_a_process_holds_is_never_dropped` passes: an entry that is held open survives an eviction that would otherwise take it (`cargo test -p piperine-transpile --test compile`)
+- [ ] `cache::a_cache_limit_that_does_not_parse_is_named` passes: `PIPERINE_CACHE_LIMIT` resolves to its bound, its absence to the default, and a value that does not parse is `TranspileError::Setting` naming it (`cargo test -p piperine-transpile --test compile`)
+
+**Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
+**Gate**: Build; `cargo test -p piperine-transpile --test compile`
+**Commit**: `fix(transpile): the user compile cache is bounded`
 
 ---
 
