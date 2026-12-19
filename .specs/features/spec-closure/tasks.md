@@ -7305,7 +7305,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `expected_types::loops_struct_patterns_and_closure_parameters_are_inferred` passes: each form checks clean and gives its value in a param value and an analog body (`lang-types-values`)
+- [x] `expected_types::loops_struct_patterns_and_closure_parameters_are_inferred` passes: each form checks clean and gives its value in a param value and an analog body (`lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values

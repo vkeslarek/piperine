@@ -611,3 +611,17 @@ fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() 
         assert_eq!(LiftedValues::messages(value), [Vec::new(), Vec::new()], "{value}");
     }
 }
+
+/// Three forms inference types as the spec gives them (§1.4.4, §1.6.3): a `for` over an array literal of open floats with an
+/// accumulator; a struct pattern of a generic struct, its field bound at the instance's type; and a closure called where it is
+/// written, its parameter typed by the call's argument and its body (`(|x| q(x))(0.1)` reads `0.1` as `f32`, as `q` takes it).
+/// Each by value in a param value, and an analog body over the same items elaborates.
+#[test]
+fn loops_struct_patterns_and_closure_parameters_are_inferred() {
+    let items = "struct Gen<T> { v: T }\nfn q(x: f32) -> f64 { (x as f64) * 10.0 }\nfn sum() -> f64 { let acc = 0.0; for x in [1.5, 2.5, 3.0] { acc = acc + x; } acc }\nfn field() -> f64 { match (Gen { v: 2.5f32 }) { Gen { v } => v as f64 } }";
+    let params = "a: f64 = sum(); b: f64 = field(); c: f64 = (|x| q(x))(0.1); d: f64 = q((|x| x)(0.1));";
+    let src = format!("{items}\nmodule Top() {{ {params} }}");
+    let tenth = f64::from(0.1f32) * 10.0;
+    assert_eq!(IrReading::param_values(&src), ["7.0".to_string(), "2.5".to_string(), tenth.to_string(), tenth.to_string()], "the sum, the field at `f32`, and `0.1` read as an `f32` through the closure");
+    SourceElaboration::ir(&format!("{items}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ i(o) +> sum() + field() + (|x| q(x))(0.1) + q((|x| x)(0.1)); }}"), "Top");
+}
