@@ -629,9 +629,9 @@ impl ConstEval<'_, '_> {
     }
 
     /// Whether the argument `arg` holds a function value by its type: decided before its one run, so no part runs twice. The
-    /// walk over the type nests as deep as the type does (an instantiation chain, D7): it has a stack of its own.
+    /// type, its walk and its drop nest as deep as the type does (an instantiation chain, D7): they have a stack of their own.
     fn holds_function_value_of(&self, arg: BodyExpressionId) -> bool {
-        self.typed(arg).is_some_and(|ty| crate::stack::Stack::wide(|| self.holds_function_value(&ty)))
+        crate::stack::Stack::wide(|| self.typed(arg).is_some_and(|ty| self.holds_function_value(&ty)))
     }
 
     /// Whether a value of `ty` holds a function value: a function type, or a struct, an enum, a tuple or an array with one in a
