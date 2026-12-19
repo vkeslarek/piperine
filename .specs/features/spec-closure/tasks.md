@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**574 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**578 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the elaboration lane of 4h added T577 to T580, 2026-12-19 (phase 4h); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -141,7 +141,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
 | 4f | The one binder and expected types | T525–T527, T169–T176, T503 | 12 |
 | 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T537 | 29 |
-| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T576 | 43 |
+| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T580 | 47 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223 | 11 |
 | 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
@@ -958,6 +958,10 @@ The bridge that lets the new typing run on the old evaluator and inliners until 
 
 ```
 starts: T561, T562, T196, T199, T200, T539, T540, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576
+T562 -> T577
+T540 -> T578
+T539 -> T579
+T540 -> T580
 T177 -> T196
 T196 -> T197
 T196 -> T198
@@ -1076,16 +1080,20 @@ T573 -> T201
 T574 -> T201
 T575 -> T201
 T576 -> T201
+T577 -> T201
+T578 -> T201
+T579 -> T201
+T580 -> T201
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T561, T562, T196, T197, T198, T504, T540, T541, T544, T545, T547, T550, T551, T553, T554, T558, T563, T565, T566, T567, T572, T573 | — |
+| front end: elaboration | T561, T562, T196, T197, T198, T504, T540, T541, T544, T545, T547, T550, T551, T553, T554, T558, T563, T565, T566, T567, T572, T573, T577, T578, T580 | — |
 | piperine-transpile | T199, T542, T570, T576 | — |
 | piperine-ir | T548 | — |
 | piperine-api | T569 | — |
-| front end: checker | T200, T539, T543, T546, T549, T552, T555, T556, T557, T564, T568, T571, T574, T575 | — |
-| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576 |
+| front end: checker | T200, T539, T543, T546, T549, T552, T555, T556, T557, T564, T568, T571, T574, T575, T579 | — |
+| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576, T577, T578, T579, T580 |
 
 **Merge point 4h**: after T504 and T201, every lane of 4h is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -7103,11 +7111,91 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T577: An option of a value with a written `PartialEq` compares in a body
+
+**What**: `[Some(V { .. }), None].contains(Some(V { .. }))` with a written `impl PartialEq for V`, and `Some(3u100) == Some(..)`, are `P0001` "an expression the type checker gave no value type" in an analog body and a reaction, while a param value gives 1 (`v4h-elab` PRE-3, pre-existing; the param value was fixed by T562). The `Some` the comparison builds of the element's `Option` has a type in both lowerings, and each part compares through its own impl (H.8 rule 2).
+**Where**: `crates/piperine-language/src/elaboration/value/methods.rs`
+**Depends on**: T562
+**Requirement**: NAME-07
+**Touches**: front end
+**Owner**: front end: elaboration lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::an_option_of_a_written_equality_compares_in_every_position` passes: `[Some(V), None].contains(Some(V))` with `V`'s written `PartialEq` (1), `[Some(3u100)].contains(Some(3u100))` (1) and `Some(3u100) == Some(4u100)` (0), by value in a param value, an analog body and a reaction, both item orders (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): an option of a written equality compares in a body`
+
+---
+
+#### T578: A closure with a unit result is called in a param value
+
+**What**: `fn f(x: f64) -> f64 { let t = 0.0; let c = |a: f64| { if a > 0.0 { return; } }; c(x); t + 5.0 }` gives 5 in an analog body and a reaction and is `P0001` "a function body with no value in a param value" (`v4h-elab` PRE-4, pre-existing). A call of a closure whose result is `()` runs its body for its panics and gives `()`, as a call of a function with no result does.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator/control.rs`
+**Depends on**: T540
+**Requirement**: NAME-12
+**Touches**: front end
+**Owner**: front end: elaboration lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_closure_with_a_unit_result_is_called_in_a_param_value` passes: the design above gives 5 in a param value, an analog body and a reaction, and a panic in the unit closure's body is `E0104` in the param value (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): a closure with a unit result runs in a param value`
+
+---
+
+#### T579: An empty array literal takes its type from the other operand
+
+**What**: `fn g<T: PartialEq>(a: [T; 0]) -> bool { [] == a }` is `E0181` (no type for `[]`), though the right operand gives `[T; 0]` (`v4h-elab` PRE-5, pre-existing). An operand that waits for its type is typed against the other operand's type, as `None == a` is, by the one check of the call (`call_bounds_hold`).
+**Where**: `crates/piperine-language/src/types/value/operators.rs`
+**Depends on**: T539
+**Requirement**: CALL-02
+**Touches**: front end
+**Owner**: front end: checker lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::an_empty_array_takes_its_type_from_the_other_operand` passes: `[] == a` and `a == []` with `a: [T; 0]` through `T: PartialEq` give 1, by value in a param value, an analog body and a reaction (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): an empty array takes its type from the other operand`
+
+---
+
+#### T580: An assignment in a loop of a closure differentiates
+
+**What**: `ddx` through a closure written where it is called whose `for` loop assigns an `f64` local (`|a: f64| -> f64 { let s = 0.0; for i in 0..4 { s = s + a; } s }`) is `E0416` and `P0001` "an assignment to a local that is not mutable here" (owner Unswept), while the same closure outside `ddx` gives its value and the same loop in a named `fn` differentiates (seen in round 2 of the elaboration lane of 4h). The closure's locals are the closure's, bound again by each call, and the loop's assignment is differentiated as a function's is (§14.2.3).
+**Where**: `crates/piperine-language/src/elaboration/analog/partial.rs`
+**Depends on**: T540
+**Requirement**: NAME-12
+**Touches**: front end
+**Owner**: front end: elaboration lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `partial::ddx_through_a_closure_whose_loop_assigns_a_local_is_its_slope` passes: the closure above at 0.4 has the slope 4, and a `while` that assigns gives its slope too (`parity-behavior`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_behavior/partial.rs`
+**Gate**: Build; Run parity-behavior
+**Commit**: `fix(lang): an assignment in a loop of a closure differentiates`
+
+---
+
 #### T201: Close phase 4: what changed is what was listed
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-4.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576
+**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576, T577, T578, T579, T580
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -15077,12 +15165,12 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475, T525, T526 | 4c, 4e, 4f |
 | NAME-05 | 5 | C58–C62 | T129, T149, T150 | 4b, 4d |
 | NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535, T536, T537, T549, T555, T564, T568 | 4e, 4g, 4h |
-| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T561, T562, T563, T565, T566, T567, T569, T571, T572, T573, T574, T575, T559 | 4c, 4g, 4h, 6h |
+| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T561, T562, T563, T565, T566, T567, T569, T571, T572, T573, T574, T575, T577, T559 | 4c, 4g, 4h, 6h |
 | NAME-08 | 4 | C78–C81 | T194, T195, T557 | 4g, 4h |
 | NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508, T550 | 4c, 4g, 4h |
 | NAME-10 | 3 | C85–C87 | T141, T190, T261, T368, T551 | 4c, 4g, 6c, 9a, 4h |
 | NAME-11 | 8 | C88–C95 | T135, T181, T182, T183, T184, T185, T541, T542, T576 | 4c, 4g, 4h |
-| NAME-12 | 4 | C96–C99 | T136, T138, T186, T187, T540 | 4c, 4g, 4h |
+| NAME-12 | 4 | C96–C99 | T136, T138, T186, T187, T540, T578, T580 | 4c, 4g, 4h |
 | NAME-13 | 4 | C100–C103 | T130, T138, T188, T189, T545 | 4b, 4c, 4g, 4h |
 | NAME-14 | 4 | C404–C407 | T465, T466, T467 | 4c |
 | NAME-15 | 4 | C408–C411 | T472, T475 | 4c, 4e |
@@ -15122,7 +15210,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | POS-03 | 5 | C212–C216 | T3, T218, T219, T220, T228 | 0a, 5b, 5c |
 | POS-04 | 6 | C217–C222 | T221, T222, T223 | 5b |
 | CALL-01 | 7 | C223–C229 | T137, T169, T170, T171, T172, T529, T544, T547 | 4c, 4f, 4g, 4h |
-| CALL-02 | 4 | C230–C233 | T173, T174, T175, T176, T528, T530, T534, T539, T543, T546, T552, T554 | 4f, 4g, 4h |
+| CALL-02 | 4 | C230–C233 | T173, T174, T175, T176, T528, T530, T534, T539, T543, T546, T552, T554, T579 | 4f, 4g, 4h |
 | CALL-03 | 2 | C234–C235 | T310, T311, T312 | 7a |
 | CALL-04 | 3 | C236–C238 | T313 | 7a |
 | CALL-05 | 6 | C239–C244 | T321, T322, T323 | 7c |
