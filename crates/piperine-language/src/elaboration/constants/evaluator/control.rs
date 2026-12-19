@@ -607,14 +607,36 @@ impl ConstEval<'_, '_> {
                             ControlArgument { value: Some(value), function: None }
                         }
                         // a composite that holds a function value (`Y { g: |a| a * 2.0 }`) has no constant: the parameter has no
-                        // value, and a read of it is refused where the body reads it
-                        Err(_) if self.typed(arg).is_some_and(|ty| self.holds_function_value(&ty)) => ControlArgument { value: None, function: None },
+                        // value, and a read of it is refused where the body reads it. Its other parts still run, so a panic or a
+                        // refusal of one of them is the argument's own and passes through
+                        Err(fault) if self.is_function_without_constant(&fault) && self.typed(arg).is_some_and(|ty| self.holds_function_value(&ty)) => {
+                            self.weigh_function_holding(arg, bindings)?;
+                            ControlArgument { value: None, function: None }
+                        }
                         Err(fault) => return Err(fault),
                     },
                 },
             });
         }
         Ok(arguments)
+    }
+
+    /// Runs the argument `arg`, which holds a function value, for the faults of its parts: each function value it holds stands in
+    /// for itself, so only a fault of another part, or of the function's own run up to its value, is left.
+    fn weigh_function_holding(&mut self, arg: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
+        let outer = std::mem::replace(&mut self.function_parts_stood_in, true);
+        let weighed = self.fold(arg, bindings);
+        self.function_parts_stood_in = outer;
+        weighed.map(|_| ())
+    }
+
+    /// Whether `fault` is the refusal of a function value itself, which has no constant: a refusal whose expression has a
+    /// function type. A panic, or a refusal of any other expression, is not.
+    fn is_function_without_constant(&self, fault: &ConstFault) -> bool {
+        match fault {
+            ConstFault::Refused { expression, .. } => matches!(self.types.value_type(*expression), Some(CheckedType::Fn(..))),
+            _ => false,
+        }
     }
 
     /// Whether a value of `ty` holds a function value: a function type, or a struct, an enum, a tuple or an array with one in a

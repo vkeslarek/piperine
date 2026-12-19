@@ -80,6 +80,19 @@ impl BoundDispatchDesign {
         )
     }
 
+    /// The failure of `analysis` (`op`, or a 2 us transient) of `design`: at its elaboration or at its run.
+    fn failure(design: &str, analysis: &str) -> Failure {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("dispatch.msl");
+        std::fs::write(&file, design).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let stop = (analysis == "transient").then_some(2e-6);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let outcome = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+        outcome.err().unwrap_or_else(|| panic!("the run of\n{design}\nmust fail"))
+    }
+
     /// The fields of the record `r` a 2 us transient of `design` emits, a design whose `digital for Top` emits it once.
     fn emitted(design: &str) -> Vec<(String, f64)> {
         let directory = tempfile::tempdir().expect("tmp");
@@ -731,4 +744,32 @@ fn a_trait_function_runs_its_impl_in_a_param_value() {
     let items = "#[derive(Repr, PartialEq)] struct W { a: u8, b: bool }\nfn round(w: W) -> bool { W::decode(w.encode()).unwrap() == w }";
     let expression = "(if round(W { a: 3, b: true }) { 1.0 } else { 0.0 }) + (if (W::decode(W { a: 200, b: false }.encode()).unwrap() == W { a: 200, b: false }) { 10.0 } else { 0.0 })";
     BoundDispatchDesign::assert_in_every_position(items, expression, 11.0);
+}
+
+/// An argument that holds a function value (`Y { g: |a| a, k: .. }`) has no constant, but its other parts still run: a panic of
+/// one (`10u8 / z()` with `z` giving 0) fails the design in every position (§1 rule 11): `E0104` in a param value, `E0105` in an
+/// analog body and in a digital body, in both orders of the items, never the value of the call (3).
+#[test]
+fn a_panic_beside_a_function_value_in_an_argument_fails_in_every_position() {
+    let items = "struct Y<T> { g: T, k: u8 }\nimpl<T> Y<T> { fn put(self, x: f64) -> f64 { x } }\nfn z() -> u8 { 0 }";
+    let expression = "(Y { g: |a: f64| a, k: 10u8 / z() }).put(3.0)";
+    let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
+    for (before, after) in [(items, ""), ("", items)] {
+        for (design, analysis, code) in [
+            (BoundDispatchDesign::driving("", (expression, "1.0")), "op", "E0104"),
+            (BoundDispatchDesign::driving("", ("1.0", expression)), "op", "E0105"),
+            (digital.clone(), "transient", "E0105"),
+        ] {
+            let failure = BoundDispatchDesign::failure(&format!("{before}\n{design}\n{after}"), analysis);
+            let codes = match &failure {
+                Failure::Diagnostics { found, .. } => found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(),
+                Failure::Host { code, .. } => vec![code.to_string()],
+                other => panic!("`{expression}` failed as {other}"),
+            };
+            assert_eq!(codes, [code], "`{expression}` in {analysis}: {failure}");
+            if let Failure::Host { message, .. } = &failure {
+                assert!(message.contains("division by zero"), "the panic is the division: {message}");
+            }
+        }
+    }
 }
