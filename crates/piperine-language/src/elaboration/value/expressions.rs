@@ -50,7 +50,8 @@ impl ValueTypes<'_> {
             CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
             CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
             CheckedType::Fn(params, ret, _) => {
-                let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p)).collect();
+                // an `Option` parameter is passed packed, as a closure's parameter holds it (`closures.rs`)
+                let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p).or_else(|| self.packed_option(p))).collect();
                 Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
             }
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
@@ -236,7 +237,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Try(inner) => self.lower_try(scope, *inner, node.span, origin),
             BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, args, &method_name.text, ty, origin),
-            BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, *operand, ty, origin),
+            BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
             BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms) => self.lower_expression(scope, arms[selected].body),
             BodyExpressionKind::Match { scrutinee, arms } => self.lower_decided_match(scope, *scrutinee, arms, ty, origin),
@@ -463,9 +464,18 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// An `as` cast of `operand` to the type of the expression.
-    fn lower_cast(&mut self, scope: &mut ElaboratorScope, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_cast(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // a type to the same type is the value: a definition, not an impl (§1.4.5)
+        if self.is_cast_to_its_own_type(expr, operand) {
+            return self.lower_expression(scope, operand);
+        }
         let operand = self.lower_expression(scope, operand)?;
         Some(self.emit(Expression::Cast { expression: operand, to: ty.clone() }, ty, origin))
+    }
+
+    /// Whether the cast `expr` of `operand` is to the operand's own type, which gives the value (§1.4.5).
+    pub(super) fn is_cast_to_its_own_type(&self, expr: BodyExpressionId, operand: BodyExpressionId) -> bool {
+        matches!((self.typed(operand), self.typed(expr)), (Some(from), Some(to)) if from == to)
     }
 
     /// A `match` that is a decision of the code it sits in.

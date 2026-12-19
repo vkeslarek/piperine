@@ -7,7 +7,7 @@
 
 use super::ValueLowering;
 use crate::elaboration::analog::AnalogLowering;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, LevelPart, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::variants::Half;
@@ -21,8 +21,16 @@ impl ValueLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(closure).span;
         let (copies, lets) = self.copy_captured(scope, body);
         let mut locals = Vec::new();
+        let mut halves = Vec::new();
+        let mut options = Vec::new();
         for param in params {
             match self.state.design.pattern_node(param.pattern).kind.clone() {
+                BodyPatternKind::Identifier { binding, sub: None, .. } if let Some(ValueType::Option(payload)) = self.typed_local(binding).filter(|ty| ty.is_optional(self.state.design)).and_then(|ty| self.stored_value_type(&ty)) => {
+                    let (local, unpacked) = self.bind_option_parameter(scope, binding, *payload, &origin);
+                    locals.push(local);
+                    halves.extend(unpacked);
+                    options.push(binding);
+                }
                 BodyPatternKind::Identifier { binding, sub: None, .. } => locals.push(self.bind_local(scope, binding)?),
                 _ => {
                     self.refuse(scope.values.file, span, ValueForm::ClosureParameterThatIsNotName);
@@ -36,7 +44,18 @@ impl ValueLowering<'_, '_, '_> {
         for (decl, original) in copies {
             scope.values.local_index.insert(decl, original);
         }
+        for binding in options {
+            scope.values.options.remove(&binding);
+        }
         let lowered = lowered?;
+        // an `Option` parameter is unpacked into its two halves where the body starts: the body reads the pair, as it reads any
+        // `Option` of value code
+        let lowered = if halves.is_empty() {
+            lowered
+        } else {
+            let ty = self.type_of(lowered);
+            self.emit(Expression::Block { statements: halves, value: Some(lowered) }, ty, origin.clone())
+        };
         let parameters: Vec<ValueType> = locals.iter().map(|l| scope.values.locals[*l as usize].value_type.clone()).collect();
         let ty = ValueType::Fn(parameters, Box::new(self.type_of(lowered)));
         let made = self.emit(Expression::Closure { params: locals, body: lowered }, ty.clone(), origin.clone());
@@ -44,6 +63,36 @@ impl ValueLowering<'_, '_, '_> {
             return Some(made);
         }
         Some(self.emit(Expression::Block { statements: lets, value: Some(made) }, ty, origin))
+    }
+
+    /// The `Option` parameter `binding` of a closure, of payload `payload`: a local of the packed type the call passes, and the two
+    /// locals of its halves (`name.is`, `name.val`) the body reads it through, each `let` from the packed value. Gives the
+    /// parameter's local and the two `let`s.
+    fn bind_option_parameter(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, payload: ValueType, origin: &IrOrigin) -> (u32, Vec<LoweredStmt>) {
+        let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let packed = ValueType::Option(Box::new(payload.clone()));
+        let local = scope.values.locals.len() as u32;
+        scope.values.locals.push(Local { name: name.clone(), value_type: packed.clone(), mutable: false });
+        let is = scope.values.locals.len() as u32;
+        scope.values.locals.push(Local { name: format!("{name}.is"), value_type: ValueType::Bool, mutable: false });
+        scope.values.locals.push(Local { name: format!("{name}.val"), value_type: payload.clone(), mutable: false });
+        let mut lets = Vec::new();
+        for (half, part, ty) in [(is, LevelPart::Is, ValueType::Bool), (is + 1, LevelPart::Value, payload)] {
+            let read = self.emit(Expression::Local(local), packed.clone(), origin.clone());
+            let unpacked = self.emit(Expression::OptionPart { option: read, part }, ty, origin.clone());
+            lets.push(self.statement(Statement::Let { local: half, initial_value: unpacked }));
+        }
+        scope.values.options.insert(binding, (is, is + 1));
+        (local, lets)
+    }
+
+    /// An argument of a call of a function value: an `Option` is the pair of value code packed, as the closure's parameter holds it;
+    /// any other value is the expression itself.
+    fn lower_value_argument(&mut self, scope: &mut ElaboratorScope, argument: BodyExpressionId) -> Option<LoweredExpr> {
+        match self.typed(argument).filter(|ty| ty.is_optional(self.state.design)).and_then(|ty| self.stored_value_type(&ty)) {
+            Some(packed) => self.lower_stored(scope, argument, &packed),
+            None => self.lower_expression(scope, argument),
+        }
     }
 
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name
@@ -100,7 +149,7 @@ impl ValueLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(expr).span;
         let mut lowered = Vec::new();
         for arg in args {
-            lowered.push(self.lower_expression(scope, *arg)?);
+            lowered.push(self.lower_value_argument(scope, *arg)?);
         }
         let index = scope.values.local_index[&decl];
         let callee_ty = scope.values.locals[index as usize].value_type.clone();
@@ -141,13 +190,17 @@ impl ValueLowering<'_, '_, '_> {
             _ => None,
         }).collect();
         let names = names.filter(|names| names.len() == args.len())?;
-        let mut values = Vec::new();
-        for arg in args {
+        let (before, options_before) = (scope.analog.values.clone(), scope.analog.option_values.clone());
+        // each parameter stands for its lowered argument: an `Option` for the pair of its halves
+        for (name, arg) in names.into_iter().zip(args) {
+            if self.typed(*arg).is_some_and(|ty| ty.is_optional(self.state.design)) {
+                let Some(pair) = self.lower_option(scope, *arg) else { return Some(None) };
+                scope.analog.option_values.insert(name, (pair.is, pair.value));
+                continue;
+            }
             let Some(value) = self.lower_expression(scope, *arg) else { return Some(None) };
-            values.push(value);
+            scope.analog.values.insert(name, value);
         }
-        let before = scope.analog.values.clone();
-        scope.analog.values.extend(names.into_iter().zip(values));
         // a closure captures by value where it is made (§1.5.14): its body reads what the `let` that bound it read
         let captured_before_loop = bound_as.is_some_and(|decl| scope.values.loop_tangents.iter().any(|tangents| tangents.outer_lets.contains(&decl)));
         let lowered = if captured_before_loop && !scope.digital.no_locals {
@@ -159,6 +212,7 @@ impl ValueLowering<'_, '_, '_> {
             lowered
         };
         scope.analog.values = before;
+        scope.analog.option_values = options_before;
         Some(lowered)
     }
 
@@ -187,7 +241,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_expression_call(&mut self, scope: &mut ElaboratorScope, callee: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let mut lowered = Vec::new();
         for arg in args {
-            lowered.push(self.lower_expression(scope, *arg)?);
+            lowered.push(self.lower_value_argument(scope, *arg)?);
         }
         self.call_function_value(scope, callee, &lowered, origin)
     }
@@ -206,9 +260,12 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::CallValue { callee: function, arguments: values.to_vec() }, ret, origin))
     }
 
-    /// Whether the function `decl` returns an `Option`.
+    /// Whether the function `decl` takes or returns an `Option`: its IR function holds the pair of each, which a function value's
+    /// packed `Option` does not meet (GAPS L86).
     fn calls_option_function_declaration(&self, decl: DeclarationId) -> bool {
-        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(decl).kind else { return false };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design))
+        let data = self.state.design.declaration_data(decl);
+        let DeclarationKind::Fn(f) = &data.kind else { return false };
+        let optional = |ty: Option<crate::types::CheckedType>| ty.is_some_and(|ty| ty.is_optional(self.state.design));
+        optional(f.return_type.and_then(|t| self.typed_written(t))) || data.children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && optional(self.typed_local(*child)))
     }
 }

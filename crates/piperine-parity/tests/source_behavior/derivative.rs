@@ -392,3 +392,17 @@ fn ddx_through_a_block_that_binds_a_let_reads_the_let_as_its_source() {
     // `{ let t = 2 v(a); t * t }` is `4 v(a)^2`, whose derivative at 0.7 is 8 x = 5.6
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("block", "v(o)", Coordinate::Time(0.0)), 5.6, DerivativeOperatingPoint::output("BlockLetBench"));
 }
+
+#[test]
+fn a_closure_of_an_option_parameter_and_an_option_cast_run() {
+    // §1.5.14, §1.4.5: at x = 0.7, the closure `|q: Option<f64>| match q { Some(x) => x^2, None => 0.25 }` gives 0.49 for `Some(x)`
+    // and 0.25 for `None`, and under `ddx` 2 x = 1.4; `o as Option<f64>` is `o`, so `Some(x)` reads 0.7 and `None` its default 5
+    // (5.7 in all), and `ddx` of `Some(x^2)` cast is 2 x = 1.4; the closure called in a function, under `ddx`, 1.4. The param value
+    // `p` is 3^2 + 10 * 0.5 + 100 * 0 + 1000 * 5 = 5014.
+    let wanted = [("o1", 0.49), ("o2", 0.25), ("o3", 1.4), ("o4", 5.7), ("o5", 1.4), ("o6", 1.4), ("p", 5014.0)];
+    let nodes: Vec<&str> = wanted.iter().map(|(node, _)| *node).collect();
+    let found = DerivativeOperatingPoint::outputs_of("OptionClosureBench", &nodes);
+    for ((node, value), reading) in wanted.iter().zip(found) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("option closure", &format!("v({node})"), Coordinate::Time(0.0)), *value, reading);
+    }
+}

@@ -7135,7 +7135,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `derivative::a_closure_of_an_option_parameter_and_an_option_cast_run` passes (`parity-behavior`)
+- [x] `derivative::a_closure_of_an_option_parameter_and_an_option_cast_run` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run lang-elab-values; Run parity-behavior

@@ -559,6 +559,12 @@ impl ConstEval<'_, '_> {
     /// compiled code converts.
     pub(super) fn cast(&mut self, expr: BodyExpressionId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(operand, bindings)?;
+        // a type to the same type is the value: a definition, not an impl (§1.4.5), whatever the type is
+        if let (Some(from), Some(to)) = (self.typed(operand), self.typed(expr))
+            && from == to
+        {
+            return Ok(value);
+        }
         // An enum value is folded to its variant's position (held with its parts when a variant has fields); `as` reads its discriminant (§1.3.7).
         let value = match value {
             TypeConstant::Aggregate(_) => match self.composite_of(value).map(|c| c.kind) {

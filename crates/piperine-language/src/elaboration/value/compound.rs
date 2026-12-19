@@ -358,6 +358,8 @@ impl ValueLowering<'_, '_, '_> {
         };
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.lower_option(scope, *inner),
+            // an `Option` to its own type is the value (§1.4.5): `As` has no other impl for an `Option`
+            BodyExpressionKind::Cast { expression: operand, .. } if self.is_cast_to_its_own_type(expr, *operand) => self.lower_option(scope, *operand),
             // one element of an array of carriers that hold `Option`s: its two halves, each unpacked from the element read
             BodyExpressionKind::Index { .. } if let ElementLookup::Found(element) = self.digital().element_lookup(scope, expr) => {
                 self.option_halves(&payload, &origin, |this| Some(this.digital().carrier_element_read(scope, element, origin.clone())))
