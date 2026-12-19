@@ -712,3 +712,21 @@ fn a_float_width_a_choice_takes_is_settled_in_a_param_and_a_body() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("float_choices.msl", top));
     }
 }
+
+#[test]
+fn a_derive_over_a_generic_part_reads_the_part_at_the_instance() {
+    // H.8 rules 4 and 6: `#[derive(Default)] struct Wrap<T> { g: G<T> }` has `Default` at an instance when each part, read at that
+    // instance, has it: `Wrap<f64>` has `Wrap { g: G::<f64>::default() }` by the `impl Default for G<f64>` written (`f64` itself
+    // has none), so `x.g.v + Wrap::<f64>::default().g.v * 10` is 2.5 + 25 = 27.5 in a param value, an analog body and a reaction,
+    // the items written before the modules and after; `Wrap<u8>` is one `E0187` naming the part `G<u8>` and `Default`
+    for file in ["derive_generic_part.msl", "derive_generic_part_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 27.5, FixesReadings::source_op(file, top));
+        }
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(27.5))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+    let refused = FixesModels::project("derive_generic_part_refused.msl").elaborate("BenchP").err().expect("`Wrap<u8>` has no default");
+    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.clone())).collect();
+    assert_eq!(found, [("E0187".to_string(), "`Wrap<u8>` does not implement `Default`: its field `g` has the type `G<u8>`, which does not implement `Default` (H.8 rule 4)".to_string())]);
+}

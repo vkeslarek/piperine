@@ -9,6 +9,9 @@ use crate::types::{ConstTerm, Substitution};
 /// What typing generic items (§3.8) is under: the generic item being checked and the substitutions in force.
 #[derive(Default)]
 pub(in crate::types) struct GenericsTables {
+    /// The derives being judged at an instance (a generic struct or enum with the library trait), outermost first: a part that
+    /// reaches one again holds by the derive being judged, so a type that holds itself through an `Option` ends.
+    pub(in crate::types) derives_judged: Vec<(DeclarationId, crate::pom::LanguageItem)>,
     /// The generic function whose definition is being checked or whose signature is being typed:
     /// what a definition defers is recorded under it.
     pub(super) generic_item: Option<DeclarationId>,

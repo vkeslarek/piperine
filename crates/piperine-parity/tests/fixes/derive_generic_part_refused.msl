@@ -1,0 +1,5 @@
+struct G<T> { v: T }
+impl Default for G<f64> { fn default() -> G<f64> { G { v: 2.5 } } }
+#[derive(Default)] struct Wrap<T> { g: G<T> }
+fn pick() -> f64 { Wrap::<u8>::default().g.v as f64 }
+module BenchP() { level: f64 = pick(); }

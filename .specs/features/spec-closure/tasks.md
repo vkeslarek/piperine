@@ -7729,7 +7729,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_derive_over_a_generic_part_reads_the_part_at_the_instance` passes: `Wrap<f64>::default().g.v` by value in a param value, an analog body and a reaction, and `Wrap<u8>::default()` is one `E0187` naming `G<u8>` and `Default` (`parity-values`)
+- [x] `fixes::a_derive_over_a_generic_part_reads_the_part_at_the_instance` passes: `Wrap<f64>::default().g.v` by value in a param value, an analog body and a reaction, and `Wrap<u8>::default()` is one `E0187` naming `G<u8>` and `Default` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
