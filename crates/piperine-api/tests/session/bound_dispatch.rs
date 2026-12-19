@@ -611,3 +611,19 @@ fn a_derived_order_over_float_fields_decides_at_the_first_difference_in_every_po
     ].join(" + ");
     BoundDispatchDesign::assert_in_every_position(items, &ordered, 220_111_111.0);
 }
+
+/// A written `impl PartialOrd` satisfies `T: PartialOrd` as a derive does, and its order is what `less` runs (H.8 rule 6): with
+/// `PartialEq` derived (`H`) and written (`K`), on a struct and on `G<f32>` with a suffixed and an open literal; every written
+/// order is reversed, so the derived order would give the other arm. In a param, an analog body and a digital body, the items
+/// written before and after the modules.
+#[test]
+fn a_written_partial_ord_satisfies_its_bound() {
+    let reversed = |ty: &str| format!("impl PartialOrd for {ty} {{ fn lt(self, o: {ty}) -> bool {{ self.v > o.v }} fn le(self, o: {ty}) -> bool {{ self.v >= o.v }} fn gt(self, o: {ty}) -> bool {{ self.v < o.v }} fn ge(self, o: {ty}) -> bool {{ self.v <= o.v }} }}");
+    let equal = |ty: &str| format!("impl PartialEq for {ty} {{ fn eq(self, o: {ty}) -> bool {{ self.v == o.v }} fn ne(self, o: {ty}) -> bool {{ self.v != o.v }} }}");
+    let items = format!(
+        "#[derive(PartialEq)] struct H {{ v: f64 }}\n{}\nstruct K {{ v: f64 }}\n{}\n{}\nstruct G<T> {{ v: T }}\n{}\n{}\nfn less<T: PartialOrd>(a: T, b: T) -> bool {{ a < b }}",
+        reversed("H"), equal("K"), reversed("K"), equal("G<f32>"), reversed("G<f32>")
+    );
+    let expression = "(if less(H { v: 0.1 }, H { v: 0.2 }) { 1.0 } else { 2.0 }) + (if less(K { v: 0.1 }, K { v: 0.2 }) { 10.0 } else { 20.0 }) + (if less(G { v: 2.0f32 }, G { v: 3.0f32 }) { 100.0 } else { 200.0 }) + (if less(G { v: 2.0 }, G { v: 3.0 }) { 1000.0 } else { 2000.0 })";
+    BoundDispatchDesign::assert_in_every_position(&items, expression, 2222.0);
+}

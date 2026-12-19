@@ -7366,7 +7366,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_written_partial_ord_satisfies_its_bound` passes: the written order (not the derived one) is what `less(a, b)` gives, with `PartialEq` derived and with it written, for a struct and for `G<f32>` (a suffixed and an open literal), in a param value, an analog body and a digital body, in both item orders (`api-session`)
+- [x] `bound_dispatch::a_written_partial_ord_satisfies_its_bound` passes: the written order (not the derived one) is what `less(a, b)` gives, with `PartialEq` derived and with it written, for a struct and for `G<f32>` (a suffixed and an open literal), in a param value, an analog body and a digital body, in both item orders (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session

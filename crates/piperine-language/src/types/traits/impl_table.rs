@@ -109,16 +109,17 @@ impl<'d> ImplTable<'d> {
         entries.filter_map(|entry| self.item(entry.declaration, &name.text)).collect()
     }
 
-    /// Whether a project's `impl PartialEq` for `ty` is the plain `PartialEq<Self, bool>` (H.8): its `Rhs` is the
-    /// type itself (or left out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty`
-    /// is defined only then.
-    pub fn has_plain_partial_eq(&self, ty: &CheckedType) -> bool {
+    /// Whether a project's `impl` of the trait of H.8 `item` for `ty` is the plain one a bound `T: Tr` asks (H.8):
+    /// `PartialEq<Self, bool>`, `PartialOrd<Self>`, a trait with no argument as written: its `Rhs` is the type itself (or left
+    /// out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty` is defined only then, and a
+    /// written impl satisfies the bound as a derive does.
+    pub fn has_plain_impl(&self, item: LanguageItem, ty: &CheckedType) -> bool {
         let is_bool = |argument: &GenericArgumentNode| matches!(argument, GenericArgumentNode::Type(ty) if self.design.language_items().names(self.design.type_resolution(*ty), LanguageItem::Bool));
         let is_self = |entry: &ImplEntry, argument: &GenericArgumentNode| match (&entry.target, argument) {
             (ImplTarget::Declared(own), GenericArgumentNode::Type(ty)) => self.design.type_resolution(*ty) == PomResolution::Declaration(*own),
             _ => false,
         };
-        self.impls.iter().filter(|entry| entry.language_trait == Some(LanguageItem::PartialEq) && self.targets(entry, ty)).any(|entry| {
+        self.impls.iter().filter(|entry| entry.language_trait == Some(item) && self.targets(entry, ty)).any(|entry| {
             let rhs_is_self = entry.trait_arguments.first().is_none_or(|rhs| is_self(entry, rhs));
             let out_is_bool = entry.trait_arguments.get(1).is_none_or(|out| is_bool(out));
             rhs_is_self && out_is_bool

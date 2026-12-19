@@ -127,10 +127,10 @@ impl TraitTyping<'_, '_> {
     /// Whether the project writes the `impl` that gives `ty` the trait `which` itself: `impl Default for T`, or the plain
     /// `impl PartialEq for T` whose `==` gives a `bool` (H.8). No other trait of H.8 is written by hand.
     fn written_impl(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
+        // a written impl is an impl of the trait as a derive is (H.8 rule 6): `Default` by its function, any other by its plain form
         let written = match which {
             DerivedTrait::Default => self.state.traits.has_written_default(ty),
-            DerivedTrait::PartialEq => self.state.traits.has_plain_partial_eq(ty),
-            _ => false,
+            other => self.state.traits.has_plain_impl(other.item(), ty),
         };
         // an `impl` written for one instance of a generic type (`impl PartialEq for G<f32>`) gives the trait to the types its
         // self type takes, never to every instance of the head (`G<f64>` has none)
