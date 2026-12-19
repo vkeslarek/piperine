@@ -179,6 +179,13 @@ fn ddx_through_a_closure_that_returns_from_inside_a_loop_follows_the_return_take
 }
 
 #[test]
+fn ddx_through_a_closure_that_returns_from_a_loop_calls_the_closure_its_body_defines() {
+    // §14.2.3, §1.5.14: the closure `inner` bound before the loop is the one its call inside the loop runs, an iteration
+    // writes no other: `nested` is `2 x^2`, so its derivative is `4 x` = 1.6 at 0.4
+    assert!(Partial::within(4.0 * 0.4, Partial::output("ClosureInnerClosureBench"), 1e-12));
+}
+
+#[test]
 fn ddx_through_a_fn_that_assigns_in_the_branches_of_an_if_follows_the_branch_taken() {
     // `banded` is `x^2` below 0.5, `x^3` below 0.8 and `x` after: its derivative is `3 x^2` at 0.6 and 1 at 0.9.
     assert!(Partial::within(3.0 * 0.6 * 0.6, Partial::output("FnBranchAssignMiddleBench"), 1e-12));

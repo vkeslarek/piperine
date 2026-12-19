@@ -756,14 +756,41 @@ impl Differentiation<'_> {
 
     /// The body of a loop with its tangent statements; with `carries`, its `break`s carry their tangents.
     fn loop_body(&mut self, body: &[StatementId], carries: bool, origin: &IrOrigin) -> Result<Vec<StatementId>, NotDifferentiable> {
-        // an iteration begins after the one before it, and the loop may end after any: what a held local holds is not known
-        self.frame_mut(origin)?.point.forget();
+        // an iteration begins after the one before it, and the loop may end after any: what a held local the loop writes
+        // holds is not known
+        let changed = self.locals_written_in(body);
+        self.frame_mut(origin)?.point.forget(&changed);
         self.frame_mut(origin)?.loops.push(carries);
         let written = self.statement_list(body, origin);
         let frame = self.frame_mut(origin)?;
         frame.loops.pop();
-        frame.point.forget();
+        frame.point.forget(&changed);
         written
+    }
+
+    /// The locals the statements `body` bind or assign, the bodies of the closures written in them included.
+    fn locals_written_in(&self, body: &[StatementId]) -> BTreeSet<u32> {
+        let mut written = BTreeSet::new();
+        let mut open: Vec<ExpressionId> = Vec::new();
+        let mut statements = body.to_vec();
+        let mut seen = BTreeSet::new();
+        loop {
+            while let Some(statement) = statements.pop() {
+                match self.builder.statement_kind(statement) {
+                    Some(Statement::Let { local, .. }) => written.insert(*local),
+                    Some(Statement::Assign { place, .. }) => written.insert(place.local),
+                    _ => false,
+                };
+                open.extend(self.builder.statement_kind(statement).map(Statement::operands).unwrap_or_default());
+            }
+            let Some(expression) = open.pop() else { return written };
+            if !seen.insert(expression) {
+                continue;
+            }
+            let Some(kind) = self.builder.expression_kind(expression) else { continue };
+            open.extend(kind.operands());
+            statements.extend(kind.statements().iter().copied());
+        }
     }
 
     /// `statements` with their tangent statements, as a statement list of its own.

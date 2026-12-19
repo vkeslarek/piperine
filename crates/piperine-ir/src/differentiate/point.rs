@@ -48,10 +48,11 @@ impl HeldAtPoint {
         self.function_values.get(&local).copied()
     }
 
-    /// Forgets what every held local holds: the code does not run straight on here (the head of a loop, or after it).
-    pub(crate) fn forget(&mut self) {
-        self.zero_tangent.clear();
-        self.function_values.clear();
+    /// Forgets what the held locals in `written` hold: the code does not run straight on here (the head of a loop, or after
+    /// it), and these are the locals the loop writes; what the others hold is what they held before it.
+    pub(crate) fn forget(&mut self, written: &BTreeSet<u32>) {
+        self.zero_tangent.retain(|local| !written.contains(local));
+        self.function_values.retain(|local, _| !written.contains(local));
     }
 
     /// Begins an arm, code that may or may not run: what is known now holds inside it. The result is what to give
