@@ -747,3 +747,18 @@ fn a_fixed_receiver_narrows_by_the_arguments_that_have_a_type() {
         assert_eq!(committed, vec![(NS, CarrierBytes::real(672_673.0))], "{file}: the reaction commits the same value at the first rising edge");
     }
 }
+
+#[test]
+fn a_generic_default_over_a_blanket_impl_reads_its_arguments() {
+    // §3.7.4, §3.8.10 (merge point 4g round 6): the default `m(self, o: R)` of `trait Tr<R>`, given by the blanket
+    // `impl<T> Tr<T> for G<T>`, reads `R` as the impl's arguments once its own `T` is solved from the receiver: `f32` for a
+    // `G<f32>`, `f64` for a `G<f64>`, `u8` for a `G<u8>`, each 5: 5 + 50 + 500 = 555 by the dot and 555 by the path
+    // (`Tr::m(g, r)`), 555 * 1000 + 555 = 555 555, in a param value, an analog body and a reaction, the items before and after
+    for file in ["blanket_default_arguments.msl", "blanket_default_arguments_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 555_555.0, FixesReadings::source_op(file, top));
+        }
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(555_555.0))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+}

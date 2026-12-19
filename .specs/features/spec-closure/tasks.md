@@ -7809,7 +7809,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_generic_default_over_a_blanket_impl_reads_its_arguments` passes: the row by value (555) in a param value, an analog body and a reaction, by the dot and by the path (`parity-values`)
+- [x] `fixes::a_generic_default_over_a_blanket_impl_reads_its_arguments` passes: the row by value (555) in a param value, an analog body and a reaction, by the dot and by the path (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

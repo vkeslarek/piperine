@@ -589,7 +589,7 @@ impl ExpressionTyping<'_, '_> {
         let Some(owner) = design.declaration_data(candidate.function).parent else { return Substitution::new() };
         match design.declaration_data(owner).kind {
             DeclarationKind::Trait(_) => {
-                let arguments = candidate.entry.and_then(|entry| BoundCheck::new(self).impl_header(entry, owner, &candidate.own)).map_or_else(Vec::new, |(_, arguments)| arguments);
+                let arguments = candidate.entry.and_then(|entry| self.impl_trait_arguments(entry, owner, &candidate.own)).unwrap_or_default();
                 let mut as_impl = Substitution::of(&GenericSignature::of(design, owner), &arguments);
                 as_impl.bind(owner, GenericValue::Type(candidate.own.clone()));
                 as_impl
@@ -780,9 +780,18 @@ impl ExpressionTyping<'_, '_> {
                 return None;
             }
         };
-        let (_, values) = BoundCheck::new(self).impl_header(chosen.entry?, owner, recv_ty)?;
+        let values = self.impl_trait_arguments(chosen.entry?, owner, recv_ty)?;
         self.state.result.bound_arguments.insert(expr, TraitArguments { values: values.clone(), through: Substitution::new() });
         Some(Substitution::of(&signature, &values))
+    }
+
+    /// The arguments the `impl` `entry` gives the trait `owner` for the receiver `recv_ty`, its own parameters solved from the
+    /// receiver first (`BoundCheck::impl_takes`): `impl<T> Tr<T> for G<T>` gives a `G<f32>` the trait `Tr<f32>`, never `Tr<T>`.
+    /// The arguments as written when the `impl` does not take the receiver. `None` when `entry` gives no header.
+    fn impl_trait_arguments(&mut self, entry: DeclarationId, owner: DeclarationId, recv_ty: &CheckedType) -> Option<Vec<GenericValue>> {
+        let (_, written) = BoundCheck::new(self).impl_header(entry, owner, recv_ty)?;
+        let Some((_, solved)) = BoundCheck::new(self).impl_takes(entry, recv_ty) else { return Some(written) };
+        Some(written.iter().map(|value| solved.apply_value(value)).collect())
     }
 
     /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of the concrete `receiver` (§2): the
