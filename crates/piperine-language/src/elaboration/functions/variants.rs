@@ -172,7 +172,7 @@ impl FunctionLowering<'_, '_, '_> {
         let payload = declared.as_ref().and_then(|ty| ty.optional_payload(self.state.design));
         match (declared.as_ref(), half) {
             (Some(_), Half::Presence) if payload.is_some() => ValueType::Bool,
-            (Some(_), _) if let Some(payload) = payload => self.value_type(payload).unwrap_or(ValueType::Unit),
+            (Some(_), _) if let Some(payload) = payload => self.stored_value_type(payload).unwrap_or(ValueType::Unit),
             (Some(ty), _) => self.value_type(&ty).unwrap_or(ValueType::Unit),
             (None, _) => ValueType::Unit,
         }

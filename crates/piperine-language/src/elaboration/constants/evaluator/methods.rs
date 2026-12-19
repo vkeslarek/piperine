@@ -4,9 +4,8 @@ use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::{TypeConstant, IrReal};
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
-use crate::types::{Callee, CalleeMethod, CheckedType, GenericSignature, GenericValue, Substitution};
+use crate::types::{Callee, CalleeMethod, GenericSignature, GenericValue, Substitution};
 use super::control::FnValue;
-use super::CompositeKind;
 use super::floats::Ieee754;
 
 impl ConstEval<'_, '_> {
@@ -98,28 +97,15 @@ impl ConstEval<'_, '_> {
         Some(Substitution::of(&GenericSignature::of(self.design, owner), &arguments))
     }
 
-    /// `x.encode()` of a `T: Repr` parameter at `bool`, an integer or `f64` (§2 rules 2 and 3): the levels of the receiver,
-    /// least significant first, as an array of `bool`. `None` when the call is no such `encode`.
+    /// `x.encode()` of a `T: Repr` parameter (§2 rules 2 and 3): the levels of the receiver in the layout of the type the instance
+    /// gives `T`, level 0 first, as an array of `bool` (`levels.rs`). `None` when the call is no such `encode`.
     pub(super) fn encoded_levels(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         let BodyExpressionKind::MethodCall { method, .. } = &self.design.expression_node(expr).kind else { return None };
         if !self.design.is_library_name(&method.text, crate::pom::LanguageItem::ReprEncode) || !args.is_empty() || self.types.method(expr).is_some() || self.types.builtin(expr).is_some() {
             return None;
         }
-        let width = match self.typed(recv)? {
-            CheckedType::Bool => 1,
-            CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits) => u32::from(bits),
-            CheckedType::F64 => 64,
-            _ => return None,
-        };
-        let word = match self.fold(recv, bindings) {
-            Ok(TypeConstant::Bool(high)) => i128::from(high),
-            Ok(TypeConstant::Integer(value)) => value,
-            Ok(TypeConstant::Real(real)) => i128::from(real.get().to_bits()),
-            Ok(_) => return Some(Err(ConstFault::refused(expr, ConstantForm::EncodeOfValueThatIsNoScalar))),
-            Err(fault) => return Some(Err(fault)),
-        };
-        let levels = (0..width).map(|level| TypeConstant::Bool((word >> level) & 1 == 1)).collect();
-        Some(Ok(self.make(CompositeKind::Array, levels)))
+        let ty = self.typed(recv)?;
+        Some(self.fold(recv, bindings).and_then(|value| self.encoded(expr, &ty, value)))
     }
 
     /// A catalogue row applied to constants.

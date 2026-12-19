@@ -234,7 +234,8 @@ impl ValueLowering<'_, '_, '_> {
     /// The type of the payload of the `Option` expression `expr`.
     fn payload_type(&self, expr: BodyExpressionId) -> Option<ValueType> {
         match self.typed(expr) {
-            Some(ty) if ty.is_optional(self.state.design) => self.value_type(ty.optional_payload(self.state.design)?),
+            // a payload that is itself an `Option` is held packed, as one value (`Option<Option<u7>>` of a `cast`)
+            Some(ty) if ty.is_optional(self.state.design) => self.stored_type(ty.optional_payload(self.state.design)?),
             // An argument read as `Some` of itself (§3.2.3) keeps its own type.
             Some(other) if self.state.types.implicit_some(expr) => self.value_type(&other),
             _ => None,

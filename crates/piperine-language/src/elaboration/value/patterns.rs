@@ -70,6 +70,12 @@ impl ValueLowering<'_, '_, '_> {
         if let PatternSubject::Pair { .. } | PatternSubject::RereadPair(_) | PatternSubject::Shared { .. } = subject {
             return self.option_test(scope, subject, pat);
         }
+        // a variant pattern over an `Option` held packed (the payload of an `Option<Option<T>>`): its two halves
+        if matches!(node.kind, BodyPatternKind::TupleStruct { .. } | BodyPatternKind::Path(_) | BodyPatternKind::Identifier { resolution: PomResolution::Declaration(_), sub: None, .. })
+            && let Some(halves) = self.packed_option_halves(subject, &origin)
+        {
+            return self.option_test(scope, &halves, pat);
+        }
         match &node.kind {
             BodyPatternKind::Wild | BodyPatternKind::Rest => Some(PatternTest::everything()),
             // A name binds the subject; `name @ p` binds it when `p` matches.
@@ -194,6 +200,20 @@ impl ValueLowering<'_, '_, '_> {
     /// `lhs && rhs` of two tests.
     pub(in crate::elaboration) fn both(&mut self, lhs: LoweredExpr, rhs: LoweredExpr, origin: IrOrigin) -> LoweredExpr {
         self.emit(Expression::Binary { operator: BinaryOp::And, left: lhs, right: rhs }, ValueType::Bool, origin)
+    }
+
+    /// The two halves of `subject` when it is an `Option` held packed, a local or a value already lowered, each read where the
+    /// test stands; `None` for any other subject.
+    fn packed_option_halves(&mut self, subject: &PatternSubject, origin: &IrOrigin) -> Option<PatternSubject> {
+        let packed = match subject {
+            PatternSubject::Local(index, ty @ ValueType::Option(_)) => self.emit(Expression::Local(*index), ty.clone(), origin.clone()),
+            PatternSubject::Value(expr) if matches!(self.type_of(*expr), ValueType::Option(_)) => *expr,
+            _ => return None,
+        };
+        let ValueType::Option(payload) = self.type_of(packed) else { return None };
+        let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
+        let value = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, *payload, origin.clone());
+        Some(PatternSubject::Shared { is, value })
     }
 
     /// A fresh read of the scrutinee.

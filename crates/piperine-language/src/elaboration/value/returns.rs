@@ -60,7 +60,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
         };
-        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.value_type(payload));
+        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.stored_type(payload));
         if declared.as_ref().is_some_and(|declared| declared.is_optional(self.state.design)) && (payload.is_none() || half == Half::Whole) {
             self.refuse(file, body.span, ValueForm::FunctionReturningOptionWhosePayloadHasNo);
             return None;
@@ -314,7 +314,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
         };
-        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.value_type(payload));
+        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.stored_type(payload));
         let Some(payload) = payload else {
             self.refuse(scope.values.file, span, ValueForm::FunctionReturningOptionWhosePayloadHasNo);
             return None;

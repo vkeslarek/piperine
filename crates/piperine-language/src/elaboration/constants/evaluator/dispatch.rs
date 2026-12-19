@@ -157,7 +157,7 @@ impl ConstEval<'_, '_> {
 
     /// What the `impl` `entry` binds its parameters to when its self type is met by `receiver`: those its self type fixes.
     /// Empty for anything with no header (a derive).
-    fn self_type_bindings(&self, entry: DeclarationId, receiver: &CheckedType) -> Substitution {
+    pub(super) fn self_type_bindings(&self, entry: DeclarationId, receiver: &CheckedType) -> Substitution {
         let Some(header) = self.types.impl_header(entry) else { return Substitution::new() };
         let signature = GenericSignature::of(self.design, entry);
         let free: Vec<DeclarationId> = signature.parameters().iter().map(|parameter| parameter.declaration).collect();

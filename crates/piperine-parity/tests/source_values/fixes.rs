@@ -720,6 +720,17 @@ fn a_struct_let_and_a_trait_path_call_run_in_a_param_value() {
 }
 
 #[test]
+fn casts_encodings_and_unit_options_run_in_every_position() {
+    // §2, §22.1.3: `cast`, `same` and `encode` of derived layouts, a `()` field with no level, `Option`s cast to and from levels,
+    // an `Option<()>` local and `G::<[(); 3]>::WIDTH` give the same values in a param value, an analog body and a reaction
+    for (top, value) in [("BenchP1", 31_510_271_027.0), ("BenchP2", -6_393_388_840.0), ("BenchB1", 31_510_271_027.0), ("BenchB2", -6_393_388_840.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("levels.msl", top));
+    }
+    let committed = FixesReadings::first_commit("levels.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(25_116_882_187.0))], "the reaction commits both sums at the first rising edge");
+}
+
+#[test]
 fn every_function_form_runs_in_a_param_value() {
     // CALL-01, §8.1.16: a function value written as an `if` tail, a `match` tail, a call of a generic function in tail position
     // (`same(chosen(c))`, `keep(true, |q| q * 3.0)`) or `return f;` with a tail after it runs in a param value as in an analog body:

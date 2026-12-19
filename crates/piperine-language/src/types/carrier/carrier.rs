@@ -305,7 +305,8 @@ impl CarrierTyping<'_, '_> {
             return None;
         }
         let file = self.file_of_expression(expr);
-        let owner_type = self.path_owner_type(file, node.span, owner.resolution)?;
+        // `G::<[(); 3]>::WIDTH`: the arguments written on the owner are the type's
+        let owner_type = if owner.arguments.is_some() { self.expressions().path_owner_type(expr)? } else { self.path_owner_type(file, node.span, owner.resolution)? };
         if let CheckedType::Param(param) = owner_type {
             return self.generics().parameter_width(param, file, node.span);
         }

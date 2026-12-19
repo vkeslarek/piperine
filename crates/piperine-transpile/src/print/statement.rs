@@ -47,9 +47,10 @@ impl StatementPrinter {
         self.local_types.get(local as usize)
     }
 
-    /// Whether `local` is a temporary of the elaborator rather than a name the author wrote.
+    /// Whether `local` is a temporary of the elaborator rather than a name the author wrote: its name holds a character no
+    /// MSL name holds, `$` of a temporary or `.` of a half of an `Option` local (`o.val`, unread when only `is_some` reads `o`).
     fn is_synthesized(local: &Local) -> bool {
-        local.name.contains('$')
+        local.name.contains(['$', '.'])
     }
 
     /// Statement `s` of the owner `expressions` prints: `let name = init;`, `expr;`, a

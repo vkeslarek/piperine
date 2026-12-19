@@ -37,7 +37,11 @@ impl ValueLowering<'_, '_, '_> {
             let (function, ret) = self.functions().request_instance(item, arguments, Half::Whole)?;
             return Some(self.emit(Expression::Call { function, arguments: vec![argument] }, ret, origin));
         }
-        let value = self.lower_expression(scope, recv)?;
+        // an `Option` is laid out from its packed value, as a carrier holds it (§2 table)
+        let value = match self.stored_type(ty) {
+            Some(stored) => self.lower_stored(scope, recv, &stored)?,
+            None => self.lower_expression(scope, recv)?,
+        };
         match ty {
             CheckedType::Bool => Some(self.emit(Expression::Array(vec![value]), ValueType::Array(Box::new(ValueType::Bool), 1), origin)),
             CheckedType::UnsignedInteger(bits) if *bits <= 64 => {
@@ -61,7 +65,7 @@ impl ValueLowering<'_, '_, '_> {
     /// flag and the payload are the two halves of one cast, `None` for a tag that names no variant of an enum `to`
     /// (§22.1.3). `None` after a diagnostic.
     pub(super) fn level_cast_pair(&mut self, operand: LoweredExpr, to: &CheckedType, span: crate::msl::Span, file: FileId, origin: IrOrigin) -> Option<Pair> {
-        let Some(target) = self.value_type(to) else {
+        let Some(target) = self.stored_type(to) else {
             self.refuse(file, span, AnalogForm::LevelCastToTypeThatHasNo);
             return None;
         };

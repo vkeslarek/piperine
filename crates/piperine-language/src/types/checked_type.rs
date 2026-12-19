@@ -750,11 +750,13 @@ impl CheckedType {
         }
     }
 
-    /// The number of levels of the type's `Repr` (§2): 1 for `bool`, `N` for `uN` and `iN`, 64
+    /// The number of levels of the type's `Repr` (§2): 0 for `()`, 1 for `bool`, `N` for `uN` and `iN`, 64
     /// for `f64`, the tag width `ceil(log2(V))` for an enum of `V` unit variants (§2 rule 5).
     /// `None` for a type without `Repr`.
     pub fn levels(&self, design: &Design) -> Option<u32> {
         match self {
+            // `()` occupies no level (§2 table)
+            CheckedType::Unit => Some(0),
             CheckedType::Bool => Some(1),
             CheckedType::F64 => Some(64),
             CheckedType::F32 => Some(32),

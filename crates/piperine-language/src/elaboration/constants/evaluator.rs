@@ -18,6 +18,7 @@ mod parsed;
 mod patterns;
 mod places;
 mod sequences;
+mod levels;
 mod table_cells;
 mod tables;
 mod templates;

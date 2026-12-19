@@ -627,6 +627,10 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::refused(expr, ConstantForm::CallOfNameThatIsNotFunction));
         };
         let Some(body) = &f.body else {
+            // the `encode` and the `decode` of a derived or a built-in layout move levels (§2 rule 8, `levels.rs`)
+            if let Some(levels) = self.engine_repr_call(expr, function, &arguments) {
+                return levels;
+            }
             return Err(ConstFault::refused(expr, ValueForm::LoweredFunctionWithoutBody));
         };
         self.enter(expr)?;

@@ -1,0 +1,56 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+#[derive(Repr)]
+struct V { a: u8, b: u8 }
+#[derive(Repr)]
+struct W { a: u8, u: (), b: u8 }
+#[derive(Repr)]
+struct Gen<T> { v: T }
+#[derive(Repr)]
+enum Tx { Idle, Data(u3), Pair(bool, bool) }
+/// How many of the levels are high.
+fn high<const N: usize>(l: [bool; N]) -> f64 { let s = 0.0; for k in 0..N { if l[k] { s = s + 1.0; } } s }
+/// An `Option<()>` local: 1 for `Some(())`, 2 for `None`.
+fn unit_options() -> f64 { let o: Option<()> = Some(()); let n: Option<()> = None; (if o.is_some() { 1.0 } else { 0.0 }) + (if n.is_none() { 2.0 } else { 0.0 }) }
+/// `cast` of `V` and of `W` (its `()` field has no level) to `u16` is 3 + 4 * 256 = 1 027, `same` is true, `encode` of `V { a: 3,
+/// b: 7 }` has 2 + 3 high levels: 1 027 + 1 027 e4 + 5 e8 + 1 e9 + 3 e10 = 31 510 271 027.
+fn read1() -> f64 {
+    let v = match cast::<V, u16>(V { a: 3, b: 4 }) { Some(k) => k as f64, None => -1.0 };
+    let w = match cast::<W, u16>(W { a: 3, u: (), b: 4 }) { Some(k) => k as f64, None => -1.0 };
+    let same_v = if same(V { a: 3, b: 4 }, V { a: 3, b: 4 }) { 1.0 } else { 0.0 };
+    v + w * 10000.0 + high((V { a: 3, b: 7 }).encode()) * 100000000.0 + same_v * 1000000000.0 + unit_options() * 10000000000.0
+}
+/// `Gen<[(); 3]>` has no level and `W` 16: 160; `Some(5u7)` is levels 1 then 5: 11; `133u8` is `Some(Some(66))`; `Tx::Pair(true,
+/// false)` is tag 2 then level 2: 6, `13u5` is `Data(3)`, `3u5` names no variant: 160 + 11 e3 + 66 e5 + 6 e8 + 3 e9 - 1 e10 =
+/// -6 393 388 840.
+fn read2() -> f64 {
+    let widths = Gen::<[(); 3]>::WIDTH as f64 + W::WIDTH as f64 * 10.0;
+    let from_option = match cast::<Option<u7>, u8>(Some(5u7)) { Some(k) => k as f64, None => -1.0 };
+    let to_option = match cast::<u8, Option<u7>>(133u8) { Some(Some(k)) => k as f64, Some(None) => -2.0, None => -1.0 };
+    let tx = match cast::<Tx, u5>(Tx::Pair(true, false)) { Some(k) => k as f64, None => -1.0 };
+    let data = match cast::<u5, Tx>(13u5) { Some(Tx::Data(k)) => k as f64, Some(_) => -2.0, None => -1.0 };
+    let unnamed = match cast::<u5, Tx>(3u5) { Some(_) => 1.0, None => -1.0 };
+    widths + from_option * 1000.0 + to_option * 100000.0 + tx * 100000000.0 + data * 1000000000.0 + unnamed * 10000000000.0
+}
+module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { read1() } else { read2() }; }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> if which == 1 { read1() } else { read2() }; }
+module BenchP1() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchP2() { signal a: Electrical; let s = P { which: 2 }(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB1() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB2() { signal a: Electrical; let s = B { which: 2 }(a); let r = Resistor { r: 1k }(a, gnd); }
+
+/// The same in a digital reaction, committed at the first rising edge.
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- read1() + read2(); } }
+module BenchD() {
+    signal clk: Bit;
+    signal lv: Bit<f64>;
+    let o = Osc(clk);
+    let d = Drive(clk, lv);
+}
