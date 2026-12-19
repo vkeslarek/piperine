@@ -1,0 +1,27 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+/// A line at 0.5 (1), the cubic through the squares at 2.5 (6.25) and a constant end below the table (1): 1 + 10 * 6.25 + 1000 * 1 =
+/// 1 063.5.
+fn read() -> f64 {
+    table_model(0.5, [(0.0, 0.0), (1.0, 2.0)], "1L") + 10.0 * table_model(2.5, [(0.0, 0.0), (1.0, 1.0), (2.0, 4.0), (3.0, 9.0)], "3") + 1000.0 * table_model(-1.0, [(0.0, 1.0), (1.0, 3.0)], "1C")
+}
+module P(p: Electrical) { level: f64 = read(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> read(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
+
+/// The same in a digital reaction, committed at the first rising edge.
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- read(); } }
+module BenchD() {
+    signal clk: Bit;
+    signal lv: Bit<f64>;
+    let o = Osc(clk);
+    let d = Drive(clk, lv);
+}

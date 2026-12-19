@@ -7257,7 +7257,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::table_model_runs_in_a_param_value_and_a_reaction` passes, by value (`parity-values`)
+- [x] `fixes::table_model_runs_in_a_param_value_and_a_reaction` passes, by value (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

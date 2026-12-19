@@ -19,6 +19,7 @@ mod patterns;
 mod places;
 mod sequences;
 mod table_cells;
+mod tables;
 mod templates;
 
 pub use composite::{CompositeKind, ConstTree};

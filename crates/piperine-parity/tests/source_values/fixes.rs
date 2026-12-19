@@ -686,6 +686,18 @@ fn a_closure_exit_runs_in_every_position() {
 }
 
 #[test]
+fn table_model_runs_in_a_param_value_and_a_reaction() {
+    // §22.2.15: `table_model` reads the one interpolant in a param value, an analog body and a reaction: a line at 0.5 gives 1, the
+    // not-a-knot cubic through the squares gives 6.25 at 2.5 and a constant end gives 1 below the table, so 1 + 10 * 6.25 + 1000 =
+    // 1 063.5 in each
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 1_063.5, FixesReadings::source_op("table_models.msl", top));
+    }
+    let committed = FixesReadings::first_commit("table_models.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(1_063.5))], "the reaction commits the same value at the first rising edge");
+}
+
+#[test]
 fn every_function_form_runs_in_a_param_value() {
     // CALL-01, §8.1.16: a function value written as an `if` tail, a `match` tail, a call of a generic function in tail position
     // (`same(chosen(c))`, `keep(true, |q| q * 3.0)`) or `return f;` with a tail after it runs in a param value as in an analog body:

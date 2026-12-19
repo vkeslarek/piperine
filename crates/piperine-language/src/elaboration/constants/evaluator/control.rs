@@ -508,6 +508,7 @@ impl ConstEval<'_, '_> {
         match self.text_reader(expr) {
             Some(parser @ (LanguageItem::ParseTable | LanguageItem::ParseHex)) => return self.parse_array(expr, parser, args, bindings),
             Some(LanguageItem::LogicFunction) => return self.logic_literal(expr, args),
+            Some(LanguageItem::TableModel) => return self.table_model_value(expr, args, bindings),
             _ => {}
         }
         // a probe, a probe function's call included, has its value from the run (§14.1)

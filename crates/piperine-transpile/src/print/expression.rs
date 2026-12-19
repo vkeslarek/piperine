@@ -732,11 +732,17 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// A `table_model` (or its slope) as a block: the model is built once, in a `static` of its own, from the samples and
     /// the control; the value and the slope are read at the value of `x`, and the tangent of `x` goes through the slope
-    /// (`Real::compose`), so the derivative of a contribution is that of the interpolant (§22.2.15 rule 5).
+    /// (`Real::compose`), so the derivative of a contribution is that of the interpolant (§22.2.15 rule 5); plain code reads the
+    /// value alone.
     fn table_piece(&self, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
         let samples: Vec<String> = table.iter().map(|(a, v)| format!("({}, {})", Text::real(a.get()), Text::real(v.get()))).collect();
-        let at = self.piece(x)?.at(Precedence::Atom);
+        // `x` initializes a `let`: no operator binds it, so it takes no parentheses
+        let at = self.piece(x)?.at(Precedence::Low);
+        // plain code (a reaction, a function of plain reals) reads the interpolant at `x` itself, with no tangent to carry
         let result = match part {
+            TablePart::Value if self.plain => "model_.value(x_)".to_string(),
+            TablePart::Slope if self.plain => "model_.slope(x_)".to_string(),
+            TablePart::Derivative(order) if self.plain => format!("model_.derivative(x_, {order})"),
             TablePart::Value => "x_.compose(model_.value(x_.value()), model_.slope(x_.value()))".to_string(),
             TablePart::Slope => "x_.compose(model_.slope(x_.value()), model_.derivative(x_.value(), 2))".to_string(),
             TablePart::Derivative(order) => format!("x_.compose(model_.derivative(x_.value(), {order}), model_.derivative(x_.value(), {}))", order + 1),

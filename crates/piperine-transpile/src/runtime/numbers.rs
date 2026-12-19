@@ -16,6 +16,8 @@ pub mod elementary;
 pub mod format;
 #[path = "../../../piperine-numbers/src/half.rs"]
 pub mod half;
+#[path = "../../../piperine-numbers/src/interpolant.rs"]
+pub mod interpolant;
 #[path = "../../../piperine-numbers/src/limbs.rs"]
 pub mod limbs;
 #[path = "../../../piperine-numbers/src/power.rs"]

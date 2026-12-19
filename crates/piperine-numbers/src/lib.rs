@@ -11,6 +11,7 @@
 //! - `half`, `quad`: `Float16`, and `Float128` with its correctly rounded transcendental methods;
 //! - `precision`, `constants`, `reduction`, `elementary`, `power`, `ziv`: the multi-precision intervals and the
 //!   correctly rounded functions built on them;
+//! - `interpolant`: the interpolant of a `table_model`, which an `x` outside its table under `E` leaves as `TableOutside`;
 //! - `dynamic`: the integer of any width that the constant evaluator folds; it is compiled with the crate but not embedded in
 //!   generated code.
 //!
@@ -27,6 +28,7 @@ pub mod dynamic;
 pub mod elementary;
 pub mod format;
 pub mod half;
+pub mod interpolant;
 pub mod limbs;
 pub mod power;
 pub mod precision;
