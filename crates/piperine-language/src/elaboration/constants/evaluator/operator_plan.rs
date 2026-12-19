@@ -29,12 +29,13 @@ pub(in crate::elaboration) enum EqualityPlan {
 
 impl ConstEval<'_, '_> {
     /// What runs for the operator `expr` whose left operand is `lhs`: `None` when the check resolved it to no call (a built-in
-    /// operator); else the function a written `impl` gives, the structural operator, or nothing.
+    /// operator); else the function a written `impl` gives, the structural operator, or nothing. An operator through a bound
+    /// whose receiver has no type picks no `impl`: it is `Missing`, refused by name, never read as the built-in operator.
     pub(in crate::elaboration) fn operator_implementation(&mut self, expr: BodyExpressionId, lhs: BodyExpressionId) -> Option<OperatorImplementation> {
         let (picked, trait_item) = match self.types.callee(expr)? {
             Callee::Method(function) => (Some(function), None),
             Callee::Bound { item } => {
-                let receiver = self.typed(lhs)?;
+                let Some(receiver) = self.typed(lhs) else { return Some(OperatorImplementation::Missing) };
                 (self.bound_implementation(expr, item, &receiver), Some((item, receiver)))
             }
             _ => return None,
