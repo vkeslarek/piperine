@@ -7687,7 +7687,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `session::a_carrier_of_a_struct_with_an_f32_field_prints` passes: the table of a `Bit<K>` with an `f32` field and of a `Bit<G<f32>>` prints their values (`api-session`)
+- [x] `session::a_carrier_of_a_struct_with_an_f32_field_prints` passes: the table of a `Bit<K>` with an `f32` field and of a `Bit<G<f32>>` prints their values (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/session.rs`
 **Gate**: Build; Run api-session
