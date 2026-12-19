@@ -200,8 +200,14 @@ impl CacheEntry {
     /// Marks the entry used now, by the modification time of its lock file. Two marks of one process are ordered even when the
     /// file system's clock is coarser than their distance.
     fn mark_used(&self) {
+        if let Some(lock) = &self.held {
+            Self::mark_file_used(lock);
+        }
+    }
+
+    /// Sets the modification time of `lock` to now, or one nanosecond after the last mark of this process when the clock has not moved.
+    fn mark_file_used(lock: &File) {
         static LAST: AtomicU64 = AtomicU64::new(0);
-        let Some(lock) = &self.held else { return };
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos() as u64);
         let previous = LAST.try_update(Ordering::SeqCst, Ordering::SeqCst, |last| Some(now.max(last + 1))).unwrap_or(0);
         let mark = now.max(previous + 1);
@@ -212,6 +218,26 @@ impl CacheEntry {
     /// Whether all five files are there.
     fn complete(&self) -> bool {
         [self.source(), self.tables(), self.runtime(), self.library(), self.manifest_path()].iter().all(|p| p.is_file())
+    }
+}
+
+/// The library of the embedded ABI in the cache, held (not removable) for as long as the value lives.
+#[derive(Clone, Debug)]
+pub struct AbiLibrary {
+    path: PathBuf,
+    /// The lock file of the library, locked shared.
+    held: Arc<File>,
+}
+
+impl AbiLibrary {
+    /// The `rlib` file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Marks the library used now.
+    fn mark_used(&self) {
+        CacheEntry::mark_file_used(&self.held);
     }
 }
 
@@ -270,7 +296,7 @@ impl Cache {
     /// clears the cache removes these and nothing else.
     pub fn owns(name: &str) -> bool {
         let key = |k: &str| k.len() == 32 && k.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-        key(name) || name.strip_suffix(Self::LOCK).is_some_and(key) || name.strip_prefix("abi-").is_some_and(key) || name.starts_with(".staging-") || name.starts_with(".probe-")
+        key(name) || name.strip_suffix(Self::LOCK).is_some_and(|stem| key(stem) || stem.strip_prefix("abi-").is_some_and(key)) || name.strip_prefix("abi-").is_some_and(key) || name.starts_with(".staging-") || name.starts_with(".probe-")
     }
 
     /// The directory the entries live in.
@@ -278,11 +304,17 @@ impl Cache {
         &self.rust
     }
 
-    /// The entry of `key`, when it is present and complete: marked used, and held (not removable) for as long as the value lives.
+    /// The entry of `key`, when it is present and complete: marked used, and held (not removable) for as long as the value lives. A
+    /// look that finds nothing leaves no lock file.
     pub fn entry(&self, key: &Key) -> Option<CacheEntry> {
-        let held = self.hold(key).ok()?;
+        if !CacheEntry::at(&self.rust.join(key.as_str())).complete() {
+            return None;
+        }
+        let held = self.hold(key.as_str()).ok()?;
         let entry = CacheEntry { directory: self.rust.join(key.as_str()), held: Some(held) };
         if !entry.complete() {
+            drop(entry);
+            self.discard_lock(key.as_str());
             return None;
         }
         entry.mark_used();
@@ -313,36 +345,52 @@ impl Cache {
             .map_err(|e| TranspileError::Cache { directory: staging.clone(), cause: format!("no table file was written: {e}") })?;
         let manifest = CacheManifest { library_sha256: CacheManifest::hash(&library), tables_sha256: CacheManifest::hash(&tables), flags: flags.join(" "), rustc: rustc.into() };
         std::fs::write(aside.manifest_path(), manifest.render()).map_err(fail)?;
-        let entry = CacheEntry { directory: self.rust.join(key.as_str()), held: Some(self.hold(key)?) };
-        self.place(&staging, entry.directory(), |d| CacheEntry::at(d).complete())?;
+        let entry = CacheEntry { directory: self.rust.join(key.as_str()), held: Some(self.hold(key.as_str())?) };
+        if let Err(error) = self.place(&staging, entry.directory(), |d| CacheEntry::at(d).complete()) {
+            drop(entry);
+            self.discard_lock(key.as_str());
+            return Err(error);
+        }
         entry.mark_used();
         self.fit_the_bound();
         Ok(entry)
     }
 
     /// The `rlib` of the embedded ABI under `key`, built by `make` when absent. `make` writes
-    /// `libpiperine_abi.rlib` into the staging directory it is given.
-    pub fn abi(&self, key: &Key, make: impl FnOnce(&Path) -> Result<(), TranspileError>) -> Result<PathBuf, TranspileError> {
-        let final_dir = self.rust.join(format!("abi-{}", key.as_str()));
+    /// `libpiperine_abi.rlib` into the staging directory it is given. The library is an entry of the cache like a design: marked
+    /// used, and held for as long as the returned value lives.
+    pub fn abi(&self, key: &Key, make: impl FnOnce(&Path) -> Result<(), TranspileError>) -> Result<AbiLibrary, TranspileError> {
+        let name = format!("abi-{}", key.as_str());
+        let final_dir = self.rust.join(&name);
         let rlib = final_dir.join("libpiperine_abi.rlib");
-        if rlib.is_file() {
-            return Ok(rlib);
+        let held = self.hold(&name)?;
+        if !rlib.is_file() {
+            let staging = self.stage(&name);
+            let built = std::fs::create_dir(&staging)
+                .map_err(|e| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() })
+                .and_then(|()| make(&staging))
+                .and_then(|()| self.place(&staging, &final_dir, |d| d.join("libpiperine_abi.rlib").is_file()));
+            if let Err(error) = built {
+                drop(held);
+                self.discard_lock(&name);
+                return Err(error);
+            }
         }
-        let staging = self.stage(&format!("abi-{}", key.as_str()));
-        std::fs::create_dir(&staging).map_err(|e| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() })?;
-        make(&staging)?;
-        self.place(&staging, &final_dir, |d| d.join("libpiperine_abi.rlib").is_file())?;
-        Ok(rlib)
+        let library = AbiLibrary { path: rlib, held };
+        library.mark_used();
+        self.fit_the_bound();
+        Ok(library)
     }
 
     /// Removes the entry of `key` (a library that failed its hash check is rebuilt).
     pub fn remove(&self, key: &Key) -> Result<(), TranspileError> {
         let dir = self.rust.join(key.as_str());
         match std::fs::remove_dir_all(&dir) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                Err(TranspileError::Cache { directory: dir, cause: e.to_string() })
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(TranspileError::Cache { directory: dir, cause: e.to_string() }),
+            _ => {
+                self.discard_lock(key.as_str());
+                Ok(())
             }
-            _ => Ok(()),
         }
     }
 
@@ -356,8 +404,8 @@ impl Cache {
     /// The lock file of the entry of `key`, locked shared: the entry is not removed while the returned file lives. The lock is taken
     /// again on the file the path names now when another process removed the file between the open and the lock, so the lock held is
     /// always the one a removal tries.
-    fn hold(&self, key: &Key) -> Result<Arc<File>, TranspileError> {
-        let path = self.lock_path(key.as_str());
+    fn hold(&self, name: &str) -> Result<Arc<File>, TranspileError> {
+        let path = self.lock_path(name);
         let fail = |e: std::io::Error| TranspileError::Cache { directory: path.clone(), cause: e.to_string() };
         loop {
             let file = Self::open_lock(&path).map_err(fail)?;
@@ -395,13 +443,19 @@ impl Cache {
         File::options().create(true).truncate(false).write(true).open(path)
     }
 
-    /// The entries of the cache with the bytes each holds and when it was last used (its lock file's modification time, else its own).
+    /// Whether `name` is the directory name of an entry: a design's key, or an ABI library's `abi-<key>`.
+    fn is_entry_name(name: &str) -> bool {
+        (name.len() == 32 || (name.len() == 36 && name.starts_with("abi-"))) && Cache::owns(name)
+    }
+
+    /// The entries of the cache, designs and ABI libraries, with the bytes each holds and when it was last used (its lock file's
+    /// modification time, else its own).
     fn stored(&self) -> Vec<StoredEntry> {
         let Ok(names) = std::fs::read_dir(&self.rust) else { return Vec::new() };
         let mut stored = Vec::new();
         for name in names.flatten().map(|found| found.file_name().to_string_lossy().into_owned()) {
             let path = self.rust.join(&name);
-            if name.len() != 32 || !Cache::owns(&name) || !path.is_dir() {
+            if !Self::is_entry_name(&name) || !path.is_dir() {
                 continue;
             }
             let modified = |path: &Path| std::fs::metadata(path).and_then(|metadata| metadata.modified()).ok();
@@ -428,6 +482,7 @@ impl Cache {
     /// cache whose held entries alone exceed the bound is over it until they are released; a removal that fails leaves the entry for
     /// the next store.
     fn fit_the_bound(&self) {
+        self.sweep();
         let mut stored = self.stored();
         let mut total: u64 = stored.iter().map(|entry| entry.bytes).sum();
         stored.sort_by_key(|entry| entry.used);
@@ -438,6 +493,55 @@ impl Cache {
             if self.remove_unless_held(&entry.name) {
                 total -= entry.bytes;
             }
+        }
+    }
+
+    /// Removes what no running process can use: the staging directories and probes of processes that are gone (a build that failed
+    /// leaves its staging directory for the error to name, until its process ends), and the lock files of entries that are not there.
+    fn sweep(&self) {
+        let Ok(names) = std::fs::read_dir(&self.rust) else { return };
+        for name in names.flatten().map(|found| found.file_name().to_string_lossy().into_owned()) {
+            if let Some(stem) = name.strip_suffix(Self::LOCK) {
+                if !self.rust.join(stem).exists() {
+                    self.discard_lock(stem);
+                }
+            } else if Self::is_stale(&name) {
+                let _ = std::fs::remove_dir_all(self.rust.join(&name));
+            }
+        }
+    }
+
+    /// Whether `name` is the staging directory or probe of a process that is not running. Where the processes cannot be listed
+    /// nothing is abandoned.
+    fn is_stale(name: &str) -> bool {
+        let owner = if let Some(rest) = name.strip_prefix(".probe-") {
+            rest.split('-').next()
+        } else if name.starts_with(".staging-") {
+            name.rsplitn(3, '-').nth(1)
+        } else {
+            None
+        };
+        owner.and_then(|text| text.parse::<u32>().ok()).is_some_and(|process| !Self::running(process))
+    }
+
+    /// Whether the process `process` is running.
+    #[cfg(target_os = "linux")]
+    fn running(process: u32) -> bool {
+        Path::new("/proc").join(process.to_string()).exists()
+    }
+
+    /// Without a process list every process counts as running.
+    #[cfg(not(target_os = "linux"))]
+    fn running(_process: u32) -> bool {
+        true
+    }
+
+    /// Removes the lock file of `name` when no process holds it and nothing is stored under the name.
+    fn discard_lock(&self, name: &str) {
+        let path = self.lock_path(name);
+        let Ok(lock) = Self::open_lock(&path) else { return };
+        if !self.rust.join(name).exists() && lock.try_lock().is_ok() {
+            let _ = std::fs::remove_file(&path);
         }
     }
 

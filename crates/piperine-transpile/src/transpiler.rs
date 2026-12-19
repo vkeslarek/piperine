@@ -242,7 +242,7 @@ impl Transpiler {
                 }
                 Self::write(&file, text)?;
             }
-            warnings = rustc.cdylib(&entry.source(), &abi, &entry.library())?;
+            warnings = rustc.cdylib(&entry.source(), abi.path(), &entry.library())?;
             Self::write(&entry.warnings_path(), &warnings)
         })?;
         report.compile += at.elapsed();

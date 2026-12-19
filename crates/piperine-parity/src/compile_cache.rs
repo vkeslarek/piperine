@@ -121,7 +121,7 @@ impl FreshCache {
             if !name.starts_with(Self::ABI) || target.exists() {
                 continue;
             }
-            let staging = to.join(format!(".staging-{name}-{}-{}-seed", std::process::id(), COPIES.fetch_add(1, Ordering::Relaxed)));
+            let staging = to.join(format!(".staging-seed-{name}-{}-{}", std::process::id(), COPIES.fetch_add(1, Ordering::Relaxed)));
             if Self::copy_tree(&entry.path(), &staging).is_err() || std::fs::rename(&staging, &target).is_err() {
                 let _ = std::fs::remove_dir_all(&staging);
             }

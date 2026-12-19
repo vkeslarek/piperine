@@ -506,3 +506,75 @@ fn a_cache_limit_that_does_not_parse_is_named() {
         }
     }
 }
+
+impl BoundedCache {
+    /// The key of the stand-in ABI library `number`.
+    fn abi_key(number: u8) -> Key {
+        Key::of(&[b"abi", &[number]])
+    }
+
+    /// Stores the stand-in ABI library `number`, held for as long as the caller keeps the result.
+    fn store_abi(&self, number: u8) -> piperine_transpile::AbiLibrary {
+        let bytes = vec![b'x'; Self::LIBRARY_BYTES];
+        self.cache.abi(&Self::abi_key(number), |staging| std::fs::write(staging.join("libpiperine_abi.rlib"), &bytes).map_err(|e| TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() })).unwrap()
+    }
+
+    /// Whether the stand-in ABI library `number` is on disk.
+    fn abi_present(&self, number: u8) -> bool {
+        self.root.path().join("rust").join(format!("abi-{}", Self::abi_key(number).as_str())).is_dir()
+    }
+
+    /// The names in the cache's entries directory.
+    fn names(&self) -> Vec<String> {
+        CacheStaging::names(&self.root.path().join("rust"))
+    }
+}
+
+#[test]
+fn no_lock_file_is_left_by_a_miss_or_a_failed_build() {
+    let bounded = BoundedCache::of(1 << 30);
+    assert!(bounded.cache.entry(&BoundedCache::key(1)).is_none());
+    let failed = bounded.cache.build(&BoundedCache::key(2), "rustc 1.98.0", &[], |_| Err(TranspileError::Cache { directory: bounded.root.path().to_path_buf(), cause: "no compiler".into() }));
+    assert!(failed.is_err());
+    let unplaced = bounded.cache.build(&BoundedCache::key(3), "rustc 1.98.0", &[], |staging| std::fs::write(staging.join("note"), "no library").map_err(|e| TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() }));
+    assert!(unplaced.is_err());
+    drop(bounded.store(4));
+    bounded.cache.remove(&BoundedCache::key(4)).unwrap();
+    let locks: Vec<String> = bounded.names().into_iter().filter(|name| name.ends_with(".lock")).collect();
+    assert!(locks.is_empty(), "no lock file stays: {locks:?}");
+}
+
+#[test]
+fn an_abi_library_is_an_entry_of_the_bound_and_a_held_one_stays() {
+    // Each stand-in library holds 1000 bytes: three fit 3500, a fourth does not.
+    let bounded = BoundedCache::of(3500);
+    for number in 1..=3 {
+        drop(bounded.store_abi(number));
+    }
+    drop(bounded.store_abi(4));
+    assert!(!bounded.abi_present(1), "the library used longest ago is removed");
+    assert!((2..=4).all(|number| bounded.abi_present(number)));
+    let held = bounded.store_abi(5);
+    drop(bounded.store_abi(6));
+    let tight = BoundedCache::of(1);
+    let kept = tight.store_abi(1);
+    drop(tight.store_abi(2));
+    assert!(tight.abi_present(1) && kept.path().is_file(), "a library a value holds stays, over the bound");
+    assert!(!tight.abi_present(2), "one nothing holds goes");
+    assert!(held.path().is_file(), "a library held while others were stored stays");
+    assert!(!bounded.names().iter().any(|name| name.ends_with(".lock") && !name.starts_with("abi-")), "locks belong to libraries");
+}
+
+#[test]
+fn the_staging_of_a_process_that_is_gone_is_removed_and_a_live_one_stays() {
+    let bounded = BoundedCache::of(1 << 30);
+    let gone = std::process::Command::new("true").spawn().and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
+    let rust = bounded.root.path().join("rust");
+    let own = std::process::id();
+    for name in [format!(".staging-abc-{gone}-1"), format!(".probe-{gone}-2"), format!(".staging-abc-{own}-77777"), format!(".probe-{own}-77778")] {
+        std::fs::create_dir(rust.join(name)).unwrap();
+    }
+    drop(bounded.store(1));
+    let left: Vec<String> = bounded.names().into_iter().filter(|name| name.starts_with('.')).collect();
+    assert_eq!(left, [format!(".probe-{own}-77778"), format!(".staging-abc-{own}-77777")], "only the directories of this live process stay");
+}
