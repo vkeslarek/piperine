@@ -1,0 +1,32 @@
+//! Two items of one name in two owners stay two IR functions: `a::S` and `b::S` each with a method `k` of a trait, and one generic
+//! function `kk` over both; two generic inherent `impl`s, `W<T>::get` and `U<T>::get`, called at the same `u8`. Each row gives its own
+//! item's value: 1 and 2 by the trait, `kk` the same, `get` 3 and 4, and a struct literal `a::S { .. }` written in a param value.
+
+mod a { #[derive(Repr)] pub struct S { pub x: f64 } impl crate::K for S { fn k(self) -> f64 { 1.0 } } }
+mod b { #[derive(Repr)] pub struct S { pub x: f64 } impl crate::K for S { fn k(self) -> f64 { 2.0 } } }
+trait K { fn k(self) -> f64; }
+fn kk<X: K>(s: X) -> f64 { s.k() }
+#[derive(Repr)] struct W<T> { v: T }
+#[derive(Repr)] struct U<T> { v: T }
+impl<T> W<T> { fn get(self) -> f64 { 3.0 } }
+impl<T> U<T> { fn get(self) -> f64 { 4.0 } }
+fn all() -> f64 {
+    kk(a::S { x: 0.0 }) + kk(b::S { x: 0.0 }) * 10.0 + a::S { x: 0.0 }.k() * 100.0 + b::S { x: 0.0 }.k() * 1000.0
+        + W { v: 0u8 }.get() * 10000.0 + U { v: 0u8 }.get() * 100000.0
+}
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Osc(out clk: Bit = false) { f: f64 = 500M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- all(); } }
+module BenchD() { signal clk: Bit; signal lv: Bit<f64>; let o = Osc(clk); let d = Drive(clk, lv); }
+module P(p: Electrical) { level: f64 = all(); }
+analog for P { v(p, gnd) +> level; }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> all(); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
+module Literal(p: Electrical) { level: f64 = a::S { x: 7.0 }.x; }
+analog for Literal { v(p, gnd) +> level; }
+module BenchL() { signal n: Electrical; let s = Literal { level: b::S { x: 5.0 }.x + a::S { x: 5.0 }.x }(n); let r = Resistor { r: 1k }(n, gnd); }

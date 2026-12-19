@@ -381,3 +381,19 @@ fn trait_items_of_one_name_print_distinct_rust_names() {
     ];
     assert_eq!(TraitItems::run(&items), ["1", "2", "10", "20", "30", "40", "50"]);
 }
+
+#[test]
+fn functions_of_one_name_in_two_owners_print_distinct_rust_names() {
+    // T548: the owner part of a function name is the full path of its type with the generic arguments, so `a::S` and `b::S`, the
+    // instances `kk::<a::S>` and `kk::<b::S>`, and two generic inherent impls both called at `u8` (`W<T>.get::<u8>`, `U<T>.get::<u8>`)
+    // are six functions that print as six Rust names and each run their own body
+    let items = [
+        (FunctionName::of("a::S", Some("crate::K"), "k", ""), 1.0),
+        (FunctionName::of("b::S", Some("crate::K"), "k", ""), 2.0),
+        ("kk::<a::S>".to_string(), 3.0),
+        ("kk::<b::S>".to_string(), 4.0),
+        (format!("{}::<u8>", FunctionName::of("W<T>", None, "get", "")), 5.0),
+        (format!("{}::<u8>", FunctionName::of("U<T>", None, "get", "")), 6.0),
+    ];
+    assert_eq!(TraitItems::run(&items), ["1", "2", "3", "4", "5", "6"]);
+}

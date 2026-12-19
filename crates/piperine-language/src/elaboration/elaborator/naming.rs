@@ -1,7 +1,7 @@
 //! The names the elaborator gives what it lowers: the qualified name of an `impl` item, of a closure and of an instance.
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericArgumentNode, Reflect};
-use crate::types::GenericSignature;
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericArgumentNode};
+use crate::types::{GenericSignature, TypeSpelling};
 use piperine_ir::FunctionName;
 use super::Elaboration;
 
@@ -22,22 +22,19 @@ impl<'d, 't> Elaboration<'d, 't> {
         let data = self.state.design.declaration_data(function);
         let own = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let Some(parent) = data.parent else { return own };
-        // an `impl` with parameters is told apart by the arguments of its instances
         // a default function of a trait is named by the trait, so two traits of one default `get` stay two functions
         if matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_)) {
             return FunctionName::of(&self.declaration_path(parent), None, &own, "");
         }
         let DeclarationKind::Impl(owner) = &self.state.design.declaration_data(parent).kind else { return own };
-        // an `impl` with parameters is told apart by the arguments of its instances, and a trait `impl` also by its type and
-        // its trait arguments (`impl BitAnd for Logic<N>` and `impl BitAnd<UInt<N>, Logic<N>> for Logic<N>` give two `bitand`)
-        if self.state.design.declaration_data(parent).generics_span.is_some() && owner.trait_.is_none() {
-            return own;
-        }
+        // an `impl` is named by its type as the path of each declaration in it spells it, and a trait `impl` also by its trait
+        // arguments (`impl BitAnd for Logic<N>` and `impl BitAnd<UInt<N>, Logic<N>> for Logic<N>` give two `bitand`); a generic
+        // `impl`'s instances add their arguments, so `W<T>.get::<u8>` and `U<T>.get::<u8>` stay two functions
         let suffix = self.trait_arguments_suffix(parent);
         let trait_path = self.implemented_trait_path(parent);
         // the type as written, under no substitution: the name of an instance is the same wherever it is asked
         match self.state.constants.written_as_declared(owner.self_value_type) {
-            Some(ty) => FunctionName::of(&ty.source_name(self.state.design), trait_path.as_deref(), &own, &suffix),
+            Some(ty) => FunctionName::of(&ty.path_name(self.state.design), trait_path.as_deref(), &own, &suffix),
             None => match self.nature_target_name(parent) {
                 Some(nature) => FunctionName::of(&nature, trait_path.as_deref(), &own, &suffix),
                 None => own,
@@ -56,9 +53,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The path of the declaration `decl` as the arena names it: its qualified name, prefixed with `std::` when the library
     /// declares it, so a project's own `ops::Add` is not the library's `std::ops::Add`.
     fn declaration_path(&self, decl: DeclarationId) -> String {
-        let declaration = self.state.design.declaration(decl);
-        let qualified = declaration.qualified_name();
-        if declaration.owning_crate().is_std() { format!("std::{qualified}") } else { qualified }
+        TypeSpelling::Path.declaration(self.state.design, decl).unwrap_or_default()
     }
 
     /// The name of the item a closure is written in: two items each have a `closure$0`, so the instance names the item too.
@@ -95,7 +90,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         // a constant is named by its value (`impl A<2, u8>` and `impl A<3, u8>` give `::<2, u8>` and `::<3, u8>`), a type as written
         let header = self.state.constants.impl_header(owner);
         let written: Vec<String> = arguments.iter().enumerate().filter_map(|(position, argument)| match argument {
-            GenericArgumentNode::Type(ty) if GenericSignature::constant_named_by(self.state.design, *ty).is_none() => self.state.constants.written_as_declared(*ty).map(|ty| ty.source_name(self.state.design)),
+            GenericArgumentNode::Type(ty) if GenericSignature::constant_named_by(self.state.design, *ty).is_none() => self.state.constants.written_as_declared(*ty).map(|ty| ty.path_name(self.state.design)),
             _ => header.and_then(|header| header.trait_arguments.get(position)).map(|value| value.name(self.state.design)),
         }).collect();
         if written.is_empty() { String::new() } else { format!("::<{}>", written.join(", ")) }

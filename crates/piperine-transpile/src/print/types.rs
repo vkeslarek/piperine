@@ -34,7 +34,7 @@ impl<'a> TypeItems<'a> {
         let mut names: Vec<String> = Vec::with_capacity(ir.types().len());
         for (index, data) in ir.types().iter().enumerate() {
             let plain = if data.instance.is_some() { Text::instance_type(&data.name) } else { Text::identifier(&data.name) };
-            let name = if names.contains(&plain) { Text::generated(&format!("{}_{index}", data.name)) } else { plain };
+            let name = if names.contains(&plain) { Self::distinct(&names, &data.name, index) } else { plain };
             names.push(name);
         }
         let mut optional = BTreeSet::new();
@@ -64,6 +64,16 @@ impl<'a> TypeItems<'a> {
         let held = std::mem::take(&mut items.lifted);
         items.lifted = held.into_iter().filter(|index| items.holds_real(&Self::as_value(ir, IrTypeId(*index as u32)))).collect();
         items
+    }
+
+    /// The name of a type whose own name `taken` already holds: the name and the entry's index in upper camel case (`S1` for the second
+    /// `S`, a type name must be camel case), with a `T` added for as long as another type has it.
+    fn distinct(taken: &[String], own: &str, index: usize) -> String {
+        let mut name = Text::instance_type(&format!("{own}_{index}"));
+        while taken.contains(&name) {
+            name.push('T');
+        }
+        name
     }
 
     /// Adds to `found` every arena entry `ty` holds: itself, and what its fields hold.

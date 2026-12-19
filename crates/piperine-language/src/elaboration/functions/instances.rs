@@ -53,13 +53,13 @@ impl FunctionInstance {
         elaboration.impl_qualified_name(self.item)
     }
 
-    /// Each argument as the source spells it: a type as written, a number, a function's name, `closure$k`.
+    /// Each argument as the source spells it: a type as written, by the path of each declaration in it, a number, a function's name, `closure$k`.
     pub(in crate::elaboration) fn argument_names(&self, elaboration: &Elaboration<'_, '_>) -> Vec<String> {
         let design = elaboration.state.design;
         self.arguments
             .iter()
             .map(|argument| match argument {
-                ConcreteValue::Type(ty) => ty.source_name(design),
+                ConcreteValue::Type(ty) => ty.path_name(design),
                 ConcreteValue::Const(value) => value.to_string(),
                 ConcreteValue::Bool(value) => value.to_string(),
                 ConcreteValue::Function(function) => design.declaration_data(*function).name.as_ref().map_or_else(|| "fn".to_string(), |n| n.text.clone()),

@@ -7345,8 +7345,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `generics::functions_of_one_name_in_two_owners_print_distinct_rust_names` passes: the three collisions compile and each runs its own item (`transpile-print`)
-- [ ] `fixes::a_path_qualified_struct_literal_runs_in_a_param_value` passes, by value (`parity-values`)
+- [x] `generics::functions_of_one_name_in_two_owners_print_distinct_rust_names` passes: the three collisions compile and each runs its own item (`transpile-print`)
+- [x] `fixes::a_path_qualified_struct_literal_runs_in_a_param_value` passes, by value (`parity-values`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/print/generics.rs`, `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run transpile-print; Run parity-values

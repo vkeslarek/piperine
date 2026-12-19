@@ -724,3 +724,21 @@ fn a_float_literal_receiver_keeps_its_width_in_a_reaction() {
     let committed = FixesReadings::first_commit("float_receiver.msl", "BenchD", "BenchD.lv");
     assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
 }
+
+#[test]
+fn a_path_qualified_struct_literal_runs_in_a_param_value() {
+    // NAME-07: `a::S { x: 5.0 }.x + b::S { x: 5.0 }.x` as the argument of a param is 10 as it is in a body (it was E0161 "cannot find `S`")
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchL", "v(n)", Coordinate::OperatingPoint), 10.0, FixesReadings::node_op("owner_paths.msl", "BenchL", "n"));
+}
+
+#[test]
+fn items_of_one_name_in_two_owners_run_their_own_in_every_position() {
+    // NAME-07: `a::S` and `b::S` each give `k` (1 and 2), the generic `kk` runs both, and `W<T>::get` and `U<T>::get` (3 and 4) are
+    // called at one `u8`: 1 + 2 * 10 + 1 * 100 + 2 * 1000 + 3 * 10^4 + 4 * 10^5, in a param value, an analog body and a reaction
+    let expected = 1.0 + 20.0 + 100.0 + 2000.0 + 30_000.0 + 400_000.0;
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("owner_paths.msl", top));
+    }
+    let committed = FixesReadings::first_commit("owner_paths.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
+}
