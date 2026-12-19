@@ -126,12 +126,22 @@ impl TraitTyping<'_, '_> {
 
     /// Whether the project writes the `impl` that gives `ty` the trait `which` itself: `impl Default for T`, or the plain
     /// `impl PartialEq for T` whose `==` gives a `bool` (H.8). No other trait of H.8 is written by hand.
-    fn written_impl(&self, ty: &CheckedType, which: DerivedTrait) -> bool {
-        match which {
+    fn written_impl(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
+        let written = match which {
             DerivedTrait::Default => self.state.traits.has_written_default(ty),
             DerivedTrait::PartialEq => self.state.traits.has_plain_partial_eq(ty),
             _ => false,
-        }
+        };
+        // an `impl` written for one instance of a generic type (`impl PartialEq for G<f32>`) gives the trait to the types its
+        // self type takes, never to every instance of the head (`G<f64>` has none)
+        written && self.written_impl_takes(ty, which)
+    }
+
+    /// Whether an `impl` of the trait `which` written for the head of `ty` takes `ty` itself (`BoundCheck::impl_takes`).
+    fn written_impl_takes(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
+        let table = std::rc::Rc::clone(&self.state.traits);
+        let entries: Vec<DeclarationId> = table.impls().iter().filter(|entry| entry.language_trait == Some(which.item()) && table.targets(entry, ty)).map(|entry| entry.declaration).collect();
+        entries.into_iter().any(|entry| BoundCheck::new(&mut *self.checker).impl_takes(entry, ty).is_some())
     }
 
     /// Judges every derive of the struct or enum `decl` whose fields are `fields` (H.8 rules 4 and

@@ -436,8 +436,13 @@ impl ExpressionTyping<'_, '_> {
     /// Of the `receiving` functions (each with the self type its `impl` reads the receiver as), those whose parameters after
     /// the receiver take the arguments `args`: the arguments meet the parameters before an impl is chosen, so an argument whose
     /// width is fixed chooses among impls the receiver alone leaves open (§1.4.2), for an operator's right operand and a trait
-    /// function called by its path alike. Empty when an argument has no type.
+    /// function called by its path alike. Empty when an argument has no type or is a closure.
     pub(super) fn accepting_arguments(&mut self, receiving: &[(DeclarationId, CheckedType)], args: &[BodyExpressionId]) -> Vec<(DeclarationId, CheckedType)> {
+        // a closure takes its parameters' types from the type expected of it: it is not typed ahead of the choice that gives it
+        // (a literal that waits is typed here as its own form, which `fitting` reads by every width it may take)
+        if args.iter().any(|arg| self.closure_expression(*arg).is_some()) {
+            return Vec::new();
+        }
         let given: Option<Vec<CheckedType>> = args.iter().map(|arg| self.infer(*arg)).collect();
         let Some(given) = given else { return Vec::new() };
         self.fitting(&given, receiving, |this, given, (function, own): &(DeclarationId, CheckedType)| this.accepts_arguments(*function, own, given))

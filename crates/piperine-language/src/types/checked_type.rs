@@ -542,6 +542,26 @@ impl ConstTerm {
 }
 
 impl CheckedType {
+    /// This type with each type parameter in it replaced by the type `found` holds at the same place, where `found` has the
+    /// same shape there: a parameter a call has not given yet stands for a fresh variable that takes what the argument gives
+    /// (`P2<G<_>, U>` against `P2<G<f32>, f64>` is `P2<G<_>, f64>`). A part of another shape is kept as it is.
+    pub fn with_open_parameters_from(&self, found: &CheckedType) -> CheckedType {
+        let types = |wanted: &[GenericValue], found: &[GenericValue]| -> Vec<GenericValue> {
+            wanted.iter().enumerate().map(|(index, value)| match (value, found.get(index)) {
+                (GenericValue::Type(wanted), Some(GenericValue::Type(found))) => GenericValue::Type(wanted.with_open_parameters_from(found)),
+                _ => value.clone(),
+            }).collect()
+        };
+        match (self, found) {
+            (CheckedType::Param(_), _) => found.clone(),
+            (CheckedType::Struct(wanted), CheckedType::Struct(held)) if wanted.declaration == held.declaration => CheckedType::Struct(Nominal { declaration: wanted.declaration, arguments: types(&wanted.arguments, &held.arguments) }),
+            (CheckedType::Enum(wanted), CheckedType::Enum(held)) if wanted.declaration == held.declaration => CheckedType::Enum(Nominal { declaration: wanted.declaration, arguments: types(&wanted.arguments, &held.arguments) }),
+            (CheckedType::Tuple(wanted), CheckedType::Tuple(held)) if wanted.len() == held.len() => CheckedType::Tuple(wanted.iter().zip(held).map(|(wanted, held)| wanted.with_open_parameters_from(held)).collect()),
+            (CheckedType::Array(wanted, length), CheckedType::Array(held, _)) => CheckedType::Array(Box::new(wanted.with_open_parameters_from(held)), length.clone()),
+            _ => self.clone(),
+        }
+    }
+
     /// Whether this is an array whose length is a number or a const param where `expected` is an array whose
     /// length is an expression over the const params of another item (`Tri::<M> { c: [1.0, 2.0, 3.0] }` against `[f64; N + 1]`): the
     /// expression has the length it is written with, which an instantiation can fold, not the callee's expression, which it cannot

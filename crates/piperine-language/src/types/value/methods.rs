@@ -174,21 +174,34 @@ impl ExpressionTyping<'_, '_> {
     /// call naming them (§1.4.4): `Err` after it; none leaves the default `f64` for `E0187`.
     fn trait_path_receiver(&mut self, expr: BodyExpressionId, function: DeclarationId, declared: &CheckedType, rest: &[BodyArgument]) -> Result<CheckedType, ()> {
         let Some(lookups) = self.state.floats.lookups(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
-        let mut receiving: Vec<(DeclarationId, CheckedType)> = Vec::new();
+        let mut candidates: Vec<(DeclarationId, DeclarationId)> = Vec::new();
         for reading in &lookups {
-            for (entry, item) in self.trait_path_entries(function, reading).map_or_else(Vec::new, |(found, _)| found) {
-                if receiving.iter().any(|(known, _)| *known == item) {
-                    continue;
-                }
-                if let Some((own, _)) = BoundCheck::new(self).impl_takes(entry, declared) {
-                    receiving.push((item, own));
-                }
-            }
+            candidates.extend(self.trait_path_entries(function, reading).map_or_else(Vec::new, |(found, _)| found));
         }
+        let receiving = self.impls_taking_receiver(declared, &candidates);
         let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let args: Vec<BodyExpressionId> = rest.iter().map(|arg| arg.value).collect();
         let refusal = OpenReceiverRefusal { named: format!("the trait function `{name}` is given"), label: "more than one impl of the trait takes it" };
         self.open_receiver_choice(expr, declared, receiving, &args, &refusal)
+    }
+
+    /// Of the `candidates` (each an `impl` with the function it gives the call), one per `impl` that takes the receiver type
+    /// `declared`, with the function and the self type the `impl` reads the receiver as. A candidate is the `impl`, never the
+    /// function: a trait's default method is one function that every `impl` not writing it gives, and each such `impl` is
+    /// its own alternative (§1.4.2).
+    pub(super) fn impls_taking_receiver(&mut self, declared: &CheckedType, candidates: &[(DeclarationId, DeclarationId)]) -> Vec<(DeclarationId, CheckedType)> {
+        let mut entries: Vec<DeclarationId> = Vec::new();
+        let mut receiving: Vec<(DeclarationId, CheckedType)> = Vec::new();
+        for (entry, item) in candidates {
+            if entries.contains(entry) {
+                continue;
+            }
+            entries.push(*entry);
+            if let Some((own, _)) = BoundCheck::new(self).impl_takes(*entry, declared) {
+                receiving.push((*item, own));
+            }
+        }
+        receiving
     }
 
     /// The receiver type `declared`, which holds an open float width, once the call `expr` has chosen among the functions
@@ -459,11 +472,18 @@ impl ExpressionTyping<'_, '_> {
     /// Whether the parameters after `self` of the `impl` function `function` take values of the types `given` once the
     /// `impl`'s parameters are read from the receiver's type `recv_ty` and from `given`: how a call picks among the `impl`s
     /// of one trait for one type that differ in the trait's arguments (`Shl<UInt<M>>`, `Shl<Int<M>>`), the operator's and
-    /// the method's alike.
+    /// the method's alike. A trait's own (default) function reads `Self` as `recv_ty`.
     pub(super) fn accepts_arguments(&mut self, function: DeclarationId, recv_ty: &CheckedType, given: &[CheckedType]) -> bool {
         let Some((params, _)) = self.declared_signature(function) else { return false };
         let Some((own, wanted)) = params.split_first() else { return false };
         let generic_owner = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(*owner).generics_span.is_some());
+        // a trait's own (default) function reads `Self` as the receiver of the `impl` that gives it
+        let trait_owner = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Trait(_)));
+        if let Some(owner) = trait_owner {
+            let mut as_self = Substitution::new();
+            as_self.bind(owner, GenericValue::Type(recv_ty.clone()));
+            return given.iter().zip(wanted).all(|(given, wanted)| given.fits(&as_self.apply(wanted)));
+        }
         let Some(owner) = generic_owner else { return given.iter().zip(wanted).all(|(given, wanted)| given.fits(wanted)) };
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);

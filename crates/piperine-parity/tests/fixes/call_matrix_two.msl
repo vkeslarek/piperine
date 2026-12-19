@@ -1,0 +1,16 @@
+// The items of the call matrix of merge point 4g round 5 (`fixes::every_call_form_of_the_matrix_meets_the_rule`): the
+// trait `Sm`, whose `eqq` every impl writes and whose `same` is its default over `eqq`, and `PartialEq`, both written for
+// `G<f32>` (reversed: `0.1` against `0.1` is false) and `G<f64>` (`0.1` against `0.1` is true), the `f32` impls first; each call form reaches them as a generic function, a generic
+// method, a method of a generic `impl`, a trait path, UFCS of the two methods, the dot and `==`.
+struct G<T> { v: T }
+trait Sm { fn eqq(self, o: Self) -> bool; fn same(self, o: Self) -> bool { self.eqq(o) } }
+impl Sm for G<f32> { fn eqq(self, o: G<f32>) -> bool { self.v != o.v } }
+impl PartialEq for G<f32> { fn eq(self, o: G<f32>) -> bool { self.v != o.v } fn ne(self, o: G<f32>) -> bool { self.v == o.v } }
+impl Sm for G<f64> { fn eqq(self, o: G<f64>) -> bool { self.v == o.v } }
+impl PartialEq for G<f64> { fn eq(self, o: G<f64>) -> bool { self.v == o.v } fn ne(self, o: G<f64>) -> bool { self.v != o.v } }
+fn f_eqq<T: Sm>(a: T, b: T) -> bool { a.eqq(b) }
+fn f_same<T: Sm>(a: T, b: T) -> bool { a.same(b) }
+struct H { k: f64 }
+impl H { fn h_eqq<T: Sm>(self, a: T, b: T) -> bool { a.eqq(b) } fn h_same<T: Sm>(self, a: T, b: T) -> bool { a.same(b) } }
+struct W<T> { g: T }
+impl<T: Sm> W<T> { fn w_eqq(self, o: T) -> bool { self.g.eqq(o) } fn w_same(self, o: T) -> bool { self.g.same(o) } }

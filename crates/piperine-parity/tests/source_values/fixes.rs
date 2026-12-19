@@ -629,6 +629,21 @@ fn a_derived_option_chooses_through_its_parts() {
 }
 
 #[test]
+fn a_method_parameter_and_a_closure_wait_their_turn_in_the_one_check() {
+    // §1.4.2, §1.5.14, §3.8.5 (merge point 4g round 5): `tie<U>(self, p: P2<T, U>)` of `impl<T: PartialEq> W<T>`, its `U` a
+    // fresh variable when `P2 { a: G { v: 0.1f32 }, b: 3.0 }` meets it, fixes the open receiver's `T` as `G<f32>`: 2 (it was
+    // `E0181`) in a param value, an analog body and a reaction; a closure passed to `put(self, x: T)` waits for the `T` the
+    // receiver gives: 3 (it was `E0181`) in an analog body and a reaction
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", "v(a1)", Coordinate::OperatingPoint), 2.0, FixesReadings::node_op("call_fresh.msl", "BenchP", "a1"));
+    for (row, value) in [(1, 2.0), (2, 3.0)] {
+        let node = format!("a{row}");
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchB", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("call_fresh.msl", "BenchB", &node));
+        let committed = FixesReadings::first_commit("call_fresh.msl", "BenchD", &format!("BenchD.lv{row}"));
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(value))], "row {row}: the reaction commits the same value");
+    }
+}
+
+#[test]
 fn a_carrier_starts_at_the_default_its_own_type_chooses() {
     // H.8 rule 4 (merge point 4g round 3): with `impl Default` written for `G<u8>` (7) and `G<f64>` (2.5), a `Bit<G<f64>>` and a
     // `Bit<G<u8>>` with no initial value each start at their own impl's value, never at the first impl of the head `G`:

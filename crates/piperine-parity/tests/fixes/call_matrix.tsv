@@ -1,0 +1,226 @@
+impls	form	method	width	call	expected
+one	fn	written	open	f_eqq(G { v: 0.1 }, G { v: 0.1 })	2
+one	fn	written	first32	f_eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
+one	fn	written	later32	f_eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
+one	fn	written	first64	f_eqq(G { v: 0.1f64 }, G { v: 0.1 })	E0187
+one	fn	written	later64	f_eqq(G { v: 0.1 }, G { v: 0.1f64 })	E0187
+one	fn	default	open	f_same(G { v: 0.1 }, G { v: 0.1 })	2
+one	fn	default	first32	f_same(G { v: 0.1f32 }, G { v: 0.1 })	2
+one	fn	default	later32	f_same(G { v: 0.1 }, G { v: 0.1f32 })	2
+one	fn	default	first64	f_same(G { v: 0.1f64 }, G { v: 0.1 })	E0187
+one	fn	default	later64	f_same(G { v: 0.1 }, G { v: 0.1f64 })	E0187
+one	generic_method	written	open	(H { k: 1.0 }).h_eqq(G { v: 0.1 }, G { v: 0.1 })	2
+one	generic_method	written	first32	(H { k: 1.0 }).h_eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
+one	generic_method	written	later32	(H { k: 1.0 }).h_eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
+one	generic_method	written	first64	(H { k: 1.0 }).h_eqq(G { v: 0.1f64 }, G { v: 0.1 })	E0187
+one	generic_method	written	later64	(H { k: 1.0 }).h_eqq(G { v: 0.1 }, G { v: 0.1f64 })	E0187
+one	generic_method	default	open	(H { k: 1.0 }).h_same(G { v: 0.1 }, G { v: 0.1 })	2
+one	generic_method	default	first32	(H { k: 1.0 }).h_same(G { v: 0.1f32 }, G { v: 0.1 })	2
+one	generic_method	default	later32	(H { k: 1.0 }).h_same(G { v: 0.1 }, G { v: 0.1f32 })	2
+one	generic_method	default	first64	(H { k: 1.0 }).h_same(G { v: 0.1f64 }, G { v: 0.1 })	E0187
+one	generic_method	default	later64	(H { k: 1.0 }).h_same(G { v: 0.1 }, G { v: 0.1f64 })	E0187
+one	generic_impl	written	open	(W { g: G { v: 0.1 } }).w_eqq(G { v: 0.1 })	2
+one	generic_impl	written	first32	(W { g: G { v: 0.1f32 } }).w_eqq(G { v: 0.1 })	2
+one	generic_impl	written	later32	(W { g: G { v: 0.1 } }).w_eqq(G { v: 0.1f32 })	2
+one	generic_impl	written	first64	(W { g: G { v: 0.1f64 } }).w_eqq(G { v: 0.1 })	E0187
+one	generic_impl	written	later64	(W { g: G { v: 0.1 } }).w_eqq(G { v: 0.1f64 })	E0187
+one	generic_impl	default	open	(W { g: G { v: 0.1 } }).w_same(G { v: 0.1 })	2
+one	generic_impl	default	first32	(W { g: G { v: 0.1f32 } }).w_same(G { v: 0.1 })	2
+one	generic_impl	default	later32	(W { g: G { v: 0.1 } }).w_same(G { v: 0.1f32 })	2
+one	generic_impl	default	first64	(W { g: G { v: 0.1f64 } }).w_same(G { v: 0.1 })	E0187
+one	generic_impl	default	later64	(W { g: G { v: 0.1 } }).w_same(G { v: 0.1f64 })	E0187
+one	trait_path	written	open	Sm::eqq(G { v: 0.1 }, G { v: 0.1 })	2
+one	trait_path	written	first32	Sm::eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
+one	trait_path	written	later32	Sm::eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
+one	trait_path	written	first64	Sm::eqq(G { v: 0.1f64 }, G { v: 0.1 })	E0187
+one	trait_path	written	later64	Sm::eqq(G { v: 0.1 }, G { v: 0.1f64 })	E0180
+one	trait_path	default	open	Sm::same(G { v: 0.1 }, G { v: 0.1 })	2
+one	trait_path	default	first32	Sm::same(G { v: 0.1f32 }, G { v: 0.1 })	2
+one	trait_path	default	later32	Sm::same(G { v: 0.1 }, G { v: 0.1f32 })	2
+one	trait_path	default	first64	Sm::same(G { v: 0.1f64 }, G { v: 0.1 })	E0187
+one	trait_path	default	later64	Sm::same(G { v: 0.1 }, G { v: 0.1f64 })	E0180
+one	ufcs_method	written	open	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1 })	2
+one	ufcs_method	written	first32	H::h_eqq(H { k: 1.0 }, G { v: 0.1f32 }, G { v: 0.1 })	2
+one	ufcs_method	written	later32	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f32 })	2
+one	ufcs_method	written	first64	H::h_eqq(H { k: 1.0 }, G { v: 0.1f64 }, G { v: 0.1 })	E0187
+one	ufcs_method	written	later64	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f64 })	E0187
+one	ufcs_method	default	open	H::h_same(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1 })	2
+one	ufcs_method	default	first32	H::h_same(H { k: 1.0 }, G { v: 0.1f32 }, G { v: 0.1 })	2
+one	ufcs_method	default	later32	H::h_same(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f32 })	2
+one	ufcs_method	default	first64	H::h_same(H { k: 1.0 }, G { v: 0.1f64 }, G { v: 0.1 })	E0187
+one	ufcs_method	default	later64	H::h_same(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f64 })	E0187
+one	ufcs_impl	written	open	W::w_eqq(W { g: G { v: 0.1 } }, G { v: 0.1 })	2
+one	ufcs_impl	written	first32	W::w_eqq(W { g: G { v: 0.1f32 } }, G { v: 0.1 })	2
+one	ufcs_impl	written	later32	W::w_eqq(W { g: G { v: 0.1 } }, G { v: 0.1f32 })	2
+one	ufcs_impl	written	first64	W::w_eqq(W { g: G { v: 0.1f64 } }, G { v: 0.1 })	E0187
+one	ufcs_impl	written	later64	W::w_eqq(W { g: G { v: 0.1 } }, G { v: 0.1f64 })	E0187
+one	ufcs_impl	default	open	W::w_same(W { g: G { v: 0.1 } }, G { v: 0.1 })	2
+one	ufcs_impl	default	first32	W::w_same(W { g: G { v: 0.1f32 } }, G { v: 0.1 })	2
+one	ufcs_impl	default	later32	W::w_same(W { g: G { v: 0.1 } }, G { v: 0.1f32 })	2
+one	ufcs_impl	default	first64	W::w_same(W { g: G { v: 0.1f64 } }, G { v: 0.1 })	E0187
+one	ufcs_impl	default	later64	W::w_same(W { g: G { v: 0.1 } }, G { v: 0.1f64 })	E0187
+one	dot	written	open	(G { v: 0.1 }).eqq(G { v: 0.1 })	2
+one	dot	written	first32	(G { v: 0.1f32 }).eqq(G { v: 0.1 })	2
+one	dot	written	later32	(G { v: 0.1 }).eqq(G { v: 0.1f32 })	2
+one	dot	written	first64	(G { v: 0.1f64 }).eqq(G { v: 0.1 })	E0161
+one	dot	written	later64	(G { v: 0.1 }).eqq(G { v: 0.1f64 })	E0180
+one	dot	default	open	(G { v: 0.1 }).same(G { v: 0.1 })	2
+one	dot	default	first32	(G { v: 0.1f32 }).same(G { v: 0.1 })	2
+one	dot	default	later32	(G { v: 0.1 }).same(G { v: 0.1f32 })	2
+one	dot	default	first64	(G { v: 0.1f64 }).same(G { v: 0.1 })	E0161
+one	dot	default	later64	(G { v: 0.1 }).same(G { v: 0.1f64 })	E0180
+one	operator	written	open	G { v: 0.1 } == G { v: 0.1 }	2
+one	operator	written	first32	G { v: 0.1f32 } == G { v: 0.1 }	2
+one	operator	written	later32	G { v: 0.1 } == G { v: 0.1f32 }	2
+one	operator	written	first64	G { v: 0.1f64 } == G { v: 0.1 }	E0180
+one	operator	written	later64	G { v: 0.1 } == G { v: 0.1f64 }	E0180
+two	fn	written	open	f_eqq(G { v: 0.1 }, G { v: 0.1 })	E0181
+two	fn	written	first32	f_eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
+two	fn	written	later32	f_eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
+two	fn	written	first64	f_eqq(G { v: 0.1f64 }, G { v: 0.1 })	1
+two	fn	written	later64	f_eqq(G { v: 0.1 }, G { v: 0.1f64 })	1
+two	fn	default	open	f_same(G { v: 0.1 }, G { v: 0.1 })	E0181
+two	fn	default	first32	f_same(G { v: 0.1f32 }, G { v: 0.1 })	2
+two	fn	default	later32	f_same(G { v: 0.1 }, G { v: 0.1f32 })	2
+two	fn	default	first64	f_same(G { v: 0.1f64 }, G { v: 0.1 })	1
+two	fn	default	later64	f_same(G { v: 0.1 }, G { v: 0.1f64 })	1
+two	generic_method	written	open	(H { k: 1.0 }).h_eqq(G { v: 0.1 }, G { v: 0.1 })	E0181
+two	generic_method	written	first32	(H { k: 1.0 }).h_eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
+two	generic_method	written	later32	(H { k: 1.0 }).h_eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
+two	generic_method	written	first64	(H { k: 1.0 }).h_eqq(G { v: 0.1f64 }, G { v: 0.1 })	1
+two	generic_method	written	later64	(H { k: 1.0 }).h_eqq(G { v: 0.1 }, G { v: 0.1f64 })	1
+two	generic_method	default	open	(H { k: 1.0 }).h_same(G { v: 0.1 }, G { v: 0.1 })	E0181
+two	generic_method	default	first32	(H { k: 1.0 }).h_same(G { v: 0.1f32 }, G { v: 0.1 })	2
+two	generic_method	default	later32	(H { k: 1.0 }).h_same(G { v: 0.1 }, G { v: 0.1f32 })	2
+two	generic_method	default	first64	(H { k: 1.0 }).h_same(G { v: 0.1f64 }, G { v: 0.1 })	1
+two	generic_method	default	later64	(H { k: 1.0 }).h_same(G { v: 0.1 }, G { v: 0.1f64 })	1
+two	generic_impl	written	open	(W { g: G { v: 0.1 } }).w_eqq(G { v: 0.1 })	E0181
+two	generic_impl	written	first32	(W { g: G { v: 0.1f32 } }).w_eqq(G { v: 0.1 })	2
+two	generic_impl	written	later32	(W { g: G { v: 0.1 } }).w_eqq(G { v: 0.1f32 })	2
+two	generic_impl	written	first64	(W { g: G { v: 0.1f64 } }).w_eqq(G { v: 0.1 })	1
+two	generic_impl	written	later64	(W { g: G { v: 0.1 } }).w_eqq(G { v: 0.1f64 })	1
+two	generic_impl	default	open	(W { g: G { v: 0.1 } }).w_same(G { v: 0.1 })	E0181
+two	generic_impl	default	first32	(W { g: G { v: 0.1f32 } }).w_same(G { v: 0.1 })	2
+two	generic_impl	default	later32	(W { g: G { v: 0.1 } }).w_same(G { v: 0.1f32 })	2
+two	generic_impl	default	first64	(W { g: G { v: 0.1f64 } }).w_same(G { v: 0.1 })	1
+two	generic_impl	default	later64	(W { g: G { v: 0.1 } }).w_same(G { v: 0.1f64 })	1
+two	trait_path	written	open	Sm::eqq(G { v: 0.1 }, G { v: 0.1 })	E0181
+two	trait_path	written	first32	Sm::eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
+two	trait_path	written	later32	Sm::eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
+two	trait_path	written	first64	Sm::eqq(G { v: 0.1f64 }, G { v: 0.1 })	1
+two	trait_path	written	later64	Sm::eqq(G { v: 0.1 }, G { v: 0.1f64 })	1
+two	trait_path	default	open	Sm::same(G { v: 0.1 }, G { v: 0.1 })	E0181
+two	trait_path	default	first32	Sm::same(G { v: 0.1f32 }, G { v: 0.1 })	2
+two	trait_path	default	later32	Sm::same(G { v: 0.1 }, G { v: 0.1f32 })	2
+two	trait_path	default	first64	Sm::same(G { v: 0.1f64 }, G { v: 0.1 })	1
+two	trait_path	default	later64	Sm::same(G { v: 0.1 }, G { v: 0.1f64 })	1
+two	ufcs_method	written	open	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1 })	E0181
+two	ufcs_method	written	first32	H::h_eqq(H { k: 1.0 }, G { v: 0.1f32 }, G { v: 0.1 })	2
+two	ufcs_method	written	later32	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f32 })	2
+two	ufcs_method	written	first64	H::h_eqq(H { k: 1.0 }, G { v: 0.1f64 }, G { v: 0.1 })	1
+two	ufcs_method	written	later64	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f64 })	1
+two	ufcs_method	default	open	H::h_same(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1 })	E0181
+two	ufcs_method	default	first32	H::h_same(H { k: 1.0 }, G { v: 0.1f32 }, G { v: 0.1 })	2
+two	ufcs_method	default	later32	H::h_same(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f32 })	2
+two	ufcs_method	default	first64	H::h_same(H { k: 1.0 }, G { v: 0.1f64 }, G { v: 0.1 })	1
+two	ufcs_method	default	later64	H::h_same(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f64 })	1
+two	ufcs_impl	written	open	W::w_eqq(W { g: G { v: 0.1 } }, G { v: 0.1 })	E0181
+two	ufcs_impl	written	first32	W::w_eqq(W { g: G { v: 0.1f32 } }, G { v: 0.1 })	2
+two	ufcs_impl	written	later32	W::w_eqq(W { g: G { v: 0.1 } }, G { v: 0.1f32 })	2
+two	ufcs_impl	written	first64	W::w_eqq(W { g: G { v: 0.1f64 } }, G { v: 0.1 })	1
+two	ufcs_impl	written	later64	W::w_eqq(W { g: G { v: 0.1 } }, G { v: 0.1f64 })	1
+two	ufcs_impl	default	open	W::w_same(W { g: G { v: 0.1 } }, G { v: 0.1 })	E0181
+two	ufcs_impl	default	first32	W::w_same(W { g: G { v: 0.1f32 } }, G { v: 0.1 })	2
+two	ufcs_impl	default	later32	W::w_same(W { g: G { v: 0.1 } }, G { v: 0.1f32 })	2
+two	ufcs_impl	default	first64	W::w_same(W { g: G { v: 0.1f64 } }, G { v: 0.1 })	1
+two	ufcs_impl	default	later64	W::w_same(W { g: G { v: 0.1 } }, G { v: 0.1f64 })	1
+two	dot	written	open	(G { v: 0.1 }).eqq(G { v: 0.1 })	E0181
+two	dot	written	first32	(G { v: 0.1f32 }).eqq(G { v: 0.1 })	2
+two	dot	written	later32	(G { v: 0.1 }).eqq(G { v: 0.1f32 })	2
+two	dot	written	first64	(G { v: 0.1f64 }).eqq(G { v: 0.1 })	1
+two	dot	written	later64	(G { v: 0.1 }).eqq(G { v: 0.1f64 })	1
+two	dot	default	open	(G { v: 0.1 }).same(G { v: 0.1 })	E0181
+two	dot	default	first32	(G { v: 0.1f32 }).same(G { v: 0.1 })	2
+two	dot	default	later32	(G { v: 0.1 }).same(G { v: 0.1f32 })	2
+two	dot	default	first64	(G { v: 0.1f64 }).same(G { v: 0.1 })	1
+two	dot	default	later64	(G { v: 0.1 }).same(G { v: 0.1f64 })	1
+two	operator	written	open	G { v: 0.1 } == G { v: 0.1 }	E0181
+two	operator	written	first32	G { v: 0.1f32 } == G { v: 0.1 }	2
+two	operator	written	later32	G { v: 0.1 } == G { v: 0.1f32 }	2
+two	operator	written	first64	G { v: 0.1f64 } == G { v: 0.1 }	1
+two	operator	written	later64	G { v: 0.1 } == G { v: 0.1f64 }	1
+two_reversed	fn	written	open	f_eqq(G { v: 0.1 }, G { v: 0.1 })	E0181
+two_reversed	fn	written	first32	f_eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
+two_reversed	fn	written	later32	f_eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
+two_reversed	fn	written	first64	f_eqq(G { v: 0.1f64 }, G { v: 0.1 })	1
+two_reversed	fn	written	later64	f_eqq(G { v: 0.1 }, G { v: 0.1f64 })	1
+two_reversed	fn	default	open	f_same(G { v: 0.1 }, G { v: 0.1 })	E0181
+two_reversed	fn	default	first32	f_same(G { v: 0.1f32 }, G { v: 0.1 })	2
+two_reversed	fn	default	later32	f_same(G { v: 0.1 }, G { v: 0.1f32 })	2
+two_reversed	fn	default	first64	f_same(G { v: 0.1f64 }, G { v: 0.1 })	1
+two_reversed	fn	default	later64	f_same(G { v: 0.1 }, G { v: 0.1f64 })	1
+two_reversed	generic_method	written	open	(H { k: 1.0 }).h_eqq(G { v: 0.1 }, G { v: 0.1 })	E0181
+two_reversed	generic_method	written	first32	(H { k: 1.0 }).h_eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
+two_reversed	generic_method	written	later32	(H { k: 1.0 }).h_eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
+two_reversed	generic_method	written	first64	(H { k: 1.0 }).h_eqq(G { v: 0.1f64 }, G { v: 0.1 })	1
+two_reversed	generic_method	written	later64	(H { k: 1.0 }).h_eqq(G { v: 0.1 }, G { v: 0.1f64 })	1
+two_reversed	generic_method	default	open	(H { k: 1.0 }).h_same(G { v: 0.1 }, G { v: 0.1 })	E0181
+two_reversed	generic_method	default	first32	(H { k: 1.0 }).h_same(G { v: 0.1f32 }, G { v: 0.1 })	2
+two_reversed	generic_method	default	later32	(H { k: 1.0 }).h_same(G { v: 0.1 }, G { v: 0.1f32 })	2
+two_reversed	generic_method	default	first64	(H { k: 1.0 }).h_same(G { v: 0.1f64 }, G { v: 0.1 })	1
+two_reversed	generic_method	default	later64	(H { k: 1.0 }).h_same(G { v: 0.1 }, G { v: 0.1f64 })	1
+two_reversed	generic_impl	written	open	(W { g: G { v: 0.1 } }).w_eqq(G { v: 0.1 })	E0181
+two_reversed	generic_impl	written	first32	(W { g: G { v: 0.1f32 } }).w_eqq(G { v: 0.1 })	2
+two_reversed	generic_impl	written	later32	(W { g: G { v: 0.1 } }).w_eqq(G { v: 0.1f32 })	2
+two_reversed	generic_impl	written	first64	(W { g: G { v: 0.1f64 } }).w_eqq(G { v: 0.1 })	1
+two_reversed	generic_impl	written	later64	(W { g: G { v: 0.1 } }).w_eqq(G { v: 0.1f64 })	1
+two_reversed	generic_impl	default	open	(W { g: G { v: 0.1 } }).w_same(G { v: 0.1 })	E0181
+two_reversed	generic_impl	default	first32	(W { g: G { v: 0.1f32 } }).w_same(G { v: 0.1 })	2
+two_reversed	generic_impl	default	later32	(W { g: G { v: 0.1 } }).w_same(G { v: 0.1f32 })	2
+two_reversed	generic_impl	default	first64	(W { g: G { v: 0.1f64 } }).w_same(G { v: 0.1 })	1
+two_reversed	generic_impl	default	later64	(W { g: G { v: 0.1 } }).w_same(G { v: 0.1f64 })	1
+two_reversed	trait_path	written	open	Sm::eqq(G { v: 0.1 }, G { v: 0.1 })	E0181
+two_reversed	trait_path	written	first32	Sm::eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
+two_reversed	trait_path	written	later32	Sm::eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
+two_reversed	trait_path	written	first64	Sm::eqq(G { v: 0.1f64 }, G { v: 0.1 })	1
+two_reversed	trait_path	written	later64	Sm::eqq(G { v: 0.1 }, G { v: 0.1f64 })	1
+two_reversed	trait_path	default	open	Sm::same(G { v: 0.1 }, G { v: 0.1 })	E0181
+two_reversed	trait_path	default	first32	Sm::same(G { v: 0.1f32 }, G { v: 0.1 })	2
+two_reversed	trait_path	default	later32	Sm::same(G { v: 0.1 }, G { v: 0.1f32 })	2
+two_reversed	trait_path	default	first64	Sm::same(G { v: 0.1f64 }, G { v: 0.1 })	1
+two_reversed	trait_path	default	later64	Sm::same(G { v: 0.1 }, G { v: 0.1f64 })	1
+two_reversed	ufcs_method	written	open	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1 })	E0181
+two_reversed	ufcs_method	written	first32	H::h_eqq(H { k: 1.0 }, G { v: 0.1f32 }, G { v: 0.1 })	2
+two_reversed	ufcs_method	written	later32	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f32 })	2
+two_reversed	ufcs_method	written	first64	H::h_eqq(H { k: 1.0 }, G { v: 0.1f64 }, G { v: 0.1 })	1
+two_reversed	ufcs_method	written	later64	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f64 })	1
+two_reversed	ufcs_method	default	open	H::h_same(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1 })	E0181
+two_reversed	ufcs_method	default	first32	H::h_same(H { k: 1.0 }, G { v: 0.1f32 }, G { v: 0.1 })	2
+two_reversed	ufcs_method	default	later32	H::h_same(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f32 })	2
+two_reversed	ufcs_method	default	first64	H::h_same(H { k: 1.0 }, G { v: 0.1f64 }, G { v: 0.1 })	1
+two_reversed	ufcs_method	default	later64	H::h_same(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f64 })	1
+two_reversed	ufcs_impl	written	open	W::w_eqq(W { g: G { v: 0.1 } }, G { v: 0.1 })	E0181
+two_reversed	ufcs_impl	written	first32	W::w_eqq(W { g: G { v: 0.1f32 } }, G { v: 0.1 })	2
+two_reversed	ufcs_impl	written	later32	W::w_eqq(W { g: G { v: 0.1 } }, G { v: 0.1f32 })	2
+two_reversed	ufcs_impl	written	first64	W::w_eqq(W { g: G { v: 0.1f64 } }, G { v: 0.1 })	1
+two_reversed	ufcs_impl	written	later64	W::w_eqq(W { g: G { v: 0.1 } }, G { v: 0.1f64 })	1
+two_reversed	ufcs_impl	default	open	W::w_same(W { g: G { v: 0.1 } }, G { v: 0.1 })	E0181
+two_reversed	ufcs_impl	default	first32	W::w_same(W { g: G { v: 0.1f32 } }, G { v: 0.1 })	2
+two_reversed	ufcs_impl	default	later32	W::w_same(W { g: G { v: 0.1 } }, G { v: 0.1f32 })	2
+two_reversed	ufcs_impl	default	first64	W::w_same(W { g: G { v: 0.1f64 } }, G { v: 0.1 })	1
+two_reversed	ufcs_impl	default	later64	W::w_same(W { g: G { v: 0.1 } }, G { v: 0.1f64 })	1
+two_reversed	dot	written	open	(G { v: 0.1 }).eqq(G { v: 0.1 })	E0181
+two_reversed	dot	written	first32	(G { v: 0.1f32 }).eqq(G { v: 0.1 })	2
+two_reversed	dot	written	later32	(G { v: 0.1 }).eqq(G { v: 0.1f32 })	2
+two_reversed	dot	written	first64	(G { v: 0.1f64 }).eqq(G { v: 0.1 })	1
+two_reversed	dot	written	later64	(G { v: 0.1 }).eqq(G { v: 0.1f64 })	1
+two_reversed	dot	default	open	(G { v: 0.1 }).same(G { v: 0.1 })	E0181
+two_reversed	dot	default	first32	(G { v: 0.1f32 }).same(G { v: 0.1 })	2
+two_reversed	dot	default	later32	(G { v: 0.1 }).same(G { v: 0.1f32 })	2
+two_reversed	dot	default	first64	(G { v: 0.1f64 }).same(G { v: 0.1 })	1
+two_reversed	dot	default	later64	(G { v: 0.1 }).same(G { v: 0.1f64 })	1
+two_reversed	operator	written	open	G { v: 0.1 } == G { v: 0.1 }	E0181
+two_reversed	operator	written	first32	G { v: 0.1f32 } == G { v: 0.1 }	2
+two_reversed	operator	written	later32	G { v: 0.1 } == G { v: 0.1f32 }	2
+two_reversed	operator	written	first64	G { v: 0.1f64 } == G { v: 0.1 }	1
+two_reversed	operator	written	later64	G { v: 0.1 } == G { v: 0.1f64 }	1

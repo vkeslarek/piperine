@@ -685,11 +685,13 @@ impl GenericsSolver<'_, '_> {
             let recorded = self.state.result.expressions[arg.value.index()].clone();
             let found = match recorded {
                 Some(found) => Some(found),
-                None if self.argument_stage(declared, arg.value) == ArgumentStage::Own => self.expressions().infer(arg.value),
+                None if !self.expressions().waits_for_its_type(arg.value) && self.argument_stage(declared, arg.value) == ArgumentStage::Own => self.expressions().infer(arg.value),
                 None => None,
             };
             let Some(found) = found else { continue };
-            let wanted = self.substitute(substitution, declared);
+            // a parameter of the method's own the call has not given yet (`U` of `fn tie<U>(self, p: P2<T, U>)` in an `impl<T>`)
+            // stands for a fresh variable: it takes what the argument holds there, and only the parameters given meet
+            let wanted = self.substitute(substitution, declared).with_open_parameters_from(&found);
             if self.state.floats.takes_as(&found, &wanted) {
                 // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
                 let _met = self.state.floats.meet(&found, &wanted);

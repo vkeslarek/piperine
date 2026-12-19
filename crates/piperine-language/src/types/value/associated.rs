@@ -7,7 +7,7 @@ use crate::pom::{PomResolution, BodyArgument, BodyExpressionId, BodyExpressionKi
 
 use super::ExpressionTyping;
 use super::call::CallParameters;
-use crate::types::generics::inference::Inference;
+use crate::types::generics::inference::{BoundedCall, Inference};
 use super::associated_items::AssociatedLookup;
 use crate::types::{AssociatedName, CheckedType, GenericSignature, GenericValue, InherentConstant, Instantiation, Substitution};
 use crate::types::generics::bounds::BoundCheck;
@@ -39,7 +39,12 @@ impl ExpressionTyping<'_, '_> {
         let (aligned, given) = CallParameters::declared(self, function, 0, &params).aligned(&params, args);
         self.generics().learn_from_arguments(&mut inference, &aligned, &given);
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
-        let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
+        // the `impl`'s bounds hold in the one check of a call, as for the dot form (`W::same(w, x)` is `w.same(x)`, §3.7.8): every
+        // argument, the `self` one included, meets its parameter before the bounds choose
+        let no_impl = Substitution::new();
+        let call = BoundedCall { signature: &signature, item: function, outer: &no_impl, receiver: None, params: &aligned, arguments: &given, substitution: &substitution, at: (file, span) };
+        self.generics().call_bounds_hold(&call, &arguments)?;
         self.state.result.instantiations.insert(expr, Instantiation { item: owner, arguments });
         let params: Vec<CheckedType> = params.iter().map(|param| substitution.apply(param)).collect();
         let ret = substitution.apply(&ret);

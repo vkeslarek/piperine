@@ -84,6 +84,14 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// Whether `expr` needs the type its position gives before it can be typed: a form that waits other than a float literal
+    /// (`None`, `[]`, an integer literal, a generic call whose result only its position gives) and a closure, whose parameters
+    /// of no written type take theirs from the type expected of it (§1.5.14). Such an argument is typed only against its
+    /// parameter, never ahead of it with no type expected.
+    pub(in crate::types) fn waits_for_its_type(&mut self, expr: BodyExpressionId) -> bool {
+        self.closure_expression(expr).is_some() || self.waiting_form(expr).is_some_and(|form| !form.is_float_literal())
+    }
+
     /// The form of each of `parts`, a tuple's or an array's; `None` when no part waits, for then the whole has a type of its own.
     fn parts_form(&mut self, parts: &[BodyExpressionId]) -> Option<Vec<Option<WaitingForm>>> {
         let forms: Vec<Option<WaitingForm>> = parts.iter().map(|part| self.waiting_form(*part)).collect();

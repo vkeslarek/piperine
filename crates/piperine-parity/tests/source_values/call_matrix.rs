@@ -1,0 +1,157 @@
+//! The call matrix of merge point 4g round 5 (§1.4.2, §3.7.8, §3.8.7): every call form (a generic function, a generic method,
+//! a method of a generic `impl`, a trait path, UFCS of both methods, the dot, `==`) × the float width of its operands (all
+//! open, the first or a later one fixed as `f32` or `f64`) × the impls (`G<f32>` alone, or with `G<f64>` in both orders) ×
+//! the method (written, or the trait's default over it), each cell an expected value or code written from the rule in
+//! `tests/fixes/call_matrix.tsv`, never read back. A cell with a value runs in a param value, an analog body and a reaction;
+//! a cell with a code is refused by that one code in all three, and no cell is silent.
+//!
+//! The rule each cell is written from: a candidate is an `impl`, never a function (a default method is the method of each
+//! `impl` that does not write it); the receiver meets the self type and every argument its parameter before any choice;
+//! then the one `impl` left runs. The `f32` impls are reversed (`0.1` against `0.1` is false: 2), the `f64` ones are not (1).
+//! With both impls: all open is `E0181`; a width fixed anywhere, first or later, runs its impl (2 or 1). With the `f32` impl
+//! alone: open or `f32` runs it (2); `f64` leaves no impl: a bound is `E0187`, and a call that dispatches by its receiver gets
+//! the code of its form when the receiver is fixed (`E0187` by a trait path, `E0161` by the dot, `E0180` for `==`, §1.5 and
+//! §3.7.8) and `E0180` when the open receiver is read by the one impl and a later `f64` argument does not match it.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use piperine_parity::buck_fixture::NetChanges;
+use piperine_parity::contract::ToleranceContract;
+use piperine_parity::mixed_design::BuiltDesign;
+use piperine_parity::project::ParityProject;
+use piperine_parity::source::bytes::CarrierBytes;
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
+
+/// The oscillator the reaction bench is clocked by.
+const OSC: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 500M where f > 0.0;\n}\n\
+                   digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
+                   module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\n\
+                   analog for Resistor { i(p, n) +> v(p, n) / r; }\n";
+
+/// One cell of the matrix: the impls it runs over, what it is called, the call and what the rule gives it.
+struct MatrixCell {
+    /// The items file the cell runs over: `one`, `two` or `two_reversed`.
+    impls: String,
+    /// The cell's name: form, method and width.
+    name: String,
+    /// The call, a `bool`.
+    call: String,
+    /// The value the rule gives (`1` or `2`), or the one code it refuses the call with.
+    expected: String,
+}
+
+impl MatrixCell {
+    /// Every cell of `tests/fixes/call_matrix.tsv`.
+    fn all() -> Vec<MatrixCell> {
+        let text = std::fs::read_to_string(CallMatrix::fixtures().join("call_matrix.tsv")).expect("the matrix is readable");
+        text.lines().skip(1).map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            assert_eq!(fields.len(), 6, "a row of six columns: {line}");
+            MatrixCell { impls: fields[0].to_string(), name: format!("{}/{}/{}/{}", fields[0], fields[1], fields[2], fields[3]), call: fields[4].to_string(), expected: fields[5].to_string() }
+        }).collect()
+    }
+
+    /// The value the rule gives the cell, when it gives one.
+    fn value(&self) -> Option<f64> {
+        self.expected.parse().ok()
+    }
+
+    /// The function `row<k>` the benches read the cell through.
+    fn function(&self, k: usize) -> String {
+        format!("fn row{k}() -> f64 {{ if ({}) {{ 1.0 }} else {{ 2.0 }} }}\n", self.call)
+    }
+}
+
+/// The benches the matrix is run through: a param value (`BenchP`), an analog body (`BenchB`) and a reaction (`BenchD`).
+struct CallMatrix;
+
+impl CallMatrix {
+    /// The directory of the fixtures.
+    fn fixtures() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes")
+    }
+
+    /// The items file of `impls`.
+    fn items(impls: &str) -> String {
+        std::fs::read_to_string(Self::fixtures().join(format!("call_matrix_{impls}.msl"))).expect("the items are readable")
+    }
+
+    /// A design of `items` and the `rows`, written under `CARGO_TARGET_TMPDIR` as the project `name`, whose three benches read
+    /// row `k` at the node `a<k>` (`BenchP`, `BenchB`) and the net `lv<k>` (`BenchD`).
+    fn project(name: &str, items: &str, rows: &[&MatrixCell]) -> ParityProject {
+        let mut source = format!("{OSC}{items}");
+        for (k, row) in rows.iter().enumerate() {
+            source.push_str(&row.function(k));
+            source.push_str(&format!("module B{k}(p: Electrical) {{}}\nanalog for B{k} {{ v(p, gnd) +> row{k}(); }}\n"));
+            source.push_str(&format!("module D{k}(in clk: Bit, out lv: Bit<f64> = 0.0) {{}}\ndigital for D{k} {{ on clk.rise() {{ lv <- row{k}(); }} }}\n"));
+        }
+        source.push_str("module P(p: Electrical) { level: f64 = 0.0; }\nanalog for P { v(p, gnd) +> level; }\n");
+        let loads: String = (0..rows.len()).map(|k| format!("signal a{k}: Electrical; let load{k} = Resistor {{ r: 1k }}(a{k}, gnd); ")).collect();
+        let params: String = (0..rows.len()).map(|k| format!("let s{k} = P {{ level: row{k}() }}(a{k}); ")).collect();
+        let bodies: String = (0..rows.len()).map(|k| format!("let s{k} = B{k}(a{k}); ")).collect();
+        let reactions: String = (0..rows.len()).map(|k| format!("signal lv{k}: Bit<f64>; let d{k} = D{k}(clk, lv{k}); ")).collect();
+        source.push_str(&format!("module BenchP() {{ {loads}{params}}}\nmodule BenchB() {{ {loads}{bodies}}}\nmodule BenchD() {{ signal clk: Bit; let o = Osc(clk) {{ f: 200M }}; {reactions}}}\n"));
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("call_matrix");
+        std::fs::create_dir_all(&dir).expect("a directory for the sources");
+        let path = dir.join(format!("{name}.msl"));
+        std::fs::write(&path, source).expect("the source is written");
+        ParityProject::new(&path)
+    }
+
+    /// The potential of each node `a<k>` of `top` at the operating point, one compile for all rows.
+    fn potentials(project: &ParityProject, top: &str, count: usize) -> Vec<f64> {
+        let mut running = project.compile(top).unwrap_or_else(|r| panic!("{top}: {r}"));
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+        (0..count).map(|k| {
+            let node = running.ir.node_at(&format!("{top}.a{k}")).unwrap_or_else(|| panic!("node a{k}"));
+            solved.get_node(&NodeIdentifier::Anonymous(node.id().index())).unwrap_or_else(|| panic!("v(a{k})"))
+        }).collect()
+    }
+
+    /// The codes the check and the elaboration of each bench refuse `project` with.
+    fn codes(project: &ParityProject) -> Vec<BTreeSet<String>> {
+        ["BenchP", "BenchB", "BenchD"].iter().map(|top| match project.elaborate(top) {
+            Ok(_) => BTreeSet::new(),
+            Err(rejection) => rejection.diagnostics.iter().map(|found| found.diagnostic.code.to_string()).collect(),
+        }).collect()
+    }
+}
+
+#[test]
+fn every_call_form_of_the_matrix_meets_the_rule() {
+    let cells = MatrixCell::all();
+    assert_eq!(cells.len(), 225, "fifteen calls × five widths × three impl sets");
+    // every cell is judged, and every miss is listed at once: the matrix is read whole
+    let mut misses: Vec<String> = Vec::new();
+    // the cells with a code: each one alone, refused by that one code in every bench
+    for cell in cells.iter().filter(|cell| cell.value().is_none()) {
+        let project = CallMatrix::project("refused", &CallMatrix::items(&cell.impls), &[cell]);
+        let wanted: BTreeSet<String> = [cell.expected.clone()].into_iter().collect();
+        let found = CallMatrix::codes(&project);
+        if found != vec![wanted.clone(), wanted.clone(), wanted] {
+            misses.push(format!("{}: `{}` wants {}, found {found:?}", cell.name, cell.call, cell.expected));
+        }
+    }
+    // the cells with a value: all of one impl set in one design, by value in a param value, an analog body and a reaction
+    for impls in ["one", "two", "two_reversed"] {
+        let rows: Vec<&MatrixCell> = cells.iter().filter(|cell| cell.impls == impls && cell.value().is_some()).collect();
+        let project = CallMatrix::project(impls, &CallMatrix::items(impls), &rows);
+        for top in ["BenchP", "BenchB"] {
+            for (row, found) in rows.iter().zip(CallMatrix::potentials(&project, top, rows.len())) {
+                let wanted = row.value().expect("a value");
+                if !ToleranceContract::DC_VOLTAGE.holds(wanted, found) {
+                    misses.push(format!("{} in {top}: `{}` wants {wanted}, found {found}", row.name, row.call));
+                }
+            }
+        }
+        let seen = BuiltDesign::of(&project, "BenchD").run(10e-9, 1e-9);
+        for (k, row) in rows.iter().enumerate() {
+            let wanted = row.value().expect("a value");
+            if NetChanges::first_edge_value(&seen, &format!("BenchD.lv{k}")) != CarrierBytes::real(wanted) {
+                misses.push(format!("{} in a reaction: `{}` wants {wanted}", row.name, row.call));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{} cells miss the rule:\n{}", misses.len(), misses.join("\n"));
+}

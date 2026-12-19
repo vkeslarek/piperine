@@ -643,17 +643,11 @@ impl ExpressionTyping<'_, '_> {
         let Some(lookups) = self.state.floats.lookups(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
-        let mut receiving: Vec<(DeclarationId, CheckedType)> = Vec::new();
+        let mut candidates: Vec<(DeclarationId, DeclarationId)> = Vec::new();
         for reading in &lookups {
-            for (entry, item) in crate::types::generics::bounds::BoundCheck::new(self).member_entries(reading, crate::types::AssociatedName::function(name), calling_crate) {
-                if receiving.iter().any(|(known, _)| *known == item) {
-                    continue;
-                }
-                if let Some((own, _)) = crate::types::generics::bounds::BoundCheck::new(self).impl_takes(entry, declared) {
-                    receiving.push((item, own));
-                }
-            }
+            candidates.extend(crate::types::generics::bounds::BoundCheck::new(self).member_entries(reading, crate::types::AssociatedName::function(name), calling_crate));
         }
+        let receiving = self.impls_taking_receiver(declared, &candidates);
         let values: Vec<BodyExpressionId> = args.iter().map(|arg| arg.value).collect();
         let refusal = super::methods::OpenReceiverRefusal { named: format!("the method `{name}` is given to"), label: "more than one impl gives the method" };
         self.open_receiver_choice(expr, declared, receiving, &values, &refusal)
