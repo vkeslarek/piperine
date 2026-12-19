@@ -6995,7 +6995,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::contains_compares_through_the_element_impl` passes: `contains` over an array of a struct with a written `PartialEq` and of a derived one, by value in a param value, an analog body and a digital body (`api-session`)
+- [x] `bound_dispatch::contains_compares_through_the_element_impl` passes: `contains` over an array of a struct with a written `PartialEq` and of a derived one, by value in a param value, an analog body and a digital body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session

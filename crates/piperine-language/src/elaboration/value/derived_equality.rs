@@ -46,7 +46,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether the values `left` and `right` of `own` are equal as `own` compares them: the call of its written `eq`, the
     /// comparison of its parts, or the structural `==` of the value.
-    fn equal_values(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, (left, right): (LoweredExpr, LoweredExpr), origin: &IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn equal_values(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, (left, right): (LoweredExpr, LoweredExpr), origin: &IrOrigin) -> Option<LoweredExpr> {
         match self.state.constants.equality_plan(own) {
             EqualityPlan::Structural => Some(self.emit(Expression::Binary { operator: BinaryOp::Eq, left, right }, ValueType::Bool, origin.clone())),
             EqualityPlan::Written(written) => {

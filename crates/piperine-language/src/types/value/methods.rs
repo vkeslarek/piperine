@@ -600,6 +600,11 @@ impl ExpressionTyping<'_, '_> {
         self.state.generics.replace_length_under(outer);
         bound?;
         self.state.result.methods.insert(expr, row);
+        // `contains` is the element's `==` applied element by element (H.5 rule 3): it runs the element's impl, so the written
+        // `eq` that impl or a part's gives is reached as a written `==` reaches it
+        if row == CalleeMethod::ArrayContains {
+            self.trait_typing().reach_part_equal_functions(recv_ty);
+        }
         let reversible = if row == CalleeMethod::IteratorZip { self.zip_can_run_backward(recv_ty, args) } else { recv_ty.iterator_result_can_run_backward(row) };
         Some(match (result, reversible) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },

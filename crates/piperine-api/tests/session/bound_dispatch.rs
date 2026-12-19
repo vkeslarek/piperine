@@ -632,3 +632,21 @@ fn every_comparison_reads_a_value_by_its_type() {
     ].join(" + ");
     BoundDispatchDesign::assert_in_every_position("", &ranges, 101_011.0);
 }
+
+/// `contains` is the element's `==` applied element by element (H.5 rule 3), so it runs the element's impl: a written `impl PartialEq`
+/// that reads `x` only finds `V { x: 2.0, tag: 9 }` among elements whose tag differs, a derived one compares every field, and a derive
+/// over a part with a written impl compares that part through it, directly and through a `T: PartialEq` bound, in a param, an analog body
+/// and a digital body, the items written before and after the modules.
+#[test]
+fn contains_compares_through_the_element_impl() {
+    let items = "#[derive(Repr)] struct V { x: f64, tag: u8 }\nimpl PartialEq for V { fn eq(self, o: V) -> bool { self.x == o.x } fn ne(self, o: V) -> bool { self.x != o.x } }\n\
+                 #[derive(Repr, PartialEq)] struct D { x: f64, tag: u8 }\n#[derive(Repr, PartialEq)] struct W { v: V }\nfn has<T: PartialEq>(xs: [T; 2], x: T) -> bool { xs.contains(x) }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let found = [
+        decide("[V { x: 1.0, tag: 1 }, V { x: 2.0, tag: 1 }].contains(V { x: 2.0, tag: 9 })", "1.0"), decide("[D { x: 1.0, tag: 1 }].contains(D { x: 1.0, tag: 9 })", "10.0"),
+        decide("[D { x: 1.0, tag: 1 }].contains(D { x: 1.0, tag: 1 })", "100.0"), decide("[W { v: V { x: 1.0, tag: 1 } }].contains(W { v: V { x: 1.0, tag: 9 } })", "1000.0"),
+        decide("has([V { x: 1.0, tag: 1 }, V { x: 2.0, tag: 1 }], V { x: 3.0, tag: 1 })", "10000.0"), decide("has([W { v: V { x: 1.0, tag: 1 } }, W { v: V { x: 3.0, tag: 1 } }], W { v: V { x: 3.0, tag: 2 } })", "100000.0"),
+        decide("has([D { x: 1.0, tag: 1 }, D { x: 2.0, tag: 1 }], D { x: 2.0, tag: 2 })", "1000000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &found, 101_101.0);
+}
