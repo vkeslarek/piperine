@@ -627,3 +627,15 @@ fn a_written_partial_ord_satisfies_its_bound() {
     let expression = "(if less(H { v: 0.1 }, H { v: 0.2 }) { 1.0 } else { 2.0 }) + (if less(K { v: 0.1 }, K { v: 0.2 }) { 10.0 } else { 20.0 }) + (if less(G { v: 2.0f32 }, G { v: 3.0f32 }) { 100.0 } else { 200.0 }) + (if less(G { v: 2.0 }, G { v: 3.0 }) { 1000.0 } else { 2000.0 })";
     BoundDispatchDesign::assert_in_every_position(&items, expression, 2222.0);
 }
+
+/// An impl written for the tuple type `(f64, f64)` is matched as one for any other type (§3.7.8, §3.8.7): its method on a tuple
+/// receiver, the bound `T: Sum2` a tuple meets through it, and an operator whose right operand is that tuple (an operator's trait
+/// is the library's, so its impl for a tuple of the library's types is written for a type of the project, §3.7.7). In a param
+/// value, an analog body and a digital body, the items written before and after the modules.
+#[test]
+fn an_impl_on_a_tuple_type_runs() {
+    let items = "trait Sum2 { fn sum2(self) -> f64; }\nimpl Sum2 for (f64, f64) { fn sum2(self) -> f64 { self.0 + 10.0 * self.1 } }\n\
+                 fn total<T: Sum2>(t: T) -> f64 { t.sum2() }\nstruct K { k: f64 }\n\
+                 impl Mul<(f64, f64), f64> for K { fn mul(self, o: (f64, f64)) -> f64 { self.k * o.sum2() } }";
+    BoundDispatchDesign::assert_in_every_position(items, "(1.5, 2.0).sum2() + 100.0 * total((3.0, 4.0)) + 1000.0 * (K { k: 2.0 } * (1.0, 0.5))", 21.5 + 4300.0 + 12000.0);
+}

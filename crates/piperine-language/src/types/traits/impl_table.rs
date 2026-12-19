@@ -32,9 +32,12 @@ pub enum ImplTarget {
     Float,
     /// An array of any element type and length: `impl<T, const N: usize> [T; N]`.
     Array,
+    /// A tuple of this many items, of any types: `impl Sum2 for (f64, f64)`. Which item types the `impl` takes is its self
+    /// type's to say, read as for an array.
+    Tuple(usize),
     /// Every type that satisfies these bounds (`impl<T: Repr> Known for T`).
     Blanket(Vec<GenericBound>),
-    /// A type the table does not index (a tuple, an array, an unresolved name).
+    /// A type the table does not index (an unresolved name, a form no `impl` names).
     Other,
 }
 
@@ -228,6 +231,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Primitive(first), ImplTarget::Primitive(second)) => first == second,
             (ImplTarget::Integer { signed: first }, ImplTarget::Integer { signed: second }) => first == second,
             (ImplTarget::Float, ImplTarget::Float) | (ImplTarget::Array, ImplTarget::Array) => true,
+            (ImplTarget::Tuple(first), ImplTarget::Tuple(second)) => first == second,
             _ => false,
         }
     }
@@ -244,7 +248,7 @@ impl<'d> ImplTable<'d> {
             ImplTarget::Primitive(ty) => Some(ty.clone()),
             ImplTarget::Integer { signed } => Some(if *signed { CheckedType::Integer(1) } else { CheckedType::UnsignedInteger(1) }),
             ImplTarget::Float => Some(CheckedType::F64),
-            ImplTarget::Array | ImplTarget::Blanket(_) | ImplTarget::Other => None,
+            ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Blanket(_) | ImplTarget::Other => None,
         }
     }
 
@@ -270,6 +274,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Integer { signed: true }, CheckedType::Integer(_) | CheckedType::GenericInteger { signed: true, .. }) => true,
             (ImplTarget::Float, CheckedType::F16 | CheckedType::F32 | CheckedType::F64 | CheckedType::F128 | CheckedType::GenericFloat { .. }) => true,
             (ImplTarget::Array, CheckedType::Array(..)) => true,
+            (ImplTarget::Tuple(arity), CheckedType::Tuple(items)) => items.len() == *arity,
             // `Range` and `Iterator` are declarations of `std` the checker holds as its own types
             (ImplTarget::Declared(decl), CheckedType::Range { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Range),
             (ImplTarget::Declared(decl), CheckedType::Iterator { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Iterator),
@@ -338,6 +343,7 @@ impl<'d> ImplTable<'d> {
         let path = match &design.type_node(self_ty).kind {
             BodyTypeKind::Path(path) => path,
             BodyTypeKind::Array { .. } => return ImplTarget::Array,
+            BodyTypeKind::Tuple(items) => return ImplTarget::Tuple(items.len()),
             // `T?` is `Option<T>` in every type position (Appendix B, `type`)
             BodyTypeKind::Optional(_) => return design.language_items().optional_type_declaration().map_or(ImplTarget::Other, ImplTarget::Declared),
             _ => return ImplTarget::Other,

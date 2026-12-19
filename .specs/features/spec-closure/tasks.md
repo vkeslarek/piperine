@@ -7486,7 +7486,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::an_impl_on_a_tuple_type_runs` passes: a method, an operator and a bound served by an impl on `(f64, f64)`, by value in a param value and an analog body (`api-session`)
+- [x] `bound_dispatch::an_impl_on_a_tuple_type_runs` passes: a method, an operator and a bound served by an impl on `(f64, f64)`, by value in a param value and an analog body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
