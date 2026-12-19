@@ -608,14 +608,16 @@ impl ConstEval<'_, '_> {
                 },
                 Some(arg) => match self.function_value(arg, bindings)? {
                     Some(function) => ControlArgument { value: None, function: Some(function) },
-                    // a composite that holds a function value (`Y { g: |a| a * 2.0 }`) has no constant: the parameter has no value,
-                    // and a read of it is refused where the body reads it
-                    None if self.typed(arg).is_some_and(|ty| self.holds_function_value(&ty)) => ControlArgument { value: None, function: None },
-                    None => {
-                        let value = self.fold(arg, bindings)?;
-                        let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
-                        ControlArgument { value: Some(value), function: None }
-                    }
+                    None => match self.fold(arg, bindings) {
+                        Ok(value) => {
+                            let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
+                            ControlArgument { value: Some(value), function: None }
+                        }
+                        // a composite that holds a function value (`Y { g: |a| a * 2.0 }`) has no constant: the parameter has no
+                        // value, and a read of it is refused where the body reads it
+                        Err(_) if self.typed(arg).is_some_and(|ty| self.holds_function_value(&ty)) => ControlArgument { value: None, function: None },
+                        Err(fault) => return Err(fault),
+                    },
                 },
             });
         }
