@@ -40,6 +40,10 @@ impl ExpressionTyping<'_, '_> {
     /// Judges the read `expr` of the constant `constant` through a type, and records how the instance dispatches it. Nothing
     /// is recorded for a constant that is no trait's (a free `const`, an inherent `impl`'s), which is read as it is named.
     pub(super) fn associated_constant(&mut self, expr: BodyExpressionId, constant: DeclarationId, declared: BodyTypeId) -> Option<CheckedType> {
+        if let Some(chosen) = self.inherent_item_by_owner_arguments(expr, constant) {
+            let own = self.path_owner_type(expr)?;
+            return self.inherent_constant_read(expr, chosen?, &own);
+        }
         match self.associated_item(expr, None, constant, &[]) {
             AssociatedLookup::Read(read) => {
                 let value = self.associated_constant_type(&read, declared);
@@ -100,6 +104,9 @@ impl ExpressionTyping<'_, '_> {
         let design = self.state.design;
         let takes_self = design.declaration_data(function).children.iter().any(|child| matches!(&design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
         let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return ControlFlow::Continue(function) };
+        if !takes_self && let Some(chosen) = self.inherent_item_by_owner_arguments(callee, function) {
+            return chosen.map_or(ControlFlow::Break(None), ControlFlow::Continue);
+        }
         if takes_self || design.path_node(*path).segments.len() < 2 || !self.of_a_trait(function) {
             return ControlFlow::Continue(function);
         }
@@ -261,6 +268,37 @@ impl ExpressionTyping<'_, '_> {
             }
             other => other,
         }
+    }
+
+    /// `G::<f32>::k` at the path `expr`, whose last segment names `item`, an item of an inherent `impl`, through an owner type
+    /// whose arguments are written: the arguments choose the inherent `impl` by the one comparison of the lookup (§3.7.8), never
+    /// the first one written. `Some(Some(chosen))` is the item of the `impl` they choose; `Some(None)` after `E0161`, when no
+    /// inherent `impl` for those arguments writes it; `None` when `expr` is no such path.
+    fn inherent_item_by_owner_arguments(&mut self, expr: BodyExpressionId, item: DeclarationId) -> Option<Option<DeclarationId>> {
+        let design = self.state.design;
+        let parent = design.declaration_data(item).parent?;
+        let DeclarationKind::Impl(data) = &design.declaration_data(parent).kind else { return None };
+        if data.trait_.is_some() {
+            return None;
+        }
+        let BodyExpressionKind::Path(path) = &design.expression_node(expr).kind else { return None };
+        let [.., owner, member] = design.path_node(*path).segments.as_slice() else { return None };
+        if owner.arguments.is_none() {
+            return None;
+        }
+        let member = member.name.text.clone();
+        let name = match design.declaration_data(item).kind {
+            DeclarationKind::Fn(_) => AssociatedName::function(&member),
+            _ => AssociatedName::constant(&member),
+        };
+        let owner_type = self.path_owner_type(expr)?;
+        let chosen = self.inherent_item(&owner_type, expr, name);
+        if chosen.is_none() {
+            let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
+            let message = format!("{} has no inherent `impl` that writes `{member}` (§3.7.8)", owner_type.name(design));
+            self.coded(file, "E0161", span, message, "no such item for these arguments");
+        }
+        Some(chosen)
     }
 
     /// The item `name` the inherent `impl`s of `receiver` give, when they give one: rank 1 of the lookup.

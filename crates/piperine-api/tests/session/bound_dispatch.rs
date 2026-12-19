@@ -495,6 +495,25 @@ fn turbofish_on_an_owner_type_runs_the_impl_of_its_arguments() {
     }
 }
 
+/// `G::<f32>::k()` and `G::<f32>::K` of an inherent `impl G<f32>` beside an inherent `impl G<f64>`: the arguments written on the
+/// owner choose the `impl` (§3.7.8), never the first written, so `k` and `K` give 32 for `f32` and 64 for `f64` (6432 for
+/// `G::<f32>::k() + 100 G::<f64>::k()`), in a param value, an analog body and a reaction, in both orders of the `impl`s and of
+/// the items; an owner no inherent `impl` is written for has no such item (`E0161`).
+#[test]
+fn turbofish_on_the_owner_of_an_inherent_item_runs_the_impl_of_its_arguments() {
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::k() + G::<f64>::k() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::K + G::<f64>::K * 100.0", 6432.0);
+    }
+    let design = BoundDispatchDesign::driving(&format!("struct G<T> {{ v: T }}\n{narrow}"), ("G::<u8>::k()", "1.0"));
+    let Failure::Diagnostics { found, .. } = BoundDispatchDesign::failure(&design, "op") else { panic!("`G::<u8>::k()` was not refused") };
+    let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+    assert_eq!(codes, ["E0161"], "{found:?}");
+}
+
 /// `T::from(x)` through `T: From<f64>` and `T::ZERO` through `T: Zero` run the impl of the instance's type: `Q`'s `from` doubles (2.5 gives 5),
 /// `Zero` of an `f64` is 0 and `Q`'s own `ONE` is 7, in a param (`a`) and in an analog body (`b`).
 #[test]
