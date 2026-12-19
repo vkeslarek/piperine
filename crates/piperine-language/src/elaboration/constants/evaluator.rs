@@ -308,13 +308,26 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
     /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        match self.types.lifted(expr).filter(|_| !self.types.implicit_some(expr)).map(|lift| lift.item) {
+        match self.types.lifted(expr).filter(|_| !self.types.implicit_some(expr)).cloned() {
             Some(lift) => {
                 let value = self.fold_written(expr, bindings)?;
-                self.apply_function(expr, lift, vec![control::ControlArgument { value: Some(value), function: None }])
+                // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
+                let outer = self.lift_substitution(&lift).map(|own| self.set_substitution(own));
+                let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value: Some(value), function: None }]);
+                if let Some(outer) = outer {
+                    self.set_substitution(outer);
+                }
+                lifted
             }
             None => self.fold_written(expr, bindings),
         }
+    }
+
+    /// What the body of the `lift` of the instantiation `lift` reads the parameters of its generic `impl` as: the arguments the
+    /// check recorded (`M = 32` of `impl<const M: usize> Lift<Int<M>> for L` given `7`). `None` for an `impl` with none.
+    fn lift_substitution(&self, lift: &crate::types::Instantiation) -> Option<crate::types::Substitution> {
+        let owner = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
+        Some(crate::types::Substitution::of(&crate::types::GenericSignature::of(self.design, owner), &lift.arguments))
     }
 
     /// What `expr` folds to as it is written, before any lift.

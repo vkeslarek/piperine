@@ -574,3 +574,73 @@ integer_weighing	operator	written	open	G { v: 0.1 } + 7 == 64.0	1
 integer_weighing	dot_one_impl	written	open	(G1 { v: 0.1 }).s(7) == 7.0	1
 integer_weighing	dot_one_impl_tuple	written	open	(G2 { v: 0.1 }).s((7, 2.5)) == 2.5	1
 integer_weighing	dot_and_path_other_argument	written	open	(G { v: 0.1 }).s(G { v: 0.1f32 }, 7) + Sm::s(G { v: 0.1 }, G { v: 0.1f64 }, 7) * 10.0 == 672.0	1
+integer_generic	dot	written	open	(H { a: 0.0 }).t(7)	1
+integer_generic	dot	written	open_large	(H { a: 0.0 }).t(300)	1
+integer_generic	dot	written	open_negative	(H { a: 0.0 }).t(-3)	1
+integer_generic	dot	written	u8	(H { a: 0.0 }).t(7u8)	2
+integer_generic	dot	written	i64	(H { a: 0.0 }).t(7i64)	1
+integer_generic	default_dot	default	open	(H { a: 0.0 }).td(7)	1
+integer_generic	default_dot	default	open_large	(H { a: 0.0 }).td(300)	1
+integer_generic	default_dot	default	open_negative	(H { a: 0.0 }).td(-3)	1
+integer_generic	default_dot	default	u8	(H { a: 0.0 }).td(7u8)	2
+integer_generic	default_dot	default	i64	(H { a: 0.0 }).td(7i64)	1
+integer_generic	path	written	open	Tk::t(H { a: 0.0 }, 7)	1
+integer_generic	path	written	open_large	Tk::t(H { a: 0.0 }, 300)	1
+integer_generic	path	written	open_negative	Tk::t(H { a: 0.0 }, -3)	1
+integer_generic	path	written	u8	Tk::t(H { a: 0.0 }, 7u8)	2
+integer_generic	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	1
+integer_generic	generic_fn	written	open	f_t(H { a: 0.0 }, 7)	1
+integer_generic	generic_fn	written	open_large	f_t(H { a: 0.0 }, 300)	1
+integer_generic	generic_fn	written	open_negative	f_t(H { a: 0.0 }, -3)	1
+integer_generic	generic_fn	written	u8	f_t(H { a: 0.0 }, 7u8)	2
+integer_generic	generic_fn	written	i64	f_t(H { a: 0.0 }, 7i64)	1
+integer_generic	operator	written	open	H { a: 0.0 } + 7	1
+integer_generic	operator	written	open_large	H { a: 0.0 } + 300	1
+integer_generic	operator	written	open_negative	H { a: 0.0 } + -3	1
+integer_generic	operator	written	u8	H { a: 0.0 } + 7u8	2
+integer_generic	operator	written	i64	H { a: 0.0 } + 7i64	1
+integer_generic	lift	written	open	lf(7)	1
+integer_generic	lift	written	open_large	lf(300)	1
+integer_generic	lift	written	open_negative	lf(-3)	1
+integer_generic	lift	written	u8	lf(7u8)	2
+integer_generic	lift	written	i64	lf(7i64)	1
+integer_generic	const_fn	written	open	g_w(7)	1
+integer_generic	const_fn	written	open_large	g_w(300)	1
+integer_generic	const_fn	written	open_negative	g_w(-3)	1
+integer_generic	const_fn	written	u8	g_w(7u8)	E0180
+integer_generic	const_fn	written	i64	g_w(7i64)	2
+integer_generic_unsigned	dot	written	open	(H { a: 0.0 }).t(7)	E0181
+integer_generic_unsigned	dot	written	open_large	(H { a: 0.0 }).t(300)	E0181
+integer_generic_unsigned	dot	written	open_negative	(H { a: 0.0 }).t(-3)	2
+integer_generic_unsigned	dot	written	u8	(H { a: 0.0 }).t(7u8)	1
+integer_generic_unsigned	dot	written	i64	(H { a: 0.0 }).t(7i64)	2
+integer_generic_unsigned	default_dot	default	open	(H { a: 0.0 }).td(7)	E0181
+integer_generic_unsigned	default_dot	default	open_large	(H { a: 0.0 }).td(300)	E0181
+integer_generic_unsigned	default_dot	default	open_negative	(H { a: 0.0 }).td(-3)	2
+integer_generic_unsigned	default_dot	default	u8	(H { a: 0.0 }).td(7u8)	1
+integer_generic_unsigned	default_dot	default	i64	(H { a: 0.0 }).td(7i64)	2
+integer_generic_unsigned	path	written	open	Tk::t(H { a: 0.0 }, 7)	E0181
+integer_generic_unsigned	path	written	open_large	Tk::t(H { a: 0.0 }, 300)	E0181
+integer_generic_unsigned	path	written	open_negative	Tk::t(H { a: 0.0 }, -3)	2
+integer_generic_unsigned	path	written	u8	Tk::t(H { a: 0.0 }, 7u8)	1
+integer_generic_unsigned	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	2
+integer_generic_unsigned	generic_fn	written	open	f_t(H { a: 0.0 }, 7)	E0181
+integer_generic_unsigned	generic_fn	written	open_large	f_t(H { a: 0.0 }, 300)	E0181
+integer_generic_unsigned	generic_fn	written	open_negative	f_t(H { a: 0.0 }, -3)	2
+integer_generic_unsigned	generic_fn	written	u8	f_t(H { a: 0.0 }, 7u8)	1
+integer_generic_unsigned	generic_fn	written	i64	f_t(H { a: 0.0 }, 7i64)	2
+integer_generic_unsigned	operator	written	open	H { a: 0.0 } + 7	E0181
+integer_generic_unsigned	operator	written	open_large	H { a: 0.0 } + 300	E0181
+integer_generic_unsigned	operator	written	open_negative	H { a: 0.0 } + -3	2
+integer_generic_unsigned	operator	written	u8	H { a: 0.0 } + 7u8	1
+integer_generic_unsigned	operator	written	i64	H { a: 0.0 } + 7i64	2
+integer_generic_unsigned	lift	written	open	lf(7)	E0181
+integer_generic_unsigned	lift	written	open_large	lf(300)	E0181
+integer_generic_unsigned	lift	written	open_negative	lf(-3)	2
+integer_generic_unsigned	lift	written	u8	lf(7u8)	1
+integer_generic_unsigned	lift	written	i64	lf(7i64)	2
+integer_generic_unsigned	const_fn	written	open	g_w(7)	1
+integer_generic_unsigned	const_fn	written	open_large	g_w(300)	1
+integer_generic_unsigned	const_fn	written	open_negative	g_w(-3)	1
+integer_generic_unsigned	const_fn	written	u8	g_w(7u8)	2
+integer_generic_unsigned	const_fn	written	i64	g_w(7i64)	E0180

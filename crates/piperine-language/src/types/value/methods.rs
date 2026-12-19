@@ -102,6 +102,13 @@ impl ExpressionTyping<'_, '_> {
         Some((substitution, Some(Instantiation { item: owner, arguments })))
     }
 
+    /// The one function the candidates `functions` all are: a trait's default that several of its `impl`s give is one
+    /// candidate, whose `impl` the call's arguments choose (`default_trait_arguments`). `None` when they differ.
+    fn one_default(functions: &[DeclarationId]) -> Option<DeclarationId> {
+        let (first, rest) = functions.split_first()?;
+        rest.iter().all(|function| function == first).then_some(*first)
+    }
+
     /// Whether `function` is declared in a trait.
     pub(super) fn is_trait_function(&self, function: DeclarationId) -> bool {
         self.state.design.declaration_data(function).parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_)))
@@ -135,13 +142,7 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         };
-        let found = self.trait_path_items(function, &declared);
-        // two `impl`s of the trait for the receiver: the path names the trait, not its arguments, so only the call's arguments
-        // may pick one, as the method form's do (§3.7.8)
-        let found = found.map(|(items, receiver)| {
-            let choice = self.taking_arguments(&items, &receiver, rest);
-            (items, receiver, choice)
-        });
+        let found = self.trait_path_items(function, &declared).map(|(items, receiver)| self.trait_path_choice(items, receiver, rest));
         let found = match found {
             Some((_, receiver, ArgumentChoice::Chosen(one) | ArgumentChoice::Untaken(one))) => Some((vec![one], receiver)),
             Some((items, receiver, choice)) if items.len() > 1 => {
@@ -164,6 +165,16 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         self.method_call_of(expr, first.value, &recv_ty, item, rest)
+    }
+
+    /// What the arguments `rest` of a trait function called by its path choose among the `impl` functions `items` for the
+    /// receiver `receiver`: one default of a generic trait that several of its `impl`s give is one function, as by the dot,
+    /// whose `impl` the arguments choose (`default_trait_arguments`); two `impl`s of the trait are told apart by the call's
+    /// arguments alone, as the method form's are, since the path names the trait, not its arguments (§3.7.8).
+    fn trait_path_choice(&mut self, items: Vec<DeclarationId>, receiver: CheckedType, rest: &[BodyArgument]) -> (Vec<DeclarationId>, CheckedType, ArgumentChoice) {
+        let items = Self::one_default(&items).map_or(items, |one| vec![one]);
+        let choice = self.taking_arguments(&items, &receiver, rest);
+        (items, receiver, choice)
     }
 
     /// The `impl` functions of the trait function `function` for a receiver of type `declared`, with the receiver they are
@@ -290,7 +301,7 @@ impl ExpressionTyping<'_, '_> {
         let function = match found {
             MethodCandidates::One(function) => function,
             // one default of a generic trait that several of its `impl`s give is one function (`method_on`)
-            MethodCandidates::Ambiguous(functions) if functions.iter().all(|function| *function == functions[0]) => functions[0],
+            MethodCandidates::Ambiguous(functions) if let Some(one) = Self::one_default(&functions) => one,
             // two candidates of one rank: the call's arguments pick one, as the method form's do; else `E0164` naming both, or
             // `E0181` when more than one takes the arguments (§3.7.8, §1.4.4)
             MethodCandidates::Ambiguous(functions) => {
@@ -391,7 +402,7 @@ impl ExpressionTyping<'_, '_> {
             MethodCandidates::One(function) => Some(function),
             // one default of a generic trait that several of its `impl`s give is one function: the arguments choose the `impl`
             // that runs it (`default_trait_arguments`)
-            MethodCandidates::Ambiguous(functions) if functions.iter().all(|function| *function == functions[0]) => functions.first().copied(),
+            MethodCandidates::Ambiguous(functions) if let Some(one) = Self::one_default(&functions) => Some(one),
             MethodCandidates::Ambiguous(functions) => {
                 let choice = self.chosen_by_arguments(expr, recv_ty, &functions);
                 self.unsettled_call(expr, recv_ty, name, &functions, choice)

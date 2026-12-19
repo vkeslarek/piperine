@@ -187,7 +187,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     /// The choice a bound's arguments make among the `impl`s of its trait for `ty` when they hold an open literal (`T: Tk<N>`,
     /// `N` the type of an unsuffixed literal argument): the arguments the bound asks, as a tuple, and the arguments each `impl`
     /// that gives `ty` the trait and takes them writes, as a tuple. `None` when the bound is no trait's, its arguments hold no
-    /// open literal, or an `impl` writes a parameter there (its arguments are then the table's to read).
+    /// open literal. An `impl` that writes a parameter there (`impl<const M: usize> Tk<UInt<M>>`) takes part as any other.
     pub(in crate::types) fn arguments_choice(&mut self, ty: &CheckedType, bound: &GenericBound) -> Option<(CheckedType, Vec<CheckedType>)> {
         let GenericBound::Trait { declaration, arguments } = bound else { return None };
         let written: Vec<GenericValue> = arguments.iter().map(|argument| self.bound_value(argument)).collect::<Option<_>>()?;
@@ -196,11 +196,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         let mut given: Vec<CheckedType> = Vec::new();
         for entry in self.trait_impls(&[(ty.clone(), Substitution::new())], bound) {
             let Some((_, arguments)) = self.impl_header(entry, *declaration, ty) else { continue };
-            let own = Self::argument_types(&arguments);
-            if own.has_param() {
-                return None;
-            }
-            given.push(own);
+            given.push(Self::argument_types(&arguments));
         }
         let taking_by = |literals: &mut LiteralVariables| given.iter().filter(|own| literals.takes_as(&asked, own)).cloned().collect::<Vec<CheckedType>>();
         let taking = LiteralVariables::weighed_by_type_when_untaken(&mut self.checker.state.literals, std::slice::from_ref(&asked), taking_by, |taking| !taking.is_empty());

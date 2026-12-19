@@ -106,11 +106,7 @@ impl ExpressionTyping<'_, '_> {
             return;
         }
         match &accepting[..] {
-            [only] => {
-                // the one impl that accepts the argument fixes the float literals it carries (§1.4.4)
-                self.meet_literals(expr, &found, &only.accepts);
-                self.record_lift(expr, expected, only.lift.clone());
-            }
+            [only] => self.lift_by(expr, expected, &found, only),
             [] => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 self.report_found_mismatch(expr, file, span, Some(found.clone()), expected, "E0180");
@@ -340,6 +336,15 @@ impl ExpressionTyping<'_, '_> {
             None => String::new(),
         };
         format!("the impls {listed} of `{}`", expected.source_name(self.state.design))
+    }
+
+    /// The argument `expr`, found of type `found`, lifted into `expected` by the one impl `only` that accepts it: the impl fixes
+    /// the literals the argument carries (§1.4.4), and the lift records the parameters of a generic impl the argument gives.
+    fn lift_by(&mut self, expr: BodyExpressionId, expected: &CheckedType, found: &CheckedType, only: &LiftCandidate) {
+        self.meet_literals(expr, found, &only.accepts);
+        let found = self.resolved(found);
+        let arguments = self.lift_arguments_for(only.lift.item, (expected, &only.accepts), &found);
+        self.record_lift(expr, expected, Instantiation { item: only.lift.item, arguments });
     }
 
     /// Records that the argument `expr` is passed as `lift(expr)` for a parameter of type `expected`; the lift of `std` into

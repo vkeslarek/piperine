@@ -834,3 +834,15 @@ fn an_enum_tag_is_read_at_one_width_everywhere() {
     let values = [337.0, 7.0, 306.0, 3.0, 33.0, 111.0];
     FixesReadings::assert_rows_in(&["enum_tag_width.msl", "enum_tag_width_after.msl"], &values, &[4, 5]);
 }
+
+#[test]
+fn a_literal_binds_the_const_width_of_its_parameter() {
+    // §1.4.9 (v4h-checker2, R1 and P2): a literal given to `Int<M>` binds `M` to its own width, which the end of the body settles
+    // at 32, and an impl that writes `Int<M>` takes part in the choice of the literal beside `u8` as every impl does: each
+    // form gives `100 * M + n` (the function, the dot, the trait path, the operator, the lift and a bound were `E0181` "cannot
+    // infer the const parameter `M`", or `P0004` and `P0001` in a body). A default of a generic trait called by its path is
+    // chosen by its arguments, as by the dot (`E0164` "`Tg::td` and `Tg::td`"). In a param value, an analog body and a
+    // reaction, the impls in both orders
+    let values = [3_207.0, 3_193.0, 3_207.0, 3_207.0, 3_207.0, 3_207.0, 3_207.0, 3_264.0];
+    FixesReadings::assert_rows(&["const_width_literals.msl", "const_width_literals_reversed.msl"], &values);
+}

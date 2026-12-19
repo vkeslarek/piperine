@@ -36,6 +36,15 @@
 //! argument, `E0180`, by the dot (written or default), the path, the operator and the lift, one mistake one diagnostic, and
 //! through a bound by `E0187` (`T: Tk<i64>` is not met). The `integer_weighing` cells are the six rows of round 6 (64, 7, 2.5
 //! and 672, each compared to its value).
+//!
+//! The `integer_generic` cells weigh the literal against an `impl` that writes a const parameter (`impl<const M: usize>
+//! Tk<Int<M>>`), which takes part in the choice as every `impl` does, over the same six forms and a function over `Int<M>`
+//! that tells whether `M` is 32 (`const_fn`). Beside `u8` (2): `Int<M>` takes `7`, `300` and `-3` (1; the default `i32` decides
+//! `7`), `7u8` runs the `u8` impl (2), and `7i64` is an `Int<64>` (1); a literal given to `Int<M>` binds `M` to its own width,
+//! which the end of the body settles at 32 (1), `7i64` gives `M = 64` (2), and `7u8` is no `Int<M>` (`E0180`). The
+//! `integer_generic_unsigned` cells write `UInt<M>` (1) beside `i64` (2): `7` and `300` are held by both and neither is
+//! `i32`, `E0181`; `-3` is held by `i64` alone (2); `7u8` is a `UInt<8>` (1) and `7i64` runs the `i64` impl (2); the function over
+//! `UInt<M>` gives `M = 32` to every unsuffixed literal (1), `M = 8` to `7u8` (2), and refuses `7i64` (`E0180`).
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -144,7 +153,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 575, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets and the six integer rows of round 6");
+    assert_eq!(cells.len(), 645, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6 and seven const-generic integer forms × five widths × two impl sets");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench
@@ -157,7 +166,7 @@ fn every_call_form_of_the_matrix_meets_the_rule() {
         }
     }
     // the cells with a value: all of one impl set in one design, by value in a param value, an analog body and a reaction
-    for impls in ["one", "two", "two_reversed", "mixed", "integer", "integer_reversed", "integer_unsigned", "integer_weighing"] {
+    for impls in ["one", "two", "two_reversed", "mixed", "integer", "integer_reversed", "integer_unsigned", "integer_weighing", "integer_generic", "integer_generic_unsigned"] {
         let rows: Vec<&MatrixCell> = cells.iter().filter(|cell| cell.impls == impls && cell.value().is_some()).collect();
         let project = CallMatrix::project(impls, &CallMatrix::items(impls), &rows);
         for top in ["BenchP", "BenchB"] {
