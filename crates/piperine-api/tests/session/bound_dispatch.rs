@@ -122,6 +122,20 @@ impl BoundDispatchDesign {
         }
     }
 
+    /// Asserts that the check refuses `expression` with `code` alone in every position (a param value, an analog body, a digital
+    /// body), in both orders of `items` and the modules.
+    fn assert_refused_in_every_position(items: &str, expression: &str, code: &str) {
+        let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
+        for (before, after) in [(items, ""), ("", items)] {
+            for (design, analysis) in [(Self::driving("", (expression, "1.0")), "op"), (Self::driving("", ("1.0", expression)), "op"), (digital.clone(), "transient")] {
+                let failure = Self::failure(&format!("{before}\n{design}\n{after}"), analysis);
+                let Failure::Diagnostics { found, .. } = &failure else { panic!("`{expression}` failed as {failure}") };
+                let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+                assert_eq!(codes, [code], "`{expression}` in {analysis}: {found:?}");
+            }
+        }
+    }
+
     /// Asserts that `expression` panics in every position, in both orders of `items` and the modules: `E0104` in a param value,
     /// `E0105` in an analog body and in a digital body, the run's message naming `panic`.
     fn assert_panics_in_every_position(items: &str, expression: &str, panic: &str) {
@@ -549,6 +563,36 @@ fn an_owner_with_arguments_and_no_inherent_item_reads_the_trait_implementation()
         BoundDispatchDesign::assert_in_every_position(&items, "G::<f64>::k() + G::<f32>::k() * 100.0", 3201.0);
         BoundDispatchDesign::assert_in_every_position(&items, "G::<f64>::K + G::<f32>::K * 100.0", 3201.0);
     }
+}
+
+/// `Self::k()` and `Self::K` inside `impl G<f64>`, when `impl G<f32>` also writes them: `Self` is `G<f64>`, whose arguments choose
+/// the `impl` by the lookup (§3.7.8), never the first written, so `s` gives 32 through `G<f32>` and 64 through `G<f64>` (6432 for
+/// `G::<f32>::s() + 100 G::<f64>::s()`), in a param value, an analog body and a reaction, in both orders of the `impl`s and of
+/// the items.
+#[test]
+fn self_in_an_inherent_impl_reads_the_item_of_its_own_arguments() {
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; fn s() -> f64 { Self::k() } fn t() -> f64 { Self::K } }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; fn s() -> f64 { Self::k() } fn t() -> f64 { Self::K } }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::s() + G::<f64>::s() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::t() + G::<f64>::t() * 100.0", 6432.0);
+    }
+}
+
+/// `G::k()` and `G::K` with no arguments written on `G`, when `impl G<f32>` and `impl G<f64>` both write them: nothing chooses one
+/// (§3.7.8), so the read is `E0181` in a param value, an analog body and a reaction, in both orders of the `impl`s and of the
+/// items, never the first `impl` written; with one `impl` that writes `k`, `G::k()` reads it (32).
+#[test]
+fn an_owner_with_no_arguments_and_two_inherent_items_is_e0181() {
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::k()", "E0181");
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::K", "E0181");
+    }
+    BoundDispatchDesign::assert_in_every_position(&format!("struct G<T> {{ v: T }}\n{narrow}"), "G::k()", 32.0);
 }
 
 /// `T::from(x)` through `T: From<f64>` and `T::ZERO` through `T: Zero` run the impl of the instance's type: `Q`'s `from` doubles (2.5 gives 5),

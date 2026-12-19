@@ -278,11 +278,12 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `G::<f32>::k` at the path `expr`, whose last segment names `item`, an item of an inherent `impl`: the name finds the item
-    /// of the first `impl` written, so the owner chooses it by the lookup of §3.7.8, never the order written. The arguments
-    /// written on the owner give the type, whose inherent `impl`s are rank 1 and the traits implemented for it rank 2
-    /// (`arguments` a call's, which narrow them); nothing found is `E0161`. The lookup, with the type it went through; `None`
-    /// when `expr` is no such path.
+    /// `G::<f32>::k`, `Self::k` or `G::k` at the path `expr`, whose last segment names `item`, an item of an inherent `impl`: the
+    /// name finds the item of the first `impl` written, so the owner chooses it by the lookup of §3.7.8, never the order written.
+    /// The arguments written on the owner, or those of the `impl` `Self` is written in, give the type, whose inherent `impl`s are
+    /// rank 1 and the traits implemented for it rank 2 (`arguments` a call's, which narrow them); nothing found is `E0161`. An
+    /// owner written with no arguments, whose type two inherent `impl`s write the item for, is `E0181`: nothing says which.
+    /// The lookup, with the type it went through; `None` when `expr` is no such path, or names the one `impl` that writes it.
     fn inherent_item_by_owner(&mut self, expr: BodyExpressionId, item: DeclarationId, arguments: &[BodyArgument]) -> Option<(AssociatedLookup, CheckedType)> {
         let design = self.state.design;
         let parent = design.declaration_data(item).parent?;
@@ -297,10 +298,13 @@ impl ExpressionTyping<'_, '_> {
             DeclarationKind::Fn(_) => AssociatedName::function(&member.name.text),
             _ => AssociatedName::constant(&member.name.text),
         };
-        if owner.arguments.is_none() {
-            return None;
+        if segments.len() == 2 && owner.name.text == PathWord::SELF_TYPE {
+            return self.inherent_item_through_self(expr, name, arguments);
         }
         let owner_type = self.path_owner_type(expr)?;
+        if owner.arguments.is_none() {
+            return self.inherent_item_with_no_arguments(expr, &owner_type, name).map(|lookup| (lookup, owner_type));
+        }
         let lookup = match self.item_through_type(expr, &owner_type, name, arguments) {
             AssociatedLookup::AsNamed => {
                 let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
@@ -311,6 +315,39 @@ impl ExpressionTyping<'_, '_> {
             found => found,
         };
         Some((lookup, owner_type))
+    }
+
+    /// `Self::k` at `expr` in an `impl`, `k` named in an inherent `impl`: looked up through the type the enclosing `impl` is
+    /// written for, by its own arguments. `None` when `Self` is no `impl`'s, or the lookup finds nothing (the item as named).
+    fn inherent_item_through_self(&mut self, expr: BodyExpressionId, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> Option<(AssociatedLookup, CheckedType)> {
+        let design = self.state.design;
+        let owner = self.enclosing_impl_or_trait(expr)?;
+        let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { return None };
+        let receiver = self.lower_type_quietly(data.self_value_type)?;
+        match self.item_through_self(expr, name, arguments) {
+            AssociatedLookup::AsNamed => None,
+            found => Some((found, receiver)),
+        }
+    }
+
+    /// `G::k` at `expr`, the owner `G` written with no arguments though its type has parameters: `E0181` when two inherent
+    /// `impl`s write `k` (their arguments tell them apart, and none are written), else `None`, the one `impl` as named.
+    fn inherent_item_with_no_arguments(&mut self, expr: BodyExpressionId, owner_type: &CheckedType, name: AssociatedName<'_>) -> Option<AssociatedLookup> {
+        let design = self.state.design;
+        let (CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) = owner_type else { return None };
+        if !nominal.arguments.is_empty() || GenericSignature::of(design, nominal.declaration).parameters().is_empty() {
+            return None;
+        }
+        let calling_crate = self.state.lookup.crate_of(design.expression_node(expr).owner);
+        let entries = BoundCheck::new(self).member_entries(owner_type, name, calling_crate);
+        let inherent = entries.iter().filter(|(entry, _)| self.state.traits.trait_of_impl(*entry).is_none() && matches!(design.declaration_data(*entry).kind, DeclarationKind::Impl(_))).count();
+        if inherent < 2 {
+            return None;
+        }
+        let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
+        let message = format!("{} inherent `impl`s of {} write `{}`, and no arguments written on it choose one (§3.7.8)", inherent, owner_type.name(design), name.text);
+        self.coded(file, "E0181", span, message, "write the type's arguments on its name");
+        Some(AssociatedLookup::Refused)
     }
 
     /// The item `name` the inherent `impl`s of `receiver` give, when they give one: rank 1 of the lookup.
