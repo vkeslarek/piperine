@@ -399,6 +399,11 @@ impl ExpressionTyping<'_, '_> {
             }
         };
         let Some(ImplCandidate { function, own, .. }) = chosen else {
+            // an impl the left operand's `let`-defaulted width keeps out is a later use that needs another float type
+            if receiving.is_empty() && self.denied_by_a_let_default(lhs, lhs_ty, |this| candidates.iter().find_map(|function| this.receiver_taken_by(*function, lhs_ty))) {
+                self.infer_right_operand(rhs);
+                return None;
+            }
             self.operator_refused(file, span, operator, lhs_ty, rhs, candidates.is_empty());
             return None;
         };

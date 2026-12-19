@@ -669,7 +669,41 @@ impl GenericsSolver<'_, '_> {
             }
         }
         self.arguments_meet_their_parameters(call.params, call.arguments, call.substitution);
+        if self.bound_denied_by_a_let_default(call, arguments) {
+            return None;
+        }
         self.arguments_satisfy_bounds(call.signature, arguments, (call.item, call.outer), call.at.0, call.at.1)
+    }
+
+    /// Whether a bound of the call, unmet by the type an argument gives its parameter, would be met had no `let` defaulted a
+    /// float width of that type: then the argument is a later use that needs another float type, `E0181` naming the local it
+    /// reads (§1.4.2, §1.4.4), as the operator and the method refuse it.
+    fn bound_denied_by_a_let_default(&mut self, call: &BoundedCall<'_>, arguments: &[GenericValue]) -> bool {
+        let mut device = call.outer.clone();
+        for (parameter, argument) in call.signature.parameters().iter().zip(arguments) {
+            device.bind(parameter.declaration, argument.clone());
+        }
+        for (parameter, argument) in call.signature.parameters().iter().zip(arguments) {
+            let GenericValue::Type(ty) = argument else { continue };
+            let widths = ty.inferred_widths();
+            // the argument that carries the defaulted width: the one whose type holds a width of `ty`
+            let carrying = call.arguments.iter().map(|argument| argument.value).find(|value| {
+                self.state.result.expressions[value.index()].as_ref().is_some_and(|found| found.inferred_widths().iter().any(|width| widths.contains(width)))
+            });
+            let Some(carrying) = carrying else { continue };
+            // the type as the bounds read it: a `let`-defaulted width is its `f64` there
+            let read = self.state.floats.read_for_choice(ty);
+            for bound in parameter.bounds.iter().filter(|bound| !matches!(bound, GenericBound::Callable { .. })) {
+                if BoundCheck::under(self, device.clone()).satisfies(&read, bound) {
+                    continue;
+                }
+                let under = device.clone();
+                if self.expressions().denied_by_a_let_default(carrying, ty, |this| BoundCheck::under(this, under).self_type_meeting(ty, bound)) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Each argument of `args` meets the open float widths of its parameter in `params`, read under the call's `substitution`:

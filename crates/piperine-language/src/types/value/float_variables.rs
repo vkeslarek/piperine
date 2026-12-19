@@ -241,6 +241,21 @@ impl FloatVariables {
         !open.is_empty()
     }
 
+    /// The variables as they would be had no `let` defaulted a width of `ty`: each such width open again. What a refusal asks
+    /// to tell a later use that needs another float type (`E0181`, §1.4.4) from a use nothing could fix. `None` when `ty`
+    /// holds no defaulted width.
+    pub(in crate::types) fn reopened(&self, ty: &CheckedType) -> Option<Self> {
+        let defaulted: Vec<u32> = ty.inferred_widths().into_iter().map(|variable| self.root(variable)).filter(|root| self.slots[*root as usize] == FloatSlot::Defaulted).collect();
+        if defaulted.is_empty() {
+            return None;
+        }
+        let mut reopened = self.clone();
+        for root in defaulted {
+            reopened.slots[root as usize] = FloatSlot::Open;
+        }
+        Some(reopened)
+    }
+
     /// The type a binding takes from `ty`, the type of the value it is bound to (a `let`, or a name a pattern binds): what
     /// is known of it, each float literal's width nothing fixed given its default `f64` (§1.4.2). A later use that needs
     /// another float type is `E0181` (§1.4.4).
@@ -446,11 +461,24 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// `E0181` at `expr`, of type `ty`, when a width a `let` defaulted in `ty` is what keeps `taken` from finding the type a use
+    /// needs: `taken` read with that width open finds it (an `impl` for `G<f32>` takes a `G` whose field the `let` gave
+    /// `f64`). The operator, the method and the bound each refuse so, naming the local (§1.4.2, §1.4.4). Whether it did.
+    pub(in crate::types) fn denied_by_a_let_default(&mut self, expr: BodyExpressionId, ty: &CheckedType, taken: impl FnOnce(&mut Self) -> Option<CheckedType>) -> bool {
+        let Some(reopened) = self.state.floats.reopened(ty) else { return false };
+        let kept = std::mem::replace(&mut self.state.floats, reopened);
+        let wanted = taken(self);
+        self.state.floats = kept;
+        let Some(wanted) = wanted else { return false };
+        self.fixed_by_a_later_use(expr, &wanted);
+        true
+    }
+
     /// `E0181` at `expr`, whose float type a `let` gave the default `f64` and a later use would fix as the float type in
     /// `wanted` (§1.4.4): named by the local `expr` reads, when it reads one.
     fn fixed_by_a_later_use(&mut self, expr: BodyExpressionId, wanted: &CheckedType) {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-        let wanted = wanted.name(self.state.design);
+        let wanted = wanted.source_name(self.state.design);
         let message = match self.local_named(expr) {
             Some(name) => format!("the type of `{name}` is fixed only by a later use, as `{wanted}`: a float literal has its default type `f64` (write the literal where `{wanted}` is required, or type `{name}`, §1.4.4)"),
             None => format!("the type of this value is fixed only by a later use, as `{wanted}`: a float literal its `let` bound has its default type `f64` (write the literal where `{wanted}` is required, or type the `let`, §1.4.4)"),

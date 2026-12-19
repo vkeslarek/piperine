@@ -587,6 +587,8 @@ impl ExpressionTyping<'_, '_> {
         // of the iterator it is (H.6 rule 3)
         // a float literal's width in the receiver is read as every choice reads it, and the one float type that has the method
         // settles it (`method_of_open_float`); the methods every float has (`impl<const N: usize> Float<N>`) leave it open
+        // the receiver as found, before a choice reads its widths: a `let`-defaulted width is still a variable in it
+        let as_found = declared.clone();
         let Ok(declared) = self.method_of_open_float(expr, &declared, name, args) else {
             for arg in args {
                 self.infer(arg.value);
@@ -597,7 +599,16 @@ impl ExpressionTyping<'_, '_> {
             found @ Some(_) => found,
             None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
         };
-        let Some((function, receiver)) = found else { return self.method_not_found(node, &declared, file) };
+        let Some((function, receiver)) = found else {
+            // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
+            if self.denied_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {
+                for arg in args {
+                    self.infer_refused_argument(arg.value);
+                }
+                return None;
+            }
+            return self.method_not_found(node, &declared, file);
+        };
         // an `Event` whose method `bool` gave is read as that `bool` (§13 rule 2)
         if declared == CheckedType::Event && receiver == CheckedType::Bool {
             let read = self.carriers().event_read_as_bool(*recv);

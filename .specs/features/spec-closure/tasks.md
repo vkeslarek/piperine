@@ -7667,7 +7667,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `types_values::an_operator_a_let_settled_width_denies_is_e0181` passes: the operator, the method form `.add(..)` and a bound each give `E0181` naming the local, in a param and in a body (`lang-types-values`)
+- [x] `types_values::an_operator_a_let_settled_width_denies_is_e0181` passes: the operator, the method form `.add(..)` and a bound each give `E0181` naming the local, in a param and in a body (`lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values

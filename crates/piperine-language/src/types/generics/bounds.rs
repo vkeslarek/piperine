@@ -128,6 +128,20 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         !self.fitting_impls(ty, decl, wanted).is_empty()
     }
 
+    /// The self type an `impl` of the trait of `bound` reads `ty` as (`G<f32>` for a `G` whose field is open), when that type
+    /// satisfies `bound`: what a refusal names as the type a use would need. `None` for a bound no `impl` of a trait meets.
+    pub(in crate::types) fn self_type_meeting(&mut self, ty: &CheckedType, bound: &GenericBound) -> Option<CheckedType> {
+        let declaration = match bound {
+            GenericBound::Trait { declaration, .. } => *declaration,
+            GenericBound::Library(item) => self.checker.state.design.language_items().declaration(*item)?,
+            _ => return None,
+        };
+        let table = std::rc::Rc::clone(&self.checker.state.traits);
+        let entries: Vec<DeclarationId> = table.impls().iter().filter(|entry| entry.trait_declaration == Some(declaration) && table.targets(entry, ty)).map(|entry| entry.declaration).collect();
+        let readings: Vec<CheckedType> = entries.into_iter().filter_map(|entry| self.impl_takes(entry, ty).map(|(own, _)| own)).collect();
+        readings.into_iter().find(|own| self.satisfies(own, bound))
+    }
+
     /// The `impl`s of the trait `decl` that give `ty` the arguments `wanted` (§3.8.7): those a bound on `ty` is met by.
     fn fitting_impls(&mut self, ty: &CheckedType, decl: DeclarationId, wanted: Vec<GenericValue>) -> Vec<DeclarationId> {
         let table = std::rc::Rc::clone(&self.checker.state.traits);

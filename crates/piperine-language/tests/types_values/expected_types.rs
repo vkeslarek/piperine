@@ -541,9 +541,11 @@ fn a_choice_of_a_float_width_settles_it() {
         assert_eq!(LiftedValues::value("f64", value), TypeConstant::Real(f64::from(0.1f32).into()), "{value}");
     }
     assert_eq!(LiftedValues::value("f64", "Gen { v: 2.5 + 1.0 }.gb()"), TypeConstant::Real(3.5.into()));
-    // a binding is the default `f64` (ruling c): `Gen<f64>` has no `gb`, a true message, never a silent `f32`
+    // a binding is the default `f64` (ruling c), never a silent `f32`: re-pinned from `E0161` ("no method `gb` on `Gen<f64>`")
+    // to the `E0181` §1.4.2 and the `E0181` row give a later use that needs another float type than the `let` settled, naming
+    // the local, as the operator and a bound give it
     for found in LiftedValues::messages("{ let g = Gen { v: 1.5 }; g.gb() }") {
-        assert!(matches!(found.as_slice(), [(code, message)] if code == "E0161" && message.starts_with("no method `gb` on ") && message.contains("`Gen<f64>`")), "{found:?}");
+        assert_eq!(found, [("E0181".to_string(), "the type of `g` is fixed only by a later use, as `Gen<f32>`: a float literal has its default type `f64` (write the literal where `Gen<f32>` is required, or type `g`, §1.4.4)".to_string())]);
     }
     // a trait called by its path chooses as the method form does: a binding's `f64` takes the `f64` impl (it was `E0187`,
     // "`f64` does not implement the trait that gives `wd`", a false message); checked clean here, its value read in a body by
@@ -624,4 +626,20 @@ fn loops_struct_patterns_and_closure_parameters_are_inferred() {
     let tenth = f64::from(0.1f32) * 10.0;
     assert_eq!(IrReading::param_values(&src), ["7.0".to_string(), "2.5".to_string(), tenth.to_string(), tenth.to_string()], "the sum, the field at `f32`, and `0.1` read as an `f32` through the closure");
     SourceElaboration::ir(&format!("{items}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ i(o) +> sum() + field() + (|x| q(x))(0.1) + q((|x| x)(0.1)); }}"), "Top");
+}
+
+/// §1.4.2, §1.4.4: `let a = G { v: 1.0 }` settles the field at the default `f64`, so a later use that needs `G<f32>` (the one
+/// `impl Add` is written for) is `E0181` naming `a`, whether the use is the operator, the method form `.add(..)`, or a bound
+/// `T: Add` the argument `a` gives; in a param value and in an analog body alike.
+#[test]
+fn an_operator_a_let_settled_width_denies_is_e0181() {
+    let items = "struct G<T> { v: T }\nimpl Add for G<f32> { fn add(self, o: G<f32>) -> G<f32> { G { v: self.v + o.v } } }\nfn s<T: Add>(a: T, b: T) -> T { a + b }\n";
+    let wanted = "the type of `a` is fixed only by a later use, as `G<f32>`: a float literal has its default type `f64` (write the literal where `G<f32>` is required, or type `a`, §1.4.4)";
+    for use_ in ["(a + G { v: 2.0f32 }).v", "a.add(G { v: 2.0f32 }).v", "s(a, G { v: 2.0f32 }).v"] {
+        let block = format!("{{ let a = G {{ v: 1.0 }}; {use_} as f64 }}");
+        for module in [format!("module Top() {{ x: f64 = {block}; }}\n"), format!("module Top() {{ signal o: Electrical; }}\nanalog for Top {{ i(o) +> {block}; }}\n")] {
+            let src = format!("{items}{module}");
+            assert_eq!(CheckedSource::standard_findings(&src), [("E0181".to_string(), wanted.to_string())], "{src}");
+        }
+    }
 }

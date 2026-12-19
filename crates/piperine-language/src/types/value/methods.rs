@@ -395,6 +395,19 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The self type an `impl` that gives the method `name` reads `recv_ty` as, at the call `expr`, when one takes it: the
+    /// lookup of §3.7.8 with no diagnostic, for a refusal that asks what would have served the call.
+    pub(super) fn method_taking(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str) -> Option<CheckedType> {
+        let lookup = std::rc::Rc::clone(&self.state.lookup);
+        let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
+        let functions = match BoundCheck::new(self).method_candidates(recv_ty, name, calling_crate) {
+            MethodCandidates::One(function) => vec![function],
+            MethodCandidates::Ambiguous(functions) => functions,
+            MethodCandidates::None => return None,
+        };
+        functions.into_iter().find_map(|function| self.receiver_taken_by(function, recv_ty))
+    }
+
     /// What the arguments `rest` choose among the `impl` functions `items` of one trait (§3.7.8): the one whose parameters
     /// alone take them; several when two or more take them and which does turns on a width nothing fixes (§1.4.4); nothing
     /// when there is one item only, an argument has no type, or the arguments do not tell the items apart.
