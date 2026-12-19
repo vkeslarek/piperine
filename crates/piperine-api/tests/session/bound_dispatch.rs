@@ -793,6 +793,22 @@ fn a_panic_beside_a_function_value_in_an_argument_fails_in_every_position() {
     }
 }
 
+/// An argument that holds a function value runs each of its parts once (§1 rule 11): the block that counts in `c` runs once per
+/// call whether it is a field beside the closure, the block around the whole argument or a part of a tuple before the closure,
+/// so `r + 100 c` is 103, and four calls in a `for` count 4, never 8, in a param value, an analog body and a digital body, in
+/// both orders of the items.
+#[test]
+fn a_function_holding_argument_runs_each_of_its_parts_once() {
+    let items = "struct Y<T> { g: T, k: u8 }\nimpl<T> Y<T> { fn put(self, x: f64) -> f64 { x } }\nfn bare<T>(y: Y<T>, x: f64) -> f64 { x }\nfn pair<T>(t: (u8, T), x: f64) -> f64 { x }\n\
+                 fn field() -> f64 { let c = 0.0; let r = (Y { k: { c = c + 1.0; 1u8 }, g: |a: f64| a }).put(3.0); r + c * 100.0 }\n\
+                 fn whole() -> f64 { let c = 0.0; let r = bare({ c = c + 1.0; Y { k: 1u8, g: |a: f64| a } }, 3.0); r + c * 100.0 }\n\
+                 fn first() -> f64 { let c = 0.0; let r = pair(({ c = c + 1.0; 1u8 }, |a: f64| a), 3.0); r + c * 100.0 }\n\
+                 fn looped() -> f64 { let c = 0.0; for i in 0..4 { let r = (Y { k: { c = c + 1.0; 1u8 }, g: |a: f64| a }).put(3.0); } c }";
+    BoundDispatchDesign::assert_in_every_position(items, "field() + whole() * 1000.0", 103_103.0);
+    BoundDispatchDesign::assert_in_every_position(items, "first()", 103.0);
+    BoundDispatchDesign::assert_in_every_position(items, "looped()", 4.0);
+}
+
 /// `Top` declares the resolved `n`, which only its child `Flag` drives (with `true`); `Top` reads it. The `impl Resolve` is chosen
 /// by the drive's type (§5.2.15): `Resolve<bool, u8>`, which gives 1, never `Resolve<i8, u8>` (2) whichever is written first, so the
 /// reaction of `Top` emits 1 in both orders of the `impl`s and of the items.

@@ -601,20 +601,18 @@ impl ConstEval<'_, '_> {
                 },
                 Some(arg) => match self.function_value(arg, bindings)? {
                     Some(function) => ControlArgument { value: None, function: Some(function) },
-                    None => match self.fold(arg, bindings) {
-                        Ok(value) => {
-                            let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
-                            ControlArgument { value: Some(value), function: None }
-                        }
-                        // a composite that holds a function value (`Y { g: |a| a * 2.0 }`) has no constant: the parameter has no
-                        // value, and a read of it is refused where the body reads it. Its other parts still run, so a panic or a
-                        // refusal of one of them is the argument's own and passes through
-                        Err(fault) if self.is_function_without_constant(&fault) && self.typed(arg).is_some_and(|ty| self.holds_function_value(&ty)) => {
-                            self.run_function_holding_argument(arg, bindings)?;
-                            ControlArgument { value: None, function: None }
-                        }
-                        Err(fault) => return Err(fault),
-                    },
+                    // a composite that holds a function value (`Y { g: |a| a * 2.0 }`) has no constant: the parameter has no value,
+                    // and a read of it is refused where the body reads it. Its parts still run, once each, so a panic, a refusal or
+                    // an assignment of one of them is the argument's own
+                    None if self.holds_function_value_of(arg) => {
+                        self.run_function_holding_argument(arg, bindings)?;
+                        ControlArgument { value: None, function: None }
+                    }
+                    None => {
+                        let value = self.fold(arg, bindings)?;
+                        let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
+                        ControlArgument { value: Some(value), function: None }
+                    }
                 },
             });
         }
@@ -630,13 +628,10 @@ impl ConstEval<'_, '_> {
         weighed.map(|_| ())
     }
 
-    /// Whether `fault` is the refusal of a function value itself, which has no constant: a refusal whose expression has a
-    /// function type. A panic, or a refusal of any other expression, is not.
-    fn is_function_without_constant(&self, fault: &ConstFault) -> bool {
-        match fault {
-            ConstFault::Refused { expression, .. } => matches!(self.types.value_type(*expression), Some(CheckedType::Fn(..))),
-            _ => false,
-        }
+    /// Whether the argument `arg` holds a function value by its type: decided before its one run, so no part runs twice. The
+    /// walk over the type nests as deep as the type does (an instantiation chain, D7): it has a stack of its own.
+    fn holds_function_value_of(&self, arg: BodyExpressionId) -> bool {
+        self.typed(arg).is_some_and(|ty| crate::stack::Stack::wide(|| self.holds_function_value(&ty)))
     }
 
     /// Whether a value of `ty` holds a function value: a function type, or a struct, an enum, a tuple or an array with one in a
