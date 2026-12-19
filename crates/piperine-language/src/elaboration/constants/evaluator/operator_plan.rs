@@ -116,3 +116,33 @@ impl ConstEval<'_, '_> {
         self.design.declaration_data(decl).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::Variant(_))).collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::OperatorImplementation;
+    use crate::elaboration::constants::{Bindings, ConstEval, ConstFault};
+    use crate::pom::{BodyExpressionId, BodyExpressionKind, Design};
+    use crate::refusal::forms::GenericsForm;
+    use crate::types::{Callee, Types};
+
+    #[test]
+    fn an_operator_on_an_untyped_receiver_is_refused() {
+        // NAME-07: `a + b` in `twice` runs through the bound `T: Add`; asked with a receiver the check gave no type (the
+        // literal `2.0` of the unreached `unused`, outside the reachable set), the plan picks no `impl`: `Missing`, refused by
+        // name, never the built-in `+`. No source reaches this state, so the plan and the operator are asked directly
+        let source = "fn twice<T: Add>(a: T, b: T) -> T { a + b }\nfn unused() -> f64 { 2.0 }\n\
+                      pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+                      module Top() { signal a: Electrical; let v1 = Vsource(a, gnd) { dc: twice(1.0, 2.0) }; }";
+        let design = Design::builder().source("top.msl", source).build();
+        let types = Types::check(&design, "Top").expect("a clean model");
+        let expressions: Vec<BodyExpressionId> = (0..design.expression_count()).map(|index| BodyExpressionId(index as u32)).collect();
+        let operator = expressions.iter().copied().find(|id| matches!(types.callee(*id), Some(Callee::Bound { .. })) && matches!(design.expression_node(*id).kind, BodyExpressionKind::Binary { .. })).expect("`a + b` through the bound");
+        let BodyExpressionKind::Binary { op, left, .. } = design.expression_node(operator).kind.clone() else { panic!("`a + b` is a binary") };
+        assert!(types.value_type(left).is_some(), "the written receiver `a` is typed");
+        let untyped = expressions.iter().copied().find(|id| matches!(design.expression_node(*id).kind, BodyExpressionKind::Literal(_)) && types.value_type(*id).is_none()).expect("`2.0` of `unused` has no type");
+        let mut evaluator = ConstEval::new(&design, &types);
+        assert!(matches!(evaluator.operator_implementation(operator, untyped), Some(OperatorImplementation::Missing)), "an untyped receiver picks no `impl`");
+        let refused = evaluator.binary(operator, op, untyped, untyped, &Bindings::new()).expect_err("the operator is refused");
+        assert_eq!(refused, ConstFault::refused(operator, GenericsForm::MethodCallThroughBoundThatNoImpl));
+    }
+}

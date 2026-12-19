@@ -7607,10 +7607,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `elab_values::an_operator_on_an_untyped_receiver_is_refused` passes: the plan of an operator through a bound with no receiver type is `Missing` and the run is refused by name (`lang-elab-values`)
+- [x] `operator_plan::tests::an_operator_on_an_untyped_receiver_is_refused` passes: the plan of an operator through a bound with no receiver type is `Missing` and the run is refused by name (`piperine-language --lib`; a crate-internal unit test, because no source reaches an untyped receiver and the plan is `pub(in crate::elaboration)`, round 2 ruling)
 
-**Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
-**Gate**: Build; Run lang-elab-values
+**Tests**: unit: `crates/piperine-language/src/elaboration/constants/evaluator/operator_plan.rs`
+**Gate**: Build; Run `cargo test -p piperine-language --lib`
 **Commit**: `fix(lang): an untyped operator receiver is refused`
 
 ---
