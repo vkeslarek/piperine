@@ -1,6 +1,6 @@
 //! The names the elaborator gives what it lowers: the qualified name of an `impl` item, of a closure and of an instance.
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericArgumentNode};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericArgumentNode, Reflect};
 use crate::types::{GenericSignature, TypeSpelling};
 use piperine_ir::FunctionName;
 use super::Elaboration;
@@ -26,7 +26,11 @@ impl<'d, 't> Elaboration<'d, 't> {
         if matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_)) {
             return FunctionName::of(&self.declaration_path(parent), None, &own, "");
         }
-        let DeclarationKind::Impl(owner) = &self.state.design.declaration_data(parent).kind else { return own };
+        // a free function is named by its path where its bare name is another's too, so `a::f` and `b::f` stay two functions; one
+        // whose name is its own keeps it
+        let DeclarationKind::Impl(owner) = &self.state.design.declaration_data(parent).kind else {
+            return if self.is_shared_function_name(&own) && !self.state.design.declaration(function).owning_crate().is_std() { self.declaration_path(function) } else { own };
+        };
         // an `impl` is named by its type as the path of each declaration in it spells it, and a trait `impl` also by its trait
         // arguments (`impl BitAnd for Logic<N>` and `impl BitAnd<UInt<N>, Logic<N>> for Logic<N>` give two `bitand`); a generic
         // `impl`'s instances add their arguments, so `W<T>.get::<u8>` and `U<T>.get::<u8>` stay two functions
@@ -48,6 +52,22 @@ impl<'d, 't> Elaboration<'d, 't> {
     fn implemented_trait_path(&self, owner: DeclarationId) -> Option<String> {
         let entry = self.state.impls.impls().iter().find(|entry| entry.declaration == owner && !entry.derived)?;
         Some(self.declaration_path(entry.trait_declaration?))
+    }
+
+    /// Whether more than one free function of the project is named `name`.
+    fn is_shared_function_name(&self, name: &str) -> bool {
+        let shared = self.state.shared_function_names.get_or_init(|| {
+            let mut seen = std::collections::BTreeSet::new();
+            let mut shared = std::collections::BTreeSet::new();
+            for function in self.state.design.functions() {
+                let Some(name) = function.name().map(str::to_string) else { continue };
+                if !seen.insert(name.clone()) {
+                    shared.insert(name);
+                }
+            }
+            shared
+        });
+        shared.contains(name)
     }
 
     /// The path of the declaration `decl` as the arena names it: its qualified name, prefixed with `std::` when the library

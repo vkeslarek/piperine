@@ -841,7 +841,7 @@ impl CheckedType {
     }
 
     /// The type with the declarations in it spelled as `spelling` says.
-    fn spell(&self, design: &Design, spelling: TypeSpelling) -> String {
+    pub fn spell(&self, design: &Design, spelling: TypeSpelling) -> String {
         match self {
             CheckedType::F64 => "f64".to_string(),
             CheckedType::F32 => "f32".to_string(),

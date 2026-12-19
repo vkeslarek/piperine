@@ -742,3 +742,15 @@ fn items_of_one_name_in_two_owners_run_their_own_in_every_position() {
     let committed = FixesReadings::first_commit("owner_paths.msl", "BenchD", "BenchD.lv");
     assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
 }
+
+#[test]
+fn functions_of_one_name_in_two_modules_and_a_generic_over_their_types_run_in_every_position() {
+    // `a::f`, `b::f` and `a::inner::f` (1, 2, 3) are three functions, and `W<a::S>` with `W<b::S>` (fields 4 and 5) two instances of one
+    // generic struct, each in a param value, an analog body and a reaction: 1 + 2 * 10 + 3 * 100 + 4 * 1000 + 5 * 10^4
+    let expected = 1.0 + 20.0 + 300.0 + 4000.0 + 50_000.0;
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(n)", Coordinate::OperatingPoint), expected, FixesReadings::node_op("owner_names.msl", top, "n"));
+    }
+    let committed = FixesReadings::first_commit("owner_names.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
+}
