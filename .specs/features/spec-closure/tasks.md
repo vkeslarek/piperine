@@ -7426,7 +7426,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `lookup::two_fitting_impls_of_a_method_are_e0181` passes, and the `E0161` message of a struct receiver is pinned exactly (`lang-types-generics`)
+- [x] `lookup::two_fitting_impls_of_a_method_are_e0181` passes, and the `E0161` message of a struct receiver is pinned exactly (`lang-types-generics`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics

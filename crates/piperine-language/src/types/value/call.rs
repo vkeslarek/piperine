@@ -674,7 +674,8 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn method_not_found(&mut self, node: &ExpressionNode, recv_ty: &CheckedType, file: FileId) -> Option<CheckedType> {
         let BodyExpressionKind::MethodCall { method, arguments: args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
-        let type_name = recv_ty.name(self.state.design);
+        // the type as its source writes it (`P`, `G<f32>`), quoted once
+        let type_name = recv_ty.source_name(self.state.design);
         // a method the language took out (§1.4.6, §3.3) is no method of any type: the help names what replaced it
         let removed_help = if self.state.lookup.project_defines(name) { None } else { crate::msl::diagnostic::RemovedNames::method_help(name) };
         let message = format!("no method `{name}` on `{type_name}`");

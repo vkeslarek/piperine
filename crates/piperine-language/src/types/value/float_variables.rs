@@ -406,6 +406,18 @@ impl ExpressionTyping<'_, '_> {
         self.state.floats.resolved(ty)
     }
 
+    /// Whether the choice among the `taken` alternatives that all take arguments of the types `found` turns on a width nothing
+    /// fixes: some reading of the open widths with one float type is taken by some of them and not all (`takes` counts those
+    /// that take a reading). Two `impl`s that each take `1.5`, one as `f32` and one as `f64`, are open (`E0181`, §1.4.4); two that differ
+    /// only by what the arguments do not reach take every reading alike (`E0164`, §3.7.8).
+    pub(in crate::types) fn turns_on_open_widths(&mut self, found: &[CheckedType], taken: usize, mut takes: impl FnMut(&mut Self, &[CheckedType]) -> usize) -> bool {
+        let Some(readings) = self.state.floats.lookups(&CheckedType::Tuple(found.to_vec())) else { return false };
+        readings.into_iter().skip(1).any(|reading| match reading {
+            CheckedType::Tuple(items) => (1..taken).contains(&takes(self, &items)),
+            _ => false,
+        })
+    }
+
     /// Of `alternatives` (the `Lift` impls of a position, the `impl`s of an operator or of a method), those that `fits` takes
     /// for values of the types `found`. A width a `let` or a pattern gave its default `f64` (§1.4.2) is that `f64` here, so
     /// only an `f64` alternative fits it; when none does, the open width is weighed, and the one alternative that fits it

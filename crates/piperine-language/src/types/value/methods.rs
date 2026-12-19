@@ -138,20 +138,22 @@ impl ExpressionTyping<'_, '_> {
         let found = self.trait_path_items(function, &declared);
         // two `impl`s of the trait for the receiver: the path names the trait, not its arguments, so only the call's arguments
         // may pick one, as the method form's do (§3.7.8)
-        let found = found.map(|(items, receiver)| match self.taking_arguments(&items, &receiver, rest) {
-            Some(one) => (vec![one], receiver),
-            None => (items, receiver),
+        let found = found.map(|(items, receiver)| {
+            let choice = self.taking_arguments(&items, &receiver, rest);
+            (items, receiver, choice)
         });
-        if let Some((items, recv_ty)) = &found
-            && items.len() > 1
-        {
-            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            self.ambiguous_method(expr, recv_ty, &name, items);
-            for arg in rest {
-                self.infer_refused_argument(arg.value);
+        let found = match found {
+            Some((_, receiver, ArgumentChoice::Chosen(one))) => Some((vec![one], receiver)),
+            Some((items, receiver, choice)) if items.len() > 1 => {
+                let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+                self.unsettled_call(expr, &receiver, &name, &items, choice);
+                for arg in rest {
+                    self.infer_refused_argument(arg.value);
+                }
+                return None;
             }
-            return None;
-        }
+            other => other.map(|(items, receiver, _)| (items, receiver)),
+        };
         let found = found.map(|(items, receiver)| (items[0], receiver));
         let Some((item, recv_ty)) = found else {
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
@@ -287,20 +289,27 @@ impl ExpressionTyping<'_, '_> {
         let found = BoundCheck::new(self).method_candidates(&own, &last.name.text, calling_crate);
         let function = match found {
             MethodCandidates::One(function) => function,
-            // two candidates of one rank: `E0164` naming both, as the method form gives (§3.7.8)
+            // two candidates of one rank: the call's arguments pick one, as the method form's do; else `E0164` naming both, or
+            // `E0181` when more than one takes the arguments (§3.7.8, §1.4.4)
             MethodCandidates::Ambiguous(functions) => {
-                self.ambiguous_method(expr, &own, &last.name.text, &functions);
-                for arg in args {
-                    self.infer(arg.value);
+                // `SA::take(s, x)` passes the receiver first: the choice reads the arguments after it
+                let after_receiver = if functions.first().is_some_and(|function| self.takes_self(*function)) { args.get(1..).unwrap_or_default() } else { args };
+                match self.chosen_by_call_arguments(&functions, &own, after_receiver) {
+                    ArgumentChoice::Chosen(function) => function,
+                    choice => {
+                        self.unsettled_call(expr, &own, &last.name.text, &functions, choice);
+                        for arg in args {
+                            self.infer(arg.value);
+                        }
+                        return Some(None);
+                    }
                 }
-                return Some(None);
             }
             MethodCandidates::None => return None,
         };
         let trait_declaration = self.trait_of_function(function)?;
         let declared = self.state.traits.item(trait_declaration, &last.name.text)?;
-        let takes_self = self.state.design.declaration_data(declared).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
-        if takes_self {
+        if self.takes_self(declared) {
             return Some(self.trait_path_call(expr, declared, args));
         }
         // a function with no `self` is called through the primitive as through any type (`associated_items.rs`)
@@ -378,25 +387,23 @@ impl ExpressionTyping<'_, '_> {
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
         match BoundCheck::new(self).method_candidates(recv_ty, name, calling_crate) {
             MethodCandidates::One(function) => Some(function),
-            MethodCandidates::Ambiguous(functions) => match self.chosen_by_arguments(expr, recv_ty, &functions) {
-                Some(function) => Some(function),
-                None => {
-                    self.ambiguous_method(expr, recv_ty, name, &functions);
-                    functions.first().copied()
-                }
-            },
+            MethodCandidates::Ambiguous(functions) => {
+                let choice = self.chosen_by_arguments(expr, recv_ty, &functions);
+                self.unsettled_call(expr, recv_ty, name, &functions, choice)
+            }
             MethodCandidates::None => None,
         }
     }
 
-    /// Of the `impl` functions `items` of one trait, the one whose parameters alone take the arguments `rest`; `None` when
-    /// there is one item only, or the arguments take none or more than one.
-    fn taking_arguments(&mut self, items: &[DeclarationId], recv_ty: &CheckedType, rest: &[BodyArgument]) -> Option<DeclarationId> {
-        if items.len() < 2 {
-            return None;
+    /// What the arguments `rest` choose among the `impl` functions `items` of one trait (§3.7.8): the one whose parameters
+    /// alone take them; several when two or more take them and which does turns on a width nothing fixes (§1.4.4); nothing
+    /// when there is one item only, an argument has no type, or the arguments do not tell the items apart.
+    fn taking_arguments(&mut self, items: &[DeclarationId], recv_ty: &CheckedType, rest: &[BodyArgument]) -> ArgumentChoice {
+        if items.len() < 2 || rest.is_empty() {
+            return ArgumentChoice::Unchosen;
         }
         let given: Option<Vec<CheckedType>> = rest.iter().map(|argument| self.infer(argument.value)).collect();
-        let given = given?;
+        let Some(given) = given else { return ArgumentChoice::Unchosen };
         let positions: Vec<usize> = (0..given.len()).collect();
         let candidates: Vec<ImplCandidate> = items.iter().map(|function| {
             let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
@@ -404,26 +411,71 @@ impl ExpressionTyping<'_, '_> {
         }).collect();
         let taking = self.fitting(&given, &candidates, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, &positions));
         match taking.as_slice() {
-            [one] => Some(one.function),
-            _ => None,
+            [one] => ArgumentChoice::Chosen(one.function),
+            [] => ArgumentChoice::Unchosen,
+            several => {
+                let open = self.turns_on_open_widths(&given, several.len(), |this, reading| several.iter().filter(|candidate| this.accepts_arguments(candidate, reading, &positions)).count());
+                if open { ArgumentChoice::Several(several.iter().map(|candidate| candidate.function).collect()) } else { ArgumentChoice::Unchosen }
+            }
         }
     }
 
     /// Of the candidates `functions`, all of one trait (its `impl`s with other arguments), the one whose parameters alone take
     /// the arguments of the call `expr`, as an operator's right operand picks among `Shl<UInt<M>>` and `Shl<Int<M>>`
-    /// (§3.7.8). `None` when the candidates are of several traits, or the arguments take none or more than one.
-    fn chosen_by_arguments(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, functions: &[DeclarationId]) -> Option<DeclarationId> {
+    /// (§3.7.8): one taking them, several, or none (or candidates of several traits).
+    fn chosen_by_arguments(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, functions: &[DeclarationId]) -> ArgumentChoice {
+        let BodyExpressionKind::MethodCall { arguments, .. } = &self.state.design.expression_node(expr).kind else { return ArgumentChoice::Unchosen };
+        let arguments = arguments.clone();
+        self.chosen_by_call_arguments(functions, recv_ty, &arguments)
+    }
+
+    /// Of the candidates `functions` on `recv_ty`, the one the arguments `arguments` (those after the receiver) choose when the
+    /// candidates are of one trait (`chosen_by_arguments`); a path call `SA::mk(x)` chooses as the method form does.
+    fn chosen_by_call_arguments(&mut self, functions: &[DeclarationId], recv_ty: &CheckedType, arguments: &[BodyArgument]) -> ArgumentChoice {
         let mut traits: Vec<Option<DeclarationId>> = functions.iter().map(|function| self.trait_of_function(*function)).collect();
         traits.dedup();
-        let ([Some(_)], BodyExpressionKind::MethodCall { arguments, .. }) = (traits.as_slice(), &self.state.design.expression_node(expr).kind) else { return None };
-        let arguments = arguments.clone();
-        self.taking_arguments(functions, recv_ty, &arguments)
+        if !matches!(traits.as_slice(), [Some(_)]) {
+            return ArgumentChoice::Unchosen;
+        }
+        self.taking_arguments(functions, recv_ty, arguments)
+    }
+
+    /// `E0181` for the call `expr` of `name` on `recv_ty`, whose arguments the `impl` functions `taking` (two or more, of one
+    /// trait) each take: nothing fixes the type the choice turns on (§1.4.4), so the call names them all.
+    fn ambiguous_by_arguments(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, taking: &[DeclarationId]) {
+        let named: Vec<String> = taking.iter().map(|candidate| self.candidate_owner(*candidate, recv_ty)).collect();
+        self.report_taken_by_several(expr, recv_ty, name, &named);
+    }
+
+    /// `E0181` for the call `expr` of `name` on `recv_ty`, whose arguments the candidates the owners `named` give (`Tk<f32>`,
+    /// `Tk<f64>`) each take (§1.4.4).
+    pub(in crate::types) fn report_taken_by_several(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, named: &[String]) {
+        let named: Vec<String> = named.iter().map(|owner| format!("`{owner}::{name}`")).collect();
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        let message = format!("the impls {} of `{}` each take the arguments of `{name}`, whose types nothing fixes: the call is ambiguous (§1.4.4)", named.join(" and "), recv_ty.source_name(self.state.design));
+        self.coded(file, "E0181", span, message, "more than one `impl` takes it");
+    }
+
+    /// The call `expr` of `name` on `recv_ty`, which `choice` did not settle: `E0181` naming the `impl`s that take its
+    /// arguments, or `E0164` naming every candidate. The candidate the call goes on with, so one mistake is one diagnostic.
+    fn unsettled_call(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, functions: &[DeclarationId], choice: ArgumentChoice) -> Option<DeclarationId> {
+        match choice {
+            ArgumentChoice::Chosen(function) => Some(function),
+            ArgumentChoice::Several(taking) => {
+                self.ambiguous_by_arguments(expr, recv_ty, name, &taking);
+                taking.first().copied()
+            }
+            ArgumentChoice::Unchosen => {
+                self.ambiguous_method(expr, recv_ty, name, functions);
+                functions.first().copied()
+            }
+        }
     }
 
     /// `E0164` for the call `expr` of `name`, which `candidates` (two or more, of one rank) all give `recv_ty`: it names
     /// each by its owner and says the call is written by path (`Tr::f(x)`), which selects one.
     pub(in crate::types) fn ambiguous_method(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, candidates: &[DeclarationId]) {
-        let named: Vec<String> = candidates.iter().map(|candidate| self.candidate_owner(*candidate)).collect();
+        let named: Vec<String> = candidates.iter().map(|candidate| self.candidate_owner(*candidate, recv_ty)).collect();
         // the `impl`s of one trait with other arguments: a path names the trait alone, a bound writes the arguments
         let mut traits: Vec<Option<DeclarationId>> = candidates.iter().map(|candidate| self.trait_of_function(*candidate)).collect();
         traits.dedup();
@@ -440,19 +492,22 @@ impl ExpressionTyping<'_, '_> {
         let named: Vec<String> = named.iter().map(|owner| format!("`{owner}::{name}`")).collect();
         let (last, rest) = named.split_last().map_or((String::new(), &named[..0]), |(last, rest)| (last.clone(), rest));
         let listed = if rest.is_empty() { last } else { format!("{} and {last}", rest.join(", ")) };
-        let message = format!("`{name}` on `{}` is given by {listed}, all of one rank (§3.7.8)", recv_ty.name(self.state.design));
+        let message = format!("`{name}` on `{}` is given by {listed}, all of one rank (§3.7.8)", recv_ty.source_name(self.state.design));
         self.coded(file, "E0164", span, message, help);
     }
 
     /// What a candidate function belongs to, for a message: the trait that declares it or that its `impl` implements, or
     /// the type its inherent `impl` is written for.
-    fn candidate_owner(&mut self, function: DeclarationId) -> String {
+    fn candidate_owner(&mut self, function: DeclarationId, recv_ty: &CheckedType) -> String {
         let design = self.state.design;
         if let Some(owner) = self.trait_of_function(function) {
             let named = design.declaration_data(owner).name.as_ref().map_or_else(|| "a trait".to_string(), |name| name.text.clone());
-            // an `impl`'s own function is named with the arguments its header gives the trait (`A<2, u8>`)
-            let header = design.declaration_data(function).parent.and_then(|parent| self.state.result.impl_header(parent));
-            return match header.map(|header| header.trait_arguments.iter().map(|value| value.name(design)).collect::<Vec<_>>()) {
+            // an `impl`'s own function is named with the arguments its header gives the trait (`A<2, u8>`), read here when the
+            // `impl` is written after the call and its header is not recorded yet
+            let parent = design.declaration_data(function).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, DeclarationKind::Impl(_)));
+            let recorded = parent.and_then(|parent| self.state.result.impl_header(parent)).map(|header| header.trait_arguments.clone());
+            let header = recorded.or_else(|| parent.and_then(|parent| BoundCheck::new(self).impl_header(parent, owner, recv_ty)).map(|(_, arguments)| arguments));
+            return match header.map(|arguments| arguments.iter().map(|value| value.name(design)).collect::<Vec<_>>()) {
                 Some(arguments) if !arguments.is_empty() => format!("{named}<{}>", arguments.join(", ")),
                 _ => named,
             };
@@ -462,6 +517,11 @@ impl ExpressionTyping<'_, '_> {
             _ => None,
         });
         written.and_then(|ty| self.expressions().lower_type(ty)).map_or_else(|| "an impl".to_string(), |ty| ty.source_name(design))
+    }
+
+    /// Whether the function `function` has a `self` parameter: a method, called on a receiver.
+    pub(super) fn takes_self(&self, function: DeclarationId) -> bool {
+        self.state.design.declaration_data(function).children.iter().any(|child| matches!(&self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)))
     }
 
     /// The trait whose function `function` is: the trait that declares it, or that the `impl` declaring it implements.
@@ -491,12 +551,18 @@ impl ExpressionTyping<'_, '_> {
     /// parameter still open after that (the method's own `U`) whatever the argument holds there.
     pub(super) fn accepts_arguments(&mut self, candidate: &ImplCandidate, given: &[CheckedType], positions: &[usize]) -> bool {
         let Some((params, _)) = self.declared_signature(candidate.function) else { return false };
-        let Some((own, wanted)) = params.split_first() else { return false };
+        // a function with no `self` (`SA::mk(x)`) reads its receiver as the candidate's self type and takes every argument
+        let (own, wanted) = if self.takes_self(candidate.function) {
+            let Some((own, wanted)) = params.split_first() else { return false };
+            (own.clone(), wanted.to_vec())
+        } else {
+            (candidate.own.clone(), params)
+        };
         let wanted: Vec<CheckedType> = positions.iter().filter_map(|position| wanted.get(*position).cloned()).collect();
         if wanted.len() != given.len() {
             return false;
         }
-        let substitution = self.candidate_substitution(candidate, own, &wanted, given);
+        let substitution = self.candidate_substitution(candidate, &own, &wanted, given);
         given.iter().zip(&wanted).all(|(given, wanted)| given.fits(&substitution.apply(wanted).with_open_parameters_from(given)))
     }
 
@@ -735,4 +801,14 @@ struct CalledSignature {
     instantiation: Option<Instantiation>,
     /// What the `impl`'s parameters are replaced by.
     substitution: Substitution,
+}
+
+/// What the arguments of a call choose among the `impl` functions of one trait that the lookup gives its receiver (§3.7.8).
+enum ArgumentChoice {
+    /// The one function whose parameters take the arguments.
+    Chosen(DeclarationId),
+    /// Two or more take them: nothing fixes the type the choice turns on (`E0181`).
+    Several(Vec<DeclarationId>),
+    /// None takes them, or the candidates are of several traits: the arguments choose nothing (`E0164`).
+    Unchosen,
 }
