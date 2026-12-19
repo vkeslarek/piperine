@@ -7263,6 +7263,7 @@ A function with no `self` and a constant of a trait reached through a type param
 - `Some(()) == None` in a body: `P0001`;
 - `let t: (Option<u8>, [Option<u8>; 2]) = (None, [None, None])`: `P0001`;
 - an `Option` through a generic parameter in a body, `same(Some(G { v: 0.1 }), b)` with `b: Option<G<f32>>` and `same(Some(0.5), Some(0.5))`: `P0001` "an expression the type checker gave no value type", where a param value gives 2 and 1 (`v-merge-4g3`, merge point 4g round 4; the choice is pinned in a param value by `fixes::a_derived_option_chooses_through_its_parts`).
+- `id(None::<f64>)` for `fn id<T>(x: T) -> T`: `E0181` "cannot infer the type parameter `T`", where the variant's written argument gives `T = Option<f64>` (`v-merge-4g4`, merge point 4g round 5; pre-existing).
 **Where**: `crates/piperine-language/src/elaboration/value/compound.rs`
 **Depends on**: T177
 **Requirement**: NAME-13
