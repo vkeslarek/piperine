@@ -1,0 +1,44 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module P(p: Electrical) { level: f64 = pick(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> pick(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
+
+/// A closure written in the analog block, its `return` on a branch: the current `k(v(a))` is `v(a)^2 + v(a)` up to 1 V and
+/// `10 v(a)` above, so 0.36 A settles `v(a)` where `v^2 + v = 0.36`, through the closure's derivative.
+module N(p: Electrical) {}
+analog for N {
+    let k = |y: f64| -> f64 { if y > 1.0 { return 10.0 * y; } y * y + y };
+    i(p, gnd) +> k(v(p, gnd)) - 0.36;
+}
+module BenchN() { signal a: Electrical; let s = N(a); }
+
+/// The same in a digital reaction, committed at the first rising edge.
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- pick(); } }
+module BenchD() {
+    signal clk: Bit;
+    signal lv: Bit<f64>;
+    let o = Osc(clk);
+    let d = Drive(clk, lv);
+}
+struct Reading { ok: bool, value: f64 }
+impl Try<f64, f64> for Reading {
+    fn branch(self) -> ControlFlow<f64, f64> {
+        if self.ok { ControlFlow::Continue(self.value) } else { ControlFlow::Break(self.value) }
+    }
+}
+/// r(2) + r(0.25) + 100 (o(Some 1) + o(None)) + 1000 (t(failed 3) + t(3)) = 10 + 0.5 + 100 (2 - 1) + 1000 (3 + 3.25) = 6 360.5.
+fn pick() -> f64 {
+    let r = |y: f64| -> f64 { if y > 1.0 { return 10.0; } y * 2.0 };
+    let o = |q: Option<f64>| -> Option<f64> { let w = q?; Some(w + 1.0) };
+    let t = |m: Reading| -> f64 { m? + 0.25 };
+    r(2.0) + r(0.25) + 100.0 * (o(Some(1.0)).unwrap_or(-1.0) + o(None).unwrap_or(-1.0)) + 1000.0 * (t(Reading { ok: false, value: 3.0 }) + t(Reading { ok: true, value: 3.0 }))
+}

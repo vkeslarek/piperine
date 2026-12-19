@@ -405,29 +405,15 @@ fn name12_ac4_model_implements_try_type_crate_value_type() {
 }
 
 /// The three places a value is lowered or folded: a param value, an analog body and a digital reaction, each calling `call`.
-struct ThreePositions;
+pub(super) struct ThreePositions;
 
 impl ThreePositions {
     /// The source of a design whose `Top` reads `call` as a param value, in an analog body and in a reaction, after the `items`.
-    fn sources(items: &str, call: &str) -> Vec<(&'static str, String)> {
+    pub(super) fn sources(items: &str, call: &str) -> Vec<(&'static str, String)> {
         let param = format!("{items}\nmodule Src(p: Electrical) {{ level: f64 = {call}; }}\nanalog for Src {{ v(p, gnd) +> level; }}\nmodule Top() {{ signal a: Electrical; let s = Src(a); }}");
         let body = format!("{items}\nmodule Src(p: Electrical) {{}}\nanalog for Src {{ v(p, gnd) +> {call}; }}\nmodule Top() {{ signal a: Electrical; let s = Src(a); }}");
         let reaction = format!("{items}\nmodule Src(in clk: Bit, out lv: Bit<f64> = 0.0) {{}}\ndigital for Src {{ on clk.rise() {{ lv <- {call}; }} }}\nmodule Top() {{ signal clk: Bit = false; signal lv: Bit<f64>; let s = Src(clk, lv); }}");
         vec![("a param value", param), ("an analog body", body), ("a digital reaction", reaction)]
-    }
-}
-
-#[test]
-fn a_try_of_a_models_own_type_in_a_closure_is_refused_by_name_in_every_position() {
-    // §1.5.15: `?` leaves the innermost closure, which the IR cannot express (`return` inside a closure is ill-formed): refused by name,
-    // the same in a param value, an analog body and a reaction, never an internal error
-    let items = "struct M { ok: bool, value: f64 }\n\
-                 impl Try<f64, f64> for M { fn branch(self) -> ControlFlow<f64, f64> { if self.ok { ControlFlow::Continue(self.value) } else { ControlFlow::Break(self.value) } } }\n\
-                 fn closure_use(x: M) -> f64 { let f = |q: M| -> f64 { q? + 0.25 }; f(x) + 100.0 }";
-    for (position, source) in ThreePositions::sources(items, "closure_use(M { ok: false, value: 2.0 })") {
-        let refused = SourceElaboration::run(&source, "Top").expect_err(position);
-        assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{position}");
-        assert!(refused[0].diagnostic.message.contains("`?` of a model's own `impl Try` inside a closure"), "{position}: {:?}", refused[0].diagnostic.message);
     }
 }
 

@@ -50,9 +50,10 @@ impl ValueTypes<'_> {
             CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
             CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
             CheckedType::Fn(params, ret, _) => {
-                // an `Option` parameter is passed packed, as a closure's parameter holds it (`closures.rs`)
+                // an `Option` parameter is passed packed, as a closure's parameter holds it, and an `Option` result is returned packed
+                // (`closures.rs`)
                 let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p).or_else(|| self.packed_option(p))).collect();
-                Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
+                Some(ValueType::Fn(params?, Box::new(self.of(ret).or_else(|| self.packed_option(ret))?)))
             }
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
             CheckedType::Enum(_) if ty.is_optional(self.design) => None,

@@ -77,9 +77,6 @@ impl ExpressionTyping<'_, '_> {
         // a model's own `impl` is the call `?` makes; the `Option`'s is the lowering's own pair
         if !operand_ty.is_optional(design) && let Some(function) = impls.first() {
             self.state.result.callees.insert(expr, Callee::Method(*function));
-            if self.state.values.places.in_closure() {
-                self.state.result.closure_exits.insert(expr);
-            }
             self.reach(*function);
         }
         let signature = self.generics().generic_signature(owner);

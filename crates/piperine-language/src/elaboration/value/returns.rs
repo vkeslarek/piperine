@@ -92,6 +92,13 @@ impl ValueLowering<'_, '_, '_> {
         inside.iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
     }
 
+    /// Whether the closure body `body` holds a `return` or a `?`, which leave the closure (§1.5.15).
+    pub(super) fn leaves_early(&self, body: BodyExpressionId) -> bool {
+        let mut inside = Vec::new();
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(body, &mut inside);
+        inside.iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
+    }
+
     /// The block `body` of a function that returns an `Option`, as the half `half` of its tail's
     /// pair: the statements, then the half.
     fn lower_half_block(&mut self, scope: &mut ElaboratorScope, file: FileId, body: &BlockNode, half: Half) -> Option<LoweredExpr> {
@@ -147,7 +154,8 @@ impl ValueLowering<'_, '_, '_> {
                 let pair = self.lower_option(scope, value)?;
                 Some(Self::half_of(&pair, result.half))
             }
-            (Some(value), None) => Some(self.lower_expression(scope, value)?),
+            // an `Option` a closure returns is the pair packed (`closures.rs`)
+            (Some(value), None) => Some(self.lower_stored(scope, value, &result.value_type)?),
             (None, _) => None,
         };
         Some(self.emit_exit(Expression::Return(lowered), origin))
@@ -159,20 +167,22 @@ impl ValueLowering<'_, '_, '_> {
         if !scope.values.inline_exits.is_empty() {
             return self.lower_inlined_try(scope, inner, span, origin);
         }
-        let Some((result, payload)) = scope.values.result.clone().and_then(|r| r.payload.clone().map(|p| (r, p))) else {
+        // the `None` the exit returns: the half of a function's pair, or the packed `None` of a closure that returns an `Option`
+        let none = match scope.values.result.clone() {
+            Some(FunctionResult { half: Half::Presence, payload: Some(_), .. }) => Some(ValueType::Bool),
+            Some(FunctionResult { payload: Some(payload), .. }) => Some(payload),
+            Some(FunctionResult { value_type: packed @ ValueType::Option(_), payload: None, .. }) => Some(packed),
+            _ => None,
+        };
+        let Some(none) = none else {
             self.refuse(scope.values.file, span, ValueForm::OutsideFunctionThatReturnsOption);
             return None;
         };
         let pair = self.lower_option(scope, inner)?;
-        let empty = match result.half {
-            Half::Presence => self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()),
-            _ => match self.zero(&payload, origin.clone()) {
-                Some(zero) => zero,
-                None => {
-                    self.refuse(scope.values.file, span, ValueForm::WherePayloadHasNoZeroInIr);
-                    return None;
-                }
-            },
+        // the flag of `None` is `false`, the zero of `bool`
+        let Some(empty) = self.zero(&none, origin.clone()) else {
+            self.refuse(scope.values.file, span, ValueForm::WherePayloadHasNoZeroInIr);
+            return None;
         };
         let exit = self.emit_exit(Expression::Return(Some(empty)), origin.clone());
         let base = self.type_of(pair.value);

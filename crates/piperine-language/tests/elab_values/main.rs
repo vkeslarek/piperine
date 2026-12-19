@@ -2,6 +2,7 @@
 
 
 mod aggregates;
+mod closures;
 mod control;
 mod element_assignment;
 mod entry_points;

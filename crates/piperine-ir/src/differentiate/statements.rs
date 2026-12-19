@@ -110,6 +110,12 @@ pub(crate) struct TangentFrame {
     written: Vec<StatementId>,
     /// Whether each enclosing loop, innermost last, breaks with a value that holds an `f64`.
     loops: Vec<bool>,
+    /// The loops each closure body written where it is called runs in (`closure_exit`), by the loop expression: a `return` of the
+    /// closure breaks out of it.
+    exit_loops: BTreeSet<ExpressionId>,
+    /// How many loops enclose the body of each closure written where it is called, innermost last: a `return` at that depth
+    /// leaves the closure (§1.5.15).
+    closure_exits: Vec<usize>,
     /// What the held locals hold at the point being written (`point.rs`).
     pub(crate) point: HeldAtPoint,
     /// Whether a read of a held local whose tangent is 0 at the point reads 0: set while a call of a function value decides
@@ -147,7 +153,7 @@ impl TangentFrame {
         // a closure's params and the locals its body binds are bound again by every call
         held.extend(scan.per_call.keys().copied());
         held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), point: HeldAtPoint::default(), reading_point: false }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), point: HeldAtPoint::default(), reading_point: false }
     }
 
     /// Whether `local` is held from its first binding: a read of it is bound before a statement written after it may change it.
@@ -332,7 +338,7 @@ impl Differentiation<'_> {
                 }
             }
             Expression::Loop { body } => {
-                let repeated = self.repeat(&body, &value_type, &origin)?;
+                let repeated = self.repeat_loop(expression, &body, &value_type, &origin)?;
                 self.bind_result(repeated, &value_type, &origin)
             }
             Expression::While { condition, body } => {
@@ -411,6 +417,7 @@ impl Differentiation<'_> {
                 for (param, value) in params.iter().zip(values) {
                     self.bind_local(*param, value, origin)?;
                 }
+                let body = self.closure_exit(body, value_type, origin)?;
                 self.flatten(body)
             }
             Some(dispatch) if !dispatch.is_leaf() => {
@@ -473,8 +480,44 @@ impl Differentiation<'_> {
         Ok(Tangent::Of(self.add_expression(Expression::Closure { params: params.to_vec(), body }, value_type.clone(), origin)))
     }
 
+    /// The body of a closure written where it is called: `body` itself, or, when a `return` leaves it (§1.5.15), `loop { break body }`,
+    /// the loop its `return`s break out of (`exit`).
+    pub(crate) fn closure_exit(&mut self, body: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        if !self.returns_from(body) {
+            return Ok(body);
+        }
+        let leave = self.add_expression(Expression::Break(Some(body)), ValueType::Unit, origin);
+        let statement = self.builder.statement(Statement::Expression(leave));
+        let looped = self.add_expression(Expression::Loop { body: vec![statement] }, value_type.clone(), origin);
+        self.frame_mut(origin)?.exit_loops.insert(looped);
+        Ok(looped)
+    }
+
+    /// Whether a `return` of the closure whose body is `body` is written in it, outside the closures inside it.
+    fn returns_from(&self, body: ExpressionId) -> bool {
+        let mut open = vec![body];
+        while let Some(at) = open.pop() {
+            let Some(kind) = self.builder.expression_kind(at) else { continue };
+            match kind {
+                Expression::Return(_) => return true,
+                Expression::Closure { .. } => {}
+                _ => {
+                    open.extend(kind.operands());
+                    for statement in kind.statements() {
+                        if let Some(statement) = self.builder.statement_kind(*statement) {
+                            open.extend(statement.operands());
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// The tangent of the body of a closure, its statements written to the list being written; `None` when it is 0.
     fn closure_body_tangent(&mut self, body: ExpressionId, origin: &IrOrigin) -> Result<Option<ExpressionId>, NotDifferentiable> {
+        let body_type = self.type_of(body);
+        let body = self.closure_exit(body, &body_type, origin)?;
         let value = self.flatten(body)?;
         Ok(match self.tangent(value)? {
             Tangent::Zero => None,
@@ -587,6 +630,17 @@ impl Differentiation<'_> {
     /// returns. The
     /// expression stands for its own value, which no one reads: control has left first.
     fn exit(&mut self, expression: ExpressionId, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        // a `return` of a closure written where it is called breaks out of the loop its body runs in (`closure_exit`)
+        let frame = self.frame_mut(origin)?;
+        let leaves_closure = match (kind, frame.closure_exits.last()) {
+            (Expression::Return(_), Some(depth)) if *depth == frame.loops.len() => true,
+            (Expression::Return(_), Some(_)) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone() }),
+            _ => false,
+        };
+        let kind = match kind {
+            Expression::Return(value) if leaves_closure => &Expression::Break(*value),
+            other => other,
+        };
         let exit = match kind {
             Expression::Break(Some(value)) => {
                 let value = self.flatten(*value)?;
@@ -602,10 +656,27 @@ impl Differentiation<'_> {
                 let pair = self.add_expression(Expression::Tuple(vec![value, tangent]), pair_type, origin);
                 self.add_expression(Expression::Return(Some(pair)), value_type.clone(), origin)
             }
+            Expression::Break(None) if leaves_closure => self.add_expression(Expression::Break(None), value_type.clone(), origin),
             _ => expression,
         };
         self.write(Statement::Expression(exit), origin)?;
         Ok(exit)
+    }
+
+    /// The loop `expression`, `loop { body }`, with its tangent statements: when it is the loop a closure body runs in where it is
+    /// called (`closure_exit`), a `return` of the closure breaks out of it.
+    fn repeat_loop(&mut self, expression: ExpressionId, body: &[StatementId], value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+        let frame = self.frame_mut(origin)?;
+        let exits = frame.exit_loops.contains(&expression);
+        if exits {
+            let depth = frame.loops.len() + 1;
+            frame.closure_exits.push(depth);
+        }
+        let repeated = self.repeat(body, value_type, origin);
+        if exits {
+            self.frame_mut(origin)?.closure_exits.pop();
+        }
+        repeated
     }
 
     /// `loop { body }` with its tangent statements; its value and its tangent when its value carries one.

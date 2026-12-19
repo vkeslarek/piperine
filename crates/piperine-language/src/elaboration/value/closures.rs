@@ -39,7 +39,7 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         scope.analog.nesting += 1;
-        let lowered = self.lower_expression(scope, body);
+        let lowered = self.lower_closure_body(scope, closure, body);
         scope.analog.nesting -= 1;
         for (decl, original) in copies {
             scope.values.local_index.insert(decl, original);
@@ -63,6 +63,24 @@ impl ValueLowering<'_, '_, '_> {
             return Some(made);
         }
         Some(self.emit(Expression::Block { statements: lets, value: Some(made) }, ty, origin))
+    }
+
+    /// The body of the closure `closure`, lowered as a function of its own (§1.5.15): a `return` and a `?` in it leave the closure with
+    /// a value of its result type, never the function or the loop around it, and an `Option` result is the pair packed. `None` after a
+    /// diagnostic.
+    fn lower_closure_body(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId) -> Option<LoweredExpr> {
+        // the right operand of `||` and `&&` is the closure `|| rhs` (H.10), whose result is the operand's type
+        let result = match self.typed(closure) {
+            Some(crate::types::CheckedType::Fn(_, result, _)) => Some(*result),
+            _ => self.typed(body),
+        };
+        let result = result.and_then(|result| self.value_type(&result).or_else(|| self.stored_value_type(&result)));
+        let Some(result) = result else { return self.lower_expression(scope, body) };
+        let exit = super::returns::FunctionResult { value_type: result.clone(), half: Half::Whole, payload: None };
+        let outer = (scope.values.result.replace(exit), std::mem::take(&mut scope.values.inline_exits), std::mem::take(&mut scope.values.loops));
+        let lowered = self.lower_stored(scope, body, &result);
+        (scope.values.result, scope.values.inline_exits, scope.values.loops) = outer;
+        Some(self.fit_to(lowered?, &result))
     }
 
     /// The `Option` parameter `binding` of a closure, of payload `payload`: a local of the packed type the call passes, and the two
@@ -185,6 +203,10 @@ impl ValueLowering<'_, '_, '_> {
             _ => return None,
         };
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() else { return None };
+        // a closure that leaves early is called, its `return` and `?` leaving it alone (§1.5.15)
+        if self.leaves_early(body) {
+            return None;
+        }
         let names: Option<Vec<DeclarationId>> = params.iter().map(|param| match self.state.design.pattern_node(param.pattern).kind {
             BodyPatternKind::Identifier { binding, sub: None, .. } => Some(binding),
             _ => None,

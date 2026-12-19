@@ -15,13 +15,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `operand?` where the checker chose the `impl` function `function` of `Try` (`Callee::Method`): the call of it, held in a local,
     /// then the payload of `Continue`, or the function returns the payload of `Break`. `None` after a diagnostic.
     pub(super) fn lower_try_impl(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, operand: BodyExpressionId, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
-        // a `?` in a closure leaves the closure, which the IR has no form for (`return` inside a closure): refused, never lowered as
-        // the exit of the function around it
-        if self.state.types.exits_closure(expr) {
-            self.refuse(scope.values.file, span, ValueForm::TryInClosureOfModelsOwnType);
-            return None;
-        }
-        // an inlined function leaves through the temporaries of its pair, and a function returning an `Option` returns two halves
+        // a `?` in a closure leaves the closure, whose result `scope.values.result` holds while its body lowers (`closures.rs`); an inlined function leaves through the temporaries of its pair, and a function returning an `Option` returns two halves
         let result = scope.values.result.clone().filter(|result| result.payload.is_none() && scope.values.inline_exits.is_empty());
         let Some(result) = result else {
             self.refuse(scope.values.file, span, ValueForm::OutsideFunctionThatReturnsOption);

@@ -225,6 +225,10 @@ impl<'b> Differentiation<'b> {
     /// The spelling of a call through a function value the frame does not know (a `fn` pointer), whose argument moves.
     pub const FN_POINTER_CALL: &'static str = "a call through a `fn` pointer with a tangent";
 
+    /// The form named when a `return` inside a loop of a closure written where it is called would leave the closure: the loop
+    /// the closure's body runs in is not the innermost one, so no `break` reaches it.
+    pub const RETURN_FROM_A_LOOP_OF_A_CLOSURE: &'static str = "a `return` inside a loop of a closure with a tangent";
+
     /// The tangent of a call through a function value whose leaves the frame cannot name (`dispatch`): a `fn` pointer has no
     /// tangent function to call, so an argument that moves with the leaf is [`Differentiation::FN_POINTER_CALL`] (§14.2.3,
     /// the one refusal); with the arguments held, the call's tangent is the tangent of the callee, a function of its own

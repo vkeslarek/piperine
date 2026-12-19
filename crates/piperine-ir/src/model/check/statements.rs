@@ -85,7 +85,7 @@ impl TypeCheck<'_> {
     fn contribution(&mut self, walk: &mut CodeWalk, origin: &IrOrigin, branch: u32, quantity: QuantityRole, addends: &[Addend], position: WalkPosition) {
         if !walk.owner.analog {
             self.findings.report(walk.owner.item.clone(), origin.clone(), "contribution outside the analog block of a body".to_string());
-        } else if position.closure {
+        } else if position.closure.is_some() {
             self.findings.report(walk.owner.item.clone(), origin.clone(), "contribution inside a closure".to_string());
         } else if position.enclosing_loop.is_some() {
             // §11 rule 12: the elaborator unrolls a loop that contributes, so none reaches the IR.
@@ -146,7 +146,7 @@ impl TypeCheck<'_> {
     fn trace(&mut self, walk: &mut CodeWalk, origin: &IrOrigin, site: u32, fields: &[EmitField], position: WalkPosition) {
         if !walk.owner.analog {
             self.findings.report(walk.owner.item.clone(), origin.clone(), "a trace outside the analog block of a body".to_string());
-        } else if position.closure {
+        } else if position.closure.is_some() {
             self.findings.report(walk.owner.item.clone(), origin.clone(), "a trace inside a closure".to_string());
         }
         let Some(stream) = walk.owner.traces.get(site as usize).copied() else {

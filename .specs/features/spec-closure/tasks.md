@@ -7176,8 +7176,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `closures::a_return_and_a_try_leave_the_closure_alone` passes: `return` and `?` (user `Try`, `Option`) inside a closure give the closure's value in a param value, an analog body and a reaction (`lang-elab-values`)
-- [ ] `fixes::a_closure_exit_runs_in_every_position` passes, by value (`parity-values`)
+- [x] `closures::a_return_and_a_try_leave_the_closure_alone` passes: `return` and `?` (user `Try`, `Option`) inside a closure give the closure's value in a param value, an analog body and a reaction (`lang-elab-values`)
+- [x] `fixes::a_closure_exit_runs_in_every_position` passes, by value (`parity-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/closures.rs`, `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run ir-model; Run lang-elab-values; Run parity-values

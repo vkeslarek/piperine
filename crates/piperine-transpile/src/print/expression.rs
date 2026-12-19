@@ -100,6 +100,8 @@ pub struct ExpressionPrinter<'a> {
     function: Option<FunctionId>,
     /// How many loops' bodies are being printed: a `break` or `continue` is Rust's, outside a loop it is refused.
     loops: Cell<u32>,
+    /// How many closures' bodies are being printed: a `return` there is Rust's, which leaves the closure (its own exit).
+    closures: Cell<u32>,
     /// The printed name of each param of the owner's body, by index; empty for a function.
     params: Vec<String>,
     /// What the printer knows of each carrier of the owner's body, by index (arrays of carriers); empty for a function.
@@ -183,6 +185,7 @@ impl<'a> ExpressionPrinter<'a> {
             returns: Some(f.return_type().clone()),
             function: Some(function),
             loops: Cell::new(0),
+            closures: Cell::new(0),
             params: Vec::new(),
             facts: Vec::new(),
             origin,
@@ -204,6 +207,7 @@ impl<'a> ExpressionPrinter<'a> {
             returns: None,
             function: None,
             loops: Cell::new(0),
+            closures: Cell::new(0),
             params: Vec::new(),
             facts: Vec::new(),
             origin: data.origin.clone(),
@@ -228,6 +232,7 @@ impl<'a> ExpressionPrinter<'a> {
             returns: None,
             function: None,
             loops: Cell::new(0),
+            closures: Cell::new(0),
             params,
             facts: CarrierFacts::of_body(body),
             origin,
@@ -915,7 +920,10 @@ impl<'a> ExpressionPrinter<'a> {
             let name = Self::unused_prefix(self.ir, *body, *p, name);
             names.push(if typed { format!("{name}: {}", self.rust_type(ty, &self.path)?) } else { name });
         }
-        Ok(format!("move |{}| {}", names.join(", "), self.expression(*body)?))
+        self.closures.set(self.closures.get() + 1);
+        let printed = self.expression(*body);
+        self.closures.set(self.closures.get() - 1);
+        Ok(format!("move |{}| {}", names.join(", "), printed?))
     }
 
     /// The levels of `e` as `runtime::LevelWords`: what `same` compares and `cast` moves. A real of the

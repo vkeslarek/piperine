@@ -382,8 +382,13 @@ impl ValueLowering<'_, '_, '_> {
     /// then its body lowered; anything else is called as a function value. `None` after a diagnostic.
     fn apply(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, values: &[LoweredExpr], body: &mut LoopBody) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(closure).clone();
-        let BodyExpressionKind::Closure { params, body: closure_body, .. } = node.kind else {
-            // a function's name or a closure variable, which an `Fn` bound admits as a closure does (§3.8.6)
+        // a function's name or a closure variable, which an `Fn` bound admits as a closure does (§3.8.6), and a closure that leaves
+        // early, whose `return` and `?` leave it alone (§1.5.15), are called as function values
+        let inlined = match node.kind {
+            BodyExpressionKind::Closure { params, body, .. } if !self.leaves_early(body) => Some((params, body)),
+            _ => None,
+        };
+        let Some((params, closure_body)) = inlined else {
             let origin = self.expression_origin(closure);
             return self.call_function_value(scope, closure, values, origin);
         };

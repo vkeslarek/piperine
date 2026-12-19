@@ -669,6 +669,23 @@ fn a_user_try_impl_runs_in_a_param_value_an_analog_body_and_a_reaction() {
 }
 
 #[test]
+fn a_closure_exit_runs_in_every_position() {
+    // NAME-12: a `return`, a `?` of an `Option` and a `?` of a model's own `impl Try` inside a closure leave the closure alone, so
+    // `pick` reads 10 + 0.5 + 100 (2 - 1) + 1000 (3 + 3.25) = 6 360.5 in a param value, an analog body and a reaction; a closure
+    // with a `return` in the analog block carries its derivative, so 0.36 A settles v(a) where v^2 + v = 0.36, at (sqrt(2.44) - 1) / 2;
+    // the items written before the modules and after
+    let settled = (2.44_f64.sqrt() - 1.0) / 2.0;
+    for file in ["closure_exits.msl", "closure_exits_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 6_360.5, FixesReadings::source_op(file, top));
+        }
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchN", "v(a)", Coordinate::OperatingPoint), settled, FixesReadings::source_op(file, "BenchN"));
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(6_360.5))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+}
+
+#[test]
 fn every_function_form_runs_in_a_param_value() {
     // CALL-01, §8.1.16: a function value written as an `if` tail, a `match` tail, a call of a generic function in tail position
     // (`same(chosen(c))`, `keep(true, |q| q * 3.0)`) or `return f;` with a tail after it runs in a param value as in an analog body:

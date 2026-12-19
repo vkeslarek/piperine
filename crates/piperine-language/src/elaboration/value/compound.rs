@@ -403,6 +403,11 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Call { arguments: args, .. } if let Some(decoded) = self.lower_engine_decode(scope, expr, args, &origin) => decoded,
             // A call of a function that returns an `Option`: the pair of its two halves (`returns.rs`).
             BodyExpressionKind::Call { .. } if let Some(function) = self.calls_option_function(expr) => self.lower_option_call(scope, expr, function),
+            // A call of a function value that returns an `Option`: the two halves of the packed result it returns (`closures.rs`).
+            BodyExpressionKind::Call { callee, arguments: args, .. } if self.is_function_valued(*callee) => {
+                let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
+                self.option_halves(&payload, &origin, |this| this.lower_expression_call(scope, *callee, &args, origin.clone()))
+            }
             // A method call whose function returns an `Option` (`x.to_bits()`): the pair of its two halves for the instance of its `impl`.
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if let Some(function) = self.calls_option_method(expr) => {
                 let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();

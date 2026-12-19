@@ -119,6 +119,7 @@ impl<'a> DependencyWalk<'a> {
             held: std::collections::HashMap::new(),
             enclosing: Vec::new(),
             frames: Vec::new(),
+            closures: Vec::new(),
             recursing: std::collections::HashSet::new(),
             approximate: std::collections::HashMap::new(),
         }

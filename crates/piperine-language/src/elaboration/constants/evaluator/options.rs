@@ -1,7 +1,7 @@
 //! `Option`s in a const expression (part I §3.2.10): `Some` and `None` as constants, and the rows of Appendix H that read them.
 
 use piperine_ir::{TypeConstant};
-use super::{CompositeKind, Bindings, ConstEval, ConstFault};
+use super::{CompositeKind, Bindings, ConstEval, ConstFault, FaultExit};
 use crate::refusal::forms::{ConstantForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
 use crate::types::CalleeMethod;
@@ -16,6 +16,19 @@ impl ConstEval<'_, '_> {
                 Some(inner.map(|inner| self.make(CompositeKind::Option, vec![inner])))
             }
             _ => None,
+        }
+    }
+
+    /// `operand?` of an `Option` (§1.5.15): the payload of `Some`, or the innermost function or closure returns `None`.
+    pub(super) fn exec_option_try(&mut self, expr: BodyExpressionId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let option = self.fold(operand, bindings)?;
+        let (_, parts) = self.parts_of(expr, option, "the operand of `?`")?;
+        match parts.first().copied() {
+            Some(payload) => Ok(payload),
+            None => {
+                self.leaving = Some(self.make(CompositeKind::Option, Vec::new()));
+                Err(ConstFault::Leaves { expression: expr, exit: FaultExit::Return })
+            }
         }
     }
 

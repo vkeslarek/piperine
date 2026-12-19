@@ -67,6 +67,8 @@ impl ConstEval<'_, '_> {
             BodyExpressionKind::Return(value) => self.exit(expr, FaultExit::Return, *value, bindings),
             // `?` the checker resolved to the `impl` function of `Try` for a model's own type
             BodyExpressionKind::Try(operand) if let Some(Callee::Method(function)) = self.types.callee(expr) => self.exec_try(expr, function, *operand, bindings).map(Some),
+            // `?` of an `Option`: its payload, or the innermost function or closure returns `None`
+            BodyExpressionKind::Try(operand) if self.typed(*operand).is_some_and(|ty| ty.is_optional(self.design)) => self.exec_option_try(expr, *operand, bindings).map(Some),
             _ => self.fold(expr, bindings).map(Some),
         }
     }
@@ -74,10 +76,6 @@ impl ConstEval<'_, '_> {
     /// `operand?` of the `impl` function `function` of `Try`: the payload of the `Continue` its `branch` gives, or the function returns
     /// the payload of the `Break` (H.10). The variants of `ControlFlow` are `Continue` then `Break`.
     fn exec_try(&mut self, expr: BodyExpressionId, function: DeclarationId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        // the same refusal as the lowering of a body: a `?` in a closure leaves the closure, which the IR has no form for
-        if self.types.exits_closure(expr) {
-            return Err(ConstFault::refused(expr, ValueForm::TryInClosureOfModelsOwnType));
-        }
         let receiver = ControlArgument { value: Some(self.fold(operand, bindings)?), function: None };
         let flow = self.apply_function(expr, function, vec![receiver])?;
         let (kind, parts) = self.parts_of(expr, flow, "the result of `Try::branch`")?;

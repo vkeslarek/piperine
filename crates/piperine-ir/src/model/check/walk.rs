@@ -214,7 +214,9 @@ impl CodeWalk {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct WalkPosition {
     pub(super) conditional: bool,
-    pub(super) closure: bool,
+    /// The innermost closure the code sits in, `None` outside every closure: a `return` there leaves that closure with a value of
+    /// its result type.
+    pub(super) closure: Option<ExpressionId>,
     /// The innermost loop expression the code sits in, `None` outside every loop and inside a
     /// closure (`break` and `continue` do not cross a closure).
     pub(super) enclosing_loop: Option<ExpressionId>,
@@ -223,7 +225,7 @@ pub(super) struct WalkPosition {
 impl WalkPosition {
     /// The position of a root of the walk: unconditional, outside every closure and loop.
     pub(super) fn top() -> Self {
-        WalkPosition { conditional: false, closure: false, enclosing_loop: None }
+        WalkPosition { conditional: false, closure: None, enclosing_loop: None }
     }
 }
 

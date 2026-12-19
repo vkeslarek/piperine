@@ -147,7 +147,8 @@ impl Differentiation<'_> {
                     return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
                 }
                 let statements = params.iter().zip(arguments).map(|(param, argument)| self.builder.statement(Statement::Let { local: *param, initial_value: *argument })).collect();
-                Ok(self.add_expression(Expression::Block { statements, value: Some(*body) }, value_type.clone(), origin))
+                let body = self.closure_exit(*body, value_type, origin)?;
+                Ok(self.add_expression(Expression::Block { statements, value: Some(body) }, value_type.clone(), origin))
             }
             Dispatch::Choice { condition, then, otherwise } => {
                 let then = self.call_through(then, arguments, value_type, origin)?;

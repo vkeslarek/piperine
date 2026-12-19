@@ -301,8 +301,6 @@ pub enum ValueForm {
     OptionWithoutOneTypeArgument,
     /// `?` outside a function that returns an `Option`
     OutsideFunctionThatReturnsOption,
-    /// `?` of a model's own `impl Try` inside a closure, which would leave the closure
-    TryInClosureOfModelsOwnType,
     /// param block on a call
     ParamBlockOnCall,
     /// a param of another module
@@ -575,7 +573,6 @@ impl ValueForm {
         ValueForm::OptionWhosePayloadHasNoZeroIn,
         ValueForm::OptionWithoutOneTypeArgument,
         ValueForm::OutsideFunctionThatReturnsOption,
-        ValueForm::TryInClosureOfModelsOwnType,
         ValueForm::ParamBlockOnCall,
         ValueForm::ParamOfAnotherModule,
         ValueForm::ParamOfChildThatNoPlacementValue,
@@ -787,7 +784,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::OptionWhosePayloadHasNoZeroIn), text: "an `Option` whose payload has no zero in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OptionWithoutOneTypeArgument), text: "`Option` without one type argument", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OutsideFunctionThatReturnsOption), text: "`?` outside a function that returns an `Option`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::TryInClosureOfModelsOwnType), text: "`?` of a model's own `impl Try` inside a closure", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamBlockOnCall), text: "param block on a call", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamOfAnotherModule), text: "a param of another module", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamOfChildThatNoPlacementValue), text: "a param of a child that no placement value fixes", owner: RefusalOwner::Unswept },
