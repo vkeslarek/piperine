@@ -7217,7 +7217,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `digital::a_closure_that_emits_compiles_and_records` passes: an explicit closure and the right operand of a user `||` that emit, each record read (`transpile-digital`)
+- [x] `digital::a_closure_that_emits_compiles_and_records` passes: an explicit closure and the right operand of a user `||` that emit, each record read (`transpile-digital`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/digital/closures.rs`
 **Gate**: Build; Run transpile-digital

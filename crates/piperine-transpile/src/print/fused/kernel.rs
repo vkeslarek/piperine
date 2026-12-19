@@ -158,7 +158,8 @@ impl<'a> KernelPrinter<'a> {
         }
         let reads = binds.iter().any(|line| line.contains("work_"));
         let (work, row) = if reads { ("work_", "row_") } else { ("_work", "_row") };
-        let commits = if statements.contains("commits_") { "commits_" } else { "_commits" };
+        let shared = statements.contains(ExpressionPrinter::SHARE_COMMITS);
+        let commits = if shared { "member_commits_" } else if statements.contains("commits_") { "commits_" } else { "_commits" };
         let mut t = Text::new();
         t.line(&self.digital.reaction_header(k, plan, &committed));
         t.line("#[inline]");
@@ -167,12 +168,16 @@ impl<'a> KernelPrinter<'a> {
             for line in &binds {
                 t.line(line);
             }
+            if shared {
+                // a closure of the reaction makes commits: they are made in a handle the closure shares and kept for the member at the end
+                t.line("let commits_ = runtime::SharedCommits::new();");
+            }
             let name = self.digital.plan.shape().reactions.get(k).map_or("", |r| r.name.as_str());
             t.comment(&format!("{name} of body {}: a kernel, its commits applied after every triggered member ran", self.digital.body.name()), &lines.origin);
             for line in &lines.lines {
                 t.line(line);
             }
-            t.line("Ok(())");
+            t.line(if shared { "member_commits_.absorb(&commits_)" } else { "Ok(())" });
         });
         t.line("}");
         let mut text = t.finish();

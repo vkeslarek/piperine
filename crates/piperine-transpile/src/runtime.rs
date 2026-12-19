@@ -76,7 +76,7 @@ pub mod real;
 pub mod table;
 
 pub use array::{CarrierArray, ElementIndex};
-pub use commits::Commits;
+pub use commits::{Commits, SharedCommits};
 pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 pub use pin::{Carried, LevelWords};
 pub use integer::{Integer, UnsignedInteger, Unwrap};

@@ -21,11 +21,12 @@
 //! others run. Definitions are functions of the bytes they read, so the result is the full order's, whatever the
 //! calls between (a rejected step, a host write): the memo is keyed by bytes, not by calls.
 
-use piperine_abi::device::Fault;
+use piperine_abi::device::{Fault, ReactionOutcome};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::status;
 use piperine_abi::shape::index::{CommitSiteIndex, ReadPosition, WritePosition};
 
+use super::commits::SharedCommits;
 use super::pin::Carried;
 use super::tables::{LibraryTables, RowTable, TableSection};
 
@@ -676,6 +677,20 @@ impl MemberCommits {
         }
     }
 
+    /// Keeps every commit `made` holds, in the order it made them, as this member reaction's, and its `finish` when it asked for one:
+    /// a kernel whose closures make commits makes them in a `SharedCommits` and hands them over when it ends. A commit that names an
+    /// element or fires an event pin is never fused, and is a fault.
+    pub fn absorb(&mut self, made: &SharedCommits) -> Result<(), Fault> {
+        made.each_plain_commit(|statement, offset, bytes, after, record| {
+            self.keep(statement, offset, bytes.len(), after, record, |out| out.copy_from_slice(bytes));
+        })
+        .map_err(|statement| Fault::new(status::FAULT, format!("a fused commit through statement {statement} names an element or fires an event pin; it is never fused")))?;
+        if made.outcome() == ReactionOutcome::Finish {
+            self.finish(true);
+        }
+        Ok(())
+    }
+
     /// Whether a reaction of this pass asked to end the analysis.
     pub fn finished(&self) -> bool {
         self.finished
@@ -754,6 +769,25 @@ mod tests {
         let mut unit = Vec::new();
         commits.apply(&mut [0u8; 4], &SLOTS, &mut |statement, _, bytes| unit.push((statement, bytes.to_vec()))).expect("applies");
         assert_eq!(unit, [(6, vec![1]), (5, vec![2])]);
+    }
+
+    #[test]
+    fn commits_a_kernels_closure_made_are_kept_for_the_member_in_order() {
+        // a kernel whose closure makes a record makes its commits in a `SharedCommits` and hands them over when it ends: the record
+        // between two commits is kept with them, and a `finish` it asked for is the member's
+        static RECORDS: [u32; 3] = [MemberCommits::UNIT | 1, MemberCommits::UNIT | 2, MemberCommits::UNIT | 3];
+        let made = super::SharedCommits::new();
+        made.commit(0, true, 0.0);
+        made.clone().record(1, &[9]);
+        made.commit(2, false, 0.0);
+        made.finish(true);
+        let mut commits = MemberCommits::new();
+        commits.begin(&RECORDS);
+        commits.absorb(&made).expect("plain commits are kept");
+        assert!(commits.finished());
+        let mut unit = Vec::new();
+        commits.apply(&mut [0u8; 4], &SLOTS, &mut |statement, _, bytes| unit.push((statement, bytes.to_vec()))).expect("applies");
+        assert_eq!(unit, [(1, vec![1]), (3, vec![0]), (2, vec![9])], "the commits, then the record, each in the order made");
     }
 
     #[test]

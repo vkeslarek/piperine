@@ -3,6 +3,7 @@
 mod amended;
 mod carrier_arrays;
 mod carrierless;
+mod closures;
 mod digital_circuit;
 mod dpwm;
 mod environment;
