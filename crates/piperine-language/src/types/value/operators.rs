@@ -11,6 +11,7 @@ use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{AssociatedName, Callee, CheckedType, GenericValue};
 use super::float_variables::WidthChoice;
+use super::methods::ImplCandidate;
 
 /// An operator whose meaning on a library type is a trait function (H.10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -374,7 +375,11 @@ impl ExpressionTyping<'_, '_> {
         let candidates = self.operator_functions(operator, lhs_ty);
         // the impls that take the receiver, each with the self type it reads the receiver as: an impl for `G<f32>` takes a
         // `G` whose field is an open float literal, one for `G<f64>` too, and one for `G<u8>` does not (§1.4.2)
-        let receiving: Vec<(DeclarationId, CheckedType)> = candidates.iter().filter_map(|function| self.receiver_taken_by(*function, lhs_ty).map(|own| (*function, own))).collect();
+        let receiving: Vec<ImplCandidate> = candidates.iter().filter_map(|function| {
+            let own = self.receiver_taken_by(*function, lhs_ty)?;
+            let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
+            Some(ImplCandidate { entry, function: *function, own })
+        }).collect();
         let chosen = match (receiving.as_slice(), rhs) {
             ([only], _) => Some(only.clone()),
             ([], _) => None,
@@ -393,7 +398,7 @@ impl ExpressionTyping<'_, '_> {
                 return None;
             }
         };
-        let Some((function, own)) = chosen else {
+        let Some(ImplCandidate { function, own, .. }) = chosen else {
             self.operator_refused(file, span, operator, lhs_ty, rhs, candidates.is_empty());
             return None;
         };
@@ -433,36 +438,44 @@ impl ExpressionTyping<'_, '_> {
         self.state.floats.read_for_choice(&read)
     }
 
-    /// Of the `receiving` functions (each with the self type its `impl` reads the receiver as), those whose parameters after
-    /// the receiver take the arguments `args`: the arguments meet the parameters before an impl is chosen, so an argument whose
-    /// width is fixed chooses among impls the receiver alone leaves open (§1.4.2), for an operator's right operand and a trait
-    /// function called by its path alike. Empty when an argument has no type or is a closure.
-    pub(super) fn accepting_arguments(&mut self, receiving: &[(DeclarationId, CheckedType)], args: &[BodyExpressionId]) -> Vec<(DeclarationId, CheckedType)> {
-        // a closure takes its parameters' types from the type expected of it: it is not typed ahead of the choice that gives it
-        // (a literal that waits is typed here as its own form, which `fitting` reads by every width it may take)
-        if args.iter().any(|arg| self.closure_expression(*arg).is_some()) {
-            return Vec::new();
+    /// Of the `receiving` candidates, those whose function's parameters after the receiver take the arguments `args`: the
+    /// arguments meet the parameters before an impl is chosen, so an argument whose width is fixed chooses among impls the
+    /// receiver alone leaves open (§1.4.2), for an operator's right operand, a method and a trait function called by its path
+    /// alike. An argument that waits for the type its parameter gives (a closure, a variant such as `None` whose type
+    /// arguments nothing gives) or has no type yet is not weighed: it takes its type from the choice the others make, and
+    /// never vetoes it.
+    pub(super) fn accepting_arguments(&mut self, receiving: &[ImplCandidate], args: &[BodyExpressionId]) -> Vec<ImplCandidate> {
+        let mut positions: Vec<usize> = Vec::new();
+        let mut given: Vec<CheckedType> = Vec::new();
+        for (position, arg) in args.iter().enumerate() {
+            // a closure takes its parameters' types from the type expected of it: it is not typed ahead of the choice that
+            // gives it (a literal that waits is typed here as its own form, which `fitting` reads by every width it may take)
+            if self.closure_expression(*arg).is_some() || self.waiting_form(*arg).is_some_and(|form| form.needs_its_expected_type()) {
+                continue;
+            }
+            if let Some(found) = self.infer(*arg) {
+                positions.push(position);
+                given.push(found);
+            }
         }
-        let given: Option<Vec<CheckedType>> = args.iter().map(|arg| self.infer(*arg)).collect();
-        let Some(given) = given else { return Vec::new() };
-        self.fitting(&given, receiving, |this, given, (function, own): &(DeclarationId, CheckedType)| this.accepts_arguments(*function, own, given))
+        self.fitting(&given, receiving, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, &positions))
     }
 
     /// `E0181`: the `accepting` `impl`s of the operator's trait for `lhs_ty`, each with the self type it reads `lhs_ty` as, take
     /// the operands, whose types nothing fixed (§1.4.4): each is named by its right operand's type, and by its self type when
     /// they differ (the receiver's open float width is what is ambiguous, §1.4.2).
-    fn two_operator_impls(&mut self, span: Span, file: FileId, operator: OperatorTrait, lhs_ty: &CheckedType, accepting: &[(DeclarationId, CheckedType)]) {
+    fn two_operator_impls(&mut self, span: Span, file: FileId, operator: OperatorTrait, lhs_ty: &CheckedType, accepting: &[ImplCandidate]) {
         let trait_name = self.operator_trait_name(operator);
-        let one_self = accepting.windows(2).all(|pair| pair[0].1 == pair[1].1);
+        let one_self = accepting.windows(2).all(|pair| pair[0].own == pair[1].own);
         let design = self.state.design;
-        let named: Vec<String> = accepting.iter().map(|(function, own)| {
+        let named: Vec<String> = accepting.iter().map(|ImplCandidate { function, own, .. }| {
             let rhs = self.declared_signature(*function).and_then(|(params, _)| params.get(1).map(|rhs| rhs.source_name(design)));
             let written = rhs.map_or_else(|| trait_name.clone(), |rhs| format!("{trait_name}<{rhs}>"));
             if one_self { format!("`{written}`") } else { format!("`{written}` for `{}`", own.source_name(design)) }
         }).collect();
         let message = if one_self {
             // named by the self type the impls are written for, never the receiver's default reading (`G<f64>` for an open `G`)
-            let own = accepting.first().map_or_else(|| lhs_ty.clone(), |(_, own)| own.clone());
+            let own = accepting.first().map_or_else(|| lhs_ty.clone(), |candidate| candidate.own.clone());
             format!("the impls {} of `{}` each take the right operand of `{}`, whose type nothing fixes: the operator is ambiguous (§1.4.4)", named.join(" and "), own.source_name(design), operator.symbol())
         } else {
             format!("the impls {} each take the operands of `{}`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)", named.join(" and "), operator.symbol())

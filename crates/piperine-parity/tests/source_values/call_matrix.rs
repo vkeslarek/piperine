@@ -1,18 +1,31 @@
-//! The call matrix of merge point 4g round 5 (§1.4.2, §3.7.8, §3.8.7): every call form (a generic function, a generic method,
-//! a method of a generic `impl`, a trait path, UFCS of both methods, the dot, `==`) × the float width of its operands (all
-//! open, the first or a later one fixed as `f32` or `f64`) × the impls (`G<f32>` alone, or with `G<f64>` in both orders) ×
-//! the method (written, or the trait's default over it), each cell an expected value or code written from the rule in
+//! The call matrix of merge point 4g (rounds 5 and 6; §1.4.2, §3.7.8, §3.8.7): every call form (a generic function, a generic
+//! method, a method of a generic `impl`, a trait path, UFCS of both methods, the dot, `==`, a generic method of the trait, a
+//! closure argument, a generic trait `Tg<R>` with its argument fixed or open) × the float width of its operands (all open,
+//! the first or a later one fixed as `f32` or `f64`) × the impls (`G<f32>` alone, or with `G<f64>` in both orders) × the
+//! method (written, or the trait's default over it), each cell an expected value or code written from the rule in
 //! `tests/fixes/call_matrix.tsv`, never read back. A cell with a value runs in a param value, an analog body and a reaction;
 //! a cell with a code is refused by that one code in all three, and no cell is silent.
 //!
 //! The rule each cell is written from: a candidate is an `impl`, never a function (a default method is the method of each
-//! `impl` that does not write it); the receiver meets the self type and every argument its parameter before any choice;
-//! then the one `impl` left runs. The `f32` impls are reversed (`0.1` against `0.1` is false: 2), the `f64` ones are not (1).
-//! With both impls: all open is `E0181`; a width fixed anywhere, first or later, runs its impl (2 or 1). With the `f32` impl
-//! alone: open or `f32` runs it (2); `f64` leaves no impl: a bound is `E0187`, and a call that dispatches by its receiver gets
-//! the code of its form when the receiver is fixed (`E0187` by a trait path, `E0161` by the dot, `E0180` for `==`, §1.5 and
-//! §3.7.8) and `E0180` when the open receiver is read by the one impl and a later `f64` argument does not match it.
-
+//! `impl` that does not write it); every parameter of the callee's signature is a fresh variable when an `impl` is weighed
+//! (`Self` the `impl`'s self type, the trait's parameters the `impl`'s trait arguments, the method's own parameters what the
+//! argument holds); the receiver meets the self type and every argument its parameter before any choice, an argument that
+//! waits for its type (a closure) not weighed; then the one `impl` left runs. The `f32` impls are reversed (`0.1` against
+//! `0.1` is false: 2), the `f64` ones are not (1). With both impls: all open is `E0181` (two `impl`s take an open float
+//! literal, the part I row of `E0181`); a width fixed anywhere, first or later, runs its impl (2 or 1). With the `f32` impl
+//! alone: open or `f32` runs it (2). An `f64`, first or later, leaves no impl, so the width is `f64`, which the position then
+//! refuses (§1.4.2), each form by its own code:
+//! - a bound (a generic function, a generic method, a method of a generic `impl`, their UFCS): `G<f64>` does not satisfy the
+//!   bound, `E0187` (§3.8, the part I row of `E0187`);
+//! - a trait path: `G<f64>` does not implement the trait, `E0187` (as `Shared::others(x)` is, the `E0224` row of §2);
+//! - the dot: `G<f64>` has no such method, `E0161` (as `x.others()` is, the `E0224` row of §2, §3.7.8);
+//! - `==`: operands the operator does not accept, `E0180` (the part I row of `E0180`, §1.5).
+//!
+//! The `mixed` cells are written by hand from the same rule, over `call_matrix_mixed.msl`: an `impl` that takes a default and
+//! one that writes the method are two candidates, so an open receiver both take is `E0181`, and a width fixed anywhere runs
+//! the one it leaves (32 by the default, 640 by the written method); a default of a generic trait reads the trait's
+//! parameters as the arguments of the `impl` that gives it (`Ts<f32>`, `Ts<f64>`), so `s(1.0f32)` and `s(1.0f64)` run the
+//! two `impl`s (672), and an open argument both take is `E0181`.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -121,7 +134,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 225, "fifteen calls × five widths × three impl sets");
+    assert_eq!(cells.len(), 479, "thirty-one calls × five widths × three impl sets, and fourteen mixed cells");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench
@@ -134,7 +147,7 @@ fn every_call_form_of_the_matrix_meets_the_rule() {
         }
     }
     // the cells with a value: all of one impl set in one design, by value in a param value, an analog body and a reaction
-    for impls in ["one", "two", "two_reversed"] {
+    for impls in ["one", "two", "two_reversed", "mixed"] {
         let rows: Vec<&MatrixCell> = cells.iter().filter(|cell| cell.impls == impls && cell.value().is_some()).collect();
         let project = CallMatrix::project(impls, &CallMatrix::items(impls), &rows);
         for top in ["BenchP", "BenchB"] {

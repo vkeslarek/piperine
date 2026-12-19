@@ -1,0 +1,14 @@
+// The items of the `mixed` cells of the call matrix (merge point 4g round 6): a generic trait `Tr<R>` whose impl for `G<f32>`
+// takes the default `m` and whose impl for `G<f64>` writes it, a generic default `d<U>` of `Gd` taken by `G<f32>` and
+// written by `G<f64>`, and a generic trait `Ts<R>` whose impls write other arguments (`Ts<f32>`, `Ts<f64>`) and both take
+// the default `s`. A candidate is an `impl`: the one that takes the default and the one that writes the method are two.
+struct G<T> { v: T }
+trait Tr<R> { fn k(self) -> f64; fn m(self, o: R) -> f64 { self.k() } }
+impl Tr<f32> for G<f32> { fn k(self) -> f64 { 32.0 } }
+impl Tr<f32> for G<f64> { fn k(self) -> f64 { 64.0 } fn m(self, o: f32) -> f64 { 640.0 } }
+trait Gd { fn j(self) -> f64; fn d<U>(self, o: Self, u: U) -> f64 { self.j() } }
+impl Gd for G<f32> { fn j(self) -> f64 { 32.0 } }
+impl Gd for G<f64> { fn j(self) -> f64 { 64.0 } fn d<U>(self, o: G<f64>, u: U) -> f64 { 640000.0 } }
+trait Ts<R> { fn q(self) -> f64; fn s(self, o: R) -> f64 { self.q() } }
+impl Ts<f32> for G<f32> { fn q(self) -> f64 { 32.0 } }
+impl Ts<f64> for G<f64> { fn q(self) -> f64 { 64.0 } }

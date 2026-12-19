@@ -15,6 +15,7 @@ use super::call::CallParameters;
 use crate::types::generics::inference::{BoundedCall, Inference};
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
+use crate::types::{TraitArguments, GenericSignature};
 use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericValue, Instantiation, Length, MethodCandidates, Nominal, Substitution};
 
 /// How `open_receiver_choice` words the `E0181` of a call whose receiver two impls take: what is given the open float
@@ -24,6 +25,19 @@ pub(super) struct OpenReceiverRefusal {
     pub(super) named: String,
     /// The label at the call's span.
     pub(super) label: &'static str,
+}
+
+/// One alternative of a call that chooses among `impl`s (§1.4.2): the `impl` (`None` for a function whose owner is no
+/// `impl`), the function it gives the call (its own or the trait's default) and the self type it reads the receiver as. The
+/// candidate is the `impl`, never the function: a default method is the method of each `impl` that does not write it.
+#[derive(Clone)]
+pub(super) struct ImplCandidate {
+    /// The `impl` that gives the function.
+    pub(super) entry: Option<DeclarationId>,
+    /// The function the `impl` gives the call.
+    pub(super) function: DeclarationId,
+    /// The self type the `impl` reads the receiver as.
+    pub(super) own: CheckedType,
 }
 
 impl ExpressionTyping<'_, '_> {
@@ -117,7 +131,7 @@ impl ExpressionTyping<'_, '_> {
         let declared = self.modules().carrier_named(first.value).unwrap_or_else(|| read_ty.clone());
         let Ok(declared) = self.trait_path_receiver(expr, function, &declared, rest) else {
             for arg in rest {
-                self.infer(arg.value);
+                self.infer_refused_argument(arg.value);
             }
             return None;
         };
@@ -134,7 +148,7 @@ impl ExpressionTyping<'_, '_> {
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             self.ambiguous_method(expr, recv_ty, &name, items);
             for arg in rest {
-                self.infer(arg.value);
+                self.infer_refused_argument(arg.value);
             }
             return None;
         }
@@ -143,7 +157,7 @@ impl ExpressionTyping<'_, '_> {
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", read_ty.name(self.checker.state.design)), "a type that does not implement the trait");
             for arg in rest {
-                self.infer(arg.value);
+                self.infer_refused_argument(arg.value);
             }
             return None;
         };
@@ -189,16 +203,16 @@ impl ExpressionTyping<'_, '_> {
     /// `declared`, with the function and the self type the `impl` reads the receiver as. A candidate is the `impl`, never the
     /// function: a trait's default method is one function that every `impl` not writing it gives, and each such `impl` is
     /// its own alternative (§1.4.2).
-    pub(super) fn impls_taking_receiver(&mut self, declared: &CheckedType, candidates: &[(DeclarationId, DeclarationId)]) -> Vec<(DeclarationId, CheckedType)> {
+    pub(super) fn impls_taking_receiver(&mut self, declared: &CheckedType, candidates: &[(DeclarationId, DeclarationId)]) -> Vec<ImplCandidate> {
         let mut entries: Vec<DeclarationId> = Vec::new();
-        let mut receiving: Vec<(DeclarationId, CheckedType)> = Vec::new();
+        let mut receiving: Vec<ImplCandidate> = Vec::new();
         for (entry, item) in candidates {
             if entries.contains(entry) {
                 continue;
             }
             entries.push(*entry);
             if let Some((own, _)) = BoundCheck::new(self).impl_takes(*entry, declared) {
-                receiving.push((*item, own));
+                receiving.push(ImplCandidate { entry: Some(*entry), function: *item, own });
             }
         }
         receiving
@@ -206,19 +220,14 @@ impl ExpressionTyping<'_, '_> {
 
     /// The receiver type `declared`, which holds an open float width, once the call `expr` has chosen among the functions
     /// `receiving` (each with the self type its `impl` reads the receiver as) by the one choice of a float width
-    /// (`FloatVariables::choose`): when more than one takes the receiver, the arguments `args` meet the parameters first and
-    /// keep those whose parameters take them (`accepting_arguments`), so an argument fixed after an open receiver chooses as a
-    /// fixed receiver does (§1.4.2). The one left settles the widths it fixes; the bounds of its `impl`'s parameters choose in
-    /// the one check of the call (`GenericsSolver::call_bounds_hold`). Two left are `E0181` naming them, worded by `refusal`:
-    /// `Err` after it; none leaves the default `f64`.
-    pub(super) fn open_receiver_choice(&mut self, expr: BodyExpressionId, declared: &CheckedType, mut receiving: Vec<(DeclarationId, CheckedType)>, args: &[BodyExpressionId], refusal: &OpenReceiverRefusal) -> Result<CheckedType, ()> {
-        if receiving.len() > 1 && !args.is_empty() {
-            let accepting = self.accepting_arguments(&receiving, args);
-            if !accepting.is_empty() {
-                receiving = accepting;
-            }
-        }
-        match self.state.floats.choose(declared, receiving.into_iter().map(|(_, own)| own).collect()) {
+    /// (`FloatVariables::choose`): the arguments `args` meet the parameters first and keep the `impl`s whose parameters take
+    /// them (`accepting_arguments`), so an argument fixed after an open receiver chooses as a fixed receiver does (§1.4.2). The
+    /// one left settles the widths it fixes; the bounds of its `impl`'s parameters choose in the one check of the call
+    /// (`GenericsSolver::call_bounds_hold`). Two left are `E0181` naming them, worded by `refusal`: `Err` after it. None left,
+    /// the width is the default `f64`, which the position then refuses (§1.4.2): `E0161` by the dot, `E0187` by a trait path.
+    pub(super) fn open_receiver_choice(&mut self, expr: BodyExpressionId, declared: &CheckedType, receiving: Vec<ImplCandidate>, args: &[BodyExpressionId], refusal: &OpenReceiverRefusal) -> Result<CheckedType, ()> {
+        let receiving = if args.is_empty() { receiving } else { self.accepting_arguments(&receiving, args) };
+        match self.state.floats.choose(declared, receiving.into_iter().map(|candidate| candidate.own).collect()) {
             WidthChoice::Chosen(read) => Ok(self.state.floats.read_for_choice(&read)),
             WidthChoice::Untaken(read) => Ok(read),
             WidthChoice::Several(several) => {
@@ -388,9 +397,14 @@ impl ExpressionTyping<'_, '_> {
         }
         let given: Option<Vec<CheckedType>> = rest.iter().map(|argument| self.infer(argument.value)).collect();
         let given = given?;
-        let taking = self.fitting(&given, items, |this, given, function: &DeclarationId| this.accepts_arguments(*function, recv_ty, given));
+        let positions: Vec<usize> = (0..given.len()).collect();
+        let candidates: Vec<ImplCandidate> = items.iter().map(|function| {
+            let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
+            ImplCandidate { entry, function: *function, own: recv_ty.clone() }
+        }).collect();
+        let taking = self.fitting(&given, &candidates, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, &positions));
         match taking.as_slice() {
-            [one] => Some(*one),
+            [one] => Some(one.function),
             _ => None,
         }
     }
@@ -469,27 +483,46 @@ impl ExpressionTyping<'_, '_> {
         self.state.design.language_items().item(declared).filter(|item| item.is_carrier_method()).and_then(Builtin::of)
     }
 
-    /// Whether the parameters after `self` of the `impl` function `function` take values of the types `given` once the
-    /// `impl`'s parameters are read from the receiver's type `recv_ty` and from `given`: how a call picks among the `impl`s
-    /// of one trait for one type that differ in the trait's arguments (`Shl<UInt<M>>`, `Shl<Int<M>>`), the operator's and
-    /// the method's alike. A trait's own (default) function reads `Self` as `recv_ty`.
-    pub(super) fn accepts_arguments(&mut self, function: DeclarationId, recv_ty: &CheckedType, given: &[CheckedType]) -> bool {
-        let Some((params, _)) = self.declared_signature(function) else { return false };
+    /// Whether the parameters after `self` of the function the `candidate` gives take the arguments `given`, each the type of
+    /// the argument at the position `positions` gives it: how a call picks among the `impl`s that take its receiver (§1.4.2),
+    /// the operator's and the method's alike. Every parameter of the callee's signature is a fresh variable first: `Self` the
+    /// self type the candidate reads the receiver as, the trait's parameters the trait arguments its `impl` writes (a default
+    /// of `Tr<R>` read in `impl Tr<f32>`), a generic `impl`'s parameters what the receiver and the arguments give them, and a
+    /// parameter still open after that (the method's own `U`) whatever the argument holds there.
+    pub(super) fn accepts_arguments(&mut self, candidate: &ImplCandidate, given: &[CheckedType], positions: &[usize]) -> bool {
+        let Some((params, _)) = self.declared_signature(candidate.function) else { return false };
         let Some((own, wanted)) = params.split_first() else { return false };
-        let generic_owner = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(*owner).generics_span.is_some());
-        // a trait's own (default) function reads `Self` as the receiver of the `impl` that gives it
-        let trait_owner = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Trait(_)));
-        if let Some(owner) = trait_owner {
-            let mut as_self = Substitution::new();
-            as_self.bind(owner, GenericValue::Type(recv_ty.clone()));
-            return given.iter().zip(wanted).all(|(given, wanted)| given.fits(&as_self.apply(wanted)));
+        let wanted: Vec<CheckedType> = positions.iter().filter_map(|position| wanted.get(*position).cloned()).collect();
+        if wanted.len() != given.len() {
+            return false;
         }
-        let Some(owner) = generic_owner else { return given.iter().zip(wanted).all(|(given, wanted)| given.fits(wanted)) };
-        let signature = self.generics().generic_signature(owner);
-        let mut inference = Inference::new(&signature);
-        inference.unify(own, recv_ty);
-        given.iter().zip(wanted).for_each(|(given, wanted)| inference.unify(wanted, given));
-        given.iter().zip(wanted).all(|(given, wanted)| given.fits(&inference.found().apply(wanted)))
+        let substitution = self.candidate_substitution(candidate, own, &wanted, given);
+        given.iter().zip(&wanted).all(|(given, wanted)| given.fits(&substitution.apply(wanted).with_open_parameters_from(given)))
+    }
+
+    /// What the parameters of the function of `candidate` stand for at the call, its `self` parameter declared as `own` and
+    /// its later parameters `wanted` met by `given`: a trait's default reads `Self` as the candidate's self type and the
+    /// trait's parameters as the arguments its `impl` writes; a generic `impl`'s function reads its `impl`'s parameters from
+    /// the receiver and the arguments; any other function has none to read.
+    fn candidate_substitution(&mut self, candidate: &ImplCandidate, own: &CheckedType, wanted: &[CheckedType], given: &[CheckedType]) -> Substitution {
+        let design = self.state.design;
+        let Some(owner) = design.declaration_data(candidate.function).parent else { return Substitution::new() };
+        match design.declaration_data(owner).kind {
+            DeclarationKind::Trait(_) => {
+                let arguments = candidate.entry.and_then(|entry| BoundCheck::new(self).impl_header(entry, owner, &candidate.own)).map_or_else(Vec::new, |(_, arguments)| arguments);
+                let mut as_impl = Substitution::of(&GenericSignature::of(design, owner), &arguments);
+                as_impl.bind(owner, GenericValue::Type(candidate.own.clone()));
+                as_impl
+            }
+            DeclarationKind::Impl(_) if design.declaration_data(owner).generics_span.is_some() => {
+                let signature = self.generics().generic_signature(owner);
+                let mut inference = Inference::new(&signature);
+                inference.unify(own, &candidate.own);
+                given.iter().zip(wanted).for_each(|(given, wanted)| inference.unify(wanted, given));
+                inference.found().clone()
+            }
+            _ => Substitution::new(),
+        }
     }
 
     /// `E0161` at the expression `expr` when it uses the member `member` and the member is private to the declaration that
@@ -610,16 +643,22 @@ impl ExpressionTyping<'_, '_> {
         let (own, rest) = params.split_first()?;
         let (mut substitution, instantiation) = self.impl_substitution(function, (own, rest), (recv_ty, args), (file, span))?;
         // a call through a bound that writes the trait's arguments (`C: Convert<f64>`): they stand for the trait's parameters
-        if let Some(bound) = self.state.generics.take_bound_substitution() {
+        let through_bound = self.state.generics.take_bound_substitution();
+        if let Some(bound) = &through_bound {
             for (parameter, value) in bound.entries() {
                 substitution.bind(parameter, value.clone());
             }
         }
-        // a function a trait declares has `Self` for its receiver: the receiver's type stands for it
+        // a function a trait declares has `Self` for its receiver: the receiver's type stands for it, and the trait's own
+        // parameters for the arguments of the `impl` that gives it the default (§3.7.8)
         if let CheckedType::Param(owner) = own
             && matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Trait(_))
         {
             substitution.bind(*owner, GenericValue::Type(recv_ty.clone()));
+            if through_bound.is_none() && !matches!(recv_ty, CheckedType::Param(_)) {
+                let given = self.default_trait_arguments(expr, function, recv_ty, args)?;
+                given.entries().for_each(|(parameter, value)| substitution.bind(parameter, value.clone()));
+            }
         } else if !recv_ty.is_receiver_of(&substitution.apply(own)) {
             self.checker.mismatch(file, self.checker.state.design.expression_node(recv).span, own, recv_ty);
         }
@@ -631,6 +670,39 @@ impl ExpressionTyping<'_, '_> {
             params = params.into_iter().map(|param| self.settle_repr_width(*owner, recv_ty, param)).collect();
         }
         Some(CalledSignature { params, result, instantiation, substitution })
+    }
+
+    /// What the parameters of the generic trait that declares the default `function` stand for at the call `expr` on a receiver
+    /// of the concrete type `recv_ty`: the arguments of the one `impl` of the trait for `recv_ty` that gives the default and whose
+    /// parameters take the arguments `args` (`impl Tr<f32> for G<f32>` reads `R` of `fn m(self, o: R)` as `f32`), recorded as the
+    /// call's trait arguments so the elaborator runs that `impl`'s default. Two such `impl`s are `E0181` naming none of the
+    /// float widths (§1.4.2): `None` after it. Empty for a trait with no parameters; when no `impl` takes the arguments, the
+    /// first one's, whose mismatch the arguments then report.
+    fn default_trait_arguments(&mut self, expr: BodyExpressionId, function: DeclarationId, recv_ty: &CheckedType, args: &[BodyArgument]) -> Option<Substitution> {
+        let owner = self.state.design.declaration_data(function).parent?;
+        let signature = GenericSignature::of(self.state.design, owner);
+        if signature.parameters().is_empty() {
+            return Some(Substitution::new());
+        }
+        let table = std::rc::Rc::clone(&self.state.traits);
+        let entries = table.implementations(function, recv_ty, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound));
+        let giving: Vec<ImplCandidate> = entries.into_iter().filter(|(entry, item)| *item == function && BoundCheck::new(self).self_type_admits(*entry, recv_ty)).map(|(entry, _)| ImplCandidate { entry: Some(entry), function, own: recv_ty.clone() }).collect();
+        let values: Vec<BodyExpressionId> = args.iter().map(|arg| arg.value).collect();
+        let accepting = if giving.len() > 1 { self.accepting_arguments(&giving, &values) } else { giving.clone() };
+        let chosen = match accepting.as_slice() {
+            [one] => one.clone(),
+            [] => giving.first()?.clone(),
+            _ => {
+                let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+                let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+                let message = format!("more than one `impl` of the trait gives `{}` the default `{name}` and takes the arguments of the call: the call is ambiguous (§1.4.2)", recv_ty.source_name(self.state.design));
+                self.coded(file, "E0181", span, message, "more than one impl gives the method");
+                return None;
+            }
+        };
+        let (_, values) = BoundCheck::new(self).impl_header(chosen.entry?, owner, recv_ty)?;
+        self.state.result.bound_arguments.insert(expr, TraitArguments { values: values.clone(), through: Substitution::new() });
+        Some(Substitution::of(&signature, &values))
     }
 
     /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of the concrete `receiver` (§2): the

@@ -665,7 +665,7 @@ impl ExpressionTyping<'_, '_> {
         let diagnostic = crate::msl::Diagnostic::new("E0161", message, method.span, format!("`{type_name}` has no such method (Appendix H)"));
         self.report(file, removed_help.map_or(diagnostic.clone(), |help| diagnostic.with_help(help)));
         for arg in args {
-            self.infer(arg.value);
+            self.infer_refused_argument(arg.value);
         }
         return None;
     }

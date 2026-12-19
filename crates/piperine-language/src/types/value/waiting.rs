@@ -32,6 +32,17 @@ pub(in crate::types) enum WaitingForm {
 }
 
 impl WaitingForm {
+    /// Whether the form has no type to weigh an `impl` by until its expected type gives one: a variant whose type arguments
+    /// its fields leave open (`None`), or a tuple or an array with such a part. A literal has its own forms to weigh.
+    pub(in crate::types) fn needs_its_expected_type(&self) -> bool {
+        match self {
+            WaitingForm::Integer | WaitingForm::Float => false,
+            WaitingForm::Variant { payload: None, .. } => true,
+            WaitingForm::Variant { payload: Some((_, form)), .. } => form.needs_its_expected_type(),
+            WaitingForm::Tuple(parts) | WaitingForm::Array(parts) => parts.iter().flatten().any(WaitingForm::needs_its_expected_type),
+        }
+    }
+
     /// Whether the form is a float literal with no suffix, or a variant holding one (`Some(1.5)`): it has the type `Float<_>`
     /// (or the enum over it) of its own, whose width is an inference variable (§1.4.4), so only the enum's choice waits in it.
     pub(in crate::types) fn is_float_literal(&self) -> bool {

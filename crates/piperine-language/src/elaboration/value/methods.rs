@@ -26,8 +26,16 @@ impl ValueLowering<'_, '_, '_> {
             let (ty, result, span) = (self.typed(receiver)?, self.typed(expr), self.state.design.expression_node(expr).span);
             return self.encode_levels(scope, receiver, &ty, result, span, origin);
         }
-        let mut impl_arguments = if self.is_generic_impl_item(function) { self.method_impl_arguments(scope, expr, function, receiver)? } else { Vec::new() };
-        // a generic method runs for its own arguments too, after its `impl`'s (§3.8.5)
+        // a trait's own function runs for the type of its receiver, which is `Self` there, and the trait's arguments its `impl`
+        // gives; a function of a generic `impl` for the `impl`'s arguments
+        let mut impl_arguments = if self.is_trait_function(function) {
+            self.trait_function_instance(scope, expr, function, receiver)?
+        } else if self.is_generic_impl_item(function) {
+            self.method_impl_arguments(scope, expr, function, receiver)?
+        } else {
+            Vec::new()
+        };
+        // a generic method runs for its own arguments too, after its `impl`'s or its trait's (§3.8.5)
         if let Some(own) = self.state.types.method_arguments(expr).map(<[_]>::to_vec) {
             let span = self.state.design.expression_node(expr).span;
             for value in &own {
@@ -42,8 +50,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         // a method called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated {
-            let instance = if self.is_trait_function(function) { self.trait_function_instance(scope, expr, function, receiver)? } else { impl_arguments };
-            return self.analog().expand_method_call(scope, expr, function, slots, instance);
+            return self.analog().expand_method_call(scope, expr, function, slots, impl_arguments);
         }
         // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`handles.rs`)
         if self.digital().is_inlined(function) {
@@ -58,9 +65,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         // an `Option` parameter takes its two halves, one left out `(false, zero)`, as a function's does (`lower_arguments`)
         let lowered = self.lower_slots(scope, expr, function, &slots)?;
-        // a trait's own function runs for the type of its receiver, which is `Self` there
-        let instance = if self.is_trait_function(function) { self.trait_function_instance(scope, expr, function, receiver)? } else { impl_arguments };
-        let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
+        let (id, ret) = self.functions().request_instance(function, impl_arguments, Half::Whole)?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
     }
 

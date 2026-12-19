@@ -47,6 +47,15 @@ impl ExpressionTyping<'_, '_> {
         matches!(&self.state.design.expression_node(expr).kind, BodyExpressionKind::Closure { params, .. } if params.iter().any(|p| p.value_type.is_none_or(|t| self.has_placeholder(t))))
     }
 
+    /// Types the argument `expr` of a call already refused, so its own mistakes are still reported: a closure whose parameters
+    /// wait for the type the refused parameter would give has none to take, and is left untyped rather than refused again.
+    pub(in crate::types) fn infer_refused_argument(&mut self, expr: BodyExpressionId) {
+        if self.closure_expression(expr).is_some_and(|closure| self.has_open_parameter(closure)) {
+            return;
+        }
+        self.infer(expr);
+    }
+
     /// A closure written where its position expects no type: every parameter must be written. Its
     /// parameters take the annotations; one left open is `E0181`, since only a `let` that is
     /// followed by a call can find it (`defer_closure`).

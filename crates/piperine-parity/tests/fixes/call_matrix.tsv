@@ -33,12 +33,12 @@ one	trait_path	written	open	Sm::eqq(G { v: 0.1 }, G { v: 0.1 })	2
 one	trait_path	written	first32	Sm::eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
 one	trait_path	written	later32	Sm::eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
 one	trait_path	written	first64	Sm::eqq(G { v: 0.1f64 }, G { v: 0.1 })	E0187
-one	trait_path	written	later64	Sm::eqq(G { v: 0.1 }, G { v: 0.1f64 })	E0180
+one	trait_path	written	later64	Sm::eqq(G { v: 0.1 }, G { v: 0.1f64 })	E0187
 one	trait_path	default	open	Sm::same(G { v: 0.1 }, G { v: 0.1 })	2
 one	trait_path	default	first32	Sm::same(G { v: 0.1f32 }, G { v: 0.1 })	2
 one	trait_path	default	later32	Sm::same(G { v: 0.1 }, G { v: 0.1f32 })	2
 one	trait_path	default	first64	Sm::same(G { v: 0.1f64 }, G { v: 0.1 })	E0187
-one	trait_path	default	later64	Sm::same(G { v: 0.1 }, G { v: 0.1f64 })	E0180
+one	trait_path	default	later64	Sm::same(G { v: 0.1 }, G { v: 0.1f64 })	E0187
 one	ufcs_method	written	open	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1 })	2
 one	ufcs_method	written	first32	H::h_eqq(H { k: 1.0 }, G { v: 0.1f32 }, G { v: 0.1 })	2
 one	ufcs_method	written	later32	H::h_eqq(H { k: 1.0 }, G { v: 0.1 }, G { v: 0.1f32 })	2
@@ -63,17 +63,97 @@ one	dot	written	open	(G { v: 0.1 }).eqq(G { v: 0.1 })	2
 one	dot	written	first32	(G { v: 0.1f32 }).eqq(G { v: 0.1 })	2
 one	dot	written	later32	(G { v: 0.1 }).eqq(G { v: 0.1f32 })	2
 one	dot	written	first64	(G { v: 0.1f64 }).eqq(G { v: 0.1 })	E0161
-one	dot	written	later64	(G { v: 0.1 }).eqq(G { v: 0.1f64 })	E0180
+one	dot	written	later64	(G { v: 0.1 }).eqq(G { v: 0.1f64 })	E0161
 one	dot	default	open	(G { v: 0.1 }).same(G { v: 0.1 })	2
 one	dot	default	first32	(G { v: 0.1f32 }).same(G { v: 0.1 })	2
 one	dot	default	later32	(G { v: 0.1 }).same(G { v: 0.1f32 })	2
 one	dot	default	first64	(G { v: 0.1f64 }).same(G { v: 0.1 })	E0161
-one	dot	default	later64	(G { v: 0.1 }).same(G { v: 0.1f64 })	E0180
+one	dot	default	later64	(G { v: 0.1 }).same(G { v: 0.1f64 })	E0161
 one	operator	written	open	G { v: 0.1 } == G { v: 0.1 }	2
 one	operator	written	first32	G { v: 0.1f32 } == G { v: 0.1 }	2
 one	operator	written	later32	G { v: 0.1 } == G { v: 0.1f32 }	2
 one	operator	written	first64	G { v: 0.1f64 } == G { v: 0.1 }	E0180
 one	operator	written	later64	G { v: 0.1 } == G { v: 0.1f64 }	E0180
+one	generic_trait_method_dot	written	open	(G { v: 0.1 }).gw(G { v: 0.1 }, 5u8)	2
+one	generic_trait_method_dot	written	first32	(G { v: 0.1f32 }).gw(G { v: 0.1 }, 5u8)	2
+one	generic_trait_method_dot	written	later32	(G { v: 0.1 }).gw(G { v: 0.1f32 }, 5u8)	2
+one	generic_trait_method_dot	written	first64	(G { v: 0.1f64 }).gw(G { v: 0.1 }, 5u8)	E0161
+one	generic_trait_method_dot	written	later64	(G { v: 0.1 }).gw(G { v: 0.1f64 }, 5u8)	E0161
+one	generic_trait_method_dot	default	open	(G { v: 0.1 }).gd(G { v: 0.1 }, 5u8)	2
+one	generic_trait_method_dot	default	first32	(G { v: 0.1f32 }).gd(G { v: 0.1 }, 5u8)	2
+one	generic_trait_method_dot	default	later32	(G { v: 0.1 }).gd(G { v: 0.1f32 }, 5u8)	2
+one	generic_trait_method_dot	default	first64	(G { v: 0.1f64 }).gd(G { v: 0.1 }, 5u8)	E0161
+one	generic_trait_method_dot	default	later64	(G { v: 0.1 }).gd(G { v: 0.1f64 }, 5u8)	E0161
+one	generic_trait_method_path	written	open	Sm::gw(G { v: 0.1 }, G { v: 0.1 }, true)	2
+one	generic_trait_method_path	written	first32	Sm::gw(G { v: 0.1f32 }, G { v: 0.1 }, true)	2
+one	generic_trait_method_path	written	later32	Sm::gw(G { v: 0.1 }, G { v: 0.1f32 }, true)	2
+one	generic_trait_method_path	written	first64	Sm::gw(G { v: 0.1f64 }, G { v: 0.1 }, true)	E0187
+one	generic_trait_method_path	written	later64	Sm::gw(G { v: 0.1 }, G { v: 0.1f64 }, true)	E0187
+one	generic_trait_method_path	default	open	Sm::gd(G { v: 0.1 }, G { v: 0.1 }, true)	2
+one	generic_trait_method_path	default	first32	Sm::gd(G { v: 0.1f32 }, G { v: 0.1 }, true)	2
+one	generic_trait_method_path	default	later32	Sm::gd(G { v: 0.1 }, G { v: 0.1f32 }, true)	2
+one	generic_trait_method_path	default	first64	Sm::gd(G { v: 0.1f64 }, G { v: 0.1 }, true)	E0187
+one	generic_trait_method_path	default	later64	Sm::gd(G { v: 0.1 }, G { v: 0.1f64 }, true)	E0187
+one	closure_dot	written	open	(G { v: 0.1 }).cw(G { v: 0.1 }, |x| x + 1.0)	2
+one	closure_dot	written	first32	(G { v: 0.1f32 }).cw(G { v: 0.1 }, |x| x + 1.0)	2
+one	closure_dot	written	later32	(G { v: 0.1 }).cw(G { v: 0.1f32 }, |x| x + 1.0)	2
+one	closure_dot	written	first64	(G { v: 0.1f64 }).cw(G { v: 0.1 }, |x| x + 1.0)	E0161
+one	closure_dot	written	later64	(G { v: 0.1 }).cw(G { v: 0.1f64 }, |x| x + 1.0)	E0161
+one	closure_dot	default	open	(G { v: 0.1 }).cd(G { v: 0.1 }, |x| x + 1.0)	2
+one	closure_dot	default	first32	(G { v: 0.1f32 }).cd(G { v: 0.1 }, |x| x + 1.0)	2
+one	closure_dot	default	later32	(G { v: 0.1 }).cd(G { v: 0.1f32 }, |x| x + 1.0)	2
+one	closure_dot	default	first64	(G { v: 0.1f64 }).cd(G { v: 0.1 }, |x| x + 1.0)	E0161
+one	closure_dot	default	later64	(G { v: 0.1 }).cd(G { v: 0.1f64 }, |x| x + 1.0)	E0161
+one	closure_path	written	open	Sm::cw(G { v: 0.1 }, G { v: 0.1 }, |x| x + 1.0)	2
+one	closure_path	written	first32	Sm::cw(G { v: 0.1f32 }, G { v: 0.1 }, |x| x + 1.0)	2
+one	closure_path	written	later32	Sm::cw(G { v: 0.1 }, G { v: 0.1f32 }, |x| x + 1.0)	2
+one	closure_path	written	first64	Sm::cw(G { v: 0.1f64 }, G { v: 0.1 }, |x| x + 1.0)	E0187
+one	closure_path	written	later64	Sm::cw(G { v: 0.1 }, G { v: 0.1f64 }, |x| x + 1.0)	E0187
+one	closure_path	default	open	Sm::cd(G { v: 0.1 }, G { v: 0.1 }, |x| x + 1.0)	2
+one	closure_path	default	first32	Sm::cd(G { v: 0.1f32 }, G { v: 0.1 }, |x| x + 1.0)	2
+one	closure_path	default	later32	Sm::cd(G { v: 0.1 }, G { v: 0.1f32 }, |x| x + 1.0)	2
+one	closure_path	default	first64	Sm::cd(G { v: 0.1f64 }, G { v: 0.1 }, |x| x + 1.0)	E0187
+one	closure_path	default	later64	Sm::cd(G { v: 0.1 }, G { v: 0.1f64 }, |x| x + 1.0)	E0187
+one	generic_trait_fixed_dot	written	open	(G { v: 0.1 }).tq(G { v: 0.1 }, 1.0f64)	2
+one	generic_trait_fixed_dot	written	first32	(G { v: 0.1f32 }).tq(G { v: 0.1 }, 1.0f64)	2
+one	generic_trait_fixed_dot	written	later32	(G { v: 0.1 }).tq(G { v: 0.1f32 }, 1.0f64)	2
+one	generic_trait_fixed_dot	written	first64	(G { v: 0.1f64 }).tq(G { v: 0.1 }, 1.0f64)	E0161
+one	generic_trait_fixed_dot	written	later64	(G { v: 0.1 }).tq(G { v: 0.1f64 }, 1.0f64)	E0161
+one	generic_trait_fixed_dot	default	open	(G { v: 0.1 }).ts(G { v: 0.1 }, 1.0f64)	2
+one	generic_trait_fixed_dot	default	first32	(G { v: 0.1f32 }).ts(G { v: 0.1 }, 1.0f64)	2
+one	generic_trait_fixed_dot	default	later32	(G { v: 0.1 }).ts(G { v: 0.1f32 }, 1.0f64)	2
+one	generic_trait_fixed_dot	default	first64	(G { v: 0.1f64 }).ts(G { v: 0.1 }, 1.0f64)	E0161
+one	generic_trait_fixed_dot	default	later64	(G { v: 0.1 }).ts(G { v: 0.1f64 }, 1.0f64)	E0161
+one	generic_trait_fixed_path	written	open	Tg::tq(G { v: 0.1 }, G { v: 0.1 }, 1.0f64)	2
+one	generic_trait_fixed_path	written	first32	Tg::tq(G { v: 0.1f32 }, G { v: 0.1 }, 1.0f64)	2
+one	generic_trait_fixed_path	written	later32	Tg::tq(G { v: 0.1 }, G { v: 0.1f32 }, 1.0f64)	2
+one	generic_trait_fixed_path	written	first64	Tg::tq(G { v: 0.1f64 }, G { v: 0.1 }, 1.0f64)	E0187
+one	generic_trait_fixed_path	written	later64	Tg::tq(G { v: 0.1 }, G { v: 0.1f64 }, 1.0f64)	E0187
+one	generic_trait_fixed_path	default	open	Tg::ts(G { v: 0.1 }, G { v: 0.1 }, 1.0f64)	2
+one	generic_trait_fixed_path	default	first32	Tg::ts(G { v: 0.1f32 }, G { v: 0.1 }, 1.0f64)	2
+one	generic_trait_fixed_path	default	later32	Tg::ts(G { v: 0.1 }, G { v: 0.1f32 }, 1.0f64)	2
+one	generic_trait_fixed_path	default	first64	Tg::ts(G { v: 0.1f64 }, G { v: 0.1 }, 1.0f64)	E0187
+one	generic_trait_fixed_path	default	later64	Tg::ts(G { v: 0.1 }, G { v: 0.1f64 }, 1.0f64)	E0187
+one	generic_trait_open_dot	written	open	(G { v: 0.1 }).tq(G { v: 0.1 }, 1.0)	2
+one	generic_trait_open_dot	written	first32	(G { v: 0.1f32 }).tq(G { v: 0.1 }, 1.0)	2
+one	generic_trait_open_dot	written	later32	(G { v: 0.1 }).tq(G { v: 0.1f32 }, 1.0)	2
+one	generic_trait_open_dot	written	first64	(G { v: 0.1f64 }).tq(G { v: 0.1 }, 1.0)	E0161
+one	generic_trait_open_dot	written	later64	(G { v: 0.1 }).tq(G { v: 0.1f64 }, 1.0)	E0161
+one	generic_trait_open_dot	default	open	(G { v: 0.1 }).ts(G { v: 0.1 }, 1.0)	2
+one	generic_trait_open_dot	default	first32	(G { v: 0.1f32 }).ts(G { v: 0.1 }, 1.0)	2
+one	generic_trait_open_dot	default	later32	(G { v: 0.1 }).ts(G { v: 0.1f32 }, 1.0)	2
+one	generic_trait_open_dot	default	first64	(G { v: 0.1f64 }).ts(G { v: 0.1 }, 1.0)	E0161
+one	generic_trait_open_dot	default	later64	(G { v: 0.1 }).ts(G { v: 0.1f64 }, 1.0)	E0161
+one	generic_trait_open_path	written	open	Tg::tq(G { v: 0.1 }, G { v: 0.1 }, 1.0)	2
+one	generic_trait_open_path	written	first32	Tg::tq(G { v: 0.1f32 }, G { v: 0.1 }, 1.0)	2
+one	generic_trait_open_path	written	later32	Tg::tq(G { v: 0.1 }, G { v: 0.1f32 }, 1.0)	2
+one	generic_trait_open_path	written	first64	Tg::tq(G { v: 0.1f64 }, G { v: 0.1 }, 1.0)	E0187
+one	generic_trait_open_path	written	later64	Tg::tq(G { v: 0.1 }, G { v: 0.1f64 }, 1.0)	E0187
+one	generic_trait_open_path	default	open	Tg::ts(G { v: 0.1 }, G { v: 0.1 }, 1.0)	2
+one	generic_trait_open_path	default	first32	Tg::ts(G { v: 0.1f32 }, G { v: 0.1 }, 1.0)	2
+one	generic_trait_open_path	default	later32	Tg::ts(G { v: 0.1 }, G { v: 0.1f32 }, 1.0)	2
+one	generic_trait_open_path	default	first64	Tg::ts(G { v: 0.1f64 }, G { v: 0.1 }, 1.0)	E0187
+one	generic_trait_open_path	default	later64	Tg::ts(G { v: 0.1 }, G { v: 0.1f64 }, 1.0)	E0187
 two	fn	written	open	f_eqq(G { v: 0.1 }, G { v: 0.1 })	E0181
 two	fn	written	first32	f_eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
 two	fn	written	later32	f_eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
@@ -149,6 +229,86 @@ two	operator	written	first32	G { v: 0.1f32 } == G { v: 0.1 }	2
 two	operator	written	later32	G { v: 0.1 } == G { v: 0.1f32 }	2
 two	operator	written	first64	G { v: 0.1f64 } == G { v: 0.1 }	1
 two	operator	written	later64	G { v: 0.1 } == G { v: 0.1f64 }	1
+two	generic_trait_method_dot	written	open	(G { v: 0.1 }).gw(G { v: 0.1 }, 5u8)	E0181
+two	generic_trait_method_dot	written	first32	(G { v: 0.1f32 }).gw(G { v: 0.1 }, 5u8)	2
+two	generic_trait_method_dot	written	later32	(G { v: 0.1 }).gw(G { v: 0.1f32 }, 5u8)	2
+two	generic_trait_method_dot	written	first64	(G { v: 0.1f64 }).gw(G { v: 0.1 }, 5u8)	1
+two	generic_trait_method_dot	written	later64	(G { v: 0.1 }).gw(G { v: 0.1f64 }, 5u8)	1
+two	generic_trait_method_dot	default	open	(G { v: 0.1 }).gd(G { v: 0.1 }, 5u8)	E0181
+two	generic_trait_method_dot	default	first32	(G { v: 0.1f32 }).gd(G { v: 0.1 }, 5u8)	2
+two	generic_trait_method_dot	default	later32	(G { v: 0.1 }).gd(G { v: 0.1f32 }, 5u8)	2
+two	generic_trait_method_dot	default	first64	(G { v: 0.1f64 }).gd(G { v: 0.1 }, 5u8)	1
+two	generic_trait_method_dot	default	later64	(G { v: 0.1 }).gd(G { v: 0.1f64 }, 5u8)	1
+two	generic_trait_method_path	written	open	Sm::gw(G { v: 0.1 }, G { v: 0.1 }, true)	E0181
+two	generic_trait_method_path	written	first32	Sm::gw(G { v: 0.1f32 }, G { v: 0.1 }, true)	2
+two	generic_trait_method_path	written	later32	Sm::gw(G { v: 0.1 }, G { v: 0.1f32 }, true)	2
+two	generic_trait_method_path	written	first64	Sm::gw(G { v: 0.1f64 }, G { v: 0.1 }, true)	1
+two	generic_trait_method_path	written	later64	Sm::gw(G { v: 0.1 }, G { v: 0.1f64 }, true)	1
+two	generic_trait_method_path	default	open	Sm::gd(G { v: 0.1 }, G { v: 0.1 }, true)	E0181
+two	generic_trait_method_path	default	first32	Sm::gd(G { v: 0.1f32 }, G { v: 0.1 }, true)	2
+two	generic_trait_method_path	default	later32	Sm::gd(G { v: 0.1 }, G { v: 0.1f32 }, true)	2
+two	generic_trait_method_path	default	first64	Sm::gd(G { v: 0.1f64 }, G { v: 0.1 }, true)	1
+two	generic_trait_method_path	default	later64	Sm::gd(G { v: 0.1 }, G { v: 0.1f64 }, true)	1
+two	closure_dot	written	open	(G { v: 0.1 }).cw(G { v: 0.1 }, |x| x + 1.0)	E0181
+two	closure_dot	written	first32	(G { v: 0.1f32 }).cw(G { v: 0.1 }, |x| x + 1.0)	2
+two	closure_dot	written	later32	(G { v: 0.1 }).cw(G { v: 0.1f32 }, |x| x + 1.0)	2
+two	closure_dot	written	first64	(G { v: 0.1f64 }).cw(G { v: 0.1 }, |x| x + 1.0)	1
+two	closure_dot	written	later64	(G { v: 0.1 }).cw(G { v: 0.1f64 }, |x| x + 1.0)	1
+two	closure_dot	default	open	(G { v: 0.1 }).cd(G { v: 0.1 }, |x| x + 1.0)	E0181
+two	closure_dot	default	first32	(G { v: 0.1f32 }).cd(G { v: 0.1 }, |x| x + 1.0)	2
+two	closure_dot	default	later32	(G { v: 0.1 }).cd(G { v: 0.1f32 }, |x| x + 1.0)	2
+two	closure_dot	default	first64	(G { v: 0.1f64 }).cd(G { v: 0.1 }, |x| x + 1.0)	1
+two	closure_dot	default	later64	(G { v: 0.1 }).cd(G { v: 0.1f64 }, |x| x + 1.0)	1
+two	closure_path	written	open	Sm::cw(G { v: 0.1 }, G { v: 0.1 }, |x| x + 1.0)	E0181
+two	closure_path	written	first32	Sm::cw(G { v: 0.1f32 }, G { v: 0.1 }, |x| x + 1.0)	2
+two	closure_path	written	later32	Sm::cw(G { v: 0.1 }, G { v: 0.1f32 }, |x| x + 1.0)	2
+two	closure_path	written	first64	Sm::cw(G { v: 0.1f64 }, G { v: 0.1 }, |x| x + 1.0)	1
+two	closure_path	written	later64	Sm::cw(G { v: 0.1 }, G { v: 0.1f64 }, |x| x + 1.0)	1
+two	closure_path	default	open	Sm::cd(G { v: 0.1 }, G { v: 0.1 }, |x| x + 1.0)	E0181
+two	closure_path	default	first32	Sm::cd(G { v: 0.1f32 }, G { v: 0.1 }, |x| x + 1.0)	2
+two	closure_path	default	later32	Sm::cd(G { v: 0.1 }, G { v: 0.1f32 }, |x| x + 1.0)	2
+two	closure_path	default	first64	Sm::cd(G { v: 0.1f64 }, G { v: 0.1 }, |x| x + 1.0)	1
+two	closure_path	default	later64	Sm::cd(G { v: 0.1 }, G { v: 0.1f64 }, |x| x + 1.0)	1
+two	generic_trait_fixed_dot	written	open	(G { v: 0.1 }).tq(G { v: 0.1 }, 1.0f64)	E0181
+two	generic_trait_fixed_dot	written	first32	(G { v: 0.1f32 }).tq(G { v: 0.1 }, 1.0f64)	2
+two	generic_trait_fixed_dot	written	later32	(G { v: 0.1 }).tq(G { v: 0.1f32 }, 1.0f64)	2
+two	generic_trait_fixed_dot	written	first64	(G { v: 0.1f64 }).tq(G { v: 0.1 }, 1.0f64)	1
+two	generic_trait_fixed_dot	written	later64	(G { v: 0.1 }).tq(G { v: 0.1f64 }, 1.0f64)	1
+two	generic_trait_fixed_dot	default	open	(G { v: 0.1 }).ts(G { v: 0.1 }, 1.0f64)	E0181
+two	generic_trait_fixed_dot	default	first32	(G { v: 0.1f32 }).ts(G { v: 0.1 }, 1.0f64)	2
+two	generic_trait_fixed_dot	default	later32	(G { v: 0.1 }).ts(G { v: 0.1f32 }, 1.0f64)	2
+two	generic_trait_fixed_dot	default	first64	(G { v: 0.1f64 }).ts(G { v: 0.1 }, 1.0f64)	1
+two	generic_trait_fixed_dot	default	later64	(G { v: 0.1 }).ts(G { v: 0.1f64 }, 1.0f64)	1
+two	generic_trait_fixed_path	written	open	Tg::tq(G { v: 0.1 }, G { v: 0.1 }, 1.0f64)	E0181
+two	generic_trait_fixed_path	written	first32	Tg::tq(G { v: 0.1f32 }, G { v: 0.1 }, 1.0f64)	2
+two	generic_trait_fixed_path	written	later32	Tg::tq(G { v: 0.1 }, G { v: 0.1f32 }, 1.0f64)	2
+two	generic_trait_fixed_path	written	first64	Tg::tq(G { v: 0.1f64 }, G { v: 0.1 }, 1.0f64)	1
+two	generic_trait_fixed_path	written	later64	Tg::tq(G { v: 0.1 }, G { v: 0.1f64 }, 1.0f64)	1
+two	generic_trait_fixed_path	default	open	Tg::ts(G { v: 0.1 }, G { v: 0.1 }, 1.0f64)	E0181
+two	generic_trait_fixed_path	default	first32	Tg::ts(G { v: 0.1f32 }, G { v: 0.1 }, 1.0f64)	2
+two	generic_trait_fixed_path	default	later32	Tg::ts(G { v: 0.1 }, G { v: 0.1f32 }, 1.0f64)	2
+two	generic_trait_fixed_path	default	first64	Tg::ts(G { v: 0.1f64 }, G { v: 0.1 }, 1.0f64)	1
+two	generic_trait_fixed_path	default	later64	Tg::ts(G { v: 0.1 }, G { v: 0.1f64 }, 1.0f64)	1
+two	generic_trait_open_dot	written	open	(G { v: 0.1 }).tq(G { v: 0.1 }, 1.0)	E0181
+two	generic_trait_open_dot	written	first32	(G { v: 0.1f32 }).tq(G { v: 0.1 }, 1.0)	2
+two	generic_trait_open_dot	written	later32	(G { v: 0.1 }).tq(G { v: 0.1f32 }, 1.0)	2
+two	generic_trait_open_dot	written	first64	(G { v: 0.1f64 }).tq(G { v: 0.1 }, 1.0)	1
+two	generic_trait_open_dot	written	later64	(G { v: 0.1 }).tq(G { v: 0.1f64 }, 1.0)	1
+two	generic_trait_open_dot	default	open	(G { v: 0.1 }).ts(G { v: 0.1 }, 1.0)	E0181
+two	generic_trait_open_dot	default	first32	(G { v: 0.1f32 }).ts(G { v: 0.1 }, 1.0)	2
+two	generic_trait_open_dot	default	later32	(G { v: 0.1 }).ts(G { v: 0.1f32 }, 1.0)	2
+two	generic_trait_open_dot	default	first64	(G { v: 0.1f64 }).ts(G { v: 0.1 }, 1.0)	1
+two	generic_trait_open_dot	default	later64	(G { v: 0.1 }).ts(G { v: 0.1f64 }, 1.0)	1
+two	generic_trait_open_path	written	open	Tg::tq(G { v: 0.1 }, G { v: 0.1 }, 1.0)	E0181
+two	generic_trait_open_path	written	first32	Tg::tq(G { v: 0.1f32 }, G { v: 0.1 }, 1.0)	2
+two	generic_trait_open_path	written	later32	Tg::tq(G { v: 0.1 }, G { v: 0.1f32 }, 1.0)	2
+two	generic_trait_open_path	written	first64	Tg::tq(G { v: 0.1f64 }, G { v: 0.1 }, 1.0)	1
+two	generic_trait_open_path	written	later64	Tg::tq(G { v: 0.1 }, G { v: 0.1f64 }, 1.0)	1
+two	generic_trait_open_path	default	open	Tg::ts(G { v: 0.1 }, G { v: 0.1 }, 1.0)	E0181
+two	generic_trait_open_path	default	first32	Tg::ts(G { v: 0.1f32 }, G { v: 0.1 }, 1.0)	2
+two	generic_trait_open_path	default	later32	Tg::ts(G { v: 0.1 }, G { v: 0.1f32 }, 1.0)	2
+two	generic_trait_open_path	default	first64	Tg::ts(G { v: 0.1f64 }, G { v: 0.1 }, 1.0)	1
+two	generic_trait_open_path	default	later64	Tg::ts(G { v: 0.1 }, G { v: 0.1f64 }, 1.0)	1
 two_reversed	fn	written	open	f_eqq(G { v: 0.1 }, G { v: 0.1 })	E0181
 two_reversed	fn	written	first32	f_eqq(G { v: 0.1f32 }, G { v: 0.1 })	2
 two_reversed	fn	written	later32	f_eqq(G { v: 0.1 }, G { v: 0.1f32 })	2
@@ -224,3 +384,97 @@ two_reversed	operator	written	first32	G { v: 0.1f32 } == G { v: 0.1 }	2
 two_reversed	operator	written	later32	G { v: 0.1 } == G { v: 0.1f32 }	2
 two_reversed	operator	written	first64	G { v: 0.1f64 } == G { v: 0.1 }	1
 two_reversed	operator	written	later64	G { v: 0.1 } == G { v: 0.1f64 }	1
+two_reversed	generic_trait_method_dot	written	open	(G { v: 0.1 }).gw(G { v: 0.1 }, 5u8)	E0181
+two_reversed	generic_trait_method_dot	written	first32	(G { v: 0.1f32 }).gw(G { v: 0.1 }, 5u8)	2
+two_reversed	generic_trait_method_dot	written	later32	(G { v: 0.1 }).gw(G { v: 0.1f32 }, 5u8)	2
+two_reversed	generic_trait_method_dot	written	first64	(G { v: 0.1f64 }).gw(G { v: 0.1 }, 5u8)	1
+two_reversed	generic_trait_method_dot	written	later64	(G { v: 0.1 }).gw(G { v: 0.1f64 }, 5u8)	1
+two_reversed	generic_trait_method_dot	default	open	(G { v: 0.1 }).gd(G { v: 0.1 }, 5u8)	E0181
+two_reversed	generic_trait_method_dot	default	first32	(G { v: 0.1f32 }).gd(G { v: 0.1 }, 5u8)	2
+two_reversed	generic_trait_method_dot	default	later32	(G { v: 0.1 }).gd(G { v: 0.1f32 }, 5u8)	2
+two_reversed	generic_trait_method_dot	default	first64	(G { v: 0.1f64 }).gd(G { v: 0.1 }, 5u8)	1
+two_reversed	generic_trait_method_dot	default	later64	(G { v: 0.1 }).gd(G { v: 0.1f64 }, 5u8)	1
+two_reversed	generic_trait_method_path	written	open	Sm::gw(G { v: 0.1 }, G { v: 0.1 }, true)	E0181
+two_reversed	generic_trait_method_path	written	first32	Sm::gw(G { v: 0.1f32 }, G { v: 0.1 }, true)	2
+two_reversed	generic_trait_method_path	written	later32	Sm::gw(G { v: 0.1 }, G { v: 0.1f32 }, true)	2
+two_reversed	generic_trait_method_path	written	first64	Sm::gw(G { v: 0.1f64 }, G { v: 0.1 }, true)	1
+two_reversed	generic_trait_method_path	written	later64	Sm::gw(G { v: 0.1 }, G { v: 0.1f64 }, true)	1
+two_reversed	generic_trait_method_path	default	open	Sm::gd(G { v: 0.1 }, G { v: 0.1 }, true)	E0181
+two_reversed	generic_trait_method_path	default	first32	Sm::gd(G { v: 0.1f32 }, G { v: 0.1 }, true)	2
+two_reversed	generic_trait_method_path	default	later32	Sm::gd(G { v: 0.1 }, G { v: 0.1f32 }, true)	2
+two_reversed	generic_trait_method_path	default	first64	Sm::gd(G { v: 0.1f64 }, G { v: 0.1 }, true)	1
+two_reversed	generic_trait_method_path	default	later64	Sm::gd(G { v: 0.1 }, G { v: 0.1f64 }, true)	1
+two_reversed	closure_dot	written	open	(G { v: 0.1 }).cw(G { v: 0.1 }, |x| x + 1.0)	E0181
+two_reversed	closure_dot	written	first32	(G { v: 0.1f32 }).cw(G { v: 0.1 }, |x| x + 1.0)	2
+two_reversed	closure_dot	written	later32	(G { v: 0.1 }).cw(G { v: 0.1f32 }, |x| x + 1.0)	2
+two_reversed	closure_dot	written	first64	(G { v: 0.1f64 }).cw(G { v: 0.1 }, |x| x + 1.0)	1
+two_reversed	closure_dot	written	later64	(G { v: 0.1 }).cw(G { v: 0.1f64 }, |x| x + 1.0)	1
+two_reversed	closure_dot	default	open	(G { v: 0.1 }).cd(G { v: 0.1 }, |x| x + 1.0)	E0181
+two_reversed	closure_dot	default	first32	(G { v: 0.1f32 }).cd(G { v: 0.1 }, |x| x + 1.0)	2
+two_reversed	closure_dot	default	later32	(G { v: 0.1 }).cd(G { v: 0.1f32 }, |x| x + 1.0)	2
+two_reversed	closure_dot	default	first64	(G { v: 0.1f64 }).cd(G { v: 0.1 }, |x| x + 1.0)	1
+two_reversed	closure_dot	default	later64	(G { v: 0.1 }).cd(G { v: 0.1f64 }, |x| x + 1.0)	1
+two_reversed	closure_path	written	open	Sm::cw(G { v: 0.1 }, G { v: 0.1 }, |x| x + 1.0)	E0181
+two_reversed	closure_path	written	first32	Sm::cw(G { v: 0.1f32 }, G { v: 0.1 }, |x| x + 1.0)	2
+two_reversed	closure_path	written	later32	Sm::cw(G { v: 0.1 }, G { v: 0.1f32 }, |x| x + 1.0)	2
+two_reversed	closure_path	written	first64	Sm::cw(G { v: 0.1f64 }, G { v: 0.1 }, |x| x + 1.0)	1
+two_reversed	closure_path	written	later64	Sm::cw(G { v: 0.1 }, G { v: 0.1f64 }, |x| x + 1.0)	1
+two_reversed	closure_path	default	open	Sm::cd(G { v: 0.1 }, G { v: 0.1 }, |x| x + 1.0)	E0181
+two_reversed	closure_path	default	first32	Sm::cd(G { v: 0.1f32 }, G { v: 0.1 }, |x| x + 1.0)	2
+two_reversed	closure_path	default	later32	Sm::cd(G { v: 0.1 }, G { v: 0.1f32 }, |x| x + 1.0)	2
+two_reversed	closure_path	default	first64	Sm::cd(G { v: 0.1f64 }, G { v: 0.1 }, |x| x + 1.0)	1
+two_reversed	closure_path	default	later64	Sm::cd(G { v: 0.1 }, G { v: 0.1f64 }, |x| x + 1.0)	1
+two_reversed	generic_trait_fixed_dot	written	open	(G { v: 0.1 }).tq(G { v: 0.1 }, 1.0f64)	E0181
+two_reversed	generic_trait_fixed_dot	written	first32	(G { v: 0.1f32 }).tq(G { v: 0.1 }, 1.0f64)	2
+two_reversed	generic_trait_fixed_dot	written	later32	(G { v: 0.1 }).tq(G { v: 0.1f32 }, 1.0f64)	2
+two_reversed	generic_trait_fixed_dot	written	first64	(G { v: 0.1f64 }).tq(G { v: 0.1 }, 1.0f64)	1
+two_reversed	generic_trait_fixed_dot	written	later64	(G { v: 0.1 }).tq(G { v: 0.1f64 }, 1.0f64)	1
+two_reversed	generic_trait_fixed_dot	default	open	(G { v: 0.1 }).ts(G { v: 0.1 }, 1.0f64)	E0181
+two_reversed	generic_trait_fixed_dot	default	first32	(G { v: 0.1f32 }).ts(G { v: 0.1 }, 1.0f64)	2
+two_reversed	generic_trait_fixed_dot	default	later32	(G { v: 0.1 }).ts(G { v: 0.1f32 }, 1.0f64)	2
+two_reversed	generic_trait_fixed_dot	default	first64	(G { v: 0.1f64 }).ts(G { v: 0.1 }, 1.0f64)	1
+two_reversed	generic_trait_fixed_dot	default	later64	(G { v: 0.1 }).ts(G { v: 0.1f64 }, 1.0f64)	1
+two_reversed	generic_trait_fixed_path	written	open	Tg::tq(G { v: 0.1 }, G { v: 0.1 }, 1.0f64)	E0181
+two_reversed	generic_trait_fixed_path	written	first32	Tg::tq(G { v: 0.1f32 }, G { v: 0.1 }, 1.0f64)	2
+two_reversed	generic_trait_fixed_path	written	later32	Tg::tq(G { v: 0.1 }, G { v: 0.1f32 }, 1.0f64)	2
+two_reversed	generic_trait_fixed_path	written	first64	Tg::tq(G { v: 0.1f64 }, G { v: 0.1 }, 1.0f64)	1
+two_reversed	generic_trait_fixed_path	written	later64	Tg::tq(G { v: 0.1 }, G { v: 0.1f64 }, 1.0f64)	1
+two_reversed	generic_trait_fixed_path	default	open	Tg::ts(G { v: 0.1 }, G { v: 0.1 }, 1.0f64)	E0181
+two_reversed	generic_trait_fixed_path	default	first32	Tg::ts(G { v: 0.1f32 }, G { v: 0.1 }, 1.0f64)	2
+two_reversed	generic_trait_fixed_path	default	later32	Tg::ts(G { v: 0.1 }, G { v: 0.1f32 }, 1.0f64)	2
+two_reversed	generic_trait_fixed_path	default	first64	Tg::ts(G { v: 0.1f64 }, G { v: 0.1 }, 1.0f64)	1
+two_reversed	generic_trait_fixed_path	default	later64	Tg::ts(G { v: 0.1 }, G { v: 0.1f64 }, 1.0f64)	1
+two_reversed	generic_trait_open_dot	written	open	(G { v: 0.1 }).tq(G { v: 0.1 }, 1.0)	E0181
+two_reversed	generic_trait_open_dot	written	first32	(G { v: 0.1f32 }).tq(G { v: 0.1 }, 1.0)	2
+two_reversed	generic_trait_open_dot	written	later32	(G { v: 0.1 }).tq(G { v: 0.1f32 }, 1.0)	2
+two_reversed	generic_trait_open_dot	written	first64	(G { v: 0.1f64 }).tq(G { v: 0.1 }, 1.0)	1
+two_reversed	generic_trait_open_dot	written	later64	(G { v: 0.1 }).tq(G { v: 0.1f64 }, 1.0)	1
+two_reversed	generic_trait_open_dot	default	open	(G { v: 0.1 }).ts(G { v: 0.1 }, 1.0)	E0181
+two_reversed	generic_trait_open_dot	default	first32	(G { v: 0.1f32 }).ts(G { v: 0.1 }, 1.0)	2
+two_reversed	generic_trait_open_dot	default	later32	(G { v: 0.1 }).ts(G { v: 0.1f32 }, 1.0)	2
+two_reversed	generic_trait_open_dot	default	first64	(G { v: 0.1f64 }).ts(G { v: 0.1 }, 1.0)	1
+two_reversed	generic_trait_open_dot	default	later64	(G { v: 0.1 }).ts(G { v: 0.1f64 }, 1.0)	1
+two_reversed	generic_trait_open_path	written	open	Tg::tq(G { v: 0.1 }, G { v: 0.1 }, 1.0)	E0181
+two_reversed	generic_trait_open_path	written	first32	Tg::tq(G { v: 0.1f32 }, G { v: 0.1 }, 1.0)	2
+two_reversed	generic_trait_open_path	written	later32	Tg::tq(G { v: 0.1 }, G { v: 0.1f32 }, 1.0)	2
+two_reversed	generic_trait_open_path	written	first64	Tg::tq(G { v: 0.1f64 }, G { v: 0.1 }, 1.0)	1
+two_reversed	generic_trait_open_path	written	later64	Tg::tq(G { v: 0.1 }, G { v: 0.1f64 }, 1.0)	1
+two_reversed	generic_trait_open_path	default	open	Tg::ts(G { v: 0.1 }, G { v: 0.1 }, 1.0)	E0181
+two_reversed	generic_trait_open_path	default	first32	Tg::ts(G { v: 0.1f32 }, G { v: 0.1 }, 1.0)	2
+two_reversed	generic_trait_open_path	default	later32	Tg::ts(G { v: 0.1 }, G { v: 0.1f32 }, 1.0)	2
+two_reversed	generic_trait_open_path	default	first64	Tg::ts(G { v: 0.1f64 }, G { v: 0.1 }, 1.0)	1
+two_reversed	generic_trait_open_path	default	later64	Tg::ts(G { v: 0.1 }, G { v: 0.1f64 }, 1.0)	1
+mixed	generic_trait_dot	default_or_written	open	(G { v: 0.1 }).m(1.0f32) > 0.0	E0181
+mixed	generic_trait_path	default_or_written	open	Tr::m(G { v: 0.1 }, 1.0f32) > 0.0	E0181
+mixed	generic_trait_dot	default	first32	(G { v: 0.1f32 }).m(1.0f32) == 32.0	1
+mixed	generic_trait_dot	written	first64	(G { v: 0.1f64 }).m(1.0f32) == 640.0	1
+mixed	generic_trait_path	default	first32	Tr::m(G { v: 0.1f32 }, 1.0f32) == 32.0	1
+mixed	generic_trait_path	written	first64	Tr::m(G { v: 0.1f64 }, 1.0f32) == 640.0	1
+mixed	generic_method_dot	default	later32	(G { v: 0.1 }).d(G { v: 0.1f32 }, 5u8) == 32.0	1
+mixed	generic_method_dot	written	later64	(G { v: 0.1 }).d(G { v: 0.1f64 }, true) == 640000.0	1
+mixed	generic_method_path	default	later32	Gd::d(G { v: 0.1 }, G { v: 0.1f32 }, 2.0) == 32.0	1
+mixed	generic_method_path	written	later64	Gd::d(G { v: 0.1 }, G { v: 0.1f64 }, 2.0) == 640000.0	1
+mixed	generic_method_dot	default_or_written	open	(G { v: 0.1 }).d(G { v: 0.1 }, 1.0f32) > 0.0	E0181
+mixed	generic_trait_arguments_dot	default	argument	(G { v: 0.1 }).s(1.0f32) + (G { v: 0.1 }).s(1.0f64) * 10.0 == 672.0	1
+mixed	generic_trait_arguments_path	default	argument	Ts::s(G { v: 0.1 }, 1.0f32) + Ts::s(G { v: 0.1 }, 1.0f64) * 10.0 == 672.0	1
+mixed	generic_trait_arguments_dot	default	open	(G { v: 0.1 }).s(1.0) > 0.0	E0181
