@@ -40,9 +40,17 @@ impl ExpressionTyping<'_, '_> {
     /// Judges the read `expr` of the constant `constant` through a type, and records how the instance dispatches it. Nothing
     /// is recorded for a constant that is no trait's (a free `const`, an inherent `impl`'s), which is read as it is named.
     pub(super) fn associated_constant(&mut self, expr: BodyExpressionId, constant: DeclarationId, declared: BodyTypeId) -> Option<CheckedType> {
-        if let Some(chosen) = self.inherent_item_by_owner_arguments(expr, constant) {
-            let own = self.path_owner_type(expr)?;
-            return self.inherent_constant_read(expr, chosen?, &own);
+        if let Some((lookup, own)) = self.inherent_item_by_owner(expr, constant, &[]) {
+            return match lookup {
+                AssociatedLookup::Inherent(chosen) => self.inherent_constant_read(expr, chosen, &own),
+                AssociatedLookup::Read(read) => {
+                    let value = self.associated_constant_type(&read, declared);
+                    self.record_read(expr, read);
+                    value
+                }
+                AssociatedLookup::AsNamed => self.lower_type(declared),
+                AssociatedLookup::Refused => None,
+            };
         }
         match self.associated_item(expr, None, constant, &[]) {
             AssociatedLookup::Read(read) => {
@@ -104,13 +112,13 @@ impl ExpressionTyping<'_, '_> {
         let design = self.state.design;
         let takes_self = design.declaration_data(function).children.iter().any(|child| matches!(&design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue)));
         let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return ControlFlow::Continue(function) };
-        if !takes_self && let Some(chosen) = self.inherent_item_by_owner_arguments(callee, function) {
-            return chosen.map_or(ControlFlow::Break(None), ControlFlow::Continue);
-        }
-        if takes_self || design.path_node(*path).segments.len() < 2 || !self.of_a_trait(function) {
-            return ControlFlow::Continue(function);
-        }
-        match self.associated_item(callee, Some(expr), function, args) {
+        let chosen = if takes_self { None } else { self.inherent_item_by_owner(callee, function, args).map(|(lookup, _)| lookup) };
+        let lookup = match chosen {
+            Some(lookup) => lookup,
+            None if takes_self || design.path_node(*path).segments.len() < 2 || !self.of_a_trait(function) => return ControlFlow::Continue(function),
+            None => self.associated_item(callee, Some(expr), function, args),
+        };
+        match lookup {
             AssociatedLookup::Read(read) => {
                 if let Some(own) = self.written_by_named_implementation(callee, &read) {
                     return ControlFlow::Continue(own);
@@ -270,11 +278,12 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `G::<f32>::k` at the path `expr`, whose last segment names `item`, an item of an inherent `impl`, through an owner type
-    /// whose arguments are written: the arguments choose the inherent `impl` by the one comparison of the lookup (§3.7.8), never
-    /// the first one written. `Some(Some(chosen))` is the item of the `impl` they choose; `Some(None)` after `E0161`, when no
-    /// inherent `impl` for those arguments writes it; `None` when `expr` is no such path.
-    fn inherent_item_by_owner_arguments(&mut self, expr: BodyExpressionId, item: DeclarationId) -> Option<Option<DeclarationId>> {
+    /// `G::<f32>::k` at the path `expr`, whose last segment names `item`, an item of an inherent `impl`: the name finds the item
+    /// of the first `impl` written, so the owner chooses it by the lookup of §3.7.8, never the order written. The arguments
+    /// written on the owner give the type, whose inherent `impl`s are rank 1 and the traits implemented for it rank 2
+    /// (`arguments` a call's, which narrow them); nothing found is `E0161`. The lookup, with the type it went through; `None`
+    /// when `expr` is no such path.
+    fn inherent_item_by_owner(&mut self, expr: BodyExpressionId, item: DeclarationId, arguments: &[BodyArgument]) -> Option<(AssociatedLookup, CheckedType)> {
         let design = self.state.design;
         let parent = design.declaration_data(item).parent?;
         let DeclarationKind::Impl(data) = &design.declaration_data(parent).kind else { return None };
@@ -282,23 +291,26 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let BodyExpressionKind::Path(path) = &design.expression_node(expr).kind else { return None };
-        let [.., owner, member] = design.path_node(*path).segments.as_slice() else { return None };
+        let segments = design.path_node(*path).segments.clone();
+        let [.., owner, member] = segments.as_slice() else { return None };
+        let name = match design.declaration_data(item).kind {
+            DeclarationKind::Fn(_) => AssociatedName::function(&member.name.text),
+            _ => AssociatedName::constant(&member.name.text),
+        };
         if owner.arguments.is_none() {
             return None;
         }
-        let member = member.name.text.clone();
-        let name = match design.declaration_data(item).kind {
-            DeclarationKind::Fn(_) => AssociatedName::function(&member),
-            _ => AssociatedName::constant(&member),
-        };
         let owner_type = self.path_owner_type(expr)?;
-        let chosen = self.inherent_item(&owner_type, expr, name);
-        if chosen.is_none() {
-            let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
-            let message = format!("{} has no inherent `impl` that writes `{member}` (§3.7.8)", owner_type.name(design));
-            self.coded(file, "E0161", span, message, "no such item for these arguments");
-        }
-        Some(chosen)
+        let lookup = match self.item_through_type(expr, &owner_type, name, arguments) {
+            AssociatedLookup::AsNamed => {
+                let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
+                let message = format!("{} has no `impl` that writes `{}` (§3.7.8)", owner_type.name(design), name.text);
+                self.coded(file, "E0161", span, message, "no such item for these arguments");
+                AssociatedLookup::Refused
+            }
+            found => found,
+        };
+        Some((lookup, owner_type))
     }
 
     /// The item `name` the inherent `impl`s of `receiver` give, when they give one: rank 1 of the lookup.

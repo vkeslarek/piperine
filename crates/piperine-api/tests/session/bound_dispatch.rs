@@ -536,6 +536,21 @@ fn turbofish_on_the_owner_of_an_inherent_item_runs_the_impl_of_its_arguments() {
     assert_eq!(codes, ["E0161"], "{found:?}");
 }
 
+/// `G::<f64>::k` where no inherent `impl` for `G<f64>` writes `k` but `impl Kk for G<f64>` does: the lookup goes on to rank 2
+/// (§3.7.8) and reads the trait's `k` (1), while `G::<f32>::k` reads the inherent one (32), never `E0161`; so
+/// `G::<f64>::k() + 100 G::<f32>::k()` is 3201, and the same for `K`, in a param value, an analog body and a reaction, in both
+/// orders of the `impl`s and of the items.
+#[test]
+fn an_owner_with_arguments_and_no_inherent_item_reads_the_trait_implementation() {
+    let traits = "trait Kk { fn k() -> f64; const K: f64; }\nimpl Kk for G<f64> { fn k() -> f64 { 1.0 } const K: f64 = 1.0; }\n";
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; }\n";
+    for (first, second) in [(traits, narrow), (narrow, traits)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f64>::k() + G::<f32>::k() * 100.0", 3201.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f64>::K + G::<f32>::K * 100.0", 3201.0);
+    }
+}
+
 /// `T::from(x)` through `T: From<f64>` and `T::ZERO` through `T: Zero` run the impl of the instance's type: `Q`'s `from` doubles (2.5 gives 5),
 /// `Zero` of an `f64` is 0 and `Q`'s own `ONE` is 7, in a param (`a`) and in an analog body (`b`).
 #[test]
