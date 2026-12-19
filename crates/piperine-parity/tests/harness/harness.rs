@@ -191,6 +191,6 @@ fn two_processes_share_one_cache() {
     let names: Vec<String> = std::fs::read_dir(directory.join("rust")).expect("the cache's rust directory").map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).collect();
     assert!(names.iter().all(|name| !name.starts_with(".staging-")), "a staging directory was left: {names:?}");
     let entries = names.iter().filter(|name| name.len() == 32).count();
-    let libraries = names.iter().filter(|name| name.starts_with("abi-")).count();
+    let libraries = names.iter().filter(|name| name.starts_with("abi-") && !name.ends_with(".lock")).count();
     assert_eq!((entries, libraries), (1, 1), "one design, one entry and one ABI library: {names:?}");
 }

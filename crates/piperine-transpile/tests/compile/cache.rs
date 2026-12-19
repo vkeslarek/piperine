@@ -531,7 +531,7 @@ impl BoundedCache {
 }
 
 #[test]
-fn no_lock_file_is_left_by_a_miss_or_a_failed_build() {
+fn no_lock_file_is_left_by_an_absent_entry_or_a_failed_build() {
     let bounded = BoundedCache::of(1 << 30);
     assert!(bounded.cache.entry(&BoundedCache::key(1)).is_none());
     let failed = bounded.cache.build(&BoundedCache::key(2), "rustc 1.98.0", &[], |_| Err(TranspileError::Cache { directory: bounded.root.path().to_path_buf(), cause: "no compiler".into() }));
@@ -559,6 +559,7 @@ fn an_abi_library_is_an_entry_of_the_bound_and_a_held_one_stays() {
     let tight = BoundedCache::of(1);
     let kept = tight.store_abi(1);
     drop(tight.store_abi(2));
+    drop(tight.store_abi(3));
     assert!(tight.abi_present(1) && kept.path().is_file(), "a library a value holds stays, over the bound");
     assert!(!tight.abi_present(2), "one nothing holds goes");
     assert!(held.path().is_file(), "a library held while others were stored stays");
