@@ -7015,7 +7015,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C71 (NAME-07 AC 2): `operators::name07_ac2_model_implements_operator_trait_type_crate_operator` passes (`lang-elab-values`)
+- [x] C71 (NAME-07 AC 2): `operators::name07_ac2_model_implements_operator_trait_type_crate_operator` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/operators.rs`
 **Gate**: Build; Run lang-elab-values

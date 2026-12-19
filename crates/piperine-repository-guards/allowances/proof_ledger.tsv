@@ -253,7 +253,6 @@ spec-closure	C381	run lang-elab-structure names no test anonymous::edge5_module_
 spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_holds_let_idt_under_anonymous_idt
 spec-closure	C383	run lang-elab-values names no test evaluation::edge7_recursion_s_type_const_arguments_grow_level
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
-spec-closure	C71	run lang-elab-values names no test operators::name07_ac2_model_implements_operator_trait_type_crate_operator
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
 spec-closure	C391	run lang-std names no test library::sm19_ac1_declare_behavioral_sources_controls_param_value_f
 spec-closure	C392	run parity-behavior names no test behavioral_sources::sm19_ac2_sensing_source_closure_reads_i_sp_sn
