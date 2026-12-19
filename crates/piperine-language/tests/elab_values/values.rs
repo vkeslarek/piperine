@@ -710,3 +710,27 @@ fn name08_ac2_unit_equals_unit_is_true() {
         assert_eq!(ir.expression_type(body).clone(), ValueType::Bool, "{name}");
     }
 }
+
+/// `UInt::<N>::MAX`, `Int::<N>::MAX`, `Int::<N>::MIN` and `UInt::<N>::BITS` read in a function generic over `N` (H.1, §3.8.3) give
+/// the constants of the instance's width: `wide(3u4) + 100 wide(1u10)` is `15 + 4 + 100 (1023 + 10)` = 103 319 and
+/// `signed(1i8) + 1000 signed(1i4)` is `127 - 128 + 1000 (7 - 8)` = -1 001. The param value folds to their sum, 102 318, and an analog body
+/// lowers each instance with its own constants.
+#[test]
+fn a_constant_of_a_generic_width_reads_its_instance() {
+    let items = "fn wide<const N: usize>(a: UInt<N>) -> f64 { UInt::<N>::MAX as f64 + UInt::<N>::BITS as f64 }\n\
+                 fn signed<const N: usize>(a: Int<N>) -> f64 { Int::<N>::MAX as f64 + Int::<N>::MIN as f64 }";
+    let call = "wide(3u4) + 100.0 * wide(1u10) + signed(1i8) + 1000.0 * signed(1i4)";
+    for (position, source) in super::control::ThreePositions::sources(items, call) {
+        let ir = SourceElaboration::run(&source, "Top").unwrap_or_else(|refused| panic!("{position}: {refused:?}"));
+        if position == "a param value" {
+            let values: Vec<String> = ir.instance_at("Top.s").expect("the instance").params().iter().map(|value| value.to_string()).collect();
+            assert_eq!(values, ["102318.0"], "{position}");
+            continue;
+        }
+        let text = ir.print_structural();
+        for (instance, tail) in [("wide::<4>", "((15u4 as f64) + (4u32 as f64))"), ("wide::<10>", "((1023u10 as f64) + (10u32 as f64))"), ("signed::<8>", "((127i8 as f64) + (-128i8 as f64))"), ("signed::<4>", "((7i4 as f64) + (-8i4 as f64))")] {
+            let body: Vec<&str> = text.lines().skip_while(|line| !line.starts_with(&format!("fn \"{instance}\"("))).skip(1).take_while(|line| line.starts_with("  ")).collect();
+            assert_eq!(body.last().map(|line| line.trim()), Some(tail), "{position}: `{instance}`: {text}");
+        }
+    }
+}

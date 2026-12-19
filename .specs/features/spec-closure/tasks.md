@@ -7386,7 +7386,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `values::a_constant_of_a_generic_width_reads_its_instance` passes, by value in a param value and an analog body, for two widths (`lang-elab-values`)
+- [x] `values::a_constant_of_a_generic_width_reads_its_instance` passes, by value in a param value and an analog body, for two widths (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`
 **Gate**: Build; Run lang-elab-values
