@@ -403,8 +403,14 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// A unary operator over `operand`, wrapped to the width of an integer result.
+    /// A unary operator over `operand`, wrapped to the width of an integer result. One a written `impl Neg` or `impl Not` gives
+    /// is that function run over the operand, as `binary` runs a written binary operator.
     pub(super) fn unary(&mut self, expr: BodyExpressionId, op: SyntaxUnaryOperator, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        match self.operator_implementation(expr, operand) {
+            Some(OperatorImplementation::Written) => return self.method(expr, operand, &[], bindings),
+            Some(OperatorImplementation::Missing) => return Err(ConstFault::refused(expr, GenericsForm::MethodCallThroughBoundThatNoImpl)),
+            Some(OperatorImplementation::Structural) | None => {}
+        }
         let value = self.fold(operand, bindings)?;
         if let Some(number) = self.number_unary(expr, op, operand, value) {
             return number;

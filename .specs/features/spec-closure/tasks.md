@@ -7546,8 +7546,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::an_option_and_a_str_through_a_bound_and_a_unary_impl_run` passes, by value in a param value, an analog body and a digital body (`api-session`)
-- [ ] `bound_dispatch::an_option_orders_through_a_bound_and_as_a_field` passes: `<` over `Option<f64>` through `T: PartialOrd` and over a derived struct with an `Option` field, by value in a param value, an analog body and a digital body (`api-session`)
+- [x] `bound_dispatch::an_option_and_a_str_through_a_bound_and_a_unary_impl_run` passes, by value in a param value, an analog body and a digital body (`api-session`)
+- [x] `bound_dispatch::an_option_orders_through_a_bound_and_as_a_field` passes: `<` over `Option<f64>` through `T: PartialOrd` and over a derived struct with an `Option` field, by value in a param value, an analog body and a digital body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session

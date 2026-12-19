@@ -644,14 +644,16 @@ impl ValueLowering<'_, '_, '_> {
             }
             // the instance is folded and checked (`instances.rs`) and lowered once for its arguments (`variants.rs`)
             let instance = self.functions().concrete_instance(expr)?;
-            // a function generic over a nature takes handles: inlined for the nature it is instantiated at
+            // a function generic over a nature takes handles, and one whose type parameter is `str` here takes a text: inlined for the
+            // arguments it is instantiated at, which say whether it is
+            let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
             if self.digital().is_inlined(instance.item) {
-                let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
                 let slots = self.call_slots(expr);
                 let inlined = self.digital().inline_emitting_value(scope, (expr, &slots), instance.item, origin);
                 self.state.constants.set_substitution(outer);
                 return inlined;
             }
+            self.state.constants.set_substitution(outer);
             let lowered = self.lower_arguments(scope, expr, instance.item, &instance.arguments)?;
             let (id, ret) = self.functions().request_instance(instance.item, instance.arguments, Half::Whole)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));

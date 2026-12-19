@@ -109,6 +109,16 @@ impl BoundDispatchDesign {
         }
     }
 
+    /// Asserts that `expression` is `wanted` in an analog body (`b`) and in a digital body (`r`), with `items` written before the
+    /// modules and after them; `a` is 0 V.
+    fn assert_in_the_bodies(items: &str, expression: &str, wanted: f64) {
+        let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
+        for (before, after) in [(items, ""), ("", items)] {
+            Self::assert_values(&format!("{before}\n{}\n{after}", Self::driving("", ("0.0", expression))), 0.0, wanted);
+            assert_eq!(Self::emitted(&format!("{before}\n{digital}\n{after}")), [("g".to_string(), wanted)], "`{expression}` in a digital body");
+        }
+    }
+
     /// Asserts that `g` gives 3.0 and `h` 2.0: `a` is 3 V and `b` is 3 + 10 * 2 = 23 V, at the operating point and at the end of
     /// a transient.
     fn assert_three_and_two(design: &str) {
@@ -649,4 +659,41 @@ fn contains_compares_through_the_element_impl() {
         decide("has([D { x: 1.0, tag: 1 }, D { x: 2.0, tag: 1 }], D { x: 2.0, tag: 2 })", "1000000.0"),
     ].join(" + ");
     BoundDispatchDesign::assert_in_every_position(items, &found, 101_101.0);
+}
+
+/// An `Option` reaches a function through `T: PartialEq` and through a bare `T`, compared by the payload's written `impl PartialEq`
+/// (`V` compares `x` only); a `str` reaches one through `T: PartialOrd` and `T: PartialEq`, compared by code point (H.8 rules 2
+/// and 3); and a written `impl Neg<f64>` and `impl Not` run where `-` and `!` are written, in a param value, an analog body and a
+/// digital body; the `str` forms in an analog body and a digital body.
+#[test]
+fn an_option_and_a_str_through_a_bound_and_a_unary_impl_run() {
+    let items = "#[derive(Repr)] struct V { x: f64, tag: u8 }\nimpl PartialEq for V { fn eq(self, o: V) -> bool { self.x == o.x } fn ne(self, o: V) -> bool { self.x != o.x } }\n\
+                 fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn less<T: PartialOrd>(a: T, b: T) -> bool { a < b }\nfn keep<T>(a: T) -> T { a }\n\
+                 struct G<T> { v: T }\nimpl Neg<f64> for G<f32> { fn neg(self) -> f64 { -(self.v as f64) } }\nimpl Neg<f64> for G<f64> { fn neg(self) -> f64 { -self.v } }\n\
+                 #[derive(Repr, PartialEq)] struct Flag { lit: bool }\nimpl Not for Flag { fn not(self) -> Flag { Flag { lit: !self.lit } } }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let options = [
+        decide("same(Some(1u8), Some(1u8))", "1.0"), decide("less(None, Some(2u8))", "10.0"), decide("same(Some(1u8), None)", "100.0"),
+        decide("same(Some(V { x: 1.0, tag: 1 }), Some(V { x: 1.0, tag: 2 }))", "1000.0"), decide("(Some(V { x: 1.0, tag: 1 }) == None)", "100000.0"),
+        "match keep(Some(2.5)) { Some(v) => v * 10000.0, None => -1.0 }".to_string(),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &options, 26_011.0);
+    // -(0.1f32 as f64) - 0.1 * 1000 + 1000, each operator the impl of its operand
+    BoundDispatchDesign::assert_in_every_position(items, &format!("-(G {{ v: 0.1f32 }}) + -(G {{ v: 0.1f64 }}) * 1000.0 + {}", decide("(!Flag { lit: false }).lit", "1000.0")), 899.899_999_998_509_9);
+    let texts = [decide("less(\"ab\", \"b\")", "1.0"), decide("less(\"b\", \"ab\")", "10.0"), decide("same(\"a\", \"a\")", "100.0"), decide("same(\"a\", \"b\")", "1000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_the_bodies(items, &texts, 101.0);
+}
+
+/// `<` orders an `Option` through `T: PartialOrd` as its derive does (`None` below every `Some`, two `Some`s by their payloads) and
+/// a derived struct with an `Option` field field by field, in a param value, an analog body and a digital body.
+#[test]
+fn an_option_orders_through_a_bound_and_as_a_field() {
+    let items = "fn less<T: PartialOrd>(a: T, b: T) -> bool { a < b }\n#[derive(Repr, PartialEq, PartialOrd)] struct K { v: f64?, w: u8 }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let ordered = [
+        decide("less(Some(1.5), Some(2.5))", "1.0"), decide("less(None, Some(-1.0))", "10.0"), decide("less(Some(-1.0), None)", "100.0"),
+        decide("less(K { v: Some(1.0), w: 9 }, K { v: Some(1.0), w: 10 })", "1000.0"), decide("less(K { v: None, w: 9 }, K { v: Some(-5.0), w: 0 })", "10000.0"),
+        decide("(K { v: Some(2.0), w: 0 } > K { v: Some(1.0), w: 5 })", "100000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &ordered, 111_011.0);
 }
