@@ -30,9 +30,10 @@ pub(super) struct Owner {
     pub(super) carriers: Vec<ValueType>,
     /// The element count of each carrier that is an array of carriers, parallel to `carriers`.
     pub(super) counts: Vec<Option<u64>>,
-    /// The driven type of each `Resolved` carrier, parallel to `carriers` (`None` for every other role): a drive or a
-    /// commit of a resolved carrier writes this type, and only these carriers have `others()`.
-    pub(super) drive_types: Vec<Option<ValueType>>,
+    /// The driven type of each `Resolved` carrier, parallel to `carriers` (`None` for every other role, `Some(None)` for a
+    /// resolved carrier the body does not drive): a drive or a commit of a resolved carrier writes this type, and only these
+    /// carriers have `others()`.
+    pub(super) drive_types: Vec<Option<Option<ValueType>>>,
     /// The field types of each of the body's streams.
     pub(super) streams: Vec<Vec<ValueType>>,
     /// The number of the body's events.

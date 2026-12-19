@@ -7466,7 +7466,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `digital::two_fitting_resolver_impls_are_e0181` passes, with the one-impl case still resolving (`lang-elab-digital`)
+- [x] `digital::two_fitting_resolver_impls_are_e0181` passes, with the one-impl case still resolving (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/digital.rs`
 **Gate**: Build; Run lang-elab-digital

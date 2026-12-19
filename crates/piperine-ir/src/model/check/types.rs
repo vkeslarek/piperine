@@ -103,10 +103,13 @@ impl TypeCheck<'_> {
                 c.origin.clone(),
                 format!("a carrier holds `bool`, `f64`, an integer type, an enum, or a tuple, array, struct or `Option` of them, found {}", c.value_type),
             );
+        } else if let (Some(initial_value), CarrierRole::Resolved { driven: None, .. }) = (c.initial_value, &c.role) {
+            // an initial value is the body's first drive (§5.2.3): a carrier the body does not drive has none
+            self.findings.report(format!("{item} carrier {}", c.name), c.origin.clone(), format!("the initial value {initial_value} of resolved carrier {} is a drive, and the body does not drive it (no driven type)", c.name));
         } else if let Some(initial_value) = c.initial_value
             // a resolved carrier reads `value_type` and is driven with `driven`: its initial value is its first drive's (§5.2.3)
             && let held = match &c.role {
-                CarrierRole::Resolved { driven, .. } => driven,
+                CarrierRole::Resolved { driven: Some(driven), .. } => driven,
                 _ => &c.value_type,
             }
             && !self.reader.holds(held, initial_value)

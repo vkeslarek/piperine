@@ -792,3 +792,19 @@ fn a_panic_beside_a_function_value_in_an_argument_fails_in_every_position() {
         }
     }
 }
+
+/// `Top` declares the resolved `n`, which only its child `Flag` drives (with `true`); `Top` reads it. The `impl Resolve` is chosen
+/// by the drive's type (§5.2.15): `Resolve<bool, u8>`, which gives 1, never `Resolve<i8, u8>` (2) whichever is written first, so the
+/// reaction of `Top` emits 1 in both orders of the `impl`s and of the items.
+#[test]
+fn a_net_read_where_it_is_declared_resolves_by_its_drivers_type() {
+    let flag = "impl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 1 } }\n";
+    let signed = "impl Resolve<i8, u8> for Counted { fn resolve<const N: usize>(d: [i8; N]) -> u8 { 2 } }\n";
+    let modules = "module Flag(c: Counted) { c = true; }\nmodule Top() { signal n: Counted; let f = Flag(n); }\ndigital for Top { on at(1u) { emit(\"r\", g: n as f64); } }\n";
+    for (first, second) in [(flag, signed), (signed, flag)] {
+        let items = format!("nature Counted; impl Discrete<u8> for Counted {{}}\n{first}{second}");
+        for design in [format!("{items}{modules}"), format!("{modules}{items}")] {
+            assert_eq!(BoundDispatchDesign::emitted(&design), [("g".to_string(), 1.0)], "{design}");
+        }
+    }
+}

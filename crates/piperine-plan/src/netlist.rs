@@ -302,13 +302,15 @@ impl<'a> PlanNetlist<'a> {
     /// resolution leaves both pins open.
     fn resolved_ports(ir: &Ir, instance: piperine_ir::InstanceHandle<'_>, c: usize) -> Vec<BindPort> {
         let reads_others = instance.body().reads_others(c as u32);
+        // a carrier the body only reads has no driven type and no drive pin (`PlanPins::resolved`)
+        let drives = matches!(instance.body().carriers()[c].role, CarrierRole::Resolved { driven: Some(_), .. });
         let resolution = instance.net(c).and_then(|net| net.resolution().map(|resolution| (net, resolution)));
         let Some((value, resolution)) = resolution else {
-            return if reads_others { vec![BindPort::Open, BindPort::Open] } else { vec![BindPort::Open] };
+            return std::iter::repeat_n(BindPort::Open, usize::from(drives) + usize::from(reads_others)).collect();
         };
         let held = resolution.holders.iter().position(|holder| *holder == Some(Holder { instance: instance.id(), carrier: c as u32 }));
         let drive = held.map_or(BindPort::Open, |k| BindPort::Net(ir.net(resolution.drives[k]).path().to_string()));
-        let mut ports = vec![drive];
+        let mut ports: Vec<BindPort> = drives.then_some(drive).into_iter().collect();
         if reads_others {
             ports.push(match held {
                 Some(k) => resolution.others.iter().find(|(drive, _)| *drive as usize == k).map_or(BindPort::Open, |(_, net)| BindPort::Net(ir.net(*net).path().to_string())),

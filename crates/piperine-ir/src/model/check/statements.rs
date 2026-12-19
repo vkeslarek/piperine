@@ -123,12 +123,16 @@ impl TypeCheck<'_> {
             self.findings.report(walk.owner.item.clone(), origin.clone(), "commit outside a body".to_string());
         }
         match walk.owner.carriers.get(carrier as usize).cloned() {
-            Some(held) => {
-                let value_type = walk.owner.drive_types.get(carrier as usize).cloned().flatten().unwrap_or(held);
-                if let Some(written) = self.commit_type(walk, origin, carrier, &value_type, target) {
-                    self.carried(walk, value, &written, "the value of a commit");
+            Some(held) => match walk.owner.drive_types.get(carrier as usize).cloned().flatten() {
+                // a resolved carrier the body does not drive has no driven type: a commit of it is a drive the body does not hold
+                Some(None) => self.findings.report(walk.owner.item.clone(), origin.clone(), format!("commit to resolved carrier {carrier}, which the body does not drive (no driven type)")),
+                driven => {
+                    let value_type = driven.flatten().unwrap_or(held);
+                    if let Some(written) = self.commit_type(walk, origin, carrier, &value_type, target) {
+                        self.carried(walk, value, &written, "the value of a commit");
+                    }
                 }
-            }
+            },
             None => self.findings.report(walk.owner.item.clone(), origin.clone(), format!("commit to carrier {carrier}, out of range ({} carriers)", walk.owner.carriers.len())),
         }
         walk.pending.push(WalkStep::Expression(value, position));

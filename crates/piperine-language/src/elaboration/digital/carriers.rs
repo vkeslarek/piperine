@@ -337,41 +337,46 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The carrier of the resolved port or signal `decl` of the nature `nature`: it reads the nature's `value` and is driven
-    /// with the type `X` of the `impl Resolve` its drives picked (§5.2.15). An initial value `= v` is the module's first drive of
+    /// with the type `X` of the `impl Resolve` its drives picked (§5.2.15), and with none when the module only reads it. An initial value `= v` is the module's first drive of
     /// it at `(0, 0)`, of type `X` (§5.2.3); a drive with none starts at the `Default` of `X` when it has one (§5.2.12).
     /// A carrier this module does not drive has no initial value. `None` after a diagnostic.
     fn lower_resolved_carrier(&mut self, frame: usize, decl: DeclarationId, nature: DeclarationId, init: Option<BodyExpressionId>) -> Option<Carrier> {
         let data = self.state.design.declaration_data(decl).clone();
-        let (chosen, picked) = self.chosen_resolve_impl(decl, nature)?;
-        let Some(driven) = self.values().stored_type(&chosen.driven) else {
-            self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
-            return None;
+        let chosen = self.chosen_resolve_implementation(decl, nature);
+        let driven = match &chosen {
+            Some(chosen) => match self.values().stored_type(&chosen.driven) {
+                Some(driven) => Some(driven),
+                None => {
+                    self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
+                    return None;
+                }
+            },
+            None => None,
         };
         let ty = self.carried_type(decl)?;
-        let init = match init {
-            Some(expr) => {
+        let init = match (init, chosen.zip(driven.clone())) {
+            (Some(expr), Some((_, driven))) => {
                 let value = self.carrier_initial_value(expr, frame)?;
                 Some(self.values().ir_constant(value, &driven))
             }
-            None if picked => self.default_constant(&chosen.driven, &driven),
-            None => None,
+            // the checker picks an `impl` for every initial value (§5.2.3): one with none is a broken invariant
+            (Some(_), None) => {
+                self.internal_error("an initial value of a resolved carrier picked no `impl Resolve`");
+                return None;
+            }
+            (None, Some((chosen, driven))) => self.default_constant(&chosen.driven, &driven),
+            (None, None) => None,
         };
         let name = format!("{}{}", self.state.structure.frames[frame].prefix, data.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
         Some(Carrier { name, value_type: ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclarationKind::Port(_)) }, initial_value: init, origin: self.state.locator.declaration(decl), count: None })
     }
 
-    /// The `impl Resolve` the resolved carrier `decl` of `nature` is driven by, and whether a drive picked it: the one the
-    /// first drive picked (§5.2.15), else the nature's only one, else the one whose `X` is `StandardValue`.
-    pub(in crate::elaboration) fn chosen_resolve_impl(&self, decl: DeclarationId, nature: DeclarationId) -> Option<(crate::types::ResolveImpl, bool)> {
-        let impls = self.state.types.resolve_impls(nature).to_vec();
-        let picked = self.concrete_implementation(decl, nature);
-        let chosen = match picked {
-            Some(implementation) => impls.iter().find(|candidate| candidate.implementation == implementation),
-            None if impls.len() == 1 => impls.first(),
-            None => impls.iter().find(|candidate| candidate.driven == candidate.value).or(impls.first()),
-        }?
-        .clone();
-        Some((chosen, picked.is_some()))
+    /// The `impl Resolve` the first drive of the resolved carrier `decl` of `nature` picked (§5.2.15): the `X` its module drives
+    /// it with. `None` when no drive of it picked one: a module that only reads the carrier sees `V` and needs no `X`, and the
+    /// net's `X` is its drivers' (`resolvers.rs`).
+    pub(in crate::elaboration) fn chosen_resolve_implementation(&self, decl: DeclarationId, nature: DeclarationId) -> Option<crate::types::ResolveImpl> {
+        let picked = self.concrete_implementation(decl, nature)?;
+        self.state.types.resolve_impls(nature).iter().find(|candidate| candidate.implementation == picked).cloned()
     }
 
     /// The initial value of a carrier, folded: a constant expression over literals, `const`s and the

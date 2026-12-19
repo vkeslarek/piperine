@@ -114,7 +114,7 @@ impl PlanDigital {
                 let value = match &carrier.role {
                     // the undelayed drive of a resolved carrier is a drive net's layout: its commit copies `driving` too
                     CarrierRole::Resolved { driven, .. } => {
-                        let layout = DriveLayout::of(body.ir(), driven)?;
+                        let layout = DriveLayout::of(body.ir(), driven.as_ref()?)?;
                         let fields = layout.fields();
                         let abi = layout.layout(&fields);
                         s.discrete_pin(DiscretePinSpecification::new(&format!("drive:{name}.now"), &abi, Linkage::private()).origin(&at))

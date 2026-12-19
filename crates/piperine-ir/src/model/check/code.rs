@@ -130,11 +130,17 @@ impl TypeCheck<'_> {
             let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, format!("body {} drive {name}", body.name)), 0);
             if let Some(c) = body.carriers.get(drive.carrier as usize) {
                 let held = match &c.role {
-                    CarrierRole::Resolved { driven, .. } => driven,
-                    _ => &c.value_type,
+                    CarrierRole::Resolved { driven, .. } => driven.as_ref(),
+                    _ => Some(&c.value_type),
                 };
-                if let Some(written) = self.drive_type(&walk, &drive.origin, drive.carrier, held, drive.element, &drive.path) {
-                    self.carried(&walk, drive.value, &written, "the value of a drive");
+                match held {
+                    // a resolved carrier the body does not drive has no driven type: a drive of it is one the body does not hold
+                    None => self.findings.report(walk.owner.item.clone(), drive.origin.clone(), format!("drive of resolved carrier {name}, which the body does not drive (no driven type)")),
+                    Some(held) => {
+                        if let Some(written) = self.drive_type(&walk, &drive.origin, drive.carrier, held, drive.element, &drive.path) {
+                            self.carried(&walk, drive.value, &written, "the value of a drive");
+                        }
+                    }
                 }
             }
             for step in &drive.path {

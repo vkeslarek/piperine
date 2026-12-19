@@ -529,8 +529,9 @@ pub struct PlanPins {
 /// The pins a carrier of a resolved nature has besides its value pin (`PlanPins::carrier`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResolvedPins {
-    /// `<carrier>.drive`: the body's own drive, in the drive layout of the driven type (`RELAX`).
-    pub drive: u32,
+    /// `<carrier>.drive`: the body's own drive, in the drive layout of the driven type (`RELAX`); `None` for a carrier the
+    /// body only reads, which has no driven type.
+    pub drive: Option<u32>,
     /// `<carrier>.others`: what the other drives resolve to, when the body calls `others()`.
     pub others: Option<u32>,
 }
@@ -555,9 +556,9 @@ impl PlanPins {
         self.carriers + i
     }
 
-    /// The drive pin of resolved carrier `i`; `GROUND` for a carrier that is not resolved.
+    /// The drive pin of resolved carrier `i`; `GROUND` for a carrier that is not resolved or that the body does not drive.
     pub fn resolved_drive(&self, i: u32) -> u32 {
-        self.resolved.get(i as usize).copied().flatten().map_or(GROUND, |pins| pins.drive)
+        self.resolved.get(i as usize).copied().flatten().and_then(|pins| pins.drive).unwrap_or(GROUND)
     }
 
     /// The others pin of resolved carrier `i`; `GROUND` when the carrier is not resolved or its body never calls `others()`.
