@@ -1015,7 +1015,19 @@ impl<'a> ExpressionPrinter<'a> {
             };
             printed.push(text);
         }
-        Ok(ExpressionPiece::new(format!("{}.{name}({})", self.piece(receiver)?.at(Precedence::Atom), printed.join(", ")), Precedence::Atom))
+        Ok(ExpressionPiece::new(format!("{}.{name}({})", self.receiver_text(receiver)?, printed.join(", ")), Precedence::Atom))
+    }
+
+    /// The receiver of a method as an atom. A real literal in plain code is written with its width, `0.5f64`: rustc cannot pick the
+    /// float type of a method called on a bare literal (`E0689`), and the width is the one the check settled.
+    fn receiver_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
+        let piece = self.piece(receiver)?;
+        if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
+            let text = format!("{}f64", piece.at(Precedence::Low));
+            let precedence = if text.starts_with('-') { Precedence::Unary } else { Precedence::Atom };
+            return Ok(ExpressionPiece::new(text, precedence).at(Precedence::Atom));
+        }
+        Ok(piece.at(Precedence::Atom))
     }
 
     /// The Rust operator `op` prints as and how strongly it binds; `real` is a real in an `R`

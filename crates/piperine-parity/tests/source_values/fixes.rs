@@ -712,3 +712,15 @@ fn a_float_width_a_choice_takes_is_settled_in_a_param_and_a_body() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("float_choices.msl", top));
     }
 }
+
+#[test]
+fn a_float_literal_receiver_keeps_its_width_in_a_reaction() {
+    // §1.4.4 (merge point 4g round 6): `(0.5).min(0.25)` is 0.25 and `(-0.5).abs()` is 0.5, `(0.5f32).min(0.25)` is the `f32` 0.25, in a param
+    // value, an analog body and a reaction (the reaction printed the receiver with no width: rustc `E0689`): 250 + 50 + 0.25
+    let expected = 0.25 * 1000.0 + 0.5 * 100.0 + 0.25;
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("float_receiver.msl", top));
+    }
+    let committed = FixesReadings::first_commit("float_receiver.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
+}

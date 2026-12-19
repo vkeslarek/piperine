@@ -7829,7 +7829,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_float_literal_receiver_keeps_its_width_in_a_reaction` passes: `(0.5).min(0.25)` and `(-0.5).abs()` by value (0.25, 0.5) in a param value, an analog body and a reaction, and `(0.5f32).min(0.25)` at `f32` (`parity-values`)
+- [x] `fixes::a_float_literal_receiver_keeps_its_width_in_a_reaction` passes: `(0.5).min(0.25)` and `(-0.5).abs()` by value (0.25, 0.5) in a param value, an analog body and a reaction, and `(0.5f32).min(0.25)` at `f32` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
