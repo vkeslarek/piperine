@@ -802,3 +802,15 @@ fn an_integer_literal_is_weighed_by_every_type_it_fits() {
     let values = [64.0, 64.0, 64.0, 7.0, 2.5, 672.0];
     FixesReadings::assert_rows(&["integer_weighing.msl", "integer_weighing_reversed.msl"], &values);
 }
+
+#[test]
+fn an_impl_on_a_tuple_is_chosen_by_its_item_types() {
+    // §3.7.6 (merge point 4g round 6): an impl on a tuple is matched by the tuple's item types, as an impl on a generic type by
+    // its arguments, never by its arity alone. `Sa` for `(f64, f64)` (the sum) and `(f32, f32)` (100 + the first), `Sb` for
+    // `(f64, f64)` and `(u8, u8)`: each form gives 101 + 7 * 1 000 by the method, by the trait path and through a bound (they
+    // were `E0164` and `E0180` by the method, `E0164` by the path, `P0004` through a bound in a body and `P0001` in a param
+    // value), and `(1, 2)` of integer literals takes the `(u8, u8)` impl alone (101). In a param value, an analog body and a
+    // reaction, the impls in both orders
+    let values = [7_101.0, 7_101.0, 7_101.0, 7_101.0, 7_101.0, 101.0];
+    FixesReadings::assert_rows(&["tuple_impls.msl", "tuple_impls_reversed.msl"], &values);
+}

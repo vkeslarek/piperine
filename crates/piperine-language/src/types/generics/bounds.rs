@@ -351,7 +351,9 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     pub(in crate::types) fn self_type_admits(&mut self, entry: DeclarationId, ty: &CheckedType) -> bool {
         // a receiver with no arguments has nothing for a self type to differ by
         let design = self.checker.state.design;
-        if ty.is_number_width_type() {
+        // a number of a width, and a tuple or an array, whose item types an `impl` is written for (`(f64, f64)`, `(u8, u8)`),
+        // are told apart by the self type as a generic struct's arguments are
+        if ty.is_number_width_type() || matches!(ty, CheckedType::Tuple(_) | CheckedType::Array(..)) {
             return self.self_type_fits(entry, ty);
         }
         let (CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal)) = ty else { return true };

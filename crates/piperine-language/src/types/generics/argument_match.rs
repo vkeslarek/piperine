@@ -84,11 +84,13 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
     }
 
     /// Whether an `impl`'s self type `declared` fits the type `given` it is met by (§3.7.6): two uses of one generic type by
-    /// their arguments, a free parameter bound to the other's (`W<N>` meets `W<2>`, `W<2>` does not meet `W<3>`); any other
+    /// their arguments, two tuples or arrays by their items, a free parameter bound to the other's (`W<N>` meets `W<2>`, `W<2>`
+    /// does not meet `W<3>`); any other
     /// pair is the `impl` table's to judge, by the type it is written for.
     pub fn self_types(&mut self, declared: &CheckedType, given: &CheckedType) -> bool {
         let fits = match (declared, given) {
-            (CheckedType::Struct(_), CheckedType::Struct(_)) | (CheckedType::Enum(_), CheckedType::Enum(_)) | (CheckedType::Module(_), CheckedType::Module(_)) => self.types(declared, given),
+            // a tuple and an array by their item types, as a generic type by its arguments (`(f64, f64)` does not meet `(u8, u8)`)
+            (CheckedType::Struct(_), CheckedType::Struct(_)) | (CheckedType::Enum(_), CheckedType::Enum(_)) | (CheckedType::Module(_), CheckedType::Module(_)) | (CheckedType::Tuple(_), CheckedType::Tuple(_)) | (CheckedType::Array(..), CheckedType::Array(..)) => self.types(declared, given),
             // `impl Float<16>` is not written for `f64`, nor `impl<const N: usize> UInt<N>` for `i8`: the family and the width both count
             (declared, given) if given.is_number_width_type() && declared.is_number_type() => {
                 let settled = self.bound.apply(declared);
