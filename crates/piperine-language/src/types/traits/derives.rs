@@ -337,7 +337,7 @@ impl TraitTyping<'_, '_> {
             return structural;
         }
         match ty {
-            CheckedType::Bool | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => ty.levels(self.state.design),
+            CheckedType::Bool | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => ty.levels(),
             CheckedType::Struct(_) | CheckedType::Enum(_) if self.hand_written_levels(ty).is_some() => self.hand_written_levels(ty),
             CheckedType::Struct(nominal) if self.expressions().derives(nominal.declaration, LanguageItem::Repr) => {
                 let substitution = self.generics().nominal_substitution(nominal);
@@ -362,14 +362,8 @@ impl TraitTyping<'_, '_> {
         }
         let substitution = self.generics().nominal_substitution(nominal);
         let variants = self.expressions().variants_of(decl);
-        // the tag the enum's declaration settled (§2 rules 2 and 5): its discriminants, or `#[repr(uN)]`, size it
-        let settled = self.state.result.enum_tag(decl).map(|tag| tag.tag_levels);
-        let tag = match (settled, self.expressions().repr_width(decl)) {
-            (Some(levels), _) => levels,
-            (None, None) => usize::BITS - variants.len().saturating_sub(1).leading_zeros(),
-            (None, Some(Some(width))) => width,
-            (None, Some(None)) => return None,
-        };
+        // the tag the enum's declaration settles (§2 rules 2 and 5): its discriminants, or `#[repr(uN)]`, size it
+        let tag = self.expressions().settled_tag_levels(decl)?;
         let mut widest = 0u32;
         for variant in variants {
             let fields: Vec<CheckedType> = self.expressions().fields_of(variant)?.into_iter().map(|f| self.generics().substitute(&substitution, &f.value_type)).collect();

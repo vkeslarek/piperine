@@ -49,6 +49,19 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The levels of the tag the declaration of the enum `decl` settles (§2 rules 2 and 5): `#[repr(uN)]` gives `N`, else its
+    /// largest discriminant does. The enum is declared first when nothing has read it yet, so every reader of its width, the
+    /// `[bool; Self::WIDTH]` of `decode` included, reads this one tag. `None` while it is being declared and for an enum whose
+    /// tag is refused.
+    pub(in crate::types) fn settled_tag_levels(&mut self, decl: DeclarationId) -> Option<u32> {
+        if self.state.result.enum_tag(decl).is_none() && !self.state.values.declaring.contains(&decl) {
+            let data = self.state.design.declaration_data(decl);
+            let (file, span) = (data.file, data.span);
+            self.enum_type(decl, file, span);
+        }
+        self.state.result.enum_tag(decl).map(|tag| tag.tag_levels)
+    }
+
     /// The variants of the enum `decl`, in declaration order.
     pub(in crate::types) fn variants_of(&self, decl: DeclarationId) -> Vec<DeclarationId> {
         self.state.design.declaration_data(decl).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Variant(_))).collect()

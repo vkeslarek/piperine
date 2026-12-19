@@ -766,10 +766,18 @@ fn a_generic_default_over_a_blanket_impl_reads_its_arguments() {
 impl FixesReadings {
     /// Asserts each row `a<k>` of BenchP and BenchB and `lv<k>` of BenchD of every file in `files` has the value `values[k - 1]`.
     fn assert_rows(files: &[&str], values: &[f64]) {
+        let every: Vec<usize> = (1..=values.len()).collect();
+        Self::assert_rows_in(files, values, &every);
+    }
+
+    /// Asserts each row `a<k>` of BenchB and `lv<k>` of BenchD of every file in `files` has the value `values[k - 1]`, and the
+    /// rows `in_param` the same as a node of BenchP.
+    fn assert_rows_in(files: &[&str], values: &[f64], in_param: &[usize]) {
         for file in files {
             for (row, value) in values.iter().enumerate() {
                 let node = format!("a{}", row + 1);
-                for top in ["BenchP", "BenchB"] {
+                let tops: &[&str] = if in_param.contains(&(row + 1)) { &["BenchP", "BenchB"] } else { &["BenchB"] };
+                for top in tops {
                     ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, &format!("v({node})"), Coordinate::OperatingPoint), *value, Self::node_op(file, top, &node));
                 }
                 let committed = Self::first_commit(file, "BenchD", &format!("BenchD.lv{}", row + 1));
@@ -813,4 +821,16 @@ fn an_impl_on_a_tuple_is_chosen_by_its_item_types() {
     // reaction, the impls in both orders
     let values = [7_101.0, 7_101.0, 7_101.0, 7_101.0, 7_101.0, 101.0];
     FixesReadings::assert_rows(&["tuple_impls.msl", "tuple_impls_reversed.msl"], &values);
+}
+
+#[test]
+fn an_enum_tag_is_read_at_one_width_everywhere() {
+    // §2 rule 5: the tag of `E { A = 3, B = 7 }` and of `F { A, B = 5, C }` is 3 levels, the bits of the largest discriminant,
+    // and `decode`, `encode` and `WIDTH` read that one width. `decode([true, true, true])` is `B` (it was `E0180` "expected
+    // `[bool; 1]`", the width the variant count gave), so 7 + 3 * 10 + 3 * 100; through a parameter `[bool; 3]` (7); `F`'s `C`
+    // (6 + 300); `WIDTH` through a bound (3) and of both (33); `encode` of `B` and `A` (111). In an analog body and a reaction,
+    // and the `WIDTH` rows in a param value too (in a param value a derived `decode` is `P0004` and `encode` `P0001`
+    // today, at the base as at head: a find for a later task), the items before and after the modules
+    let values = [337.0, 7.0, 306.0, 3.0, 33.0, 111.0];
+    FixesReadings::assert_rows_in(&["enum_tag_width.msl", "enum_tag_width_after.msl"], &values, &[4, 5]);
 }

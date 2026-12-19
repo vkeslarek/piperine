@@ -662,7 +662,7 @@ impl Types<'_> {
                 let widest = variants.map(|variant| sum(&self.instance_fields(variant, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>())).try_fold(0u32, |widest, payload| Some(widest.max(payload?)))?;
                 tag.checked_add(widest)
             }
-            other => other.levels(self.design),
+            other => other.levels(),
         }
     }
 }

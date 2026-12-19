@@ -764,10 +764,10 @@ impl CheckedType {
         }
     }
 
-    /// The number of levels of the type's `Repr` (§2): 1 for `bool`, `N` for `uN` and `iN`, 64
-    /// for `f64`, the tag width `ceil(log2(V))` for an enum of `V` unit variants (§2 rule 5).
-    /// `None` for a type without `Repr`.
-    pub fn levels(&self, design: &Design) -> Option<u32> {
+    /// The number of levels of a scalar's `Repr` (§2): 1 for `bool`, `N` for `uN` and `iN`, 64
+    /// for `f64`. `None` for any other type: an enum's tag is the one its declaration settles
+    /// (`ExpressionTyping::settled_tag_levels`, §2 rule 5).
+    pub fn levels(&self) -> Option<u32> {
         match self {
             CheckedType::Bool => Some(1),
             CheckedType::F64 => Some(64),
@@ -775,10 +775,6 @@ impl CheckedType {
             CheckedType::F16 => Some(16),
             CheckedType::F128 => Some(128),
             CheckedType::UnsignedInteger(n) | CheckedType::Integer(n) => Some(*n),
-            CheckedType::Enum(Nominal { declaration: decl, .. }) => {
-                let variants = design.declaration_data(*decl).children.iter().filter(|c| matches!(design.declaration_data(**c).kind, crate::pom::DeclarationKind::Variant(_))).count();
-                Some(usize::BITS - variants.saturating_sub(1).leading_zeros())
-            }
             _ => None,
         }
     }
