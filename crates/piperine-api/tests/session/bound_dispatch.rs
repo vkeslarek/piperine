@@ -705,3 +705,21 @@ fn the_unit_through_a_bound_runs() {
     let items = "fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn differ<T: PartialEq>(a: T, b: T) -> bool { a != b }";
     BoundDispatchDesign::assert_in_every_position(items, "(if same((), ()) { 1.0 } else { 0.0 }) + (if differ((), ()) { 10.0 } else { 0.0 })", 1.0);
 }
+
+/// A derived `PartialEq` over a part whose type writes its own `impl PartialEq` and has no `Repr` holds (H.8 rule 6) and compares
+/// that part through the written impl (rule 2: `P` compares `x` only), directly and through `T: PartialEq`, in a param value, an
+/// analog body and a digital body.
+#[test]
+fn a_derive_over_a_part_with_a_written_impl_and_no_repr_runs() {
+    let items = "struct P { x: f64, note: u8 }\nimpl PartialEq for P { fn eq(self, o: P) -> bool { self.x == o.x } fn ne(self, o: P) -> bool { self.x != o.x } }\n\
+                 #[derive(PartialEq)] struct Q { p: P, n: u8 }\nfn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn differ<T: PartialEq>(a: T, b: T) -> bool { a != b }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let compared = [
+        decide("(Q { p: P { x: 1.0, note: 1 }, n: 1 } == Q { p: P { x: 1.0, note: 2 }, n: 1 })", "1.0"),
+        decide("(Q { p: P { x: 1.0, note: 1 }, n: 1 } != Q { p: P { x: 2.0, note: 1 }, n: 1 })", "10.0"),
+        decide("same(Q { p: P { x: 1.0, note: 1 }, n: 1 }, Q { p: P { x: 1.0, note: 9 }, n: 1 })", "100.0"),
+        decide("differ(Q { p: P { x: 1.0, note: 1 }, n: 1 }, Q { p: P { x: 1.0, note: 1 }, n: 2 })", "1000.0"),
+        decide("same(Q { p: P { x: 1.0, note: 1 }, n: 1 }, Q { p: P { x: 3.0, note: 1 }, n: 1 })", "10000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &compared, 1111.0);
+}

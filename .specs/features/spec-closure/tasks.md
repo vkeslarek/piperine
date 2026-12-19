@@ -7627,7 +7627,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_derive_over_a_part_with_a_written_impl_and_no_repr_runs` passes: `==` and `!=` of the derived struct, directly and through `T: PartialEq`, by value in a param value, an analog body and a digital body (`api-session`)
+- [x] `bound_dispatch::a_derive_over_a_part_with_a_written_impl_and_no_repr_runs` passes: `==` and `!=` of the derived struct, directly and through `T: PartialEq`, by value in a param value, an analog body and a digital body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
