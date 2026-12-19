@@ -7567,7 +7567,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::the_unit_through_a_bound_runs` passes: `==` and `!=` over `()` through `T: PartialEq`, by value in a param value, an analog body and a digital body (`api-session`)
+- [x] `bound_dispatch::the_unit_through_a_bound_runs` passes: `==` and `!=` over `()` through `T: PartialEq`, by value in a param value, an analog body and a digital body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session

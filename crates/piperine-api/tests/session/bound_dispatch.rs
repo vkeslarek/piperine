@@ -697,3 +697,11 @@ fn an_option_orders_through_a_bound_and_as_a_field() {
     ].join(" + ");
     BoundDispatchDesign::assert_in_every_position(items, &ordered, 111_011.0);
 }
+
+/// `()` has every derivable trait (H.8 rule 7): `==` over two units through `T: PartialEq` is `true` and `!=` is `false`, in a
+/// param value, an analog body and a digital body.
+#[test]
+fn the_unit_through_a_bound_runs() {
+    let items = "fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn differ<T: PartialEq>(a: T, b: T) -> bool { a != b }";
+    BoundDispatchDesign::assert_in_every_position(items, "(if same((), ()) { 1.0 } else { 0.0 }) + (if differ((), ()) { 10.0 } else { 0.0 })", 1.0);
+}
