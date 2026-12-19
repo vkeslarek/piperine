@@ -137,7 +137,15 @@ impl<'s> Inference<'s> {
                         _ => true,
                     })
             }
-            (CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. }, _) => true,
+            // `Int<N>` can be any signed integer type and never an unsigned one, a float or a `bool`; `Float<N>` any float type,
+            // never a written integer type or a `bool`
+            (CheckedType::GenericInteger { signed, .. }, given) => match given {
+                CheckedType::Integer(_) => *signed,
+                CheckedType::UnsignedInteger(_) => !*signed,
+                CheckedType::GenericInteger { signed: other, .. } => other == signed,
+                other => !other.is_float() && !matches!(other, CheckedType::Bool),
+            },
+            (CheckedType::GenericFloat { .. }, given) => given.integer_shape().is_none() && !matches!(given, CheckedType::Bool),
             _ if declared.has_param() => std::mem::discriminant(declared) == std::mem::discriminant(given),
             _ => given.fits(declared),
         }
@@ -183,12 +191,14 @@ impl<'s> Inference<'s> {
                 self.unify(declared, given);
             }
             (CheckedType::Carrier { value: declared, .. }, CheckedType::Carrier { value: given, .. }) => self.unify(declared, given),
-            // `UInt<N>` meeting `u4` gives `N = 4`; meeting `UInt<M>` gives `N = M`
+            // `UInt<N>` meeting `u4` gives `N = 4`; meeting `UInt<M>` gives `N = M`; meeting an integer literal no use fixed yet
+            // gives `N` the literal's own width variable, which the end of the body settles as it settles the literal (§1.4.9)
             (CheckedType::GenericInteger { signed, width: ConstTerm::Param(parameter) }, found) if self.owns(*parameter) && self.found.get(*parameter).is_none() => {
                 let width = match found {
                     CheckedType::UnsignedInteger(n) if !signed => Some(ConstTerm::Value(i128::from(*n))),
                     CheckedType::Integer(n) if *signed => Some(ConstTerm::Value(i128::from(*n))),
                     CheckedType::GenericInteger { signed: other, width } if other == signed => Some(width.clone()),
+                    CheckedType::OpenInteger(variable) => Some(ConstTerm::Inferred(*variable)),
                     _ => None,
                 };
                 if let Some(width) = width {

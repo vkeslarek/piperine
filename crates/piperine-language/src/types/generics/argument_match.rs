@@ -204,7 +204,26 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
             (CheckedType::Array(given, given_length), CheckedType::Array(wanted, wanted_length)) => self.types(given, wanted) && self.lengths(given_length, wanted_length),
             (CheckedType::Tuple(given), CheckedType::Tuple(wanted)) => given.len() == wanted.len() && given.iter().zip(wanted).all(|(given, wanted)| self.types(given, wanted)),
             (CheckedType::Struct(given), CheckedType::Struct(wanted)) | (CheckedType::Enum(given), CheckedType::Enum(wanted)) | (CheckedType::Module(given), CheckedType::Module(wanted)) => self.named_types(given, wanted),
+            (CheckedType::GenericInteger { signed, width: ConstTerm::Param(parameter) }, other) | (other, CheckedType::GenericInteger { signed, width: ConstTerm::Param(parameter) }) if self.free.contains(parameter) => match Self::integer_width(other, *signed) {
+                Some(width) => self.constants(&ConstTerm::Param(*parameter), &width),
+                None => false,
+            },
+            (CheckedType::GenericFloat { width: ConstTerm::Param(parameter) }, other) | (other, CheckedType::GenericFloat { width: ConstTerm::Param(parameter) }) if self.free.contains(parameter) => match other {
+                CheckedType::GenericFloat { width } => self.constants(&ConstTerm::Param(*parameter), width),
+                other => other.float_width().is_some_and(|width| self.constants(&ConstTerm::Param(*parameter), &ConstTerm::Value(i128::from(width)))),
+            },
             (given, wanted) => given.fits(wanted),
+        }
+    }
+
+    /// The width an integer type of sign `signed` written with a free width (`Int<M>`) reads from `other`: `16` from `i16`, `N`
+    /// from `Int<N>`, the literal's own width variable from an integer literal no use fixed yet, whose sign the choice among
+    /// `impl`s weighs (§1.4.9); `None` when `other` is no integer type of that sign.
+    fn integer_width(other: &CheckedType, signed: bool) -> Option<ConstTerm> {
+        match other {
+            CheckedType::GenericInteger { signed: other_signed, width } if *other_signed == signed => Some(width.clone()),
+            CheckedType::OpenInteger(variable) => Some(ConstTerm::Inferred(*variable)),
+            other => other.integer_shape().filter(|(_, other_signed)| *other_signed == signed).map(|(width, _)| ConstTerm::Value(i128::from(width))),
         }
     }
 

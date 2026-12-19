@@ -790,9 +790,37 @@ impl ExpressionTyping<'_, '_> {
                 return None;
             }
         };
-        let values = self.impl_trait_arguments(chosen.entry?, owner, recv_ty)?;
+        let entry = chosen.entry?;
+        let values = self.impl_trait_arguments(entry, owner, recv_ty)?;
+        let values = self.trait_arguments_from_call(entry, (owner, function), values, args);
         self.state.result.bound_arguments.insert(expr, TraitArguments { values: values.clone(), through: Substitution::new() });
         Some(Substitution::of(&signature, &values))
+    }
+
+    /// The trait arguments `values` the `impl` `entry` gives the trait `owner`, with the parameters of the `impl` that only the
+    /// arguments `args` of the call of its default `function` give (`M` of `impl<const M: usize> Tr<Int<M>> for H`, called as
+    /// `h.td(7)`) learned from those arguments, as a call learns its own: the parameters after `self`, the trait's parameters
+    /// read as `values`, meet the arguments' types. A parameter nothing gives stays as written.
+    fn trait_arguments_from_call(&mut self, entry: DeclarationId, (owner, function): (DeclarationId, DeclarationId), values: Vec<GenericValue>, args: &[BodyArgument]) -> Vec<GenericValue> {
+        let open = values.iter().any(|value| match value {
+            GenericValue::Type(ty) => ty.has_param(),
+            GenericValue::Const(term) => matches!(term, ConstTerm::Param(_)),
+            _ => false,
+        });
+        let Some((params, _)) = self.declared_signature(function).filter(|_| open) else { return values };
+        let as_impl = Substitution::of(&GenericSignature::of(self.state.design, owner), &values);
+        let after_self = usize::from(self.takes_self(function));
+        let wanted: Vec<CheckedType> = params.iter().skip(after_self).map(|param| as_impl.apply(param)).collect();
+        let arguments: Vec<BodyExpressionId> = args.iter().map(|arg| arg.value).collect();
+        let (positions, given) = self.typed_arguments(&arguments);
+        let signature = self.generics().generic_signature(entry);
+        let mut inference = Inference::new(&signature);
+        for (position, given) in positions.iter().zip(&given) {
+            if let Some(wanted) = wanted.get(*position) {
+                inference.unify(wanted, given);
+            }
+        }
+        values.iter().map(|value| inference.found().apply_value(value)).collect()
     }
 
     /// The arguments the `impl` `entry` gives the trait `owner` for the receiver `recv_ty`, its own parameters solved from the
