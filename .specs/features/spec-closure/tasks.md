@@ -7076,7 +7076,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `value_semantics::every_surveyed_method_equals_its_rust_original` passes (`parity-values`)
+- [x] `value_semantics::every_surveyed_method_equals_its_rust_original` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/value_semantics.rs`
 **Gate**: Build; Run parity-values

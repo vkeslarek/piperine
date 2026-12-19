@@ -119,3 +119,76 @@ fn the_reporting_functions_emit_the_same_records() {
     assert_eq!(checks[2], vec![field("kind", text("target")), field("name", text("margin")), field("margin", ApiRecordField::Real(0.25))]);
 }
 
+
+/// The rows of `surveyed.msl`: each surveyed method of H.1 and H.2 (and `Zero`, `IntoIterator` behind `sum` and `zip`) with the value its
+/// Rust original gives, written here from Rust, never read back from the model.
+struct SurveyedRows;
+
+impl SurveyedRows {
+    /// Every row in the order of `surveyed.msl`; an unsigned or signed result is converted as the model converts it.
+    fn all() -> Vec<(&'static str, f64)> {
+        let rule_fourteen = -2.569716131047673e16;
+        vec![
+            ("u_abs_diff", f64::from(200u8.abs_diff(77u8))),
+            ("u_wadd", f64::from(200u8.wrapping_add(77u8))),
+            ("u_wsub", f64::from(77u8.wrapping_sub(200u8))),
+            ("u_wmul", f64::from(200u8.wrapping_mul(77u8))),
+            ("u_lz", f64::from(5u8.leading_zeros())),
+            ("u_tz", f64::from(40u8.trailing_zeros())),
+            ("u_ones", f64::from(181u8.count_ones())),
+            ("u_rotl", f64::from(129u8.rotate_left(3))),
+            ("u_rotr", f64::from(129u8.rotate_right(3))),
+            ("u_div", f64::from(200u8.div_euclid(7u8))),
+            ("i_abs_diff", f64::from((-100i8).abs_diff(100i8))),
+            ("i_wadd", f64::from(100i8.wrapping_add(100i8))),
+            ("i_wsub", f64::from((-100i8).wrapping_sub(100i8))),
+            ("i_wmul", f64::from((-100i8).wrapping_mul(3i8))),
+            ("i_lz", f64::from(5i8.leading_zeros())),
+            ("i_tz", f64::from((-8i8).trailing_zeros())),
+            ("i_ones", f64::from((-1i8).count_ones())),
+            ("i_rotl", f64::from((-127i8).rotate_left(3))),
+            ("i_rotr", f64::from((-127i8).rotate_right(3))),
+            ("i_div_neg", f64::from((-7i8).div_euclid(2i8))),
+            ("i_div_negd", f64::from((-7i8).div_euclid(-2i8))),
+            ("f_copysign", 2.5f64.copysign(-1.0)),
+            ("f_mul_add", 2.0f64.mul_add(3.0, 0.1)),
+            ("f_degrees", 1.0f64.to_degrees()),
+            ("f_radians", 90.0f64.to_radians()),
+            ("f_cbrt", (-27.0f64).cbrt() + 10.0f64.cbrt()),
+            ("f_exp_m1", 1.0e-5f64.exp_m1()),
+            ("f_ln_1p", 1.0e-5f64.ln_1p()),
+            ("f_div_agree", (-7.5f64).div_euclid(2.0)),
+            // H.2 rule 14: the exact floor quotient (ceiling for a negative divisor) rounded once; Rust's method truncates the rounded quotient
+            ("f_div_rule14", rule_fourteen),
+            ("f_div_zero", 7.0),
+            ("sum_zero", 0.0),
+            ("sum_array", 1.5 + 2.5 + 4.0),
+            ("zip_range", f64::from(3u8 * 0 + 1 * 1 + 4 * 2)),
+        ]
+    }
+}
+
+#[test]
+fn every_surveyed_method_equals_its_rust_original() {
+    // H.1 and H.2: each surveyed method gives the value of its Rust original, in a reaction (bit for bit), in an analog block and
+    // in a param value (after the solve), except the float `div_euclid`, which is rule 14 and not Rust's method: the row `x = 3.924921247727865e16`,
+    // `d = -1.5273754171935228` tells the two apart, and a zero divisor gives NaN.
+    let native = 3.924921247727865e16f64.div_euclid(-1.5273754171935228);
+    let rows = SurveyedRows::all();
+    let rule_fourteen = rows.iter().find(|row| row.0 == "f_div_rule14").expect("the row").1;
+    assert_ne!(native, rule_fourteen, "the row tells Rust's method from rule 14");
+    let names: Vec<&str> = rows.iter().map(|row| row.0).collect();
+    let committed = RUN.first_commits("surveyed.msl", &names);
+    for (k, (name, value)) in rows.iter().enumerate() {
+        assert_eq!(committed[k], CarrierBytes::real(1000.0 + value), "{name} in a reaction");
+    }
+    let nodes: Vec<String> = (0..rows.len()).map(|k| format!("a{k}")).collect();
+    let node_names: Vec<&str> = nodes.iter().map(String::as_str).collect();
+    for (bench, place) in [("AnalogBench", "an analog block"), ("ParamBench", "a param value")] {
+        let solved = RUN.operating_point("surveyed.msl", bench, &node_names);
+        for (k, (name, value)) in rows.iter().enumerate() {
+            let want = 1000.0 + value;
+            assert!((solved[k] - want).abs() <= SOLVE * want.abs().max(1.0), "{name} in {place}: {want:?}, the operating point has {:?}", solved[k]);
+        }
+    }
+}
