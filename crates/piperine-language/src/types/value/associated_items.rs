@@ -336,7 +336,10 @@ impl ExpressionTyping<'_, '_> {
             return match own {
                 CheckedType::Param(parameter) => self.item_through_bounds(expr, parameter, name, arguments),
                 own => match self.item_through_type(expr, &own, name, arguments) {
-                    AssociatedLookup::AsNamed => self.derived_read(item, &own).map_or(AssociatedLookup::AsNamed, AssociatedLookup::Read),
+                    AssociatedLookup::AsNamed => match self.derived_read(item, &own) {
+                        Some(read) => AssociatedLookup::Read(read),
+                        None => self.unimplemented_for_expected(call, &own, item),
+                    },
                     found => found,
                 },
             };
@@ -352,6 +355,17 @@ impl ExpressionTyping<'_, '_> {
         };
         let message = format!("`{}` is {} through a trait, which names no type for `Self`: {} it through a type that implements the trait, `{written}` (§3.7.1)", name.text, Self::action_done(name), Self::action(name));
         self.coded(file, "E0181", span, message, "no type for `Self`");
+        AssociatedLookup::Refused
+    }
+
+    /// `E0187` at the call `call` of the trait function `item` through its trait, whose `Self` the type expected of it gives as
+    /// `own`, which does not implement the trait (`let x: f64 = Default::default()`, H.8 rule 4): named by that type and the trait.
+    fn unimplemented_for_expected(&mut self, call: BodyExpressionId, own: &CheckedType, item: DeclarationId) -> AssociatedLookup {
+        let design = self.state.design;
+        let (file, span) = (self.file_of_expression(call), design.expression_node(call).span);
+        let trait_name = self.trait_declaring(item).and_then(|declaration| design.declaration_data(declaration).name.as_ref()).map_or_else(|| "its trait".to_string(), |name| format!("`{}`", name.text));
+        let message = format!("`{}` does not implement {trait_name}, which the type expected here gives `Self` (§1.4.4, §3.7.8)", own.name(design));
+        self.coded(file, "E0187", span, message, "a type that does not implement the trait");
         AssociatedLookup::Refused
     }
 

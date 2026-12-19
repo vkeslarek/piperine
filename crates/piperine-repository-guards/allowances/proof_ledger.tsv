@@ -197,7 +197,6 @@ spec-closure	C318	run lang-refusals names no test ref04_ac2_keep_exactly_four_ro
 spec-closure	C319	run lang-elab-analog names no test analog_forms::ref05_ac1_row_analog_family_names_form_spec_makes
 spec-closure	C320	run lang-elab-digital names no test digital_forms::ref06_ac1_row_digital_family_names_operation_array_carriers
 spec-closure	C321	run lang-elab-structure names no test structure_forms::ref07_ac1_row_structure_family_names_template_array_generated
-spec-closure	C322	run lang-types-generics names no test generics::ref08_ac1_row_generics_family_reached_run_form_default
 spec-closure	C323	run lang-msl names no test errors::ref09_ac1_item_stands_where_grammar_does_not_place
 spec-closure	C324	run lang-refusals names no test ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner
 spec-closure	C325	run lang-refusals names no test ref10_ac2_pin_guard_count_owner_rows_stay_four

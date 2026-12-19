@@ -18,7 +18,7 @@ use super::compound::Pair;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::functions::variants::Half;
-use crate::refusal::forms::{GenericsForm, ValueForm};
+use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyStatementKind};
 use crate::types::Callee;
@@ -417,7 +417,7 @@ impl ValueLowering<'_, '_, '_> {
         let receiver_type = self.typed(receiver)?;
         let instance = if self.is_generic_impl_item(function) {
             let Some(values) = self.call_impl_arguments(expr, function, &receiver_type) else {
-                self.refuse(scope.values.file, span, GenericsForm::MethodOfGenericImplWhoseParametersReceiver);
+                self.internal_error("the checker recorded no arguments of the generic impl of this method");
                 return None;
             };
             values.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?

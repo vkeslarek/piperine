@@ -16,7 +16,7 @@ use crate::elaboration::functions::variants::Half;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
 use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::{GenericsForm, StructureForm, ValueForm};
+use crate::refusal::forms::{StructureForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
@@ -184,8 +184,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Bound { item }) = self.state.types.callee(expr) && matches!(self.bound_operator_implementation(expr, *lhs), Some(OperatorImplementation::Written)) => self.lower_bound_call(scope, expr, item, *lhs, &[*rhs], origin),
             // an operator through a bound that no impl and no derive gives for the instance's type is refused by name, never run as the structural one
             BodyExpressionKind::Unary { expression: operand, .. } | BodyExpressionKind::Binary { left: operand, .. } if matches!(self.state.types.callee(expr), Some(Callee::Bound { .. })) && matches!(self.bound_operator_implementation(expr, *operand), Some(OperatorImplementation::Missing)) => {
-                let span = self.state.design.expression_node(expr).span;
-                self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
+                self.internal_error("the checker met this bound with an impl the instance does not have");
                 None
             }
             // `==` and `!=` over a derive whose parts some written impl compares: each part through its own impl (H.8 rule 2)

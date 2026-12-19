@@ -9,6 +9,8 @@ use piperine_language::types::{Capture, GenericBound, ConstTerm, ConstType, Gene
 use piperine_language_fixtures::generic_sources::GenericSources;
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::checked::CheckedSource;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
 /// The natures every source below places in the open.
 const HEAD: &str = GenericSources::HEAD;
@@ -657,4 +659,34 @@ fn call02_ac2_infer_generic_const_arguments_arguments_param_block() {
     let body = "let a = W::<16>::mk(192); let b = wide::<16>(192); let c: W<8> = W::mk(5); let d = wide(7i16);";
     let found = GenericSources::analog_types(items, body, &["a", "b", "c", "d"]).unwrap_or_else(|errors| panic!("{errors:?}"));
     assert_eq!(found, ["a = struct `W<16>`", "b = i16", "c = struct `W<8>`", "d = i16"]);
+}
+
+/// Every row of the `Generics` family runs or is refused by the code of its rule, and the family is gone
+/// from the refusal table. A discriminant written as an expression, a method of a generic `impl`, `Option::default()` and
+/// `Default::default()` with the payload given by the position, and a placement of a generic module run, read by value; a
+/// method through a bound no `impl` gives is `E0187`, an operator on two `Option`s is `E0180`, `#[repr(i8)]` is `E0904`,
+/// `Self` outside an `impl` or a trait is `E0161`, and a value that is no module at a parameter bounded by `Fn(..)` is `E0187`.
+#[test]
+fn ref08_ac1_row_generics_family_reached_run_form_default() {
+    let items = "#[repr(u4)]\nenum E { A = 1 << 2, B }\nstruct W<T> { v: T }\nimpl<T> W<T> { fn get(self) -> T { self.v } }\nfn none_default() -> f64 { let o: Option<f64> = Option::default(); let d: Option<f64> = Default::default(); if o.is_none() && d.is_none() { 1.0 } else { 0.0 } }";
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, "b: f64 = (E::B as u8) as f64; g: f64 = (W { v: 2.5 }).get(); n: f64 = none_default();"));
+    assert_eq!(values, ["5.0", "2.5", "1.0"], "the discriminant `1 << 2` and the next, a generic impl's method, and both defaults of an `Option`");
+    let placed = "pub module Res(p: Electrical, n: Electrical) { r: f64 = 2.0; }\nanalog for Res { i(p, n) +> v(p, n) / r; }\nmodule Wrap<C: Fn(Electrical, Electrical)>(p: Electrical, n: Electrical) { cell: C; let c1 = cell(p, n); }\nmodule Top() { signal a: Electrical; let w = Wrap(a, gnd) { cell: Res {} }; }";
+    let ir = SourceElaboration::ir(placed, "Top");
+    assert!(ir.instance_at("Top.w.c1").is_some(), "the generic module places its template");
+    let refused = [
+        ("trait Tr { fn m(self) -> f64; }\nstruct S { v: f64 }\nfn c<T: Tr>(x: T) -> f64 { x.m() }\nmodule Top() { p: f64 = c(S { v: 1.0 }); }", "E0187", "`S` does not satisfy the bound `Tr` of `T` in `c`"),
+        ("fn f() -> bool { Some(1.0) + Some(2.0) == Some(3.0) }\nmodule Top() { p: bool = f(); }", "E0180", "`Option<f64>` has no `Add`"),
+        ("#[repr(i8)]\nenum E { A, B }\nmodule Top() { p: u8 = E::B as u8; }", "E0904", "`#[repr(..)]` takes `uN`"),
+        ("fn f(x: f64) -> Self { x }\nmodule Top() { p: f64 = f(1.0); }", "E0161", "cannot find `Self`"),
+        ("fn ap<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(x) }\nmodule Top() { p: f64 = ap(2.0, 3.0); }", "E0187", "`f64` does not satisfy the bound `Fn` of `F` in `ap`"),
+        ("#[repr(u4)]\nenum E { A = 1.5, B }\nmodule Top() { p: u8 = E::B as u8; }", "E0180", "expected `a constant integer discriminant`"),
+        ("module Top() { p: f64 = { let x: f64 = Default::default(); x }; }", "E0187", "`f64` does not implement `Default`"),
+    ];
+    for (src, code, words) in refused {
+        // the resolver and the check each read the source: one finding, whichever of them reports it
+        let mut found = CheckedSource::standard_findings(src);
+        found.dedup();
+        assert!(found.len() == 1 && found[0].0 == code && found[0].1.contains(words), "{src}\nwanted one {code} saying {words:?}, found {found:?}");
+    }
 }

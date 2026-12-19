@@ -9,7 +9,6 @@ use piperine_ir::TypeConstant;
 use crate::elaboration::functions::instances::FunctionInstance;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::structural::BodyKey;
-use crate::refusal::forms::GenericsForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyTypeId};
 use crate::types::CheckedType;
@@ -39,7 +38,7 @@ impl StructureLowering<'_, '_, '_> {
         let (file, span) = (self.state.design.declaration_data(self.state.design.expression_node(call).owner).file, self.state.design.expression_node(call).span);
         if self.state.types.instantiation(call).is_none() {
             // never a silent loss: a placement whose instance nothing recorded is refused where it stands
-            self.refuse(file, span, GenericsForm::PlacementOfGenericModuleWhoseArgumentsChecker);
+            self.internal_error("the checker recorded no arguments of this generic placement");
             return None;
         }
         let instance = self.functions().concrete_instance(call)?;

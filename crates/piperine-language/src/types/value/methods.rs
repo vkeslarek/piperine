@@ -3,7 +3,6 @@
 //! resolves through the inherent `impl` of its type and then through the traits that give the name
 //! (§3.7.8), and `Type::f` and `Type::NAME` name an associated function and a constant.
 
-use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
 use crate::pom::{BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKind, BodyExpressionId, FileId, FnParamData};
 
@@ -74,7 +73,8 @@ impl ExpressionTyping<'_, '_> {
             }
             DeclarationKind::Trait(_) => Some(CheckedType::Param(owner)),
             _ => {
-                self.refuse(file, span, GenericsForm::SelfOutsideImplOrTrait);
+                // `Self` names nothing outside an `impl` or a trait (§3.7.1)
+                self.coded(file, "E0161", span, "cannot find `Self` in this scope: it names a type only inside an `impl` or a trait (§3.7.1)".to_string(), "not found in this scope");
                 None
             }
         }

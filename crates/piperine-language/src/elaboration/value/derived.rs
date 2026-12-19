@@ -11,7 +11,6 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOr
 
 use super::compound::Pair;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::GenericsForm;
 use crate::pom::{BinaryOperator, BodyExpressionId};
 
 /// Which operand of a comparison a read names.
@@ -49,7 +48,6 @@ impl ValueLowering<'_, '_, '_> {
     /// `lhs op rhs` over two `Option`s with a comparison operator. `None` after a diagnostic.
     pub(super) fn lower_option_comparison(&mut self, scope: &mut ElaboratorScope, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (left, right) = (self.lower_option(scope, lhs)?, self.lower_option(scope, rhs)?);
-        let span = self.state.design.expression_node(lhs).span;
         let mut stmts = Vec::new();
         let operands = self.hold_operands(scope, &mut stmts, left, right, origin.clone());
         let result = match op {
@@ -63,7 +61,7 @@ impl ValueLowering<'_, '_, '_> {
             BinaryOperator::LessEqual => self.option_not_above(&operands, Side::Left),
             BinaryOperator::GreaterEqual => self.option_not_above(&operands, Side::Right),
             _ => {
-                self.refuse(scope.values.file, span, GenericsForm::OperatorOtherThanComparisonOnOptions);
+                self.internal_error("the checker gave an operator other than a comparison to two options");
                 return None;
             }
         };

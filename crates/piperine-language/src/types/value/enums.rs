@@ -5,7 +5,6 @@
 //! itself through them is `E0186` (§1.3.8). A discriminant is allowed only where no variant has a
 //! field, must fit the tag's levels, and is never repeated (`E0111`).
 
-use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
 use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, DeclaredFieldsForm, FileId};
 
@@ -105,7 +104,9 @@ impl ExpressionTyping<'_, '_> {
                 Some(expr) => match self.fold_integer(expr, 16) {
                     Some(value) => value,
                     None => {
-                        self.refuse_with(data.file, data.span, GenericsForm::DiscriminantOfThatIsNotIntegerLiteral, [name.to_string()]);
+                        // a discriminant is folded as an array length is (§1.3.7, D6): what the fold does not reach is `E0180`
+                        let (span, what) = (self.state.design.expression_node(expr).span, self.expression_name(expr));
+                        self.mismatch_text(data.file, span, "a constant integer discriminant", &what);
                         ok = false;
                         continue;
                     }
@@ -135,7 +136,8 @@ impl ExpressionTyping<'_, '_> {
             None => Some(usize::BITS - count.saturating_sub(1).leading_zeros()),
             Some(Some(width)) => Some(width),
             Some(None) => {
-                self.refuse(file, span, GenericsForm::ReprOtherThanSizedInteger);
+                let message = "`#[repr(..)]` takes `uN` with `N` from 1 to 64 (A.1, §2): this argument is not a listed form of the attribute".to_string();
+                self.coded(file, "E0904", span, message, "an attribute form A.1 does not list");
                 None
             }
         }

@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PathSegment, PomResolution, BodyStatementKind, BodyTypeId, BodyTypeKind, SyntaxUnaryOperator};
 
@@ -383,9 +382,6 @@ impl GenericsSolver<'_, '_> {
                 if let (GenericBound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
                     // §8.4.5: a template of a module whose ports have the types of `P`
                     satisfied &= self.module_fits_callable(module, &parameter.name, inputs, &device, file, span);
-                } else if matches!(bound, GenericBound::Callable { .. }) && !matches!(ty, CheckedType::Param(_)) {
-                    self.refuse_with(file, span, GenericsForm::TemplateParameterOfBoundedByFn, [parameter.name.to_string(), item_name.to_string()]);
-                    satisfied = false;
                 } else if !BoundCheck::under(self, device.clone()).satisfies(ty, bound) {
                     let message = format!("`{}` does not satisfy the bound `{}` of `{}` in `{item_name}` (§3.8.7)", ty.source_name(self.state.design), self.bound_name(bound), parameter.name);
                     self.coded(file, "E0187", span, message, "an argument that does not satisfy its bound");
