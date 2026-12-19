@@ -338,14 +338,7 @@ impl ConstEval<'_, '_> {
         let Some(PomResolution::Declaration(local)) = self.design.path_node(*path).segments.last().map(|s| s.resolution) else {
             return Err(ConstFault::refused(expr, ValueForm::AssignmentToNameThatIsNotLocal));
         };
-        let value = self.fold(rhs, bindings)?;
-        let assigned = match op {
-            None => value,
-            Some(op) => {
-                let current = self.fold(target, bindings)?;
-                self.known_binary(target, op, (target, current), (rhs, value))?
-            }
-        };
+        let assigned = self.assigned_value(expr, op, target, rhs, bindings)?;
         self.locals.insert(local, assigned);
         Ok(())
     }

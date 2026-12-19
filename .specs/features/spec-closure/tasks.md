@@ -7769,7 +7769,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_compound_assignment_over_a_struct_runs_in_a_param_value` passes: the three rows (a fixed local, an open local, a field) by value in a param value, an analog body and a reaction (`parity-values`)
+- [x] `fixes::a_compound_assignment_over_a_struct_runs_in_a_param_value` passes: the three rows (a fixed local, an open local, a field) by value in a param value, an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

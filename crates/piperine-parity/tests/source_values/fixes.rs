@@ -783,3 +783,18 @@ fn a_closure_a_method_returns_is_called_in_a_param_value() {
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchB", "v(a2)", Coordinate::OperatingPoint), 3.0, FixesReadings::node_op("call_fresh.msl", "BenchB", "a2"));
     assert_eq!(FixesReadings::first_commit("call_fresh.msl", "BenchD", "BenchD.lv2"), vec![(NS, CarrierBytes::real(3.0))], "the reaction commits 3");
 }
+
+#[test]
+fn a_compound_assignment_over_a_struct_runs_in_a_param_value() {
+    // §1.5: `x += G { v: 0.5 }` is the call of the `impl Add` the operands pick and the assignment of its result, for a local of a
+    // fixed width (1.5), an open local (2.0, `G<f64>` adding twice) and a field of a local (11.0), the same in a param value, an
+    // analog body and a reaction
+    for (row, value) in [(1, 1.5), (2, 2.0), (3, 11.0)] {
+        let node = format!("a{row}");
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("compound_struct.msl", top, &node));
+        }
+        let committed = FixesReadings::first_commit("compound_struct.msl", "BenchD", &format!("BenchD.lv{row}"));
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(value))], "row {row}: the reaction commits the same value");
+    }
+}

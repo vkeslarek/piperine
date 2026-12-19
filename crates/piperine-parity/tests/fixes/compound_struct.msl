@@ -1,0 +1,41 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// A compound assignment over a struct is the call of its operator's `impl` and an assignment of the result (§1.5): `G<f32>` adds,
+// `G<f64>` adds twice the right operand. Row 1, a local of a fixed width, is 1.5; row 2, an open local (`f64`), is 2.0; row 3, a
+// field of a local, is 11.0, in a param value, an analog body and a reaction. Rows `a<k>` and nets `lv<k>`.
+struct G<T> { v: T }
+impl Add for G<f32> { fn add(self, o: G<f32>) -> G<f32> { G { v: self.v + o.v } } }
+impl Add for G<f64> { fn add(self, o: G<f64>) -> G<f64> { G { v: self.v + o.v * 2.0 } } }
+struct K { g: G<f64> }
+// a fixed local
+fn row1() -> f64 { let x = G { v: 1.0f32 }; x += G { v: 0.5 }; x.v as f64 }
+// an open local
+fn row2() -> f64 { let x = G { v: 1.0 }; x += G { v: 0.5 }; x.v }
+// a field
+fn row3() -> f64 { let k = K { g: G { v: 10.0 } }; k.g += G { v: 0.5 }; k.g.v }
+module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { row1() } else if which == 2 { row2() } else { row3() }; }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> if which == 1 { row1() } else if which == 2 { row2() } else { row3() }; }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- if which == 1 { row1() } else if which == 2 { row2() } else { row3() }; } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+}

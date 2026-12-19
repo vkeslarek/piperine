@@ -2,7 +2,8 @@
 
 use piperine_ir::{TypeConstant};
 use super::{Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm};
+use crate::refusal::forms::{ConstantForm, GenericsForm};
+use super::operator_plan::OperatorImplementation;
 use crate::pom::{BinaryOperator, DeclarationId, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 /// One step into a composite from a place: a field by position, or an element by value.
@@ -50,16 +51,24 @@ impl ConstEval<'_, '_> {
         }
     }
 
+    /// The value `place = rhs` or `place op= rhs` (the assignment `expr`, `target` the place) gives the place (§1.5.12): `rhs`, or
+    /// the call of the operator's `impl` the check chose over the place and `rhs`, or the built-in operator, which wraps as the
+    /// place's type does.
+    pub(super) fn assigned_value(&mut self, expr: BodyExpressionId, op: Option<BinaryOperator>, target: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let Some(op) = op else { return self.fold(rhs, bindings) };
+        match self.operator_implementation(expr, target) {
+            Some(OperatorImplementation::Written) => return self.method(expr, target, &[rhs], bindings),
+            Some(OperatorImplementation::Missing) => return Err(ConstFault::refused(expr, GenericsForm::MethodCallThroughBoundThatNoImpl)),
+            Some(OperatorImplementation::Structural) | None => {}
+        }
+        let value = self.fold(rhs, bindings)?;
+        let current = self.fold(target, bindings)?;
+        self.known_binary(target, op, (target, current), (rhs, value))
+    }
+
     /// Evaluates `rhs` and writes it into `local` at `steps`.
     pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[PlaceStep], target: BodyExpressionId, op: Option<BinaryOperator>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
-        let value = self.fold(rhs, bindings)?;
-        let assigned = match op {
-            None => value,
-            Some(op) => {
-                let current = self.fold(target, bindings)?;
-                self.known_binary(target, op, (target, current), (rhs, value))?
-            }
-        };
+        let assigned = self.assigned_value(expr, op, target, rhs, bindings)?;
         let Some(root) = self.locals.get(&local).copied() else {
             return Err(ConstFault::refused(expr, ConstantForm::AssignmentIntoLocalWithNoValue));
         };
