@@ -13,7 +13,7 @@ use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
 use crate::types::value::lengths::IntegerFolder;
-use crate::types::value::literal_variables::WidthChoice;
+use crate::types::value::literal_variables::{LiteralVariables, WidthChoice};
 use crate::pom::Design;
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
@@ -324,13 +324,7 @@ impl GenericsSolver<'_, '_> {
                 ty = self.state.literals.read_for_choice(&ty);
                 continue;
             }
-            let mut taking: Vec<(DeclarationId, CheckedType, Substitution)> = entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, &ty).map(|(own, arguments_of)| (entry, own, arguments_of))).collect();
-            if taking.is_empty() && self.state.literals.holds_open_integer(&ty) && !self.state.literals.skips_values() {
-                // a literal whose values no `impl` holds is skipped: its type alone is weighed (§1.4.9)
-                self.state.literals.skip_values(true);
-                taking = self.impls_taking_by_type(&ty, bound, device);
-                self.state.literals.skip_values(false);
-            }
+            let taking = LiteralVariables::weighed_by_type_when_untaken(self, std::slice::from_ref(&ty), |this| this.impls_taking(&ty, bound, device), |taking| !taking.is_empty());
             let chosen = (taking.len() == 1).then(|| (taking[0].0, taking[0].2.clone()));
             match self.state.literals.choose(&ty, taking.into_iter().map(|(_, own, _)| own).collect()) {
                 WidthChoice::Chosen(read) => ty = read,
@@ -349,9 +343,9 @@ impl GenericsSolver<'_, '_> {
         Ok(self.state.literals.read_for_choice(&ty))
     }
 
-    /// The `impl`s of `bound` that take `ty` while the choice skips the values of its integer literals, each with the self type
-    /// it reads `ty` as and its parameters' values: the candidates gathered and weighed again by the literals' types alone.
-    fn impls_taking_by_type(&mut self, ty: &CheckedType, bound: &GenericBound, device: &Substitution) -> Vec<(DeclarationId, CheckedType, Substitution)> {
+    /// The `impl`s of `bound` that take `ty`, which holds an open literal, each with the self type it reads `ty` as and its
+    /// parameters' values: the candidates of every reading of the literal (`LiteralVariables::lookup_readings`), each weighed.
+    fn impls_taking(&mut self, ty: &CheckedType, bound: &GenericBound, device: &Substitution) -> Vec<(DeclarationId, CheckedType, Substitution)> {
         let Some(readings) = self.state.literals.lookup_readings(ty) else { return Vec::new() };
         let entries = BoundCheck::under(self, device.clone()).trait_impls(&readings, bound);
         entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, ty).map(|(own, arguments_of)| (entry, own, arguments_of))).collect()

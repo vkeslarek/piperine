@@ -215,6 +215,42 @@ pub(in crate::types) struct LiteralVariables {
     values_skipped: bool,
 }
 
+/// What holds the one table of literal variables a choice among `impl`s reads and writes: the checker, the views over it, and
+/// the table itself. The rules every choice shares (`LiteralVariables::weighed_by_type_when_untaken`,
+/// `LiteralVariables::by_the_integer_default`) run over any of them.
+pub(in crate::types) trait HoldsLiterals {
+    /// The table.
+    fn literals(&mut self) -> &mut LiteralVariables;
+}
+
+impl HoldsLiterals for LiteralVariables {
+    /// The table is itself.
+    fn literals(&mut self) -> &mut LiteralVariables {
+        self
+    }
+}
+
+impl HoldsLiterals for crate::types::check::Checker<'_> {
+    /// The checker's table.
+    fn literals(&mut self) -> &mut LiteralVariables {
+        &mut self.state.literals
+    }
+}
+
+impl HoldsLiterals for ExpressionTyping<'_, '_> {
+    /// The table of the checker the view types through.
+    fn literals(&mut self) -> &mut LiteralVariables {
+        &mut self.state.literals
+    }
+}
+
+impl HoldsLiterals for crate::types::generics::GenericsSolver<'_, '_> {
+    /// The table of the checker the solver works for.
+    fn literals(&mut self) -> &mut LiteralVariables {
+        &mut self.state.literals
+    }
+}
+
 impl LiteralVariables {
     /// A variable no use has fixed, typing the float literal `raw` written at `span` of `file`: the literal's type `Float<_>`.
     pub(in crate::types) fn float_literal(&mut self, file: FileId, span: Span, raw: &str) -> CheckedType {
@@ -437,15 +473,36 @@ impl LiteralVariables {
         self.integer_slot(other).is_none_or(|other| slot.joined(other).is_ok_and(|joined| self.values_skipped || joined.holds_its_values()))
     }
 
-    /// Whether a choice weighs the open integer literals by their types alone (`skipping` sets it): what it does for a call
-    /// whose literals no candidate holds.
-    pub(in crate::types) fn skips_values(&self) -> bool {
-        self.values_skipped
+    /// The one rule of a literal whose values no candidate holds (§1.4.9): `weigh` run as the literals' values weigh now, and
+    /// when `taken` says it took nothing, `found` holds an open integer literal and no choice around it is already skipping, run
+    /// again with the values skipped: the literal is weighed by its type alone, never a veto of every candidate.
+    pub(in crate::types) fn weighed_by_type_when_untaken<C: HoldsLiterals, R>(context: &mut C, found: &[CheckedType], mut weigh: impl FnMut(&mut C) -> R, taken: impl Fn(&R) -> bool) -> R {
+        let weighed = weigh(context);
+        let literals = context.literals();
+        if taken(&weighed) || literals.values_skipped || !found.iter().any(|ty| literals.holds_open_integer(ty)) {
+            return weighed;
+        }
+        context.literals().values_skipped = true;
+        let by_type = weigh(context);
+        context.literals().values_skipped = false;
+        by_type
     }
 
-    /// Makes the choices from now on weigh the open integer literals by their types alone (`true`), or by their values too.
-    pub(in crate::types) fn skip_values(&mut self, skipped: bool) {
-        self.values_skipped = skipped;
+    /// The one tie-break of the integer default (§1.4.2): of the alternatives `taking` that each take values of the types
+    /// `found`, the one `takes` takes with every open integer literal of `found` read as the default `i32`, when two or more
+    /// take them and exactly one takes that; `taking` itself otherwise.
+    pub(in crate::types) fn by_the_integer_default<C: HoldsLiterals, T: Clone>(context: &mut C, found: &[CheckedType], taking: Vec<T>, mut takes: impl FnMut(&mut C, &[CheckedType], &T) -> bool) -> Vec<T> {
+        if taking.len() < 2 {
+            return taking;
+        }
+        let literals = context.literals();
+        let read: Vec<Option<CheckedType>> = found.iter().map(|ty| literals.integers_at_default(ty)).collect();
+        if read.iter().all(Option::is_none) {
+            return taking;
+        }
+        let defaulted: Vec<CheckedType> = read.into_iter().zip(found).map(|(read, ty)| read.unwrap_or_else(|| literals.read_for_choice(ty))).collect();
+        let by_default: Vec<T> = taking.iter().filter(|alternative| takes(context, &defaulted, alternative)).cloned().collect();
+        if by_default.len() == 1 { by_default } else { taking }
     }
 
     /// Whether `ty` holds an open integer type: what a choice that no candidate takes weighs again, its literals skipped.
@@ -652,7 +709,7 @@ impl LiteralVariables {
     /// integer type are told apart by its default `i32`, when exactly one of them takes that (§1.4.2). None leaves the
     /// defaults for the caller's refusal. Two left are `E0181` (§1.4.4), never the first or the default.
     pub(in crate::types) fn choose(&mut self, ty: &CheckedType, taking: Vec<CheckedType>) -> WidthChoice {
-        let mut taking = self.by_the_integer_default(ty, taking);
+        let mut taking = Self::by_the_integer_default(self, std::slice::from_ref(ty), taking, |literals, defaulted, own| literals.takes_as(&defaulted[0], own));
         match taking.len() {
             0 => WidthChoice::Untaken(self.default_reading(ty)),
             1 => {
@@ -664,17 +721,6 @@ impl LiteralVariables {
             }
             _ => WidthChoice::Several(taking.iter().map(|own| self.with_widths(own)).collect()),
         }
-    }
-
-    /// Of the self types `taking` that each take `ty`, the one that takes it with its open integer types read as the default
-    /// `i32` (§1.4.2), when two or more take it and exactly one takes that; `taking` itself otherwise.
-    fn by_the_integer_default(&self, ty: &CheckedType, taking: Vec<CheckedType>) -> Vec<CheckedType> {
-        if taking.len() < 2 {
-            return taking;
-        }
-        let Some(defaulted) = self.integers_at_default(ty) else { return taking };
-        let by_default: Vec<CheckedType> = taking.iter().filter(|own| self.takes_as(&defaulted, own)).cloned().collect();
-        if by_default.len() == 1 { by_default } else { taking }
     }
 
     /// `ty` with every variable that is known, a float width's default included, replaced by what it is: what a rule that
@@ -736,17 +782,7 @@ impl ExpressionTyping<'_, '_> {
     /// that take a reading). Two `impl`s that each take `1.5`, one as `f32` and one as `f64`, are open (`E0181`, §1.4.4); two that differ
     /// only by what the arguments do not reach take every reading alike (`E0164`, §3.7.8).
     pub(in crate::types) fn turns_on_open_widths(&mut self, found: &[CheckedType], taken: usize, mut takes: impl FnMut(&mut Self, &[CheckedType]) -> usize) -> bool {
-        if self.turns_on_readings(found, taken, &mut takes) {
-            return true;
-        }
-        if self.state.literals.skips_values() || !found.iter().any(|ty| self.state.literals.holds_open_integer(ty)) {
-            return false;
-        }
-        // a literal whose values no candidate holds is weighed by its type alone (§1.4.9)
-        self.state.literals.skip_values(true);
-        let turns = self.turns_on_readings(found, taken, &mut takes);
-        self.state.literals.skip_values(false);
-        turns
+        LiteralVariables::weighed_by_type_when_untaken(self, found, |this| this.turns_on_readings(found, taken, &mut takes), |turns| *turns)
     }
 
     /// `turns_on_open_widths` by the readings of `found` the literal table gives as it weighs values now.
@@ -763,31 +799,8 @@ impl ExpressionTyping<'_, '_> {
     /// only an `f64` alternative fits it; when none does, the open width is weighed, and the one alternative that fits it
     /// is a later use that fixes it (`E0181`, §1.4.4).
     pub(in crate::types) fn fitting<T: Clone>(&mut self, found: &[CheckedType], alternatives: &[T], mut fits: impl FnMut(&mut Self, &[CheckedType], &T) -> bool) -> Vec<T> {
-        let taking = self.taking_alternatives(found, alternatives, &mut fits);
-        if taking.len() < 2 {
-            return taking;
-        }
-        // two that take an integer literal are told apart by its default `i32`, when exactly one takes that (§1.4.2)
-        let read: Vec<Option<CheckedType>> = found.iter().map(|ty| self.state.literals.integers_at_default(ty)).collect();
-        if read.iter().all(Option::is_none) {
-            return taking;
-        }
-        let defaulted: Vec<CheckedType> = read.into_iter().zip(found).map(|(read, ty)| read.unwrap_or_else(|| self.state.literals.read_for_choice(ty))).collect();
-        let by_default: Vec<T> = taking.iter().filter(|alternative| fits(self, &defaulted, alternative)).cloned().collect();
-        if by_default.len() == 1 { by_default } else { taking }
-    }
-
-    /// `fitting` before the default `i32` tells two apart; when no alternative takes `found` and it holds an open integer
-    /// literal, the literal is skipped: its values weigh nothing and its type alone is weighed (§1.4.9).
-    fn taking_alternatives<T: Clone>(&mut self, found: &[CheckedType], alternatives: &[T], fits: &mut impl FnMut(&mut Self, &[CheckedType], &T) -> bool) -> Vec<T> {
-        let taking = self.taking_by_values(found, alternatives, fits);
-        if !taking.is_empty() || self.state.literals.skips_values() || !found.iter().any(|ty| self.state.literals.holds_open_integer(ty)) {
-            return taking;
-        }
-        self.state.literals.skip_values(true);
-        let by_type = self.taking_by_values(found, alternatives, fits);
-        self.state.literals.skip_values(false);
-        by_type
+        let taking = LiteralVariables::weighed_by_type_when_untaken(self, found, |this| this.taking_by_values(found, alternatives, &mut fits), |taking| !taking.is_empty());
+        LiteralVariables::by_the_integer_default(self, found, taking, |this, defaulted, alternative| fits(this, defaulted, alternative))
     }
 
     /// The alternatives that take `found`: a width a `let` or a pattern defaulted read as its `f64` first.

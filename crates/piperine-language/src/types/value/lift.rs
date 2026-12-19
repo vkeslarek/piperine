@@ -9,6 +9,7 @@ use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::AmbiguousCall;
 use crate::types::{CheckedType, Instantiation};
 
+use super::literal_variables::LiteralVariables;
 use super::tables::{LiftAlternatives, LiftChoice, LiftSite};
 use super::ExpressionTyping;
 
@@ -223,11 +224,12 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether exactly one of the impls `choice` leaves, of the `candidates`, accepts the argument of type `found` with its
-    /// integer literals read as their default `i32` (§1.4.2): two that take an integer literal are told apart by it.
-    fn chosen_by_the_integer_default(&self, found: &CheckedType, choice: &LiftChoice, candidates: &[LiftCandidate]) -> bool {
-        let Some(defaulted) = self.state.literals.integers_at_default(found) else { return false };
-        let taking = choice.impls.iter().filter_map(|index| candidates.get(*index)).filter(|candidate| defaulted.fits(&candidate.accepts)).count();
-        taking == 1
+    /// integer literals read as their default `i32` (`LiteralVariables::by_the_integer_default`, §1.4.2): two that take an integer
+    /// literal are told apart by it.
+    fn chosen_by_the_integer_default(&mut self, found: &CheckedType, choice: &LiftChoice, candidates: &[LiftCandidate]) -> bool {
+        let taking: Vec<&LiftCandidate> = choice.impls.iter().filter_map(|index| candidates.get(*index)).collect();
+        let by_default = LiteralVariables::by_the_integer_default(self, std::slice::from_ref(found), taking, |this, defaulted, candidate| this.state.literals.takes_as(&defaulted[0], &candidate.accepts));
+        by_default.len() == 1
     }
 
     /// The expression whose value is the value of `block`: its last statement, an expression with no `;`.

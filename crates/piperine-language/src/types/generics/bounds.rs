@@ -10,6 +10,7 @@ use crate::msl::Span;
 use crate::pom::{GenericArgumentNode, GenericArgumentsNode, BodyArgument, BundleView, CrateId, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericParamData, LanguageItem, PomResolution, BodyTypeId, BodyTypeKind};
 
 use crate::types::check::Checker;
+use crate::types::value::literal_variables::LiteralVariables;
 use super::GenericsSolver;
 use super::inference::Inference;
 use crate::types::traits::derives::DerivedTrait;
@@ -201,14 +202,8 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
             }
             given.push(own);
         }
-        let literals = &mut self.checker.state.literals;
-        let mut taking: Vec<CheckedType> = given.iter().filter(|own| literals.takes_as(&asked, own)).cloned().collect();
-        if taking.is_empty() && literals.holds_open_integer(&asked) && !literals.skips_values() {
-            // a literal whose values no `impl` holds is skipped: its type alone is weighed (§1.4.9)
-            literals.skip_values(true);
-            taking = given.into_iter().filter(|own| literals.takes_as(&asked, own)).collect();
-            literals.skip_values(false);
-        }
+        let taking_by = |literals: &mut LiteralVariables| given.iter().filter(|own| literals.takes_as(&asked, own)).cloned().collect::<Vec<CheckedType>>();
+        let taking = LiteralVariables::weighed_by_type_when_untaken(&mut self.checker.state.literals, std::slice::from_ref(&asked), taking_by, |taking| !taking.is_empty());
         Some((asked, taking))
     }
 
