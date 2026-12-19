@@ -7506,7 +7506,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_library_bound_with_arguments_picks_its_impl` passes: both bounds and `T: LogicalOr<T, T>` met by `bool`, operator and method form, by value in a param value, an analog body and a digital body (`api-session`)
+- [x] `bound_dispatch::a_library_bound_with_arguments_picks_its_impl` passes: both bounds and `T: LogicalOr<T, T>` met by `bool`, operator and method form, by value in a param value, an analog body and a digital body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session

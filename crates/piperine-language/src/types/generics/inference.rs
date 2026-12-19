@@ -643,7 +643,9 @@ impl GenericsSolver<'_, '_> {
             if ty.has_param() {
                 continue;
             }
-            let Some(bound) = parameter.bounds.iter().find(|bound| !matches!(bound, GenericBound::Callable { .. }) && !BoundCheck::new(self).satisfies(ty, bound)).cloned() else { continue };
+            // the bound's own arguments read the parameters as the call found them (`T: LogicalOr<T, T>` with `T` a `bool`)
+            let found = inference.found().clone();
+            let Some(bound) = parameter.bounds.iter().find(|bound| !matches!(bound, GenericBound::Callable { .. }) && !BoundCheck::under(self, found.clone()).satisfies(ty, bound)).cloned() else { continue };
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |written| written.text.clone());
             let message = format!("mismatched types: the type expected here gives `{}` of `{name}` the type `{}`, which does not satisfy the bound `{}`", parameter.name, ty.source_name(self.state.design), self.bound_name(&bound));

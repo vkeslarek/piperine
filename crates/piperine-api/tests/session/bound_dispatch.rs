@@ -639,3 +639,20 @@ fn an_impl_on_a_tuple_type_runs() {
                  impl Mul<(f64, f64), f64> for K { fn mul(self, o: (f64, f64)) -> f64 { self.k * o.sum2() } }";
     BoundDispatchDesign::assert_in_every_position(items, "(1.5, 2.0).sum2() + 100.0 * total((3.0, 4.0)) + 1000.0 * (K { k: 2.0 } * (1.0, 0.5))", 21.5 + 4300.0 + 12000.0);
 }
+
+/// A bound on a trait of H.8 keeps the arguments written on it, which pick the impl as for any trait (§3.8.7): `T: PartialEq<f64>`
+/// meets `M`'s `impl PartialEq<f64>`, `T: PartialEq<T, u8>` meets `impl PartialEq<M, u8>` whose `==` gives a `u8`, and
+/// `T: LogicalOr<T, T>` meets `bool`'s, each through the operator and through the method. In a param value, an analog body and a
+/// digital body, the items written before and after the modules.
+#[test]
+fn a_library_bound_with_arguments_picks_its_impl() {
+    let items = "struct M { v: f64 }\n\
+                 impl PartialEq<f64> for M { fn eq(self, o: f64) -> bool { self.v == o } fn ne(self, o: f64) -> bool { self.v != o } }\n\
+                 impl PartialEq<M, u8> for M { fn eq(self, o: M) -> u8 { if self.v == o.v { 7 } else { 3 } } fn ne(self, o: M) -> u8 { 0 } }\n\
+                 fn is<T: PartialEq<f64>>(a: T, b: f64) -> f64 { (if a == b { 1.0 } else { 0.0 }) + (if a.eq(b + 1.0) { 10.0 } else { 0.0 }) }\n\
+                 fn count<T: PartialEq<T, u8>>(a: T, b: T, c: T) -> f64 { ((a == b) as f64) * 100.0 + (a.eq(c) as f64) * 1000.0 }\n\
+                 fn either<T: LogicalOr<T, T>>(a: T, b: T) -> T { a || b }\n\
+                 fn either_called<T: LogicalOr<T, T>>(a: T, b: T) -> T { a.logical_or(|| b) }";
+    let expression = "is(M { v: 2.0 }, 2.0) + count(M { v: 1.0 }, M { v: 1.0 }, M { v: 5.0 }) + (if either(false, true) { 10000.0 } else { 0.0 }) + (if either_called(false, false) { 0.0 } else { 100000.0 })";
+    BoundDispatchDesign::assert_in_every_position(items, expression, 1.0 + 700.0 + 3000.0 + 10000.0 + 100000.0);
+}
