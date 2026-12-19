@@ -439,7 +439,13 @@ impl ConstEval<'_, '_> {
             BinaryOperator::Or if Self::boolean(lhs, left)? => return Ok(TypeConstant::Bool(true)),
             _ => {}
         }
-        let right = self.fold(rhs, bindings)?;
+        // the right operand of `&&` and `||` is the closure `|| rhs` (H.10): its `return` and `?` leave it alone
+        let right = if matches!(op, BinaryOperator::And | BinaryOperator::Or) {
+            let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), functions: self.fn_values.clone() };
+            self.apply_value(expr, closure, Vec::new(), bindings)?
+        } else {
+            self.fold(rhs, bindings)?
+        };
         // an operator a written `impl` gives is that function run over its operands, as a method call is; one no impl and no derive
         // gives is refused by name, never read as the structural operator
         match self.operator_implementation(expr, lhs) {

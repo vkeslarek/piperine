@@ -312,7 +312,8 @@ impl ValueLowering<'_, '_, '_> {
             let environment = std::rc::Rc::new(scope.current_environment());
             scope.analog.guards.push(ArmCondition::If { condition: left, holds: matches!(op, BinaryOperator::And), environment });
         }
-        let rhs = self.lower_expression(scope, rhs);
+        // the right operand is the closure `|| rhs` (H.10): one its `return` or `?` leaves is made and called
+        let rhs = if short_circuit && self.leaves_early(rhs) { self.lower_operand_call(scope, rhs, origin.clone()) } else { self.lower_expression(scope, rhs) };
         if short_circuit {
             scope.analog.guards.pop();
         }

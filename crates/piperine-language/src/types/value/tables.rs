@@ -250,6 +250,20 @@ impl ValueTables {
         self.in_guard
     }
 
+    /// The right operand of `||` and `&&` begins to be checked as the closure `|| rhs` it is (H.10): a `return` and a `?` in it leave
+    /// that closure with a value of `result`, found from the operand when `None` (§1.5.15). Gives the enclosing flow to hand back to
+    /// `leave_operand_closure`.
+    pub(in crate::types) fn enter_operand_closure(&mut self, result: Option<CheckedType>) -> ValueFlow {
+        let inferred = result.is_none();
+        self.flow.enter_body(ExitFrame::new(result, inferred))
+    }
+
+    /// The right operand of `||` or `&&` is checked: the enclosing flow back, and the type of the first `return` its closure met
+    /// while its result was found from the operand.
+    pub(in crate::types) fn leave_operand_closure(&mut self, outer: ValueFlow) -> Option<CheckedType> {
+        self.flow.leave_body(outer).and_then(|frame| frame.returned)
+    }
+
     /// Set whether the guard of an event is being typed, and give what it was.
     pub(in crate::types) fn replace_in_guard(&mut self, in_guard: bool) -> bool {
         std::mem::replace(&mut self.in_guard, in_guard)

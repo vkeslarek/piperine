@@ -437,3 +437,31 @@ fn a_right_operand_that_assigns_a_captured_local_is_refused_for_every_logical_op
         }
     }
 }
+
+#[test]
+fn a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure() {
+    // H.10 and §1.5.15: the right operand of `||` is the closure `|| rhs`, so its `?` and its `return` leave that closure, not the
+    // function: `pick(None)` gives `Some(-1 + 100)` (the impl reads the closure's `None` as -1), `pick(Some(3))` gives `Some(6 + 100)`,
+    // and `b(false)` reads the closure's `false`, so the sum is 106 + 1 000 * 99 + 10^6 * 2 + 10^7 * 1 = 12 099 106 in a param value;
+    // the analog body and the reaction call the closure, whose `return`s are its own
+    let items = "struct Flag { lit: bool, weight: f64 }\n\
+                 impl LogicalOr<Option<f64>, f64> for Flag { fn logical_or<F: Fn() -> Option<f64>>(self, rhs: F) -> f64 { if self.lit { self.weight } else { rhs().unwrap_or(-1.0) } } }\n\
+                 fn pick(x: Option<f64>) -> Option<f64> { let w = Flag { lit: false, weight: 4.0 } || Some(x? * 2.0); Some(w + 100.0) }\n\
+                 fn b(c: bool) -> f64 { let r = c || { return false; }; if r { 1.0 } else { 2.0 } }";
+    let call = "pick(Some(3.0)).unwrap_or(0.0) + 1000.0 * pick(None).unwrap_or(0.0) + 1000000.0 * b(false) + 10000000.0 * b(true)";
+    for (position, source) in ThreePositions::sources(items, call) {
+        let ir = SourceElaboration::run(&source, "Top").unwrap_or_else(|refused| panic!("{position}: {refused:?}"));
+        if position == "a param value" {
+            let values: Vec<String> = ir.instance_at("Top.s").expect("the instance").params().iter().map(|value| value.to_string()).collect();
+            assert_eq!(values, ["12099106.0"], "{position}");
+            continue;
+        }
+        // the `?` returns the closure's packed `None`, so `pick` is always `Some`; the `return` of `b` is the closure's `false`
+        let pick = IrReading::function_text(&ir, "pick.is");
+        assert!(pick.contains("|| (option(true, (if x.is { x.val } else { (return (option(false, 0.0) : Option<f64>) : f64) } * 2.0)) : Option<f64>))") && pick.trim_end().ends_with("\n  true"), "{position}: {pick}");
+        assert!(IrReading::function_text(&ir, "b").contains("let r = (c || || { (return false : bool) }())"), "{position}: {}", ir.print_structural());
+    }
+    // the closure of a `bool` operator returns a `bool`, so a `?` of an `Option` in it is the `E0180` of a result `Try` does not give
+    let refused = SourceElaboration::run(&ThreePositions::sources("fn f(x: Option<bool>) -> Option<bool> { Some(false || x?) }", "if f(None).unwrap_or(true) { 1.0 } else { 2.0 }")[1].1, "Top").expect_err("a `?` of an `Option` in a `bool` operand");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0180"]);
+}

@@ -7197,7 +7197,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `control::a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure` passes, by value in a param value, an analog body and a reaction (`lang-elab-values`)
+- [x] `control::a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure` passes, by value in a param value, an analog body and a reaction (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values

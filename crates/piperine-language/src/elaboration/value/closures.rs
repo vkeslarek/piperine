@@ -65,6 +65,17 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::Block { statements: lets, value: Some(made) }, ty, origin))
     }
 
+    /// The right operand `rhs` of `||` or `&&` as the closure `|| rhs` it is (H.10), called where it stands: a `return` and a `?` in
+    /// it leave that closure (§1.5.15). `None` after a diagnostic.
+    pub(super) fn lower_operand_call(&mut self, scope: &mut ElaboratorScope, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        let closure = self.lower_closure(scope, rhs, &[], rhs, origin.clone())?;
+        let ValueType::Fn(_, result) = self.type_of(closure) else {
+            self.internal_error("the closure of a right operand has no function type");
+            return None;
+        };
+        Some(self.emit(Expression::CallValue { callee: closure, arguments: Vec::new() }, *result, origin))
+    }
+
     /// The body of the closure `closure`, lowered as a function of its own (§1.5.15): a `return` and a `?` in it leave the closure with
     /// a value of its result type, never the function or the loop around it, and an `Option` result is the pair packed. `None` after a
     /// diagnostic.
