@@ -610,7 +610,7 @@ impl ConstEval<'_, '_> {
                         // value, and a read of it is refused where the body reads it. Its other parts still run, so a panic or a
                         // refusal of one of them is the argument's own and passes through
                         Err(fault) if self.is_function_without_constant(&fault) && self.typed(arg).is_some_and(|ty| self.holds_function_value(&ty)) => {
-                            self.weigh_function_holding(arg, bindings)?;
+                            self.run_function_holding_argument(arg, bindings)?;
                             ControlArgument { value: None, function: None }
                         }
                         Err(fault) => return Err(fault),
@@ -623,10 +623,10 @@ impl ConstEval<'_, '_> {
 
     /// Runs the argument `arg`, which holds a function value, for the faults of its parts: each function value it holds stands in
     /// for itself, so only a fault of another part, or of the function's own run up to its value, is left.
-    fn weigh_function_holding(&mut self, arg: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
-        let outer = std::mem::replace(&mut self.function_parts_stood_in, true);
+    fn run_function_holding_argument(&mut self, arg: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
+        let outer = std::mem::replace(&mut self.function_parts_standing_in, true);
         let weighed = self.fold(arg, bindings);
-        self.function_parts_stood_in = outer;
+        self.function_parts_standing_in = outer;
         weighed.map(|_| ())
     }
 
