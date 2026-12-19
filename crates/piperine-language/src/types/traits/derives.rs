@@ -323,10 +323,13 @@ impl TraitTyping<'_, '_> {
         }
         let substitution = self.generics().nominal_substitution(nominal);
         let variants = self.expressions().variants_of(decl);
-        let tag = match self.expressions().repr_width(decl) {
-            None => usize::BITS - variants.len().saturating_sub(1).leading_zeros(),
-            Some(Some(width)) => width,
-            Some(None) => return None,
+        // the tag the enum's declaration settled (§2 rules 2 and 5): its discriminants, or `#[repr(uN)]`, size it
+        let settled = self.state.result.enum_tag(decl).map(|tag| tag.tag_levels);
+        let tag = match (settled, self.expressions().repr_width(decl)) {
+            (Some(levels), _) => levels,
+            (None, None) => usize::BITS - variants.len().saturating_sub(1).leading_zeros(),
+            (None, Some(Some(width))) => width,
+            (None, Some(None)) => return None,
         };
         let mut widest = 0u32;
         for variant in variants {

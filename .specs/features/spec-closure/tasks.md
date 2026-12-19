@@ -7526,7 +7526,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `traits::a_repr_enum_tag_holds_its_largest_discriminant` passes: the width and `encode` of `E` by value, carried in a signal (`lang-types-generics`)
+- [x] `traits::a_repr_enum_tag_holds_its_largest_discriminant` passes: the width and `encode` of `E` by value, carried in a signal (`lang-types-generics`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_generics/traits.rs`
 **Gate**: Build; Run lang-types-generics

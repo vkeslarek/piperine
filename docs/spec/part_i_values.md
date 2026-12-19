@@ -940,9 +940,10 @@ pub trait Repr {
 | derived struct | sum of the fields | fields concatenated, first field lowest |
 | derived enum | tag width + widest payload | the tag lowest, then the payload of the variant |
 
-- **§2 rule 5.** The tag of a derived enum without `#[repr(uN)]` has `ceil(log2(V))` levels for
-  `V` variants, and zero levels for one variant. Discriminants count from 0 in declaration
-  order unless written. With `#[repr(uN)]` the tag has `N` levels.
+- **§2 rule 5.** The tag of a derived enum without `#[repr(uN)]` has the levels its largest
+  discriminant needs, `ceil(log2(D + 1))` for the largest `D`: `ceil(log2(V))` levels for `V`
+  variants when no discriminant is written, and zero levels for one variant. Discriminants count
+  from 0 in declaration order unless written. With `#[repr(uN)]` the tag has `N` levels.
 - **§2 rule 6.** A variant's payload is its fields concatenated, first field lowest. A payload
   narrower than the widest is padded with false levels by `encode`; `decode` ignores the
   padding. The payload of `None` is all false.

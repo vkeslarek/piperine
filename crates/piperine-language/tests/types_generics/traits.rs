@@ -662,3 +662,21 @@ fn name08_ac4_recordvalue_written_derive_report_e0904() {
     assert!(found[0].diagnostic.message.contains("`RecordValue` is written in the `#[derive(..)]` of `S`"), "{}", found[0].diagnostic.message);
     assert_eq!(GenericSources::standard_codes("#[derive(PartialEq, Debug)] struct S { x: f64 }\nfn field(s: S) -> f64 { s.x }\n"), Vec::<String>::new());
 }
+
+/// §2 rules 2 and 5: explicit discriminants choose the tag, so `#[derive(Repr)] enum E { A = 3, B = 7 }` has a tag of three
+/// levels, the ones 7 needs, where its two variants alone would need one: `E::WIDTH` is 3 by value in a param value, the IR
+/// lays `E` out with a 3-level tag holding 3 and 7, a `Bit<E>` signal carries it, and `encode` gives `[bool; 3]` in an analog
+/// body. (`encode` in a param value is the elaborator's, refused by name until it lands.)
+#[test]
+fn a_repr_enum_tag_holds_its_largest_discriminant() {
+    let items = "#[derive(Repr, PartialEq)] enum E { A = 3, B = 7 }\n\
+                 fn levels(x: E) -> [bool; 3] { x.encode() }\n\
+                 fn set(l: [bool; 3]) -> f64 { (if l[0] { 1.0 } else { 0.0 }) + (if l[1] { 10.0 } else { 0.0 }) + (if l[2] { 100.0 } else { 0.0 }) }\n";
+    let top = "module Top() { w: f64 = E::WIDTH as f64; signal s: Bit<E> = E::B; signal o: Electrical; }\nanalog for Top { i(o) +> set(levels(E::B)) + set(E::A.encode()); }\n";
+    let src = format!("{items}{top}");
+    assert_eq!(piperine_language_fixtures::elaboration_forms::IrReading::param_values(&src), ["3.0".to_string()]);
+    let ir = piperine_language_fixtures::elaboration::SourceElaboration::ir(&src, "Top");
+    let (_, data) = piperine_language_fixtures::elaboration_forms::IrReading::arena_entry(&ir, "E");
+    let piperine_ir::ModelTypeKind::Enum { tag_levels, variants } = &data.kind else { panic!("`E` is an enum: {:?}", data.kind) };
+    assert_eq!((*tag_levels, variants.iter().map(|variant| variant.discriminant).collect::<Vec<_>>()), (3, vec![3, 7]));
+}
