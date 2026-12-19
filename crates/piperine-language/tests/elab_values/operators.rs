@@ -32,3 +32,12 @@ fn name07_ac2_model_implements_operator_trait_type_crate_operator() {
         assert!(!body.contains(": t0) + (") && !body.contains(": t0) * ("), "an operator over the struct itself: {text}");
     }
 }
+
+/// The constant evaluator calls a model's operator `impl`: a `const` initializer and a param default that add and multiply `P`s
+/// fold to the values the `impl`s compute (`10 * 1 + 2`, `3 * 4`, `10 * 2 + 5`), never the field-wise sum or product.
+#[test]
+fn a_user_operator_impl_folds_in_a_const() {
+    let items = format!("{}\nconst C: f64 = (P {{ x: 1.0 }} + P {{ x: 2.0 }}).x;\nconst Q: f64 = (P {{ x: 3.0 }} * P {{ x: 4.0 }}).x;", OperatorItems::ITEMS);
+    let values = IrReading::param_values(&ElaborationForms::with_params(&items, "c: f64 = C; q: f64 = Q; t: f64 = (P { x: 2.0 } + P { x: 5.0 }).x;"));
+    assert_eq!(values, ["12.0", "12.0", "25.0"]);
+}
