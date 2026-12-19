@@ -588,15 +588,18 @@ impl ExpressionTyping<'_, '_> {
         })
     }
 
-    /// Whether a bound of the type parameter `param` is `As<target>`: the `cast` the bound gives, with the target its argument.
+    /// Whether a bound of the type parameter `param` gives `As<target>`: written (`T: As<u8>`), or by an `impl` a bound implies
+    /// (`T: EnumWithoutFields` and the blanket `As<UInt<M>>` of `std`), the `cast` with the target its argument.
     fn bound_gives_cast(&mut self, param: DeclarationId, target: &CheckedType) -> bool {
         let design = self.state.design;
         let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let given = self.generics().trait_member_candidates(param, crate::types::AssociatedName::function(&name));
-        given.into_iter().any(|(item, arguments)| {
+        let written = given.into_iter().any(|(item, arguments)| {
             design.declaration_data(item).parent == Some(trait_declaration) && arguments.is_some_and(|arguments| matches!(arguments.values.first(), Some(GenericValue::Type(wanted)) if wanted == target))
-        })
+        });
+        // an `impl` a bound implies gives the cast too, read as the bound check reads it (`T: EnumWithoutFields` has `As<u8>`)
+        written || BoundCheck::new(self).implements_trait(&CheckedType::Param(param), trait_declaration, vec![GenericValue::Type(target.clone())])
     }
 
     /// `if cond { then } else { else_ }`: with an `else` the common type of the two blocks;

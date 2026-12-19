@@ -49,3 +49,16 @@ fn an_enum_without_fields_satisfies_an_as_bound_and_one_with_fields_does_not() {
     let found = CheckedSource::outcome(&CheckedSource::source(items, "let n = Full::Empty as u8;"));
     assert!(found.iter().any(|(code, _)| code == "E0182"), "{found:?}");
 }
+
+/// §1.4.5, §3.8.7: a cast through a bound reads the `impl`s the bound implies, as the bound check does: `T: EnumWithoutFields`
+/// has `As<UInt<M>>` and `As<Int<M>>` by the blanket impls of `std`, so `x as u8` and `x as i16` check clean and give the
+/// discriminant by value in a param value; `x as f64`, which no impl the bound implies gives, is `E0182`.
+#[test]
+fn a_cast_through_a_bound_reads_the_impls_it_implies() {
+    let items = "enum E { A, B, C }\nfn c<T: EnumWithoutFields>(x: T) -> u8 { x as u8 }\nfn d<T: EnumWithoutFields>(x: T) -> i16 { x as i16 }\n";
+    let src = format!("{items}module Top() {{ a: f64 = c(E::C) as f64; b: f64 = d(E::B) as f64; }}\n");
+    assert_eq!(CheckedSource::standard_findings(&src), []);
+    assert_eq!(piperine_language_fixtures::elaboration_forms::IrReading::param_values(&src), ["2.0".to_string(), "1.0".to_string()]);
+    let refused = CheckedSource::standard_findings("enum E { A, B, C }\nfn c<T: EnumWithoutFields>(x: T) -> f64 { x as f64 }\nmodule Top() { a: f64 = c(E::C); }\n");
+    assert_eq!(refused, [("E0182".to_string(), "no `as` conversion from `T` to `f64`".to_string())]);
+}

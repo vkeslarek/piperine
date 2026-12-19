@@ -99,6 +99,13 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         }
         let wanted: Option<Vec<GenericValue>> = arguments.iter().map(|argument| self.bound_value(argument)).collect();
         let Some(wanted) = wanted else { return false };
+        self.implements_trait(ty, decl, wanted)
+    }
+
+    /// Whether `ty` has the trait `decl` with the arguments `wanted`, read: a type parameter by its bounds and the traits they
+    /// reach through their supertraits, the record traits by their shape, any type by the `impl`s that give it the trait, a
+    /// blanket one included (`T: EnumWithoutFields` has `As<u8>` by `impl<T: EnumWithoutFields, const M: usize> As<UInt<M>> for T`).
+    pub(in crate::types) fn implements_trait(&mut self, ty: &CheckedType, decl: DeclarationId, wanted: Vec<GenericValue>) -> bool {
         // a type parameter has the traits its bounds reach through their supertraits, with the arguments the clauses give
         if matches!(ty, CheckedType::Param(param) if self.supertrait_met(*param, decl, &wanted)) {
             return true;

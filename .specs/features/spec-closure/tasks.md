@@ -7587,7 +7587,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `types_values::a_cast_through_a_bound_reads_the_impls_it_implies` passes: the cast through `T: EnumWithoutFields` checks clean and a target no implied impl gives is `E0182` (`lang-types-values`)
+- [x] `types_values::a_cast_through_a_bound_reads_the_impls_it_implies` passes: the cast through `T: EnumWithoutFields` checks clean and a target no implied impl gives is `E0182` (`lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/casts.rs`
 **Gate**: Build; Run lang-types-values
