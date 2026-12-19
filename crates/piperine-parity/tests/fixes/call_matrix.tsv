@@ -609,6 +609,25 @@ integer_generic	const_fn	written	open_large	g_w(300)	1
 integer_generic	const_fn	written	open_negative	g_w(-3)	1
 integer_generic	const_fn	written	u8	g_w(7u8)	E0180
 integer_generic	const_fn	written	i64	g_w(7i64)	2
+integer_generic	const_fn_two	written	open	g_two(1, 2)	1
+integer_generic	const_fn_two	written	let_second_i8	{ let b = 2; let r = g_two(1, b); let j: i8 = b; r && j == j }	2
+integer_generic	const_fn_two	written	let_both_second_i8	{ let a = 1; let b = 2; let r = g_two(a, b); let j: i8 = b; r && j == j }	2
+integer_generic	const_fn_two	written	let_both_first_i8	{ let a = 1; let b = 2; let r = g_two(a, b); let j: i8 = a; r && j == j }	2
+integer_generic	const_fn_two	written	let_second_i64	{ let a = 3000000000; let b = 2; let r = g_two(a, b); let j: i64 = b; r && j == j }	2
+integer_generic	const_fn_two	written	i16_first	{ let b = 2; let r = g_two(7i16, b); let j: i16 = b; r && j == j }	2
+integer_generic	const_fn_two	written	i64_second	g_two(1, 7i64)	2
+integer_generic	const_fn_two	written	let_second_i8_large	{ let b = 2; let r = g_two(1000, b); let j: i8 = b; r && j == j }	E0909
+integer_generic	const_fn_two	written	i16_first_i8_later	{ let b = 2; let r = g_two(7i16, b); let j: i8 = b; r && j == j }	E0180
+integer_generic	dot_two	written	open	(H { a: 0.0 }).t2(1, 2)	1
+integer_generic	dot_two	written	let_second_i8	{ let b = 2; let r = (H { a: 0.0 }).t2(1, b); let j: i8 = b; r && j == j }	2
+integer_generic	dot_two	written	let_both_second_i8	{ let a = 1; let b = 2; let r = (H { a: 0.0 }).t2(a, b); let j: i8 = b; r && j == j }	2
+integer_generic	dot_two	written	let_both_first_i8	{ let a = 1; let b = 2; let r = (H { a: 0.0 }).t2(a, b); let j: i8 = a; r && j == j }	2
+integer_generic	dot_two	written	let_second_i64	{ let a = 3000000000; let b = 2; let r = (H { a: 0.0 }).t2(a, b); let j: i64 = b; r && j == j }	2
+integer_generic	dot_two	written	i16_first	{ let b = 2; let r = (H { a: 0.0 }).t2(7i16, b); let j: i16 = b; r && j == j }	2
+integer_generic	dot_two	written	i64_second	(H { a: 0.0 }).t2(1, 7i64)	2
+integer_generic	dot_two	written	let_second_i8_large	{ let b = 2; let r = (H { a: 0.0 }).t2(1000, b); let j: i8 = b; r && j == j }	E0909
+integer_generic	dot_two	written	i16_first_i8_later	{ let b = 2; let r = (H { a: 0.0 }).t2(7i16, b); let j: i8 = b; r && j == j }	E0180
+integer_generic	const_fn	written	let_i64_later	{ let k = 7; let r = g_w(k); let j: i64 = k; r && j == j }	2
 integer_generic_unsigned	dot	written	open	(H { a: 0.0 }).t(7)	E0181
 integer_generic_unsigned	dot	written	open_large	(H { a: 0.0 }).t(300)	E0181
 integer_generic_unsigned	dot	written	open_negative	(H { a: 0.0 }).t(-3)	2

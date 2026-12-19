@@ -350,14 +350,25 @@ impl LiteralVariables {
     /// writes one. A type that is no integer type is the caller's mismatch; one that does not hold the literal's values is
     /// taken all the same, for the end of the body to judge (`OutOfRange`).
     fn settle_integer(&mut self, variable: u32, ty: &CheckedType) -> Result<(), LiteralConflict> {
-        let (signed, width) = match ty {
-            CheckedType::Integer(width) => (true, Some(*width)),
-            CheckedType::UnsignedInteger(width) => (false, Some(*width)),
-            CheckedType::GenericInteger { signed, width: ConstTerm::Value(width) } => (*signed, u32::try_from(*width).ok()),
-            CheckedType::GenericInteger { signed, .. } => (*signed, None),
-            CheckedType::OpenInteger(other) => return self.join(variable, *other),
-            _ => return Ok(()),
-        };
+        match ty {
+            CheckedType::Integer(width) => self.fix_integer(variable, true, Some(*width)),
+            CheckedType::UnsignedInteger(width) => self.fix_integer(variable, false, Some(*width)),
+            CheckedType::GenericInteger { signed, width: ConstTerm::Value(width) } => self.fix_integer(variable, *signed, u32::try_from(*width).ok()),
+            // `Int<_>` whose width is another literal's variable (two literals given to one `Int<M>`): the sign, then the one
+            // variable both are
+            CheckedType::GenericInteger { signed, width: ConstTerm::Inferred(other) } if self.integer_slot(*other).is_some() => {
+                self.fix_integer(variable, *signed, None)?;
+                self.join(variable, *other)
+            }
+            CheckedType::GenericInteger { signed, .. } => self.fix_integer(variable, *signed, None),
+            CheckedType::OpenInteger(other) => self.join(variable, *other),
+            _ => Ok(()),
+        }
+    }
+
+    /// Fixes the sign of the integer literal variable `variable` to `signed` and, when given, its width to `width`: a sign or
+    /// a width it already has otherwise is a mismatch, and a type that does not hold its values is `OutOfRange`.
+    fn fix_integer(&mut self, variable: u32, signed: bool, width: Option<u32>) -> Result<(), LiteralConflict> {
         let root = self.root(variable);
         let VariableSlot::Integer(slot) = self.slots[root as usize] else { return Err(LiteralConflict::Mismatch) };
         let fixed = slot.fixed(signed, width)?;

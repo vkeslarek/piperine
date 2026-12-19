@@ -1,13 +1,17 @@
 // The const-generic integer items of the call matrix (§1.4.9): the trait `Tk<N>`, whose `t` every impl writes and whose `td`
 // is its default over `k`, a generic function over `T: Tk<N>`, `Add` with an integer right operand and `Lift` into `L`, each
 // written for `Int<M>` of any width (true, 1) and for `u8` (false, 2), and a function over `Int<M>` that tells whether `M` is
-// 32.
+// 32; and two arguments given to one `Int<M>`, by a function (`g_two`) and by the dot of `T2<N>` (one impl, for `Int<M>`), each
+// telling whether `M` is 32.
 struct H { a: f64 }
 trait Tk<N> { fn t(self, n: N) -> bool; fn k(self) -> bool; fn td(self, n: N) -> bool { self.k() } }
 pub struct L(bool);
 fn lf(x: L) -> bool { x.0 }
 fn f_t<N, T: Tk<N>>(x: T, n: N) -> bool { x.t(n) }
 fn g_w<const M: usize>(x: Int<M>) -> bool { M == 32 }
+fn g_two<const M: usize>(x: Int<M>, y: Int<M>) -> bool { M == 32 }
+trait T2<N> { fn t2(self, x: N, y: N) -> bool; }
+impl<const M: usize> T2<Int<M>> for H { fn t2(self, x: Int<M>, y: Int<M>) -> bool { M == 32 } }
 impl<const M: usize> Tk<Int<M>> for H { fn t(self, n: Int<M>) -> bool { true } fn k(self) -> bool { true } }
 impl<const M: usize> Add<Int<M>, bool> for H { fn add(self, n: Int<M>) -> bool { true } }
 impl<const M: usize> Lift<Int<M>> for L { fn lift(n: Int<M>) -> L { L(true) } }

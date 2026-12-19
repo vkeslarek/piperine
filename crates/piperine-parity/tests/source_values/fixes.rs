@@ -846,3 +846,17 @@ fn a_literal_binds_the_const_width_of_its_parameter() {
     let values = [3_207.0, 3_193.0, 3_207.0, 3_207.0, 3_207.0, 3_207.0, 3_207.0, 3_264.0];
     FixesReadings::assert_rows(&["const_width_literals.msl", "const_width_literals_reversed.msl"], &values);
 }
+
+#[test]
+fn literals_given_to_one_const_width_are_one_width() {
+    // §1.4.9 (v4h-checker3, N1): two literals given to one `Int<M>` are one width, so the use that fixes either fixes `M` and
+    // the other with it. Each row gives `100 * M` and its arguments: two `let`s, the second fixed as `i8` later (803; it was
+    // 3 203 in a param value, `M` read as the first literal's 32, and `P0004` "argument of a call must be i32, found i8" in a
+    // body and a reaction), a literal and such a `let` (803), the first one fixed (803), `Int<M>` returned at `i8` (100 + 100
+    // wraps to -56; it was 200), the dot of an impl over `Int<M>` (803), `3000000000` with a `let` fixed as `i64` later
+    // (3 000 006 402; it was `E0909`, the second one alone settling `M` at 32), a suffixed `7i16` and a `let` fixed as `i16`
+    // (1 609), three `let`s (1 606), `UInt<M>` fixed as `u8` (803) and two open literals (3 203). In a param value, an analog
+    // body and a reaction, the items before and after the modules
+    let values = [803.0, 803.0, 803.0, -56.0, 803.0, 3_000_006_402.0, 1_609.0, 1_606.0, 803.0, 3_203.0];
+    FixesReadings::assert_rows(&["literals_sharing_a_width.msl", "literals_sharing_a_width_after.msl"], &values);
+}

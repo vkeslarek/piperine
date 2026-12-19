@@ -44,7 +44,12 @@
 //! which the end of the body settles at 32 (1), `7i64` gives `M = 64` (2), and `7u8` is no `Int<M>` (`E0180`). The
 //! `integer_generic_unsigned` cells write `UInt<M>` (1) beside `i64` (2): `7` and `300` are held by both and neither is
 //! `i32`, `E0181`; `-3` is held by `i64` alone (2); `7u8` is a `UInt<8>` (1) and `7i64` runs the `i64` impl (2); the function over
-//! `UInt<M>` gives `M = 32` to every unsuffixed literal (1), `M = 8` to `7u8` (2), and refuses `7i64` (`E0180`).
+//! `UInt<M>` gives `M = 32` to every unsuffixed literal (1), `M = 8` to `7u8` (2), and refuses `7i64` (`E0180`). Two
+//! arguments given to one `Int<M>`, by a function and by the dot (`const_fn_two`, `dot_two`, whether `M` is 32), are one width:
+//! two open literals settle at 32 (1); a `let` either of them is held in, fixed later as `i8` or `i64`, fixes `M` with it (2);
+//! a suffixed `7i16` or `7i64` fixes `M` and the other literal with it (2); `1000` fixed with the other as `i8` is out of range
+//! (`E0909`), and a `let` taken as `i16` by the call and later used as `i8` is refused (`E0180`). A literal given to `Int<M>`
+//! fixes only its sign there, so a later use as `i64` gives `M = 64` (`let_i64_later`, 2).
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -153,7 +158,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 645, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6 and seven const-generic integer forms × five widths × two impl sets");
+    assert_eq!(cells.len(), 664, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths and a literal fixed after its `Int<M>`");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench
