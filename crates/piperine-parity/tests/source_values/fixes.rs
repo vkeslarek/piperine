@@ -698,6 +698,19 @@ fn table_model_runs_in_a_param_value_and_a_reaction() {
 }
 
 #[test]
+fn option_values_run_through_a_bound_and_in_bodies() {
+    // §1.4.4, §3.8.5: an `Option` through a generic parameter and its bound (`idt`, `same`, `less`), `None` on the left of `==`
+    // taking the right operand's type, `Some(())`, `Option`s inside a tuple and an array, `None::<f64>` writing its enum's
+    // argument and `Option<Self>` left `None`: each at its own weight, 33 212 114 312.5 in a param value, an analog body and a
+    // reaction
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 33_212_114_312.5, FixesReadings::source_op("option_values.msl", top));
+    }
+    let committed = FixesReadings::first_commit("option_values.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(33_212_114_312.5))], "the reaction commits the same value at the first rising edge");
+}
+
+#[test]
 fn every_function_form_runs_in_a_param_value() {
     // CALL-01, §8.1.16: a function value written as an `if` tail, a `match` tail, a call of a generic function in tail position
     // (`same(chosen(c))`, `keep(true, |q| q * 3.0)`) or `return f;` with a tail after it runs in a param value as in an analog body:

@@ -218,10 +218,10 @@ impl ValueLowering<'_, '_, '_> {
     /// lowered once for each. `None` after a diagnostic.
     pub(super) fn lower_option_halves(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, arguments: Vec<ConcreteValue>) -> Option<Pair> {
         let origin = self.expression_origin(expr);
-        let first = self.lower_arguments(scope, expr, function)?;
+        let first = self.lower_arguments(scope, expr, function, &arguments)?;
         let (presence, is_ty) = self.functions().request_instance(function, arguments.clone(), Half::Presence)?;
-        let (payload, val_ty) = self.functions().request_instance(function, arguments, Half::Payload)?;
-        let second = self.lower_arguments(scope, expr, function)?;
+        let (payload, val_ty) = self.functions().request_instance(function, arguments.clone(), Half::Payload)?;
+        let second = self.lower_arguments(scope, expr, function, &arguments)?;
         let is = self.emit(Expression::Call { function: presence, arguments: first }, is_ty, origin.clone());
         let val = self.emit(Expression::Call { function: payload, arguments: second }, val_ty, origin);
         Some(Pair { is, value: val, literal: None })
@@ -403,15 +403,21 @@ impl ValueLowering<'_, '_, '_> {
     /// The function `expr` calls when its result is an `Option`.
     pub(in crate::elaboration) fn calls_option_function(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Function(function)) = self.state.types.callee(expr) else { return None };
-        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design)).then_some(function)
+        self.call_returns_option(expr, function).then_some(function)
+    }
+
+    /// Whether the call `expr` of `function` returns an `Option`: its written result is one, or the result the instance
+    /// it calls gives its type parameter is (`fn idt<T>(x: T) -> T` called with `Some(..)`).
+    fn call_returns_option(&self, expr: BodyExpressionId, function: DeclarationId) -> bool {
+        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return false };
+        let written = f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design));
+        written || (self.runs_for_arguments(function) && self.typed(expr).is_some_and(|t| t.is_optional(self.state.design)))
     }
 
     /// The method `expr` calls when its result is an `Option`.
     pub(super) fn calls_option_method(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Method(function)) = self.state.types.callee(expr) else { return None };
-        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design)).then_some(function)
+        self.call_returns_option(expr, function).then_some(function)
     }
 
     /// A call `receiver.f(arguments)` of a method that returns an `Option`: the pair of its two halves, each a call of

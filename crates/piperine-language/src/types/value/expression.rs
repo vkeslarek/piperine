@@ -515,6 +515,11 @@ impl ExpressionTyping<'_, '_> {
         if lhs_read != rhs_read {
             return if lhs_read { (rhs, lhs) } else { (lhs, rhs) };
         }
+        // a form with no type until its position gives one (`None`, `[]`) takes the type of the other operand (§1.4.4)
+        let (lhs_waits, rhs_waits) = (self.waiting_form(lhs).is_some_and(|form| form.needs_its_expected_type()), self.waiting_form(rhs).is_some_and(|form| form.needs_its_expected_type()));
+        if lhs_waits != rhs_waits {
+            return if lhs_waits { (rhs, lhs) } else { (lhs, rhs) };
+        }
         let bare = |this: &mut Self, e: BodyExpressionId| this.expressions().integer_literal_text(e).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty()) || this.expressions().open_literal_local(e).is_some();
         // a bare float literal takes the type of the other operand (`2.0 * b` with `b: f16`), unless that operand is a bare integer
         // literal: `1 + 1.0` is typed from the float, so the integer literal is the one that does not convert

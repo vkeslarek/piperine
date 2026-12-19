@@ -544,7 +544,7 @@ impl AnalogLowering<'_, '_, '_> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
         let folded: Vec<Option<TypeConstant>> = slots.iter().map(|slot| slot.and_then(|arg| self.state.constants.value(arg, &bindings).ok())).collect();
-        let arguments = self.values().lower_arguments(scope, expr, function)?;
+        let arguments = self.values().lower_arguments(scope, expr, function, &[])?;
         let (saved_locals, saved_unrolled) = (scope.values.local_index.clone(), scope.values.unrolled.clone());
         let mut stmts = Vec::new();
         for (k, param) in params.iter().enumerate() {

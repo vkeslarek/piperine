@@ -4,7 +4,7 @@
 //! derive holds for the arguments that implement it (H.8 rule 6).
 
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode};
 
 use crate::types::value::aggregate::FieldType;
 use super::GenericsSolver;
@@ -58,6 +58,8 @@ impl GenericsSolver<'_, '_> {
         let type_decl = nominal.declaration;
         let signature = self.generic_signature(type_decl);
         let mut inference = Inference::new(&signature);
+        let written = self.constructor_written_arguments(expr);
+        self.give_written_arguments(&mut inference, &signature, &written, type_decl, (&Substitution::new(), file, span))?;
         self.learn_from_expected(&mut inference, expr, &open);
         // the values whose type does not depend on their position first, then the literals and `None`, which take the type
         // found (and the types a `Lift` position may take) or else their default (§1.4.2)
@@ -70,5 +72,22 @@ impl GenericsSolver<'_, '_> {
         let ty = if matches!(self.state.design.declaration_data(type_decl).kind, DeclarationKind::Enum(_)) { CheckedType::Enum(closed) } else { CheckedType::Struct(closed) };
         let fields = layout.into_iter().map(|field| FieldType { value_type: self.substitute(&substitution, &field.value_type), ..field }).collect();
         Some((ty, fields))
+    }
+
+    /// The generic arguments a constructor writes after a name (§3.8.5): the struct's (`G::<f32> { v: 0.1 }`), the enum's
+    /// before its variant (`Option::<f64>::None`) or the variant's, which takes the parameters of its enum (`None::<f64>`). The
+    /// last segment that writes some gives them; none for a constructor that writes none.
+    fn constructor_written_arguments(&self, expr: BodyExpressionId) -> Vec<GenericArgumentNode> {
+        let path = match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) | BodyExpressionKind::Struct { path, .. } => Some(*path),
+            BodyExpressionKind::Call { callee, .. } => match &self.state.design.expression_node(*callee).kind {
+                BodyExpressionKind::Path(path) => Some(*path),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(path) = path else { return Vec::new() };
+        let segments = &self.state.design.path_node(path).segments;
+        segments.iter().rev().take(2).find_map(|segment| segment.arguments.clone().map(|arguments| Self::angle_arguments(Some(arguments)))).unwrap_or_default()
     }
 }

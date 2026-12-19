@@ -7285,7 +7285,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::option_values_run_through_a_bound_and_in_bodies` passes: each form by value in a param value, an analog body and a reaction (`parity-values`)
+- [x] `fixes::option_values_run_through_a_bound_and_in_bodies` passes: each form by value in a param value, an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

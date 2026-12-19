@@ -279,7 +279,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_array(&mut self, scope: &mut ElaboratorScope, items: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut parts = Vec::with_capacity(items.len());
         for item in items {
-            parts.push(self.lower_expression(scope, *item)?);
+            parts.push(self.lower_element(scope, *item, &ty)?);
         }
         let element = match parts.first() {
             Some(first) => self.type_of(*first),
@@ -292,11 +292,19 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `[x; N]`: `N` copies of `x`, which is evaluated once; `N` is a constant.
-    pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, element: BodyExpressionId, length: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, (element, length): (BodyExpressionId, BodyExpressionId), ty: &ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let count = self.const_count(scope, length)?;
-        let value = self.lower_expression(scope, element)?;
+        let value = self.lower_element(scope, element, ty)?;
         let element_type = self.type_of(value);
         Some(self.emit(Expression::ArrayRepeat { element: value, count }, ValueType::Array(Box::new(element_type), count), origin))
+    }
+
+    /// The element `item` of an array of type `array`: held as one value, so an `Option` element is packed (`lower_stored`).
+    fn lower_element(&mut self, scope: &mut ElaboratorScope, item: BodyExpressionId, array: &ValueType) -> Option<LoweredExpr> {
+        match array {
+            ValueType::Array(element, _) => self.lower_stored(scope, item, element),
+            _ => self.lower_expression(scope, item),
+        }
     }
 
     /// The value of the constant `expr` as a count. `None` after a diagnostic.

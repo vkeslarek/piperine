@@ -64,7 +64,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         }
         // an `Option` parameter takes its two halves, one left out `(false, zero)`, as a function's does (`lower_arguments`)
-        let lowered = self.lower_slots(scope, expr, function, &slots)?;
+        let lowered = self.lower_slots(scope, expr, (function, &impl_arguments), &slots)?;
         let (id, ret) = self.functions().request_instance(function, impl_arguments, Half::Whole)?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
     }
@@ -214,8 +214,8 @@ impl ValueLowering<'_, '_, '_> {
     /// A call at `expr` of `target`, a function that returns an `Option`, for `instance` with the arguments of `slots`: the
     /// call of each of its two halves, packed into the one `Option` value a part of an aggregate holds.
     fn lower_packed_option_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, target: DeclarationId, instance: Vec<ConcreteValue>, slots: &[Option<BodyExpressionId>], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
-        let first = self.lower_slots(scope, expr, target, slots)?;
-        let second = self.lower_slots(scope, expr, target, slots)?;
+        let first = self.lower_slots(scope, expr, (target, &instance), slots)?;
+        let second = self.lower_slots(scope, expr, (target, &instance), slots)?;
         let (presence, presence_type) = self.functions().request_instance(target, instance.clone(), Half::Presence)?;
         let (payload, payload_type) = self.functions().request_instance(target, instance, Half::Payload)?;
         let is = self.emit(Expression::Call { function: presence, arguments: first }, presence_type, origin.clone());

@@ -246,6 +246,9 @@ impl ValueLowering<'_, '_, '_> {
         let kind = match ty {
             ValueType::F64 => Expression::Real(piperine_ir::IrReal::new(0.0)),
             ValueType::Bool => Expression::Bool(false),
+            ValueType::Unit => Expression::Unit,
+            // `+0.0` of every other float format: its bits are all zero
+            ValueType::F32 | ValueType::F16 | ValueType::F128 => Expression::FloatBits(0),
             ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Expression::Integer(0),
             // the zero of an aggregate is the aggregate of zeros; that of an enum is its first variant
             ValueType::Tuple(parts) => Expression::Tuple(parts.iter().map(|part| self.zero(part, origin.clone())).collect::<Option<_>>()?),
