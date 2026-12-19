@@ -7325,7 +7325,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_struct_let_and_a_trait_path_call_run_in_a_param_value` passes, by value, with the analog body as its twin (`parity-values`)
+- [x] `fixes::a_struct_let_and_a_trait_path_call_run_in_a_param_value` passes, by value, with the analog body as its twin (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

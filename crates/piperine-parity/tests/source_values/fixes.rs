@@ -711,6 +711,15 @@ fn option_values_run_through_a_bound_and_in_bodies() {
 }
 
 #[test]
+fn a_struct_let_and_a_trait_path_call_run_in_a_param_value() {
+    // §1.4.4, §3.7.8: a `let` of a struct in the block of a param value is a binding of its own, not the placement that holds
+    // the block, and a call by a trait's path runs there as in its analog twin: 478 in both
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 478.0, FixesReadings::source_op("param_lets.msl", top));
+    }
+}
+
+#[test]
 fn every_function_form_runs_in_a_param_value() {
     // CALL-01, §8.1.16: a function value written as an `if` tail, a `match` tail, a call of a generic function in tail position
     // (`same(chosen(c))`, `keep(true, |q| q * 3.0)`) or `return f;` with a tail after it runs in a param value as in an analog body:

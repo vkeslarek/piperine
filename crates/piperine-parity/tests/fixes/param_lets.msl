@@ -1,0 +1,19 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+struct S { v: f64 }
+struct Gen<T> { v: T }
+trait Tr { fn f(self) -> f64; }
+impl Tr for f64 { fn f(self) -> f64 { self * 3.0 } }
+impl Tr for S { fn f(self) -> f64 { self.v * 5.0 } }
+module P(p: Electrical) { level: f64; }
+analog for P { v(p, gnd) +> level; }
+/// A `let` of a struct and of a generic struct in the block of a param value, read by field and passed to a call by a trait's
+/// path: 1.5 * 2 + 7.5 * 10 + 1.5 * 100 + 0.25 * 1000 = 478.
+module BenchP() {
+    signal a: Electrical;
+    let s = P(a) { level: { let g = S { v: 1.5 }; let h = Gen { v: 0.25 }; g.v * 2.0 + Tr::f(g) * 10.0 + Tr::f(0.5) * 100.0 + h.v * 1000.0 } };
+    let r = Resistor { r: 1k }(a, gnd);
+}
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> { let g = S { v: 1.5 }; let h = Gen { v: 0.25 }; g.v * 2.0 + Tr::f(g) * 10.0 + Tr::f(0.5) * 100.0 + h.v * 1000.0 }; }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
