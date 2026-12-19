@@ -730,3 +730,20 @@ fn a_derive_over_a_generic_part_reads_the_part_at_the_instance() {
     let found: Vec<(String, String)> = refused.diagnostics.iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.clone())).collect();
     assert_eq!(found, [("E0187".to_string(), "`Wrap<u8>` does not implement `Default`: its field `g` has the type `G<u8>`, which does not implement `Default` (H.8 rule 4)".to_string())]);
 }
+
+#[test]
+fn a_fixed_receiver_narrows_by_the_arguments_that_have_a_type() {
+    // §3.7.8 (merge point 4g round 6): with `impl Tr<f32> for G<f32>` and `impl Tr<f64> for G<f32>`, a fixed receiver's two
+    // impls are narrowed by the arguments that have a type of their own, as every choice among impls weighs them: a `None`
+    // or a closure takes its type from the choice and vetoes nothing. `.m(1.0f32, None) + .m(1.0f64, None) * 10` is
+    // 32 + 640 = 672 and `.n(1.0f32, |a| a + 1.0) + .n(1.0f64, |a| a) * 10` is 33 + 640 = 673: 672 * 1000 + 673 = 672 673, in a
+    // param value, an analog body and a reaction, the two impls in either order and the items before and after the modules
+    let files = ["fixed_receiver_narrowing.msl", "fixed_receiver_narrowing_after.msl", "fixed_receiver_narrowing_swapped.msl", "fixed_receiver_narrowing_swapped_after.msl"];
+    for file in files {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 672_673.0, FixesReadings::source_op(file, top));
+        }
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(672_673.0))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+}

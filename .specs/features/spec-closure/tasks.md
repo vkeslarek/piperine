@@ -7789,7 +7789,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_fixed_receiver_narrows_by_the_arguments_that_have_a_type` passes: the two rows by value (672, 673) in a param value, an analog body and a reaction, both impl orders (`parity-values`)
+- [x] `fixes::a_fixed_receiver_narrows_by_the_arguments_that_have_a_type` passes: the two rows by value (672, 673) in a param value, an analog body and a reaction, both impl orders (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

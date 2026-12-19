@@ -410,14 +410,15 @@ impl ExpressionTyping<'_, '_> {
 
     /// What the arguments `rest` choose among the `impl` functions `items` of one trait (§3.7.8): the one whose parameters
     /// alone take them; several when two or more take them and which does turns on a width nothing fixes (§1.4.4); nothing
-    /// when there is one item only, an argument has no type, or the arguments do not tell the items apart.
+    /// when there is one item only or the arguments do not tell the items apart. Only the arguments with a type of their own
+    /// are weighed (`weighed_arguments`): a closure or a `None` takes its type from the choice.
     fn taking_arguments(&mut self, items: &[DeclarationId], recv_ty: &CheckedType, rest: &[BodyArgument]) -> ArgumentChoice {
         if items.len() < 2 || rest.is_empty() {
             return ArgumentChoice::Unchosen;
         }
-        let given: Option<Vec<CheckedType>> = rest.iter().map(|argument| self.infer(argument.value)).collect();
-        let Some(given) = given else { return ArgumentChoice::Unchosen };
-        let positions: Vec<usize> = (0..given.len()).collect();
+        // the arguments weighed as every choice among impls weighs them: one that waits for its type does not veto
+        let values: Vec<BodyExpressionId> = rest.iter().map(|argument| argument.value).collect();
+        let (positions, given) = self.weighed_arguments(&values);
         let candidates: Vec<ImplCandidate> = items.iter().map(|function| {
             let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
             ImplCandidate { entry, function: *function, own: recv_ty.clone() }
