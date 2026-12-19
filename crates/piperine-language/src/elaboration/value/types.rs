@@ -295,7 +295,7 @@ impl ValueLowering<'_, '_, '_> {
         let repr = listed(LanguageItem::Repr);
         // a derived `==` over a part some written impl compares runs part by part (`derived_equality.rs`), never as the IR's `==`,
         // and so do the derives that require it
-        let partial_eq = (listed(LanguageItem::PartialEq) && self.parts_compare_structurally(decl, substitution)) || repr;
+        let partial_eq = (listed(LanguageItem::PartialEq) && self.parts_compare_by_structure(decl, substitution)) || repr;
         Derives {
             clone: true,
             copy: true,
@@ -312,7 +312,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether every field of `decl` (of each variant of an enum), its parameters given by `substitution`, compares by the IR's
     /// structural `==`: none reaches a written `impl PartialEq`.
-    fn parts_compare_structurally(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> bool {
+    fn parts_compare_by_structure(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> bool {
         let owners: Vec<DeclarationId> = match self.state.design.declaration_data(decl).kind {
             DeclarationKind::Enum(_) => self.state.constants.variants_of(decl),
             _ => vec![decl],

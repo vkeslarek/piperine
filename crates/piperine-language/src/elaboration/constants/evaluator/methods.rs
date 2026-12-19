@@ -9,8 +9,6 @@ use super::control::FnValue;
 use super::floats::Ieee754;
 
 impl ConstEval<'_, '_> {
-    /// A method call: a row of the Appendix H catalogue applied to
-    /// its receiver and arguments.
     /// The function the method call `expr` on `recv` runs: a method of the project, or the `impl` a bound picks for the concrete
     /// receiver. `None` for a method of the catalogue.
     pub(super) fn called_method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId) -> Option<DeclarationId> {
@@ -35,6 +33,8 @@ impl ConstEval<'_, '_> {
         result
     }
 
+    /// A method call: a row of the Appendix H catalogue applied to
+    /// its receiver and arguments.
     pub(super) fn method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // a method of the project, or the `impl` a bound picks for the concrete receiver: the function's body over the receiver,
         // then the arguments (generics T35, `dispatch.rs`)
