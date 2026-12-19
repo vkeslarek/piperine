@@ -112,7 +112,7 @@ impl BenchSession {
     pub fn settings() -> Settings {
         let cache = std::env::var_os("PIPERINE_BENCH_CACHE").map(std::path::PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("piperine-digital-bench-cache"));
         std::fs::create_dir_all(&cache).expect("the compile cache");
-        Settings { rustc: None, cache }
+        Settings::new(None, cache)
     }
 
     /// Runs the transient, every record dropped (the bench times the engine, not the host), returning the table and

@@ -56,7 +56,7 @@ impl Twin {
     fn rendered(&self, cache: &Path) -> String {
         let project = ApiProject::file(&Self::sources().join(format!("{}.msl", self.name))).unwrap_or_else(|failure| panic!("{failure}"));
         let spec = project.request(None, &self.overrides).unwrap_or_else(|failure| panic!("{failure}"));
-        let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut session = Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|failure| panic!("{failure}"));
         let records = Rc::new(RefCell::new(Counted::default()));
         let table = session.run(records.clone()).unwrap_or_else(|failure| panic!("{failure}"));
         let mut text = table.columns.join("\t") + "\n";

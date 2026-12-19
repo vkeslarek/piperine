@@ -7707,9 +7707,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cache::a_cache_over_its_bound_drops_the_least_recently_used_entries` passes: with a bound of three stand-in entries, storing a fourth removes the entry used longest ago, and an entry loaded since is kept (`cargo test -p piperine-transpile --test compile`)
-- [ ] `cache::an_entry_a_process_holds_is_never_dropped` passes: an entry that is held open survives an eviction that would otherwise take it (`cargo test -p piperine-transpile --test compile`)
-- [ ] `cache::a_cache_limit_that_does_not_parse_is_named` passes: `PIPERINE_CACHE_LIMIT` resolves to its bound, its absence to the default, and a value that does not parse is `TranspileError::Setting` naming it (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::a_cache_over_its_bound_drops_the_least_recently_used_entries` passes: with a bound of three stand-in entries, storing a fourth removes the entry used longest ago, and an entry loaded since is kept (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::an_entry_a_process_holds_is_never_dropped` passes: an entry that is held open survives an eviction that would otherwise take it (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::a_cache_limit_that_does_not_parse_is_named` passes: `PIPERINE_CACHE_LIMIT` resolves to its bound, its absence to the default, and a value that does not parse is `TranspileError::Setting` naming it (`cargo test -p piperine-transpile --test compile`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
 **Gate**: Build; `cargo test -p piperine-transpile --test compile`

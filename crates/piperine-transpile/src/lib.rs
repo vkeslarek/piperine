@@ -29,7 +29,7 @@ mod transpiler;
 mod toolchain;
 
 pub use abi_source::AbiSource;
-pub use cache::{Cache, CacheEntry, Key, CacheManifest};
+pub use cache::{Cache, CacheEntry, CacheLimit, Key, CacheManifest};
 pub use compiled::{Compiled, CompiledReport};
 pub use error::TranspileError;
 pub use load::Loaded;

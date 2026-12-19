@@ -82,7 +82,7 @@ impl PowerStage {
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let cache = tempfile::tempdir().expect("tmp");
-        let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &Settings::new(None, cache.path().to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
         let (high, low) = PowerStage::controls();
         session.source("ctl", NodeSource::dc(0.0).with_corners(high)).expect("a source on ctl");
         session.source("ctlb", NodeSource::dc(1.0).with_corners(low)).expect("a source on ctlb");

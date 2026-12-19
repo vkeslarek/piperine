@@ -19,7 +19,7 @@ struct Workshop {
 impl Workshop {
     fn new() -> Workshop {
         let directory = tempfile::tempdir().unwrap();
-        let rustc = Rustc::locate(&Settings { rustc: None, cache: directory.path().to_path_buf() }).expect("rustc on PATH");
+        let rustc = Rustc::locate(&Settings::new(None, directory.path().to_path_buf())).expect("rustc on PATH");
         let abi_src = directory.path().join("abi-src");
         AbiSource::write_to(&abi_src).unwrap();
         let abi = directory.path().join("libpiperine_abi.rlib");

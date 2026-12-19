@@ -9,10 +9,20 @@
 //!
 //! The cache directory is created private (`0700` on Unix): the library hash the manifest
 //! records is checked before a load, and a directory only the user can write is what keeps the
-//! file from changing between that check and the load. There is no eviction.
+//! file from changing between that check and the load.
+//!
+//! The cache is bounded ([`CacheLimit`], `PIPERINE_CACHE_LIMIT`): when an entry is stored and the entries hold more bytes than the
+//! bound, the least recently used entries are removed until they fit. Each entry has a lock file beside it,
+//! `<cache>/rust/<key>.lock`: a load and a store mark the entry used by the lock file's modification time, and hold the lock shared for as
+//! long as the [`CacheEntry`] they return lives, so an entry a running process has loaded or is building is never removed. The staging
+//! directories and the ABI libraries are no entries and are not counted. This is the one eviction rule of every cache of built
+//! designs: the compile cache of the tests is the same cache under another bound.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use sha2::{Digest, Sha256};
 
@@ -38,6 +48,39 @@ impl Key {
     /// The hexadecimal cache key.
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+/// How many bytes the entries of a cache may hold: `PIPERINE_CACHE_LIMIT`, in bytes, with an optional `K`, `M` or `G` suffix (powers of
+/// 1024), else [`CacheLimit::DEFAULT`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CacheLimit(u64);
+
+impl CacheLimit {
+    /// The bound when none is set: 8 GiB, about a thousand libraries of 8 MiB.
+    pub const DEFAULT: CacheLimit = CacheLimit(8 * 1024 * 1024 * 1024);
+
+    /// The name of the setting.
+    pub const SETTING: &'static str = "PIPERINE_CACHE_LIMIT";
+
+    /// A bound of `bytes`.
+    pub const fn of(bytes: u64) -> CacheLimit {
+        CacheLimit(bytes)
+    }
+
+    /// The bound in bytes.
+    pub fn bytes(self) -> u64 {
+        self.0
+    }
+
+    /// The bound `text` gives: a number of bytes with an optional `K`, `M` or `G`. Anything else is a `TranspileError::Setting` naming it.
+    pub fn parse(text: &str) -> Result<CacheLimit, TranspileError> {
+        let invalid = || TranspileError::Setting { name: Self::SETTING, value: text.to_string(), valid: "a number of bytes, with an optional K, M or G suffix" };
+        let (digits, scale) = match text.strip_suffix(['K', 'M', 'G']) {
+            Some(digits) => (digits, 1024u64.pow(1 + "KMG".find(text.chars().last().unwrap_or('K')).unwrap_or(0) as u32)),
+            None => (text, 1),
+        };
+        digits.parse::<u64>().ok().and_then(|number| number.checked_mul(scale)).map(CacheLimit).ok_or_else(invalid)
     }
 }
 
@@ -81,16 +124,27 @@ impl CacheManifest {
 
 /// One built design: a directory holding its source, its table file, runtime source, library, manifest and the warnings
 /// of its build.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct CacheEntry {
     directory: PathBuf,
+    /// The lock file of the entry, locked shared while this value (or a copy of it) lives: what keeps the cache from removing the entry.
+    /// None for a staging directory.
+    held: Option<Arc<File>>,
 }
+
+impl PartialEq for CacheEntry {
+    fn eq(&self, other: &CacheEntry) -> bool {
+        self.directory == other.directory
+    }
+}
+
+impl Eq for CacheEntry {}
 
 impl CacheEntry {
     /// The entry layout rooted at `dir`: the staging directory a build writes into, or a built
     /// entry.
     pub fn at(dir: &Path) -> CacheEntry {
-        CacheEntry { directory: dir.to_path_buf() }
+        CacheEntry { directory: dir.to_path_buf(), held: None }
     }
 
     /// The directory containing this entry's files.
@@ -143,10 +197,32 @@ impl CacheEntry {
         CacheManifest::parse(&text).ok_or_else(|| fail(format!("{} is malformed", path.display())))
     }
 
+    /// Marks the entry used now, by the modification time of its lock file. Two marks of one process are ordered even when the
+    /// file system's clock is coarser than their distance.
+    fn mark_used(&self) {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        let Some(lock) = &self.held else { return };
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos() as u64);
+        let previous = LAST.try_update(Ordering::SeqCst, Ordering::SeqCst, |last| Some(now.max(last + 1))).unwrap_or(0);
+        let mark = now.max(previous + 1);
+        // best effort: an entry whose mark could not be written is the next one to go
+        let _ = lock.set_modified(SystemTime::UNIX_EPOCH + Duration::from_nanos(mark));
+    }
+
     /// Whether all five files are there.
     fn complete(&self) -> bool {
         [self.source(), self.tables(), self.runtime(), self.library(), self.manifest_path()].iter().all(|p| p.is_file())
     }
+}
+
+/// An entry of the cache as the removal of the least recently used sees it.
+struct StoredEntry {
+    /// The entry's directory name, its key.
+    name: String,
+    /// The bytes under it.
+    bytes: u64,
+    /// When it was last used.
+    used: SystemTime,
 }
 
 /// The cache directory.
@@ -154,6 +230,8 @@ impl CacheEntry {
 pub struct Cache {
     /// `<dir>/rust`, where entries, ABI libraries and staging directories live.
     rust: PathBuf,
+    /// The bytes the entries may hold.
+    limit: CacheLimit,
 }
 
 /// Distinguishes the staging directories and probes of one process.
@@ -163,6 +241,11 @@ impl Cache {
     /// The cache at `dir`, created (private on Unix) with its `rust` directory when absent. A
     /// directory that cannot be created or written is `Error::Cache` naming it.
     pub fn at(dir: &Path) -> Result<Cache, TranspileError> {
+        Cache::bounded(dir, CacheLimit::DEFAULT)
+    }
+
+    /// [`Cache::at`] with the entries bounded by `limit`.
+    pub fn bounded(dir: &Path, limit: CacheLimit) -> Result<Cache, TranspileError> {
         let rust = dir.join("rust");
         let fail = |e: std::io::Error| TranspileError::Cache { directory: dir.to_path_buf(), cause: e.to_string() };
         Cache::create_private(&rust).map_err(fail)?;
@@ -170,7 +253,7 @@ impl Cache {
         let probe = rust.join(format!(".probe-{}-{}", std::process::id(), STAGING.fetch_add(1, Ordering::SeqCst)));
         std::fs::create_dir(&probe).map_err(fail)?;
         std::fs::remove_dir(&probe).map_err(fail)?;
-        Ok(Cache { rust })
+        Ok(Cache { rust, limit })
     }
 
     /// Creates the directory and its parents, private to the user on Unix.
@@ -182,12 +265,12 @@ impl Cache {
         builder.create(dir)
     }
 
-    /// Whether `name`, an entry of `<cache>/rust`, is one this layout writes: an entry `<key>`,
+    /// Whether `name`, an entry of `<cache>/rust`, is one this layout writes: an entry `<key>`, its lock file `<key>.lock`,
     /// an ABI library `abi-<key>`, or the staging directory or probe of a build. A host that
     /// clears the cache removes these and nothing else.
     pub fn owns(name: &str) -> bool {
         let key = |k: &str| k.len() == 32 && k.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-        key(name) || name.strip_prefix("abi-").is_some_and(key) || name.starts_with(".staging-") || name.starts_with(".probe-")
+        key(name) || name.strip_suffix(Self::LOCK).is_some_and(key) || name.strip_prefix("abi-").is_some_and(key) || name.starts_with(".staging-") || name.starts_with(".probe-")
     }
 
     /// The directory the entries live in.
@@ -195,10 +278,15 @@ impl Cache {
         &self.rust
     }
 
-    /// The entry of `key`, when it is present and complete.
+    /// The entry of `key`, when it is present and complete: marked used, and held (not removable) for as long as the value lives.
     pub fn entry(&self, key: &Key) -> Option<CacheEntry> {
-        let entry = CacheEntry::at(&self.rust.join(key.as_str()));
-        entry.complete().then_some(entry)
+        let held = self.hold(key).ok()?;
+        let entry = CacheEntry { directory: self.rust.join(key.as_str()), held: Some(held) };
+        if !entry.complete() {
+            return None;
+        }
+        entry.mark_used();
+        Some(entry)
     }
 
     /// Builds the entry of `key`: `make` fills a staging directory (laid out by [`CacheEntry::at`])
@@ -225,8 +313,10 @@ impl Cache {
             .map_err(|e| TranspileError::Cache { directory: staging.clone(), cause: format!("no table file was written: {e}") })?;
         let manifest = CacheManifest { library_sha256: CacheManifest::hash(&library), tables_sha256: CacheManifest::hash(&tables), flags: flags.join(" "), rustc: rustc.into() };
         std::fs::write(aside.manifest_path(), manifest.render()).map_err(fail)?;
-        let entry = CacheEntry::at(&self.rust.join(key.as_str()));
+        let entry = CacheEntry { directory: self.rust.join(key.as_str()), held: Some(self.hold(key)?) };
         self.place(&staging, entry.directory(), |d| CacheEntry::at(d).complete())?;
+        entry.mark_used();
+        self.fit_the_bound();
         Ok(entry)
     }
 
@@ -261,6 +351,105 @@ impl Cache {
         let fail = |e: std::io::Error| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() };
         std::fs::remove_dir_all(&self.rust).map_err(fail)?;
         Cache::create_private(&self.rust).map_err(fail)
+    }
+
+    /// The lock file of the entry of `key`, locked shared: the entry is not removed while the returned file lives. The lock is taken
+    /// again on the file the path names now when another process removed the file between the open and the lock, so the lock held is
+    /// always the one a removal tries.
+    fn hold(&self, key: &Key) -> Result<Arc<File>, TranspileError> {
+        let path = self.lock_path(key.as_str());
+        let fail = |e: std::io::Error| TranspileError::Cache { directory: path.clone(), cause: e.to_string() };
+        loop {
+            let file = Self::open_lock(&path).map_err(fail)?;
+            file.lock_shared().map_err(fail)?;
+            let opened = file.metadata().ok().and_then(|metadata| Self::identity(&metadata));
+            let named = std::fs::metadata(&path).ok().and_then(|metadata| Self::identity(&metadata));
+            if opened.is_some() && opened == named {
+                return Ok(Arc::new(file));
+            }
+        }
+    }
+
+    /// What names the file `metadata` describes, so a lock taken on a file that was removed and made again is seen to be on another.
+    #[cfg(unix)]
+    fn identity(metadata: &std::fs::Metadata) -> Option<u64> {
+        Some(std::os::unix::fs::MetadataExt::ino(metadata))
+    }
+
+    /// Without inodes the lock is taken once.
+    #[cfg(not(unix))]
+    fn identity(_metadata: &std::fs::Metadata) -> Option<u64> {
+        Some(0)
+    }
+
+    /// The lock file of the entry named `name`.
+    fn lock_path(&self, name: &str) -> PathBuf {
+        self.rust.join(format!("{name}{}", Self::LOCK))
+    }
+
+    /// The suffix of an entry's lock file.
+    const LOCK: &'static str = ".lock";
+
+    /// The lock file at `path`, created when absent.
+    fn open_lock(path: &Path) -> std::io::Result<File> {
+        File::options().create(true).truncate(false).write(true).open(path)
+    }
+
+    /// The entries of the cache with the bytes each holds and when it was last used (its lock file's modification time, else its own).
+    fn stored(&self) -> Vec<StoredEntry> {
+        let Ok(names) = std::fs::read_dir(&self.rust) else { return Vec::new() };
+        let mut stored = Vec::new();
+        for name in names.flatten().map(|found| found.file_name().to_string_lossy().into_owned()) {
+            let path = self.rust.join(&name);
+            if name.len() != 32 || !Cache::owns(&name) || !path.is_dir() {
+                continue;
+            }
+            let modified = |path: &Path| std::fs::metadata(path).and_then(|metadata| metadata.modified()).ok();
+            let used = modified(&self.lock_path(&name)).or_else(|| modified(&path)).unwrap_or(SystemTime::UNIX_EPOCH);
+            stored.push(StoredEntry { name, bytes: Self::bytes_under(&path), used });
+        }
+        stored
+    }
+
+    /// The bytes of every file under `directory`.
+    fn bytes_under(directory: &Path) -> u64 {
+        let Ok(entries) = std::fs::read_dir(directory) else { return 0 };
+        entries
+            .flatten()
+            .map(|entry| match entry.metadata() {
+                Ok(metadata) if metadata.is_dir() => Self::bytes_under(&entry.path()),
+                Ok(metadata) => metadata.len(),
+                Err(_) => 0,
+            })
+            .sum()
+    }
+
+    /// Removes the least recently used entries no process holds until the entries fit the bound. An entry a process holds stays, so a
+    /// cache whose held entries alone exceed the bound is over it until they are released; a removal that fails leaves the entry for
+    /// the next store.
+    fn fit_the_bound(&self) {
+        let mut stored = self.stored();
+        let mut total: u64 = stored.iter().map(|entry| entry.bytes).sum();
+        stored.sort_by_key(|entry| entry.used);
+        for entry in stored {
+            if total <= self.limit.bytes() {
+                return;
+            }
+            if self.remove_unless_held(&entry.name) {
+                total -= entry.bytes;
+            }
+        }
+    }
+
+    /// Removes the entry `name` and its lock file when no process holds the lock; whether it did.
+    fn remove_unless_held(&self, name: &str) -> bool {
+        let lock_path = self.lock_path(name);
+        let Ok(lock) = Self::open_lock(&lock_path) else { return false };
+        if lock.try_lock().is_err() || std::fs::remove_dir_all(self.rust.join(name)).is_err() {
+            return false;
+        }
+        let _ = std::fs::remove_file(&lock_path);
+        true
     }
 
     /// Chooses a staging path unique to this process and build.

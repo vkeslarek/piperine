@@ -59,7 +59,7 @@ impl Run {
             ..RequestOverrides::default()
         };
         let spec = project.request(Some("startup"), &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &Settings::new(None, cache.path().to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
         let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
         let steps = session.statistics().expect("a transient leaves its statistics").steps();
         let landings = StepEnd::ALL.iter().filter(|end| matches!(end, StepEnd::Landing(_))).map(|end| steps.ended(*end)).sum();

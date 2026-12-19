@@ -65,7 +65,7 @@ impl Start {
             };
             let spec = project.request(Some("startup"), &overrides).unwrap_or_else(|f| panic!("{f}"));
             let rule = spec.options.time_point_rule;
-            let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
+            let mut session = Session::open(&project, &spec, &Settings::new(None, cache.path().to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
             let checks = Rc::new(RefCell::new(Checks::default()));
             let base = HEAP.begin();
             let began = Instant::now();

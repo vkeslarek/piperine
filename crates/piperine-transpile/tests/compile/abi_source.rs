@@ -53,7 +53,7 @@ fn the_abi_builds_with_rustc_alone() {
     expected.sort();
     assert_eq!(written, expected);
 
-    let rustc = Rustc::locate(&Settings { rustc: None, cache: work.path().to_path_buf() }).expect("rustc on PATH");
+    let rustc = Rustc::locate(&Settings::new(None, work.path().to_path_buf())).expect("rustc on PATH");
     let out = work.path().join("libpiperine_abi.rlib");
     let warnings = rustc.rlib(&src.join("lib.rs"), &out).expect("the ABI builds with rustc alone");
     assert!(out.is_file());

@@ -24,7 +24,7 @@ impl CompilerScript {
     }
 
     fn settings(rustc: &Path) -> Settings {
-        Settings { rustc: Some(rustc.to_path_buf()), cache: PathBuf::from("unused") }
+        Settings::new(Some(rustc.to_path_buf()), PathBuf::from("unused"))
     }
 }
 

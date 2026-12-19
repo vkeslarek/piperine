@@ -159,7 +159,7 @@ impl Transpiler {
         let mut report = CompiledReport { plan: self.planned, transpile: started.elapsed(), ..CompiledReport::default() };
 
         let rustc = Rustc::locate(settings)?;
-        let cache = Cache::at(&settings.cache)?;
+        let cache = Cache::bounded(&settings.cache, settings.limit)?;
         let runtime = Runtime::files();
         let (key, abi_key) = Self::cache_keys(&printed.source, &printed.tables, &runtime, rustc.version_text(), AbiSource::FILES);
 

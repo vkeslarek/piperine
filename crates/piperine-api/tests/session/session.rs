@@ -92,7 +92,7 @@ impl Counting {
         let text = format!("#!/bin/sh\nREAL=$(command -v rustc)\necho \"$@\" >> {}\nexec \"$REAL\" \"$@\"\n", log.display());
         fs::write(&program, text).expect("write the wrapper");
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("chmod");
-        let settings = Settings { rustc: Some(program), cache: dir.path().join("cache") };
+        let settings = Settings::new(Some(program), dir.path().join("cache"));
         Counting { _directory: dir, log, settings }
     }
 
@@ -154,7 +154,7 @@ fn no_top_or_several_is_p0011_with_candidates() {
 fn a_missing_rustc_names_rustc() {
     // CLI-04 AC 5, IR-P2 AC 9: the failure names `rustc` and no other way to run the design
     let cache = tempfile::tempdir().expect("tmp");
-    let settings = Settings { rustc: Some(PathBuf::from("/nonexistent/bin/rustc")), cache: cache.path().to_path_buf() };
+    let settings = Settings::new(Some(PathBuf::from("/nonexistent/bin/rustc")), cache.path().to_path_buf());
     let text = format!("{DEVICES}\n{}", LoneSource::portless("Top"));
     match SessionOpening::open(&text, &SessionOpening::flags("op", None), &settings) {
         Err(Failure::Backend(message)) => assert!(message.contains("rustc") && message.contains("PIPERINE_RUSTC") && !message.contains("interp"), "{message}"),
@@ -649,7 +649,7 @@ fn describing_a_request_shows_the_values_a_run_derives_of_every_param_type() {
     let settings = CompileCache::shared().settings();
     let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: settings.rustc.clone(), cache: settings.cache.clone() })).unwrap_or_else(|f| panic!("{f}"));
+    let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings::new(settings.rustc.clone(), settings.cache.clone()))).unwrap_or_else(|f| panic!("{f}"));
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone());
     assert_eq!(value("Top.w.i.n"), Some(piperine_api::TableCell::Integer(6)));
     assert_eq!(value("Top.w.i.md"), Some(piperine_api::TableCell::Text("Slow".into())));
