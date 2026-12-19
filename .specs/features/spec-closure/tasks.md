@@ -6975,7 +6975,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::every_comparison_reads_a_value_by_its_type` passes: `contains` over `[f32]` and `[f64]` with `-0.0` and NaN, a float literal pattern against `-0.0`, and `contains`/`is_empty` over an `f32` range, by value equal in a param value, an analog body and a digital body (`api-session`)
+- [x] `bound_dispatch::every_comparison_reads_a_value_by_its_type` passes: `contains` over `[f32]` and `[f64]` with `-0.0` and NaN, a float literal pattern against `-0.0`, and `contains`/`is_empty` over an `f32` range, by value equal in a param value, an analog body and a digital body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session

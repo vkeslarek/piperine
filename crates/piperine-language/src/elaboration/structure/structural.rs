@@ -845,12 +845,16 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn constant_pattern_holds(&mut self, keys: &Bindings, pat: PatternId, subject: TypeConstant) -> Option<bool> {
         match self.state.design.pattern_node(pat).kind.clone() {
             BodyPatternKind::Wild => Some(true),
-            BodyPatternKind::Literal(expr) => Some(self.state.constants.value(expr, keys).ok()? == subject),
+            BodyPatternKind::Literal(expr) => {
+                let named = self.state.constants.value(expr, keys).ok()?;
+                let own = self.state.constants.typed(expr);
+                self.state.constants.scalar_equal(own.as_ref(), subject, named)
+            }
             BodyPatternKind::Path(path) => {
                 let res = self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-                Some(self.named_constant(res)? == subject)
+                self.named_constant_holds(res, subject)
             }
-            BodyPatternKind::Identifier { resolution: res, sub: None, .. } => Some(self.named_constant(res)? == subject),
+            BodyPatternKind::Identifier { resolution: res, sub: None, .. } => self.named_constant_holds(res, subject),
             BodyPatternKind::Or(alternatives) => {
                 let mut holds = false;
                 for alternative in alternatives {
@@ -859,46 +863,25 @@ impl StructureLowering<'_, '_, '_> {
                 Some(holds)
             }
             BodyPatternKind::Range { low: lo, high: hi, inclusive } => {
-                let above = match lo {
-                    Some(lo) => Self::at_least(subject, self.state.constants.value(lo, keys).ok()?)?,
-                    None => true,
+                let own = lo.or(hi).and_then(|bound| self.state.constants.typed(bound));
+                let low = match lo {
+                    Some(bound) => Some(self.state.constants.value(bound, keys).ok()?),
+                    None => None,
                 };
-                let below = match hi {
-                    Some(hi) => Self::at_most(subject, self.state.constants.value(hi, keys).ok()?, inclusive)?,
-                    None => true,
+                let high = match hi {
+                    Some(bound) => Some(self.state.constants.value(bound, keys).ok()?),
+                    None => None,
                 };
-                Some(above && below)
+                self.state.constants.in_pattern_range(own.as_ref(), subject, (low, high), inclusive)
             }
             _ => None,
         }
     }
 
-    /// The value of a `const` or a unit variant a pattern names (its tag); `None` for any other name.
-    fn named_constant(&mut self, res: PomResolution) -> Option<TypeConstant> {
-        let PomResolution::Declaration(decl) = res else { return None };
-        match self.state.design.declaration_data(decl).kind {
-            DeclarationKind::Const(_) => self.state.constants.constant(decl).ok(),
-            DeclarationKind::Variant(_) => crate::elaboration::value::compound::EnumLayout::variant_tag(self.state.design, decl).map(TypeConstant::Integer),
-            _ => None,
-        }
-    }
-
-    /// `subject >= bound` for two integers or two reals.
-    fn at_least(subject: TypeConstant, bound: TypeConstant) -> Option<bool> {
-        match (subject, bound) {
-            (TypeConstant::Integer(a), TypeConstant::Integer(b)) => Some(a >= b),
-            (TypeConstant::Real(a), TypeConstant::Real(b)) => Some(a.get() >= b.get()),
-            _ => None,
-        }
-    }
-
-    /// `subject <= bound` (`<` when not `inclusive`) for two integers or two reals.
-    fn at_most(subject: TypeConstant, bound: TypeConstant, inclusive: bool) -> Option<bool> {
-        match (subject, bound) {
-            (TypeConstant::Integer(a), TypeConstant::Integer(b)) => Some(if inclusive { a <= b } else { a < b }),
-            (TypeConstant::Real(a), TypeConstant::Real(b)) => Some(if inclusive { a.get() <= b.get() } else { a.get() < b.get() }),
-            _ => None,
-        }
+    /// Whether the `const` or the unit variant `res` names is `subject`, as its type compares them; `None` for any other name.
+    fn named_constant_holds(&mut self, res: PomResolution, subject: TypeConstant) -> Option<bool> {
+        let (named, own) = self.state.constants.named_constant(res)?;
+        self.state.constants.scalar_equal(own.as_ref(), subject, named)
     }
 }
 

@@ -364,7 +364,7 @@ impl ConstEval<'_, '_> {
         match &kind {
             BodyPatternKind::Wild => Ok(true),
             BodyPatternKind::Identifier { resolution: res, sub, binding, .. } => match self.named_constant(*res) {
-                Some(named) => Ok(self.equals(value, named)),
+                Some((named, own)) => self.scalar_equal(own.as_ref(), value, named).ok_or_else(|| ConstFault::internal(at, "a pattern compared with no type that reads it")),
                 None => {
                     if let Some(sub) = sub
                         && !self.matches(*sub, value, at, bindings)?
@@ -377,10 +377,10 @@ impl ConstEval<'_, '_> {
             },
             BodyPatternKind::Literal(lit) => {
                 let named = self.fold(*lit, bindings)?;
-                Ok(self.equals(value, named))
+                self.scalar_equal(self.typed(*lit).as_ref(), value, named).ok_or_else(|| ConstFault::internal(at, "a pattern compared with no type that reads it"))
             }
             BodyPatternKind::Path(path) => match self.named_constant(self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution)) {
-                Some(named) => Ok(self.equals(value, named)),
+                Some((named, own)) => self.scalar_equal(own.as_ref(), value, named).ok_or_else(|| ConstFault::internal(at, "a pattern compared with no type that reads it")),
                 None => Err(ConstFault::refused(at, ConstantForm::PathPatternThatIsNotConstantOr)),
             },
             BodyPatternKind::Or(alternatives) => {
@@ -392,44 +392,24 @@ impl ConstEval<'_, '_> {
                 Ok(false)
             }
             BodyPatternKind::Range { low: lo, high: hi, inclusive } => {
-                let subject = value;
-                let above = match lo {
-                    Some(lo) => Self::order(subject, self.fold(*lo, bindings)?).map(|o| o.is_ge()),
-                    None => Some(true),
-                };
-                let below = match hi {
-                    Some(hi) => Self::order(subject, self.fold(*hi, bindings)?).map(|o| if *inclusive { o.is_le() } else { o.is_lt() }),
-                    None => Some(true),
-                };
-                match (above, below) {
-                    (Some(above), Some(below)) => Ok(above && below),
-                    _ => Err(ConstFault::refused(at, ConstantForm::RangePatternOverValuesThatAreNot)),
-                }
+                let own = lo.or(*hi).and_then(|bound| self.typed(bound));
+                let low = lo.map(|bound| self.fold(bound, bindings)).transpose()?;
+                let high = hi.map(|bound| self.fold(bound, bindings)).transpose()?;
+                self.in_pattern_range(own.as_ref(), value, (low, high), *inclusive).ok_or_else(|| ConstFault::refused(at, ConstantForm::RangePatternOverValuesThatAreNot))
             }
             _ => Err(ConstFault::refused(at, ConstantForm::PatternInConstExpression)),
         }
     }
 
-    /// Whether `value` is the constant `named`.
-    fn equals(&self, value: TypeConstant, named: TypeConstant) -> bool {
-        value == named
-    }
-
-    /// `a` against `b` for two integers or two floats.
-    pub(super) fn order(a: TypeConstant, b: TypeConstant) -> Option<std::cmp::Ordering> {
-        match (a, b) {
-            (TypeConstant::Integer(a), TypeConstant::Integer(b)) => Some(a.cmp(&b)),
-            (TypeConstant::Real(a), TypeConstant::Real(b)) => a.get().partial_cmp(&b.get()),
-            _ => None,
-        }
-    }
-
-    /// The value of a `const` or a unit variant (its tag) a name resolves to; `None` for any other.
-    fn named_constant(&mut self, res: PomResolution) -> Option<TypeConstant> {
+    /// The value of a `const` or a unit variant (its tag) a name resolves to, with the `const`'s type; `None` for any other.
+    pub(in crate::elaboration) fn named_constant(&mut self, res: PomResolution) -> Option<(TypeConstant, Option<CheckedType>)> {
         let PomResolution::Declaration(decl) = res else { return None };
-        match self.design.declaration_data(decl).kind {
-            DeclarationKind::Const(_) => self.constant(decl).ok(),
-            DeclarationKind::Variant(_) => super::EnumLayout::variant_tag(self.design, decl).map(TypeConstant::Integer),
+        match &self.design.declaration_data(decl).kind {
+            DeclarationKind::Const(data) => {
+                let own = data.value.and_then(|value| self.typed(value));
+                Some((self.constant(decl).ok()?, own))
+            }
+            DeclarationKind::Variant(_) => super::EnumLayout::variant_tag(self.design, decl).map(|tag| (TypeConstant::Integer(tag), None)),
             _ => None,
         }
     }

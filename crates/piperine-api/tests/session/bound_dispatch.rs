@@ -611,3 +611,24 @@ fn a_derived_order_over_float_fields_decides_at_the_first_difference_in_every_po
     ].join(" + ");
     BoundDispatchDesign::assert_in_every_position(items, &ordered, 220_111_111.0);
 }
+
+/// Every comparison reads a value by its type (IEEE 754 for a float, §1.5): `contains` over `[f32]` and `[f64]` finds `-0.0` beside
+/// `0.0` and never a NaN, a float literal pattern `0.0` matches `-0.0` for `f32` and `f64`, and `contains` and `is_empty` of an `f32`
+/// range order their bounds as numbers (`0.0 <= -0.0`, `-0.0 < 0.0` false), in a param, an analog body and a digital body.
+#[test]
+fn every_comparison_reads_a_value_by_its_type() {
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let found = [
+        decide("[0.0f32, 1.0f32].contains(-0.0f32)", "1.0"), decide("[f32::NAN, 1.0f32].contains(f32::NAN)", "10.0"),
+        decide("[0.0, 1.0].contains(-0.0)", "100.0"), decide("[f64::NAN, 1.0].contains(f64::NAN)", "1000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position("", &found, 101.0);
+    let patterns = "fn narrow(x: f32) -> f64 { match x { 0.0 => 1.0, _ => 0.0 } }\nfn wide(x: f64) -> f64 { match x { 0.0 => 10.0, _ => 0.0 } }";
+    BoundDispatchDesign::assert_in_every_position(patterns, "narrow(-0.0f32) + wide(-0.0) + narrow(1.0f32) + wide(f64::NAN)", 11.0);
+    let ranges = [
+        decide("(0.0f32..1.0f32).contains(-0.0f32)", "1.0"), decide("(0.0f32..=1.0f32).contains(1.0f32)", "10.0"), decide("(0.0f32..1.0f32).contains(f32::NAN)", "100.0"),
+        decide("(-0.0f32..0.0f32).is_empty()", "1000.0"), decide("(-0.0f32..=0.0f32).is_empty()", "10000.0"), decide("(1.0f32..0.5f32).is_empty()", "100000.0"),
+        decide("(0.5f32..1.0f32).is_empty()", "1000000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position("", &ranges, 101_011.0);
+}

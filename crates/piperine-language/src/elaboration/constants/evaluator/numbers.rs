@@ -55,7 +55,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The integer `constant` is, read at the type `ty`.
-    fn integer_of(&self, ty: &CheckedType, constant: TypeConstant) -> Option<DynamicInteger> {
+    pub(super) fn integer_of(&self, ty: &CheckedType, constant: TypeConstant) -> Option<DynamicInteger> {
         let (width, signed) = ty.integer_shape()?;
         match constant {
             TypeConstant::Integer(value) => Some(DynamicInteger::from_i128(width, signed, value)),
