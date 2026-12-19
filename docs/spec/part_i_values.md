@@ -391,7 +391,8 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   out and is then inferred.
 - **§1.4.2** An integer literal with a suffix has the type of the suffix
   ([A.8](appendix_a_lexical.md#a8-literals)). Without a suffix it takes the integer type its
-  position requires, and `i32` when the position requires none. A float literal with a suffix
+  position requires; where the position requires none it is open (§1.4.9), and `i32` when nothing
+  fixes it. A float literal with a suffix
   has that type. An SI-suffixed literal is always an `f64`
   ([A.2](appendix_a_lexical.md#a2-si-suffixed-reals) rule 1). A float literal without a suffix is
   **open**: its type is `Float<_>`, whose width is an inference variable of the body (§1.4.4); an
@@ -478,6 +479,34 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   for token between two lengths of the generic definition being checked, where a callee's length
   not yet given its arguments is compared by value at the instantiation
   ([§1.2.3](#12-composite-types)).
+- **§1.4.9** An integer literal without a suffix where its position requires no type is **open**
+  as a float literal is (§1.4.2): its type is `{integer}`, an inference variable of the body whose
+  sign and width its uses fix, and it holds the value of each literal it types (for a choice, a
+  `-` written before a literal is part of that value: `-3` is held by the signed types only; where
+  a type is fixed, the `-` is that type's negation, A.2 rule 7); open literals that meet (the operands of one operator,
+  the branches of one `if`) are one variable. **A written type decides**: a position whose type is
+  written fixes it to that type, and a value the type does not hold is `E0909`
+  ([A.8](appendix_a_lexical.md#a8-literals) rule 8); a use that fixes only the sign (the self
+  type `UInt<N>` or `Int<N>` of a chosen `impl`) makes it `UInt<_>` or `Int<_>`. **A binding does
+  not settle it**: a `let` without a type and a name a pattern binds keep it open, and a later use
+  fixes it (§1.4.4). **Otherwise a choice weighs the candidate `impl`s** at the positions of
+  §1.4.2, each unified with the open type, and an `impl` takes the literal only when its integer
+  type holds every value the literal holds: when exactly one takes it, that one is chosen in one
+  write; when two or more take it, the one among them that takes the literal read as the default
+  `i32` is chosen when it is the only one, and the choice is otherwise `E0181`; when none holds
+  its values, the literal is skipped and weighed by its type alone, so the same two rules choose
+  among the `impl`s an integer type takes (with `impl Tk<u8>` and `impl Tk<u16>`, `x.t(-3)` is
+  `E0181`), and an argument no `impl` takes by its type is refused at the argument (`E0180`). An
+  operator whose operands are open integer
+  literals is the function of its trait (§1.5): the `impl`s for `UInt<N>` and `Int<N>` both take
+  them and only `Int<N>` takes `i32`, so `3 + 1` is an `Int<_>`. **With nothing deciding, the type
+  is `i32`**: the end of the body settles every open integer type at `i32` (an `Int<_>` or a
+  `UInt<_>` at the width 32), and each literal's value is judged in the type it settled to
+  (`E0909`). So with `impl Lift<u8> for II` and `impl Lift<i64> for II`, `ii(-3)` and `ii(300)`
+  take `Lift<i64>`, the one whose type holds the value; `ii(3 + 1)` takes `Lift<i64>`, the one
+  that takes an `Int<_>`; and `ii(3)` is `E0181`. With `impl Shl<u8> for G` and
+  `impl Shl<i64> for G`, `g << 3` is `E0181`, while `1u8 << 9`, whose `Shl<UInt<M>>` and
+  `Shl<Int<M>>` both take the `9`, takes `Shl<Int<M>>`, the one that takes `i32`.
 
 > **Resolution.** The enum row of the table makes `Op::Sub as u8` the discriminant.
 > The float-to-integer row is total: no conversion panics.
@@ -496,7 +525,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
-| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None` or `[]` fixed only by a later use (§1.4.4), or a float literal a `let` or a pattern settled at `f64` that a later use requires as another float type (§1.4.2); two impls of `Lift` that accept one argument (§3.2.3); two or more `impl`s that take an open float literal at a method, a bound or a trait path (§1.4.2); two impls of one operator trait with different `Rhs` that both take the operands (§1.5); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
+| `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None` or `[]` fixed only by a later use (§1.4.4), or a float literal a `let` or a pattern settled at `f64` that a later use requires as another float type (§1.4.2); two impls of `Lift` that accept one argument (§3.2.3); two or more `impl`s that take an open float literal at a method, a bound or a trait path (§1.4.2), or an open integer literal that none of them alone takes as `i32` (§1.4.9); two impls of one operator trait with different `Rhs` that both take the operands (§1.5); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
 | `E0182` | an `as` with no `As` impl for the pair, that is no row of §1.4.5 | elaboration |
 | `E0183` | a variable read before it was assigned ([§1.7.5](#17-statements-and-blocks)); an assignment to something that is not a place ([§1.5.12](#15-expressions)) | elaboration |
 
@@ -508,7 +537,7 @@ let b = -1i8 as u16;          // 65535
 let c = 300.7 as u8;          // 255
 let d = 7u3 as f64;           // 7.0
 let e: u9 = 400;              // the literal is a u9
-let f = 1;                    // i32
+let f = 1;                    // i32, unless a later use fixes it (§1.4.9)
 let g = 1.5;                  // f64
 ```
 
@@ -552,7 +581,8 @@ no `Rhs`. An operator is typed as the path form `Add::add(a, b)`, never as the d
 nature's impl first and the value's after (§3.7.8), so an operand that is a carrier reads (P2.8) and a user nature with
 `impl Add for MyNature` is added as that impl says. `Out` is inferred like any generic argument. For one operator trait, one type
 and one `Rhs` at most one impl exists, so two impls that differ only in `Out` overlap (`E0187`, §3.7.6, H.10 rule 2); two impls
-with different `Rhs` that both take the operands (an open float literal on the right, §1.4.2) make the operator `E0181`. An
+with different `Rhs` that both take the operands (an open float literal on the right, §1.4.2, or an open integer literal that
+neither takes alone as `i32`, §1.4.9) make the operator `E0181`. An
 operator applied to operands with no impl is `E0180`, naming the missing impl and, in a generic body, the missing bound.
 
 The impls of the number types are written in `std` with intrinsic bodies: `Add`, `Sub`, `Mul`, `Div` and `Neg` for the integers and
