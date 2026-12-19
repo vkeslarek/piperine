@@ -7055,7 +7055,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `operators::a_user_operator_impl_differentiates` passes (`lang-elab-analog`)
+- [x] `operators::a_user_operator_impl_differentiates` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/operators.rs`
 **Gate**: Build; Run lang-elab-analog
