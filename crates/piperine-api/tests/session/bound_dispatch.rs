@@ -122,6 +122,28 @@ impl BoundDispatchDesign {
         }
     }
 
+    /// Asserts that `expression` panics in every position, in both orders of `items` and the modules: `E0104` in a param value,
+    /// `E0105` in an analog body and in a digital body, the run's message naming `panic`.
+    fn assert_panics_in_every_position(items: &str, expression: &str, panic: &str) {
+        let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
+        for (before, after) in [(items, ""), ("", items)] {
+            for (design, analysis, code) in [
+                (Self::driving("", (expression, "1.0")), "op", "E0104"),
+                (Self::driving("", ("1.0", expression)), "op", "E0105"),
+                (digital.clone(), "transient", "E0105"),
+            ] {
+                let failure = Self::failure(&format!("{before}\n{design}\n{after}"), analysis);
+                let (codes, message) = match &failure {
+                    Failure::Diagnostics { found, .. } => (found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), found.iter().map(|d| d.diagnostic.message.to_string()).collect::<String>()),
+                    Failure::Host { code, message, .. } => (vec![code.to_string()], message.to_string()),
+                    other => panic!("`{expression}` failed as {other}"),
+                };
+                assert_eq!(codes, [code], "`{expression}` in {analysis}: {failure}");
+                assert!(message.contains(panic), "the panic is the one written ({panic}): {message}");
+            }
+        }
+    }
+
     /// Asserts that `expression` is `wanted` in an analog body (`b`) and in a digital body (`r`), with `items` written before the
     /// modules and after them; `a` is 0 V.
     fn assert_in_the_bodies(items: &str, expression: &str, wanted: f64) {
@@ -771,26 +793,17 @@ fn a_trait_function_runs_its_impl_in_a_param_value() {
 #[test]
 fn a_panic_beside_a_function_value_in_an_argument_fails_in_every_position() {
     let items = "struct Y<T> { g: T, k: u8 }\nimpl<T> Y<T> { fn put(self, x: f64) -> f64 { x } }\nfn z() -> u8 { 0 }";
-    let expression = "(Y { g: |a: f64| a, k: 10u8 / z() }).put(3.0)";
-    let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
-    for (before, after) in [(items, ""), ("", items)] {
-        for (design, analysis, code) in [
-            (BoundDispatchDesign::driving("", (expression, "1.0")), "op", "E0104"),
-            (BoundDispatchDesign::driving("", ("1.0", expression)), "op", "E0105"),
-            (digital.clone(), "transient", "E0105"),
-        ] {
-            let failure = BoundDispatchDesign::failure(&format!("{before}\n{design}\n{after}"), analysis);
-            let codes = match &failure {
-                Failure::Diagnostics { found, .. } => found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(),
-                Failure::Host { code, .. } => vec![code.to_string()],
-                other => panic!("`{expression}` failed as {other}"),
-            };
-            assert_eq!(codes, [code], "`{expression}` in {analysis}: {failure}");
-            if let Failure::Host { message, .. } = &failure {
-                assert!(message.contains("division by zero"), "the panic is the division: {message}");
-            }
-        }
-    }
+    BoundDispatchDesign::assert_panics_in_every_position(items, "(Y { g: |a: f64| a, k: 10u8 / z() }).put(3.0)", "division by zero");
+}
+
+/// An index out of range into an array of closures, in an argument that holds a function value (`Y { g: [c, c][z() + 5], .. }`),
+/// is a panic of that argument's run (§1.5.25): `E0104` in a param value, `E0105` in an analog body and in a digital body, in
+/// both orders of the items, never a name with no value (`E0321`) nor the value of the call.
+#[test]
+fn an_index_out_of_range_into_function_values_in_an_argument_fails_in_every_position() {
+    let items = "struct Y<T> { g: T, k: u8 }\nimpl<T> Y<T> { fn put(self, x: f64) -> f64 { x } }\nfn z() -> usize { 0 }\n\
+                 fn f() -> f64 { let c = |a: f64| a; (Y { g: [c, c][z() + 5], k: 1u8 }).put(3.0) }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "f()", "out of range");
 }
 
 /// An argument that holds a function value runs each of its parts once (§1 rule 11): the block that counts in `c` runs once per

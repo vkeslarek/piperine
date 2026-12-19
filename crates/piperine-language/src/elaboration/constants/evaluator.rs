@@ -313,8 +313,12 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
     /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // a function value stands in for itself: the function it names runs up to its value, and a form that names none
+        // (`[f, g][i]`) runs as written, its own function parts standing in, so its index is read and checked
         if self.function_parts_standing_in && matches!(self.types.value_type(expr), Some(CheckedType::Fn(..))) {
-            self.function_value(expr, bindings)?;
+            if self.function_value(expr, bindings)?.is_none() {
+                self.fold_written(expr, bindings)?;
+            }
             return Ok(self.make(composite::CompositeKind::Tuple, Vec::new()));
         }
         match self.types.lifted(expr).filter(|_| !self.types.implicit_some(expr)).map(|lift| lift.item) {
