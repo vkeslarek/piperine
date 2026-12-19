@@ -393,12 +393,20 @@ impl ConstEval<'_, '_> {
             }
             BodyPatternKind::Range { low: lo, high: hi, inclusive } => {
                 let subject = value;
+                // the bounds have the scrutinee's type (§1.6.4): a float of any width orders as its format does
+                let own = lo.or(*hi).and_then(|bound| self.typed(bound));
                 let above = match lo {
-                    Some(lo) => Self::order(subject, self.fold(*lo, bindings)?).map(|o| o.is_ge()),
+                    Some(lo) => {
+                        let low = self.fold(*lo, bindings)?;
+                        self.ordering_of(own.as_ref(), subject, low).map(|o| o.is_ge())
+                    }
                     None => Some(true),
                 };
                 let below = match hi {
-                    Some(hi) => Self::order(subject, self.fold(*hi, bindings)?).map(|o| if *inclusive { o.is_le() } else { o.is_lt() }),
+                    Some(hi) => {
+                        let high = self.fold(*hi, bindings)?;
+                        self.ordering_of(own.as_ref(), subject, high).map(|o| if *inclusive { o.is_le() } else { o.is_lt() })
+                    }
                     None => Some(true),
                 };
                 match (above, below) {

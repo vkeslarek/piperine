@@ -204,8 +204,8 @@ impl PatternTyping<'_, '_> {
     /// of the scrutinee's type, and the range is not empty (`E0184`). Any other scrutinee is a
     /// plain mismatch.
     fn range_pattern(&mut self, file: FileId, span: Span, lo: Option<BodyExpressionId>, hi: Option<BodyExpressionId>, inclusive: bool, scrut: &CheckedType) -> Option<Matched> {
-        // a range pattern over floats is over `f64`: a float literal's open width meets it (§1.4.4)
-        if !(scrut.is_integer() || self.state.floats.takes(scrut, &CheckedType::F64)) {
+        // a range pattern meets the scrutinee's float width as a literal pattern does, a float literal's open one included (§1.4.2)
+        if !(scrut.is_integer() || scrut.is_float()) {
             self.checker.mismatch_text(file, span, &scrut.name(self.checker.state.design), "a range pattern");
             return None;
         }
