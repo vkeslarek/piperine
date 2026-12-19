@@ -7749,7 +7749,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_closure_a_method_returns_is_called_in_a_param_value` passes: row 2 of `call_fresh.msl` is 3 in a param value, as it is in an analog body and a reaction (`parity-values`)
+- [x] `fixes::a_closure_a_method_returns_is_called_in_a_param_value` passes: row 2 of `call_fresh.msl` is 3 in a param value, as it is in an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

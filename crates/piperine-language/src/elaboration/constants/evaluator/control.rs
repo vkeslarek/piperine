@@ -608,6 +608,9 @@ impl ConstEval<'_, '_> {
                 },
                 Some(arg) => match self.function_value(arg, bindings)? {
                     Some(function) => ControlArgument { value: None, function: Some(function) },
+                    // a composite that holds a function value (`Y { g: |a| a * 2.0 }`) has no constant: the parameter has no value,
+                    // and a read of it is refused where the body reads it
+                    None if self.typed(arg).is_some_and(|ty| self.holds_function_value(&ty)) => ControlArgument { value: None, function: None },
                     None => {
                         let value = self.fold(arg, bindings)?;
                         let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
@@ -617,6 +620,19 @@ impl ConstEval<'_, '_> {
             });
         }
         Ok(arguments)
+    }
+
+    /// Whether a value of `ty` holds a function value: a function type, or a struct, an enum, a tuple or an array with one in a
+    /// part.
+    fn holds_function_value(&self, ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Fn(..) => true,
+            CheckedType::Tuple(items) => items.iter().any(|item| self.holds_function_value(item)),
+            CheckedType::Array(element, _) => self.holds_function_value(element),
+            CheckedType::Struct(nominal) => self.types.instance_fields(nominal.declaration, nominal).iter().any(|field| self.holds_function_value(&field.value_type)),
+            CheckedType::Enum(nominal) => self.variants_of(nominal.declaration).into_iter().any(|variant| self.types.instance_fields(variant, nominal).iter().any(|field| self.holds_function_value(&field.value_type))),
+            _ => false,
+        }
     }
 
     /// The body of the function `function` evaluated for `arguments`; a function reads no param of

@@ -14,11 +14,16 @@ impl ConstEval<'_, '_> {
     /// (`fn_value_of`), or a call whose result is a function (`function_result`). `None` for a value.
     pub(super) fn function_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<FnValue>, ConstFault> {
         let expr = self.peel(expr);
-        let call = matches!(self.design.expression_node(expr).kind, BodyExpressionKind::Call { .. });
-        if call && matches!(self.types.value_type(expr), Some(CheckedType::Fn(..))) {
-            return self.function_result(expr, bindings).map(Some);
+        let gives_function = matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)));
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Call { .. } if gives_function => self.function_result(expr, bindings).map(Some),
+            // a method that returns a function value: its body run over the receiver and the arguments, as a call's is
+            BodyExpressionKind::MethodCall { receiver, arguments, .. } if gives_function => {
+                let (receiver, written) = (*receiver, arguments.iter().map(|argument| argument.value).collect::<Vec<_>>());
+                self.method_function_result(expr, receiver, &written, bindings).map(Some)
+            }
+            _ => Ok(self.fn_value_of(expr)),
         }
-        Ok(self.fn_value_of(expr))
     }
 
     /// The function value the call `expr` gives: its callee run over its arguments, under the instance it is, up to the
@@ -36,6 +41,20 @@ impl ConstEval<'_, '_> {
         self.depth -= 1;
         self.leave_instance(outer);
         result
+    }
+
+    /// The function value the method call `expr` on `recv` gives: the method the check chose, run in its instance over the
+    /// receiver and `written`, up to the function value its body ends in.
+    fn method_function_result(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, written: &[BodyExpressionId], bindings: &Bindings) -> Result<FnValue, ConstFault> {
+        let function = self.called_method(expr, recv).ok_or(ConstFault::Dynamic { expression: expr, what: "a call that is not a function".to_string() })?;
+        self.in_method_instance(expr, function, recv, |this| {
+            let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(written.iter().copied()).collect();
+            let arguments = this.bound_arguments(expr, &operands, bindings)?;
+            this.enter(expr)?;
+            let result = this.function_of_application(expr, FnValue::Named(function), arguments, bindings);
+            this.depth -= 1;
+            result
+        })
     }
 
     /// The function value `function`, applied to `arguments`, ends in: a `fn`'s body over its parameters, a closure's over

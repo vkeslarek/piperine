@@ -11,28 +11,38 @@ use super::floats::Ieee754;
 impl ConstEval<'_, '_> {
     /// A method call: a row of the Appendix H catalogue applied to
     /// its receiver and arguments.
-    pub(super) fn method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        // a method of the project, or the `impl` a bound picks for the concrete receiver: the function's body over the receiver,
-        // then the arguments (generics T35, `dispatch.rs`)
-        let called = match self.types.callee(expr) {
+    /// The function the method call `expr` on `recv` runs: a method of the project, or the `impl` a bound picks for the concrete
+    /// receiver. `None` for a method of the catalogue.
+    pub(super) fn called_method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId) -> Option<DeclarationId> {
+        match self.types.callee(expr) {
             Some(Callee::Method(function)) => Some(function),
             Some(Callee::Bound { item }) => self.typed(recv).and_then(|receiver| self.bound_implementation(expr, item, &receiver)),
             _ => None,
-        };
-        if let Some(function) = called {
-            // a trait's own body runs with `Self` the receiver's type and the trait's parameters the chosen `impl`'s arguments; a
-            // function of a generic `impl` with the `impl`'s parameters the receiver and the call give
-            let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
-            // a generic method reads its own parameters as the arguments the check recorded for this call, after its `impl`'s
-            // (§3.8.5), as a body's method call does
-            let own = self.method_own_substitution(expr, function, own);
-            let outer = own.map(|own| self.set_substitution(own));
-            let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(args.iter().copied()).collect();
-            let result = self.bound_arguments(expr, &operands, bindings).and_then(|arguments| self.apply_value(expr, FnValue::Named(function), arguments, bindings));
-            if let Some(outer) = outer {
-                self.set_substitution(outer);
-            }
-            return result;
+        }
+    }
+
+    /// `run` under the instance the method call `expr` of `function` on `recv` is: a trait's own body with `Self` the receiver's
+    /// type and the trait's parameters the chosen `impl`'s arguments, a function of a generic `impl` with the `impl`'s parameters
+    /// the receiver and the call give, and a generic method's own parameters the arguments the check recorded (§3.8.5).
+    pub(super) fn in_method_instance<R>(&mut self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId, run: impl FnOnce(&mut Self) -> R) -> R {
+        let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
+        let own = self.method_own_substitution(expr, function, own);
+        let outer = own.map(|own| self.set_substitution(own));
+        let result = run(self);
+        if let Some(outer) = outer {
+            self.set_substitution(outer);
+        }
+        result
+    }
+
+    pub(super) fn method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // a method of the project, or the `impl` a bound picks for the concrete receiver: the function's body over the receiver,
+        // then the arguments (generics T35, `dispatch.rs`)
+        if let Some(function) = self.called_method(expr, recv) {
+            return self.in_method_instance(expr, function, recv, |this| {
+                let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(args.iter().copied()).collect();
+                this.bound_arguments(expr, &operands, bindings).and_then(|arguments| this.apply_value(expr, FnValue::Named(function), arguments, bindings))
+            });
         }
         if let Some(method) = self.types.method(expr) {
             // the rows over arrays, ranges, iterators and `Option`s take closures and composites (`composite.rs`)

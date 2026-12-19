@@ -774,3 +774,12 @@ fn a_float_width_a_choice_takes_is_settled_in_a_param_and_a_body() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), wanted, FixesReadings::source_op("float_choices.msl", top));
     }
 }
+
+#[test]
+fn a_closure_a_method_returns_is_called_in_a_param_value() {
+    // §3.9.2: `((Y { g: |a: f64| a * 2.0 }).put(|a| a * 3.0))(1.0)` calls the closure `put` returns, which reads no carrier, so
+    // row 2 of `call_fresh.msl` is 3 in a param value, as in an analog body and a reaction
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", "v(a2)", Coordinate::OperatingPoint), 3.0, FixesReadings::node_op("call_fresh.msl", "BenchP", "a2"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchB", "v(a2)", Coordinate::OperatingPoint), 3.0, FixesReadings::node_op("call_fresh.msl", "BenchB", "a2"));
+    assert_eq!(FixesReadings::first_commit("call_fresh.msl", "BenchD", "BenchD.lv2"), vec![(NS, CarrierBytes::real(3.0))], "the reaction commits 3");
+}

@@ -3,7 +3,7 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 // The one check of a call (merge point 4g round 5): a parameter of the method's own that the call has not given yet stands
 // for a fresh variable when an argument meets its parameter (`P2<T, U>`), and a closure argument waits for the type its
 // parameter gives. Row 1, `tie`, is 2 (it was `E0181`); row 2, a closure through a generic `impl`'s `put`, is 3 (it was
-// `E0181`) in an analog body and a reaction (a param value cannot hold the closure, `E0321`). Rows `a<k>` and nets `lv<k>`.
+// `E0181`) in a param value, an analog body and a reaction. Rows `a<k>` and nets `lv<k>`.
 struct G<T> { v: T }
 impl PartialEq for G<f32> { fn eq(self, o: G<f32>) -> bool { self.v != o.v } fn ne(self, o: G<f32>) -> bool { self.v == o.v } }
 impl PartialEq for G<f64> { fn eq(self, o: G<f64>) -> bool { self.v == o.v } fn ne(self, o: G<f64>) -> bool { self.v != o.v } }
@@ -22,7 +22,7 @@ module B1(p: Electrical) {}
 analog for B1 { v(p, gnd) +> row1(); }
 module B2(p: Electrical) {}
 analog for B2 { v(p, gnd) +> row2(); }
-module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P { level: row1() }(a1); }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P { level: row1() }(a1); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { level: row2() }(a2); }
 module BenchB() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s1 = B1(a1); let s2 = B2(a2); }
 module Osc(out clk: Bit = false) {
     f: f64 = 500M where f > 0.0;
