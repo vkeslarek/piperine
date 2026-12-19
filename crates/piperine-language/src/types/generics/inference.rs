@@ -669,7 +669,7 @@ impl GenericsSolver<'_, '_> {
             }
         }
         self.arguments_meet_their_parameters(call.params, call.arguments, call.substitution);
-        if self.bound_denied_by_a_let_default(call, arguments) {
+        if self.bound_refused_by_a_let_default(call, arguments) {
             return None;
         }
         self.arguments_satisfy_bounds(call.signature, arguments, (call.item, call.outer), call.at.0, call.at.1)
@@ -678,7 +678,7 @@ impl GenericsSolver<'_, '_> {
     /// Whether a bound of the call, unmet by the type an argument gives its parameter, would be met had no `let` defaulted a
     /// float width of that type: then the argument is a later use that needs another float type, `E0181` naming the local it
     /// reads (§1.4.2, §1.4.4), as the operator and the method refuse it.
-    fn bound_denied_by_a_let_default(&mut self, call: &BoundedCall<'_>, arguments: &[GenericValue]) -> bool {
+    fn bound_refused_by_a_let_default(&mut self, call: &BoundedCall<'_>, arguments: &[GenericValue]) -> bool {
         let mut device = call.outer.clone();
         for (parameter, argument) in call.signature.parameters().iter().zip(arguments) {
             device.bind(parameter.declaration, argument.clone());
@@ -698,7 +698,7 @@ impl GenericsSolver<'_, '_> {
                     continue;
                 }
                 let under = device.clone();
-                if self.expressions().denied_by_a_let_default(carrying, ty, |this| BoundCheck::under(this, under).self_type_meeting(ty, bound)) {
+                if self.expressions().refused_by_a_let_default(carrying, ty, |this| BoundCheck::under(this, under).self_type_meeting(ty, bound)) {
                     return true;
                 }
             }

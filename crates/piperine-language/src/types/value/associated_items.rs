@@ -293,7 +293,7 @@ impl ExpressionTyping<'_, '_> {
                 }
             }).collect();
             let help = format!("bound the type by one use of each trait that gives the {}", Self::noun(name));
-            self.report_unnarrowed(expr, receiver, name.text, &named, taken, &help);
+            self.report_not_narrowed(expr, receiver, name.text, &named, taken, &help);
             return AssociatedLookup::Refused;
         }
         reads.pop().into()
@@ -317,7 +317,7 @@ impl ExpressionTyping<'_, '_> {
         if reads.len() > 1 {
             let named: Vec<String> = reads.iter().filter_map(|read| Some((read.implementation?, self.trait_declaring(read.item)?))).collect::<Vec<_>>().into_iter().map(|(entry, trait_declaration)| self.implementation_name(entry, trait_declaration, owner_type)).collect();
             let help = format!("{} it through a bound that writes the trait's arguments (`X: Tr<..>`) to select one", Self::action(name));
-            self.report_unnarrowed(expr, owner_type, name.text, &named, taken, &help);
+            self.report_not_narrowed(expr, owner_type, name.text, &named, taken, &help);
             return AssociatedLookup::Refused;
         }
         reads.pop().into()
@@ -410,7 +410,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Two or more candidates `named` of `name` on `receiver` that the call `expr` did not narrow to one: `E0181` when each takes
     /// the call's arguments (`taken`: nothing fixes the type the choice turns on, §1.4.4), else `E0164` with `help` (§3.7.8).
-    fn report_unnarrowed(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: &str, named: &[String], taken: bool, help: &str) {
+    fn report_not_narrowed(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: &str, named: &[String], taken: bool, help: &str) {
         if taken {
             self.report_taken_by_several(expr, receiver, name, named);
         } else {

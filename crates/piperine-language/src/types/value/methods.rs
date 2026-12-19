@@ -411,14 +411,14 @@ impl ExpressionTyping<'_, '_> {
     /// What the arguments `rest` choose among the `impl` functions `items` of one trait (§3.7.8): the one whose parameters
     /// alone take them; several when two or more take them and which does turns on a width nothing fixes (§1.4.4); nothing
     /// when there is one item only or the arguments do not tell the items apart. Only the arguments with a type of their own
-    /// are weighed (`weighed_arguments`): a closure or a `None` takes its type from the choice.
+    /// are weighed (`typed_arguments`): a closure or a `None` takes its type from the choice.
     fn taking_arguments(&mut self, items: &[DeclarationId], recv_ty: &CheckedType, rest: &[BodyArgument]) -> ArgumentChoice {
         if items.len() < 2 || rest.is_empty() {
-            return ArgumentChoice::Unchosen;
+            return ArgumentChoice::NotChosen;
         }
         // the arguments weighed as every choice among impls weighs them: one that waits for its type does not veto
         let values: Vec<BodyExpressionId> = rest.iter().map(|argument| argument.value).collect();
-        let (positions, given) = self.weighed_arguments(&values);
+        let (positions, given) = self.typed_arguments(&values);
         let candidates: Vec<ImplCandidate> = items.iter().map(|function| {
             let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
             ImplCandidate { entry, function: *function, own: recv_ty.clone() }
@@ -426,10 +426,10 @@ impl ExpressionTyping<'_, '_> {
         let taking = self.fitting(&given, &candidates, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, &positions));
         match taking.as_slice() {
             [one] => ArgumentChoice::Chosen(one.function),
-            [] => ArgumentChoice::Unchosen,
+            [] => ArgumentChoice::NotChosen,
             several => {
                 let open = self.turns_on_open_widths(&given, several.len(), |this, reading| several.iter().filter(|candidate| this.accepts_arguments(candidate, reading, &positions)).count());
-                if open { ArgumentChoice::Several(several.iter().map(|candidate| candidate.function).collect()) } else { ArgumentChoice::Unchosen }
+                if open { ArgumentChoice::Several(several.iter().map(|candidate| candidate.function).collect()) } else { ArgumentChoice::NotChosen }
             }
         }
     }
@@ -438,7 +438,7 @@ impl ExpressionTyping<'_, '_> {
     /// the arguments of the call `expr`, as an operator's right operand picks among `Shl<UInt<M>>` and `Shl<Int<M>>`
     /// (§3.7.8): one taking them, several, or none (or candidates of several traits).
     fn chosen_by_arguments(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, functions: &[DeclarationId]) -> ArgumentChoice {
-        let BodyExpressionKind::MethodCall { arguments, .. } = &self.state.design.expression_node(expr).kind else { return ArgumentChoice::Unchosen };
+        let BodyExpressionKind::MethodCall { arguments, .. } = &self.state.design.expression_node(expr).kind else { return ArgumentChoice::NotChosen };
         let arguments = arguments.clone();
         self.chosen_by_call_arguments(functions, recv_ty, &arguments)
     }
@@ -449,7 +449,7 @@ impl ExpressionTyping<'_, '_> {
         let mut traits: Vec<Option<DeclarationId>> = functions.iter().map(|function| self.trait_of_function(*function)).collect();
         traits.dedup();
         if !matches!(traits.as_slice(), [Some(_)]) {
-            return ArgumentChoice::Unchosen;
+            return ArgumentChoice::NotChosen;
         }
         self.taking_arguments(functions, recv_ty, arguments)
     }
@@ -479,7 +479,7 @@ impl ExpressionTyping<'_, '_> {
                 self.ambiguous_by_arguments(expr, recv_ty, name, &taking);
                 taking.first().copied()
             }
-            ArgumentChoice::Unchosen => {
+            ArgumentChoice::NotChosen => {
                 self.ambiguous_method(expr, recv_ty, name, functions);
                 functions.first().copied()
             }
@@ -833,5 +833,5 @@ enum ArgumentChoice {
     /// Two or more take them: nothing fixes the type the choice turns on (`E0181`).
     Several(Vec<DeclarationId>),
     /// None takes them, or the candidates are of several traits: the arguments choose nothing (`E0164`).
-    Unchosen,
+    NotChosen,
 }

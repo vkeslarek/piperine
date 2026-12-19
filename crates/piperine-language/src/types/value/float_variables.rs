@@ -464,7 +464,7 @@ impl ExpressionTyping<'_, '_> {
     /// `E0181` at `expr`, of type `ty`, when a width a `let` defaulted in `ty` is what keeps `taken` from finding the type a use
     /// needs: `taken` read with that width open finds it (an `impl` for `G<f32>` takes a `G` whose field the `let` gave
     /// `f64`). The operator, the method and the bound each refuse so, naming the local (§1.4.2, §1.4.4). Whether it did.
-    pub(in crate::types) fn denied_by_a_let_default(&mut self, expr: BodyExpressionId, ty: &CheckedType, taken: impl FnOnce(&mut Self) -> Option<CheckedType>) -> bool {
+    pub(in crate::types) fn refused_by_a_let_default(&mut self, expr: BodyExpressionId, ty: &CheckedType, taken: impl FnOnce(&mut Self) -> Option<CheckedType>) -> bool {
         let Some(reopened) = self.state.floats.reopened(ty) else { return false };
         let kept = std::mem::replace(&mut self.state.floats, reopened);
         let wanted = taken(self);

@@ -400,7 +400,7 @@ impl ExpressionTyping<'_, '_> {
         };
         let Some(ImplCandidate { function, own, .. }) = chosen else {
             // an impl the left operand's `let`-defaulted width keeps out is a later use that needs another float type
-            if receiving.is_empty() && self.denied_by_a_let_default(lhs, lhs_ty, |this| candidates.iter().find_map(|function| this.receiver_taken_by(*function, lhs_ty))) {
+            if receiving.is_empty() && self.refused_by_a_let_default(lhs, lhs_ty, |this| candidates.iter().find_map(|function| this.receiver_taken_by(*function, lhs_ty))) {
                 self.infer_right_operand(rhs);
                 return None;
             }
@@ -450,7 +450,7 @@ impl ExpressionTyping<'_, '_> {
     /// arguments nothing gives) or has no type yet is not weighed: it takes its type from the choice the others make, and
     /// never vetoes it.
     pub(super) fn accepting_arguments(&mut self, receiving: &[ImplCandidate], args: &[BodyExpressionId]) -> Vec<ImplCandidate> {
-        let (positions, given) = self.weighed_arguments(args);
+        let (positions, given) = self.typed_arguments(args);
         self.fitting(&given, receiving, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, &positions))
     }
 
@@ -458,7 +458,7 @@ impl ExpressionTyping<'_, '_> {
     /// takes its parameters' types from the type expected of it, and a form that waits for its type (`None`, whose type
     /// arguments nothing gives) takes it from the choice: neither is typed ahead of the choice that gives it, nor vetoes it (a
     /// literal that waits is typed here as its own form, which `fitting` reads by every width it may take).
-    pub(super) fn weighed_arguments(&mut self, args: &[BodyExpressionId]) -> (Vec<usize>, Vec<CheckedType>) {
+    pub(super) fn typed_arguments(&mut self, args: &[BodyExpressionId]) -> (Vec<usize>, Vec<CheckedType>) {
         let mut positions: Vec<usize> = Vec::new();
         let mut given: Vec<CheckedType> = Vec::new();
         for (position, arg) in args.iter().enumerate() {

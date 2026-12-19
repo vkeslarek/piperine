@@ -50,6 +50,17 @@ enum IterationOutcome {
     Done(Option<TypeConstant>),
 }
 
+/// The bounds of a range pattern as written: each end, when written, and whether the high end is included.
+#[derive(Clone, Copy)]
+struct RangeBounds {
+    /// The low end, when written.
+    low: Option<BodyExpressionId>,
+    /// The high end, when written.
+    high: Option<BodyExpressionId>,
+    /// Whether the high end is in the range (`..=`).
+    inclusive: bool,
+}
+
 impl ConstEval<'_, '_> {
     /// `expr` evaluated as a statement or a value: `Some` value, or `None` for `()`.
     pub(super) fn exec(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
@@ -391,30 +402,32 @@ impl ConstEval<'_, '_> {
                 }
                 Ok(false)
             }
-            BodyPatternKind::Range { low: lo, high: hi, inclusive } => {
-                let subject = value;
-                // the bounds have the scrutinee's type (§1.6.4): a float of any width orders as its format does
-                let own = lo.or(*hi).and_then(|bound| self.typed(bound));
-                let above = match lo {
-                    Some(lo) => {
-                        let low = self.fold(*lo, bindings)?;
-                        self.ordering_of(own.as_ref(), subject, low).map(|o| o.is_ge())
-                    }
-                    None => Some(true),
-                };
-                let below = match hi {
-                    Some(hi) => {
-                        let high = self.fold(*hi, bindings)?;
-                        self.ordering_of(own.as_ref(), subject, high).map(|o| if *inclusive { o.is_le() } else { o.is_lt() })
-                    }
-                    None => Some(true),
-                };
-                match (above, below) {
-                    (Some(above), Some(below)) => Ok(above && below),
-                    _ => Err(ConstFault::refused(at, ConstantForm::RangePatternOverValuesThatAreNot)),
-                }
-            }
+            BodyPatternKind::Range { low, high, inclusive } => self.matches_range(RangeBounds { low: *low, high: *high, inclusive: *inclusive }, value, at, bindings),
             _ => Err(ConstFault::refused(at, ConstantForm::PatternInConstExpression)),
+        }
+    }
+
+    /// Whether `value`, the value of `at`, lies in the range `bounds`. The bounds have the scrutinee's type (§1.6.4): a float
+    /// of any width orders as its format does.
+    fn matches_range(&mut self, bounds: RangeBounds, value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
+        let own = bounds.low.or(bounds.high).and_then(|bound| self.typed(bound));
+        let above = match bounds.low {
+            Some(low) => {
+                let low = self.fold(low, bindings)?;
+                self.ordering_of(own.as_ref(), value, low).map(|o| o.is_ge())
+            }
+            None => Some(true),
+        };
+        let below = match bounds.high {
+            Some(high) => {
+                let high = self.fold(high, bindings)?;
+                self.ordering_of(own.as_ref(), value, high).map(|o| if bounds.inclusive { o.is_le() } else { o.is_lt() })
+            }
+            None => Some(true),
+        };
+        match (above, below) {
+            (Some(above), Some(below)) => Ok(above && below),
+            _ => Err(ConstFault::refused(at, ConstantForm::RangePatternOverValuesThatAreNot)),
         }
     }
 

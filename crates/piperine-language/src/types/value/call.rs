@@ -601,7 +601,7 @@ impl ExpressionTyping<'_, '_> {
         };
         let Some((function, receiver)) = found else {
             // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
-            if self.denied_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {
+            if self.refused_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {
                 for arg in args {
                     self.infer_refused_argument(arg.value);
                 }
