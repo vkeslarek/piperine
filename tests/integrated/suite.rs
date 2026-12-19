@@ -43,7 +43,7 @@ impl IntegratedPackage {
     pub fn open_with(run: &str, overrides: &RequestOverrides, cache: &Path) -> Session {
         let project = IntegratedPackage::project();
         let spec = project.request(Some(run), overrides).unwrap_or_else(|failure| panic!("{run}: {failure}"));
-        Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|failure| panic!("{run}: {failure}"))
+        Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|failure| panic!("{run}: {failure}"))
     }
 
     /// Every file under `dir`, relative to it.

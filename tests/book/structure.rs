@@ -25,7 +25,12 @@ impl Compilation {
         let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
         let overrides = RequestOverrides { ..Faulty::operating_point_of("Top") };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
-        Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|failure| panic!("{failure}"));
+        Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|failure| panic!("{failure}"));
+    }
+
+    /// The lock files of `files` and the other files, each with the time it was last written.
+    fn apart_locks(files: Vec<(PathBuf, SystemTime)>) -> (Vec<(PathBuf, SystemTime)>, Vec<(PathBuf, SystemTime)>) {
+        files.into_iter().partition(|(path, _)| path.extension().is_some_and(|extension| extension == "lock"))
     }
 
     /// Every file under `directory` with the time it was last written, by path.
@@ -75,5 +80,13 @@ fn the_compiled_design_compiles_once_and_keeps_the_result_in_its_cache() {
     let first = Compilation::written_files(cache.path());
     assert!(first.iter().any(|(path, _)| path.ends_with("design.rs")) && first.iter().any(|(path, _)| path.ends_with("libdesign.so")), "the first session printed the source and built the library: {first:?}");
     Compilation::open(&model, cache.path());
-    assert_eq!(Compilation::written_files(cache.path()), first, "the second session loaded what the first one kept: no file added, none written again");
+    // A load marks its entry used by the modification time of the entry's `<key>.lock` file (the least recently used
+    // entry is the one removed when the cache is over its bound); that mark is the only write a load makes, so the lock
+    // files are compared by name and every other file by name and time.
+    let second = Compilation::written_files(cache.path());
+    let (first_locks, first_kept) = Compilation::apart_locks(first);
+    let (second_locks, second_kept) = Compilation::apart_locks(second);
+    assert_eq!(second_kept, first_kept, "the second session loaded what the first one kept: no file added, none written again");
+    assert_eq!(second_locks.iter().map(|(path, _)| path).collect::<Vec<_>>(), first_locks.iter().map(|(path, _)| path).collect::<Vec<_>>(), "no lock file added");
+    assert!(second_locks.iter().zip(&first_locks).all(|(after, before)| after.1 >= before.1), "a load only moves the use mark forward");
 }
