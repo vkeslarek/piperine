@@ -628,6 +628,9 @@ integer_generic	dot_two	written	i64_second	(H { a: 0.0 }).t2(1, 7i64)	2
 integer_generic	dot_two	written	let_second_i8_large	{ let b = 2; let r = (H { a: 0.0 }).t2(1000, b); let j: i8 = b; r && j == j }	E0909
 integer_generic	dot_two	written	i16_first_i8_later	{ let b = 2; let r = (H { a: 0.0 }).t2(7i16, b); let j: i8 = b; r && j == j }	E0180
 integer_generic	const_fn	written	let_i64_later	{ let k = 7; let r = g_w(k); let j: i64 = k; r && j == j }	2
+integer_generic	const_fn_float	written	open	g_f(1.5)	2
+integer_generic	const_fn_float	written	f32	g_f(1.5f32)	1
+integer_generic	const_fn_float	written	integer	g_f(7)	E0180
 integer_generic_unsigned	dot	written	open	(H { a: 0.0 }).t(7)	E0181
 integer_generic_unsigned	dot	written	open_large	(H { a: 0.0 }).t(300)	E0181
 integer_generic_unsigned	dot	written	open_negative	(H { a: 0.0 }).t(-3)	2

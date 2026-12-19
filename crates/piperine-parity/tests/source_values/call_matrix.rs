@@ -49,7 +49,9 @@
 //! two open literals settle at 32 (1); a `let` either of them is held in, fixed later as `i8` or `i64`, fixes `M` with it (2);
 //! a suffixed `7i16` or `7i64` fixes `M` and the other literal with it (2); `1000` fixed with the other as `i8` is out of range
 //! (`E0909`), and a `let` taken as `i16` by the call and later used as `i8` is refused (`E0180`). A literal given to `Int<M>`
-//! fixes only its sign there, so a later use as `i64` gives `M = 64` (`let_i64_later`, 2).
+//! fixes only its sign there, so a later use as `i64` gives `M = 64` (`let_i64_later`, 2). A function over `Float<M>`
+//! (`const_fn_float`, whether `M` is 32) gives `M = 64` to an open float literal (2) and `M = 32` to `1.5f32` (1), and an
+//! integer literal is no float (§1.4.3), so `7` does not unify with `Float<M>` (`E0180`, the part I row of `E0180`).
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -158,7 +160,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 664, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths and a literal fixed after its `Int<M>`");
+    assert_eq!(cells.len(), 667, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>` and three `Float<M>` widths");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench

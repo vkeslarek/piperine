@@ -138,14 +138,14 @@ impl<'s> Inference<'s> {
                     })
             }
             // `Int<N>` can be any signed integer type and never an unsigned one, a float or a `bool`; `Float<N>` any float type,
-            // never a written integer type or a `bool`
+            // never an integer, an unsuffixed integer literal included (§1.4.3), or a `bool`
             (CheckedType::GenericInteger { signed, .. }, given) => match given {
                 CheckedType::Integer(_) => *signed,
                 CheckedType::UnsignedInteger(_) => !*signed,
                 CheckedType::GenericInteger { signed: other, .. } => other == signed,
                 other => !other.is_float() && !matches!(other, CheckedType::Bool),
             },
-            (CheckedType::GenericFloat { .. }, given) => given.integer_shape().is_none() && !matches!(given, CheckedType::Bool),
+            (CheckedType::GenericFloat { .. }, given) => !given.is_integer() && !matches!(given, CheckedType::Bool),
             _ if declared.has_param() => std::mem::discriminant(declared) == std::mem::discriminant(given),
             _ => given.fits(declared),
         }
