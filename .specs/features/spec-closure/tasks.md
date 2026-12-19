@@ -7446,7 +7446,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `refusals::a_missing_default_is_one_code_in_a_body` passes: `E0187` alone in a param value, an analog body and a reaction (`lang-elab-values`)
+- [x] `refusals::a_missing_default_is_one_code_in_a_body` passes: `E0187` alone in a param value, an analog body and a reaction (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/refusals.rs`
 **Gate**: Build; Run lang-elab-values
