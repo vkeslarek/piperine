@@ -251,11 +251,13 @@ impl ConstEval<'_, '_> {
         (fits && matching.verdict().fits()).then(|| matching.found().clone())
     }
 
-    /// The item `name` that runs for the trait item `item` in the `impl` `chosen`: the `impl`'s own, else the trait's default.
+    /// The item `name` that runs for the trait item `item` in the `impl` `chosen`: the `impl`'s own, else the trait's default; for
+    /// a derive, which writes no header and no function, the trait's own, whose body is the engine's (`levels.rs` for `Repr`).
     fn item_of(&self, chosen: DeclarationId, item: DeclarationId, name: &str) -> Option<DeclarationId> {
         match self.impls.item(chosen, name) {
             Some(own) => Some(own),
             None if self.impls.has_default(item) => Some(item),
+            None if self.types.impl_header(chosen).is_none() => Some(item),
             None => None,
         }
     }

@@ -723,3 +723,12 @@ fn a_derive_over_a_part_with_a_written_impl_and_no_repr_runs() {
     ].join(" + ");
     BoundDispatchDesign::assert_in_every_position(items, &compared, 1111.0);
 }
+
+/// A trait function the evaluator reaches by a path runs the impl the type's choice gives, a derive's included: `W::decode` of
+/// `encode`'s levels gives `w` back, compared with `==`, in a param value, an analog body and a digital body (§2 rules 8 and 9).
+#[test]
+fn a_trait_function_runs_its_impl_in_a_param_value() {
+    let items = "#[derive(Repr, PartialEq)] struct W { a: u8, b: bool }\nfn round(w: W) -> bool { W::decode(w.encode()).unwrap() == w }";
+    let expression = "(if round(W { a: 3, b: true }) { 1.0 } else { 0.0 }) + (if (W::decode(W { a: 200, b: false }.encode()).unwrap() == W { a: 200, b: false }) { 10.0 } else { 0.0 })";
+    BoundDispatchDesign::assert_in_every_position(items, expression, 11.0);
+}

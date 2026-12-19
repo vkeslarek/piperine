@@ -7647,7 +7647,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_trait_function_runs_its_impl_in_a_param_value` passes: the encode-decode round trip compared with `==`, by value equal in a param value, an analog body and a digital body (`api-session`)
+- [x] `bound_dispatch::a_trait_function_runs_its_impl_in_a_param_value` passes: the encode-decode round trip compared with `==`, by value equal in a param value, an analog body and a digital body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
