@@ -226,7 +226,8 @@ impl<'b> Differentiation<'b> {
     pub const FN_POINTER_CALL: &'static str = "a call through a `fn` pointer with a tangent";
 
     /// The form named when a `return` inside a loop of a closure written where it is called would leave the closure: the loop
-    /// the closure's body runs in is not the innermost one, so no `break` reaches it.
+    /// the closure's body runs in is not the innermost one, so no `break` reaches it. Such a closure is called as one
+    /// (`closure_exit`), so the form names a broken invariant of the pass, never a source the pass refuses.
     pub const RETURN_FROM_A_LOOP_OF_A_CLOSURE: &'static str = "a `return` inside a loop of a closure with a tangent";
 
     /// The tangent of a call through a function value whose leaves the frame cannot name (`dispatch`): a `fn` pointer has no
