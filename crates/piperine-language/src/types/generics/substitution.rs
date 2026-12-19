@@ -13,15 +13,18 @@ use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
 use crate::types::value::lengths::IntegerFolder;
-use crate::types::value::float_variables::WidthChoice;
+use crate::types::value::literal_variables::WidthChoice;
 use crate::pom::Design;
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Substitution {
     values: BTreeMap<DeclarationId, GenericValue>,
-    /// What each float width variable (§1.4.4) is replaced by: the width it settled to, or the variable it stands for.
+    /// What each literal variable (§1.4.4) is replaced by as a width: the width it settled to, or the variable it stands for.
     widths: BTreeMap<u32, ConstTerm>,
+    /// What each integer literal variable whose sign is open in a type (`{integer}`) is replaced by: the integer type it is
+    /// known to be, `Int<_>` or `UInt<_>` once its sign is fixed, or the variable it stands for.
+    integers: BTreeMap<u32, CheckedType>,
 }
 
 impl Substitution {
@@ -45,9 +48,14 @@ impl Substitution {
         self.values.insert(parameter, value);
     }
 
-    /// Replaces the float width variable `variable` (§1.4.4) by `term`.
+    /// Replaces the literal variable `variable` (§1.4.4), where it is a width, by `term`.
     pub fn bind_width(&mut self, variable: u32, term: ConstTerm) {
         self.widths.insert(variable, term);
+    }
+
+    /// Replaces the integer literal variable `variable` (§1.4.4), where it is the whole type `{integer}`, by `ty`.
+    pub fn bind_integer(&mut self, variable: u32, ty: CheckedType) {
+        self.integers.insert(variable, ty);
     }
 
     /// What `parameter` is replaced by.
@@ -68,10 +76,10 @@ impl Substitution {
         }).collect()
     }
 
-    /// This substitution with what each parameter is replaced by settled by `widths`: its float width variables replaced
+    /// This substitution with what each parameter is replaced by settled by `widths`: its literal variables replaced
     /// (§1.4.4).
     pub fn settled_by(&self, widths: &Substitution) -> Substitution {
-        Substitution { values: self.values.iter().map(|(parameter, value)| (*parameter, widths.apply_value(value))).collect(), widths: self.widths.clone() }
+        Substitution { values: self.values.iter().map(|(parameter, value)| (*parameter, widths.apply_value(value))).collect(), widths: self.widths.clone(), integers: self.integers.clone() }
     }
 
     /// Whether nothing is replaced.
@@ -101,6 +109,7 @@ impl Substitution {
                 ConstTerm::Value(n @ 1..=4_294_967_295) => CheckedType::UnsignedInteger(n as u32),
                 replaced => CheckedType::GenericInteger { signed: *signed, width: replaced },
             },
+            CheckedType::OpenInteger(variable) => self.integers.get(variable).cloned().unwrap_or_else(|| ty.clone()),
             CheckedType::GenericFloat { width } => match self.apply_term(width) {
                 ConstTerm::Value(n) => u32::try_from(n).ok().and_then(CheckedType::float).unwrap_or(CheckedType::GenericFloat { width: ConstTerm::Value(n) }),
                 replaced => CheckedType::GenericFloat { width: replaced },
@@ -287,7 +296,7 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// `ty`, an argument for a parameter with `bounds`, as the bounds judge it, by the one choice of a float width
-    /// (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2). For each trait bound the alternatives are its
+    /// (`LiteralVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2). For each trait bound the alternatives are its
     /// `impl`s: the one that takes `ty` settles the widths it fixes and leaves those it keeps generic open, and the bounds of
     /// its own parameters then choose the same way (`impl<T: Wd> Bx for T`); two that take it are `E0181` at the call naming
     /// them (§1.4.4), never the first or the default; none leaves the default `f64` for `E0187`.
@@ -297,24 +306,33 @@ impl GenericsSolver<'_, '_> {
 
     /// `open_floats_for_bounds`, with `Err` after the `E0181` that two `impl`s taking `ty` are, holding the first.
     fn bound_choice(&mut self, ty: &CheckedType, (bounds, device): (&[GenericBound], &Substitution), parameter: &str, (file, span): (FileId, Span)) -> Result<CheckedType, CheckedType> {
-        let mut ty = self.state.floats.read_for_choice(ty);
+        let mut ty = self.state.literals.read_for_choice(ty);
         for bound in bounds {
-            let Some(readings) = self.state.floats.lookup_readings(&ty) else { break };
+            let Some(readings) = self.state.literals.lookup_readings(&ty) else {
+                self.bound_arguments_choice(&ty, bound, device, parameter, (file, span)).map_err(|()| ty.clone())?;
+                continue;
+            };
             let entries = BoundCheck::under(self, device.clone()).trait_impls(&readings, bound);
             if entries.is_empty() {
                 // a type that derives the trait has it through its parts: the parts choose by the same bound (`Option<G<_>>`
                 // with `PartialEq` written for `G<f32>` and `G<f64>` chooses as `G<_>` does)
                 for part in self.derived_parts(&ty, bound) {
-                    if self.state.floats.lookups(&part).is_some() {
+                    if self.state.literals.lookups(&part).is_some() {
                         self.bound_choice(&part, (std::slice::from_ref(bound), device), parameter, (file, span)).map_err(|_| ty.clone())?;
                     }
                 }
-                ty = self.state.floats.read_for_choice(&ty);
+                ty = self.state.literals.read_for_choice(&ty);
                 continue;
             }
-            let taking: Vec<(DeclarationId, CheckedType, Substitution)> = entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, &ty).map(|(own, arguments_of)| (entry, own, arguments_of))).collect();
+            let mut taking: Vec<(DeclarationId, CheckedType, Substitution)> = entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, &ty).map(|(own, arguments_of)| (entry, own, arguments_of))).collect();
+            if taking.is_empty() && self.state.literals.holds_open_integer(&ty) && !self.state.literals.skips_values() {
+                // a literal whose values no `impl` holds is skipped: its type alone is weighed (§1.4.9)
+                self.state.literals.skip_values(true);
+                taking = self.impls_taking_by_type(&ty, bound, device);
+                self.state.literals.skip_values(false);
+            }
             let chosen = (taking.len() == 1).then(|| (taking[0].0, taking[0].2.clone()));
-            match self.state.floats.choose(&ty, taking.into_iter().map(|(_, own, _)| own).collect()) {
+            match self.state.literals.choose(&ty, taking.into_iter().map(|(_, own, _)| own).collect()) {
                 WidthChoice::Chosen(read) => ty = read,
                 WidthChoice::Untaken(read) => return Ok(read),
                 WidthChoice::Several(several) => {
@@ -325,10 +343,34 @@ impl GenericsSolver<'_, '_> {
             }
             if let Some((entry, arguments_of)) = chosen {
                 self.open_floats_for_impl_bounds(entry, &arguments_of, (file, span)).map_err(|()| ty.clone())?;
-                ty = self.state.floats.read_for_choice(&ty);
+                ty = self.state.literals.read_for_choice(&ty);
             }
         }
-        Ok(self.state.floats.read_for_choice(&ty))
+        Ok(self.state.literals.read_for_choice(&ty))
+    }
+
+    /// The `impl`s of `bound` that take `ty` while the choice skips the values of its integer literals, each with the self type
+    /// it reads `ty` as and its parameters' values: the candidates gathered and weighed again by the literals' types alone.
+    fn impls_taking_by_type(&mut self, ty: &CheckedType, bound: &GenericBound, device: &Substitution) -> Vec<(DeclarationId, CheckedType, Substitution)> {
+        let Some(readings) = self.state.literals.lookup_readings(ty) else { return Vec::new() };
+        let entries = BoundCheck::under(self, device.clone()).trait_impls(&readings, bound);
+        entries.into_iter().filter_map(|entry| BoundCheck::new(self).impl_takes(entry, ty).map(|(own, arguments_of)| (entry, own, arguments_of))).collect()
+    }
+
+    /// The choice among the `impl`s of `bound` for `ty`, which holds no open literal, that the literals of the bound's arguments
+    /// make (`T: Tk<N>` with `N` an unsuffixed literal argument, §1.4.2, §1.4.9): the one write of a choice, so the literal is the
+    /// type of the `impl` that takes it; `E0181` naming them when two or more are left. `Err` after it.
+    fn bound_arguments_choice(&mut self, ty: &CheckedType, bound: &GenericBound, device: &Substitution, parameter: &str, (file, span): (FileId, Span)) -> Result<(), ()> {
+        let Some((asked, taking)) = BoundCheck::under(self, device.clone()).arguments_choice(ty, bound) else { return Ok(()) };
+        let WidthChoice::Several(several) = self.state.literals.choose(&asked, taking) else { return Ok(()) };
+        let design = self.state.design;
+        let named: Vec<String> = several.iter().map(|own| match own {
+            CheckedType::Tuple(items) => format!("`{}<{}>`", self.bound_name(bound), items.iter().map(|item| item.source_name(design)).collect::<Vec<_>>().join(", ")),
+            other => format!("`{}`", other.source_name(design)),
+        }).collect();
+        let message = format!("the bound of `{parameter}` is met by `{}` through each of {}: the literal its arguments hold has no one type (§1.4.4)", ty.source_name(design), named.join(" and "));
+        self.coded(file, "E0181", span, message, "more than one impl meets the bound");
+        Err(())
     }
 
     /// The type arguments of `ty` when it is a struct or an enum that derives the trait `bound` names, the parts a derived impl
@@ -356,7 +398,7 @@ impl GenericsSolver<'_, '_> {
         let signature = GenericSignature::of(self.state.design, entry);
         for own in signature.parameters() {
             let Some(GenericValue::Type(value)) = arguments_of.get(own.declaration) else { continue };
-            if !own.bounds.is_empty() && self.state.floats.lookups(value).is_some() {
+            if !own.bounds.is_empty() && self.state.literals.lookups(value).is_some() {
                 self.bound_choice(value, (&own.bounds, arguments_of), &own.name, (file, span)).map_err(|_| ())?;
             }
         }

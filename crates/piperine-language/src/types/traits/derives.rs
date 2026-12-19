@@ -102,7 +102,7 @@ impl TraitTyping<'_, '_> {
             return structural;
         }
         match ty {
-            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::Str => {
+            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::Str => {
                 BoundCheck::new(&mut *self.checker).impl_exists(which.item(), ty)
             }
             // H.8 rules 4 and 6: a type implements a trait when it derives it and each of its parts, read at the instance's
@@ -332,7 +332,7 @@ impl TraitTyping<'_, '_> {
     /// type without `Repr`.
     pub(in crate::types) fn repr_levels(&mut self, ty: &CheckedType) -> Option<u32> {
         // a float literal's width nothing fixed has its default (§1.4.2): the layout needs a width
-        let ty = &self.state.floats.defaulted(ty);
+        let ty = &self.state.literals.defaulted(ty);
         if let Some(structural) = self.structural_repr_levels(ty) {
             return structural;
         }

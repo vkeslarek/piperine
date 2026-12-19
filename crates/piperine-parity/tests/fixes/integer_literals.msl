@@ -1,0 +1,108 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// An unsuffixed integer literal is an inference variable weighed by every integer type its value fits (§1.4.9, T539): one
+// impl that takes it is its one write, two are E0181 unless exactly one of them takes the default `i32`. Each row is a node
+// `a<k>` of BenchP and BenchB and a net `lv<k>` of BenchD.
+pub struct II(f64);
+impl Lift<u8> for II { fn lift(x: u8) -> II { II(x as f64) } }
+impl Lift<i64> for II { fn lift(x: i64) -> II { II(100.0 + (x as f64)) } }
+fn ii(a: II) -> f64 { a.0 }
+pub struct GI { a: f64 }
+impl Shl<u8, GI> for GI { fn shl(self, x: u8) -> GI { GI { a: x as f64 } } }
+impl Shl<i64, GI> for GI { fn shl(self, x: i64) -> GI { GI { a: 100.0 + (x as f64) } } }
+pub struct Bx<T> { v: T }
+impl Lift<i8> for Bx<i8> { fn lift(x: i8) -> Bx<i8> { Bx { v: x } } }
+fn oi(b: Bx<i8>) -> f64 { b.v as f64 }
+fn tk8(x: u8) -> f64 { x as f64 }
+fn tk32(x: u32) -> f64 { x as f64 }
+struct H { a: f64 }
+trait Tk<T> { fn take(self, x: T) -> f64; }
+impl Tk<u8> for H { fn take(self, x: u8) -> f64 { 8.0 } }
+impl Tk<i32> for H { fn take(self, x: i32) -> f64 { 32.0 } }
+trait Tb<N> { fn tb(self, n: N) -> f64; }
+impl Tb<u8> for H { fn tb(self, n: u8) -> f64 { 8.0 } }
+fn fb<N, T: Tb<N>>(x: T, n: N) -> f64 { x.tb(n) }
+trait Tf<N> { fn tf(self, n: N) -> f64; }
+impl Tf<f32> for H { fn tf(self, n: f32) -> f64 { 32.0 } }
+fn ff<N, T: Tf<N>>(x: T, n: N) -> f64 { x.tf(n) }
+// -3 fits i64, not u8: the Lift<i64> impl (100 - 3)
+fn row1() -> f64 { ii(-3) }
+// 3 + 1 is an Int<_>: the Lift<i64> impl (100 + 4)
+fn row2() -> f64 { ii(3 + 1) }
+// 300 fits i64, not u8 (100 + 300)
+fn row3() -> f64 { ii(300) }
+// -3 as a shift amount: the Shl<i64> impl (100 - 3)
+fn row4() -> f64 { (GI { a: 0.0 } << -3).a }
+// 9 as the amount of a u8 shift: 1u8 << 9 is 0
+fn row5() -> f64 { (1u8 << 9) as f64 + 5.0 }
+// the init of fold over u8 is settled at u8 by acc + x
+fn row6() -> f64 { { let a = [1u8, 2, 3]; let t = a.iter().fold(0, |acc, x| acc + x); t as f64 } }
+// -3 into the one Lift<i8> of Bx<i8>
+fn row7() -> f64 { oi(-3) }
+// a let leaves the literal open: a later u8 use settles it
+fn row8() -> f64 { { let k = 200; tk8(k) } }
+// a later += of a u32 settles the let
+fn row9() -> f64 { { let t = 0; let k: u32 = 5; t += k; tk32(t) } }
+// 7 fits u8 and i32: the default i32 decides (32); 300 fits i32 alone (32 * 100)
+fn row10() -> f64 { (H { a: 0.0 }).take(7) + (H { a: 0.0 }).take(300) * 100.0 }
+// a literal in the bound's arguments, T: Tb<N>: the one impl Tb<u8> takes 7 (8)
+fn row11() -> f64 { fb(H { a: 0.0 }, 7) }
+// a float literal in the bound's arguments, T: Tf<N>: the one impl Tf<f32> takes 1.5 (32)
+fn row12() -> f64 { ff(H { a: 0.0 }, 1.5) }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module B1(p: Electrical) {}
+analog for B1 { v(p, gnd) +> row1(); }
+module B2(p: Electrical) {}
+analog for B2 { v(p, gnd) +> row2(); }
+module B3(p: Electrical) {}
+analog for B3 { v(p, gnd) +> row3(); }
+module B4(p: Electrical) {}
+analog for B4 { v(p, gnd) +> row4(); }
+module B5(p: Electrical) {}
+analog for B5 { v(p, gnd) +> row5(); }
+module B6(p: Electrical) {}
+analog for B6 { v(p, gnd) +> row6(); }
+module B7(p: Electrical) {}
+analog for B7 { v(p, gnd) +> row7(); }
+module B8(p: Electrical) {}
+analog for B8 { v(p, gnd) +> row8(); }
+module B9(p: Electrical) {}
+analog for B9 { v(p, gnd) +> row9(); }
+module B10(p: Electrical) {}
+analog for B10 { v(p, gnd) +> row10(); }
+module B11(p: Electrical) {}
+analog for B11 { v(p, gnd) +> row11(); }
+module B12(p: Electrical) {}
+analog for B12 { v(p, gnd) +> row12(); }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); signal a7: Electrical; let load7 = Resistor { r: 1k }(a7, gnd); signal a8: Electrical; let load8 = Resistor { r: 1k }(a8, gnd); signal a9: Electrical; let load9 = Resistor { r: 1k }(a9, gnd); signal a10: Electrical; let load10 = Resistor { r: 1k }(a10, gnd); signal a11: Electrical; let load11 = Resistor { r: 1k }(a11, gnd); signal a12: Electrical; let load12 = Resistor { r: 1k }(a12, gnd); let s1 = P { level: row1() }(a1); let s2 = P { level: row2() }(a2); let s3 = P { level: row3() }(a3); let s4 = P { level: row4() }(a4); let s5 = P { level: row5() }(a5); let s6 = P { level: row6() }(a6); let s7 = P { level: row7() }(a7); let s8 = P { level: row8() }(a8); let s9 = P { level: row9() }(a9); let s10 = P { level: row10() }(a10); let s11 = P { level: row11() }(a11); let s12 = P { level: row12() }(a12); }
+module BenchB() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); signal a7: Electrical; let load7 = Resistor { r: 1k }(a7, gnd); signal a8: Electrical; let load8 = Resistor { r: 1k }(a8, gnd); signal a9: Electrical; let load9 = Resistor { r: 1k }(a9, gnd); signal a10: Electrical; let load10 = Resistor { r: 1k }(a10, gnd); signal a11: Electrical; let load11 = Resistor { r: 1k }(a11, gnd); signal a12: Electrical; let load12 = Resistor { r: 1k }(a12, gnd); let s1 = B1(a1); let s2 = B2(a2); let s3 = B3(a3); let s4 = B4(a4); let s5 = B5(a5); let s6 = B6(a6); let s7 = B7(a7); let s8 = B8(a8); let s9 = B9(a9); let s10 = B10(a10); let s11 = B11(a11); let s12 = B12(a12); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive1(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive1 { on clk.rise() { lv <- row1(); } }
+module Drive2(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive2 { on clk.rise() { lv <- row2(); } }
+module Drive3(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive3 { on clk.rise() { lv <- row3(); } }
+module Drive4(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive4 { on clk.rise() { lv <- row4(); } }
+module Drive5(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive5 { on clk.rise() { lv <- row5(); } }
+module Drive6(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive6 { on clk.rise() { lv <- row6(); } }
+module Drive7(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive7 { on clk.rise() { lv <- row7(); } }
+module Drive8(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive8 { on clk.rise() { lv <- row8(); } }
+module Drive9(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive9 { on clk.rise() { lv <- row9(); } }
+module Drive10(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive10 { on clk.rise() { lv <- row10(); } }
+module Drive11(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive11 { on clk.rise() { lv <- row11(); } }
+module Drive12(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive12 { on clk.rise() { lv <- row12(); } }
+module BenchD() { signal clk: Bit; let o = Osc(clk); signal lv1: Bit<f64>; let d1 = Drive1(clk, lv1); signal lv2: Bit<f64>; let d2 = Drive2(clk, lv2); signal lv3: Bit<f64>; let d3 = Drive3(clk, lv3); signal lv4: Bit<f64>; let d4 = Drive4(clk, lv4); signal lv5: Bit<f64>; let d5 = Drive5(clk, lv5); signal lv6: Bit<f64>; let d6 = Drive6(clk, lv6); signal lv7: Bit<f64>; let d7 = Drive7(clk, lv7); signal lv8: Bit<f64>; let d8 = Drive8(clk, lv8); signal lv9: Bit<f64>; let d9 = Drive9(clk, lv9); signal lv10: Bit<f64>; let d10 = Drive10(clk, lv10); signal lv11: Bit<f64>; let d11 = Drive11(clk, lv11); signal lv12: Bit<f64>; let d12 = Drive12(clk, lv12); }

@@ -496,8 +496,8 @@ impl GenericsSolver<'_, '_> {
 
     /// The stage at which `value`, given for a parameter of type `declared`, teaches the inference (`learn_in_stages`).
     fn argument_stage(&mut self, declared: &CheckedType, value: BodyExpressionId) -> ArgumentStage {
-        // a float literal with no suffix has a type of its own, `Float<_>`, whose width the call's other uses fix (§1.4.4)
-        if self.expressions().waiting_form(value).is_some_and(|form| !form.is_float_literal()) {
+        // a literal with no suffix has a type of its own, `Float<_>` or `{integer}`, which the call's other uses fix (§1.4.4)
+        if self.expressions().waiting_form(value).is_some_and(|form| !form.is_literal()) {
             ArgumentStage::Waiting
         } else if self.expressions().may_lift_into(declared) {
             ArgumentStage::Lifted
@@ -657,15 +657,15 @@ impl GenericsSolver<'_, '_> {
 
     /// The one check of a call's bounds, for every call form (§3.8.7): the receiver, where there is one, meets the self type
     /// the item declares; every argument meets its parameter (`arguments_meet_their_parameters`); only then do the bounds
-    /// choose among their impls (`FloatVariables::choose`, through `arguments_satisfy_bounds`), so a float width that any
+    /// choose among their impls (`LiteralVariables::choose`, through `arguments_satisfy_bounds`), so a float width that any
     /// argument fixes is fixed before a bound reads it, whichever argument fixes it. `arguments` are the values the call gives
     /// the item's parameters, in their order. `None` after a refusal.
     pub(in crate::types) fn call_bounds_hold(&mut self, call: &BoundedCall<'_>, arguments: &[GenericValue]) -> Option<()> {
         if let Some((found, declared)) = call.receiver {
             let wanted = self.substitute(call.substitution, declared);
-            if self.state.floats.takes_as(found, &wanted) {
+            if self.state.literals.takes_as(found, &wanted) {
                 // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
-                let _met = self.state.floats.meet(found, &wanted);
+                let _met = self.state.literals.meet(found, &wanted);
             }
         }
         self.arguments_meet_their_parameters(call.params, call.arguments, call.substitution);
@@ -692,7 +692,7 @@ impl GenericsSolver<'_, '_> {
             });
             let Some(carrying) = carrying else { continue };
             // the type as the bounds read it: a `let`-defaulted width is its `f64` there
-            let read = self.state.floats.read_for_choice(ty);
+            let read = self.state.literals.read_for_choice(ty);
             for bound in parameter.bounds.iter().filter(|bound| !matches!(bound, GenericBound::Callable { .. })) {
                 if BoundCheck::under(self, device.clone()).satisfies(&read, bound) {
                     continue;
@@ -728,9 +728,9 @@ impl GenericsSolver<'_, '_> {
             // a parameter of the method's own the call has not given yet (`U` of `fn tie<U>(self, p: P2<T, U>)` in an `impl<T>`)
             // stands for a fresh variable: it takes what the argument holds there, and only the parameters given meet
             let wanted = self.substitute(substitution, declared).with_open_parameters_from(&found);
-            if self.state.floats.takes_as(&found, &wanted) {
+            if self.state.literals.takes_as(&found, &wanted) {
                 // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
-                let _met = self.state.floats.meet(&found, &wanted);
+                let _met = self.state.literals.meet(&found, &wanted);
             }
         }
     }

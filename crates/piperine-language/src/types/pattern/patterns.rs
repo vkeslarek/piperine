@@ -156,7 +156,7 @@ impl PatternTyping<'_, '_> {
             return None;
         }
         // a name a pattern binds is a local as a `let`'s is (§1.4.4)
-        let bound = self.state.floats.bound(scrut);
+        let bound = self.state.literals.bound(scrut);
         self.state.result.locals.insert(binding, bound.clone());
         matched.bound.push(PatternBound { name: name.text.clone(), value_type: bound });
         Some(matched)
@@ -191,6 +191,8 @@ impl PatternTyping<'_, '_> {
             // a float of any width, a float literal's open one included: the pattern's literal meets it (§1.4.4)
             float if float.is_float() => self.expressions().check(expr, scrut),
             CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => self.expressions().check(expr, scrut),
+            // an integer literal's open type: the pattern's literal meets it (§1.4.9)
+            open if open.is_open_integer() => self.expressions().check(expr, scrut),
             other => {
                 let found = self.expressions().infer(expr)?;
                 self.mismatch(file, span, other, &found);
@@ -209,7 +211,7 @@ impl PatternTyping<'_, '_> {
             self.checker.mismatch_text(file, span, &scrut.name(self.checker.state.design), "a range pattern");
             return None;
         }
-        let scrut = &self.state.floats.resolved(scrut);
+        let scrut = &self.state.literals.resolved(scrut);
         for bound in lo.iter().chain(hi.iter()) {
             self.expressions().check(*bound, scrut);
         }

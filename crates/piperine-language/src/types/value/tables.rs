@@ -33,9 +33,6 @@ pub(in crate::types) struct ValueTables {
     pub(super) let_values: BTreeMap<DeclarationId, BodyExpressionId>,
     /// Which names are places and which locals the body assigns (§1.5.12).
     pub(in crate::types) places: Places,
-    /// The locals bound to a bare integer literal whose type no use has fixed yet (§1.4.4), each
-    /// with the literal expression: `let mut total = 0;` waits for `total += k`.
-    pub(super) open_literals: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The type each `_` of a written type stands for, paired with the type found where it is written (`placeholders.rs`).
     pub(super) fills: BTreeMap<crate::pom::BodyTypeId, CheckedType>,
     /// The locals declared without a value (`let x;`, §1.7.5).
@@ -132,11 +129,11 @@ impl LiftChoice {
         self.literal |= !own;
     }
 
-    /// Narrows the choice by a part typed `found` where it may take `alternatives`; `found` is read as every choice reads a
-    /// type (`FloatVariables::read_for_choice`).
-    pub(in crate::types) fn narrow(&mut self, alternatives: &LiftAlternatives, found: &CheckedType) {
-        self.own &= alternatives.own.as_ref().is_some_and(|own| found.fits(own));
-        self.impls.retain(|index| alternatives.accepted.iter().any(|(at, ty)| at == index && found.fits(ty)));
+    /// Narrows the choice by a part where it may take `alternatives`: the types `takes` takes stay (a part's type read as every
+    /// choice reads a type, `LiteralVariables::read_for_choice`, fitting the type and holding its literals' values).
+    pub(in crate::types) fn narrow(&mut self, alternatives: &LiftAlternatives, takes: impl Fn(&CheckedType) -> bool) {
+        self.own &= alternatives.own.as_ref().is_some_and(&takes);
+        self.impls.retain(|index| alternatives.accepted.iter().any(|(at, ty)| at == index && takes(ty)));
     }
 }
 
@@ -173,7 +170,6 @@ impl Default for ValueTables {
             poisoned: BTreeSet::new(),
             let_values: BTreeMap::new(),
             places: Places::default(),
-            open_literals: BTreeMap::new(),
             lift_parts: BTreeMap::new(),
             lift_choice: None,
             lift_argument: None,

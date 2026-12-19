@@ -3387,6 +3387,7 @@ waves
 way
 ways
 weak
+weighed
 weight
 weights
 welcome

@@ -343,6 +343,71 @@ fn a_float_literal_default_is_settled_as_an_inference_variable() {
     assert_eq!(CheckedSource::codes(&CheckedSource::standard_body_diagnostics("", "let y: f32 = 1e40.abs();").1), ["E0909"]);
 }
 
+/// The items the integer literal rows run over: `Lift` written from `u8` and from `i64` (the `i64` impl adds 100), `Shl` written
+/// for `u8` and for `i64` amounts (the same), and `Lift<i8>` for `Bx<i8>` alone.
+const INTEGER_LIFTS: &str = "pub struct II(f64);
+impl Lift<u8> for II { fn lift(x: u8) -> II { II(x as f64) } }
+impl Lift<i64> for II { fn lift(x: i64) -> II { II(100.0 + (x as f64)) } }
+fn ii(a: II) -> f64 { a.0 }
+pub struct GI { a: f64 }
+impl Shl<u8, GI> for GI { fn shl(self, x: u8) -> GI { GI { a: x as f64 } } }
+impl Shl<i64, GI> for GI { fn shl(self, x: i64) -> GI { GI { a: 100.0 + (x as f64) } } }
+pub struct Bx<T> { v: T }
+impl Lift<i8> for Bx<i8> { fn lift(x: i8) -> Bx<i8> { Bx { v: x } } }
+fn oi(b: Bx<i8>) -> f64 { b.v as f64 }";
+
+/// Reads one expression over `INTEGER_LIFTS`: its value as a param, and its diagnostics as a param and in an `analog` block.
+struct IntegerLifts;
+
+impl IntegerLifts {
+    /// The value of the param `k: f64 = value`.
+    fn value(value: &str) -> TypeConstant {
+        IrReading::default_of(&SourceElaboration::ir(&format!("{INTEGER_LIFTS}\nmodule Top() {{ k: f64 = {value}; }}"), "Top"), "k")
+    }
+
+    /// The code and message of each diagnostic of `value` as the param `k: f64` and as a local of an `analog` block.
+    fn messages(value: &str) -> [Vec<(String, String)>; 2] {
+        let param = format!("{INTEGER_LIFTS}\nmodule Top() {{ k: f64 = {value}; }}");
+        let body = CheckedSource::source(INTEGER_LIFTS, &format!("let k: f64 = {value};"));
+        [&param, &body].map(|src| match Types::check(&CheckedSource::standard_design_of(src), "Top") {
+            Ok(_) => Vec::new(),
+            Err(found) => CheckedSource::messages(&found),
+        })
+    }
+}
+
+#[test]
+fn an_integer_literal_is_settled_as_an_inference_variable() {
+    // §1.4.9 (T539): an unsuffixed integer literal is an inference variable weighed by every integer type its value fits. The
+    // literal `-3` fits `i64` and not `u8`, so the `Lift<i64>` impl alone takes it (100 - 3), in a param and in a body
+    assert_eq!(IntegerLifts::value("ii(-3)"), TypeConstant::Real(97.0.into()));
+    assert_eq!(IntegerLifts::messages("ii(-3)"), [Vec::new(), Vec::new()]);
+    // `3 + 1` is an `Int<_>` by the operator's `impl Add for Int<N>`: of the two impls only `Lift<i64>` takes a signed value
+    assert_eq!(IntegerLifts::value("ii(3 + 1)"), TypeConstant::Real(104.0.into()));
+    // `300` fits `i64` and not `u8` (400), and `-3` as a shift amount takes the `i64` impl (97)
+    assert_eq!(IntegerLifts::value("ii(300)"), TypeConstant::Real(400.0.into()));
+    assert_eq!(IntegerLifts::value("(GI { a: 0.0 } << -3).a"), TypeConstant::Real(97.0.into()));
+    // `3` fits `u8` and `i64` and neither is the default `i32`: two impls take it, `E0181` naming both, in a param and a body
+    for found in IntegerLifts::messages("(GI { a: 0.0 } << 3).a") {
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0181"], "{found:?}");
+        assert!(found[0].1.contains("u8") && found[0].1.contains("i64"), "the message names both impls: {found:?}");
+    }
+    // a literal `init` of `fold` over `u8` is settled at `u8` by the closure's `acc + x`, and `-3` into the one `Lift<i8>` of
+    // `Bx<i8>` is an `i8`: both check clean
+    let fold = CheckedSource::source("", "let r = [1u8, 2].iter().fold(0, |acc, x| acc + x);");
+    assert_eq!(CheckedSource::local_type(&fold, "r").name(&CheckedSource::design_of(&fold)), "u8");
+    assert_eq!(IntegerLifts::messages("oi(-3)"), [Vec::new(), Vec::new()]);
+    assert_eq!(IntegerLifts::value("oi(-3)"), TypeConstant::Real((-3.0).into()));
+    // a literal the arguments of a bound hold (`T: Tk<N>`, `N` the literal's type) chooses among the impls of the bound's trait
+    // as every choice does: with `Tk<f32>` and `Tk<f64>` for `H`, `f_t(H { a: 0.0 }, 1.0)` is `E0181` (it ran the `f64` impl,
+    // the literal's default, with no diagnostic), and with `Tk<u8>` and `Tk<u16>` the integer `7` is `E0181` too
+    for (first, second, literal) in [("f32", "f64", "1.0"), ("u8", "u16", "7")] {
+        let items = format!("struct H {{ a: f64 }}\ntrait Tk<N> {{ fn t(self, n: N) -> f64; }}\nimpl Tk<{first}> for H {{ fn t(self, n: {first}) -> f64 {{ 1.0 }} }}\nimpl Tk<{second}> for H {{ fn t(self, n: {second}) -> f64 {{ 2.0 }} }}\nfn f_t<N, T: Tk<N>>(x: T, n: N) -> f64 {{ x.t(n) }}");
+        let (src, found) = CheckedSource::standard_body_diagnostics(&items, &format!("let k = f_t(H {{ a: 0.0 }}, {literal});"));
+        assert_eq!(CheckedSource::codes(&found), ["E0181"], "{src}");
+    }
+}
+
 #[test]
 fn two_fitting_alternatives_are_e0181_at_every_site() {
     // §3.2.3, §1.4.4 (T534): where two alternatives fit one value and nothing written chooses, the value is `E0181`, never the

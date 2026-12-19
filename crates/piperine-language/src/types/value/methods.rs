@@ -9,7 +9,7 @@ use crate::pom::{BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKin
 use crate::types::generics::bounds::BoundCheck;
 use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
-use super::float_variables::WidthChoice;
+use super::literal_variables::WidthChoice;
 use super::call::CallParameters;
 use crate::types::generics::inference::{BoundedCall, Inference};
 use crate::types::generics::GenericsSolver;
@@ -143,7 +143,7 @@ impl ExpressionTyping<'_, '_> {
             (items, receiver, choice)
         });
         let found = match found {
-            Some((_, receiver, ArgumentChoice::Chosen(one))) => Some((vec![one], receiver)),
+            Some((_, receiver, ArgumentChoice::Chosen(one) | ArgumentChoice::Untaken(one))) => Some((vec![one], receiver)),
             Some((items, receiver, choice)) if items.len() > 1 => {
                 let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 self.unsettled_call(expr, &receiver, &name, &items, choice);
@@ -184,12 +184,12 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The receiver type the trait function `function` called by its path chooses its `impl` by, `declared` read by the one
-    /// choice of a float width (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2). The alternatives are
+    /// choice of a float width (`LiteralVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2). The alternatives are
     /// the trait's `impl`s that take the receiver and, when more than one does, whose function takes the arguments `rest`, as
     /// an operator's impls are chosen (`accepting_arguments`): the one left settles the widths it fixes; two are `E0181` at the
     /// call naming them (§1.4.4): `Err` after it; none leaves the default `f64` for `E0187`.
     fn trait_path_receiver(&mut self, expr: BodyExpressionId, function: DeclarationId, declared: &CheckedType, rest: &[BodyArgument]) -> Result<CheckedType, ()> {
-        let Some(lookups) = self.state.floats.lookups(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
+        let Some(lookups) = self.state.literals.lookups(declared) else { return Ok(self.state.literals.read_for_choice(declared)) };
         let mut candidates: Vec<(DeclarationId, DeclarationId)> = Vec::new();
         for reading in &lookups {
             candidates.extend(self.trait_path_entries(function, reading).map_or_else(Vec::new, |(found, _)| found));
@@ -222,15 +222,15 @@ impl ExpressionTyping<'_, '_> {
 
     /// The receiver type `declared`, which holds an open float width, once the call `expr` has chosen among the functions
     /// `receiving` (each with the self type its `impl` reads the receiver as) by the one choice of a float width
-    /// (`FloatVariables::choose`): the arguments `args` meet the parameters first and keep the `impl`s whose parameters take
+    /// (`LiteralVariables::choose`): the arguments `args` meet the parameters first and keep the `impl`s whose parameters take
     /// them (`accepting_arguments`), so an argument fixed after an open receiver chooses as a fixed receiver does (§1.4.2). The
     /// one left settles the widths it fixes; the bounds of its `impl`'s parameters choose in the one check of the call
     /// (`GenericsSolver::call_bounds_hold`). Two left are `E0181` naming them, worded by `refusal`: `Err` after it. None left,
     /// the width is the default `f64`, which the position then refuses (§1.4.2): `E0161` by the dot, `E0187` by a trait path.
     pub(super) fn open_receiver_choice(&mut self, expr: BodyExpressionId, declared: &CheckedType, receiving: Vec<ImplCandidate>, args: &[BodyExpressionId], refusal: &OpenReceiverRefusal) -> Result<CheckedType, ()> {
         let receiving = if args.is_empty() { receiving } else { self.accepting_arguments(&receiving, args) };
-        match self.state.floats.choose(declared, receiving.into_iter().map(|candidate| candidate.own).collect()) {
-            WidthChoice::Chosen(read) => Ok(self.state.floats.read_for_choice(&read)),
+        match self.state.literals.choose(declared, receiving.into_iter().map(|candidate| candidate.own).collect()) {
+            WidthChoice::Chosen(read) => Ok(self.state.literals.read_for_choice(&read)),
             WidthChoice::Untaken(read) => Ok(read),
             WidthChoice::Several(several) => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
@@ -289,13 +289,15 @@ impl ExpressionTyping<'_, '_> {
         let found = BoundCheck::new(self).method_candidates(&own, &last.name.text, calling_crate);
         let function = match found {
             MethodCandidates::One(function) => function,
+            // one default of a generic trait that several of its `impl`s give is one function (`method_on`)
+            MethodCandidates::Ambiguous(functions) if functions.iter().all(|function| *function == functions[0]) => functions[0],
             // two candidates of one rank: the call's arguments pick one, as the method form's do; else `E0164` naming both, or
             // `E0181` when more than one takes the arguments (§3.7.8, §1.4.4)
             MethodCandidates::Ambiguous(functions) => {
                 // `SA::take(s, x)` passes the receiver first: the choice reads the arguments after it
                 let after_receiver = if functions.first().is_some_and(|function| self.takes_self(*function)) { args.get(1..).unwrap_or_default() } else { args };
                 match self.chosen_by_call_arguments(&functions, &own, after_receiver) {
-                    ArgumentChoice::Chosen(function) => function,
+                    ArgumentChoice::Chosen(function) | ArgumentChoice::Untaken(function) => function,
                     choice => {
                         self.unsettled_call(expr, &own, &last.name.text, &functions, choice);
                         for arg in args {
@@ -387,6 +389,9 @@ impl ExpressionTyping<'_, '_> {
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
         match BoundCheck::new(self).method_candidates(recv_ty, name, calling_crate) {
             MethodCandidates::One(function) => Some(function),
+            // one default of a generic trait that several of its `impl`s give is one function: the arguments choose the `impl`
+            // that runs it (`default_trait_arguments`)
+            MethodCandidates::Ambiguous(functions) if functions.iter().all(|function| *function == functions[0]) => functions.first().copied(),
             MethodCandidates::Ambiguous(functions) => {
                 let choice = self.chosen_by_arguments(expr, recv_ty, &functions);
                 self.unsettled_call(expr, recv_ty, name, &functions, choice)
@@ -409,8 +414,9 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// What the arguments `rest` choose among the `impl` functions `items` of one trait (§3.7.8): the one whose parameters
-    /// alone take them; several when two or more take them and which does turns on a width nothing fixes (§1.4.4); nothing
-    /// when there is one item only or the arguments do not tell the items apart. Only the arguments with a type of their own
+    /// alone take them; several when two or more take them and which does turns on a width nothing fixes (§1.4.4); the first
+    /// when none takes them, for its parameters to refuse them; nothing when there is one item only or the arguments do not
+    /// tell the items apart. Only the arguments with a type of their own
     /// are weighed (`typed_arguments`): a closure or a `None` takes its type from the choice.
     fn taking_arguments(&mut self, items: &[DeclarationId], recv_ty: &CheckedType, rest: &[BodyArgument]) -> ArgumentChoice {
         if items.len() < 2 || rest.is_empty() {
@@ -426,7 +432,7 @@ impl ExpressionTyping<'_, '_> {
         let taking = self.fitting(&given, &candidates, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, &positions));
         match taking.as_slice() {
             [one] => ArgumentChoice::Chosen(one.function),
-            [] => ArgumentChoice::NotChosen,
+            [] => ArgumentChoice::Untaken(items[0]),
             several => {
                 let open = self.turns_on_open_widths(&given, several.len(), |this, reading| several.iter().filter(|candidate| this.accepts_arguments(candidate, reading, &positions)).count());
                 if open { ArgumentChoice::Several(several.iter().map(|candidate| candidate.function).collect()) } else { ArgumentChoice::NotChosen }
@@ -474,7 +480,7 @@ impl ExpressionTyping<'_, '_> {
     /// arguments, or `E0164` naming every candidate. The candidate the call goes on with, so one mistake is one diagnostic.
     fn unsettled_call(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, functions: &[DeclarationId], choice: ArgumentChoice) -> Option<DeclarationId> {
         match choice {
-            ArgumentChoice::Chosen(function) => Some(function),
+            ArgumentChoice::Chosen(function) | ArgumentChoice::Untaken(function) => Some(function),
             ArgumentChoice::Several(taking) => {
                 self.ambiguous_by_arguments(expr, recv_ty, name, &taking);
                 taking.first().copied()
@@ -577,7 +583,11 @@ impl ExpressionTyping<'_, '_> {
             return false;
         }
         let substitution = self.candidate_substitution(candidate, &own, &wanted, given);
-        given.iter().zip(&wanted).all(|(given, wanted)| given.fits(&substitution.apply(wanted).with_open_parameters_from(given)))
+        // an integer literal's open type is taken by a parameter whose integer type holds its values (§1.4.2)
+        given.iter().zip(&wanted).all(|(given, wanted)| {
+            let wanted = substitution.apply(wanted).with_open_parameters_from(given);
+            given.fits(&wanted) && self.state.literals.admits(given, &wanted)
+        })
     }
 
     /// What the parameters of the function of `candidate` stand for at the call, its `self` parameter declared as `own` and
@@ -832,6 +842,9 @@ enum ArgumentChoice {
     Chosen(DeclarationId),
     /// Two or more take them: nothing fixes the type the choice turns on (`E0181`).
     Several(Vec<DeclarationId>),
-    /// None takes them, or the candidates are of several traits: the arguments choose nothing (`E0164`).
+    /// None takes them: the call goes on with the first, whose parameters refuse the arguments (`E0180`), one mistake one
+    /// diagnostic.
+    Untaken(DeclarationId),
+    /// The candidates are of several traits, or the arguments do not tell them apart: they choose nothing (`E0164`).
     NotChosen,
 }

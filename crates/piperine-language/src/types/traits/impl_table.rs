@@ -269,6 +269,10 @@ impl<'d> ImplTable<'d> {
             // a module type is a template of the module (§3.1.4)
             (ImplTarget::Declared(decl), CheckedType::Module(module)) => module.declaration == *decl,
             (ImplTarget::Declared(decl), CheckedType::Carrier { nature, value }) => nature == decl && entry.carried.as_ref().is_none_or(|carried| carried.holds(value)),
+            // an integer literal whose sign nothing fixed may be any integer type: each `impl` for one is a candidate the choice
+            // weighs (§1.4.2)
+            (ImplTarget::Primitive(primitive), CheckedType::OpenInteger(_)) => primitive.is_integer(),
+            (ImplTarget::Integer { .. }, CheckedType::OpenInteger(_)) => true,
             (ImplTarget::Primitive(primitive), other) => primitive == other,
             (ImplTarget::Integer { signed: false }, CheckedType::UnsignedInteger(_) | CheckedType::GenericInteger { signed: false, .. }) => true,
             (ImplTarget::Integer { signed: true }, CheckedType::Integer(_) | CheckedType::GenericInteger { signed: true, .. }) => true,

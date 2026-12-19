@@ -8,7 +8,7 @@ use crate::types::{Callee, GenericValue};
 
 use super::ExpressionTyping;
 use crate::types::CheckedType;
-use super::float_variables::WidthChoice;
+use super::literal_variables::WidthChoice;
 
 impl ExpressionTyping<'_, '_> {
     /// `return` or `return value` (§1.8.11): the value has the innermost function's or closure's

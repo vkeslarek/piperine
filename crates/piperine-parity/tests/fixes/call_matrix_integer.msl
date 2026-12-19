@@ -1,0 +1,14 @@
+// The integer literal items of the call matrix (§1.4.9, T539): the trait `Tk<N>`, whose `t` every impl writes and whose `td` is
+// its default over `k`, a generic function over `T: Tk<N>`, `Add` with an integer right operand and `Lift` into `L`, each
+// written for `u8` and `i32`, the first giving `false` (2) and the second `true` (1).
+struct H { a: f64 }
+trait Tk<N> { fn t(self, n: N) -> bool; fn k(self) -> bool; fn td(self, n: N) -> bool { self.k() } }
+pub struct L(bool);
+fn lf(x: L) -> bool { x.0 }
+fn f_t<N, T: Tk<N>>(x: T, n: N) -> bool { x.t(n) }
+impl Tk<u8> for H { fn t(self, n: u8) -> bool { false } fn k(self) -> bool { false } }
+impl Add<u8, bool> for H { fn add(self, n: u8) -> bool { false } }
+impl Lift<u8> for L { fn lift(n: u8) -> L { L(false) } }
+impl Tk<i32> for H { fn t(self, n: i32) -> bool { true } fn k(self) -> bool { true } }
+impl Add<i32, bool> for H { fn add(self, n: i32) -> bool { true } }
+impl Lift<i32> for L { fn lift(n: i32) -> L { L(true) } }

@@ -36,7 +36,7 @@ impl ExpressionTyping<'_, '_> {
     /// Whether every leaf of `ty` is a plain scalar, or `str` when `text` is allowed.
     fn is_plain(&mut self, ty: &CheckedType, text: bool) -> bool {
         match ty {
-            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Unit => true,
+            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::GenericFloat { .. } | CheckedType::Unit => true,
             CheckedType::Enum(nominal) => nominal.arguments.iter().all(|argument| match argument {
                 GenericValue::Type(held) => self.is_plain(held, text),
                 _ => true,

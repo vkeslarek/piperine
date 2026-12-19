@@ -26,6 +26,16 @@
 //! the one it leaves (32 by the default, 640 by the written method); a default of a generic trait reads the trait's
 //! parameters as the arguments of the `impl` that gives it (`Ts<f32>`, `Ts<f64>`), so `s(1.0f32)` and `s(1.0f64)` run the
 //! two `impl`s (672), and an open argument both take is `E0181`.
+//!
+//! The `integer` cells (§1.4.9) weigh an unsuffixed integer literal by every integer type its value fits, over
+//! `Tk<N>` (written and default), a generic function over `T: Tk<N>`, `Add` and `Lift`, each written for `u8` (2) and `i32` (1),
+//! in both orders, or for `u8` and `u16` (1). `7` fits `u8` and `i32`: the default `i32` decides (1); `300` and `-3` fit `i32`
+//! alone (1); `7u8` runs the `u8` impl (2). Over `u8` and `u16`, `7` fits both and neither is `i32`: `E0181`; `300` fits `u16`
+//! alone (1). A literal whose values no impl's type holds is skipped, weighed by its type alone: `-3` over `u8` and `u16` is
+//! taken by both and neither takes `i32`, so it is `E0181` by every form. A suffixed `7i64` no impl takes is refused at the
+//! argument, `E0180`, by the dot (written or default), the path, the operator and the lift, one mistake one diagnostic, and
+//! through a bound by `E0187` (`T: Tk<i64>` is not met). The `integer_weighing` cells are the six rows of round 6 (64, 7, 2.5
+//! and 672, each compared to its value).
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -44,7 +54,7 @@ const OSC: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 500M where f
 
 /// One cell of the matrix: the impls it runs over, what it is called, the call and what the rule gives it.
 struct MatrixCell {
-    /// The items file the cell runs over: `one`, `two` or `two_reversed`.
+    /// The items file the cell runs over: `one`, `two`, `two_reversed`, `mixed` or one of the `integer` sets.
     impls: String,
     /// The cell's name: form, method and width.
     name: String,
@@ -134,7 +144,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 479, "thirty-one calls × five widths × three impl sets, and fourteen mixed cells");
+    assert_eq!(cells.len(), 575, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets and the six integer rows of round 6");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench
@@ -147,7 +157,7 @@ fn every_call_form_of_the_matrix_meets_the_rule() {
         }
     }
     // the cells with a value: all of one impl set in one design, by value in a param value, an analog body and a reaction
-    for impls in ["one", "two", "two_reversed", "mixed"] {
+    for impls in ["one", "two", "two_reversed", "mixed", "integer", "integer_reversed", "integer_unsigned", "integer_weighing"] {
         let rows: Vec<&MatrixCell> = cells.iter().filter(|cell| cell.impls == impls && cell.value().is_some()).collect();
         let project = CallMatrix::project(impls, &CallMatrix::items(impls), &rows);
         for top in ["BenchP", "BenchB"] {

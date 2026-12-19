@@ -10,7 +10,7 @@ use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, DeclarationId, 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{AssociatedName, Callee, CheckedType, GenericValue};
-use super::float_variables::WidthChoice;
+use super::literal_variables::WidthChoice;
 use super::methods::ImplCandidate;
 
 /// An operator whose meaning on a library type is a trait function (H.10).
@@ -218,7 +218,7 @@ impl ExpressionTyping<'_, '_> {
         } else if operator.is_ordering() {
             matches!(ty, CheckedType::Param(_)) || (Self::takes_operator_traits(&ty) && self.has_operator_impl(operator, &ty))
         } else {
-            Self::takes_operator_traits(&ty) || (self.has_composite_right_operand(operator, &ty) && self.integer_literal_text(rhs).is_none() && self.open_literal_local(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found)))
+            Self::takes_operator_traits(&ty) || (self.has_composite_right_operand(operator, &ty) && self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found)))
         };
         if applies { OperatorTyping::Call(self.operator_call(whole, operator, lhs, &ty, Some(rhs))) } else { OperatorTyping::BuiltIn(Some(ty)) }
     }
@@ -259,7 +259,7 @@ impl ExpressionTyping<'_, '_> {
         // only the impls that take the receiver: a struct whose field is an open float literal is taken by the impl of each width
         let headers: Vec<(DeclarationId, Vec<GenericValue>)> = headers.into_iter().filter(|(function, _)| self.receiver_taken_by(*function, lhs_ty).is_some()).collect();
         let Some(rhs_ty) = self.infer(rhs) else { return None };
-        let taking: Vec<&(DeclarationId, Vec<GenericValue>)> = headers.iter().filter(|(_, arguments)| matches!(arguments.first(), Some(GenericValue::Type(wanted)) if rhs_ty.fits(wanted))).collect();
+        let taking: Vec<&(DeclarationId, Vec<GenericValue>)> = headers.iter().filter(|(_, arguments)| matches!(arguments.first(), Some(GenericValue::Type(wanted)) if rhs_ty.fits(wanted) && self.state.literals.admits(&rhs_ty, wanted))).collect();
         let name = lhs_ty.source_name(self.state.design);
         let trait_name = self.state.design.language_items().declaration(trait_item).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(String::new, |name| name.text.clone());
         match taking.as_slice() {
@@ -413,6 +413,30 @@ impl ExpressionTyping<'_, '_> {
         self.method_call_of(whole, lhs, lhs_ty, function, &args)
     }
 
+    /// `ty`, the one type of the operands of a built-in `operator`, once its trait chooses among its `impl`s when `ty` is an
+    /// integer literal whose sign nothing fixed (`3 + 1`): the operator is its trait's function (H.10), the `impl`s for
+    /// `UInt<N>` and `Int<N>` both take the operands, and the default `i32` chooses `Int<N>`, which fixes the sign and leaves
+    /// the width open (§1.4.2), by the one choice of a literal's type (`LiteralVariables::choose`). `ty` as it is otherwise.
+    pub(super) fn operands_chosen_by_trait(&mut self, operator: OperatorTrait, ty: &CheckedType) -> CheckedType {
+        let ty = self.resolved(ty);
+        if !matches!(ty, CheckedType::OpenInteger(_)) {
+            return ty;
+        }
+        let mut owns: Vec<CheckedType> = Vec::new();
+        for function in self.operator_functions(operator, &ty) {
+            let Some(owner) = self.state.design.declaration_data(function).parent else { continue };
+            if let Some((own, _)) = BoundCheck::new(self).impl_takes(owner, &ty)
+                && !owns.contains(&own)
+            {
+                owns.push(own);
+            }
+        }
+        match self.state.literals.choose(&ty, owns) {
+            WidthChoice::Chosen(read) => read,
+            WidthChoice::Untaken(_) | WidthChoice::Several(_) => ty,
+        }
+    }
+
     /// Types the right operand after a refusal, so its own mistakes are still reported.
     fn infer_right_operand(&mut self, rhs: Option<BodyExpressionId>) {
         if let Some(rhs) = rhs {
@@ -432,15 +456,15 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The receiver type `lhs_ty` once the `impl` whose function is `function`, which reads it as `own`, is the one chosen: its
-    /// open widths meet `own` in the one write of a choice (`FloatVariables::choose`). The bounds of the impl's own parameters
+    /// open widths meet `own` in the one write of a choice (`LiteralVariables::choose`). The bounds of the impl's own parameters
     /// choose those it leaves generic in the one check of the call (`GenericsSolver::call_bounds_hold`), once the operands have
     /// met them. `lhs_ty` unchanged when nothing in it is open.
     pub(super) fn receiver_settled(&mut self, lhs_ty: &CheckedType, own: CheckedType) -> CheckedType {
-        if self.state.floats.lookups(lhs_ty).is_none() {
+        if self.state.literals.lookups(lhs_ty).is_none() {
             return lhs_ty.clone();
         }
-        let WidthChoice::Chosen(read) = self.state.floats.choose(lhs_ty, vec![own]) else { return lhs_ty.clone() };
-        self.state.floats.read_for_choice(&read)
+        let WidthChoice::Chosen(read) = self.state.literals.choose(lhs_ty, vec![own]) else { return lhs_ty.clone() };
+        self.state.literals.read_for_choice(&read)
     }
 
     /// Of the `receiving` candidates, those whose function's parameters after the receiver take the arguments `args`: the

@@ -603,7 +603,7 @@ fn name09_ac2_type_appendix_h_method_declared_signature_no() {
     // generic method is: `A` of `fold` from `init` and the type its position expects, the element of `sum` by `Add` and `Zero`,
     // the argument of `zip` by `IntoIterator<U>` (an array, an integer range or an iterator) and the closure of `and_then` by any
     // `Fn`. The written result, with the call's types for the names of the signature, is what the checker gives, and no row has
-    // another rule: a literal `init` is `i32` where nothing expects another type, as for every generic call.
+    // another rule: a literal `init` is an inference variable, settled by the uses of `A` (§1.4.9), as for every generic call.
     let samples = [
         ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
         ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
@@ -623,10 +623,12 @@ fn name09_ac2_type_appendix_h_method_declared_signature_no() {
         let found = CheckedSource::local_type(&src, "r");
         assert_eq!(found.name(&design), sample.declared_result(written), "{:?}: `{}` declares `{written}`", sample.item, sample.call);
     }
-    // a `sum` over elements with no `Add` and `Zero` is the unsatisfied bound of its `impl`, and a literal `init` where nothing
-    // expects another type is `i32`
+    // a `sum` over elements with no `Add` and `Zero` is the unsatisfied bound of its `impl`
     CheckedSource::assert_refused(&CheckedSource::source("", "let r = [true, false].iter().sum();"), "E0187", "Add");
-    CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().fold(0, |acc, x| acc + x);"), "E0180", "i32");
+    // re-pinned (T539, §1.4.9): a literal `init` is an inference variable, which the closure's `acc + x` over `u8` settles at
+    // `u8`, so the call checks clean and gives `u8`; before, the literal was `i32` where nothing expected a type (`E0180`)
+    let source = CheckedSource::source("", "let r = [1u8, 2].iter().fold(0, |acc, x| acc + x);");
+    assert_eq!(CheckedSource::local_type(&source, "r").name(&CheckedSource::design_of(&source)), "u8", "{source}");
     // a primitive's name is no function: `u8(1)` is the `E0180` of any call of a value that is no function
     CheckedSource::assert_refused(&CheckedSource::source("", "let r = u8(1);"), "E0180", "u8");
 }

@@ -153,7 +153,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         entries.into_iter().filter(|entry| self.impl_fits(*entry, decl, ty, &asked)).collect()
     }
 
-    /// The `impl`s of the trait `bound` names that give it to any of `readings` (`FloatVariables::lookup_readings`), the bound's
+    /// The `impl`s of the trait `bound` names that give it to any of `readings` (`LiteralVariables::lookup_readings`), the bound's
     /// arguments read alike: the candidates of a choice of a float width at a bound, each once. Empty for any other bound.
     pub(in crate::types) fn trait_impls(&mut self, readings: &[(CheckedType, Substitution)], bound: &GenericBound) -> Vec<DeclarationId> {
         // a trait of Appendix H.8 (`T: PartialEq`) chooses by its `impl`s as any trait does, its arguments the defaults
@@ -183,12 +183,49 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         found
     }
 
+    /// The choice a bound's arguments make among the `impl`s of its trait for `ty` when they hold an open literal (`T: Tk<N>`,
+    /// `N` the type of an unsuffixed literal argument): the arguments the bound asks, as a tuple, and the arguments each `impl`
+    /// that gives `ty` the trait and takes them writes, as a tuple. `None` when the bound is no trait's, its arguments hold no
+    /// open literal, or an `impl` writes a parameter there (its arguments are then the table's to read).
+    pub(in crate::types) fn arguments_choice(&mut self, ty: &CheckedType, bound: &GenericBound) -> Option<(CheckedType, Vec<CheckedType>)> {
+        let GenericBound::Trait { declaration, arguments } = bound else { return None };
+        let written: Vec<GenericValue> = arguments.iter().map(|argument| self.bound_value(argument)).collect::<Option<_>>()?;
+        let asked = Self::argument_types(&self.asked(*declaration, written, ty));
+        self.checker.state.literals.lookups(&asked)?;
+        let mut given: Vec<CheckedType> = Vec::new();
+        for entry in self.trait_impls(&[(ty.clone(), Substitution::new())], bound) {
+            let Some((_, arguments)) = self.impl_header(entry, *declaration, ty) else { continue };
+            let own = Self::argument_types(&arguments);
+            if own.has_param() {
+                return None;
+            }
+            given.push(own);
+        }
+        let literals = &mut self.checker.state.literals;
+        let mut taking: Vec<CheckedType> = given.iter().filter(|own| literals.takes_as(&asked, own)).cloned().collect();
+        if taking.is_empty() && literals.holds_open_integer(&asked) && !literals.skips_values() {
+            // a literal whose values no `impl` holds is skipped: its type alone is weighed (§1.4.9)
+            literals.skip_values(true);
+            taking = given.into_iter().filter(|own| literals.takes_as(&asked, own)).collect();
+            literals.skip_values(false);
+        }
+        Some((asked, taking))
+    }
+
+    /// The types among a trait's arguments `values`, as one tuple, a constant read as `()`: what a choice compares by position.
+    fn argument_types(values: &[GenericValue]) -> CheckedType {
+        CheckedType::Tuple(values.iter().map(|value| match value {
+            GenericValue::Type(ty) => ty.clone(),
+            _ => CheckedType::Unit,
+        }).collect())
+    }
+
     /// Whether the `impl` `entry` takes `ty`, whose float literals' open widths are inference variables: its parameters
-    /// learned from `ty`, its self type unified with `ty` (`FloatVariables::takes_as`). The self type it reads `ty` as and its
+    /// learned from `ty`, its self type unified with `ty` (`LiteralVariables::takes_as`). The self type it reads `ty` as and its
     /// parameters' values when it does; anything that is no `impl` (a derive) takes `ty` as it is.
     pub(in crate::types) fn impl_takes(&mut self, entry: DeclarationId, ty: &CheckedType) -> Option<(CheckedType, Substitution)> {
         let design = self.checker.state.design;
-        let read = self.checker.state.floats.read_for_choice(ty);
+        let read = self.checker.state.literals.read_for_choice(ty);
         let DeclarationKind::Impl(data) = &design.declaration_data(entry).kind else { return Some((read, Substitution::new())) };
         let declared = self.checker.expressions().lower_type_quietly(data.self_value_type)?;
         let signature = GenericSignature::of(design, entry);
@@ -196,7 +233,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         inference.unify(&declared, &read);
         let arguments_of = inference.found().clone();
         let own = arguments_of.apply(&declared);
-        self.checker.state.floats.takes_as(ty, &own).then_some((own, arguments_of))
+        self.checker.state.literals.takes_as(ty, &own).then_some((own, arguments_of))
     }
 
     /// Whether the `impl` `entry` of the trait `decl` gives `ty` the arguments `asked`: its self type fits `ty` (`impl A for W<2>`

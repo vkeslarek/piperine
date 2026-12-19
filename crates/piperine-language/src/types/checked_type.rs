@@ -50,6 +50,11 @@ pub enum CheckedType {
         /// The width supplied by the instantiation.
         width: ConstTerm,
     },
+    /// The type of an unsuffixed integer literal whose sign and width no use has fixed yet (`{integer}`, §1.4.2, §1.4.4): the
+    /// number is its inference variable. A use that fixes the sign alone makes it `Int<_>` or `UInt<_>` (a `GenericInteger`
+    /// whose width is the same variable); one that fixes the type makes it that integer type; the end of the body gives it
+    /// the default `i32`.
+    OpenInteger(u32),
     /// An enum of unit variants deriving `Repr`, by its declaration.
     Enum(Nominal),
     /// `(A, B, ..)` (§1.2.4), and `(A,)` of one field.
@@ -245,6 +250,8 @@ impl CheckedType {
             (CheckedType::GenericInteger { signed, .. }, CheckedType::UnsignedInteger(_)) | (CheckedType::UnsignedInteger(_), CheckedType::GenericInteger { signed, .. }) if !signed => true,
             (CheckedType::GenericInteger { signed, .. }, CheckedType::Integer(_)) | (CheckedType::Integer(_), CheckedType::GenericInteger { signed, .. }) if *signed => true,
             (CheckedType::GenericFloat { width: found }, CheckedType::GenericFloat { width: wanted }) => Length::Generic(found.clone()).fits(&Length::Generic(wanted.clone())),
+            // an integer literal's open type agrees with every integer type: the variables' table judges its sign and values
+            (CheckedType::OpenInteger(_), other) | (other, CheckedType::OpenInteger(_)) => other.is_integer(),
             // a width an instantiation has not given yet agrees with every float; a number that is no float width with none
             (CheckedType::GenericFloat { width }, other) | (other, CheckedType::GenericFloat { width }) if !matches!(width, ConstTerm::Value(_)) => other.is_float(),
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)),
@@ -323,17 +330,18 @@ impl CheckedType {
         }
     }
 
-    /// The float width variables (§1.4.4) the type holds, in the order met: the open widths of float literals.
+    /// The literal variables (§1.4.4) the type holds, in the order met: the open widths of float literals and the open types of
+    /// integer literals.
     pub fn inferred_widths(&self) -> Vec<u32> {
         let mut found = Vec::new();
         self.collect_inferred_widths(&mut found);
         found
     }
 
-    /// Adds the float width variables of the type to `found`.
+    /// Adds the literal variables of the type to `found`.
     fn collect_inferred_widths(&self, found: &mut Vec<u32>) {
         match self {
-            CheckedType::GenericFloat { width: ConstTerm::Inferred(variable) } => found.push(*variable),
+            CheckedType::GenericFloat { width: ConstTerm::Inferred(variable) } | CheckedType::GenericInteger { width: ConstTerm::Inferred(variable), .. } | CheckedType::OpenInteger(variable) => found.push(*variable),
             CheckedType::Fn(params, ret, _) => {
                 params.iter().for_each(|param| param.collect_inferred_widths(found));
                 ret.collect_inferred_widths(found);
@@ -353,8 +361,8 @@ impl CheckedType {
     /// Whether a type parameter is mentioned anywhere in the type, an argument and a length included.
     pub fn has_param(&self) -> bool {
         match self {
-            // the open width of a float literal is an inference variable, not a parameter
-            CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } => false,
+            // the open width of a literal is an inference variable, not a parameter
+            CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } | CheckedType::GenericInteger { width: ConstTerm::Inferred(_), .. } | CheckedType::OpenInteger(_) => false,
             CheckedType::Param(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } => true,
             CheckedType::Fn(params, ret, _) => params.iter().any(CheckedType::has_param) || ret.has_param(),
             CheckedType::Range { element: inner, .. } | CheckedType::Iterator { element: inner, .. } | CheckedType::Carrier { value: inner, .. } => inner.has_param(),
@@ -620,7 +628,13 @@ impl CheckedType {
 
     /// Whether this is `UInt<N>` or `Int<N>`.
     pub fn is_integer(&self) -> bool {
-        matches!(self, CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. })
+        matches!(self, CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_))
+    }
+
+    /// Whether this is the type of an unsuffixed integer literal whose sign or width no use has fixed yet (`{integer}`,
+    /// `Int<_>`, `UInt<_>`, §1.4.4).
+    pub fn is_open_integer(&self) -> bool {
+        matches!(self, CheckedType::OpenInteger(_) | CheckedType::GenericInteger { width: ConstTerm::Inferred(_), .. })
     }
 
     /// The float type of `width` bits, `None` unless `width` is 16, 32, 64 or 128.
@@ -713,7 +727,7 @@ impl CheckedType {
 
     /// Whether this type is an integer or a float, of a width or of a width a parameter names.
     pub fn is_number_type(&self) -> bool {
-        self.is_number_width_type() || matches!(self, CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. })
+        self.is_number_width_type() || matches!(self, CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::GenericFloat { .. })
     }
 
     /// Whether this type is an integer or a float of a width, the types an `impl` of the family (`impl Float<16>`) is written for.
@@ -725,7 +739,7 @@ impl CheckedType {
     /// node, a module or an event is not.
     pub fn is_value(&self) -> bool {
         match self {
-            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::Unit | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Enum(_) | CheckedType::Struct(_) | CheckedType::Str => true,
+            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::Unit | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::GenericFloat { .. } | CheckedType::Enum(_) | CheckedType::Struct(_) | CheckedType::Str => true,
             CheckedType::Array(inner, _) => inner.is_value(),
             CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. } => element.is_value(),
             CheckedType::Tuple(items) => items.iter().all(CheckedType::is_value),
@@ -783,6 +797,19 @@ impl CheckedType {
         }
     }
 
+    /// The name of a number of a family (`Int<N>`, `UInt<N>`, `Float<N>`) or of an open literal's type, which is named by the type
+    /// it has when nothing fixes it (§1.4.2, §1.4.9): `i32` (`u32` once only its sign is fixed) and `f64`.
+    fn number_family_name(&self, design: &Design) -> String {
+        match self {
+            CheckedType::OpenInteger(_) | CheckedType::GenericInteger { signed: true, width: ConstTerm::Inferred(_) } => "i32".to_string(),
+            CheckedType::GenericInteger { signed: false, width: ConstTerm::Inferred(_) } => "u32".to_string(),
+            CheckedType::GenericInteger { signed, width } => format!("{}<{}>", if *signed { "Int" } else { "UInt" }, Length::Generic(width.clone()).name(design)),
+            CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } => "f64".to_string(),
+            CheckedType::GenericFloat { width } => format!("Float<{}>", Length::Generic(width.clone()).name(design)),
+            other => other.name(design),
+        }
+    }
+
     /// The type as a model author writes it, for messages.
     pub fn name(&self, design: &Design) -> String {
         match self {
@@ -803,10 +830,7 @@ impl CheckedType {
             }
             CheckedType::UnsignedInteger(n) => format!("u{n}"),
             CheckedType::Integer(n) => format!("i{n}"),
-            CheckedType::GenericInteger { signed, width } => format!("{}<{}>", if *signed { "Int" } else { "UInt" }, Length::Generic(width.clone()).name(design)),
-            // a float literal's type still open is named by the type it has when nothing fixes it (§1.4.2)
-            CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } => "f64".to_string(),
-            CheckedType::GenericFloat { width } => format!("Float<{}>", Length::Generic(width.clone()).name(design)),
+            CheckedType::OpenInteger(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } => self.number_family_name(design),
             CheckedType::Enum(_) => self.source_name(design),
             CheckedType::Tuple(items) => {
                 let names: Vec<String> = items.iter().map(|t| t.name(design)).collect();

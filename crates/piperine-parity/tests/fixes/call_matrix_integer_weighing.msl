@@ -1,0 +1,20 @@
+// The six rows of merge point 4g round 6 as cells of the call matrix (§1.4.9, T539): an integer literal in an impl choice
+// beside an open float receiver, weighed by every integer type its value fits.
+struct G<T> { v: T }
+trait Sp<N> { fn sp(self, n: N) -> f64; }
+impl Sp<u8> for G<f32> { fn sp(self, n: u8) -> f64 { 32.0 } }
+impl Sp<i32> for G<f64> { fn sp(self, n: i32) -> f64 { 64.0 } }
+trait Sd<N> { fn kd(self) -> f64; fn sd(self, n: N) -> f64 { self.kd() } }
+impl Sd<u8> for G<f32> { fn kd(self) -> f64 { 32.0 } }
+impl Sd<i32> for G<f64> { fn kd(self) -> f64 { 64.0 } }
+impl Add<u8, f64> for G<f32> { fn add(self, o: u8) -> f64 { 32.0 } }
+impl Add<i32, f64> for G<f64> { fn add(self, o: i32) -> f64 { 64.0 } }
+struct G1<T> { v: T }
+trait So { fn s(self, n: u8) -> f64; }
+impl So for G1<f32> { fn s(self, n: u8) -> f64 { n as f64 } }
+struct G2<T> { v: T }
+trait St { fn s(self, n: (u8, f64)) -> f64; }
+impl St for G2<f32> { fn s(self, n: (u8, f64)) -> f64 { n.1 } }
+trait Sm { fn s(self, o: Self, n: u8) -> f64; }
+impl Sm for G<f32> { fn s(self, o: G<f32>, n: u8) -> f64 { 32.0 } }
+impl Sm for G<f64> { fn s(self, o: G<f64>, n: u8) -> f64 { 64.0 } }

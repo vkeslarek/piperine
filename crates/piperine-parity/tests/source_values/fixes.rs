@@ -762,3 +762,43 @@ fn a_generic_default_over_a_blanket_impl_reads_its_arguments() {
         assert_eq!(committed, vec![(NS, CarrierBytes::real(555_555.0))], "{file}: the reaction commits the same value at the first rising edge");
     }
 }
+
+impl FixesReadings {
+    /// Asserts each row `a<k>` of BenchP and BenchB and `lv<k>` of BenchD of every file in `files` has the value `values[k - 1]`.
+    fn assert_rows(files: &[&str], values: &[f64]) {
+        for file in files {
+            for (row, value) in values.iter().enumerate() {
+                let node = format!("a{}", row + 1);
+                for top in ["BenchP", "BenchB"] {
+                    ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, &format!("v({node})"), Coordinate::OperatingPoint), *value, Self::node_op(file, top, &node));
+                }
+                let committed = Self::first_commit(file, "BenchD", &format!("BenchD.lv{}", row + 1));
+                assert_eq!(committed, vec![(NS, CarrierBytes::real(*value))], "{file} row {}: the reaction commits the same value", row + 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn integer_literals_take_the_impl_their_width_settles() {
+    // §1.4.9 (T539): an unsuffixed integer literal is an inference variable weighed by every integer type its value fits, in a
+    // param value, an analog body and a reaction, the items before and after the modules. With `Lift<u8>` and `Lift<i64>` (the
+    // `i64` impl adds 100): `-3` (97), `3 + 1` (104, an `Int<_>`) and `300` (400) take the `i64` impl; `-3` as the amount of a
+    // shift with `Shl<u8>` and `Shl<i64>` (97); `1u8 << 9` is 0 (5); a `fold` over `u8` with a literal `init` (6); `-3` into the
+    // one `Lift<i8>` (-3); a `let` the later use settles at `u8` (200) and at `u32` by `+=` (5); and with `Tk<u8>` and `Tk<i32>`
+    // the default `i32` decides `7` and `300` fits it alone (32 + 3 200); a literal in a bound's arguments (`T: Tb<N>`) takes the
+    // one impl `Tb<u8>` (8), and a float literal the one `Tf<f32>` (32; both were `P0004`, the literal defaulted past the impl)
+    let values = [97.0, 104.0, 400.0, 97.0, 5.0, 6.0, -3.0, 200.0, 5.0, 3_232.0, 8.0, 32.0];
+    FixesReadings::assert_rows(&["integer_literals.msl", "integer_literals_after.msl"], &values);
+}
+
+#[test]
+fn an_integer_literal_is_weighed_by_every_type_it_fits() {
+    // §1.4.9 (T539, the six rows of merge point 4g round 6): beside an open float receiver, an integer literal is weighed by every
+    // integer type its value fits. `7` fits `u8` and `i32`, so with `Sp<u8> for G<f32>` and `Sp<i32> for G<f64>` the default
+    // `i32` decides (64), by a written method, a trait default and the operator `+` alike; one impl with an `n: u8` takes `7`
+    // (7) and the tuple `(7, 2.5)` (2.5); two impls whose `n` is `u8` both are chosen by the other argument (32 + 640). In a
+    // param value, an analog body and a reaction, the impls in both orders
+    let values = [64.0, 64.0, 64.0, 7.0, 2.5, 672.0];
+    FixesReadings::assert_rows(&["integer_weighing.msl", "integer_weighing_reversed.msl"], &values);
+}
