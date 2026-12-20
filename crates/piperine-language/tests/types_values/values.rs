@@ -528,9 +528,10 @@ fn a_borrow_outside_a_call_argument_is_not_e0102() {
 
 #[test]
 fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0122() {
-    // PI-12 AC 3 (§3 table, §6): a named function that reaches `emit`, called in a module body or a const context, is
-    // `E0122` naming the function and its class; `emit` written there is `E0601`, and the same call is allowed in `analog`
-    // reactions (`types_events`).
+    // PI-12 AC 3 (§3 table, §6), re-pinned by spec-closure T211: a named function that reaches `emit`, called in a module body
+    // or a const context, is `E0601` (the effect *emits*, Appendix B.2.1), as `emit` written there is, and the message names
+    // the chain of functions; the same call is allowed in `analog` and in reactions (`types_events`). The test keeps its name,
+    // which the ledgers of earlier features cite.
     let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn through(x: f64) -> f64 { note(x) }\n";
     for (src, at) in [
         (format!("{items}module Top() {{ let y = note(1.0); }}"), "note(1.0)"),
@@ -539,11 +540,12 @@ fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0122() {
     ] {
         // `emit` is a `std` function: the source is checked over the standard library
         let found = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&found), ["E0122"], "{src}");
+        assert_eq!(CheckedSource::codes(&found), ["E0601"], "{src}");
         assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
         let message = &found[0].diagnostic.message;
         assert!(message.contains("`note`") || message.contains("`through`"), "names the function: {message}");
-        assert!(message.contains("emitting"), "names the class: {message}");
+        assert!(message.contains("`emit`"), "names the effect: {message}");
+        assert!(!message.contains("emitting"), "the word `emitting` leaves the message: {message}");
     }
 }
 

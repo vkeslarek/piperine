@@ -79,8 +79,6 @@ spec-closure	C174	run lang-elab-structure names no test structure::eval07_ac4_re
 spec-closure	C175	run lang-elab-values names no test number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation
 spec-closure	C185	run parity-values names no test elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over
 spec-closure	C186	run lang-spec names no test text_decisions::eval09_ac2_name_three_exposures_remain_powi_cached_device
-spec-closure	C189	run lang-types-analog names no test stages::stage02_ac1_track_one_effect_through_calls_expression_emits
-spec-closure	C190	run lang-types-analog names no test stages::stage02_ac2_emit_written_reached_through_function_outside_reaction
 spec-closure	C191	run lang-types-analog names no test positions::stage03_ac1_expression_exceeds_stage_position_admits_report_code
 spec-closure	C192	run lang-types-analog names no test positions::stage03_ac2_not_raise_e0122_cases_carry_code_position
 spec-closure	C193	run lang-types-analog names no test positions::stage03_ac3_function_impl_module_called_judge_what_reads

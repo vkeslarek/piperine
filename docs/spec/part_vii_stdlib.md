@@ -2955,11 +2955,15 @@ impl RecordValue for str {}
 ```rust
 /// Write one record to `stream` (§19): its fields are the call's, in the order written, and its stream a text known at
 /// elaboration.
-pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);
+pub extern "intrinsic" fn emit<F: RecordFields>(
+    #[stage(const)]
+    stream: str,
+    ..fields: F,
+);
 ```
 
 1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
-2. The stream is a text known at elaboration (§1.2.9); one that is not is `E0602`.
+2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0602` (Appendix B.2.1, row 5). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
 3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15).
 
 ### 22.10 Arrays, ranges and iterators

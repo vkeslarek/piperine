@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};
+use crate::pom::{LanguageItem, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::stack::Stack;
 use crate::types::{Callee, CheckedType, Types};
 
@@ -38,22 +38,48 @@ enum StageCause {
     Through(DeclarationId),
 }
 
-/// The stage of an expression and why it has it.
+/// Why an expression has the effect *emits* (P4.2): the one effect, tracked through calls beside the stage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::types) enum EmitCause {
+    /// A part of the compound expression emits.
+    Part(BodyExpressionId),
+    /// The expression calls the declaration that writes a record.
+    Called(DeclarationId),
+    /// The expression calls a declaration whose body, or the closure it holds, emits.
+    Through(DeclarationId),
+}
+
+/// The stage of an expression and why it has it, and whether it emits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Staged {
     /// The latest stage of what the expression reads.
     stage: Stage,
     /// What set it.
     cause: StageCause,
+    /// Why it emits; `None` when nothing it calls does.
+    emits: Option<EmitCause>,
 }
 
 impl Staged {
     /// The stage of an expression that reads nothing later than `const`.
-    const CONST: Staged = Staged { stage: Stage::Const, cause: StageCause::Nothing };
+    const CONST: Staged = Staged { stage: Stage::Const, cause: StageCause::Nothing, emits: None };
 
-    /// The later of the two; on a tie the first, so the cause kept is the first part of the latest stage.
+    /// The later of the two; on a tie the first, so the cause kept is the first part of the latest stage. The effect is
+    /// the first one either has.
     fn latest(self, other: Staged) -> Staged {
-        if other.stage > self.stage { other } else { self }
+        let emits = self.emits.or(other.emits);
+        let kept = if other.stage > self.stage { other } else { self };
+        Staged { emits, ..kept }
+    }
+
+    /// The same stage, without the effect: a read of a name is no call.
+    fn without_effect(self) -> Staged {
+        Staged { emits: None, ..self }
+    }
+
+    /// The same stage, emitting for `cause` when it did not emit already.
+    fn emitting(self, cause: EmitCause) -> Staged {
+        Staged { emits: self.emits.or(Some(cause)), ..self }
     }
 }
 
@@ -65,6 +91,8 @@ struct ValueStage {
     stage: Stage,
     /// The last root of that stage; `None` when the value is `const`.
     root: Option<BodyExpressionId>,
+    /// The first root that emits.
+    emitting_root: Option<BodyExpressionId>,
 }
 
 /// One step of the chain from an expression to what sets its stage (P4.3: the message of a position names the chain).
@@ -94,6 +122,34 @@ impl StageTable {
     /// The stage of `expr`; `None` for an expression the inference did not reach.
     pub(in crate::types) fn stage(&self, expr: BodyExpressionId) -> Option<Stage> {
         self.expressions.get(&expr).map(|staged| staged.stage)
+    }
+
+    /// Why `expr` emits; `None` when it does not.
+    pub(in crate::types) fn emission(&self, expr: BodyExpressionId) -> Option<EmitCause> {
+        self.expressions.get(&expr).and_then(|staged| staged.emits)
+    }
+
+    /// The chain from `expr` to the call of `emit` it reaches, outermost first: each declaration read through, then the leaf.
+    pub(in crate::types) fn emit_chain(&self, expr: BodyExpressionId) -> Vec<StageLink> {
+        let mut links = Vec::new();
+        let mut visited = BTreeSet::new();
+        let mut at = expr;
+        while visited.insert(at) {
+            match self.emission(at) {
+                None => break,
+                Some(EmitCause::Part(part)) => at = part,
+                Some(EmitCause::Called(declaration)) => {
+                    links.push(StageLink::Leaf { expression: at, declaration });
+                    break;
+                }
+                Some(EmitCause::Through(declaration)) => {
+                    links.push(StageLink::Through(declaration));
+                    let Some(emitting_root) = self.values.get(&declaration).and_then(|value| value.emitting_root) else { break };
+                    at = emitting_root;
+                }
+            }
+        }
+        links
     }
 
     /// The chain from `expr` to what sets its stage, outermost first: each declaration read through, then the leaf. Empty
@@ -173,9 +229,13 @@ impl<'a, 'd> StageInference<'a, 'd> {
         let mut staged = self.own(expr);
         let declared = self.called(expr).is_some_and(|callee| StageContract::of(design, callee).result().is_some());
         for part in BodyWalk::new(design).expression_children(&design.expression_node(expr).kind) {
-            let stage = self.staged(part).stage;
+            let part_staged = self.staged(part);
+            let stage = part_staged.stage;
             if !declared {
-                staged = staged.latest(Staged { stage, cause: StageCause::Part(part) });
+                staged = staged.latest(Staged { stage, cause: StageCause::Part(part), emits: None });
+            }
+            if part_staged.emits.is_some() {
+                staged = staged.emitting(EmitCause::Part(part));
             }
         }
         staged
@@ -183,7 +243,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
 
     /// The stage `expr` has of its own: the later of what the declaration it names carries and what the one it calls does.
     fn own(&mut self, expr: BodyExpressionId) -> Staged {
-        let named = self.named(expr).map_or(Staged::CONST, |declaration| self.carried(declaration));
+        let named = self.named(expr).map_or(Staged::CONST, |declaration| self.carried(declaration).without_effect());
         let called = self.called(expr).map_or(Staged::CONST, |declaration| self.contract(declaration));
         named.latest(called)
     }
@@ -222,17 +282,35 @@ impl<'a, 'd> StageInference<'a, 'd> {
             return self.through(declaration, vec![value]);
         }
         match &self.design.declaration_data(declaration).kind {
-            DeclarationKind::Param(_) => Staged { stage: Stage::Param, cause: StageCause::Declared(declaration) },
+            DeclarationKind::Param(_) => Staged { stage: Stage::Param, cause: StageCause::Declared(declaration), emits: None },
             DeclarationKind::Const(constant) => constant.value.map_or(Staged::CONST, |value| self.through(declaration, vec![value])),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.carrier(declaration),
             _ => Staged::CONST,
         }
     }
 
-    /// The stage a call of `declaration` carries, its arguments aside.
+    /// The stage a call of `declaration` carries, its arguments aside, and the effect it has: it emits when it writes a
+    /// record, or when the body it runs, or the closure its binding holds, does.
     fn contract(&mut self, declaration: DeclarationId) -> Staged {
+        let staged = self.contract_stage(declaration);
+        if self.design.language_items().item(declaration).is_some_and(LanguageItem::writes_record) {
+            return staged.emitting(EmitCause::Called(declaration));
+        }
+        match self.bindings.value_of(declaration) {
+            Some(value) if matches!(self.design.expression_node(value).kind, BodyExpressionKind::Closure { .. }) => {
+                match self.through(declaration, vec![value]).emits {
+                    Some(cause) => staged.emitting(cause),
+                    None => staged,
+                }
+            }
+            _ => staged,
+        }
+    }
+
+    /// The stage a call of `declaration` carries, its arguments aside.
+    fn contract_stage(&mut self, declaration: DeclarationId) -> Staged {
         if let Some(stage) = StageContract::of(self.design, declaration).result() {
-            return Staged { stage, cause: StageCause::Declared(declaration) };
+            return Staged { stage, cause: StageCause::Declared(declaration), emits: None };
         }
         let design = self.design;
         match &design.declaration_data(declaration).kind {
@@ -256,11 +334,15 @@ impl<'a, 'd> StageInference<'a, 'd> {
                     return Staged::CONST;
                 }
                 let outer = std::mem::take(&mut self.recursive_reads);
-                let mut value = ValueStage { stage: Stage::Const, root: None };
+                let mut value = ValueStage { stage: Stage::Const, root: None, emitting_root: None };
                 for root in roots {
-                    let stage = self.staged(root).stage;
+                    let staged = self.staged(root);
+                    let stage = staged.stage;
+                    if value.emitting_root.is_none() && staged.emits.is_some() {
+                        value.emitting_root = Some(root);
+                    }
                     if stage >= value.stage && stage > Stage::Const {
-                        value = ValueStage { stage, root: Some(root) };
+                        value = ValueStage { root: Some(root), stage, ..value };
                     }
                 }
                 self.open.remove(&declaration);
@@ -273,9 +355,10 @@ impl<'a, 'd> StageInference<'a, 'd> {
                 value
             }
         };
+        let emits = value.emitting_root.map(|_| EmitCause::Through(declaration));
         match value.stage {
-            Stage::Const => Staged::CONST,
-            stage => Staged { stage, cause: StageCause::Through(declaration) },
+            Stage::Const => Staged { emits, ..Staged::CONST },
+            stage => Staged { stage, cause: StageCause::Through(declaration), emits },
         }
     }
 
@@ -284,7 +367,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     fn carrier(&self, declaration: DeclarationId) -> Staged {
         let Some(CheckedType::Carrier { nature, .. }) = self.types.carrier(declaration).map(CheckedType::innermost) else { return Staged::CONST };
         match self.nature_stage(*nature) {
-            Some(stage) => Staged { stage, cause: StageCause::Declared(declaration) },
+            Some(stage) => Staged { stage, cause: StageCause::Declared(declaration), emits: None },
             None => Staged::CONST,
         }
     }

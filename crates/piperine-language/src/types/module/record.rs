@@ -83,19 +83,11 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The rules of the site `expr`, with the literal stream `stream` and the typed `fields`: written
-    /// in a reaction, in `analog` or in a `fn` (`E0601`); never on a reserved stream (`E0603`). A site whose stream is a literal is kept for
+    /// The rules of the site `expr`, with the literal stream `stream` and the typed `fields`: never on a reserved stream (`E0603`); where it may stand at all is the effect judge's (`E0601`). A site whose stream is a literal is kept for
     /// the conflicts between sites (§19 rule 12).
     fn record_site(&mut self, expr: BodyExpressionId, stream: Option<String>, fields: Vec<(String, CheckedType, Span)>) {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        match self.state.values.context() {
-            TypeCheckContext::Reaction | TypeCheckContext::Analog | TypeCheckContext::Function => {}
-            TypeCheckContext::Module | TypeCheckContext::Const => {
-                let message = "`emit` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)".to_string();
-                self.coded(file, "E0601", span, message, "`emit` out of place");
-            }
-        }
         let Some(name) = stream else { return };
         // `sim` and `checks` are written by `finish` and `check` alone (§19 rule 4)
         if ReservedStream::named(&name).is_some() {
@@ -121,7 +113,7 @@ impl ModuleTyping<'_, '_> {
 
     /// A call of `function`, which may reach `emit`: from `analog` it writes neither `sim` nor `checks`
     /// (`E0603`). Where an emitting call may not stand at all, in a definition, a body `let` or a const
-    /// context, it is `E0122` (`refuse_outside_class`); `E0601` is `emit` written directly (§19 rule 10).
+    /// context, it is `E0601` (the effect judge, `types/stage/effect.rs`).
     pub(in crate::types) fn emitting_call(&mut self, expr: BodyExpressionId, function: DeclarationId) {
         let streams = self.function_streams(function);
         if streams.is_empty() {

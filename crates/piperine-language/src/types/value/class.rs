@@ -21,12 +21,11 @@ impl FunctionClass {
     }
 
     /// The name of the first class of `self` that a call written in `context` does not allow
-    /// (§3 table: a solve-reading body is callable where the solve is running, an emitting one in
-    /// a reaction or in `analog`); `None` when the call is allowed.
+    /// (§3 table: a solve-reading body is callable where the solve is running; where an emitting one may
+    /// stand is the effect judge's); `None` when the call is allowed.
     pub(super) fn refused_in(self, context: TypeCheckContext) -> Option<&'static str> {
         match context {
             TypeCheckContext::Const if self.solve_reading => Some("solve-reading"),
-            TypeCheckContext::Const | TypeCheckContext::Module if self.emitting => Some("emitting"),
             _ => None,
         }
     }

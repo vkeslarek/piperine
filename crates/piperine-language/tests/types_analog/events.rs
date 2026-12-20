@@ -442,15 +442,16 @@ fn a_field_type_conflict_is_e0605() {
 #[test]
 fn emit_where_it_is_not_allowed_is_e0601() {
     // DIG-05 AC 14 (§19 rule 10): `emit` reached from a definition, a module-body `let` or a const
-    // context is `E0601`, at the emit; a function that calls it, at the call, is `E0122` (params-and-io PI-12
-    // AC 3, §3 and §6: `E0601` is `emit` written directly; the library's `require` is a named function over `emit`).
+    // context is `E0601`, at the emit; a function that calls it, at the call, is `E0601` too (the effect *emits* of
+    // Appendix B.2.1, carried through calls: spec-closure T211; the library's `require` is a named function over `emit`).
     let items = "fn check(ok: bool) -> bool { require(\"c\", ok); ok }\n";
     for (src, at, code) in [
-        (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = check(a); }}"), "check(a)", "E0122"),
-        (format!("{items}module Top(in a: Bit) {{ let x = check(a); }}"), "check(a)", "E0122"),
-        (format!("{items}const C: bool = check(true);\nmodule Top() {{ k: bool = C; }}"), "check(true)", "E0122"),
+        (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = check(a); }}"), "check(a)", "E0601"),
+        (format!("{items}module Top(in a: Bit) {{ let x = check(a); }}"), "check(a)", "E0601"),
+        (format!("{items}const C: bool = check(true);\nmodule Top() {{ k: bool = C; }}"), "check(true)", "E0601"),
         (format!("module Top(in a: Bit) {{ let x = emit(\"s\", f: 1.0); }}"), "emit(\"s\", f: 1.0)", "E0601"),
-        (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = !require(\"c\", true); }}"), "require(\"c\", true)", "E0122"),
+        // the operand is a `bool` function, so the only fault is the emission (`require` gives `()`, a second fault the effect judge reports after)
+        (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = !check(true); }}"), "check(true)", "E0601"),
     ] {
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d)[0], code, "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());

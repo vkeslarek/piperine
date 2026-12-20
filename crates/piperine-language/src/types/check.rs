@@ -20,7 +20,7 @@ use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::pattern::PatternTyping;
-use super::stage::StageInference;
+use super::stage::{EmissionJudge, StageInference};
 use super::{CheckedType, Types};
 
 /// Where the expression being checked is written: the §14 table allows a core primitive by it.
@@ -181,6 +181,7 @@ impl<'d> Checker<'d> {
         }
         self.modules().report_unread_template_locals();
         self.modules().judge_node_choices();
+        EmissionJudge::new(&mut self).judge();
         if !self.state.diagnostics.list.is_empty() {
             return Err(self.sorted_diagnostics());
         }
@@ -207,6 +208,7 @@ impl<'d> Checker<'d> {
             self.reach(*item);
         }
         self.drain();
+        EmissionJudge::new(&mut self).judge();
         self.generic_lists_of_types();
         self.sorted_diagnostics()
     }

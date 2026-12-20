@@ -62,6 +62,7 @@ crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::result_type
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedPort::bundle_view	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/types/result_table.rs::Types::drive_impl	-
 crates/piperine-language/src/types/result_table.rs::Types::stage_chain	kept: the chain from an expression to what sets its stage, which the stage judge names in the message of a position (P4.3, T213)
+crates/piperine-language/src/types/result_table.rs::Types::expression_emits	kept: whether an expression emits, which the effect judge reads through the stage table and a host of the checker may ask (P4.2)
 crates/piperine-language/src/types/result_table.rs::Types::written_instantiation	-
 crates/piperine-numbers/src/convert.rs::NumberConversion::signed_to_float	-
 crates/piperine-numbers/src/convert.rs::NumberConversion::unsigned_to_float	-

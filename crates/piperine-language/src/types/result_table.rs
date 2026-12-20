@@ -457,6 +457,17 @@ impl<'d> Types<'d> {
         self.stages.stage(expr)
     }
 
+    /// Whether `expr` has the effect *emits* (P4.2): it calls `emit`, or a function, method or closure whose body does.
+    pub fn expression_emits(&self, expr: BodyExpressionId) -> bool {
+        self.stages.emission(expr).is_some()
+    }
+
+    /// The chain from `expr` to the call of `emit` it reaches, outermost first: each function read through, then the leaf
+    /// (the call of `emit` itself). Empty for an expression that does not emit.
+    pub fn emit_chain(&self, expr: BodyExpressionId) -> Vec<super::StageLink> {
+        self.stages.emit_chain(expr)
+    }
+
     /// The chain from `expr` to what sets its stage, outermost first: each `let`, `const`, function or module read through,
     /// then the expression that names or calls the declaration carrying the stage. Empty for a `const` expression.
     pub fn stage_chain(&self, expr: BodyExpressionId) -> Vec<super::StageLink> {

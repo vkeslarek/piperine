@@ -21,4 +21,8 @@ impl RecordValue for str {}
 
 /// Write one record to `stream` (§19): its fields are the call's, in the order written, and its stream a text known at
 /// elaboration.
-pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);
+pub extern "intrinsic" fn emit<F: RecordFields>(
+    #[stage(const)]
+    stream: str,
+    ..fields: F,
+);

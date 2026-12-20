@@ -70,6 +70,19 @@ impl StagedSource {
             .collect()
     }
 
+    /// The chain of the effect of `expr` as names: each function read through, then `name at `text`` for the call of `emit`.
+    fn emit_chain_names(design: &Design, types: &Types, src: &str, expr: piperine_language::pom::BodyExpressionId) -> Vec<String> {
+        let name = |declaration: piperine_language::pom::DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        types
+            .emit_chain(expr)
+            .iter()
+            .map(|link| match link {
+                StageLink::Through(declaration) => name(*declaration),
+                StageLink::Leaf { expression, declaration } => format!("{} at `{}`", name(*declaration), &src[design.expression_node(*expression).span.range()]),
+            })
+            .collect()
+    }
+
     /// The stage of the one reached expression of `src` that reads as `text`.
     fn stage_of(design: &Design, types: &Types, src: &str, text: &str) -> Option<Stage> {
         let found = CheckedSource::expressions_reading(design, types, src, text);
@@ -255,4 +268,62 @@ fn stage04_ac3_not_derive_any_rule_namespace_std_core() {
     // a module of the `structure` namespace places by its stage: `ddt` is a `Structure` module, `last_accepted` too
     assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "ddt")).placement(), PlacementClass::Structure);
     assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "bound_step")).placement(), PlacementClass::Analog);
+}
+
+
+#[test]
+fn stage02_ac1_track_one_effect_through_calls_expression_emits() {
+    // STAGE-02 AC 1: an expression emits when it calls `emit`, directly or through a function, a method or a closure.
+    let src = "fn note(x: f64) -> f64 { emit(\"t\", v: x); x }\n\
+        fn through(x: f64) -> f64 { note(x) }\n\
+        fn quiet(x: f64) -> f64 { x + 1.0 }\n\
+        module Top(a: Electrical) { }\n\
+        analog for Top {\n\
+        let loud = |x: f64| { emit(\"c\", v: x); x };\n\
+        let soft = |x: f64| x;\n\
+        let n = note(1.0);\n\
+        let t = through(2.0) + 3.0;\n\
+        let q = quiet(4.0);\n\
+        let l = loud(5.0);\n\
+        let s = soft(6.0);\n\
+        }\n";
+    let design = StagedSource::design(&[], src);
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+    let emits = |text: &str| {
+        let found = CheckedSource::expressions_reading(&design, &types, src, text);
+        assert_eq!(found.len(), 1, "one expression `{text}`");
+        types.expression_emits(found[0])
+    };
+    assert!(emits("note(1.0)"), "a call of a function whose body writes `emit`");
+    assert!(emits("through(2.0)"), "through a function it calls");
+    assert!(emits("through(2.0) + 3.0"), "a compound expression emits when a part does");
+    assert!(emits("loud(5.0)"), "through a closure it holds");
+    assert!(!emits("quiet(4.0)"), "a function that never reaches `emit`");
+    assert!(!emits("soft(6.0)"), "a closure that never reaches `emit`");
+    assert!(!emits("3.0"), "a literal");
+    // the chain: each function read through, then the call of `emit`
+    let found = CheckedSource::expressions_reading(&design, &types, src, "through(2.0)");
+    let names: Vec<String> = StagedSource::emit_chain_names(&design, &types, src, found[0]);
+    assert_eq!(names, ["through", "note", "emit at `emit(\"t\", v: x)`"]);
+}
+
+#[test]
+fn stage02_ac2_emit_written_reached_through_function_outside_reaction() {
+    // STAGE-02 AC 2: `emit` written, or reached through a function, outside a reaction and `analog` is `E0601`, by the one
+    // rule, and the message of a call names the chain; in a reaction, in `analog` and in a `fn` it is no error.
+    let items = "fn note(x: f64) -> f64 { emit(\"t\", v: x); x }\nfn through(x: f64) -> f64 { note(x) }\n";
+    for (src, at, chain) in [
+        (format!("{items}module Top() {{ let y = emit(\"s\", f: 1.0); }}"), "emit(\"s\", f: 1.0)", None),
+        (format!("{items}module Top() {{ let y = through(1.0); }}"), "through(1.0)", Some("`through` calling `note`")),
+        (format!("{items}const C: f64 = note(1.0);\nmodule Top() {{ k: f64 = C; }}"), "note(1.0)", Some("`note`")),
+    ] {
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&found), ["E0601"], "{src}");
+        assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
+        if let Some(chain) = chain {
+            assert!(found[0].diagnostic.message.contains(chain), "{}", found[0].diagnostic.message);
+        }
+    }
+    let allowed = format!("{items}module Top(in clk: Bit, a: Electrical) {{ }}\ndigital for Top {{ on clk.rise() {{ through(1.0); emit(\"r\", f: 1.0); }} }}\nanalog for Top {{ note(2.0); }}");
+    CheckedSource::assert_standard_top_clean(&allowed, "Top");
 }

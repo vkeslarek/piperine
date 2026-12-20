@@ -43,6 +43,9 @@ pub(in crate::types) struct ValueTables {
     pub(super) closures: BTreeMap<BodyExpressionId, ClosureInfo>,
     /// The closure each local is bound to by `let` (the local's value is that closure).
     pub(super) closure_locals: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The calls written where `emit` may not stand, a module body or a const context: the effect judge asks each whether it
+    /// emits (`types/stage/effect.rs`).
+    pub(super) outside_emission: BTreeSet<BodyExpressionId>,
     /// The locals bound to a closure whose parameters wait for the first call to be typed.
     pub(super) pending_closures: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The function class of each function whose class is known.
@@ -180,6 +183,7 @@ impl Default for ValueTables {
             flow: ValueFlow::default(),
             closures: BTreeMap::new(),
             closure_locals: BTreeMap::new(),
+            outside_emission: BTreeSet::new(),
             pending_closures: BTreeMap::new(),
             classes: BTreeMap::new(),
             call_expected: BTreeMap::new(),
@@ -224,6 +228,18 @@ impl ValueTables {
     /// Set where the expression being checked is written, and give the place it was in.
     pub(in crate::types) fn replace_context(&mut self, context: TypeCheckContext) -> TypeCheckContext {
         std::mem::replace(&mut self.context, context)
+    }
+
+    /// Keep the call `expr` for the effect judge when it is written where `emit` may not stand.
+    pub(in crate::types) fn note_call_position(&mut self, expr: BodyExpressionId) {
+        if matches!(self.context, TypeCheckContext::Module | TypeCheckContext::Const) {
+            self.outside_emission.insert(expr);
+        }
+    }
+
+    /// The calls written where `emit` may not stand, in expression order.
+    pub(in crate::types) fn calls_outside_emission(&self) -> impl Iterator<Item = BodyExpressionId> + '_ {
+        self.outside_emission.iter().copied()
     }
 
     /// The declaration being checked.

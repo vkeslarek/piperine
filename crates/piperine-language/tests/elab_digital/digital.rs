@@ -925,11 +925,11 @@ fn an_event_function_with_an_arm_it_cannot_guard_is_refused_by_name() {
 #[test]
 fn an_event_function_that_emits_or_loops_without_end_is_refused_by_name() {
     // §3 rule 5 with §19 rule 10: a `fn` that calls `emit` is callable only in a reaction or `analog`, and an event
-    // function is called in an event position, so the checker refuses it with `E0122` before elaboration (the spec's table
-    // of where a `fn` is callable); a `while` has no finite reading at elaboration
+    // function is called in an event position, so the checker refuses it with `E0601`, the effect *emits* (Appendix B.2.1; re-pinned by
+    // spec-closure T211, it was `E0122`), before elaboration; a `while` has no finite reading at elaboration
     let emitting = "fn noisy(c: Bit) -> Event { emit(\"x\", a: 1); c.rise() }\n";
     let refused = Head::refusal(emitting, "noisy(clk)");
-    assert_eq!(SourceElaboration::codes(&refused), ["E0122"], "{refused:?}");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0601"], "{refused:?}");
     let looping = "fn spin(c: Bit) -> Event { while false { } c.rise() }\n";
     let refused = Head::refusal(looping, "spin(clk)");
     assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
