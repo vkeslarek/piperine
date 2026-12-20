@@ -1789,7 +1789,10 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 - **§3.7.8** **Method lookup, stated once** (P1.9). For `x.f(..)` with `x` of type `T`, the candidates are taken rank by
   rank and the first rank with a candidate decides: (1) the functions of the inherent `impl`s of `T`; (2) the functions of the
   traits implemented for `T`, the trait being in scope or not, by an `impl` the crate of the call can see (one written in that
-  crate or in a crate it depends on). If `x` is a reference that reads a value of type `V`, the same two ranks follow for `V`.
+  crate or in a crate it depends on). If `x` is a reference that reads a value of type `V`, the same two ranks follow for `V`. A trait `impl` whose self type an inherent `impl` with a function of that name is written for is never
+  reached by such a call, by the dot or by an owner path (`Self::k`, `G::<f32>::k`), since rank 1 decides for that type: it is no
+  candidate of the call and is left out of its signature check (spec amendment, pending user review). A generic trait `impl`
+  (`impl<T> Nm for G<T>`) that also reaches types no inherent `impl` covers stays a candidate for those.
   An `Event` in a guard or a reaction body takes that second step as a reference does (the ranks of `Event`, then those of
   `bool`). The candidates that several `impl`s of one trait give
   are narrowed by the one call check of §3.2.18 (the receiver, then the arguments, then the bounds), as an operator's right operand chooses its `impl` (`Shl<UInt<M>>`, `Shl<Int<M>>`);
