@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**579 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the elaboration lane of 4h added T577 to T580, 2026-12-19 (phase 4h), and its round 3 T581, 2026-12-19 (phase 4h); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**585 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the elaboration lane of 4h added T577 to T580, 2026-12-19 (phase 4h), and its round 3 T581, 2026-12-19 (phase 4h), and its round 5 T582 to T587, 2026-12-20, for finds outside 4h (T582 in 6g, T583 to T586 in 6c, T587 in 9d); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -147,11 +147,11 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246 | 16 |
 | 6b | Elaboration values and their IR form | T247–T252 | 6 |
-| 6c | Const contexts through the evaluator | T253–T265, T505 | 14 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T583–T586 | 18 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478 | 14 |
-| 6g | `analog` and the body | T290–T296 | 7 |
+| 6g | `analog` and the body | T290–T296, T582 | 8 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559 | 11 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
@@ -163,7 +163,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 9a | Phase 9 opens; warnings | T359–T369 | 11 |
 | 9b | The grammar is the boundary; `P` codes; messages | T370–T378 | 9 |
 | 9c | Streams are global; what a record carries | T379–T386 | 8 |
-| 9d | The refusal table's end state and the code guard | T387–T393 | 7 |
+| 9d | The refusal table's end state and the code guard | T387–T393, T587 | 8 |
 | 10a | Phase 10 opens; the instant and time | T394–T403 | 10 |
 | 10b | Verdicts, host params, run keys, the ABI, the solvers | T404–T416 | 13 |
 | 11a | Proof: re-runs, twins, galleries, Part V | T417–T440 | 24 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**569 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 144, 5: 29, 6: 83, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**575 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 144, 5: 29, 6: 88, 7: 40, 8: 31, 9: 36, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1293,17 +1293,25 @@ T255 -> T264
 T264 -> T265
 T263 -> T265
 T253 -> T505
+T253 -> T583
+T253 -> T584
+T253 -> T585
+T253 -> T586
+T583 -> T265
+T584 -> T265
+T585 -> T265
+T586 -> T265
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505 | — |
+| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T586 | — |
 | front end: syntax | T254 | T253 |
 | std | T255 | T254 |
-| front end: checker | T257 | T253 |
+| front end: checker | T257, T583, T585 | T253 |
 | piperine-parity | T263 | T262 |
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
-| front end: elaboration | T265 | T263, T264 |
+| front end: elaboration | T265 | T263, T264, T583, T584, T585, T586 |
 
 **Merge point 6c**: after T505, every lane of 6c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -1410,11 +1418,13 @@ T253 -> T295
 T287 -> T295
 T250 -> T296
 T293 -> T296
+T290 -> T582
+T582 -> T296
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T290, T291, T292, T293, T294, T295, T296 | — |
+| front end: elaboration | T290, T291, T292, T293, T294, T295, T582, T296 | — |
 
 **Merge point 6g**: after T296, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -1813,12 +1823,14 @@ T372 -> T393
 T374 -> T393
 T365 -> T393
 T382 -> T393
+T387 -> T587
+T587 -> T393
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: refusal table | T387 | — |
-| front-end tests and ledgers | T388, T389, T390, T391, T392, T393 | T387 |
+| front-end tests and ledgers | T388, T389, T390, T391, T392, T587, T393 | T387 |
 
 **Merge point 9d**: after T393, every lane of 9d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -9221,7 +9233,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **What**: Delete `elaboration/constants/evaluator*` (sixteen files) and `IntegerFolder` (`types/value/lengths.rs:72`); the tests of T109, T113 and T93 pass on the evaluator.
 **Where**: `crates/piperine-language/src/elaboration/constants/evaluator.rs`
-**Depends on**: T264, T263
+**Depends on**: T264, T263, T583, T584, T585, T586
 **Requirement**: EVAL-01
 **Touches**: front end
 **Executor**: Sonnet
@@ -9253,6 +9265,86 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-language/tests/elab_values/`
 **Gate**: Build; Run lang-elab-values; Run lang-spec
 **Commit**: `feat(lang): a cast to its own type folds in a const`
+
+---
+
+#### T583: Comparing two function values is a type error
+
+**What**: `h1 == h2`, and any comparison of two function values or of two values that hold one, is `P0001` in a param value, an analog body and a reaction (`v4h-elab4` round 4, pre-existing, the same at 8723cc22f). A function type has no `PartialEq` (§1.2.10, H.10), so the comparison is the `E0180` of an operator whose operand types it does not accept, from the check, in every position.
+**Where**: `crates/piperine-language/src/types/value/`, `crates/piperine-language/src/elaboration/constants/evaluator/comparison.rs`
+**Depends on**: T253
+**Requirement**: EVAL-04
+**Touches**: front end
+**Owner**: front end: checker lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::comparing_two_function_values_is_e0180` passes: `h1 == h2`, `(h1, 1.0) == (h2, 1.0)` and `S { g: h1 } == S { g: h1 }` are each `E0180` in a param value, an analog body and a reaction, in both orders of the items (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(types): comparing two function values is a type error`
+
+---
+
+#### T584: `map` and `fold` take any function value as their argument
+
+**What**: `xs.map(f)`, `xs.fold(0.0, f)` and the other rows of H.5 to H.7 that take a closure are `P0001` "template parameter F … bounded by Fn" for any argument that is not a closure written in place or a `fn` name: a local that holds a function, a field read, an `if` that chooses one, a tuple part (`v4h-elab4` round 4, pre-existing). §22.10 calls such an argument as a function value. The check takes it as any other value of a function type, and the evaluator's `closure_argument` (`sequences.rs`), the last place that reads a function argument by its form, folds it as any value.
+**Where**: `crates/piperine-language/src/types/value/`, `crates/piperine-language/src/elaboration/constants/evaluator/sequences.rs`
+**Depends on**: T253
+**Requirement**: EVAL-05
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_sequence_row_takes_any_function_value` passes: `[1.0, 2.0].map(q)` with `let q = h2`, `.map(s.f)`, `.map(if c { h1 } else { h2 })` and `.fold(0.0, (t.0))` give the values of the closures written in place, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a sequence row takes any function value`
+
+---
+
+#### T585: A field of a type parameter bounded by `Fn` is called
+
+**What**: `(w.g)(x)` where `w: W<F>`, `struct W<F> { g: F }` and `F: Fn(f64) -> f64`, is `E0180` "callee's type F is no function" (`v4h-elab4` round 4, pre-existing). A value of a type parameter bounded by `Fn` is called as the bound says (§3.8.1, §1.5.14), whether it is a parameter, a local or a field.
+**Where**: `crates/piperine-language/src/types/value/function_values.rs`
+**Depends on**: T253
+**Requirement**: EVAL-04
+**Touches**: front end
+**Owner**: front end: checker lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_field_bounded_by_fn_is_called` passes: `fn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }` called as `ap(W { g: |a: f64| a * 3.0 }, 2.0)` is 6, by value in a param value, an analog body and a reaction, both orders of the items (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(types): a field bounded by fn is called`
+
+---
+
+#### T586: A `const` of a function type is called
+
+**What**: `const G: fn(f64) -> f64 = h2;` then `G(3.0)` is `P0001` "call of this declaration" (`v4h-elab4` round 4, pre-existing). A `const` that holds a function value is a value (round 5 of the elaboration lane of 4h reads its fields and passes it whole), so calling it calls the function it holds, as calling a local that holds one does.
+**Where**: `crates/piperine-language/src/elaboration/`
+**Depends on**: T253
+**Requirement**: EVAL-04
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_constant_of_a_function_type_is_called` passes: `G(3.0) + K(2.0) * 10.0` with `const G: fn(f64) -> f64 = h2` and `const K: fn(f64) -> f64 = |a: f64| a * 5.0` is 106, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a const of a function type is called`
 
 ---
 ### Phase 6d: Structure: unrolling, required and residual
@@ -9963,7 +10055,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **What**: Delete the pair lowering of `Option` (about 28 files of `src/elaboration/`); `unwrap` (T73) runs from MSL.
 **Where**: `crates/piperine-language/src/elaboration/value/option_pairs.rs`
-**Depends on**: T250, T293
+**Depends on**: T250, T293, T582
 **Requirement**: EVAL-01, SM-14
 **Touches**: front end
 **Executor**: Sonnet
@@ -9977,6 +10069,26 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: every target of `piperine-language` and `transpile-analog`
 **Gate**: Build; Run lang-elab-values; Run transpile-analog
 **Commit**: `refactor(lang): option lowered as any enum`
+
+---
+
+#### T582: A recursion through a function value in `analog` is refused by its code
+
+**What**: a recursion reached through a function value from an `analog` block (`fn rf(n: f64) -> f64 { fact(rf, n) }` with `fact` calling the `fn` it is passed, or `down` passing itself to `app`) is `P0004` "ill-formed IR" in an analog body, while a param value and a reaction give its value (120, 7) (`v4h-elab4` round 4, pre-existing, the same at 8723cc22f). §3 rule 12 expands a recursion reached from `analog` where it is called; one whose callee is a function value that the expansion cannot name is refused by the check with the code of rule 1, never an internal error.
+**Where**: `crates/piperine-language/src/elaboration/analog/unroll.rs`, `crates/piperine-language/src/types/value/`
+**Depends on**: T290
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_recursion_through_a_function_value_in_analog_is_refused_by_code` passes: `recursion_through_fn_value` and `recursion_param_passes_self` of `v4h-elab4`'s `fv.txt` give their values (120, 7) in a param value and a reaction and a code, never `P0004`, in an analog body, both orders of the items (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a recursion through a function value in analog has a code`
 
 ---
 
@@ -12343,7 +12455,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-9.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T392, T390, T386, T377, T378, T372, T374, T365, T382
+**Depends on**: T392, T390, T386, T377, T378, T372, T374, T365, T382, T587
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -12357,6 +12469,26 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Tests**: the compatibility and refusal guards
 **Gate**: Build; Run lang-spec; Run lang-refusals
 **Commit**: `test(lang): phase 9 of spec-closure pinned`
+
+---
+
+#### T587: A refusal form that nothing raises fails a guard
+
+**What**: a variant of the refusal table (`refusal/forms.rs`) that no source of `piperine-language` raises stays in the table, its ledger row and `registry.json` recorded as implemented, with no guard to say so: round 4 of the elaboration lane of 4h left two such forms behind and three were left before it (`v4h-elab4` F13, removed in round 5). The guard over the repository fails for each variant that is named nowhere in `src/` but its declaration, its `ALL` entry and its row.
+**Where**: `crates/piperine-repository-guards/tests/`, `crates/piperine-language/src/refusal/forms.rs`
+**Depends on**: T387
+**Requirement**: REF-09
+**Touches**: front end, repository guards
+**Owner**: front-end tests and ledgers lane of 9d
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `refusal_forms::every_refusal_form_is_raised` passes and fails on a table with a variant that no source raises (a fixture table), naming the variant (`repository-guards`)
+
+**Tests**: integration: `crates/piperine-repository-guards/tests/`
+**Gate**: Build; Run repository-guards
+**Commit**: `test(guards): a refusal form that nothing raises fails`
 
 ---
 
