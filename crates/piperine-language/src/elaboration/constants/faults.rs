@@ -67,15 +67,18 @@ pub enum ConstFault {
         /// The file access fault.
         fault: FileFault,
     },
-    /// The text `parse_table` or `parse_hex` reads does not fit the `const`'s type (`E0614`) or is not in the
-    /// format (`E0706`, §22.6.4): `message` names the source and the row.
-    Table {
-        /// The table parsing expression.
+    /// A fault with a diagnostic code of its own: the text `parse_table` or `parse_hex` reads does not fit the `const`'s type
+    /// (`E0614`) or is not in the format (`E0706`, §22.6.4), `message` naming the source and the row; or an item read through
+    /// `Self` that no `impl` writes for the instance's arguments (`E0161`, §3.7.8).
+    Coded {
+        /// The expression the fault sits on.
         expression: BodyExpressionId,
         /// The diagnostic code.
         code: &'static str,
-        /// The diagnostic message naming the source and row.
+        /// The diagnostic message.
         message: String,
+        /// The label at the expression.
+        label: &'static str,
     },
     /// A read of a `let` written in a generation arm the evaluation does not take (§8.2.24, `E0342`): `message` names it.
     Ungenerated {
@@ -132,7 +135,7 @@ impl ConstFault {
     /// The expression the fault sits on; none for a `const` item without a value.
     pub fn expression(&self) -> Option<BodyExpressionId> {
         match self {
-            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Refused { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Table { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } | ConstFault::Internal { expression: expr, .. } => Some(*expr),
+            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Refused { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Coded { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } | ConstFault::Internal { expression: expr, .. } => Some(*expr),
             ConstFault::NoValue { .. } => None,
         }
     }

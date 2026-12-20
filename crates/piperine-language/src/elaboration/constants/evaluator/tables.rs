@@ -17,11 +17,11 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::refused(expr, AnalogForm::TableModelCalledWithOtherThanThree));
         };
         let (_, text) = self.text_of_expression(*control, bindings)?;
-        let parsed = ControlText(&text).parse().map_err(|why| ConstFault::Table { expression: *control, code: "E0703", message: format!("the control string of `table_model` is not of the form of §22.2.15: {why}") })?;
+        let parsed = ControlText(&text).parse().map_err(|why| ConstFault::Coded { expression: *control, code: "E0703", message: format!("the control string of `table_model` is not of the form of §22.2.15: {why}"), label: "the text parsed here" })?;
         let tree = self.tree(*table, bindings)?;
         let samples = Samples::of_tree(&tree).ok_or(ConstFault::refused(*table, AnalogForm::TableModelTableThatIsNotArray))?;
         if let Some(why) = Samples(&samples).refusal(parsed.degree) {
-            return Err(ConstFault::Table { expression: *table, code: "E0704", message: format!("the table of `table_model` is refused: {why}") });
+            return Err(ConstFault::Coded { expression: *table, code: "E0704", message: format!("the table of `table_model` is refused: {why}"), label: "the text parsed here" });
         }
         let abscissa = match self.fold(*x, bindings)? {
             TypeConstant::Real(abscissa) => abscissa.get(),

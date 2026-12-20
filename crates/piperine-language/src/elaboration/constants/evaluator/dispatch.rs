@@ -6,7 +6,7 @@ use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem};
 use super::CompositeKind;
-use crate::types::{ArgumentMatch, Callee, ConstTerm, GenericBound, GenericSignature, GenericValue, Length, Substitution, CheckedType};
+use crate::types::{ArgumentMatch, Callee, ConstTerm, GenericBound, GenericSignature, GenericValue, InherentDispatch, Length, Substitution, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The type whose default the call `expr` reads in this instance, when it calls `Default::default` through a type
@@ -116,6 +116,9 @@ impl ConstEval<'_, '_> {
     /// such path. The check proved one `impl` fits by the same comparison, so none, or a receiver still a parameter, is an
     /// internal error (`P0004`), never another `impl`'s item.
     pub(in crate::elaboration) fn associated_item(&self, expr: BodyExpressionId) -> Result<Option<AssociatedItem>, ConstFault> {
+        if let Some(dispatch) = self.types.inherent_dispatch(expr) {
+            return self.inherent_item_of_instance(expr, dispatch).map(Some);
+        }
         // `u8::MAX`: the constant of an inherent `impl`, with what the primitive type gives the `impl`'s parameters
         // what the read gives the `impl`'s parameters is read in this instance: `N` of `UInt::<N>::MAX` in a function generic over `N`
         if let Some(inherent) = self.types.inherent_constant(expr) {
@@ -153,6 +156,36 @@ impl ConstEval<'_, '_> {
         let mut substitution = Substitution::of(&GenericSignature::of(self.design, trait_decl), &arguments);
         substitution.bind(trait_decl, GenericValue::Type(receiver));
         Ok(Some(AssociatedItem { item, substitution }))
+    }
+
+    /// The item of an inherent `impl` the path `expr` through `Self` reads in this instance (`Self::k()` in `impl<T> G<T>`): the
+    /// one `impl` of `dispatch` whose self type the instance's `Self` fits (§3.7.8). None is `E0161`, `Self` having no item of
+    /// that name for these arguments; the self types of two inherent `impl`s never overlap, so two is an internal error.
+    fn inherent_item_of_instance(&self, expr: BodyExpressionId, dispatch: &InherentDispatch) -> Result<AssociatedItem, ConstFault> {
+        let receiver = match self.substitution.folded_value(self.design, &GenericValue::Type(dispatch.receiver.clone())) {
+            GenericValue::Type(receiver) if !receiver.has_param() => receiver,
+            _ => return Err(ConstFault::internal(expr, "the inherent item read through `Self` has no type for `Self` in this instance")),
+        };
+        let mut fitting = dispatch.candidates.iter().filter_map(|candidate| self.self_type_fits(candidate.entry, &candidate.self_type, &receiver).map(|found| (candidate, found)));
+        let Some((chosen, found)) = fitting.next() else {
+            let message = format!("{} has no `impl` that writes `{}` (§3.7.8)", receiver.name(self.design), dispatch.name);
+            return Err(ConstFault::Coded { expression: expr, code: "E0161", message, label: "no such item for these arguments" });
+        };
+        if fitting.next().is_some() {
+            return Err(ConstFault::internal(expr, "two inherent `impl`s fit the instance's `Self`"));
+        }
+        Ok(AssociatedItem { item: chosen.item, substitution: self.completed_bindings(chosen.entry, found) })
+    }
+
+    /// What the parameters of the `impl` `entry`, written for `self_type`, are bound to when `receiver` fits that type by the
+    /// one comparison (§3.7.6); `None` when it does not fit.
+    fn self_type_fits(&self, entry: DeclarationId, self_type: &CheckedType, receiver: &CheckedType) -> Option<Substitution> {
+        let signature = GenericSignature::of(self.design, entry);
+        let free: Vec<DeclarationId> = signature.parameters().iter().map(|parameter| parameter.declaration).collect();
+        let mut admits = |_: DeclarationId, _: &GenericValue| true;
+        let mut matching = ArgumentMatch::new(self.design, free, &mut admits);
+        matching.learn(&signature, self_type, receiver);
+        (matching.self_types(self_type, receiver) && matching.verdict().fits()).then(|| matching.found().clone())
     }
 
     /// What the `impl` `entry` binds its parameters to when its self type is met by `receiver`: those its self type fixes.

@@ -15,7 +15,7 @@ use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::traits::derives::DerivedTrait;
-use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, GenericSignature, GenericValue, Substitution, TraitArguments};
+use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, GenericSignature, GenericValue, InherentCandidate, InherentDispatch, Substitution, TraitArguments};
 
 /// What the lookup of an item through a type gives.
 pub(super) enum AssociatedLookup {
@@ -324,10 +324,48 @@ impl ExpressionTyping<'_, '_> {
         let owner = self.enclosing_impl_or_trait(expr)?;
         let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { return None };
         let receiver = self.lower_type_quietly(data.self_value_type)?;
+        if receiver.has_param()
+            && self.own_item(owner, name).is_none()
+            && let Some(lookup) = self.inherent_item_by_instance(expr, &receiver, name)
+        {
+            return Some((lookup, receiver));
+        }
         match self.item_through_self(expr, name, arguments) {
             AssociatedLookup::AsNamed => None,
             found => Some((found, receiver)),
         }
+    }
+
+    /// `Self::k` at `expr` in an `impl` written for `receiver`, whose arguments are parameters, when every inherent `impl` that
+    /// writes `k` is written for arguments of its own (`impl G<f32>`, `impl G<f64>`): no one of them is chosen here, so each
+    /// instance's `Self` chooses the one whose self type it fits, recorded for the instance (§3.7.8), and the first stands for
+    /// the typing. Each of them is reached. `None` when none writes `k`, or one is written over parameters and serves every
+    /// instance.
+    fn inherent_item_by_instance(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>) -> Option<AssociatedLookup> {
+        let design = self.state.design;
+        let (CheckedType::Struct(own) | CheckedType::Enum(own)) = receiver else { return None };
+        let mut candidates = Vec::new();
+        for index in 0..design.declaration_count() {
+            let entry = DeclarationId(index as u32);
+            let DeclarationKind::Impl(data) = &design.declaration_data(entry).kind else { continue };
+            if data.trait_.is_some() {
+                continue;
+            }
+            let Some(item) = self.own_item(entry, name) else { continue };
+            let Some(self_type) = self.lower_type_quietly(data.self_value_type) else { continue };
+            if matches!(&self_type, CheckedType::Struct(written) | CheckedType::Enum(written) if written.declaration == own.declaration) {
+                candidates.push(InherentCandidate { entry, item, self_type });
+            }
+        }
+        let first = candidates.first()?.item;
+        if candidates.iter().any(|candidate| candidate.self_type.has_param()) {
+            return None;
+        }
+        for candidate in &candidates {
+            self.reach(candidate.item);
+        }
+        self.state.result.inherent_dispatches.insert(expr, InherentDispatch { receiver: receiver.clone(), name: name.text.to_string(), candidates });
+        Some(AssociatedLookup::Inherent(first))
     }
 
     /// `G::k` at `expr`, the owner `G` written with no arguments though its type has parameters: `E0181` when two inherent

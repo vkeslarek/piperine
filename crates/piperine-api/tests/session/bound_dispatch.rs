@@ -580,6 +580,23 @@ fn self_in_an_inherent_impl_reads_the_item_of_its_own_arguments() {
     }
 }
 
+/// `Self::k()` and `Self::K` inside `impl<T> G<T>`, when only `impl G<f32>` and `impl G<f64>` write them: `Self` is `G<T>`, whose
+/// arguments are the instance's, so `G::<f32>::m()` reads the `f32` impl's (32) and `G::<f64>::m()` the `f64` impl's (64), 6432
+/// for `G::<f32>::m() + 100 G::<f64>::m()`, never the first impl written for both; `G::<u8>::m()`, whose `Self` no impl writes `k`
+/// for, is `E0161` where it is instantiated. In a param value, an analog body and a reaction, both orders of the impls and items.
+#[test]
+fn self_in_a_generic_implementation_reads_the_item_of_the_instance() {
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; }\n";
+    let generic = "impl<T> G<T> { fn m() -> f64 { Self::k() } fn n() -> f64 { Self::K } }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}{generic}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::m() + G::<f64>::m() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::n() + G::<f64>::n() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::<u8>::m()", "E0161");
+    }
+}
+
 /// `G::k()` and `G::K` with no arguments written on `G`, when `impl G<f32>` and `impl G<f64>` both write them: nothing chooses one
 /// (§3.7.8), so the read is `E0181` in a param value, an analog body and a reaction, in both orders of the `impl`s and of the
 /// items, never the first `impl` written; with one `impl` that writes `k`, `G::k()` reads it (32).

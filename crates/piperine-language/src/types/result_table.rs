@@ -92,6 +92,9 @@ pub struct Types<'d> {
     /// The constant of an inherent `impl` each read through a primitive type (`u8::MAX`, `f64::EPSILON`) names, with what the
     /// type gives the `impl`'s parameters (`associated.rs`).
     pub(super) inherent_constants: BTreeMap<BodyExpressionId, InherentConstant>,
+    /// The item of an inherent `impl` each path through `Self` with open parameters names (`Self::k()` in `impl<T> G<T>`): the
+    /// instance's own arguments choose the `impl` (`associated_items.rs`).
+    pub(super) inherent_dispatches: BTreeMap<BodyExpressionId, InherentDispatch>,
     /// The arguments each trait bound with written arguments gives its trait, read (`generics.rs`).
     pub(super) bound_values: Vec<BoundValues>,
     /// The header of each trait `impl` the check judged: its self type and its trait's arguments (`coherence.rs`).
@@ -168,6 +171,29 @@ pub struct InherentConstant {
     pub item: DeclarationId,
     /// What the type read through gives the parameters of the `impl`.
     pub bindings: Substitution,
+}
+
+/// An item of an inherent `impl` named through `Self` whose arguments are still parameters (`Self::k()` in `impl<T> G<T>`, `k`
+/// written by `impl G<f32>` and `impl G<f64>`): the instance's `Self` chooses the one `impl` whose self type it fits (§3.7.8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InherentDispatch {
+    /// The type `Self` is, its parameters those of the `impl` the path is written in.
+    pub receiver: CheckedType,
+    /// The name the path reads.
+    pub name: String,
+    /// Each inherent `impl` that writes the name, with the item it writes and the type it is written for.
+    pub candidates: Vec<InherentCandidate>,
+}
+
+/// One inherent `impl` an [`InherentDispatch`] may choose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InherentCandidate {
+    /// The `impl`.
+    pub entry: DeclarationId,
+    /// The item it writes.
+    pub item: DeclarationId,
+    /// The type it is written for.
+    pub self_type: CheckedType,
 }
 
 /// The header of a trait `impl` as the check reads it (§3.7.6): what an `impl` is chosen by.
@@ -249,6 +275,7 @@ impl<'d> Types<'d> {
             bound_arguments: BTreeMap::new(),
             associated_reads: BTreeMap::new(),
             inherent_constants: BTreeMap::new(),
+            inherent_dispatches: BTreeMap::new(),
             bound_values: Vec::new(),
             impl_headers: BTreeMap::new(),
             instantiations: BTreeMap::new(),
@@ -545,6 +572,11 @@ impl<'d> Types<'d> {
     /// The inherent constant the read `expr` through a primitive type names; `None` for any other expression.
     pub fn inherent_constant(&self, expr: BodyExpressionId) -> Option<&InherentConstant> {
         self.inherent_constants.get(&expr)
+    }
+
+    /// How the path `expr` through `Self` with open parameters chooses its inherent item in each instance; `None` for any other.
+    pub fn inherent_dispatch(&self, expr: BodyExpressionId) -> Option<&InherentDispatch> {
+        self.inherent_dispatches.get(&expr)
     }
 
     /// The header of the trait `impl` `declaration`: its self type and its trait's arguments; `None` for one the check did not judge.

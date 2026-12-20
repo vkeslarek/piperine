@@ -26,7 +26,7 @@ pub(super) struct TableRowSite<'a> {
 impl TableRowSite<'_> {
     /// A fault of a cell as the evaluator reports it.
     fn fault(&self, fault: TableFault) -> ConstFault {
-        ConstFault::Table { expression: self.expression, code: fault.code, message: fault.message }
+        ConstFault::Coded { expression: self.expression, code: fault.code, message: fault.message, label: "the text parsed here" }
     }
 }
 
