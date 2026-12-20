@@ -13,6 +13,7 @@ use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData
 
 use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem};
 use crate::types::{FieldType, Length, Nominal, CheckedType, TypeSpelling};
+use crate::elaboration::constants::EqualityPlan;
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
 #[derive(Debug, Default)]
@@ -283,17 +284,30 @@ impl ValueLowering<'_, '_, '_> {
     fn derives_of(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> Derives {
         let listed = |item: LanguageItem| self.state.types.derives(decl, item);
         let repr = listed(LanguageItem::Repr);
+        // a derived `==` over a part some written impl compares runs part by part (`derived_equality.rs`), never as the IR's `==`,
+        // and so do the derives that require it
+        let partial_eq = (listed(LanguageItem::PartialEq) && self.parts_compare_by_structure(decl, substitution)) || repr;
         Derives {
             clone: true,
             copy: true,
-            partial_eq: listed(LanguageItem::PartialEq) || repr,
-            eq: listed(LanguageItem::Eq),
-            partial_ord: listed(LanguageItem::PartialOrd),
-            ord: listed(LanguageItem::Ord),
+            partial_eq,
+            eq: listed(LanguageItem::Eq) && partial_eq,
+            partial_ord: listed(LanguageItem::PartialOrd) && partial_eq,
+            ord: listed(LanguageItem::Ord) && partial_eq,
             default: listed(LanguageItem::Default) && self.state.types.fields(decl).unwrap_or(&[]).iter().all(|field| self.default_is_derived(&substitution.apply(&field.value_type))),
             debug: listed(LanguageItem::Debug),
             hash: listed(LanguageItem::Hash),
             repr,
         }
+    }
+
+    /// Whether every field of `decl` (of each variant of an enum), its parameters given by `substitution`, compares by the IR's
+    /// structural `==`: none reaches a written `impl PartialEq`.
+    fn parts_compare_by_structure(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> bool {
+        let owners: Vec<DeclarationId> = match self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Enum(_) => self.state.constants.variants_of(decl),
+            _ => vec![decl],
+        };
+        owners.iter().flat_map(|owner| self.state.types.fields(*owner).unwrap_or(&[]).iter()).all(|field| matches!(self.state.constants.equality_plan(&substitution.apply(&field.value_type)), EqualityPlan::Structural))
     }
 }

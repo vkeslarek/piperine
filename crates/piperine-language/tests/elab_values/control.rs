@@ -405,29 +405,15 @@ fn name12_ac4_model_implements_try_type_crate_value_type() {
 }
 
 /// The three places a value is lowered or folded: a param value, an analog body and a digital reaction, each calling `call`.
-struct ThreePositions;
+pub(super) struct ThreePositions;
 
 impl ThreePositions {
     /// The source of a design whose `Top` reads `call` as a param value, in an analog body and in a reaction, after the `items`.
-    fn sources(items: &str, call: &str) -> Vec<(&'static str, String)> {
+    pub(super) fn sources(items: &str, call: &str) -> Vec<(&'static str, String)> {
         let param = format!("{items}\nmodule Src(p: Electrical) {{ level: f64 = {call}; }}\nanalog for Src {{ v(p, gnd) +> level; }}\nmodule Top() {{ signal a: Electrical; let s = Src(a); }}");
         let body = format!("{items}\nmodule Src(p: Electrical) {{}}\nanalog for Src {{ v(p, gnd) +> {call}; }}\nmodule Top() {{ signal a: Electrical; let s = Src(a); }}");
         let reaction = format!("{items}\nmodule Src(in clk: Bit, out lv: Bit<f64> = 0.0) {{}}\ndigital for Src {{ on clk.rise() {{ lv <- {call}; }} }}\nmodule Top() {{ signal clk: Bit = false; signal lv: Bit<f64>; let s = Src(clk, lv); }}");
         vec![("a param value", param), ("an analog body", body), ("a digital reaction", reaction)]
-    }
-}
-
-#[test]
-fn a_try_of_a_models_own_type_in_a_closure_is_refused_by_name_in_every_position() {
-    // §1.5.15: `?` leaves the innermost closure, which the IR cannot express (`return` inside a closure is ill-formed): refused by name,
-    // the same in a param value, an analog body and a reaction, never an internal error
-    let items = "struct M { ok: bool, value: f64 }\n\
-                 impl Try<f64, f64> for M { fn branch(self) -> ControlFlow<f64, f64> { if self.ok { ControlFlow::Continue(self.value) } else { ControlFlow::Break(self.value) } } }\n\
-                 fn closure_use(x: M) -> f64 { let f = |q: M| -> f64 { q? + 0.25 }; f(x) + 100.0 }";
-    for (position, source) in ThreePositions::sources(items, "closure_use(M { ok: false, value: 2.0 })") {
-        let refused = SourceElaboration::run(&source, "Top").expect_err(position);
-        assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{position}");
-        assert!(refused[0].diagnostic.message.contains("`?` of a model's own `impl Try` inside a closure"), "{position}: {:?}", refused[0].diagnostic.message);
     }
 }
 
@@ -450,4 +436,32 @@ fn a_right_operand_that_assigns_a_captured_local_is_refused_for_every_logical_op
             assert_eq!(SourceElaboration::codes(&refused), ["E0183"], "{position}: {items}");
         }
     }
+}
+
+#[test]
+fn a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure() {
+    // H.10 and §1.5.15: the right operand of `||` is the closure `|| rhs`, so its `?` and its `return` leave that closure, not the
+    // function: `pick(None)` gives `Some(-1 + 100)` (the impl reads the closure's `None` as -1), `pick(Some(3))` gives `Some(6 + 100)`,
+    // and `b(false)` reads the closure's `false`, so the sum is 106 + 1 000 * 99 + 10^6 * 2 + 10^7 * 1 = 12 099 106 in a param value;
+    // the analog body and the reaction call the closure, whose `return`s are its own
+    let items = "struct Flag { lit: bool, weight: f64 }\n\
+                 impl LogicalOr<Option<f64>, f64> for Flag { fn logical_or<F: Fn() -> Option<f64>>(self, rhs: F) -> f64 { if self.lit { self.weight } else { rhs().unwrap_or(-1.0) } } }\n\
+                 fn pick(x: Option<f64>) -> Option<f64> { let w = Flag { lit: false, weight: 4.0 } || Some(x? * 2.0); Some(w + 100.0) }\n\
+                 fn b(c: bool) -> f64 { let r = c || { return false; }; if r { 1.0 } else { 2.0 } }";
+    let call = "pick(Some(3.0)).unwrap_or(0.0) + 1000.0 * pick(None).unwrap_or(0.0) + 1000000.0 * b(false) + 10000000.0 * b(true)";
+    for (position, source) in ThreePositions::sources(items, call) {
+        let ir = SourceElaboration::run(&source, "Top").unwrap_or_else(|refused| panic!("{position}: {refused:?}"));
+        if position == "a param value" {
+            let values: Vec<String> = ir.instance_at("Top.s").expect("the instance").params().iter().map(|value| value.to_string()).collect();
+            assert_eq!(values, ["12099106.0"], "{position}");
+            continue;
+        }
+        // the `?` returns the closure's packed `None`, so `pick` is always `Some`; the `return` of `b` is the closure's `false`
+        let pick = IrReading::function_text(&ir, "pick.is");
+        assert!(pick.contains("|| (option(true, (if x.is { x.val } else { (return (option(false, 0.0) : Option<f64>) : f64) } * 2.0)) : Option<f64>))") && pick.trim_end().ends_with("\n  true"), "{position}: {pick}");
+        assert!(IrReading::function_text(&ir, "b").contains("let r = (c || || { (return false : bool) }())"), "{position}: {}", ir.print_structural());
+    }
+    // the closure of a `bool` operator returns a `bool`, so a `?` of an `Option` in it is the `E0180` of a result `Try` does not give
+    let refused = SourceElaboration::run(&ThreePositions::sources("fn f(x: Option<bool>) -> Option<bool> { Some(false || x?) }", "if f(None).unwrap_or(true) { 1.0 } else { 2.0 }")[1].1, "Top").expect_err("a `?` of an `Option` in a `bool` operand");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0180"]);
 }

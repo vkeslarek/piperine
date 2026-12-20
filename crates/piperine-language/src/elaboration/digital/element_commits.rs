@@ -56,7 +56,12 @@ impl DigitalLowering<'_, '_, '_> {
         let carried = self.state.digital.structure.carriers[carrier as usize].clone();
         // a resolved carrier is written with the type of its drive, not the one it reads (§5.2.15)
         let mut ty = match &carried.role {
-            piperine_ir::CarrierRole::Resolved { driven, .. } => driven.clone(),
+            piperine_ir::CarrierRole::Resolved { driven: Some(driven), .. } => driven.clone(),
+            // a drive of a resolved carrier picked its `impl` (§5.2.15), so the carrier has a driven type
+            piperine_ir::CarrierRole::Resolved { driven: None, .. } => {
+                self.internal_error("a drive of a resolved carrier whose module picked no `impl Resolve`");
+                return None;
+            }
             _ => carried.value_type.clone(),
         };
         let mut steps = steps.into_iter().peekable();

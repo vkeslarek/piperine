@@ -85,12 +85,13 @@ pub enum CarrierRole {
     Reached,
     /// A carrier of a resolved nature (`signal sda: Sda`, part II §5.2): it reads the net's resolved value, of the
     /// carrier's `value_type` (the nature's `V`), and a definition or a commit of it is the body's own drive, of type `driven`
-    /// (the `X` of the net's `impl Resolve<X, V>`). `Expression::Others` reads what the other drives resolve to. A `Reach` of the
+    /// (the `X` of the `impl Resolve<X, V>` the body's drives pick, §5.2.15). A body that only reads the carrier picks no
+    /// `impl`: its `driven` is `None`, it holds no drive of the net, and the net's `X` is its drivers'. `Expression::Others` reads what the other drives resolve to. A `Reach` of the
     /// body may name it: the body then holds a drive of a child's `pub` resolved signal, bound to the child's net. `port` says
     /// the carrier is a port of the module, which a parent binds to its own net (`false` for a signal and for a reached carrier).
     Resolved {
-        /// The type of this body's drive into the resolved net.
-        driven: ValueType,
+        /// The type of this body's drive into the resolved net; `None` when the body does not drive it.
+        driven: Option<ValueType>,
         /// Whether this carrier is a port bound by the parent.
         port: bool,
     },

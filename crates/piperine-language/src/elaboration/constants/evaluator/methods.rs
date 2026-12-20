@@ -4,36 +4,45 @@ use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::{TypeConstant, IrReal};
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
-use crate::types::{Callee, CalleeMethod, CheckedType, GenericSignature, GenericValue, Substitution};
+use crate::types::{Callee, CalleeMethod, GenericSignature, GenericValue, Substitution};
 use super::control::FnValue;
-use super::CompositeKind;
 use super::floats::Ieee754;
 
 impl ConstEval<'_, '_> {
+    /// The function the method call `expr` on `recv` runs: a method of the project, or the `impl` a bound picks for the concrete
+    /// receiver. `None` for a method of the catalogue.
+    pub(super) fn called_method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId) -> Option<DeclarationId> {
+        match self.types.callee(expr) {
+            Some(Callee::Method(function)) => Some(function),
+            Some(Callee::Bound { item }) => self.typed(recv).and_then(|receiver| self.bound_implementation(expr, item, &receiver)),
+            _ => None,
+        }
+    }
+
+    /// `run` under the instance the method call `expr` of `function` on `recv` is: a trait's own body with `Self` the receiver's
+    /// type and the trait's parameters the chosen `impl`'s arguments, a function of a generic `impl` with the `impl`'s parameters
+    /// the receiver and the call give, and a generic method's own parameters the arguments the check recorded (§3.8.5).
+    pub(super) fn in_method_instance<R>(&mut self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId, run: impl FnOnce(&mut Self) -> R) -> R {
+        let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
+        let own = self.method_own_substitution(expr, function, own);
+        let outer = own.map(|own| self.set_substitution(own));
+        let result = run(self);
+        if let Some(outer) = outer {
+            self.set_substitution(outer);
+        }
+        result
+    }
+
     /// A method call: a row of the Appendix H catalogue applied to
     /// its receiver and arguments.
     pub(super) fn method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // a method of the project, or the `impl` a bound picks for the concrete receiver: the function's body over the receiver,
         // then the arguments (generics T35, `dispatch.rs`)
-        let called = match self.types.callee(expr) {
-            Some(Callee::Method(function)) => Some(function),
-            Some(Callee::Bound { item }) => self.typed(recv).and_then(|receiver| self.bound_implementation(expr, item, &receiver)),
-            _ => None,
-        };
-        if let Some(function) = called {
-            // a trait's own body runs with `Self` the receiver's type and the trait's parameters the chosen `impl`'s arguments; a
-            // function of a generic `impl` with the `impl`'s parameters the receiver and the call give
-            let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
-            // a generic method reads its own parameters as the arguments the check recorded for this call, after its `impl`'s
-            // (§3.8.5), as a body's method call does
-            let own = self.method_own_substitution(expr, function, own);
-            let outer = own.map(|own| self.set_substitution(own));
-            let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(args.iter().copied()).collect();
-            let result = self.bound_arguments(expr, &operands, bindings).and_then(|arguments| self.apply_value(expr, FnValue::Named(function), arguments, bindings));
-            if let Some(outer) = outer {
-                self.set_substitution(outer);
-            }
-            return result;
+        if let Some(function) = self.called_method(expr, recv) {
+            return self.in_method_instance(expr, function, recv, |this| {
+                let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(args.iter().copied()).collect();
+                this.bound_arguments(expr, &operands, bindings).and_then(|arguments| this.apply_value(expr, FnValue::Named(function), arguments, bindings))
+            });
         }
         if let Some(method) = self.types.method(expr) {
             // the rows over arrays, ranges, iterators and `Option`s take closures and composites (`composite.rs`)
@@ -98,28 +107,15 @@ impl ConstEval<'_, '_> {
         Some(Substitution::of(&GenericSignature::of(self.design, owner), &arguments))
     }
 
-    /// `x.encode()` of a `T: Repr` parameter at `bool`, an integer or `f64` (§2 rules 2 and 3): the levels of the receiver,
-    /// least significant first, as an array of `bool`. `None` when the call is no such `encode`.
+    /// `x.encode()` of a `T: Repr` parameter (§2 rules 2 and 3): the levels of the receiver in the layout of the type the instance
+    /// gives `T`, level 0 first, as an array of `bool` (`levels.rs`). `None` when the call is no such `encode`.
     pub(super) fn encoded_levels(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         let BodyExpressionKind::MethodCall { method, .. } = &self.design.expression_node(expr).kind else { return None };
         if !self.design.is_library_name(&method.text, crate::pom::LanguageItem::ReprEncode) || !args.is_empty() || self.types.method(expr).is_some() || self.types.builtin(expr).is_some() {
             return None;
         }
-        let width = match self.typed(recv)? {
-            CheckedType::Bool => 1,
-            CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits) => u32::from(bits),
-            CheckedType::F64 => 64,
-            _ => return None,
-        };
-        let word = match self.fold(recv, bindings) {
-            Ok(TypeConstant::Bool(high)) => i128::from(high),
-            Ok(TypeConstant::Integer(value)) => value,
-            Ok(TypeConstant::Real(real)) => i128::from(real.get().to_bits()),
-            Ok(_) => return Some(Err(ConstFault::refused(expr, ConstantForm::EncodeOfValueThatIsNoScalar))),
-            Err(fault) => return Some(Err(fault)),
-        };
-        let levels = (0..width).map(|level| TypeConstant::Bool((word >> level) & 1 == 1)).collect();
-        Some(Ok(self.make(CompositeKind::Array, levels)))
+        let ty = self.typed(recv)?;
+        Some(self.fold(recv, bindings).and_then(|value| self.encoded(expr, &ty, value)))
     }
 
     /// A catalogue row applied to constants.

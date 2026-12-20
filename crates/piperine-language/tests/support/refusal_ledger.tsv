@@ -139,15 +139,12 @@ Value	OperatorNotEqual	syntax kinds not typed here (operators)	implemented as th
 Value	OperatorShiftLeft	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorShiftRight	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorSubtract	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OptionOfConstArgument	Option as a pair	implemented (Option an IR enum)	6
 Value	OptionParameterWhosePayloadHasNoValue	Option as a pair	implemented (Option an IR enum)	6
 Value	OptionParameterWhosePayloadHasNoZero	Option as a pair	implemented (Option an IR enum)	6
 Value	OptionRecordFieldWhosePayloadHasNo	Option as a pair	implemented (Option an IR enum)	6
 Value	OptionWhosePayloadHasNoValueIn	Option as a pair	implemented (Option an IR enum)	6
 Value	OptionWhosePayloadHasNoZeroIn	Option as a pair	implemented (Option an IR enum)	6
-Value	OptionWithoutOneTypeArgument	Option as a pair	implemented (Option an IR enum)	6
 Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 outside a function, E0180 with no Try impl	4
-Value	TryInClosureOfModelsOwnType	elaboration values	the IR has no `return` inside a closure	6
 Value	ParamBlockOnCall	syntax kinds not typed here	unreachable, deleted	6
 Value	ParamOfAnotherModule	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	ParamOfChildThatNoPlacementValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
@@ -356,7 +353,6 @@ Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0
 Structure	StringLiteralBoundByLet	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	WindowOfArrayOfCarriersAtOut	templates	implemented	7
 Constant	ArgumentThatIsNotClosureOrFunction	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ArgumentWithNeitherValueNorFunction	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ArrayLengthThatIsNotNonNegative	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ArrayTooLongToParse	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	AssignmentIntoLocalWithNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
@@ -395,7 +391,6 @@ Constant	ForRangeWhoseBoundsAreNotIntegers	all	implemented; type errors E0180, f
 Constant	FormInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	FormWithNoValueWhereValueIs	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	FunctionBodyWithNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FunctionBoundByPatternThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	GenerationRangeWhoseBoundIsNotInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	GenericArgumentOfTemplateThatIsStill	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	HexImageOfOtherThanIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6

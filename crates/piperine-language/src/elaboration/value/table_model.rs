@@ -14,9 +14,9 @@ use crate::pom::BodyExpressionId;
 /// The control string of a `table_model` (§22.2.15 rules 2 to 4): one interpolation character, then zero,
 /// one or two extrapolation characters. One extrapolation character applies to both ends, two to the low
 /// end and then the high end, none is `L` at both.
-pub(super) struct ControlText<'a>(
+pub(in crate::elaboration) struct ControlText<'a>(
     /// The control string as the source wrote it.
-    pub(super) &'a str,
+    pub(in crate::elaboration) &'a str,
 );
 
 impl ControlText<'_> {
@@ -49,12 +49,27 @@ impl ControlText<'_> {
 }
 
 /// The samples of a `table_model`, `(abscissa, value)` pairs, as the elaborator validates them.
-pub(super) struct Samples<'a>(
+pub(in crate::elaboration) struct Samples<'a>(
     /// The pairs, in the order the table lists them.
-    pub(super) &'a [(f64, f64)],
+    pub(in crate::elaboration) &'a [(f64, f64)],
 );
 
 impl Samples<'_> {
+    /// The `(abscissa, value)` pairs of the constant `tree`, an array of pairs of reals; `None` for any other constant.
+    pub(in crate::elaboration) fn of_tree(tree: &ConstTree) -> Option<Vec<(f64, f64)>> {
+        let pair = |row: &ConstTree| match row {
+            ConstTree::Composite { kind: CompositeKind::Tuple, parts } => match parts.as_slice() {
+                [ConstTree::Scalar(TypeConstant::Real(a)), ConstTree::Scalar(TypeConstant::Real(v))] => Some((a.get(), v.get())),
+                _ => None,
+            },
+            _ => None,
+        };
+        match tree {
+            ConstTree::Composite { kind: CompositeKind::Array, parts } => parts.iter().map(pair).collect(),
+            _ => None,
+        }
+    }
+
     /// How many points the interpolation of `degree` needs: two for the closest sample and the line, one more
     /// for each degree of a spline.
     fn needed(degree: TableDegree) -> usize {
@@ -120,17 +135,7 @@ impl ValueLowering<'_, '_, '_> {
                 return None;
             }
         };
-        let pair = |row: &ConstTree| match row {
-            ConstTree::Composite { kind: CompositeKind::Tuple, parts } => match parts.as_slice() {
-                [ConstTree::Scalar(TypeConstant::Real(a)), ConstTree::Scalar(TypeConstant::Real(v))] => Some((a.get(), v.get())),
-                _ => None,
-            },
-            _ => None,
-        };
-        let samples = match &tree {
-            ConstTree::Composite { kind: CompositeKind::Array, parts } => parts.iter().map(pair).collect::<Option<Vec<_>>>(),
-            _ => None,
-        };
+        let samples = Samples::of_tree(&tree);
         if samples.is_none() {
             self.refuse(scope.values.file, span, AnalogForm::TableModelTableThatIsNotArray);
         }

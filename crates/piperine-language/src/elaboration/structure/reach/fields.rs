@@ -566,12 +566,16 @@ impl StructureLowering<'_, '_, '_> {
             self.refuse(data.file, data.span, ValueForm::DriveOfChildCarrierThatIsNot);
             return None;
         };
-        let (chosen, _) = self.digital().chosen_resolve_impl(decl, nature)?;
+        // the drive this reach serves picked the `impl` (§5.2.15): a drive with none is a broken invariant
+        let Some(chosen) = self.digital().chosen_resolve_implementation(decl, nature) else {
+            self.internal_error("a drive of a reached resolved carrier picked no `impl Resolve`");
+            return None;
+        };
         let Some(driven) = self.values().stored_type(&chosen.driven) else {
             self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
             return None;
         };
-        self.state.digital.structure.carriers[index as usize].role = CarrierRole::Resolved { driven, port: false };
+        self.state.digital.structure.carriers[index as usize].role = CarrierRole::Resolved { driven: Some(driven), port: false };
         self.state.digital.structure.resolved_carriers.push((index, decl, nature));
         Some(index)
     }
@@ -586,7 +590,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {
             let carrier = self.drivable_reached_carrier(frame, item)?;
-            let CarrierRole::Resolved { driven, .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
+            let CarrierRole::Resolved { driven: Some(driven), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
             Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), value_type: driven })
         });
         Some(target)

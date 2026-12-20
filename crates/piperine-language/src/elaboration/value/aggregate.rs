@@ -16,7 +16,7 @@ use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::patterns::{PatternTest, PatternSubject};
 use crate::refusal::forms::ValueForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, PomResolution};
 use crate::types::{Nominal, CheckedType};
 
 /// What a struct expression or a call builds: a struct of the arena, or one variant of an enum.
@@ -167,11 +167,35 @@ impl ValueLowering<'_, '_, '_> {
     /// expression itself.
     pub(in crate::elaboration) fn lower_stored(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, wanted: &ValueType) -> Option<LoweredExpr> {
         if let ValueType::Option(_) = wanted {
+            // a block of statements: they run, then its tail is packed
+            if let Some(packed) = self.lower_stored_block(scope, value, wanted) {
+                return packed;
+            }
             let pair = self.lower_option(scope, value)?;
             let origin = self.expression_origin(value);
             return Some(self.emit(Expression::OptionPack { is: pair.is, value: pair.value }, wanted.clone(), origin));
         }
         self.lower_expression(scope, value)
+    }
+
+    /// `value`, a block of statements before its tail, lowered as the `Option` `wanted` packed: the statements, then the tail packed.
+    /// `None` for any other expression; `Some(None)` after a diagnostic.
+    fn lower_stored_block(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, wanted: &ValueType) -> Option<Option<LoweredExpr>> {
+        let BodyExpressionKind::Block(block) = &self.state.design.expression_node(value).kind else { return None };
+        let (last, statements) = block.statements.split_last()?;
+        let BodyStatementKind::Expression { expression: tail, semi: false } = self.state.design.statement_node(*last).kind else { return None };
+        if statements.is_empty() {
+            return None;
+        }
+        let origin = self.expression_origin(value);
+        let Some((mut lowered, after)) = self.lower_statements(scope, statements) else { return Some(None) };
+        if let Some(after) = after {
+            lowered.push(self.statement(Statement::Expression(after)));
+        }
+        let Some(packed) = self.lower_stored(scope, tail, wanted) else { return Some(None) };
+        let block = self.emit(Expression::Block { statements: lowered.clone(), value: Some(packed) }, wanted.clone(), origin);
+        self.note_block(block, &lowered, Some(packed));
+        Some(Some(block))
     }
 
     /// One part lowered.
@@ -255,7 +279,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_array(&mut self, scope: &mut ElaboratorScope, items: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut parts = Vec::with_capacity(items.len());
         for item in items {
-            parts.push(self.lower_expression(scope, *item)?);
+            parts.push(self.lower_element(scope, *item, &ty)?);
         }
         let element = match parts.first() {
             Some(first) => self.type_of(*first),
@@ -268,11 +292,19 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `[x; N]`: `N` copies of `x`, which is evaluated once; `N` is a constant.
-    pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, element: BodyExpressionId, length: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, (element, length): (BodyExpressionId, BodyExpressionId), ty: &ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let count = self.const_count(scope, length)?;
-        let value = self.lower_expression(scope, element)?;
+        let value = self.lower_element(scope, element, ty)?;
         let element_type = self.type_of(value);
         Some(self.emit(Expression::ArrayRepeat { element: value, count }, ValueType::Array(Box::new(element_type), count), origin))
+    }
+
+    /// The element `item` of an array of type `array`: held as one value, so an `Option` element is packed (`lower_stored`).
+    fn lower_element(&mut self, scope: &mut ElaboratorScope, item: BodyExpressionId, array: &ValueType) -> Option<LoweredExpr> {
+        match array {
+            ValueType::Array(element, _) => self.lower_stored(scope, item, element),
+            _ => self.lower_expression(scope, item),
+        }
     }
 
     /// The value of the constant `expr` as a count. `None` after a diagnostic.

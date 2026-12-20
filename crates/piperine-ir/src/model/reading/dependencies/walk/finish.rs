@@ -54,7 +54,8 @@ impl<'a> DependencyWalk<'a> {
                 SourceValue::nonlinear(&values)
             }
             Expression::Closure { .. } => {
-                let value = self.pop();
+                let body = self.pop();
+                let value = self.close_closure(body);
                 SourceValue::of(value.sources, Class::Nonlinear)
             }
             Expression::Limit { site, seed, .. } => self.limit_read(id, *site, seed.is_some()),

@@ -1598,7 +1598,7 @@ Real	RuntimeReal	trait	piperine-transpile	crates/piperine-transpile/src/runtime/
 Dual	RealDual	type	piperine-transpile	crates/piperine-transpile/src/runtime/real.rs		T137
 xs	abscissae	field	piperine-transpile	crates/piperine-transpile/src/runtime/table.rs	TableModel	T137
 ys	ordinates	field	piperine-transpile	crates/piperine-transpile/src/runtime/table.rs	TableModel	T137
-Extrapolation	TableExtrapolation	type	piperine-transpile	crates/piperine-transpile/src/runtime/table.rs		T137
+Extrapolation	TableExtrapolation	type	piperine-numbers	crates/piperine-numbers/src/interpolant.rs		T137
 interp	interpreter	field	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_bodies.rs	Both	T136
 jac	jacobian	field	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_bodies.rs	Written	T136
 interp_module	interpreter_module	method	piperine-transpile	crates/piperine-transpile/tests/analog/compiled_bodies.rs	Both	T136

@@ -90,7 +90,8 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
             // every form the argument can hold has a rule: a type the rule does not cover is refused by the checker (`E0180`), a
-            // `table_model` and a value the lowering reads are differentiated
+            // `table_model` and a value the lowering reads are differentiated, and a closure whose `return` sits in a loop is
+            // called as one, so its `return` leaves it from any loop
             Err(refused) => {
                 self.internal_error(&format!("the differentiator has no rule for {} in the first argument of `ddx`", refused.form));
                 return None;

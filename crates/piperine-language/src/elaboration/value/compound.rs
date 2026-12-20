@@ -234,7 +234,8 @@ impl ValueLowering<'_, '_, '_> {
     /// The type of the payload of the `Option` expression `expr`.
     fn payload_type(&self, expr: BodyExpressionId) -> Option<ValueType> {
         match self.typed(expr) {
-            Some(ty) if ty.is_optional(self.state.design) => self.value_type(ty.optional_payload(self.state.design)?),
+            // a payload that is itself an `Option` is held packed, as one value (`Option<Option<u7>>` of a `cast`)
+            Some(ty) if ty.is_optional(self.state.design) => self.stored_type(ty.optional_payload(self.state.design)?),
             // An argument read as `Some` of itself (§3.2.3) keeps its own type.
             Some(other) if self.state.types.implicit_some(expr) => self.value_type(&other),
             _ => None,
@@ -246,6 +247,9 @@ impl ValueLowering<'_, '_, '_> {
         let kind = match ty {
             ValueType::F64 => Expression::Real(piperine_ir::IrReal::new(0.0)),
             ValueType::Bool => Expression::Bool(false),
+            ValueType::Unit => Expression::Unit,
+            // `+0.0` of every other float format: its bits are all zero
+            ValueType::F32 | ValueType::F16 | ValueType::F128 => Expression::FloatBits(0),
             ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Expression::Integer(0),
             // the zero of an aggregate is the aggregate of zeros; that of an enum is its first variant
             ValueType::Tuple(parts) => Expression::Tuple(parts.iter().map(|part| self.zero(part, origin.clone())).collect::<Option<_>>()?),
@@ -358,6 +362,8 @@ impl ValueLowering<'_, '_, '_> {
         };
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.lower_option(scope, *inner),
+            // an `Option` to its own type is the value (§1.4.5): `As` has no other impl for an `Option`
+            BodyExpressionKind::Cast { expression: operand, .. } if self.is_cast_to_its_own_type(expr, *operand) => self.lower_option(scope, *operand),
             // one element of an array of carriers that hold `Option`s: its two halves, each unpacked from the element read
             BodyExpressionKind::Index { .. } if let ElementLookup::Found(element) = self.digital().element_lookup(scope, expr) => {
                 self.option_halves(&payload, &origin, |this| Some(this.digital().carrier_element_read(scope, element, origin.clone())))
@@ -401,6 +407,11 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Call { arguments: args, .. } if let Some(decoded) = self.lower_engine_decode(scope, expr, args, &origin) => decoded,
             // A call of a function that returns an `Option`: the pair of its two halves (`returns.rs`).
             BodyExpressionKind::Call { .. } if let Some(function) = self.calls_option_function(expr) => self.lower_option_call(scope, expr, function),
+            // A call of a function value that returns an `Option`: the two halves of the packed result it returns (`closures.rs`).
+            BodyExpressionKind::Call { callee, arguments: args, .. } if self.is_function_valued(*callee) => {
+                let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
+                self.option_halves(&payload, &origin, |this| this.lower_expression_call(scope, *callee, &args, origin.clone()))
+            }
             // A method call whose function returns an `Option` (`x.to_bits()`): the pair of its two halves for the instance of its `impl`.
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if let Some(function) = self.calls_option_method(expr) => {
                 let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();

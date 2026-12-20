@@ -62,7 +62,7 @@ impl Assigned {
 /// The control state of one body (a module's behavior, a function or a closure): what is saved
 /// and restored when the checker sets a body aside to check another.
 #[derive(Debug, Clone)]
-pub(super) struct ValueFlow {
+pub(in crate::types) struct ValueFlow {
     /// Which deferred locals are assigned at the expression being checked.
     pub(super) assigned: Assigned,
     /// The loops the expression being checked is inside, innermost last (§1.8.10).

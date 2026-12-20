@@ -1,0 +1,47 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }
+fn less<T: PartialOrd>(a: T, b: T) -> bool { a < b }
+fn idt<T>(x: T) -> T { x }
+#[derive(PartialEq)]
+struct G<F> { v: F }
+trait Pick { fn p(self, o: Option<Self>) -> f64; }
+impl Pick for G<f64> { fn p(self, o: Option<Self>) -> f64 { match o { Some(g) => g.v, None => 32.0 + self.v } } }
+/// `G { v: 0.1 }` takes `G<f32>` from `b`, so it equals `Some(G { v: 0.1f32 })`: 1, and 2 for `None`.
+fn nested(b: Option<G<f32>>) -> f64 { if same(Some(G { v: 0.1 }), b) { 1.0 } else { 2.0 } }
+/// Options in a tuple and an array: 4 from the second element and 10 for the first part, `None`.
+fn parts() -> f64 {
+    let t: (Option<u8>, [Option<u8>; 2]) = (None, [None, Some(4u8)]);
+    let k = match t.1[1] { Some(k) => k as f64, None => 0.0 };
+    k + (if t.0.is_none() { 10.0 } else { 0.0 })
+}
+/// Each form at its own weight: 2.5 + 10 + 20 + 40 + 80 + 160 + 14 000 + 100 000 + 2 000 000 + 10 000 000 + 700 000 000
+/// + 32 500 000 000 = 33 212 114 312.5.
+fn read() -> f64 {
+    let through = match idt(Some(2.5)) { Some(x) => x, None => 0.0 };
+    let bound = (if same(Some(1u8), Some(1u8)) { 10.0 } else { 0.0 }) + (if less(Some(5u8), None) { 0.0 } else { 20.0 }) + (if less(None, Some(5u8)) { 40.0 } else { 0.0 });
+    let left = (if None == Some(2u8) { 0.0 } else { 80.0 }) + (if Some(()) == None { 0.0 } else { 160.0 });
+    let held = parts() * 1000.0 + nested(Some(G { v: 0.1f32 })) * 100000.0 + nested(None) * 1000000.0;
+    let floats = (if same(Some(0.5), Some(0.5)) { 10000000.0 } else { 0.0 }) + (match idt(None::<f64>) { Some(x) => x, None => 7.0 }) * 100000000.0;
+    through + bound + left + held + floats + (G { v: 0.5 }).p(None) * 1000000000.0
+}
+module P(p: Electrical) { level: f64 = read(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> read(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
+
+/// The same in a digital reaction, committed at the first rising edge.
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- read(); } }
+module BenchD() {
+    signal clk: Bit;
+    signal lv: Bit<f64>;
+    let o = Osc(clk);
+    let d = Drive(clk, lv);
+}

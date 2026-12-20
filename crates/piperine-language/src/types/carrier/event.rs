@@ -75,8 +75,21 @@ impl CarrierTyping<'_, '_> {
         // the right operand is the closure `|| rhs` of `LogicalOr` or `LogicalAnd` (H.10): a name it captures is no place (§1.5.12)
         let closure = self.state.design.expression_node(rhs).span;
         self.state.values.places.enter_closure(closure);
+        // and its `return` and `?` leave that closure, whose result is the `Rhs` of the impl: `bool` for a `bool` and in a guard,
+        // `Event` for `Event || Event`, found from the operand for a model's own type (§1.5.15)
+        let result = match (is_and, &left) {
+            (_, Some(CheckedType::Bool)) | (true, Some(CheckedType::Event)) => Some(CheckedType::Bool),
+            (false, Some(CheckedType::Event)) => Some(CheckedType::Event),
+            _ => None,
+        };
+        let outer = self.state.values.enter_operand_closure(result);
         let typed = self.logical_right(whole, (is_and, in_event_position), (lhs, rhs), left);
+        let returned = self.state.values.leave_operand_closure(outer);
         self.state.values.places.leave_closure();
+        if let Some(body) = self.state.result.expressions[rhs.index()].clone() {
+            let (file, span) = (self.file_of_expression(rhs), self.state.design.expression_node(rhs).span);
+            self.expressions().settle_result(file, span, body, returned);
+        }
         typed
     }
 

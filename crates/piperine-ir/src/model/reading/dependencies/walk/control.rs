@@ -18,6 +18,16 @@ use super::{Class, Task, SourceValue, DependencyWalk};
 use crate::ids::{ExpressionId, FunctionId};
 use crate::model::{BinaryOp, Expression, Operator};
 
+/// One closure whose body is being walked: its `return`s are its own exits (§1.5.15), and what they carry joins its value.
+pub(super) struct ClosureExitFrame {
+    /// The depth of `Walk::scopes` the closure sits at: a `return` walked at another depth leaves a function the closure calls.
+    depth: usize,
+    /// How many of `Walk::enclosing`'s conditions held when the closure began: a `return` reads only the conditions inside it.
+    outer_conditions: usize,
+    /// The join of what the closure's `return`s carry.
+    returned: Option<SourceValue>,
+}
+
 /// One loop being walked: what decides its trip count and which locals its body assigns.
 pub(super) struct DependencyLoopFrame {
     /// The loop expression this frame walks.
@@ -248,6 +258,17 @@ impl<'a> DependencyWalk<'a> {
     /// read under the conditions it sits under inside the function.
     pub(super) fn yield_value(&mut self, at: ExpressionId, valued: bool) {
         let mut value = if valued { self.pop() } else { SourceValue::constant() };
+        // a `return` inside a closure leaves the closure: it joins the closure's value, read under the conditions inside it
+        let depth = self.scopes.len();
+        if let Some(frame) = self.closures.last_mut().filter(|frame| frame.depth == depth) {
+            value.under(self.enclosing.get(frame.outer_conditions..).unwrap_or_default());
+            match &mut frame.returned {
+                Some(returned) => returned.join(&value),
+                None => frame.returned = Some(value),
+            }
+            self.values.push(SourceValue::constant());
+            return;
+        }
         let from = self.scope().enclosed_from;
         let conditions = self.enclosing.get(from..).unwrap_or_default().to_vec();
         value.under(&conditions);
@@ -260,6 +281,20 @@ impl<'a> DependencyWalk<'a> {
             None => scope.returned = Some(value),
         }
         self.values.push(SourceValue::constant());
+    }
+
+    /// A closure's body begins: its `return`s join its value until `close_closure`.
+    pub(super) fn open_closure(&mut self) {
+        let frame = ClosureExitFrame { depth: self.scopes.len(), outer_conditions: self.enclosing.len(), returned: None };
+        self.closures.push(frame);
+    }
+
+    /// The closure whose body was walked last ends: `body`, its body's value, joined with what its `return`s carried.
+    pub(super) fn close_closure(&mut self, mut body: SourceValue) -> SourceValue {
+        if let Some(returned) = self.closures.pop().and_then(|frame| frame.returned) {
+            body.join(&returned);
+        }
+        body
     }
 
     /// The walk of `function`'s body, called at `at` with `args`, ended (its value on the stack):

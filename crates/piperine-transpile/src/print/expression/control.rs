@@ -99,9 +99,10 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new("continue".to_string(), Precedence::Low))
     }
 
-    /// `return` or `return value` from the function.
+    /// `return` or `return value` from the function, or from the closure it is written in.
     pub(super) fn return_from_function(&self, e: ExpressionId, value: Option<ExpressionId>) -> Result<ExpressionPiece, TranspileError> {
-        if self.returns.is_none() {
+        // inside a closure `return` is the closure's own exit, in a function and in a body alike
+        if self.returns.is_none() && self.closures.get() == 0 {
             return Err(self.unsupported(e, "`return` outside a function"));
         }
         let text = match value {

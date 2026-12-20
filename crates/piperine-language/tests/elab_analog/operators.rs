@@ -248,3 +248,17 @@ fn a_delay_input_that_needs_a_local_of_its_own_keeps_it_with_the_site() {
         assert!(!body.delays()[0].locals.is_empty(), "{form}: the site keeps the locals the input binds");
     }
 }
+
+#[test]
+fn a_user_operator_impl_differentiates() {
+    // a model's `impl Mul for P` under `ddx`: `(P { x: v(a) } * P { x: v(a) }).x` is the body of `mul` read with `self.x` and
+    // `rhs.x` both `v(a)`, so its derivative is `v(a) + v(a)` (the product rule), as for `v(a) * v(a)`; the call is expanded, so no
+    // function is added. `impl Add` (`10 self.x + rhs.x`) differentiates to the constant 11.
+    let items = "#[derive(Repr)] struct P { x: f64 }\nimpl Mul for P { fn mul(self, rhs: P) -> P { P { x: self.x * rhs.x } } }\nimpl Add for P { fn add(self, rhs: P) -> P { P { x: self.x * 10.0 + rhs.x } } }";
+    let product = SourceElaboration::ir(&format!("{items}\n{}", Sources::design("v(o, gnd) +> ddx((P { x: v(a, gnd) } * P { x: v(a, gnd) }).x, v(a, gnd));")), "Top");
+    let text = product.to_string();
+    assert!(text.contains("+> direct (P(probe(a, gnd)).0 + P(probe(a, gnd)).0)"), "{text}");
+    assert_eq!(product.functions().count(), 0, "the call is expanded, so no function is added");
+    let sum = SourceElaboration::ir(&format!("{items}\n{}", Sources::design("v(o, gnd) +> ddx((P { x: v(a, gnd) } + P { x: v(a, gnd) }).x, v(a, gnd));")), "Top");
+    assert!(sum.to_string().contains("+> direct (10.0 + 1.0)"), "{sum}");
+}

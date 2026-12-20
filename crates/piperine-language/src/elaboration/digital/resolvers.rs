@@ -43,8 +43,8 @@ pub(in crate::elaboration) struct ResolvedUse {
     pub(in crate::elaboration) plan: ResolvedPlan,
     /// The type `StandardValue` the carrier reads.
     pub(in crate::elaboration) value: ValueType,
-    /// The type `X` the carrier is driven with.
-    pub(in crate::elaboration) driven: ValueType,
+    /// The type `X` the carrier is driven with; `None` when its module only reads it (§5.2.15).
+    pub(in crate::elaboration) driven: Option<ValueType>,
     /// Whether the carrier is a port of the top: the host holds a drive of its net.
     pub(in crate::elaboration) host_port: bool,
 }
@@ -157,7 +157,8 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(clash) = rest.iter().find(|used| used.driven != first.driven) else { return false };
         let data = self.state.design.declaration_data(clash.plan.declaration);
         let (file, span) = (data.file, data.span);
-        let message = format!("the net `{}` is driven with `{}` by `{}` and with `{}` by `{}`: every drive of a net holds one type (§5.2.15)", declared.path, first.driven, first.path, clash.driven, clash.path);
+        let written = |used: &ResolvedUse| used.driven.as_ref().map_or_else(|| "no type".to_string(), ToString::to_string);
+        let message = format!("the net `{}` is driven with `{}` by `{}` and with `{}` by `{}`: every drive of a net holds one type (§5.2.15)", declared.path, written(first), first.path, written(clash), clash.path);
         self.report(file, Diagnostic::new("E0225", message, span, "a drive of another type"));
         true
     }

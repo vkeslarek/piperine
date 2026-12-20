@@ -45,7 +45,7 @@ impl ConstEval<'_, '_> {
 
     /// `function` called on `values`.
     pub(super) fn call_with(&mut self, expr: BodyExpressionId, function: &FnValue, values: Vec<TypeConstant>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let arguments = values.into_iter().map(|value| ControlArgument { value: Some(value), function: None }).collect();
+        let arguments = values.into_iter().map(|value| ControlArgument { value: value }).collect();
         self.apply_value(expr, function.clone(), arguments, bindings)
     }
 
@@ -54,6 +54,14 @@ impl ConstEval<'_, '_> {
         match self.call_with(expr, function, values, bindings)? {
             TypeConstant::Bool(holds) => Ok(holds),
             _ => Err(ConstFault::refused(expr, ConstantForm::ClosureThatDoesNotGiveBool)),
+        }
+    }
+
+    /// The type of the elements of the array, range or iterator `recv`, or else the type of `element`, an expression of that type.
+    fn element_type(&self, recv: BodyExpressionId, element: BodyExpressionId) -> Option<CheckedType> {
+        match self.typed(recv) {
+            Some(CheckedType::Array(element, _) | CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. }) => Some(*element),
+            _ => self.typed(element),
         }
     }
 
@@ -76,8 +84,9 @@ impl ConstEval<'_, '_> {
             }
             CalleeMethod::ArrayContains => {
                 let sought = self.fold(args[0], bindings)?;
+                let own = self.element_type(recv, args[0]);
                 for element in self.elements_of(expr, receiver)? {
-                    if self.equal(element, sought) {
+                    if self.equal_as(expr, own.as_ref(), element, sought)? {
                         return known(true);
                     }
                 }
@@ -98,11 +107,15 @@ impl ConstEval<'_, '_> {
                     _ => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
                 }
             }
-            CalleeMethod::RangeContains => self.range_contains(expr, receiver, args[0], bindings),
+            CalleeMethod::RangeContains => {
+                let own = self.element_type(recv, args[0]);
+                self.range_contains(expr, receiver, own.as_ref(), args[0], bindings)
+            }
             CalleeMethod::RangeIsEmpty => {
                 let (kind, parts) = self.parts_of(expr, receiver, "`is_empty` of a value")?;
+                let own = self.element_type(recv, recv);
                 match (kind, parts.as_slice()) {
-                    (CompositeKind::Range { low: true, high: true, inclusive }, [lo, hi]) => match self.ordering(*lo, *hi) {
+                    (CompositeKind::Range { low: true, high: true, inclusive }, [lo, hi]) => match self.ordering_of(expr, own.as_ref(), *lo, *hi)? {
                         Some(order) => known(!(if inclusive { order.is_le() } else { order.is_lt() })),
                         None => known(true),
                     },
@@ -199,7 +212,8 @@ impl ConstEval<'_, '_> {
 
     /// `r.contains(x)` (H.6 rule 1): each bound the range has is tested; no float is in a range
     /// with a NaN bound.
-    pub(super) fn range_contains(&mut self, expr: BodyExpressionId, range: TypeConstant, sought: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    /// `own` is the type of the range's bounds.
+    pub(super) fn range_contains(&mut self, expr: BodyExpressionId, range: TypeConstant, own: Option<&CheckedType>, sought: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(sought, bindings)?;
         let (kind, parts) = self.parts_of(expr, range, "`contains` of a value")?;
         let CompositeKind::Range { low, high, inclusive } = kind else {
@@ -209,11 +223,11 @@ impl ConstEval<'_, '_> {
         let mut bounds = parts.into_iter();
         if low {
             let lo = bounds.next().ok_or(ConstFault::refused(expr, ConstantForm::RangeWithNoLowBound))?;
-            holds &= self.ordering(lo, value).is_some_and(|o| o.is_le());
+            holds &= self.ordering_of(expr, own, lo, value)?.is_some_and(|o| o.is_le());
         }
         if high {
             let hi = bounds.next().ok_or(ConstFault::refused(expr, ConstantForm::RangeWithNoHighBound))?;
-            holds &= self.ordering(value, hi).is_some_and(|o| if inclusive { o.is_le() } else { o.is_lt() });
+            holds &= self.ordering_of(expr, own, value, hi)?.is_some_and(|o| if inclusive { o.is_le() } else { o.is_lt() });
         }
         Ok(TypeConstant::Bool(holds))
     }

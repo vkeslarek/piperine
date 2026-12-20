@@ -116,9 +116,15 @@ impl ExpressionTyping<'_, '_> {
 
     /// The generic enum the path `expr` names a variant of, when the variant leaves the enum's type arguments open: a unit
     /// variant (`None`), or one with one field of one of the enum's own type parameters, with the position of that parameter
-    /// (`Some`). `None` for any other path, a variant of a type that is not generic among them.
+    /// (`Some`). `None` for any other path, a variant of a type that is not generic among them, and a path that writes the
+    /// enum's arguments (`None::<f64>`, `Option::<f64>::None`, §3.8.5).
     pub(in crate::types) fn open_variant(&mut self, expr: BodyExpressionId) -> Option<(DeclarationId, Option<usize>)> {
         let Some(PomResolution::Declaration(variant)) = self.callee_resolution(expr) else { return None };
+        if let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind
+            && self.state.design.path_node(*path).segments.iter().rev().take(2).any(|segment| segment.arguments.is_some())
+        {
+            return None;
+        }
         if !matches!(self.state.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) {
             return None;
         }

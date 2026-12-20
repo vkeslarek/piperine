@@ -66,6 +66,7 @@ impl<'a> DependencyWalk<'a> {
             Expression::Closure { body, .. } => {
                 // The parameters end with the closure.
                 let outside = self.scope().locals.clone();
+                self.open_closure();
                 next.extend([Task::BindParams(id), Task::Expression(*body), Task::Restore(outside)]);
             }
             Expression::Limit { unlimited: x, limiter: f, seed, .. } => {

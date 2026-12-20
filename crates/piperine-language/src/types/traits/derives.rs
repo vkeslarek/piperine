@@ -214,7 +214,7 @@ impl TraitTyping<'_, '_> {
 
     /// Brings every written `impl PartialEq` that a derived `==` over `ty` compares a part by into the check: the `eq` of a part that
     /// writes one, found through the fields of a struct, of every variant of an enum, the items of a tuple and the element of an
-    /// array (H.8 rule 2: each part through its own impl).
+    /// array (H.8 rule 2: each part through its own impl), and every `impl PartialEq` for a type parameter.
     pub(in crate::types) fn reach_part_equal_functions(&mut self, ty: &CheckedType) {
         match ty {
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
@@ -232,6 +232,13 @@ impl TraitTyping<'_, '_> {
             }
             CheckedType::Tuple(items) => items.iter().for_each(|item| self.reach_part_equal_functions(item)),
             CheckedType::Array(element, _) => self.reach_part_equal_functions(element),
+            // a type parameter compares by the `PartialEq` its bound gives, which the instance dispatches to the `impl` of its type: every
+            // `impl` of `eq` may be the one an instance picks, as for `==` through a bound
+            CheckedType::Param(_) => {
+                let Some(equal) = self.state.design.language_items().declaration(LanguageItem::EqualFunction) else { return };
+                let implementations = self.state.traits.implementations_of(equal);
+                implementations.into_iter().for_each(|item| self.reach(item));
+            }
             _ => {}
         }
     }

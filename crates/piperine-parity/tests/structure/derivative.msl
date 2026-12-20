@@ -903,3 +903,34 @@ module RemaindersBench() {
     let r = Remainders(a, o1, o2, o3, o4, o5, o6);
 }
 analog for RemaindersBench { v(a, gnd) +> 0.7; }
+
+// -- ELAB-10, NAME-10: a closure of an `Option` parameter, and an `Option` cast to its own type (§1.4.5)
+
+/// A closure of an `Option` parameter called in a function, with `Some` of the argument or with `None`.
+fn option_square(q: Option<f64>) -> f64 { (|q: Option<f64>| match q { Some(x) => x * x, None => 0.0 })(q) }
+/// An `Option` cast to its own type: the value, read with a default of 5.
+fn option_cast_back(o: Option<f64>) -> f64 { (o as Option<f64>).unwrap_or(5.0) }
+
+/// `o1` to `o6` read a closure of an `Option` parameter and an `Option` cast, called and under `ddx`; `p` is a param value of both.
+module OptionClosure(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical) {}
+analog for OptionClosure {
+    let f = |q: Option<f64>| match q { Some(x) => x * x, None => 0.25 };
+    v(o1, gnd) +> f(Some(v(a, gnd)));
+    v(o2, gnd) +> f(None);
+    v(o3, gnd) +> ddx(f(Some(v(a, gnd))), v(a, gnd));
+    v(o4, gnd) +> option_cast_back(Some(v(a, gnd))) + option_cast_back(None);
+    v(o5, gnd) +> ddx(option_cast_back(Some(v(a, gnd) * v(a, gnd))), v(a, gnd));
+    v(o6, gnd) +> ddx(option_square(Some(v(a, gnd))), v(a, gnd));
+}
+
+/// A source whose level `dc` is a param value.
+module OptionClosureSource(p: Electrical) { dc: f64 = 1.0; }
+analog for OptionClosureSource { v(p, gnd) +> dc; }
+
+module OptionClosureBench() {
+    signal a: Electrical; signal p: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical; signal o5: Electrical; signal o6: Electrical;
+    let c = OptionClosure(a, o1, o2, o3, o4, o5, o6);
+    let s = OptionClosureSource(p) { dc: option_square(Some(3.0)) + 10.0 * option_cast_back(Some(0.5)) + 100.0 * option_square(None) + 1000.0 * option_cast_back(None) };
+}
+analog for OptionClosureBench { v(a, gnd) +> 0.7; }

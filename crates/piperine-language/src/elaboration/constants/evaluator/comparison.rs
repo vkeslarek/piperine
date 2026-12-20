@@ -15,62 +15,61 @@ use super::dispatch::AssociatedItem;
 use super::operator_plan::EqualityPlan;
 
 impl ConstEval<'_, '_> {
-    /// Whether `a` and `b` are equal under the derived `==` (H.8 rule 2): the same variant and equal
-    /// parts, field by field.
-    pub(super) fn equal(&self, a: TypeConstant, b: TypeConstant) -> bool {
-        match (self.composite_of(a), self.composite_of(b)) {
-            (Some(x), Some(y)) => x.kind == y.kind && x.parts.len() == y.parts.len() && x.parts.iter().zip(&y.parts).all(|(p, q)| self.equal(*p, *q)),
-            (None, None) => match (a, b) {
-                (TypeConstant::Real(p), TypeConstant::Real(q)) => p.get() == q.get(),
-                (p, q) => p == q,
-            },
-            _ => false,
+    /// The order of the scalars `a` and `b`, values of `own` when it is known, as their type orders them (§1.5.23): a float of any
+    /// width by IEEE 754 (`-0.0 == 0.0`, a NaN ordered against nothing, the inner `None`), an integer by its value, `false` before
+    /// `true`. An `f64`, a `bool` and a narrow integer carry their format; a float of another width and a wide integer are read by
+    /// `own`. The outer `None`: the two cannot be read at one known type.
+    pub(in crate::elaboration) fn scalar_order(&self, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Option<Option<Ordering>> {
+        match (a, b) {
+            (TypeConstant::Real(x), TypeConstant::Real(y)) => Some(x.get().partial_cmp(&y.get())),
+            (TypeConstant::Bool(x), TypeConstant::Bool(y)) => Some(Some(x.cmp(&y))),
+            (TypeConstant::Integer(x), TypeConstant::Integer(y)) => Some(Some(x.cmp(&y))),
+            (TypeConstant::FloatBits(_), TypeConstant::FloatBits(_)) => self.float_order(own?, a, b),
+            (TypeConstant::Integer(_) | TypeConstant::Wide(_), TypeConstant::Integer(_) | TypeConstant::Wide(_)) => {
+                let own = own?;
+                Some(Some(self.integer_of(own, a)?.compare(&self.integer_of(own, b)?)))
+            }
+            _ => None,
         }
     }
 
-    /// The order of `a` and `b` under the derived `PartialOrd` (H.8 rule 3, §1.5.23): fields in
-    /// declaration order, a variant by its position then its fields, `None` below every `Some`.
-    /// `None` is unordered (a NaN).
-    pub(super) fn ordering(&self, a: TypeConstant, b: TypeConstant) -> Option<Ordering> {
-        match (self.composite_of(a), self.composite_of(b)) {
-            (Some(x), Some(y)) => {
-                let by_kind = match (x.kind, y.kind) {
-                    (CompositeKind::Variant(p), CompositeKind::Variant(q)) => p.cmp(&q),
-                    (CompositeKind::Option, CompositeKind::Option) => x.parts.len().cmp(&y.parts.len()),
-                    _ => Ordering::Equal,
-                };
-                if by_kind != Ordering::Equal {
-                    return Some(by_kind);
-                }
-                for (p, q) in x.parts.iter().zip(&y.parts) {
-                    match self.ordering(*p, *q) {
-                        Some(Ordering::Equal) => {}
-                        other => return other,
-                    }
-                }
-                Some(x.parts.len().cmp(&y.parts.len()))
-            }
-            (None, None) => Self::order(a, b).or_else(|| match (a, b) {
-                (TypeConstant::Bool(p), TypeConstant::Bool(q)) => Some(p.cmp(&q)),
-                _ => None,
-            }),
-            _ => None,
-        }
+    /// The order of the scalars `a` and `b` of `scalar_order`, a fault at `expr` when they cannot be read at one type.
+    fn known_scalar_order(&self, expr: BodyExpressionId, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Result<Option<Ordering>, ConstFault> {
+        self.scalar_order(own, a, b).ok_or_else(|| ConstFault::internal(expr, "two scalars compared with no type that reads them both"))
+    }
+
+    /// Whether the scalar `value` is the constant `named` of a pattern, a value of `own` when it is known, as the type compares them
+    /// (a float pattern `0.0` matches `-0.0`, and no NaN); `None` when they cannot be read at one type.
+    pub(in crate::elaboration) fn scalar_equal(&self, own: Option<&CheckedType>, value: TypeConstant, named: TypeConstant) -> Option<bool> {
+        Some(self.scalar_order(own, value, named)? == Some(Ordering::Equal))
+    }
+
+    /// Whether `subject` is in the range pattern of the bounds `low` and `high` it has (`high` included when `inclusive`), values of
+    /// `own` when it is known, each bound compared as the type orders them: a NaN is in no range. `None` when a bound cannot be read
+    /// at the subject's type.
+    pub(in crate::elaboration) fn in_pattern_range(&self, own: Option<&CheckedType>, subject: TypeConstant, (low, high): (Option<TypeConstant>, Option<TypeConstant>), inclusive: bool) -> Option<bool> {
+        let above = match low {
+            Some(low) => self.scalar_order(own, subject, low)?.is_some_and(Ordering::is_ge),
+            None => true,
+        };
+        let below = match high {
+            Some(high) => self.scalar_order(own, subject, high)?.is_some_and(|order| if inclusive { order.is_le() } else { order.is_lt() }),
+            None => true,
+        };
+        Some(above && below)
     }
 
     /// `a op b` over two operands one of which is a composite: `==`, `!=`, `<`, `<=`, `>`, `>=`. The left operand `lhs` gives the type
     /// whose parts a derived `==` compares, each through its own impl (H.8 rule 2).
     pub(super) fn composite_binary(&mut self, expr: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, a: TypeConstant, b: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let holds = |value: bool| Ok(TypeConstant::Bool(value));
+        let own = self.typed(lhs);
         match op {
             BinaryOperator::Eq | BinaryOperator::Ne => {
-                let equal = match self.typed(lhs) {
-                    Some(own) => self.equal_by_plan(expr, &own, a, b)?,
-                    None => self.equal(a, b),
-                };
+                let equal = self.equal_as(expr, own.as_ref(), a, b)?;
                 holds(equal == (op == BinaryOperator::Eq))
             }
-            BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => match self.ordering_of(self.typed(lhs).as_ref(), a, b) {
+            BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => match self.ordering_of(expr, own.as_ref(), a, b)? {
                 None => holds(false),
                 Some(order) => holds(match op {
                     BinaryOperator::LessThan => order.is_lt(),
@@ -83,19 +82,18 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// Whether `a` and `b`, values of `own`, are equal as `own` compares them: through the whole type's written `impl`, part by part
-    /// when some part compares by one, else structurally.
-    fn equal_by_plan(&mut self, expr: BodyExpressionId, own: &CheckedType, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
-        match self.equality_plan(own) {
-            EqualityPlan::Structural => self.structural_equal(expr, own, a, b),
-            EqualityPlan::Written(written) => self.written_equal(expr, written, a, b),
-            EqualityPlan::Parts => self.equal_parts(expr, own, a, b),
+    /// Whether `a` and `b`, values of `own` when it is known, are equal as `own` compares them (H.8 rule 2): through the whole type's
+    /// written `impl`, part by part when some part compares by one, else structurally. The one equality of the evaluator.
+    pub(super) fn equal_as(&mut self, expr: BodyExpressionId, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
+        match own.map(|own| self.equality_plan(own)) {
+            Some(EqualityPlan::Written(written)) => self.written_equal(expr, written, a, b),
+            Some(EqualityPlan::Parts) | Some(EqualityPlan::Structural) | None => self.equal_parts(expr, own, a, b),
         }
     }
 
     /// The `bool` the written `eq` `written` gives for `a` and `b`.
     fn written_equal(&mut self, expr: BodyExpressionId, written: AssociatedItem, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
-        let arguments = [a, b].map(|value| ControlArgument { value: Some(value), function: None }).into();
+        let arguments = [a, b].map(|value| ControlArgument { value: value }).into();
         let outer = self.set_substitution(written.substitution);
         let result = self.apply_function(expr, written.item, arguments);
         self.set_substitution(outer);
@@ -105,59 +103,51 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// Whether the parts of `a` and `b`, values of `own`, are equal, each as its own type compares them (H.8 rule 2).
-    fn equal_parts(&mut self, expr: BodyExpressionId, own: &CheckedType, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
-        let (Some(first), Some(second)) = (self.composite_of(a).cloned(), self.composite_of(b).cloned()) else { return Ok(self.equal(a, b)) };
+    /// Whether `a` and `b`, values of `own` when it is known, are equal part by part, each part as its own type compares it (H.8
+    /// rule 2): the same variant and equal parts, a scalar as its type compares it.
+    fn equal_parts(&mut self, expr: BodyExpressionId, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
+        let (first, second) = match (self.composite_of(a).cloned(), self.composite_of(b).cloned()) {
+            (Some(first), Some(second)) => (first, second),
+            (None, None) => return Ok(self.known_scalar_order(expr, own, a, b)? == Some(Ordering::Equal)),
+            _ => return Ok(false),
+        };
         if first.kind != second.kind || first.parts.len() != second.parts.len() {
             return Ok(false);
         }
         let types = self.part_types(own, first.kind, first.parts.len());
-        for ((left, right), ty) in first.parts.iter().zip(&second.parts).zip(&types) {
-            if !self.equal_by_plan(expr, ty, *left, *right)? {
+        for (at, (left, right)) in first.parts.iter().zip(&second.parts).enumerate() {
+            if !self.equal_as(expr, types.get(at), *left, *right)? {
                 return Ok(false);
             }
         }
         Ok(true)
     }
 
-    /// Whether `a` and `b`, values of `own` none of whose parts writes an `impl PartialEq`, are equal part by part, a float of a
-    /// narrow or wide format compared as that format compares (`-0.0 == 0.0`, a NaN equal to nothing).
-    fn structural_equal(&mut self, expr: BodyExpressionId, own: &CheckedType, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
-        if self.composite_of(a).is_some() && self.composite_of(b).is_some() {
-            return self.equal_parts(expr, own, a, b);
-        }
-        Ok(match self.float_order(own, a, b) {
-            Some(order) => order == Some(Ordering::Equal),
-            None => self.equal(a, b),
-        })
-    }
-
-    /// The order of `a` and `b`, values of `own` when it is known, under the derived `PartialOrd`: field by field, each part as its
-    /// own type orders it, the first difference deciding.
-    pub(super) fn ordering_of(&self, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Option<Ordering> {
-        let Some(own) = own else { return self.ordering(a, b) };
-        let (Some(first), Some(second)) = (self.composite_of(a), self.composite_of(b)) else {
-            return self.float_order(own, a, b).unwrap_or_else(|| self.ordering(a, b));
+    /// The order of `a` and `b`, values of `own` when it is known, under the derived `PartialOrd` (H.8 rule 3, §1.5.23): field by
+    /// field, each part as its own type orders it, the first difference deciding; a variant by its position then its fields, `None`
+    /// below every `Some`. `None` is unordered (a NaN). The one order of the evaluator.
+    pub(super) fn ordering_of(&self, expr: BodyExpressionId, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Result<Option<Ordering>, ConstFault> {
+        let (first, second) = match (self.composite_of(a), self.composite_of(b)) {
+            (Some(first), Some(second)) => (first, second),
+            (None, None) => return self.known_scalar_order(expr, own, a, b),
+            _ => return Ok(None),
         };
-        let types = self.part_types(own, first.kind, first.parts.len());
-        if types.len() < first.parts.len() || types.len() < second.parts.len() {
-            return self.ordering(a, b);
-        }
         let by_kind = match (first.kind, second.kind) {
             (CompositeKind::Variant(p), CompositeKind::Variant(q)) => p.cmp(&q),
             (CompositeKind::Option, CompositeKind::Option) => first.parts.len().cmp(&second.parts.len()),
             _ => Ordering::Equal,
         };
         if by_kind != Ordering::Equal {
-            return Some(by_kind);
+            return Ok(Some(by_kind));
         }
-        for ((left, right), ty) in first.parts.iter().zip(&second.parts).zip(&types) {
-            match self.ordering_of(Some(ty), *left, *right) {
+        let types = self.part_types(own, first.kind, first.parts.len());
+        for (at, (left, right)) in first.parts.iter().zip(&second.parts).enumerate() {
+            match self.ordering_of(expr, types.get(at), *left, *right)? {
                 Some(Ordering::Equal) => {}
-                other => return other,
+                other => return Ok(other),
             }
         }
-        Some(first.parts.len().cmp(&second.parts.len()))
+        Ok(Some(first.parts.len().cmp(&second.parts.len())))
     }
 
     /// The IEEE 754 order of `a` and `b` when `own` is a float of the narrow or the wide format (the outer `None` otherwise); the
@@ -174,14 +164,15 @@ impl ConstEval<'_, '_> {
         })
     }
 
-    /// The types of the `count` parts of a composite of `kind` that is a value of `own`.
-    fn part_types(&self, own: &CheckedType, kind: CompositeKind, count: usize) -> Vec<CheckedType> {
+    /// The types of the `count` parts of a composite of `kind` that is a value of `own`; none when `own` is not known.
+    fn part_types(&self, own: Option<&CheckedType>, kind: CompositeKind, count: usize) -> Vec<CheckedType> {
+        let Some(own) = own else { return Vec::new() };
         match (own, kind) {
             (CheckedType::Enum(nominal), CompositeKind::Variant(tag)) => {
                 let variant = self.variants_of(nominal.declaration).into_iter().find(|variant| EnumLayout::variant_tag(self.design, *variant) == Some(tag as i128));
                 variant.map(|variant| self.types.instance_fields(variant, nominal).into_iter().map(|field| field.value_type).collect()).unwrap_or_default()
             }
-            (CheckedType::Array(element, _), _) => vec![(**element).clone(); count],
+            (CheckedType::Array(element, _) | CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. }, _) => vec![(**element).clone(); count],
             _ => self.equality_parts(own),
         }
     }

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use super::super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
-use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData};
+use super::super::declaration::{BindingOrigin, DeclarationKind, FnParamData, GenericParamData};
 use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, BodyTypeId};
 use super::super::resolution::{CallClass, DeferReason, PomResolution};
@@ -238,8 +238,11 @@ impl<'a> MemberResolution<'a> {
     /// What a declaration is a value of.
     fn of_declaration(&self, d: DeclarationId) -> MemberReceiver {
         let design = self.design;
-        // A body `let` that places a module of a known declaration is an instance of it.
-        if let DeclarationKind::Binding(_) = &design.declaration_data(d).kind {
+        // A body `let` that places a module of a known declaration is an instance of it; a `let` of a block inside its value
+        // (`Vsource(a, gnd) { dc: { let g = S { .. }; g.v } }`) is a binding of its own.
+        if let DeclarationKind::Binding(binding) = &design.declaration_data(d).kind
+            && binding.origin == BindingOrigin::BodyLet
+        {
             let placed = design.declaration_data(d).parent.and_then(|p| match &design.declaration_data(p).kind {
                 DeclarationKind::Let(l) => match &design.expression_node(l.value).kind {
                     BodyExpressionKind::Call { class: CallClass::Instance { module: Some(m), .. }, .. } => Some(*m),

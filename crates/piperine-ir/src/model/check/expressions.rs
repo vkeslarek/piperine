@@ -295,7 +295,7 @@ impl<'a> TypeCheck<'a> {
             }
         }
         walk.intern_scope();
-        walk.pending.push(WalkStep::Expression(body, WalkPosition { closure: true, enclosing_loop: None, ..visit.position }));
+        walk.pending.push(WalkStep::Expression(body, WalkPosition { closure: Some(visit.id), enclosing_loop: None, ..visit.position }));
         // The parameters end with the closure.
         walk.pending.push(WalkStep::Restore(outside));
     }
@@ -705,15 +705,22 @@ impl<'a> TypeCheck<'a> {
         }
     }
 
-    /// A `return`: in a function, outside every closure, with a value of the function's result type.
+    /// A `return`: in a closure, with a value of the closure's result type; else in a function, with a value of the function's.
     fn return_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: Option<ExpressionId>) {
         let origin = &visit.origin;
-        if walk.owner.in_body {
-            self.wrong(walk, origin.clone(), "`return` outside a function".to_string());
-        } else if visit.position.closure {
-            self.wrong(walk, origin.clone(), "`return` inside a closure".to_string());
-        } else {
-            let result = walk.owner.result.clone();
+        // a `return` inside a closure is the closure's own exit, of the closure's result type; anywhere else it leaves the function
+        let result = match visit.position.closure {
+            Some(closure) => match self.reader.type_of(closure) {
+                Some(ValueType::Fn(_, result)) => Some((**result).clone()),
+                _ => None,
+            },
+            None if walk.owner.in_body => {
+                self.wrong(walk, origin.clone(), "`return` outside a function".to_string());
+                None
+            }
+            None => Some(walk.owner.result.clone()),
+        };
+        if let Some(result) = result {
             match value {
                 Some(v) => self.want(walk, v, &result, "the value of a `return`"),
                 None if result != ValueType::Unit => self.wrong(walk, origin.clone(), format!("`return` without a value in a function that returns {result}")),
@@ -763,7 +770,7 @@ impl<'a> TypeCheck<'a> {
         let count = if kind == "limit" { walk.owner.limits } else { walk.owner.stimulus_sites };
         if !walk.owner.analog && !(kind == "ac_stim" && walk.owner.value_input) {
             self.wrong(walk, origin.clone(), format!("{kind} outside the analog block of a body"));
-        } else if position.closure {
+        } else if position.closure.is_some() {
             self.wrong(walk, origin.clone(), format!("{kind} inside a closure"));
         }
         if site as usize >= count {
@@ -773,7 +780,7 @@ impl<'a> TypeCheck<'a> {
         // An `ac_stim` may stand under a condition: its terms in an arm not taken read no
         // stimulus. A `limit` under a condition says when it runs, through `enabled`; one at the
         // top has none (analog-structure, "Guarded core sites").
-        if kind == "limit" && walk.owner.analog && !position.closure {
+        if kind == "limit" && walk.owner.analog && position.closure.is_none() {
             match (position.conditional, walk.owner.limit_guards[site as usize]) {
                 (true, false) => self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`")),
                 (false, true) => self.wrong(walk, origin.clone(), format!("limit site {site} has an `enabled` but is read outside every condition")),

@@ -400,7 +400,7 @@ impl GenericsSolver<'_, '_> {
     /// Gives `inference` each argument of `nodes` for the parameter at its position, with `given` applied to it: the
     /// arguments of the alias around it replaced in a target's arguments. More arguments than parameters is `E0187`; `_` is as
     /// if left out (§1.2.12).
-    fn give_written_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, nodes: &[GenericArgumentNode], function: DeclarationId, (given, file, span): (&Substitution, FileId, Span)) -> Option<()> {
+    pub(super) fn give_written_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, nodes: &[GenericArgumentNode], function: DeclarationId, (given, file, span): (&Substitution, FileId, Span)) -> Option<()> {
         if nodes.len() > signature.parameters().len() {
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             let message = format!("`{name}` takes at most {} generic arguments, found {} (§3.8.7)", signature.parameters().len(), nodes.len());

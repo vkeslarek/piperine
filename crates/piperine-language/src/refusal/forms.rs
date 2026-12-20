@@ -285,8 +285,6 @@ pub enum ValueForm {
     OperatorShiftRight,
     /// operator `-`
     OperatorSubtract,
-    /// `Option` of a const argument
-    OptionOfConstArgument,
     /// an `Option` parameter whose payload has no value in the IR
     OptionParameterWhosePayloadHasNoValue,
     /// an `Option` parameter whose payload has no zero in the IR
@@ -297,12 +295,8 @@ pub enum ValueForm {
     OptionWhosePayloadHasNoValueIn,
     /// an `Option` whose payload has no zero in the IR
     OptionWhosePayloadHasNoZeroIn,
-    /// `Option` without one type argument
-    OptionWithoutOneTypeArgument,
     /// `?` outside a function that returns an `Option`
     OutsideFunctionThatReturnsOption,
-    /// `?` of a model's own `impl Try` inside a closure, which would leave the closure
-    TryInClosureOfModelsOwnType,
     /// param block on a call
     ParamBlockOnCall,
     /// a param of another module
@@ -567,15 +561,12 @@ impl ValueForm {
         ValueForm::OperatorShiftLeft,
         ValueForm::OperatorShiftRight,
         ValueForm::OperatorSubtract,
-        ValueForm::OptionOfConstArgument,
         ValueForm::OptionParameterWhosePayloadHasNoValue,
         ValueForm::OptionParameterWhosePayloadHasNoZero,
         ValueForm::OptionRecordFieldWhosePayloadHasNo,
         ValueForm::OptionWhosePayloadHasNoValueIn,
         ValueForm::OptionWhosePayloadHasNoZeroIn,
-        ValueForm::OptionWithoutOneTypeArgument,
         ValueForm::OutsideFunctionThatReturnsOption,
-        ValueForm::TryInClosureOfModelsOwnType,
         ValueForm::ParamBlockOnCall,
         ValueForm::ParamOfAnotherModule,
         ValueForm::ParamOfChildThatNoPlacementValue,
@@ -779,15 +770,12 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorShiftLeft), text: "operator `<<`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorShiftRight), text: "operator `>>`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorSubtract), text: "operator `-`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OptionOfConstArgument), text: "`Option` of a const argument", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OptionParameterWhosePayloadHasNoValue), text: "an `Option` parameter whose payload has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OptionParameterWhosePayloadHasNoZero), text: "an `Option` parameter whose payload has no zero in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OptionRecordFieldWhosePayloadHasNo), text: "an `Option` record field whose payload has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OptionWhosePayloadHasNoValueIn), text: "an `Option` whose payload has no value in the IR", owner: RefusalOwner::Gap("L92") },
         RefusalRow { form: RefusedForm::Value(ValueForm::OptionWhosePayloadHasNoZeroIn), text: "an `Option` whose payload has no zero in the IR", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OptionWithoutOneTypeArgument), text: "`Option` without one type argument", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OutsideFunctionThatReturnsOption), text: "`?` outside a function that returns an `Option`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::TryInClosureOfModelsOwnType), text: "`?` of a model's own `impl Try` inside a closure", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamBlockOnCall), text: "param block on a call", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamOfAnotherModule), text: "a param of another module", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamOfChildThatNoPlacementValue), text: "a param of a child that no placement value fixes", owner: RefusalOwner::Unswept },
@@ -1559,8 +1547,6 @@ impl From<StructureForm> for RefusedForm {
 pub enum ConstantForm {
     /// an argument that is not a closure or a function
     ArgumentThatIsNotClosureOrFunction,
-    /// an argument with neither a value nor a function
-    ArgumentWithNeitherValueNorFunction,
     /// an array length that is not a non-negative integer
     ArrayLengthThatIsNotNonNegative,
     /// an array too long to parse
@@ -1637,8 +1623,6 @@ pub enum ConstantForm {
     FormWithNoValueWhereValueIs,
     /// a function body with no value
     FunctionBodyWithNoValue,
-    /// a function bound by a pattern that is not a name
-    FunctionBoundByPatternThatIsNot,
     /// a generation range whose bound is not an integer
     GenerationRangeWhoseBoundIsNotInteger,
     /// a generic argument of a template that is still a parameter
@@ -1759,7 +1743,6 @@ impl ConstantForm {
     /// Every form of the family, in declaration order.
     pub const ALL: &[ConstantForm] = &[
         ConstantForm::ArgumentThatIsNotClosureOrFunction,
-        ConstantForm::ArgumentWithNeitherValueNorFunction,
         ConstantForm::ArrayLengthThatIsNotNonNegative,
         ConstantForm::ArrayTooLongToParse,
         ConstantForm::AssignmentIntoLocalWithNoValue,
@@ -1798,7 +1781,6 @@ impl ConstantForm {
         ConstantForm::FormInConstExpression,
         ConstantForm::FormWithNoValueWhereValueIs,
         ConstantForm::FunctionBodyWithNoValue,
-        ConstantForm::FunctionBoundByPatternThatIsNot,
         ConstantForm::GenerationRangeWhoseBoundIsNotInteger,
         ConstantForm::GenericArgumentOfTemplateThatIsStill,
         ConstantForm::HexImageOfOtherThanIntegers,
@@ -1861,7 +1843,6 @@ impl ConstantForm {
     /// The rows of the family, one per form in declaration order.
     const ROWS: &[RefusalRow] = &[
         RefusalRow { form: RefusedForm::Constant(ConstantForm::ArgumentThatIsNotClosureOrFunction), text: "an argument that is not a closure or a function", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Constant(ConstantForm::ArgumentWithNeitherValueNorFunction), text: "an argument with neither a value nor a function", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::ArrayLengthThatIsNotNonNegative), text: "an array length that is not a non-negative integer", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::ArrayTooLongToParse), text: "an array too long to parse", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::AssignmentIntoLocalWithNoValue), text: "an assignment into a local with no value", owner: RefusalOwner::Unswept },
@@ -1900,7 +1881,6 @@ impl ConstantForm {
         RefusalRow { form: RefusedForm::Constant(ConstantForm::FormInConstExpression), text: "this form in a const expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::FormWithNoValueWhereValueIs), text: "a form with no value where a value is needed", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::FunctionBodyWithNoValue), text: "a function body with no value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Constant(ConstantForm::FunctionBoundByPatternThatIsNot), text: "a function bound by a pattern that is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::GenerationRangeWhoseBoundIsNotInteger), text: "a generation range whose bound is not an integer", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::GenericArgumentOfTemplateThatIsStill), text: "a generic argument of a template that is still a parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::HexImageOfOtherThanIntegers), text: "a hex image of other than integers", owner: RefusalOwner::Unswept },

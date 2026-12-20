@@ -47,11 +47,6 @@ impl Places {
         self.closures.push(span);
     }
 
-    /// Whether the code being typed is inside a closure.
-    pub(super) fn in_closure(&self) -> bool {
-        !self.closures.is_empty()
-    }
-
     /// The closure whose body was being typed is done.
     pub(in crate::types) fn leave_closure(&mut self) {
         self.closures.pop();

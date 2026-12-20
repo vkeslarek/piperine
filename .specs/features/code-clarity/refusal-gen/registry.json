@@ -23,18 +23,6 @@
   "family": "Value",
   "name": "IteratorTypeWrittenInModel"
  },
- "`Option::default()` without the payload type written as `Option::<T>::default()`": {
-  "family": "Generics",
-  "name": "OptionDefaultWithoutPayloadTypeWrittenAs"
- },
- "`Option` of a const argument": {
-  "family": "Value",
-  "name": "OptionOfConstArgument"
- },
- "`Option` without one type argument": {
-  "family": "Value",
-  "name": "OptionWithoutOneTypeArgument"
- },
  "`Range<T>` written as a type in a model (H.9)": {
   "family": "Value",
   "name": "RangeTypeWrittenInModel"
@@ -816,10 +804,6 @@
   "family": "Constant",
   "name": "FunctionBodyWithNoValue"
  },
- "a function bound by a pattern that is not a name": {
-  "family": "Constant",
-  "name": "FunctionBoundByPatternThatIsNot"
- },
  "a function of §22.1 called with the wrong number of arguments": {
   "family": "Analog",
   "name": "FunctionOfCalledWithWrongNumberOf"
@@ -1309,10 +1293,6 @@
  "an argument that is not a closure or a function": {
   "family": "Constant",
   "name": "ArgumentThatIsNotClosureOrFunction"
- },
- "an argument with neither a value nor a function": {
-  "family": "Constant",
-  "name": "ArgumentWithNeitherValueNorFunction"
  },
  "an array length that is not a non-negative integer": {
   "family": "Constant",

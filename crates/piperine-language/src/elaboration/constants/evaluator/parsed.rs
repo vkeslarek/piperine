@@ -24,7 +24,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `parse_table(text)` or `parse_hex(text)` at `expr`, the array its type says: `E0614` when the text does not
-    /// fit that type, `E0706` when it is not in the format (`ConstFault::Table`).
+    /// fit that type, `E0706` when it is not in the format (`ConstFault::Coded`).
     pub(super) fn parse_array(&mut self, expr: BodyExpressionId, reader: LanguageItem, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let [text_expr] = args else {
             return Err(ConstFault::refused(expr, ConstantForm::ParserCalledWithOtherThanOneText));
@@ -37,7 +37,7 @@ impl ConstEval<'_, '_> {
             Length::Fixed(length) => usize::try_from(length).map_err(|_| ConstFault::refused(expr, ConstantForm::ArrayTooLongToParse))?,
             Length::Generic(_) => return Err(ConstFault::refused(expr, ConstantForm::ParsedArrayWhoseLengthIsGenericArgument)),
         };
-        let table = |fault: TableFault| ConstFault::Table { expression: expr, code: fault.code, message: fault.message };
+        let table = |fault: TableFault| ConstFault::Coded { expression: expr, code: fault.code, message: fault.message, label: "the text parsed here" };
         let elements: Vec<TypeConstant> = match (reader, &*element) {
             (LanguageItem::ParseTable, row_type) => self.parse_table_rows(expr, &source, &text, row_type, count)?,
             (LanguageItem::ParseHex, ty) => {
@@ -55,7 +55,7 @@ impl ConstEval<'_, '_> {
     fn parse_table_rows(&mut self, expr: BodyExpressionId, source: &str, text: &str, row_type: &CheckedType, count: usize) -> Result<Vec<TypeConstant>, ConstFault> {
         let columns = self.table_columns(expr, row_type)?;
         let table = TableText::new(source, text);
-        let fault = |fault: TableFault| ConstFault::Table { expression: expr, code: fault.code, message: fault.message };
+        let fault = |fault: TableFault| ConstFault::Coded { expression: expr, code: fault.code, message: fault.message, label: "the text parsed here" };
         let rows = table.cells(columns).map_err(fault)?;
         let mut values = Vec::with_capacity(rows.len());
         for (row, tokens) in rows {

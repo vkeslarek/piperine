@@ -262,6 +262,35 @@ module FnEarlyReturnLowBench() {
 }
 analog for FnEarlyReturnLowBench { v(a, gnd) +> 0.4; }
 
+/// A closure whose `return` sits inside loops of its body: `x^2` from the third trip of a `loop`, `3 x` from inside a `loop` in a
+/// `loop` once five trips pass, and `5 x` at the end of a `while` that never returns below 100.
+fn looped(x: f64) -> f64 {
+    let square = |y: f64| -> f64 { let k = 0; loop { k = k + 1; if k > 2 { return y * y; } } };
+    let triple = |y: f64| -> f64 { let k = 0; loop { let j = 0; loop { j = j + 1; k = k + 1; if k > 4 { return 3.0 * y; } if j > 1 { break; } } } };
+    let tail = |y: f64| -> f64 { let k = 0; while k < 5 { k = k + 1; if y > 100.0 { return y * y; } } 5.0 * y };
+    square(x) + 10.0 * triple(x) + 100.0 * tail(x)
+}
+module ClosureLoopReturn(a: Electrical, o: Electrical) {}
+analog for ClosureLoopReturn { v(o, gnd) +> ddx(looped(v(a, gnd)), v(a, gnd)); }
+module ClosureLoopReturnBench() {
+    signal a: Electrical; signal o: Electrical;
+    let f = ClosureLoopReturn(a, o);
+}
+analog for ClosureLoopReturnBench { v(a, gnd) +> 0.4; }
+
+/// A closure that returns from inside a loop and calls a closure it defines in its own body: `2 x^2`.
+fn nested(x: f64) -> f64 {
+    let c = |a: f64| -> f64 { let inner = |b: f64| -> f64 { b * b }; let k = 0; loop { k = k + 1; if k > 1 { return inner(a) * 2.0; } } };
+    c(x)
+}
+module ClosureInnerClosure(a: Electrical, o: Electrical) {}
+analog for ClosureInnerClosure { v(o, gnd) +> ddx(nested(v(a, gnd)), v(a, gnd)); }
+module ClosureInnerClosureBench() {
+    signal a: Electrical; signal o: Electrical;
+    let f = ClosureInnerClosure(a, o);
+}
+analog for ClosureInnerClosureBench { v(a, gnd) +> 0.4; }
+
 /// An `if` expression with an `else if` chain that assigns in its branches: `x^2` below 0.5, `x^3` between, `x` above.
 fn banded(x: f64) -> f64 {
     let y = x;

@@ -80,6 +80,19 @@ impl BoundDispatchDesign {
         )
     }
 
+    /// The failure of `analysis` (`op`, or a 2 us transient) of `design`: at its elaboration or at its run.
+    fn failure(design: &str, analysis: &str) -> Failure {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("dispatch.msl");
+        std::fs::write(&file, design).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let stop = (analysis == "transient").then_some(2e-6);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let outcome = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+        outcome.err().unwrap_or_else(|| panic!("the run of\n{design}\nmust fail"))
+    }
+
     /// The fields of the record `r` a 2 us transient of `design` emits, a design whose `digital for Top` emits it once.
     fn emitted(design: &str) -> Vec<(String, f64)> {
         let directory = tempfile::tempdir().expect("tmp");
@@ -105,6 +118,52 @@ impl BoundDispatchDesign {
         let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
         for (before, after) in [(items, ""), ("", items)] {
             Self::assert_values(&format!("{before}\n{}\n{after}", Self::driving("", (expression, expression))), wanted, wanted);
+            assert_eq!(Self::emitted(&format!("{before}\n{digital}\n{after}")), [("g".to_string(), wanted)], "`{expression}` in a digital body");
+        }
+    }
+
+    /// Asserts that the check refuses `expression` with `code` alone in every position (a param value, an analog body, a digital
+    /// body), in both orders of `items` and the modules.
+    fn assert_refused_in_every_position(items: &str, expression: &str, code: &str) {
+        let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
+        for (before, after) in [(items, ""), ("", items)] {
+            for (design, analysis) in [(Self::driving("", (expression, "1.0")), "op"), (Self::driving("", ("1.0", expression)), "op"), (digital.clone(), "transient")] {
+                let failure = Self::failure(&format!("{before}\n{design}\n{after}"), analysis);
+                let Failure::Diagnostics { found, .. } = &failure else { panic!("`{expression}` failed as {failure}") };
+                let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+                assert_eq!(codes, [code], "`{expression}` in {analysis}: {found:?}");
+            }
+        }
+    }
+
+    /// Asserts that `expression` panics in every position, in both orders of `items` and the modules: `E0104` in a param value,
+    /// `E0105` in an analog body and in a digital body, the run's message naming `panic`.
+    fn assert_panics_in_every_position(items: &str, expression: &str, panic: &str) {
+        let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
+        for (before, after) in [(items, ""), ("", items)] {
+            for (design, analysis, code) in [
+                (Self::driving("", (expression, "1.0")), "op", "E0104"),
+                (Self::driving("", ("1.0", expression)), "op", "E0105"),
+                (digital.clone(), "transient", "E0105"),
+            ] {
+                let failure = Self::failure(&format!("{before}\n{design}\n{after}"), analysis);
+                let (codes, message) = match &failure {
+                    Failure::Diagnostics { found, .. } => (found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), found.iter().map(|d| d.diagnostic.message.to_string()).collect::<String>()),
+                    Failure::Host { code, message, .. } => (vec![code.to_string()], message.to_string()),
+                    other => panic!("`{expression}` failed as {other}"),
+                };
+                assert_eq!(codes, [code], "`{expression}` in {analysis}: {failure}");
+                assert!(message.contains(panic), "the panic is the one written ({panic}): {message}");
+            }
+        }
+    }
+
+    /// Asserts that `expression` is `wanted` in an analog body (`b`) and in a digital body (`r`), with `items` written before the
+    /// modules and after them; `a` is 0 V.
+    fn assert_in_the_bodies(items: &str, expression: &str, wanted: f64) {
+        let digital = format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {expression}); }} }}\n");
+        for (before, after) in [(items, ""), ("", items)] {
+            Self::assert_values(&format!("{before}\n{}\n{after}", Self::driving("", ("0.0", expression))), 0.0, wanted);
             assert_eq!(Self::emitted(&format!("{before}\n{digital}\n{after}")), [("g".to_string(), wanted)], "`{expression}` in a digital body");
         }
     }
@@ -472,6 +531,153 @@ fn turbofish_on_an_owner_type_runs_the_impl_of_its_arguments() {
     }
 }
 
+/// `G::<f32>::k()` and `G::<f32>::K` of an inherent `impl G<f32>` beside an inherent `impl G<f64>`: the arguments written on the
+/// owner choose the `impl` (§3.7.8), never the first written, so `k` and `K` give 32 for `f32` and 64 for `f64` (6432 for
+/// `G::<f32>::k() + 100 G::<f64>::k()`), in a param value, an analog body and a reaction, in both orders of the `impl`s and of
+/// the items; an owner no inherent `impl` is written for has no such item (`E0161`).
+#[test]
+fn turbofish_on_the_owner_of_an_inherent_item_runs_the_impl_of_its_arguments() {
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::k() + G::<f64>::k() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::K + G::<f64>::K * 100.0", 6432.0);
+    }
+    let design = BoundDispatchDesign::driving(&format!("struct G<T> {{ v: T }}\n{narrow}"), ("G::<u8>::k()", "1.0"));
+    let Failure::Diagnostics { found, .. } = BoundDispatchDesign::failure(&design, "op") else { panic!("`G::<u8>::k()` was not refused") };
+    let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+    assert_eq!(codes, ["E0161"], "{found:?}");
+}
+
+/// `G::<f64>::k` where no inherent `impl` for `G<f64>` writes `k` but `impl Kk for G<f64>` does: the lookup goes on to rank 2
+/// (§3.7.8) and reads the trait's `k` (1), while `G::<f32>::k` reads the inherent one (32), never `E0161`; so
+/// `G::<f64>::k() + 100 G::<f32>::k()` is 3201, and the same for `K`, in a param value, an analog body and a reaction, in both
+/// orders of the `impl`s and of the items.
+#[test]
+fn an_owner_with_arguments_and_no_inherent_item_reads_the_trait_implementation() {
+    let traits = "trait Kk { fn k() -> f64; const K: f64; }\nimpl Kk for G<f64> { fn k() -> f64 { 1.0 } const K: f64 = 1.0; }\n";
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; }\n";
+    for (first, second) in [(traits, narrow), (narrow, traits)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f64>::k() + G::<f32>::k() * 100.0", 3201.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f64>::K + G::<f32>::K * 100.0", 3201.0);
+    }
+}
+
+/// `Self::k()` and `Self::K` inside `impl G<f64>`, when `impl G<f32>` also writes them: `Self` is `G<f64>`, whose arguments choose
+/// the `impl` by the lookup (§3.7.8), never the first written, so `s` gives 32 through `G<f32>` and 64 through `G<f64>` (6432 for
+/// `G::<f32>::s() + 100 G::<f64>::s()`), in a param value, an analog body and a reaction, in both orders of the `impl`s and of
+/// the items.
+#[test]
+fn self_in_an_inherent_impl_reads_the_item_of_its_own_arguments() {
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; fn s() -> f64 { Self::k() } fn t() -> f64 { Self::K } }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; fn s() -> f64 { Self::k() } fn t() -> f64 { Self::K } }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::s() + G::<f64>::s() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::t() + G::<f64>::t() * 100.0", 6432.0);
+    }
+}
+
+/// `Self::k()` and `Self::K` inside `impl<T> G<T>`, when only `impl G<f32>` and `impl G<f64>` write them: `Self` is `G<T>`, whose
+/// arguments are the instance's, so `G::<f32>::m()` reads the `f32` impl's (32) and `G::<f64>::m()` the `f64` impl's (64), 6432
+/// for `G::<f32>::m() + 100 G::<f64>::m()`, never the first impl written for both; `G::<u8>::m()`, whose `Self` no impl writes `k`
+/// for, is `E0161` where it is instantiated. In a param value, an analog body and a reaction, both orders of the impls and items.
+#[test]
+fn self_in_a_generic_implementation_reads_the_item_of_the_instance() {
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; }\n";
+    let generic = "impl<T> G<T> { fn m() -> f64 { Self::k() } fn n() -> f64 { Self::K } }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}{generic}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::m() + G::<f64>::m() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::n() + G::<f64>::n() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::<u8>::m()", "E0161");
+    }
+}
+
+/// A `const` whose value holds a function value is a value in every position (§3.9.2): a field beside the function is read
+/// (`C.k`, 4), the function a field holds is called (`(C.g)(3.0)`, 6), a closure held by a field too (`(D.g)(2.0)`, 10), the whole
+/// value is passed (`run(D, 2.0)`, 11), and an array of `fn`s is indexed and called (`FS[1](3.0)`, 6), 72064 in all, in a param
+/// value, an analog body and a reaction, both orders of the items; never `E0188` for a body.
+#[test]
+fn a_constant_that_holds_a_function_value_is_read_in_every_position() {
+    let items = "fn h1(a: f64) -> f64 { a }\nfn h2(a: f64) -> f64 { 2.0 * a }\nstruct S { g: fn(f64) -> f64, k: f64 }\n\
+                 const C: S = S { g: h2, k: 4.0 };\nconst D: S = S { g: |a: f64| a * 5.0, k: 1.0 };\nconst FS: [fn(f64) -> f64; 2] = [h1, h2];\n\
+                 fn run(s: S, x: f64) -> f64 { (s.g)(x) + s.k }";
+    BoundDispatchDesign::assert_in_every_position(items, "C.k + (C.g)(3.0) * 10.0 + (D.g)(2.0) * 100.0 + run(D, 2.0) * 1000.0 + FS[1](3.0) * 10000.0", 72064.0);
+}
+
+/// `Self::k()` inside `impl<T> G<T>` for an instance no inherent `impl` writes `k` for reads it through a trait `impl` for the type,
+/// rank 2 (§3.7.8): with `impl<T> Kk for G<T>` giving 1, `G::<u8>::m()` is 1 while `G::<f32>` and `G::<f64>` keep their inherent 32 and
+/// 64 (64321 in all); with `impl Kk for G<u8>` alone, `G::<u8>::m()` is its 1 (321 beside `G::<f32>`'s 32). In a param value, an
+/// analog body and a reaction, both orders of the `impl`s and of the items; never `E0161`.
+#[test]
+fn self_in_a_generic_implementation_falls_to_a_trait_for_an_instance_no_inherent_item_covers() {
+    let trait_item = "trait Kk { fn k() -> f64; }\n";
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } }\n";
+    let generic = "impl<T> G<T> { fn m() -> f64 { Self::k() } }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{trait_item}impl<T> Kk for G<T> {{ fn k() -> f64 {{ 1.0 }} }}\n{first}{second}{generic}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<u8>::m() + G::<f32>::m() * 10.0 + G::<f64>::m() * 1000.0", 64321.0);
+    }
+    for (first, second) in [("impl Kk for G<u8> { fn k() -> f64 { 1.0 } }\n", narrow), (narrow, "impl Kk for G<u8> { fn k() -> f64 { 1.0 } }\n")] {
+        let items = format!("struct G<T> {{ v: T }}\n{trait_item}{first}{second}{generic}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<u8>::m() + G::<f32>::m() * 10.0", 321.0);
+    }
+}
+
+/// `Self::k(..)` inside `impl<T> G<T>` is typed by the first inherent `impl` that writes `k`, so every other one must share its
+/// signature: `impl G<f64> { fn k() }` beside `impl G<f32> { fn k(x: f64) }` is `E0141` for `Self::k(32.0)`, and a `k` that returns
+/// `u8` beside one that returns `f64` is `E0180` (§3.2.4, §3.7.8), in a param value, an analog body and a reaction, both orders of
+/// the `impl`s and of the items; never the silent 64 of the argument dropped, nor an internal error.
+#[test]
+fn self_in_a_generic_implementation_refuses_items_of_another_signature() {
+    let taking = "impl G<f32> { fn k(x: f64) -> f64 { x } }\n";
+    let bare = "impl G<f64> { fn k() -> f64 { 64.0 } }\n";
+    for (first, second) in [(taking, bare), (bare, taking)] {
+        let call = if first == taking { "Self::k(32.0)" } else { "Self::k()" };
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}impl<T> G<T> {{ fn m() -> f64 {{ {call} }} }}\n");
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::<f64>::m()", "E0141");
+    }
+    let real = "impl G<f32> { fn k() -> f64 { 32.5 } }\n";
+    let integer = "impl G<f64> { fn k() -> u8 { 64u8 } }\n";
+    for (first, second) in [(real, integer), (integer, real)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}impl<T> G<T> {{ fn m() -> f64 {{ Self::k() as f64 }} }}\n");
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::<f32>::m() + G::<f64>::m() * 100.0", "E0180");
+    }
+}
+
+/// `Self::k()` in `impl<T> G<T>`, with `impl G<f32>` and `impl G<f64>` writing `k() -> f64` and `impl Nm for G<f32>` writing a
+/// `k` of another arity: rank 1 serves both instances, so the trait item is never reached and its signature is no candidate's
+/// (§3.7.8); 32 + 64 * 10 = 672 in a param value, an analog body and a reaction, both orders of the `impl`s and of the items.
+#[test]
+fn self_in_a_generic_implementation_leaves_out_a_trait_item_rank_one_covers() {
+    let unreachable = "trait Nm { fn k(x: u8) -> u8; }\nimpl Nm for G<f32> { fn k(x: u8) -> u8 { x } }\n";
+    let inherent = "impl G<f32> { fn k() -> f64 { 32.0 } }\nimpl G<f64> { fn k() -> f64 { 64.0 } }\n";
+    for (first, second) in [(unreachable, inherent), (inherent, unreachable)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}impl<T> G<T> {{ fn m() -> f64 {{ Self::k() }} }}\n");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::m() + G::<f64>::m() * 10.0", 672.0);
+    }
+}
+
+/// `G::k()` and `G::K` with no arguments written on `G`, when `impl G<f32>` and `impl G<f64>` both write them: nothing chooses one
+/// (§3.7.8), so the read is `E0181` in a param value, an analog body and a reaction, in both orders of the `impl`s and of the
+/// items, never the first `impl` written; with one `impl` that writes `k`, `G::k()` reads it (32).
+#[test]
+fn an_owner_with_no_arguments_and_two_inherent_items_is_e0181() {
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } const K: f64 = 32.0; }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } const K: f64 = 64.0; }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::k()", "E0181");
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::K", "E0181");
+    }
+    BoundDispatchDesign::assert_in_every_position(&format!("struct G<T> {{ v: T }}\n{narrow}"), "G::k()", 32.0);
+}
+
 /// `T::from(x)` through `T: From<f64>` and `T::ZERO` through `T: Zero` run the impl of the instance's type: `Q`'s `from` doubles (2.5 gives 5),
 /// `Zero` of an `f64` is 0 and `Q`'s own `ONE` is 7, in a param (`a`) and in an analog body (`b`).
 #[test]
@@ -655,4 +861,197 @@ fn a_library_bound_with_arguments_picks_its_impl() {
                  fn either_called<T: LogicalOr<T, T>>(a: T, b: T) -> T { a.logical_or(|| b) }";
     let expression = "is(M { v: 2.0 }, 2.0) + count(M { v: 1.0 }, M { v: 1.0 }, M { v: 5.0 }) + (if either(false, true) { 10000.0 } else { 0.0 }) + (if either_called(false, false) { 0.0 } else { 100000.0 })";
     BoundDispatchDesign::assert_in_every_position(items, expression, 1.0 + 700.0 + 3000.0 + 10000.0 + 100000.0);
+}
+
+/// Every comparison reads a value by its type (IEEE 754 for a float, §1.5): `contains` over `[f32]` and `[f64]` finds `-0.0` beside
+/// `0.0` and never a NaN, a float literal pattern `0.0` matches `-0.0` for `f32` and `f64`, and `contains` and `is_empty` of an `f32`
+/// range order their bounds as numbers (`0.0 <= -0.0`, `-0.0 < 0.0` false), in a param, an analog body and a digital body.
+#[test]
+fn every_comparison_reads_a_value_by_its_type() {
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let found = [
+        decide("[0.0f32, 1.0f32].contains(-0.0f32)", "1.0"), decide("[f32::NAN, 1.0f32].contains(f32::NAN)", "10.0"),
+        decide("[0.0, 1.0].contains(-0.0)", "100.0"), decide("[f64::NAN, 1.0].contains(f64::NAN)", "1000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position("", &found, 101.0);
+    let patterns = "fn narrow(x: f32) -> f64 { match x { 0.0 => 1.0, _ => 0.0 } }\nfn wide(x: f64) -> f64 { match x { 0.0 => 10.0, _ => 0.0 } }";
+    BoundDispatchDesign::assert_in_every_position(patterns, "narrow(-0.0f32) + wide(-0.0) + narrow(1.0f32) + wide(f64::NAN)", 11.0);
+    let ranges = [
+        decide("(0.0f32..1.0f32).contains(-0.0f32)", "1.0"), decide("(0.0f32..=1.0f32).contains(1.0f32)", "10.0"), decide("(0.0f32..1.0f32).contains(f32::NAN)", "100.0"),
+        decide("(-0.0f32..0.0f32).is_empty()", "1000.0"), decide("(-0.0f32..=0.0f32).is_empty()", "10000.0"), decide("(1.0f32..0.5f32).is_empty()", "100000.0"),
+        decide("(0.5f32..1.0f32).is_empty()", "1000000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position("", &ranges, 101_011.0);
+}
+
+/// `contains` is the element's `==` applied element by element (H.5 rule 3), so it runs the element's impl: a written `impl PartialEq`
+/// that reads `x` only finds `V { x: 2.0, tag: 9 }` among elements whose tag differs, a derived one compares every field, and a derive
+/// over a part with a written impl compares that part through it, directly and through a `T: PartialEq` bound, in a param, an analog body
+/// and a digital body, the items written before and after the modules.
+#[test]
+fn contains_compares_through_the_element_impl() {
+    let items = "#[derive(Repr)] struct V { x: f64, tag: u8 }\nimpl PartialEq for V { fn eq(self, o: V) -> bool { self.x == o.x } fn ne(self, o: V) -> bool { self.x != o.x } }\n\
+                 #[derive(Repr, PartialEq)] struct D { x: f64, tag: u8 }\n#[derive(Repr, PartialEq)] struct W { v: V }\nfn has<T: PartialEq>(xs: [T; 2], x: T) -> bool { xs.contains(x) }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let found = [
+        decide("[V { x: 1.0, tag: 1 }, V { x: 2.0, tag: 1 }].contains(V { x: 2.0, tag: 9 })", "1.0"), decide("[D { x: 1.0, tag: 1 }].contains(D { x: 1.0, tag: 9 })", "10.0"),
+        decide("[D { x: 1.0, tag: 1 }].contains(D { x: 1.0, tag: 1 })", "100.0"), decide("[W { v: V { x: 1.0, tag: 1 } }].contains(W { v: V { x: 1.0, tag: 9 } })", "1000.0"),
+        decide("has([V { x: 1.0, tag: 1 }, V { x: 2.0, tag: 1 }], V { x: 3.0, tag: 1 })", "10000.0"), decide("has([W { v: V { x: 1.0, tag: 1 } }, W { v: V { x: 3.0, tag: 1 } }], W { v: V { x: 3.0, tag: 2 } })", "100000.0"),
+        decide("has([D { x: 1.0, tag: 1 }, D { x: 2.0, tag: 1 }], D { x: 2.0, tag: 2 })", "1000000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &found, 101_101.0);
+}
+
+/// An `Option` reaches a function through `T: PartialEq` and through a bare `T`, compared by the payload's written `impl PartialEq`
+/// (`V` compares `x` only); a `str` reaches one through `T: PartialOrd` and `T: PartialEq`, compared by code point (H.8 rules 2
+/// and 3); and a written `impl Neg<f64>` and `impl Not` run where `-` and `!` are written, in a param value, an analog body and a
+/// digital body; the `str` forms in an analog body and a digital body.
+#[test]
+fn an_option_and_a_str_through_a_bound_and_a_unary_impl_run() {
+    let items = "#[derive(Repr)] struct V { x: f64, tag: u8 }\nimpl PartialEq for V { fn eq(self, o: V) -> bool { self.x == o.x } fn ne(self, o: V) -> bool { self.x != o.x } }\n\
+                 fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn less<T: PartialOrd>(a: T, b: T) -> bool { a < b }\nfn keep<T>(a: T) -> T { a }\n\
+                 struct G<T> { v: T }\nimpl Neg<f64> for G<f32> { fn neg(self) -> f64 { -(self.v as f64) } }\nimpl Neg<f64> for G<f64> { fn neg(self) -> f64 { -self.v } }\n\
+                 #[derive(Repr, PartialEq)] struct Flag { lit: bool }\nimpl Not for Flag { fn not(self) -> Flag { Flag { lit: !self.lit } } }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let options = [
+        decide("same(Some(1u8), Some(1u8))", "1.0"), decide("less(None, Some(2u8))", "10.0"), decide("same(Some(1u8), None)", "100.0"),
+        decide("same(Some(V { x: 1.0, tag: 1 }), Some(V { x: 1.0, tag: 2 }))", "1000.0"), decide("(Some(V { x: 1.0, tag: 1 }) == None)", "100000.0"),
+        "match keep(Some(2.5)) { Some(v) => v * 10000.0, None => -1.0 }".to_string(),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &options, 26_011.0);
+    // -(0.1f32 as f64) - 0.1 * 1000 + 1000, each operator the impl of its operand
+    BoundDispatchDesign::assert_in_every_position(items, &format!("-(G {{ v: 0.1f32 }}) + -(G {{ v: 0.1f64 }}) * 1000.0 + {}", decide("(!Flag { lit: false }).lit", "1000.0")), 899.899_999_998_509_9);
+    let texts = [decide("less(\"ab\", \"b\")", "1.0"), decide("less(\"b\", \"ab\")", "10.0"), decide("same(\"a\", \"a\")", "100.0"), decide("same(\"a\", \"b\")", "1000.0")].join(" + ");
+    BoundDispatchDesign::assert_in_the_bodies(items, &texts, 101.0);
+}
+
+/// `<` orders an `Option` through `T: PartialOrd` as its derive does (`None` below every `Some`, two `Some`s by their payloads) and
+/// a derived struct with an `Option` field field by field, in a param value, an analog body and a digital body.
+#[test]
+fn an_option_orders_through_a_bound_and_as_a_field() {
+    let items = "fn less<T: PartialOrd>(a: T, b: T) -> bool { a < b }\n#[derive(Repr, PartialEq, PartialOrd)] struct K { v: f64?, w: u8 }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let ordered = [
+        decide("less(Some(1.5), Some(2.5))", "1.0"), decide("less(None, Some(-1.0))", "10.0"), decide("less(Some(-1.0), None)", "100.0"),
+        decide("less(K { v: Some(1.0), w: 9 }, K { v: Some(1.0), w: 10 })", "1000.0"), decide("less(K { v: None, w: 9 }, K { v: Some(-5.0), w: 0 })", "10000.0"),
+        decide("(K { v: Some(2.0), w: 0 } > K { v: Some(1.0), w: 5 })", "100000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &ordered, 111_011.0);
+}
+
+/// `()` has every derivable trait (H.8 rule 7): `==` over two units through `T: PartialEq` is `true` and `!=` is `false`, in a
+/// param value, an analog body and a digital body.
+#[test]
+fn the_unit_through_a_bound_runs() {
+    let items = "fn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn differ<T: PartialEq>(a: T, b: T) -> bool { a != b }";
+    BoundDispatchDesign::assert_in_every_position(items, "(if same((), ()) { 1.0 } else { 0.0 }) + (if differ((), ()) { 10.0 } else { 0.0 })", 1.0);
+}
+
+/// A derived `PartialEq` over a part whose type writes its own `impl PartialEq` and has no `Repr` holds (H.8 rule 6) and compares
+/// that part through the written impl (rule 2: `P` compares `x` only), directly and through `T: PartialEq`, in a param value, an
+/// analog body and a digital body.
+#[test]
+fn a_derive_over_a_part_with_a_written_impl_and_no_repr_runs() {
+    let items = "struct P { x: f64, note: u8 }\nimpl PartialEq for P { fn eq(self, o: P) -> bool { self.x == o.x } fn ne(self, o: P) -> bool { self.x != o.x } }\n\
+                 #[derive(PartialEq)] struct Q { p: P, n: u8 }\nfn same<T: PartialEq>(a: T, b: T) -> bool { a == b }\nfn differ<T: PartialEq>(a: T, b: T) -> bool { a != b }";
+    let decide = |condition: &str, weight: &str| format!("(if {condition} {{ {weight} }} else {{ 0.0 }})");
+    let compared = [
+        decide("(Q { p: P { x: 1.0, note: 1 }, n: 1 } == Q { p: P { x: 1.0, note: 2 }, n: 1 })", "1.0"),
+        decide("(Q { p: P { x: 1.0, note: 1 }, n: 1 } != Q { p: P { x: 2.0, note: 1 }, n: 1 })", "10.0"),
+        decide("same(Q { p: P { x: 1.0, note: 1 }, n: 1 }, Q { p: P { x: 1.0, note: 9 }, n: 1 })", "100.0"),
+        decide("differ(Q { p: P { x: 1.0, note: 1 }, n: 1 }, Q { p: P { x: 1.0, note: 1 }, n: 2 })", "1000.0"),
+        decide("same(Q { p: P { x: 1.0, note: 1 }, n: 1 }, Q { p: P { x: 3.0, note: 1 }, n: 1 })", "10000.0"),
+    ].join(" + ");
+    BoundDispatchDesign::assert_in_every_position(items, &compared, 1111.0);
+}
+
+/// A trait function the evaluator reaches by a path runs the impl the type's choice gives, a derive's included: `W::decode` of
+/// `encode`'s levels gives `w` back, compared with `==`, in a param value, an analog body and a digital body (§2 rules 8 and 9).
+#[test]
+fn a_trait_function_runs_its_impl_in_a_param_value() {
+    let items = "#[derive(Repr, PartialEq)] struct W { a: u8, b: bool }\nfn round(w: W) -> bool { W::decode(w.encode()).unwrap() == w }";
+    let expression = "(if round(W { a: 3, b: true }) { 1.0 } else { 0.0 }) + (if (W::decode(W { a: 200, b: false }.encode()).unwrap() == W { a: 200, b: false }) { 10.0 } else { 0.0 })";
+    BoundDispatchDesign::assert_in_every_position(items, expression, 11.0);
+}
+
+/// An argument that holds a function value (`Y { g: |a| a, k: .. }`) has no constant, but its other parts still run: a panic of
+/// one (`10u8 / z()` with `z` giving 0) fails the design in every position (§1 rule 11): `E0104` in a param value, `E0105` in an
+/// analog body and in a digital body, in both orders of the items, never the value of the call (3).
+#[test]
+fn a_panic_beside_a_function_value_in_an_argument_fails_in_every_position() {
+    let items = "struct Y<T> { g: T, k: u8 }\nimpl<T> Y<T> { fn put(self, x: f64) -> f64 { x } }\nfn z() -> u8 { 0 }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "(Y { g: |a: f64| a, k: 10u8 / z() }).put(3.0)", "division by zero");
+}
+
+/// An index out of range into an array of closures, in an argument that holds a function value (`Y { g: [c, c][z() + 5], .. }`),
+/// is a panic of that argument's run (§1.5.25): `E0104` in a param value, `E0105` in an analog body and in a digital body, in
+/// both orders of the items, never a name with no value (`E0321`) nor the value of the call.
+#[test]
+fn an_index_out_of_range_into_function_values_in_an_argument_fails_in_every_position() {
+    let items = "struct Y<T> { g: T, k: u8 }\nimpl<T> Y<T> { fn put(self, x: f64) -> f64 { x } }\nfn z() -> usize { 0 }\n\
+                 fn f() -> f64 { let c = |a: f64| a; (Y { g: [c, c][z() + 5], k: 1u8 }).put(3.0) }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "f()", "out of range");
+}
+
+/// An argument that holds a function value runs each of its parts once (§1 rule 11): the block that counts in `c` runs once per
+/// call whether it is a field beside the closure, the block around the whole argument or a part of a tuple before the closure,
+/// so `r + 100 c` is 103, and four calls in a `for` count 4, never 8, in a param value, an analog body and a digital body, in
+/// both orders of the items.
+#[test]
+fn a_function_holding_argument_runs_each_of_its_parts_once() {
+    let items = "struct Y<T> { g: T, k: u8 }\nimpl<T> Y<T> { fn put(self, x: f64) -> f64 { x } }\nfn bare<T>(y: Y<T>, x: f64) -> f64 { x }\nfn pair<T>(t: (u8, T), x: f64) -> f64 { x }\n\
+                 fn field() -> f64 { let c = 0.0; let r = (Y { k: { c = c + 1.0; 1u8 }, g: |a: f64| a }).put(3.0); r + c * 100.0 }\n\
+                 fn whole() -> f64 { let c = 0.0; let r = bare({ c = c + 1.0; Y { k: 1u8, g: |a: f64| a } }, 3.0); r + c * 100.0 }\n\
+                 fn first() -> f64 { let c = 0.0; let r = pair(({ c = c + 1.0; 1u8 }, |a: f64| a), 3.0); r + c * 100.0 }\n\
+                 fn looped() -> f64 { let c = 0.0; for i in 0..4 { let r = (Y { k: { c = c + 1.0; 1u8 }, g: |a: f64| a }).put(3.0); } c }";
+    BoundDispatchDesign::assert_in_every_position(items, "field() + whole() * 1000.0", 103_103.0);
+    BoundDispatchDesign::assert_in_every_position(items, "first()", 103.0);
+    BoundDispatchDesign::assert_in_every_position(items, "looped()", 4.0);
+}
+
+/// A function value assigned inside an argument that holds a closure is the one a later call runs (§1.5.12): `g = h2` in a field
+/// of the argument, `q = h2` in a block of it, and `q = h2` in a function the argument calls, so each call gives `h2(1) = 2` and
+/// `r + 100 c` is 203, in a param value, an analog body and a digital body, in both orders of the items, never `h1`'s 103.
+#[test]
+fn a_function_value_assigned_in_an_argument_is_the_one_called() {
+    let items = "struct Y<T> { g: T, k: u8 }\nfn put<T>(y: Y<T>, x: f64) -> f64 { x }\nfn h1(a: f64) -> f64 { a }\nfn h2(a: f64) -> f64 { a * 2.0 }\n\
+                 fn sel() -> f64 { let q = h1; q = h2; q(1.0) }\n\
+                 fn stored() -> f64 { let g = h1; let r = put(Y { k: { g = h2; 1u8 }, g: |a: f64| a }, 3.0); r + g(1.0) * 100.0 }\n\
+                 fn local() -> f64 { let c = 0.0; let r = put(Y { k: { let q = h1; q = h2; c = q(1.0); 1u8 }, g: |a: f64| a }, 3.0); r + c * 100.0 }\n\
+                 fn called() -> f64 { let c = 0.0; let r = put(Y { g: |a: f64| a, k: { c = sel(); 1u8 } }, 3.0); r + c * 100.0 }";
+    BoundDispatchDesign::assert_in_every_position(items, "stored() + local() * 1000.0", 203_203.0);
+    BoundDispatchDesign::assert_in_every_position(items, "called()", 203.0);
+}
+
+/// A function value read from a part, chosen by an `if`, or passed on, runs in a param value as it does in a body (§3 rule 3):
+/// a closure read from a struct field and called (`(s.f)(2.0)`, 10, so 1003), a `fn` chosen by `if` (`h2`, 203), a `fn` read from
+/// a tuple (`(t.0)(t.1)`, 8, so 803), an argument that holds a closure passed on to another function (3), and a generic
+/// parameter that holds a closure put in a tuple (103), in a param value, an analog body and a digital body, both item orders.
+#[test]
+fn a_function_value_read_from_a_part_or_passed_on_runs_in_every_position() {
+    let items = "struct Y<T> { g: T, k: u8 }\nstruct S<F> { f: F }\nfn put<T>(y: Y<T>, x: f64) -> f64 { x }\nfn put2<T>(y: Y<T>, x: f64) -> f64 { put(y, x) }\n\
+                 fn h1(a: f64) -> f64 { a }\nfn h2(a: f64) -> f64 { a * 2.0 }\nfn pass<U>(u: U, x: f64) -> f64 { x }\n\
+                 fn twice<T>(t: T) -> f64 { let c = 0.0; let r = pass((t, { c = c + 1.0; 1u8 }), 3.0); r + c * 100.0 }\n\
+                 fn field() -> f64 { let c = 0.0; let r = put(Y { g: |a: f64| a, k: { let s = S { f: |a: f64| a * 5.0 }; c = (s.f)(2.0); 1u8 } }, 3.0); r + c * 100.0 }\n\
+                 fn chosen() -> f64 { let c = 0.0; let r = put(Y { k: { let q = if c < 1.0 { h2 } else { h1 }; c = q(1.0); 1u8 }, g: |a: f64| a }, 3.0); r + c * 100.0 }\n\
+                 fn paired() -> f64 { let c = 0.0; let r = put(Y { k: { let t = (h2, 4.0); c = (t.0)(t.1); 1u8 }, g: |a: f64| a }, 3.0); r + c * 100.0 }";
+    BoundDispatchDesign::assert_in_every_position(items, "field() + chosen() * 10000.0", 2_031_003.0);
+    BoundDispatchDesign::assert_in_every_position(items, "paired() + put2(Y { g: |a: f64| a, k: 1u8 }, 3.0) * 1000.0", 3803.0);
+    BoundDispatchDesign::assert_in_every_position(items, "twice(|a: f64| a)", 103.0);
+}
+
+/// `Top` declares the resolved `n`, which only its child `Flag` drives (with `true`); `Top` reads it. The `impl Resolve` is chosen
+/// by the drive's type (§5.2.15): `Resolve<bool, u8>`, which gives 1, never `Resolve<i8, u8>` (2) whichever is written first, so the
+/// reaction of `Top` emits 1 in both orders of the `impl`s and of the items.
+#[test]
+fn a_net_read_where_it_is_declared_resolves_by_its_drivers_type() {
+    let flag = "impl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 1 } }\n";
+    let signed = "impl Resolve<i8, u8> for Counted { fn resolve<const N: usize>(d: [i8; N]) -> u8 { 2 } }\n";
+    let modules = "module Flag(c: Counted) { c = true; }\nmodule Top() { signal n: Counted; let f = Flag(n); }\ndigital for Top { on at(1u) { emit(\"r\", g: n as f64); } }\n";
+    for (first, second) in [(flag, signed), (signed, flag)] {
+        let items = format!("nature Counted; impl Discrete<u8> for Counted {{}}\n{first}{second}");
+        for design in [format!("{items}{modules}"), format!("{modules}{items}")] {
+            assert_eq!(BoundDispatchDesign::emitted(&design), [("g".to_string(), 1.0)], "{design}");
+        }
+    }
 }

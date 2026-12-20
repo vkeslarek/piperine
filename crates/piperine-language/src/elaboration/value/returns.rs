@@ -60,7 +60,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
         };
-        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.value_type(payload));
+        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.stored_type(payload));
         if declared.as_ref().is_some_and(|declared| declared.is_optional(self.state.design)) && (payload.is_none() || half == Half::Whole) {
             self.refuse(file, body.span, ValueForm::FunctionReturningOptionWhosePayloadHasNo);
             return None;
@@ -89,6 +89,13 @@ impl ValueLowering<'_, '_, '_> {
         for expr in crate::pom::BodyWalk::new(self.state.design).block_expressions(body) {
             crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
         }
+        inside.iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
+    }
+
+    /// Whether the closure body `body` holds a `return` or a `?`, which leave the closure (§1.5.15).
+    pub(super) fn leaves_early(&self, body: BodyExpressionId) -> bool {
+        let mut inside = Vec::new();
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(body, &mut inside);
         inside.iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
     }
 
@@ -147,7 +154,8 @@ impl ValueLowering<'_, '_, '_> {
                 let pair = self.lower_option(scope, value)?;
                 Some(Self::half_of(&pair, result.half))
             }
-            (Some(value), None) => Some(self.lower_expression(scope, value)?),
+            // an `Option` a closure returns is the pair packed (`closures.rs`)
+            (Some(value), None) => Some(self.lower_stored(scope, value, &result.value_type)?),
             (None, _) => None,
         };
         Some(self.emit_exit(Expression::Return(lowered), origin))
@@ -159,20 +167,22 @@ impl ValueLowering<'_, '_, '_> {
         if !scope.values.inline_exits.is_empty() {
             return self.lower_inlined_try(scope, inner, span, origin);
         }
-        let Some((result, payload)) = scope.values.result.clone().and_then(|r| r.payload.clone().map(|p| (r, p))) else {
+        // the `None` the exit returns: the half of a function's pair, or the packed `None` of a closure that returns an `Option`
+        let none = match scope.values.result.clone() {
+            Some(FunctionResult { half: Half::Presence, payload: Some(_), .. }) => Some(ValueType::Bool),
+            Some(FunctionResult { payload: Some(payload), .. }) => Some(payload),
+            Some(FunctionResult { value_type: packed @ ValueType::Option(_), payload: None, .. }) => Some(packed),
+            _ => None,
+        };
+        let Some(none) = none else {
             self.refuse(scope.values.file, span, ValueForm::OutsideFunctionThatReturnsOption);
             return None;
         };
         let pair = self.lower_option(scope, inner)?;
-        let empty = match result.half {
-            Half::Presence => self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()),
-            _ => match self.zero(&payload, origin.clone()) {
-                Some(zero) => zero,
-                None => {
-                    self.refuse(scope.values.file, span, ValueForm::WherePayloadHasNoZeroInIr);
-                    return None;
-                }
-            },
+        // the flag of `None` is `false`, the zero of `bool`
+        let Some(empty) = self.zero(&none, origin.clone()) else {
+            self.refuse(scope.values.file, span, ValueForm::WherePayloadHasNoZeroInIr);
+            return None;
         };
         let exit = self.emit_exit(Expression::Return(Some(empty)), origin.clone());
         let base = self.type_of(pair.value);
@@ -208,10 +218,10 @@ impl ValueLowering<'_, '_, '_> {
     /// lowered once for each. `None` after a diagnostic.
     pub(super) fn lower_option_halves(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, arguments: Vec<ConcreteValue>) -> Option<Pair> {
         let origin = self.expression_origin(expr);
-        let first = self.lower_arguments(scope, expr, function)?;
+        let first = self.lower_arguments(scope, expr, function, &arguments)?;
         let (presence, is_ty) = self.functions().request_instance(function, arguments.clone(), Half::Presence)?;
-        let (payload, val_ty) = self.functions().request_instance(function, arguments, Half::Payload)?;
-        let second = self.lower_arguments(scope, expr, function)?;
+        let (payload, val_ty) = self.functions().request_instance(function, arguments.clone(), Half::Payload)?;
+        let second = self.lower_arguments(scope, expr, function, &arguments)?;
         let is = self.emit(Expression::Call { function: presence, arguments: first }, is_ty, origin.clone());
         let val = self.emit(Expression::Call { function: payload, arguments: second }, val_ty, origin);
         Some(Pair { is, value: val, literal: None })
@@ -304,7 +314,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
         };
-        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.value_type(payload));
+        let payload = declared.as_ref().and_then(|declared| declared.optional_payload(self.state.design)).and_then(|payload| self.stored_type(payload));
         let Some(payload) = payload else {
             self.refuse(scope.values.file, span, ValueForm::FunctionReturningOptionWhosePayloadHasNo);
             return None;
@@ -393,15 +403,21 @@ impl ValueLowering<'_, '_, '_> {
     /// The function `expr` calls when its result is an `Option`.
     pub(in crate::elaboration) fn calls_option_function(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Function(function)) = self.state.types.callee(expr) else { return None };
-        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design)).then_some(function)
+        self.call_returns_option(expr, function).then_some(function)
+    }
+
+    /// Whether the call `expr` of `function` returns an `Option`: its written result is one, or the result the instance
+    /// it calls gives its type parameter is (`fn idt<T>(x: T) -> T` called with `Some(..)`).
+    fn call_returns_option(&self, expr: BodyExpressionId, function: DeclarationId) -> bool {
+        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return false };
+        let written = f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design));
+        written || (self.runs_for_arguments(function) && self.typed(expr).is_some_and(|t| t.is_optional(self.state.design)))
     }
 
     /// The method `expr` calls when its result is an `Option`.
     pub(super) fn calls_option_method(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Method(function)) = self.state.types.callee(expr) else { return None };
-        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| t.is_optional(self.state.design)).then_some(function)
+        self.call_returns_option(expr, function).then_some(function)
     }
 
     /// A call `receiver.f(arguments)` of a method that returns an `Option`: the pair of its two halves, each a call of

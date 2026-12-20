@@ -50,11 +50,15 @@ const TOTAL: &str = "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve
 #[test]
 fn a_resolved_port_lowers_to_a_resolved_carrier_and_its_drive() {
     // §5.2: a resolved port or signal is a carrier of role `Resolved { driven }`, of the nature's `value` type; the
-    // body's definition of it is its drive, of the driven type `X`.
+    // body's definition of it is its drive, of the driven type `X`. Re-pinned in round 2 of the elaboration lane of 4h
+    // (T554, §5.2.15): a body that only reads the carrier (`Top`'s `n`, `Reader`'s `w`) picks no `impl Resolve` and has no
+    // `X` (`resolved` alone); it was `resolved f64` from the nature's only `impl`, taken by a fallback the ruling removed.
     let ir = SourceElaboration::run(&format!("{TOTAL}module Top() {{ signal n: Total; let d = Driver(n); let r = Reader(n); }}"), "Top").unwrap_or_else(|d| panic!("{d:?}"));
     let text = ir.print_structural();
-    assert!(text.contains("carrier w: f64 resolved f64"), "{text}");
-    assert!(text.contains("carrier n: f64 resolved f64"), "{text}");
+    let body = |name: &str| text.split(&format!("body {name}\n")).nth(1).and_then(|rest| rest.split("\nbody ").next()).unwrap_or_else(|| panic!("no body {name} in {text}")).to_string();
+    assert!(body("Driver").contains("carrier w: f64 resolved f64"), "{text}");
+    assert!(body("Reader").lines().any(|line| line.trim() == "carrier w: f64 resolved"), "{text}");
+    assert!(body("Top").lines().any(|line| line.trim() == "carrier n: f64 resolved"), "{text}");
     let driver = text.split("body Driver").nth(1).expect("the driver body");
     assert!(driver.contains("drive w"), "{driver}");
 }

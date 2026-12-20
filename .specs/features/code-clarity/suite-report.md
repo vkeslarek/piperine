@@ -60,7 +60,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-digital-solver` | 3 | 212 | 8 | 0 | 6687 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-ir` | 2 | 192 | 1 | 0 | 10245 | 0 |
+| `piperine-ir` | 2 | 193 | 1 | 0 | 10263 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
 | `piperine-language` | 17 | 1822 | 8 | 0 | 44350 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
@@ -91,7 +91,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-digital-solver` | -13 | +48 | +0 |
 | `piperine-heap-fixtures` | +0 | +0 | +0 |
 | `piperine-interp` | -7 | -57 | +0 |
-| `piperine-ir` | -13 | +30 | +0 |
+| `piperine-ir` | -13 | +31 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
 | `piperine-language` | -64 | +302 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |

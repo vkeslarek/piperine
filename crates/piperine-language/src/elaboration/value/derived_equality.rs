@@ -35,7 +35,9 @@ impl ValueLowering<'_, '_, '_> {
     /// `None` after a diagnostic.
     pub(super) fn lower_equality_by_parts(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, op: BinaryOperator, (lhs, rhs): (BodyExpressionId, BodyExpressionId), origin: IrOrigin) -> Option<LoweredExpr> {
         let own = self.typed(lhs)?;
-        let (left, right) = (self.lower_expression(scope, lhs)?, self.lower_expression(scope, rhs)?);
+        // an `Option` is compared from its packed value, as `equal_options` reads its halves
+        let stored = self.stored_type(&own)?;
+        let (left, right) = (self.lower_stored(scope, lhs, &stored)?, self.lower_stored(scope, rhs, &stored)?);
         let equal = self.equal_values(scope, expr, &own, (left, right), &origin)?;
         match op {
             BinaryOperator::Ne => Some(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: equal }, ValueType::Bool, origin)),
@@ -45,7 +47,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether the values `left` and `right` of `own` are equal as `own` compares them: the call of its written `eq`, the
     /// comparison of its parts, or the structural `==` of the value.
-    fn equal_values(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, (left, right): (LoweredExpr, LoweredExpr), origin: &IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn equal_values(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, (left, right): (LoweredExpr, LoweredExpr), origin: &IrOrigin) -> Option<LoweredExpr> {
         match self.state.constants.equality_plan(own) {
             EqualityPlan::Structural => Some(self.emit(Expression::Binary { operator: BinaryOp::Eq, left, right }, ValueType::Bool, origin.clone())),
             EqualityPlan::Written(written) => {

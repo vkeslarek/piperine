@@ -72,7 +72,7 @@ impl ResolvedNets {
     /// `w.others()`.
     fn source(b: &mut IrBuilder, driven: ValueType, drive_value: Expression, drive_ty: ValueType) -> BodyId {
         let body = b.body(ResolvedNets::spec("Source"));
-        b.carrier(body, Carrier { name: "w".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Resolved { driven, port: true }, initial_value: None, origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");
+        b.carrier(body, Carrier { name: "w".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Resolved { driven: Some(driven), port: true }, initial_value: None, origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");
         b.carrier(body, Carrier { name: "seen".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Signal, initial_value: Some(piperine_ir::TypeConstant::Integer(0)), origin: ResolvedNets::origin(5), count: None }).expect("a body this builder handed out");
         let drive = ResolvedNets::expression(b, drive_value, drive_ty, 4);
         b.drive(body, Drive { carrier: 0, value: drive, after: None, origin: ResolvedNets::origin(4), element: None, path: vec![] }).expect("a body this builder handed out");
@@ -196,7 +196,7 @@ impl Placement {
         let mut b = IrBuilder::new();
         let holder = b.body(ResolvedNets::spec("Holder"));
         b.carrier(holder, Carrier { name: "a".into(), value_type: ValueType::Bool, role: CarrierRole::In, initial_value: None, origin: ResolvedNets::origin(2), count: None }).expect("a body this builder handed out");
-        b.carrier(holder, Carrier { name: "w".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Resolved { driven: ValueType::Bool, port }, initial_value: None, origin: ResolvedNets::origin(3), count: None }).expect("a body this builder handed out");
+        b.carrier(holder, Carrier { name: "w".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Resolved { driven: Some(ValueType::Bool), port }, initial_value: None, origin: ResolvedNets::origin(3), count: None }).expect("a body this builder handed out");
         let parent = b.body(BodySpec { children: vec![Child { name: "h".into(), body: holder, nodes: vec![], params: vec![], origin: ResolvedNets::origin(5) }], ..ResolvedNets::spec("Parent") });
         b.carrier(parent, Carrier { name: "x".into(), value_type: ValueType::Bool, role: CarrierRole::Signal, initial_value: Some(piperine_ir::TypeConstant::Bool(false)), origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");
         b.carrier(parent, Carrier { name: "y".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Signal, initial_value: Some(piperine_ir::TypeConstant::Integer(0)), origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");

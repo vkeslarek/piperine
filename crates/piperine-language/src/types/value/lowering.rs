@@ -187,6 +187,12 @@ impl ExpressionTyping<'_, '_> {
     /// literal; a width computed from a const expression is outside the subset (`P0001`).
     fn sized_type(&mut self, file: FileId, span: Span, path: PathId, family: NumberFamily) -> Option<CheckedType> {
         let args = self.state.design.path_node(path).segments.last().and_then(|s| s.arguments.clone());
+        self.sized_number(file, span, family, args)
+    }
+
+    /// The number of `family` whose width the generic arguments `args` write, as a type or as the owner of a path
+    /// (`UInt::<N>::MAX`): a literal width, or the width a const parameter gives the instance. `None` after a diagnostic.
+    pub(in crate::types) fn sized_number(&mut self, file: FileId, span: Span, family: NumberFamily, args: Option<GenericArgumentsNode>) -> Option<CheckedType> {
         // a width that names const parameters is an integer of the instantiation's width (`UInt<N>`, `Int<{ N + 1 }>`)
         let term = match &args {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) if args.len() == 1 => match &args[0] {

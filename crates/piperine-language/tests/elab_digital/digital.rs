@@ -1030,3 +1030,38 @@ fn edge12_guard_reads_rise_b_changed_event_fire() {
     let text = ir.print_structural();
     assert!(text.contains("guard (((!c.prev()) && c) && (!fired(E0)))"), "{text}");
 }
+
+#[test]
+fn two_fitting_resolver_impls_are_e0181() {
+    // §5.2.15: the `impl Resolve` is chosen by the driven type `X`; a module that only reads a resolved carrier sees `V` and
+    // has no `X` of its own (`resolved` with no type), and the net's `X` is its drivers'. A net nobody drives takes the nature's
+    // only `impl`, else its `impl Resolve<V>`; two with none of them `Resolve<V>` leave the choice open, `E0181` naming the
+    // carrier, never the first `impl` written
+    let flag = "impl Resolve<bool, u8> for Counted { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 1 } }\n";
+    let signed = "impl Resolve<i8, u8> for Counted { fn resolve<const N: usize>(d: [i8; N]) -> u8 { 2 } }\n";
+    for (first, second) in [(flag, signed), (signed, flag)] {
+        let source = format!("nature Counted; impl Discrete<u8> for Counted {{}}\n{first}{second}module Reader(c: Counted) {{ }}\nmodule Top() {{ signal n: Counted; let r = Reader(n); }}");
+        let refused = SourceElaboration::run(&source, "Top").expect_err("two impls fit an undriven net");
+        assert_eq!(SourceElaboration::codes(&refused), ["E0181"], "{source}: {refused:?}");
+        let message = &refused[0].diagnostic.message;
+        assert!(message.contains("`n`") && message.contains("Counted"), "{message}");
+    }
+    // a drive in another module picks the `impl` of the whole net: the declaring module, which only reads `n`, has no `X`
+    for (first, second) in [(flag, signed), (signed, flag)] {
+        let source = format!("nature Counted; impl Discrete<u8> for Counted {{}}\n{first}{second}module Flag(c: Counted) {{ c = true; }}\nmodule Top() {{ signal n: Counted; let f = Flag(n); }}");
+        let ir = SourceElaboration::ir(&source, "Top");
+        let text = ir.print_structural();
+        assert!(text.contains("carrier n: u8 resolved\n") && text.contains("carrier c: u8 resolved bool"), "{text}");
+        let resolution = ir.nets().find(|net| net.path() == "Top.n").and_then(|net| net.resolution()).unwrap_or_else(|| panic!("`Top.n` is resolved:\n{text}"));
+        assert_eq!(resolution.driven, ValueType::Bool, "the net is driven with `Flag`'s `bool`");
+    }
+    // the nature's only `impl` still resolves the net nobody drives
+    let one = "nature Single; impl Discrete<u8> for Single {}\n\
+               impl Resolve<bool, u8> for Single { fn resolve<const N: usize>(d: [bool; N]) -> u8 { 1 } }\n\
+               module Reader(c: Single) { }\nmodule Top() { signal n: Single; let r = Reader(n); }";
+    let ir = SourceElaboration::ir(one, "Top");
+    let text = ir.print_structural();
+    assert!(text.contains("carrier n: u8 resolved\n"), "{text}");
+    let resolution = ir.nets().find(|net| net.path() == "Top.n").and_then(|net| net.resolution()).unwrap_or_else(|| panic!("`Top.n` is resolved:\n{text}"));
+    assert_eq!(resolution.driven, ValueType::Bool, "the only `impl` gives the net its `X`");
+}

@@ -1,6 +1,6 @@
 //! A call whose result is a function value, run in a const context (part I §3, §8.1.16): `idt(|q: f64| q)` gives the
-//! closure it was given, and `idt(|q: f64| q)(2.0)` calls it. A function value is no [`TypeConstant`], so such a call is run
-//! up to the function value its body ends in, which is then called or bound as any other.
+//! closure it was given, and `idt(|q: f64| q)(2.0)` calls it. Such a call is run up to the function value its body ends in,
+//! which is then called or bound as any other.
 
 use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationKind};
 use crate::refusal::forms::{ConstantForm, ValueForm};
@@ -14,11 +14,25 @@ impl ConstEval<'_, '_> {
     /// (`fn_value_of`), or a call whose result is a function (`function_result`). `None` for a value.
     pub(super) fn function_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<FnValue>, ConstFault> {
         let expr = self.peel(expr);
-        let call = matches!(self.design.expression_node(expr).kind, BodyExpressionKind::Call { .. });
-        if call && matches!(self.types.value_type(expr), Some(CheckedType::Fn(..))) {
-            return self.function_result(expr, bindings).map(Some);
+        let gives_function = matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)));
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Call { .. } if gives_function => self.function_result(expr, bindings).map(Some),
+            // a method that returns a function value: its body run over the receiver and the arguments, as a call's is
+            BodyExpressionKind::MethodCall { receiver, arguments, .. } if gives_function => {
+                let (receiver, written) = (*receiver, arguments.iter().map(|argument| argument.value).collect::<Vec<_>>());
+                self.method_function_result(expr, receiver, &written, bindings).map(Some)
+            }
+            _ => match self.fn_value_of(expr) {
+                Some(function) => Ok(Some(function)),
+                // any other form of a function type (`s.f`, `t.0`, `[f, g][i]`, `if c { f } else { g }`) folds as written, to the
+                // value that holds the function
+                None if gives_function => {
+                    let value = self.fold_written(expr, bindings)?;
+                    Ok(self.held_function(value))
+                }
+                None => Ok(None),
+            },
         }
-        Ok(self.fn_value_of(expr))
     }
 
     /// The function value the call `expr` gives: its callee run over its arguments, under the instance it is, up to the
@@ -38,34 +52,43 @@ impl ConstEval<'_, '_> {
         result
     }
 
+    /// The function value the method call `expr` on `recv` gives: the method the check chose, run in its instance over the
+    /// receiver and `written`, up to the function value its body ends in.
+    fn method_function_result(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, written: &[BodyExpressionId], bindings: &Bindings) -> Result<FnValue, ConstFault> {
+        let function = self.called_method(expr, recv).ok_or(ConstFault::Dynamic { expression: expr, what: "a call that is not a function".to_string() })?;
+        self.in_method_instance(expr, function, recv, |this| {
+            let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(written.iter().copied()).collect();
+            let arguments = this.bound_arguments(expr, &operands, bindings)?;
+            this.enter(expr)?;
+            let result = this.function_of_application(expr, FnValue::Named(function), arguments, bindings);
+            this.depth -= 1;
+            result
+        })
+    }
+
     /// The function value `function`, applied to `arguments`, ends in: a `fn`'s body over its parameters, a closure's over
     /// what it captured and its parameters.
     fn function_of_application(&mut self, expr: BodyExpressionId, function: FnValue, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<FnValue, ConstFault> {
-        let (frame, functions, body, bindings) = match function {
+        let (frame, body, bindings) = match function {
             FnValue::Named(decl) => {
                 let DeclarationKind::Fn(data) = &self.design.declaration_data(decl).kind else { return Err(ConstFault::refused(expr, ConstantForm::CallOfNameThatIsNotFunction)) };
                 let body = data.body.as_ref().map(|body| body.statements.clone()).ok_or(ConstFault::refused(expr, ValueForm::LoweredFunctionWithoutBody))?;
-                let (frame, functions) = self.function_frame(decl, arguments);
-                (frame, functions, AppliedBody::Statements(body), Bindings::new())
+                (self.function_frame(decl, arguments), AppliedBody::Statements(body), Bindings::new())
             }
-            FnValue::Closure { params, body, captured, functions } => {
+            FnValue::Closure { params, body, captured } => {
                 let outer = std::mem::replace(&mut self.locals, captured);
-                let outer_functions = std::mem::replace(&mut self.fn_values, functions);
                 let bound = self.bind_parameters(expr, &params, arguments, bindings);
                 let frame = std::mem::replace(&mut self.locals, outer);
-                let functions = std::mem::replace(&mut self.fn_values, outer_functions);
                 bound?;
-                (frame, functions, AppliedBody::Expression(body), bindings.clone())
+                (frame, AppliedBody::Expression(body), bindings.clone())
             }
         };
         let outer = std::mem::replace(&mut self.locals, frame);
-        let outer_functions = std::mem::replace(&mut self.fn_values, functions);
         let result = match body {
             AppliedBody::Statements(statements) => self.function_of_statements(expr, &statements, &bindings),
             AppliedBody::Expression(body) => self.function_of_expression(expr, body, &bindings),
         };
         self.locals = outer;
-        self.fn_values = outer_functions;
         result
     }
 

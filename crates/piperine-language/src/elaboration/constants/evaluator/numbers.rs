@@ -55,7 +55,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The integer `constant` is, read at the type `ty`.
-    fn integer_of(&self, ty: &CheckedType, constant: TypeConstant) -> Option<DynamicInteger> {
+    pub(super) fn integer_of(&self, ty: &CheckedType, constant: TypeConstant) -> Option<DynamicInteger> {
         let (width, signed) = ty.integer_shape()?;
         match constant {
             TypeConstant::Integer(value) => Some(DynamicInteger::from_i128(width, signed, value)),
@@ -403,8 +403,14 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// A unary operator over `operand`, wrapped to the width of an integer result.
+    /// A unary operator over `operand`, wrapped to the width of an integer result. One a written `impl Neg` or `impl Not` gives
+    /// is that function run over the operand, as `binary` runs a written binary operator.
     pub(super) fn unary(&mut self, expr: BodyExpressionId, op: SyntaxUnaryOperator, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        match self.operator_implementation(expr, operand) {
+            Some(OperatorImplementation::Written) => return self.method(expr, operand, &[], bindings),
+            Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
+            Some(OperatorImplementation::Structural) | None => {}
+        }
         let value = self.fold(operand, bindings)?;
         if let Some(number) = self.number_unary(expr, op, operand, value) {
             return number;
@@ -439,7 +445,13 @@ impl ConstEval<'_, '_> {
             BinaryOperator::Or if Self::boolean(lhs, left)? => return Ok(TypeConstant::Bool(true)),
             _ => {}
         }
-        let right = self.fold(rhs, bindings)?;
+        // the right operand of `&&` and `||` is the closure `|| rhs` (H.10): its `return` and `?` leave it alone
+        let right = if matches!(op, BinaryOperator::And | BinaryOperator::Or) {
+            let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone() };
+            self.apply_value(expr, closure, Vec::new(), bindings)?
+        } else {
+            self.fold(rhs, bindings)?
+        };
         // an operator a written `impl` gives is that function run over its operands, as a method call is; one no impl and no derive
         // gives is refused by name, never read as the structural operator
         match self.operator_implementation(expr, lhs) {
@@ -456,9 +468,10 @@ impl ConstEval<'_, '_> {
     /// `lhs || rhs` or `lhs && rhs` of the `impl` function `function`: its body over the left operand and the closure `|| rhs`, which
     /// reads what the operator's locals hold where it is written, so the right operand runs only where the `impl` calls it (H.10).
     fn logical_impl(&mut self, expr: BodyExpressionId, function: DeclarationId, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let receiver = ControlArgument { value: Some(self.fold(lhs, bindings)?), function: None };
-        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), functions: self.fn_values.clone() };
-        self.apply_function(expr, function, vec![receiver, ControlArgument { value: None, function: Some(closure) }])
+        let receiver = ControlArgument { value: self.fold(lhs, bindings)? };
+        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone() };
+        let closure = self.function_constant(closure);
+        self.apply_function(expr, function, vec![receiver, ControlArgument { value: closure }])
     }
 
     /// An operator over two operands, `(expression, value)` each.
@@ -559,6 +572,12 @@ impl ConstEval<'_, '_> {
     /// compiled code converts.
     pub(super) fn cast(&mut self, expr: BodyExpressionId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(operand, bindings)?;
+        // a type to the same type is the value: a definition, not an impl (§1.4.5), whatever the type is
+        if let (Some(from), Some(to)) = (self.typed(operand), self.typed(expr))
+            && from == to
+        {
+            return Ok(value);
+        }
         // An enum value is folded to its variant's position (held with its parts when a variant has fields); `as` reads its discriminant (§1.3.7).
         let value = match value {
             TypeConstant::Aggregate(_) => match self.composite_of(value).map(|c| c.kind) {

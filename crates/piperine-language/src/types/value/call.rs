@@ -767,7 +767,7 @@ impl ExpressionTyping<'_, '_> {
     /// The result type of a closure whose result was inferred: its body's, or, when the body
     /// never completes, the type of its first `return`; a `return` of another type than the body's
     /// is a mismatch.
-    fn settle_result(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: CheckedType, returned: Option<CheckedType>) -> CheckedType {
+    pub(in crate::types) fn settle_result(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: CheckedType, returned: Option<CheckedType>) -> CheckedType {
         match returned {
             Some(returned) if body == CheckedType::Never => returned,
             Some(returned) if body != returned => {

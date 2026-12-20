@@ -103,7 +103,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The read `expr` of the constant `item` an inherent `impl` writes, through the type `own`: what `own` gives the `impl`'s
     /// parameters (`N = 8` of `UInt<N>` meeting `u8`) is recorded for the instance, and the constant's written type is read under it.
-    fn inherent_constant_read(&mut self, expr: BodyExpressionId, item: DeclarationId, own: &CheckedType) -> Option<CheckedType> {
+    pub(super) fn inherent_constant_read(&mut self, expr: BodyExpressionId, item: DeclarationId, own: &CheckedType) -> Option<CheckedType> {
         let design = self.state.design;
         let DeclarationKind::Const(constant) = &design.declaration_data(item).kind else { return None };
         let value_type = constant.value_type;

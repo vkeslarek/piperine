@@ -30,9 +30,10 @@ pub(super) struct Owner {
     pub(super) carriers: Vec<ValueType>,
     /// The element count of each carrier that is an array of carriers, parallel to `carriers`.
     pub(super) counts: Vec<Option<u64>>,
-    /// The driven type of each `Resolved` carrier, parallel to `carriers` (`None` for every other role): a drive or a
-    /// commit of a resolved carrier writes this type, and only these carriers have `others()`.
-    pub(super) drive_types: Vec<Option<ValueType>>,
+    /// The driven type of each `Resolved` carrier, parallel to `carriers` (`None` for every other role, `Some(None)` for a
+    /// resolved carrier the body does not drive): a drive or a commit of a resolved carrier writes this type, and only these
+    /// carriers have `others()`.
+    pub(super) drive_types: Vec<Option<Option<ValueType>>>,
     /// The field types of each of the body's streams.
     pub(super) streams: Vec<Vec<ValueType>>,
     /// The number of the body's events.
@@ -214,7 +215,9 @@ impl CodeWalk {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct WalkPosition {
     pub(super) conditional: bool,
-    pub(super) closure: bool,
+    /// The innermost closure the code sits in, `None` outside every closure: a `return` there leaves that closure with a value of
+    /// its result type.
+    pub(super) closure: Option<ExpressionId>,
     /// The innermost loop expression the code sits in, `None` outside every loop and inside a
     /// closure (`break` and `continue` do not cross a closure).
     pub(super) enclosing_loop: Option<ExpressionId>,
@@ -223,7 +226,7 @@ pub(super) struct WalkPosition {
 impl WalkPosition {
     /// The position of a root of the walk: unconditional, outside every closure and loop.
     pub(super) fn top() -> Self {
-        WalkPosition { conditional: false, closure: false, enclosing_loop: None }
+        WalkPosition { conditional: false, closure: None, enclosing_loop: None }
     }
 }
 

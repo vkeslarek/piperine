@@ -7,6 +7,7 @@ mod composite;
 mod control;
 pub(in crate::elaboration) mod dispatch;
 mod floats;
+mod function_constants;
 mod function_results;
 mod generated;
 mod methods;
@@ -17,8 +18,12 @@ mod options;
 mod parsed;
 mod patterns;
 mod places;
+mod arena_marks;
+mod kept_region;
 mod sequences;
+mod levels;
 mod table_cells;
+mod tables;
 mod templates;
 
 pub use composite::{CompositeKind, ConstTree};
@@ -43,8 +48,14 @@ pub struct ConstEval<'d, 't> {
     depth: usize,
     /// The module-body `let`s being evaluated, innermost last: a read of one of them is a cycle.
     open_lets: Vec<DeclarationId>,
-    /// The function each local that holds one stands for (`control.rs`).
-    fn_values: BTreeMap<DeclarationId, FnValue>,
+    /// The function values the evaluation holds, each named by a composite of the kind `CompositeKind::Function` (`control.rs`).
+    functions: Vec<FnValue>,
+    /// The value that holds each named `fn` held as a value so far: a name is held by one entry of the kept region, however
+    /// often it is read.
+    named_functions: BTreeMap<DeclarationId, TypeConstant>,
+    /// The composites and function values kept for the whole run: the constants folded once and the named `fn`s held as
+    /// values (`kept_region.rs`).
+    kept: kept_region::KeptRegion,
     /// The value a `break` or `return` on its way to its target carries; `None` for none.
     leaving: Option<TypeConstant>,
     /// The `const` items being folded, innermost last: a read of one of them is a cycle (§3.9.2).
@@ -198,7 +209,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), fn_values: BTreeMap::new(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -255,20 +266,20 @@ impl<'d, 't> ConstEval<'d, 't> {
         };
         let expr = *expr;
         let outer = std::mem::take(&mut self.locals);
-        let outer_functions = std::mem::take(&mut self.fn_values);
         self.open_constants.push(decl);
         let value = self.fold(expr, &Bindings::new());
         self.open_constants.pop();
         self.locals = outer;
-        self.fn_values = outer_functions;
         let value = value.map_err(|fault| match fault {
             ConstFault::Dynamic { expression: expr, what } => ConstFault::NotConstant { expression: expr, constant: decl, what },
             other => other,
         })?;
         self.evaluations += 1;
-        if once {
-            self.constants.insert(decl, value);
+        if !once {
+            return Ok(value);
         }
+        let value = self.kept_value(value);
+        self.constants.insert(decl, value);
         Ok(value)
     }
 
@@ -308,12 +319,18 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
     /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // a function value is a value: the function `expr` is, held in this evaluator's arena (`control.rs`)
+        if matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)))
+            && let Some(function) = self.function_value(expr, bindings)?
+        {
+            return Ok(self.function_constant(function));
+        }
         match self.types.lifted(expr).filter(|_| !self.types.implicit_some(expr)).cloned() {
             Some(lift) => {
                 let value = self.fold_written(expr, bindings)?;
                 // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
                 let outer = self.lift_substitution(&lift).map(|own| self.set_substitution(own));
-                let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value: Some(value), function: None }]);
+                let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
                 if let Some(outer) = outer {
                     self.set_substitution(outer);
                 }
@@ -353,7 +370,8 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.binary(expr, *op, *lhs, *rhs, bindings),
             // the forms that may have no value, or that leave (`control.rs`)
             BodyExpressionKind::If { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Assign { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(_) => self.exec_value(expr, bindings),
-            BodyExpressionKind::Try(_) if matches!(self.types.callee(expr), Some(crate::types::Callee::Method(_))) => self.exec_value(expr, bindings),
+            // `?` of a model's own `impl Try` and of an `Option`, which may leave (`control.rs`)
+            BodyExpressionKind::Try(operand) if matches!(self.types.callee(expr), Some(crate::types::Callee::Method(_))) || self.typed(*operand).is_some_and(|ty| ty.is_optional(self.design)) => self.exec_value(expr, bindings),
             BodyExpressionKind::Call { .. } if let Some(some) = self.option_value(expr, bindings) => some,
             BodyExpressionKind::Call { callee, arguments: args, .. } if let Some(owner) = self.constructed(*callee) => self.constructor_value(expr, owner, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::Call { arguments: args, .. } => self.call(expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),

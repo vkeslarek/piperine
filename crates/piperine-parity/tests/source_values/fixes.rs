@@ -669,6 +669,68 @@ fn a_user_try_impl_runs_in_a_param_value_an_analog_body_and_a_reaction() {
 }
 
 #[test]
+fn a_closure_exit_runs_in_every_position() {
+    // NAME-12: a `return`, a `?` of an `Option` and a `?` of a model's own `impl Try` inside a closure leave the closure alone, so
+    // `pick` reads 10 + 0.5 + 100 (2 - 1) + 1000 (3 + 3.25) = 6 360.5 in a param value, an analog body and a reaction; a closure
+    // with a `return` in the analog block carries its derivative, so 0.36 A settles v(a) where v^2 + v = 0.36, at (sqrt(2.44) - 1) / 2;
+    // the items written before the modules and after
+    let settled = (2.44_f64.sqrt() - 1.0) / 2.0;
+    for file in ["closure_exits.msl", "closure_exits_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 6_360.5, FixesReadings::source_op(file, top));
+        }
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchN", "v(a)", Coordinate::OperatingPoint), settled, FixesReadings::source_op(file, "BenchN"));
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(6_360.5))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+}
+
+#[test]
+fn table_model_runs_in_a_param_value_and_a_reaction() {
+    // §22.2.15: `table_model` reads the one interpolant in a param value, an analog body and a reaction: a line at 0.5 gives 1, the
+    // not-a-knot cubic through the squares gives 6.25 at 2.5 and a constant end gives 1 below the table, so 1 + 10 * 6.25 + 1000 =
+    // 1 063.5 in each
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 1_063.5, FixesReadings::source_op("table_models.msl", top));
+    }
+    let committed = FixesReadings::first_commit("table_models.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(1_063.5))], "the reaction commits the same value at the first rising edge");
+}
+
+#[test]
+fn option_values_run_through_a_bound_and_in_bodies() {
+    // §1.4.4, §3.8.5: an `Option` through a generic parameter and its bound (`idt`, `same`, `less`), `None` on the left of `==`
+    // taking the right operand's type, `Some(())`, `Option`s inside a tuple and an array, `None::<f64>` writing its enum's
+    // argument and `Option<Self>` left `None`: each at its own weight, 33 212 114 312.5 in a param value, an analog body and a
+    // reaction
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 33_212_114_312.5, FixesReadings::source_op("option_values.msl", top));
+    }
+    let committed = FixesReadings::first_commit("option_values.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(33_212_114_312.5))], "the reaction commits the same value at the first rising edge");
+}
+
+#[test]
+fn a_struct_let_and_a_trait_path_call_run_in_a_param_value() {
+    // §1.4.4, §3.7.8: a `let` of a struct in the block of a param value is a binding of its own, not the placement that holds
+    // the block, and a call by a trait's path runs there as in its analog twin: 478 in both
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 478.0, FixesReadings::source_op("param_lets.msl", top));
+    }
+}
+
+#[test]
+fn casts_encodings_and_unit_options_run_in_every_position() {
+    // §2, §22.1.3: `cast`, `same` and `encode` of derived layouts, a `()` field with no level, `Option`s cast to and from levels,
+    // an `Option<()>` local and `G::<[(); 3]>::WIDTH` give the same values in a param value, an analog body and a reaction
+    for (top, value) in [("BenchP1", 31_510_271_027.0), ("BenchP2", -6_393_388_840.0), ("BenchB1", 31_510_271_027.0), ("BenchB2", -6_393_388_840.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("levels.msl", top));
+    }
+    let committed = FixesReadings::first_commit("levels.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(25_116_882_187.0))], "the reaction commits both sums at the first rising edge");
+}
+
+#[test]
 fn every_function_form_runs_in_a_param_value() {
     // CALL-01, §8.1.16: a function value written as an `if` tail, a `match` tail, a call of a generic function in tail position
     // (`same(chosen(c))`, `keep(true, |q| q * 3.0)`) or `return f;` with a tail after it runs in a param value as in an analog body:
@@ -901,4 +963,28 @@ fn literals_given_to_one_const_width_are_one_width() {
     // body and a reaction, the items before and after the modules
     let values = [803.0, 803.0, 803.0, -56.0, 803.0, 3_000_006_402.0, 1_609.0, 1_606.0, 803.0, 3_203.0];
     FixesReadings::assert_rows(&["literals_sharing_a_width.msl", "literals_sharing_a_width_after.msl"], &values);
+}
+
+#[test]
+fn a_closure_a_method_returns_is_called_in_a_param_value() {
+    // §3.9.2: `((Y { g: |a: f64| a * 2.0 }).put(|a| a * 3.0))(1.0)` calls the closure `put` returns, which reads no carrier, so
+    // row 2 of `call_fresh.msl` is 3 in a param value, as in an analog body and a reaction
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", "v(a2)", Coordinate::OperatingPoint), 3.0, FixesReadings::node_op("call_fresh.msl", "BenchP", "a2"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchB", "v(a2)", Coordinate::OperatingPoint), 3.0, FixesReadings::node_op("call_fresh.msl", "BenchB", "a2"));
+    assert_eq!(FixesReadings::first_commit("call_fresh.msl", "BenchD", "BenchD.lv2"), vec![(NS, CarrierBytes::real(3.0))], "the reaction commits 3");
+}
+
+#[test]
+fn a_compound_assignment_over_a_struct_runs_in_a_param_value() {
+    // §1.5: `x += G { v: 0.5 }` is the call of the `impl Add` the operands pick and the assignment of its result, for a local of a
+    // fixed width (1.5), an open local (2.0, `G<f64>` adding twice) and a field of a local (11.0), the same in a param value, an
+    // analog body and a reaction
+    for (row, value) in [(1, 1.5), (2, 2.0), (3, 11.0)] {
+        let node = format!("a{row}");
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("compound_struct.msl", top, &node));
+        }
+        let committed = FixesReadings::first_commit("compound_struct.msl", "BenchD", &format!("BenchD.lv{row}"));
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(value))], "row {row}: the reaction commits the same value");
+    }
 }

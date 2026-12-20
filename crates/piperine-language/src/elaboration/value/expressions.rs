@@ -12,6 +12,7 @@ use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExp
 
 use crate::elaboration::digital::elements::DigitalElementPart;
 use super::compound::EnumLayout;
+use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::functions::variants::Half;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
@@ -50,8 +51,10 @@ impl ValueTypes<'_> {
             CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
             CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
             CheckedType::Fn(params, ret, _) => {
-                let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p)).collect();
-                Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
+                // an `Option` parameter is passed packed, as a closure's parameter holds it, and an `Option` result is returned packed
+                // (`closures.rs`)
+                let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p).or_else(|| self.packed_option(p))).collect();
+                Some(ValueType::Fn(params?, Box::new(self.of(ret).or_else(|| self.packed_option(ret))?)))
             }
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
             CheckedType::Enum(_) if ty.is_optional(self.design) => None,
@@ -170,7 +173,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Struct { path, fields, .. } => self.lower_struct_expression(scope, expr, *path, fields, ty, origin),
             BodyExpressionKind::Tuple(items) => self.lower_tuple(scope, items, ty, origin),
             BodyExpressionKind::Array(items) => self.lower_array(scope, items, ty, origin),
-            BodyExpressionKind::ArrayRepeat { element: elem, len } => self.lower_array_repeat(scope, *elem, *len, origin),
+            BodyExpressionKind::ArrayRepeat { element: elem, len } => self.lower_array_repeat(scope, (*elem, *len), &ty, origin),
             BodyExpressionKind::Index { expression: base, index } => self.lower_index(scope, expr, *base, *index, origin),
             // `||` and `&&` the checker resolved to the `impl` function of `LogicalOr` or `LogicalAnd` pass the right operand as a closure
             BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, right: rhs } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_logical_call(scope, expr, function, (*lhs, *rhs), origin),
@@ -235,7 +238,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Try(inner) => self.lower_try(scope, *inner, node.span, origin),
             BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, args, &method_name.text, ty, origin),
-            BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, *operand, ty, origin),
+            BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
             BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms) => self.lower_expression(scope, arms[selected].body),
             BodyExpressionKind::Match { scrutinee, arms } => self.lower_decided_match(scope, *scrutinee, arms, ty, origin),
@@ -309,7 +312,8 @@ impl ValueLowering<'_, '_, '_> {
             let environment = std::rc::Rc::new(scope.current_environment());
             scope.analog.guards.push(ArmCondition::If { condition: left, holds: matches!(op, BinaryOperator::And), environment });
         }
-        let rhs = self.lower_expression(scope, rhs);
+        // the right operand is the closure `|| rhs` (H.10): one its `return` or `?` leaves is made and called
+        let rhs = if short_circuit && self.leaves_early(rhs) { self.lower_operand_call(scope, rhs, origin.clone()) } else { self.lower_expression(scope, rhs) };
         if short_circuit {
             scope.analog.guards.pop();
         }
@@ -462,9 +466,18 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// An `as` cast of `operand` to the type of the expression.
-    fn lower_cast(&mut self, scope: &mut ElaboratorScope, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_cast(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // a type to the same type is the value: a definition, not an impl (§1.4.5)
+        if self.is_cast_to_its_own_type(expr, operand) {
+            return self.lower_expression(scope, operand);
+        }
         let operand = self.lower_expression(scope, operand)?;
         Some(self.emit(Expression::Cast { expression: operand, to: ty.clone() }, ty, origin))
+    }
+
+    /// Whether the cast `expr` of `operand` is to the operand's own type, which gives the value (§1.4.5).
+    pub(super) fn is_cast_to_its_own_type(&self, expr: BodyExpressionId, operand: BodyExpressionId) -> bool {
+        matches!((self.typed(operand), self.typed(expr)), (Some(from), Some(to)) if from == to)
     }
 
     /// A `match` that is a decision of the code it sits in.
@@ -604,7 +617,7 @@ impl ValueLowering<'_, '_, '_> {
             if scope.analog.differentiated {
                 return self.analog().expand_associated_call(scope, expr, function, instance);
             }
-            let lowered = self.lower_arguments(scope, expr, function)?;
+            let lowered = self.lower_arguments(scope, expr, function, &instance)?;
             let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
@@ -630,15 +643,17 @@ impl ValueLowering<'_, '_, '_> {
             }
             // the instance is folded and checked (`instances.rs`) and lowered once for its arguments (`variants.rs`)
             let instance = self.functions().concrete_instance(expr)?;
-            // a function generic over a nature takes handles: inlined for the nature it is instantiated at
+            // a function generic over a nature takes handles, and one whose type parameter is `str` here takes a text: inlined for the
+            // arguments it is instantiated at, which say whether it is
+            let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
             if self.digital().is_inlined(instance.item) {
-                let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
                 let slots = self.call_slots(expr);
                 let inlined = self.digital().inline_emitting_value(scope, (expr, &slots), instance.item, origin);
                 self.state.constants.set_substitution(outer);
                 return inlined;
             }
-            let lowered = self.lower_arguments(scope, expr, instance.item)?;
+            self.state.constants.set_substitution(outer);
+            let lowered = self.lower_arguments(scope, expr, instance.item, &instance.arguments)?;
             let (id, ret) = self.functions().request_instance(instance.item, instance.arguments, Half::Whole)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
@@ -648,7 +663,7 @@ impl ValueLowering<'_, '_, '_> {
             && let Some(recorded) = self.state.types.instantiation(expr).cloned()
         {
             let values = recorded.arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
-            let lowered = self.lower_arguments(scope, expr, function)?;
+            let lowered = self.lower_arguments(scope, expr, function, &values)?;
             let (id, ret) = self.functions().request_instance(function, values, Half::Whole)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
@@ -662,7 +677,7 @@ impl ValueLowering<'_, '_, '_> {
             // A recursion reached from an `analog` block is expanded where it is called (§3 rule 12, `unroll.rs`).
             (_, Some(Callee::Function(function))) if scope.analog.in_analog_block && self.analog().reaches_recursion(function) => self.analog().lower_expanded_call(scope, expr, function, origin),
             (_, Some(Callee::Function(function))) => {
-                let lowered = self.lower_arguments(scope, expr, function)?;
+                let lowered = self.lower_arguments(scope, expr, function, &[])?;
                 let (id, ret) = self.functions().request(function, Half::Whole)?;
                 Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
             }
@@ -697,15 +712,28 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// The arguments of the call `expr` of `function`, one IR argument per parameter in parameter
-    /// order, from the checker's binding of the call (§3.2): an `Option<T>` parameter takes two,
-    /// its flag and its payload, a parameter left out `(false, zero)`. `None` after a diagnostic.
-    pub(in crate::elaboration) fn lower_arguments(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId) -> Option<Vec<LoweredExpr>> {
+    /// The arguments of the call `expr` of the instance `instance` of `function` (no arguments for a function that is not
+    /// generic), one IR argument per parameter in parameter order, from the checker's binding of the call (§3.2): an
+    /// `Option<T>` parameter takes two, its flag and its payload, a parameter left out `(false, zero)`. `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_arguments(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, instance: &[ConcreteValue]) -> Option<Vec<LoweredExpr>> {
         let Some(binding) = self.state.types.binding(expr).map(<[_]>::to_vec) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
             return None;
         };
-        self.lower_slots(scope, expr, function, &binding)
+        self.lower_slots(scope, expr, (function, instance), &binding)
+    }
+
+    /// The types of the parameters of `function` in its instance `instance`: a parameter typed `T` takes the type the
+    /// instance gives `T`, so an `Option` argument of a generic parameter is passed as the two halves its instance declares.
+    fn parameter_types(&mut self, function: DeclarationId, instance: &[ConcreteValue]) -> Vec<Option<CheckedType>> {
+        let params: Vec<DeclarationId> = self.state.design.declaration_data(function).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
+        if instance.is_empty() {
+            return params.iter().map(|param| self.typed_local(*param)).collect();
+        }
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, instance));
+        let types = params.iter().map(|param| self.typed_local(*param)).collect();
+        self.state.constants.set_substitution(outer);
+        types
     }
 
     /// The arguments of the call `expr`, one per parameter of its callee in parameter order: the checker's binding (§3.2), a
@@ -721,15 +749,14 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// The arguments `slots` of the call `expr` of `function`, one per parameter in parameter order (the checker's binding,
-    /// §3.2), lowered: an `Option<T>` parameter takes two, its flag and its payload, a parameter left out `(false, zero)`;
-    /// any other parameter left out is `Omittable::omitted()` of its type (§3.2.2). `None` after a diagnostic.
-    pub(in crate::elaboration) fn lower_slots(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, slots: &[Option<BodyExpressionId>]) -> Option<Vec<LoweredExpr>> {
-        let params: Vec<DeclarationId> = self.state.design.declaration_data(function).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
+    /// The arguments `slots` of the call `expr` of `callee`, a function and its instance, one per parameter in parameter order
+    /// (the checker's binding, §3.2), lowered: an `Option<T>` parameter takes two, its flag and its payload, a parameter left out
+    /// `(false, zero)`; any other parameter left out is `Omittable::omitted()` of its type (§3.2.2). `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_slots(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, callee: (DeclarationId, &[ConcreteValue]), slots: &[Option<BodyExpressionId>]) -> Option<Vec<LoweredExpr>> {
+        let types = self.parameter_types(callee.0, callee.1);
         let mut lowered = Vec::new();
         let mut ok = true;
-        for (index, (param, slot)) in params.iter().zip(slots.iter().copied()).enumerate() {
-            let local = self.typed_local(*param);
+        for (index, (local, slot)) in types.iter().zip(slots.iter().copied()).enumerate() {
             match local.as_ref().and_then(|ty| ty.optional_payload(self.state.design)) {
                 Some(payload) => match self.lower_option_slot(scope, slot, payload, expr) {
                     Some(pair) => lowered.extend(pair),
@@ -1033,6 +1060,11 @@ impl ValueLowering<'_, '_, '_> {
     /// The read `expr` of the `const` item `decl`, folded under the substitution in force: a composite one written out where it
     /// is read (`consts/imported.rs`).
     fn lower_constant(&mut self, scope: &mut ElaboratorScope, decl: crate::pom::DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // a value that holds a function value has no constant form: the `const` is read as its expression, which gives the
+        // value it folds to wherever it is evaluated (§3.9.2)
+        if let Some(value) = self.state.constants.function_constant_expression(decl) {
+            return self.lower_expression(scope, value);
+        }
         if self.state.constants.is_composite_constant(decl) {
             return self.lower_composite_constant(scope, decl, expr, ty, origin);
         }

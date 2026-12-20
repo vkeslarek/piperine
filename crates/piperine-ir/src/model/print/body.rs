@@ -67,7 +67,8 @@ impl<'a> IrPrinter<'a> {
                 CarrierRole::Out => "out".to_string(),
                 CarrierRole::Signal => "signal".to_string(),
                 CarrierRole::Reached => "reached".to_string(),
-                CarrierRole::Resolved { driven, .. } => format!("resolved {driven}"),
+                CarrierRole::Resolved { driven: Some(driven), .. } => format!("resolved {driven}"),
+                CarrierRole::Resolved { driven: None, .. } => "resolved".to_string(),
                 CarrierRole::Internal => "internal".to_string(),
             };
             let initial_value = carrier.initial_value.map_or(String::new(), |c| format!(" init {c}"));

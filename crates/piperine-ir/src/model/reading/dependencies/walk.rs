@@ -14,7 +14,7 @@ mod finish;
 mod roots;
 mod statements;
 
-use control::DependencyLoopFrame;
+use control::{ClosureExitFrame, DependencyLoopFrame};
 
 /// The locals of one owner (a body's `analog` block or a function), bound as the walk passes
 /// their `let`s, and the values of the expressions already walked in it.
@@ -145,6 +145,8 @@ pub(super) struct DependencyWalk<'a> {
     enclosing: Vec<SourceValue>,
     /// The loops being walked, innermost last.
     frames: Vec<DependencyLoopFrame>,
+    /// The closures whose bodies are being walked, innermost last: a `return` inside one joins the closure's value.
+    closures: Vec<ClosureExitFrame>,
     /// The functions a recursive call met while their own body was being walked: each is walked
     /// again until its result holds still.
     recursing: HashSet<FunctionId>,

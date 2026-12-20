@@ -357,6 +357,24 @@ impl Observables {
 }
 
 #[test]
+fn a_return_inside_a_closure_leaves_the_closure() {
+    // §1.5.15: a `return` inside a closure is the closure's own exit, checked against the closure's result type, never the
+    // function's: a value of that type checks clean, one of another type is named
+    let mut v = Corpus::value();
+    let closure = Json::expressions(&v, "Closure")[0];
+    let body = Json::field(&v, closure, "Closure", "body");
+    assert_eq!(v["expressions"][closure]["value_type"], json!({"Fn": [["F64"], "F64"]}));
+    let reals = Json::expressions(&v, "Real");
+    Json::set_kind(&mut v, body, json!({"Return": reals[1]}));
+    let broken = Json::broken(v.clone());
+    assert_eq!(Entries::with(&broken, "return").len(), 0, "{broken:?}");
+    // the closure now returns a `bool`: the `f64` its `return` carries is named
+    v["expressions"][closure]["value_type"] = json!({"Fn": [["F64"], "Bool"]});
+    let broken = Json::broken(v);
+    assert_eq!(Entries::with(&broken, "the value of a `return`").len(), 1, "{broken:?}");
+}
+
+#[test]
 fn the_observables_table_is_checked() {
     let reals = Json::expressions(&Corpus::value(), "Real");
     // a table that is well formed checks clean: a body `let` that is a real

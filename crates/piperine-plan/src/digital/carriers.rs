@@ -3,7 +3,7 @@
 use piperine_abi::layout::{BIT, BYTE, F64};
 use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, Linkage};
-use piperine_ir::{Body, CarrierRole, TypeConstant, Ir, IrOrigin, ValueType};
+use piperine_ir::{Body, Carrier, CarrierRole, TypeConstant, Ir, IrOrigin, ValueType};
 
 use crate::array::ArrayPin;
 use crate::error::PlanError;
@@ -163,10 +163,11 @@ impl PlanDigital {
         Ok(first)
     }
 
-    /// Adds, after the `SETTLE` pin and the element drive pins, the drive pin `<carrier>.drive` of each resolved carrier
-    /// (`PORT`, `RELAX`, the drive layout of its driven type) and, when the body calls `others()` of it, the others
-    /// pin `<carrier>.others` (`PORT`, the carrier's own layout); `None` for every other carrier. The netlist binds
-    /// the drive pin to the carrier's drive net and the others pin to its others net.
+    /// Adds, after the `SETTLE` pin and the element drive pins, the drive pin `<carrier>.drive` of each resolved carrier the
+    /// body drives (`PORT`, `RELAX`, the drive layout of its driven type; none for a carrier it only reads, which has no driven
+    /// type) and, when the body calls `others()` of it, the others pin `<carrier>.others` (`PORT`, the carrier's own layout);
+    /// `None` for every other carrier. The netlist binds the drive pin to the carrier's drive net and the others pin to its
+    /// others net.
     pub(crate) fn resolved_pins(s: &mut PlanShape, body: Body<'_>) -> Result<Vec<Option<ResolvedPins>>, PlanError> {
         body.carriers()
             .iter()
@@ -174,17 +175,7 @@ impl PlanDigital {
             .map(|(i, c)| {
                 let CarrierRole::Resolved { driven, .. } = &c.role else { return Ok(None) };
                 let at = Self::at(&c.origin);
-                let Some(layout) = DriveLayout::of(body.ir(), driven) else {
-                    return Err(PlanError::new(body.name(), format!("carrier {} at {at} is driven with {driven}, which no drive net holds", c.name)));
-                };
-                let fields = layout.fields();
-                let abi = layout.layout(&fields);
-                // an initial value is the first drive at `(0, 0)`: the value then `driving` 1
-                let init = c.initial_value.and_then(|value| layout.initial_value_bytes(body.ir(), driven, value)).unwrap_or_default();
-                let linkage = s.next_port();
-                let name = format!("{}.drive", c.name);
-                let pin = DiscretePinSpecification::new(&name, &abi, linkage).origin(&at).flag(DiscretePinFlag::RelaxedLoopAllowed);
-                let drive = s.discrete_pin(Self::with_initial_value(pin, &init));
+                let drive = driven.as_ref().map(|driven| Self::drive_pin(s, body, c, driven, &at)).transpose()?;
                 let others = body.reads_others(i as u32).then(|| -> Result<u32, PlanError> {
                     let Some(layout) = PinLayout::in_ir(body.ir(), &c.value_type) else {
                         return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.value_type)));
@@ -200,10 +191,27 @@ impl PlanDigital {
             .collect()
     }
 
-    /// The size in bytes of the drive net of resolved carrier `c` of `body`; 0 for a carrier that is not resolved.
+    /// The drive pin `<carrier>.drive` of the resolved carrier `c` of `body`, which the body drives with `driven`, declared at
+    /// `at`: `PORT`, `RELAX`, the drive layout of `driven`, its initial value the carrier's.
+    fn drive_pin(s: &mut PlanShape, body: Body<'_>, c: &Carrier, driven: &ValueType, at: &str) -> Result<u32, PlanError> {
+        let Some(layout) = DriveLayout::of(body.ir(), driven) else {
+            return Err(PlanError::new(body.name(), format!("carrier {} at {at} is driven with {driven}, which no drive net holds", c.name)));
+        };
+        let fields = layout.fields();
+        let abi = layout.layout(&fields);
+        // an initial value is the first drive at `(0, 0)`: the value then `driving` 1
+        let init = c.initial_value.and_then(|value| layout.initial_value_bytes(body.ir(), driven, value)).unwrap_or_default();
+        let linkage = s.next_port();
+        let name = format!("{}.drive", c.name);
+        let pin = DiscretePinSpecification::new(&name, &abi, linkage).origin(at).flag(DiscretePinFlag::RelaxedLoopAllowed);
+        Ok(s.discrete_pin(Self::with_initial_value(pin, &init)))
+    }
+
+    /// The size in bytes of the drive net of resolved carrier `c` of `body`; 0 for a carrier that is not resolved or that
+    /// the body does not drive.
     pub(super) fn drive_size(body: Body<'_>, c: u32) -> u32 {
         match body.carriers().get(c as usize).map(|x| &x.role) {
-            Some(CarrierRole::Resolved { driven, .. }) => DriveLayout::of(body.ir(), driven).map_or(0, |layout| layout.size()),
+            Some(CarrierRole::Resolved { driven: Some(driven), .. }) => DriveLayout::of(body.ir(), driven).map_or(0, |layout| layout.size()),
             _ => 0,
         }
     }

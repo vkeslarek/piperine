@@ -113,6 +113,16 @@ struct LoopBody {
     span: Span,
 }
 
+/// The value `contains` looks for: the local that holds it, the call, and the type of the elements, whose `==` compares them.
+struct SearchedElement {
+    /// The local the value sought is held in.
+    local: u32,
+    /// The `contains` call.
+    call: BodyExpressionId,
+    /// The type of the elements.
+    element: CheckedType,
+}
+
 /// What a consumer does with each element.
 enum Consumer {
     /// `sum()`.
@@ -125,8 +135,8 @@ enum Consumer {
     Any(BodyExpressionId),
     /// `all(f)`: the closure literal.
     All(BodyExpressionId),
-    /// `contains(x)` of an array: the value sought, held in this local.
-    Contains(u32),
+    /// `contains(x)` of an array: the value sought, held in a local, compared with each element by the element type's `==`.
+    Contains(SearchedElement),
 }
 
 impl ValueLowering<'_, '_, '_> {
@@ -372,8 +382,13 @@ impl ValueLowering<'_, '_, '_> {
     /// then its body lowered; anything else is called as a function value. `None` after a diagnostic.
     fn apply(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, values: &[LoweredExpr], body: &mut LoopBody) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(closure).clone();
-        let BodyExpressionKind::Closure { params, body: closure_body, .. } = node.kind else {
-            // a function's name or a closure variable, which an `Fn` bound admits as a closure does (§3.8.6)
+        // a function's name or a closure variable, which an `Fn` bound admits as a closure does (§3.8.6), and a closure that leaves
+        // early, whose `return` and `?` leave it alone (§1.5.15), are called as function values
+        let inlined = match node.kind {
+            BodyExpressionKind::Closure { params, body, .. } if !self.leaves_early(body) => Some((params, body)),
+            _ => None,
+        };
+        let Some((params, closure_body)) = inlined else {
             let origin = self.expression_origin(closure);
             return self.call_function_value(scope, closure, values, origin);
         };
@@ -490,8 +505,13 @@ impl ValueLowering<'_, '_, '_> {
             CalleeMethod::ArrayContains => {
                 let sought = self.lower_expression(scope, args[0])?;
                 let mut stmts = Vec::new();
-                let sought_local = self.hold(scope, &mut stmts, "sought", sought, span);
-                self.lower_consumer(scope, stmts, Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() }, Consumer::Contains(sought_local), ty, origin, span)
+                let local = self.hold(scope, &mut stmts, "sought", sought, span);
+                let element = match self.typed(recv) {
+                    Some(CheckedType::Array(element, _)) => *element,
+                    _ => self.typed(args[0])?,
+                };
+                let sought = SearchedElement { local, call: expr, element };
+                self.lower_consumer(scope, stmts, Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() }, Consumer::Contains(sought), ty, origin, span)
             }
             CalleeMethod::IteratorSum | CalleeMethod::IteratorCount | CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
                 let consumer = match (method, args) {
@@ -569,8 +589,8 @@ impl ValueLowering<'_, '_, '_> {
                 self.settle_and_leave(&mut body, fails, accumulator, false, &origin);
             }
             Consumer::Contains(sought) => {
-                let wanted = self.read(scope, sought, &origin);
-                let equal = self.emit(Expression::Binary { operator: BinaryOp::Eq, left: element, right: wanted }, ValueType::Bool, origin.clone());
+                let wanted = self.read(scope, sought.local, &origin);
+                let equal = self.equal_values(scope, sought.call, &sought.element, (element, wanted), &origin)?;
                 self.settle_and_leave(&mut body, equal, accumulator, true, &origin);
             }
         }

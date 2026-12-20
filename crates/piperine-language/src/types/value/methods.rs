@@ -259,13 +259,10 @@ impl ExpressionTyping<'_, '_> {
         let segments = self.state.design.path_node(*path).segments.clone();
         let [.., owner, _] = segments.as_slice() else { return None };
         let items = self.state.design.language_items();
+        // `UInt::<8>::MAX`, `UInt::<N>::MAX`: the number its written width gives, the instance's for a const parameter
         if let Some(crate::pom::PrimitiveType::Number { family, width: None }) = items.primitive(owner.resolution) {
-            let written = GenericsSolver::angle_arguments(owner.arguments.clone());
-            let width = match written.first() {
-                Some(crate::pom::GenericArgumentNode::Const(expr)) => self.fold_length(*expr)?,
-                _ => return None,
-            };
-            return CheckedType::primitive(crate::pom::PrimitiveType::Number { family, width: Some(u8::try_from(width).ok()?) });
+            let (file, span) = (self.file_of_expression(callee), self.state.design.expression_node(callee).span);
+            return self.sized_number(file, span, family, owner.arguments.clone());
         }
         if let Some(primitive) = items.primitive(owner.resolution) {
             return CheckedType::primitive(primitive);
@@ -701,6 +698,11 @@ impl ExpressionTyping<'_, '_> {
         self.state.generics.replace_length_under(outer);
         bound?;
         self.state.result.methods.insert(expr, row);
+        // `contains` is the element's `==` applied element by element (H.5 rule 3): it runs the element's impl, so the written
+        // `eq` that impl or a part's gives is reached as a written `==` reaches it
+        if row == CalleeMethod::ArrayContains {
+            self.trait_typing().reach_part_equal_functions(recv_ty);
+        }
         let reversible = if row == CalleeMethod::IteratorZip { self.zip_can_run_backward(recv_ty, args) } else { recv_ty.iterator_result_can_run_backward(row) };
         Some(match (result, reversible) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },

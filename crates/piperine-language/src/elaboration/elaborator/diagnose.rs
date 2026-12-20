@@ -54,8 +54,8 @@ impl<'d, 't> Elaboration<'d, 't> {
             ConstFault::Cyclic { .. } | ConstFault::NotConstant { .. } => {}
             // §20: the file of an `include_str!` has no text.
             ConstFault::File { fault, .. } => self.report(file, Diagnostic::new(fault.code(), fault.message(), span, "the file named here")),
-            // §22.6.4: the text does not fit the `const`'s type (`E0614`) or is not in the format (`E0706`).
-            ConstFault::Table { code, message, .. } => self.report(file, Diagnostic::new(code, message.clone(), span, "the text parsed here")),
+            // a fault with a code of its own: a parsed text (§22.6.4, `E0614`, `E0706`), an item no `impl` of the instance writes (`E0161`)
+            ConstFault::Coded { code, message, label, .. } => self.report(file, Diagnostic::new(code, message.clone(), span, *label)),
             ConstFault::UnboundParam { .. } => self.refuse_with(file, span, ValueForm::ThatReadsParam, [position.to_string()]),
             ConstFault::Dynamic { what, .. } => {
                 let message = format!("{position} is not an expression over params and constants: it reads {what}");
