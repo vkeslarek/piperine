@@ -57,8 +57,8 @@ impl StagedSource {
 #[test]
 fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
     // STAGE-01 AC 1: every expression has a stage on the one list, and a compound expression the latest stage of its parts.
-    // `temperature()` and `ddt` are marked here as `std` will declare them (T209); `last_accepted` and `ac_stim` already are.
-    let marks = [("pub extern \"intrinsic\" fn temperature(", "#[stage(analysis)]"), ("pub extern \"intrinsic\" module ddt(", "#[stage(continuous)]")];
+    // every stage comes from `std`'s declarations (T209): nothing is marked here
+    let marks: [(&str, &str); 0] = [];
     let src = "const K: f64 = 2.0;\n\
         fn scaled(x: f64) -> f64 { x * K }\n\
         fn warm(x: f64) -> f64 { let kelvin = temperature().unwrap_or(300.0); x * kelvin }\n\
@@ -97,7 +97,7 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
 fn the_stage_chain_names_each_value_read_through() {
     // P4.3: the chain from an expression to what sets its stage, for the message of a position: `t` is read through the
     // `let t`, the function `warm` and its `let kelvin`, down to the call of `temperature()`
-    let marks = [("pub extern \"intrinsic\" fn temperature(", "#[stage(analysis)]")];
+    let marks: [(&str, &str); 0] = [];
     let src = "fn warm(x: f64) -> f64 { let kelvin = temperature().unwrap_or(300.0); x * kelvin }\n\
         module Top(a: Electrical) { p: f64 = 1.0; }\n\
         analog for Top { let t = warm(1.0); let u = t + p; v(a, gnd) +> u; }\n";
@@ -112,4 +112,71 @@ fn the_stage_chain_names_each_value_read_through() {
     let found = CheckedSource::expressions_reading(&design, &types, src, "1.0");
     assert_eq!(types.stage(found[0]), Some(Stage::Const));
     assert_eq!(types.stage_chain(found[0]), []);
+}
+
+/// The sources of the classification of `std`'s own intrinsics (the intrinsics of std, one by one).
+struct IntrinsicStages;
+
+impl IntrinsicStages {
+    /// The nature of the sources below: a potential and a flow.
+    const HEAD: &'static str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
+        nature Total; impl Discrete<f64> for Total {}\n\
+        impl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n";
+
+    /// Each expression of the source below with the stage the declarations of `std` give it.
+    const EXPECTED: [(&'static str, Stage); 25] = [
+        ("temperature()", Stage::Analysis),
+        ("simparam(\"k\")", Stage::Analysis),
+        ("analysis(Analysis::Dc)", Stage::Analysis),
+        ("multiplicity()", Stage::Analysis),
+        ("s.prev()", Stage::Discrete),
+        ("s.changed()", Stage::Discrete),
+        ("settle()", Stage::Discrete),
+        ("now()", Stage::Solve),
+        ("freq()", Stage::Solve),
+        ("gmin()", Stage::Solve),
+        ("source_scale()", Stage::Solve),
+        ("is_static()", Stage::Solve),
+        ("last_accepted(v(a, b)).unwrap_or(0.0)", Stage::Solve),
+        ("v(a, b)", Stage::Continuous),
+        ("i(a, b)", Stage::Continuous),
+        ("a.inflow()", Stage::Continuous),
+        ("ddt(p, None)", Stage::Continuous),
+        ("delay(p, 1m, None)", Stage::Continuous),
+        ("limit(p, |new, old| new, None)", Stage::Continuous),
+        ("noise(1e-18, None)", Stage::Continuous),
+        ("convolve(p, |lag| lag, 1.0, |f| (f, f), None, None)", Stage::Continuous),
+        ("ddx(p, v(a, b))", Stage::Linearized),
+        ("ac_stim(1.0, None)", Stage::Linearized),
+        ("s.others()", Stage::Discrete),
+        ("s", Stage::Discrete),
+    ];
+
+    /// The module under test: the analog reads in its `analog` block, the discrete ones in its `digital` block.
+    fn source() -> String {
+        format!(
+            "{}module Top(a: E, b: E, s: Total) {{ p: f64 = 1.0; }}\n\
+             analog for Top {{ let t = temperature(); let k = simparam(\"k\"); let d = analysis(Analysis::Dc); let m = multiplicity(); \
+             let n = now(); let f = freq(); let g = gmin(); let c = source_scale(); let q = is_static(); \
+             let l = last_accepted(v(a, b)).unwrap_or(0.0); let r = v(a, b); let u = i(a, b); let w = a.inflow(); \
+             let x = ddt(p, None); let y = delay(p, 1m, None); let z = limit(p, |new, old| new, None); let o = noise(1e-18, None); \
+             let h = convolve(p, |lag| lag, 1.0, |f| (f, f), None, None); let e = ddx(p, v(a, b)); let j = ac_stim(1.0, None); bound_step(1n); }}\n\
+             digital for Top {{ on settle() {{ let x = s.prev(); let c = s.changed(); let o = s.others(); let a = s; }} }}",
+            Self::HEAD
+        )
+    }
+}
+
+#[test]
+fn stage01_ac2_classify_temperature_simparam_analysis_multiplicity_analysis_read() {
+    // the stage of each intrinsic is the `#[stage]` of its declaration in `std`, with nothing marked here.
+    let src = IntrinsicStages::source();
+    let marks: [(&str, &str); 0] = [];
+    let design = StagedSource::design(&marks, &src);
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+    for (text, expected) in IntrinsicStages::EXPECTED {
+        let found = CheckedSource::expressions_reading(&design, &types, &src, text);
+        assert!(!found.is_empty(), "no expression reads `{text}`");
+        assert!(found.iter().all(|expr| types.stage(*expr) == Some(expected)), "`{text}` is of stage {expected:?}, not {:?}", found.iter().map(|expr| types.stage(*expr)).collect::<Vec<_>>());
+    }
 }

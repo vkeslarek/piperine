@@ -9,7 +9,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std` but `std::spice` (§22.13). No `use` is needed for those.
 2. A standard-library item has no semantics beyond its definition. Its behavior in each analysis follows from §16.2 applied to that definition.
 3. A project **MAY** replace any item of this section by declaring an item of the same name in scope: a prelude name is shadowed like any imported item (§3.4.8), `Nature`, `str`, `bool` and `u8` included. The replacement is an ordinary item, with no privilege of the item it replaces, and the compiler never finds a `std` item by its spelling: it finds it by the identity of its declaration (rule 7), so a replacement is never taken for the item it hides. `gnd` is not an item: it is a contextual keyword (Appendix A) and no item or binding of a value takes the name (`E0457`).
-4. Where this part gives a definition, the definition is normative. Where it gives only a signature and a contract, the item is declared `extern "intrinsic"` (§3 rule 10) and the contract is normative.
+4. Where this part gives a definition, the definition is normative. Where it gives only a signature and a contract, the item is declared `extern "intrinsic"` (§3 rule 10) and the contract is normative; the contract of an intrinsic item is its signature, with the stage attributes `#[stage(S)]` (§22.8). A `#[stage]` stands on an intrinsic item, on a parameter of one, and on a trait of `std` (rule 6 of §22.8); `extern "intrinsic"` and `#[stage]` outside `std` are `E0125`.
 5. The per-analysis tables in this part are derived from the definitions. If a table and a definition disagree, the definition governs.
 6. A file of `std` is read when a design reaches its namespace (§3.6.2): the prelude names every namespace it re-exports, so those files are read in every design, and a namespace the prelude does not reach (`std::spice`) is read only by a design that names it. The errors of a file no design reads are found by the library's own tests, which read every file.
 7. The compiler recognises an item of `std` by the identity of its declaration, never by its spelling or the length of the path written: `potential(n)`, `std::core::solve::potential(n)` and a re-export are one call. The one link from a declaration to the body the engine gives it is the table of language items (`LanguageItem::PATHS`). The namespaces `std::core::solve`, `std::core::analog` and `std::core::structure` (§22.8) carry no meaning: they are names, and where a call may stand is the stage and the position of T1, not the namespace.
@@ -2556,14 +2556,14 @@ pub trait Lift<U> {
 
 ### 22.8 Core primitives
 
-The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enum `Analysis` (its variants are not: a model writes `Analysis::Dc`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature and §14 its contract. Where a call or a placement may stand is read from the namespace that declares it.
+The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enum `Analysis` (its variants are not: a model writes `Analysis::Dc`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature with the **stage** of its result and the limit of each argument (§14, P4.5).
 
-1. An item of `std::core` is constant during an analysis (§14.4.1): it is allowed in every position a run evaluates, and in no const context (§14 rule 4). `cross`, `at` and `settle` have an `Event` result, so they stand in an event position only (§13 rule 10). The event of the settle phase is the call `settle()`; the bare name is the function.
-2. A function of `std::core::solve` reads the solve (§14.4.2): a call is continuous (§8.2) and makes its caller solve-reading (§3). `potential` and `flow` are the probes of §14.1; a nature's `access` names are their aliases.
-3. A function of `std::core::analog` is allowed in `analog` alone (§14.2.1, §14.3.1, §14.10.1).
+1. An intrinsic item states its contract in one attribute, `#[stage(S)]`: on the item the stage of its result (left out, the latest stage of its arguments), on a parameter the latest stage that argument admits, with the code of the position (Appendix B.2.1). The stage is one of the order `const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized` (§3 rule 0). A parameter's `#[stage]` is a limit on the argument and never sets the stage of the result.
+2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe where `continuous` is admitted, `ddx` in `analog` alone. The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the modules `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are placed where instances go and an `analog` block reads them (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
+3. `cross`, `at` and `settle` have an `Event` result, so they stand in an event position only (§13 rule 10). The event of the settle phase is the call `settle()`; the bare name is the function.
 4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
-6. A module of `std::core::structure` is placed where instances go and an `analog` block reads them: a module body or an `analog` block (§8.3.4). Placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
+6. A trait of `std` may carry `#[stage(S)]`: a read of a carrier whose nature implements the trait is of stage `S` (the latest, when several of its traits carry one, a supertrait included). `Discrete` is `#[stage(discrete)]`, so a read of a discrete carrier is `discrete`; the compiler names no nature and no carrier for it. The methods `changed`, `prev` and `others` are `discrete`, and `inflow` is `continuous`, each by its own declaration.
 
 #### 22.8.1 `std::core`
 
@@ -2600,7 +2600,9 @@ pub enum Analysis {
 pub extern "intrinsic" trait Nature {}
 
 /// The capability of a discrete nature (§4): `V` is the value type of its carrier. A discrete nature writes its
-/// `impl Discrete<V>`.
+/// `impl Discrete<V>`. A read of a carrier of such a nature is of stage `discrete` (§3): the stage of a trait is the stage of
+/// a carrier whose nature implements it.
+#[stage(discrete)]
 pub trait Discrete<V: Repr>: Nature {}
 
 /// The capability of a nature whose carriers have a potential `Q`, a quantity (§4): `UNITS` is metadata and `ABSTOL` the
@@ -2650,35 +2652,43 @@ pub extern "intrinsic" trait EnumWithoutFields {}
 /// discrete nature; the engine gives it to a param name and to a field or element of a discrete carrier.
 pub extern "intrinsic" trait Changes<V> {
     /// Whether the value changed at the instant.
+    #[stage(discrete)]
     fn changed(self) -> bool;
 
     /// The value before the instant.
+    #[stage(discrete)]
     fn prev(self) -> V;
 }
 
 /// The drives of a resolved carrier (§5.2.7): `V` is the value they combine into.
 pub extern "intrinsic" trait Shared<V> {
     /// The value the other drives combine into.
+    #[stage(discrete)]
     fn others(self) -> V;
 }
 
 /// The current into a port of a nature with a flow (§6 rule 10).
 pub extern "intrinsic" trait Conserved {
     /// The flow into the port.
+    #[stage(continuous)]
     fn inflow(self) -> f64;
 }
 
 impl<V, N: Discrete<V>> Changes<V> for N {
+    #[stage(discrete)]
     extern "intrinsic" fn changed(self) -> bool;
 
+    #[stage(discrete)]
     extern "intrinsic" fn prev(self) -> V;
 }
 
 impl<X: Repr, V: Repr, N: Resolve<X, V>> Shared<V> for N {
+    #[stage(discrete)]
     extern "intrinsic" fn others(self) -> V;
 }
 
 impl<N: Conservative> Conserved for N {
+    #[stage(continuous)]
     extern "intrinsic" fn inflow(self) -> f64;
 }
 
@@ -2691,23 +2701,39 @@ pub extern "intrinsic" trait As<T> {
 }
 
 /// `Some` of the run's temperature in kelvin when the run set it, else `None` (§14.4).
+#[stage(analysis)]
 pub extern "intrinsic" fn temperature() -> Option<f64>;
 
 /// `Some` of the session parameter `name` when the run gave it, else `None` (§14.4.6).
-pub extern "intrinsic" fn simparam(name: str) -> Option<f64>;
+#[stage(analysis)]
+pub extern "intrinsic" fn simparam(
+    #[stage(const)]
+    name: str,
+) -> Option<f64>;
 
 /// Whether the analysis is of the kind `kind` (§11.1.1).
+#[stage(analysis)]
 pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
 
 /// The located event: fires when `e` goes from `<= 0` to `> 0` between two successive solutions, `ttol` and `etol` its
 /// tolerances (§13, §14.9). Placed in an event position only.
-pub extern "intrinsic" module cross(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {}
+pub extern "intrinsic" module cross(
+    e: f64,
+    #[stage(param)]
+    ttol: Option<f64>,
+    #[stage(param)]
+    etol: Option<f64>,
+) -> Event {}
 
 /// The scheduled event: fires when time reaches `t`, a discrete expression (§13 rule 11, §14.9). Placed in an event
 /// position only.
-pub extern "intrinsic" module at(t: f64) -> Event {}
+pub extern "intrinsic" module at(
+    #[stage(discrete)]
+    t: f64,
+) -> Event {}
 
 /// The event of the settle phase: fires once per time point, after the instant has gone quiet (§13 rule 17, §14.9).
+#[stage(discrete)]
 pub extern "intrinsic" fn settle() -> Event;
 
 /// `x as UInt<M>` for `x: UInt<N>` (an integer type to an integer type, §1.4.5).
@@ -2782,24 +2808,31 @@ impl<T: EnumWithoutFields, const M: usize> As<Int<M>> for T {
 /// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
 pub mod solve {
     /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    #[stage(continuous)]
     pub extern "intrinsic" fn potential<N: Continuous>(a: N, b: Option<N>) -> f64;
 
     /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    #[stage(continuous)]
     pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: Option<N>) -> f64;
 
     /// The time of the solve (§14.4).
+    #[stage(solve)]
     pub extern "intrinsic" fn now() -> f64;
 
     /// The frequency of the sweep point (§14.4).
+    #[stage(solve)]
     pub extern "intrinsic" fn freq() -> f64;
 
     /// The conductance of the shunt the solver adds on every node, in siemens (§14.4.7).
+    #[stage(solve)]
     pub extern "intrinsic" fn gmin() -> f64;
 
     /// The factor, in `[0, 1]`, by which the solver scales independent sources (§14.4.7).
+    #[stage(solve)]
     pub extern "intrinsic" fn source_scale() -> f64;
 
     /// Whether the solve is an equilibrium solve (§11.1.1).
+    #[stage(solve)]
     pub extern "intrinsic" fn is_static() -> bool;
 }
 ```
@@ -2810,6 +2843,7 @@ pub mod solve {
 /// The functions allowed in `analog` alone (§14.2.1, §14.3.1).
 pub mod analog {
     /// The partial derivative of `e` with respect to the branch quantity `probe` reads (§14.2).
+    #[stage(linearized)]
     pub extern "intrinsic" fn ddx<P: Probe>(e: f64, probe: P) -> f64;
 
     /// A small-signal stimulus of magnitude `mag` and phase `phase` in radians, 0 left out (§14.3). Its result is of stage
@@ -2818,6 +2852,7 @@ pub mod analog {
     pub extern "intrinsic" fn ac_stim(mag: f64, phase: Option<f64>) -> f64;
 
     /// Caps the next transient step at `dt` (§14.10).
+    #[stage(linearized)]
     pub extern "intrinsic" fn bound_step(dt: f64);
 }
 ```
@@ -2829,26 +2864,40 @@ pub mod analog {
 /// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
     /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
+    #[stage(continuous)]
     pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
 
     /// `x` as it was `td` ago, `td` at most `max` when `max` is given (§14.6).
+    #[stage(continuous)]
     pub extern "intrinsic" module delay(x: f64, td: f64, max: Option<f64>) -> f64 {}
 
     /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
+    #[stage(continuous)]
     pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
 
     /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
-    pub extern "intrinsic" module noise(psd: f64, name: Option<str>) -> f64 {}
+    #[stage(continuous)]
+    pub extern "intrinsic" module noise(
+        psd: f64,
+        #[stage(const)]
+        name: Option<str>,
+    ) -> f64 {}
 
     /// `x` convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
     /// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
     /// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
+    #[stage(continuous)]
     pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
         x: f64,
+        #[stage(analysis)]
         second_integral: K,
+        #[stage(analysis)]
         steady: f64,
+        #[stage(analysis)]
         response: R,
+        #[stage(analysis)]
         reltol: Option<f64>,
+        #[stage(analysis)]
         abstol: Option<f64>,
     ) -> f64 {}
 

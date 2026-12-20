@@ -33,7 +33,7 @@ The capabilities are traits of `std::core`, all text in `std` ([§22.7](part_vii
 
 ```rust,fragment
 pub extern "intrinsic" trait Nature {}               // given by a `nature` declaration, and by nothing else
-pub trait Discrete<V: Repr>: Nature {}               // a carrier that holds a V, level by level
+#[stage(discrete)] pub trait Discrete<V: Repr>: Nature {}   // a carrier that holds a V, level by level; a read of one is `discrete`
 pub trait Potential<Q>: Nature { const UNITS: str = ""; const ABSTOL: f64 = 1u; }
 pub trait Flow<Q>: Continuous  { const UNITS: str = ""; const ABSTOL: f64 = 1p; }
 pub trait Continuous: Nature {}

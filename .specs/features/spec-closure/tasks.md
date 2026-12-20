@@ -8021,7 +8021,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C188 (STAGE-01 AC 2): `stages::stage01_ac2_classify_temperature_simparam_analysis_multiplicity_analysis_read` passes (`lang-types-analog`)
+- [x] C188 (STAGE-01 AC 2): `stages::stage01_ac2_classify_temperature_simparam_analysis_multiplicity_analysis_read` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/stages.rs`
 **Gate**: Build; Run lang-types-analog

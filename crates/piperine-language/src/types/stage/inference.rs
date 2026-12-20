@@ -1,8 +1,9 @@
 //! The stage of every typed expression (Part I §3, P4.1), by one rule: an expression has the latest stage of its parts and
 //! of the declaration it names or calls. What a declaration carries:
 //!
-//! - called, written `#[stage(S)]` (an intrinsic item of `std`): `S`, whatever its arguments are, which are parts of the
-//!   call; named as a value, an item is `const` (a function value has the stage of its environment);
+//! - called, written `#[stage(S)]` (an intrinsic item of `std`): `S`, whatever its arguments are: they are judged against
+//!   the limit of their parameter, not folded into the result; named as a value, an item is `const` (a function
+//!   value has the stage of its environment);
 //! - a param: `param`;
 //! - a `let`, a pattern binding, a `const`: the stage of the value it stands for;
 //! - a function with a body: the stage of what its body reads, each of its parameters `const`, since the arguments of a call
@@ -170,9 +171,12 @@ impl<'a, 'd> StageInference<'a, 'd> {
     fn decide(&mut self, expr: BodyExpressionId) -> Staged {
         let design = self.design;
         let mut staged = self.own(expr);
+        let declared = self.called(expr).is_some_and(|callee| Stage::declared_by(design, callee).is_some());
         for part in BodyWalk::new(design).expression_children(&design.expression_node(expr).kind) {
             let stage = self.staged(part).stage;
-            staged = staged.latest(Staged { stage, cause: StageCause::Part(part) });
+            if !declared {
+                staged = staged.latest(Staged { stage, cause: StageCause::Part(part) });
+            }
         }
         staged
     }

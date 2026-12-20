@@ -1090,7 +1090,7 @@ that position.
   signature**, with no row typed by contract: `sum` is bounded by `Add` and by `Zero`, `fold` types its accumulator by P5.2, `zip`
   takes any `IntoIterator<T>`, and a generic argument is inferred from the expected type (P5.2). The
   compiler recognises an item of `std` by the identity of its declaration, never by a spelling or by the length of the path written
-  (P1.7). That `extern "intrinsic"` and `#[stage]` stand in `std` alone is **exception** 4.
+  (P1.7). That `extern "intrinsic"` and `#[stage]` stand in `std` alone is **exception** 4. `#[stage(S)]` stands on an `extern "intrinsic"` item or a parameter of one, and on a trait of `std`: on a trait it is the stage of a read of a carrier whose nature implements it (§22.8 rule 6).
 - **§3 rule 11.** `#[derivative(f, …)]` names one function for each `f64` parameter, in order.
   Each has the signature of the `extern` function and returns the partial derivative with
   respect to that parameter.
@@ -1135,7 +1135,7 @@ that position.
 | `E0122` | a function is called where its stage exceeds the position's. Replaced by the code of the position (rule 0); raised until T213 | elaboration |
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
-| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, an ABI string other than `"intrinsic"` on a struct or a trait, the ABI `"intrinsic"` on a function, a module, a struct or a trait outside the crate `std`, `#[stage]` outside the crate `std`, an `extern "intrinsic"` struct with fields, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
+| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, an ABI string other than `"intrinsic"` on a struct or a trait, the ABI `"intrinsic"` on a function, a module, a struct or a trait outside the crate `std`, `#[stage]` outside the crate `std` (on an intrinsic item, a parameter of one or a trait), an `extern "intrinsic"` struct with fields, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
 | `E0126` | a recursion reached from `analog` that elaboration cannot unroll | elaboration |
 | `E0127` | a `where` on a function that is false for an instantiation | elaboration |
 

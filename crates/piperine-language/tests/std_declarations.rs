@@ -84,6 +84,18 @@ fn an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_ref
 }
 
 #[test]
+fn a_stage_on_a_trait_declares_in_std_and_only_there() {
+    // A.1: `#[stage(S)]` stands on a trait of `std` (the stage of a read of a carrier whose nature implements it, §22.8 rule 6);
+    // written on a trait elsewhere it is `E0125`, and on an item A.1 does not name it is `E0904`.
+    let declared = StdCrate::declaring("#[stage(discrete)] pub trait Staged {}", TOP);
+    assert_eq!(declared.codes(), Vec::<String>::new(), "{:?}", declared.findings());
+    let in_root = StdCrate::declaring("", &format!("#[stage(discrete)] trait Staged {{}}\n{TOP}"));
+    assert_eq!(in_root.codes(), ["E0125"], "{:?}", in_root.findings());
+    let on_struct = StdCrate::declaring("#[stage(discrete)] pub struct Staged;", TOP);
+    assert_eq!(on_struct.codes(), ["E0904"], "{:?}", on_struct.findings());
+}
+
+#[test]
 fn an_extern_intrinsic_module_places_when_it_is_a_core_module() {
     // T100 found the declaration parsing and placing it refused (`P0001`). T107 declares `ddt`, `delay`, `limit`, `noise`,
     // `cross` and `at` so (§8.5.17): a core module places, its arguments bound to its ports; an intrinsic module the
