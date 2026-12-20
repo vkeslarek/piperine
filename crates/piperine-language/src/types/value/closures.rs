@@ -128,6 +128,7 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         let class = self.class_of_expressions(&inside, &mut BTreeSet::new());
+        self.state.result.closure_captures.insert(expr, captures.clone());
         self.state.values.closures.insert(expr, ClosureInfo { captures, class });
     }
 

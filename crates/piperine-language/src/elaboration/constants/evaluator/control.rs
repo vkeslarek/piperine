@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
 
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, FaultExit};
+use super::reclaim::ArenaMark;
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 
@@ -249,27 +250,37 @@ impl ConstEval<'_, '_> {
     // ---- loops -------------------------------------------------------------------------------
 
     /// One run of a loop body: it goes on (also after a `continue`) or it ends with the value of
-    /// its `break`.
-    fn iterate(&mut self, expr: BodyExpressionId, body: &BlockNode, trips: &mut u64, bindings: &Bindings) -> Result<IterationOutcome, ConstFault> {
+    /// its `break`. What the loop made since it opened at `mark` and no local holds now is reclaimed after each run, so the
+    /// loop holds no more than its locals do, however many times it runs (`reclaim.rs`).
+    fn iterate(&mut self, expr: BodyExpressionId, body: &BlockNode, trips: &mut u64, mark: ArenaMark, bindings: &Bindings) -> Result<IterationOutcome, ConstFault> {
         *trips += 1;
         if *trips > TRIPS {
             return Err(ConstFault::Panic { expression: expr, what: "a loop that runs more than 2^24 iterations (§1 rule 11)".to_string() });
         }
         match self.exec_block(expr, &body.statements, bindings) {
-            Ok(_) | Err(ConstFault::Leaves { exit: FaultExit::Continue, .. }) => Ok(IterationOutcome::Next),
-            Err(ConstFault::Leaves { exit: FaultExit::Break, .. }) => Ok(IterationOutcome::Done(self.leaving.take())),
+            Ok(_) | Err(ConstFault::Leaves { exit: FaultExit::Continue, .. }) => {
+                self.reclaim(mark, &mut []);
+                Ok(IterationOutcome::Next)
+            }
+            Err(ConstFault::Leaves { exit: FaultExit::Break, .. }) => Ok(IterationOutcome::Done(match self.leaving.take() {
+                Some(value) => Some(self.reclaimed(mark, value)),
+                None => {
+                    self.reclaim(mark, &mut []);
+                    None
+                }
+            })),
             Err(fault) => Err(fault),
         }
     }
 
     /// `while cond { body }` and `while let pat = e { body }`: of no value.
     fn exec_while(&mut self, expr: BodyExpressionId, cond: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
-        let mut trips = 0;
+        let (mut trips, mark) = (0, self.arena_mark());
         loop {
             if !self.condition(cond, bindings)? {
                 return Ok(None);
             }
-            if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
+            if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, mark, bindings)? {
                 return Ok(value);
             }
         }
@@ -277,9 +288,9 @@ impl ConstEval<'_, '_> {
 
     /// `loop { body }`: its value is what its `break` carries.
     fn exec_loop(&mut self, expr: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
-        let mut trips = 0;
+        let (mut trips, mark) = (0, self.arena_mark());
         loop {
-            if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
+            if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, mark, bindings)? {
                 return Ok(value);
             }
         }
@@ -293,10 +304,10 @@ impl ConstEval<'_, '_> {
             // an array, a named range or an iterator chain: its elements in order (`composite.rs`)
             let sequence = self.fold(iter, bindings)?;
             let elements = self.elements_of(iter, sequence)?;
-            let mut trips = 0;
+            let (mut trips, mark) = (0, self.arena_mark());
             for element in elements {
                 self.matches(pat, element, iter, bindings)?;
-                if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
+                if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, mark, bindings)? {
                     return Ok(value);
                 }
             }
@@ -306,10 +317,10 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::refused(iter, ConstantForm::ForRangeWhoseBoundsAreNotIntegers));
         };
         let end = if inclusive { last + 1 } else { last };
-        let mut trips = 0;
+        let (mut trips, mark) = (0, self.arena_mark());
         for value in first..end {
             self.matches(pat, TypeConstant::Integer(value), iter, bindings)?;
-            if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
+            if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, mark, bindings)? {
                 return Ok(value);
             }
         }
@@ -411,7 +422,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId) -> Option<FnValue> {
         let expr = self.peel(expr);
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.locals.clone() }),
+            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr) }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match self.design.declaration_data(decl).kind {
                     DeclarationKind::Fn(_) => Some(FnValue::Named(decl)),
@@ -424,6 +435,15 @@ impl ConstEval<'_, '_> {
         }
     }
 
+    /// What the closure `expr` captures where it is written: the locals it reads, by value (§1.5.14). A closure the check
+    /// recorded no captures for copies every local, which holds the same values.
+    fn captured_by(&self, expr: BodyExpressionId) -> BTreeMap<DeclarationId, TypeConstant> {
+        match self.types.closure_captures(expr) {
+            Some(names) => names.iter().filter_map(|name| self.locals.get(name).map(|value| (*name, *value))).collect(),
+            None => self.locals.clone(),
+        }
+    }
+
     /// A call of the function value `function` with `arguments`: a `fn` as any call of it, a
     /// closure with its captured locals and its parameters bound. `return` in a closure returns from
     /// it.
@@ -432,6 +452,7 @@ impl ConstEval<'_, '_> {
             FnValue::Named(decl) => self.apply_function(expr, decl, arguments),
             FnValue::Closure { params, body, captured } => {
                 self.enter(expr)?;
+                let mark = self.arena_mark();
                 let outer = std::mem::replace(&mut self.locals, captured);
                 let bound = self.bind_parameters(expr, &params, arguments, bindings);
                 let result = match bound {
@@ -440,7 +461,8 @@ impl ConstEval<'_, '_> {
                 };
                 self.depth -= 1;
                 self.locals = outer;
-                self.returned(expr, result)
+                let value = self.returned(expr, result)?;
+                Ok(self.reclaimed(mark, value))
             }
         }
     }
@@ -605,12 +627,21 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::refused(expr, ValueForm::LoweredFunctionWithoutBody));
         };
         self.enter(expr)?;
+        let mark = self.arena_mark();
         let frame = self.function_frame(function, arguments);
         let outer = std::mem::replace(&mut self.locals, frame);
         let result = crate::stack::Stack::deep(|| self.exec_block(expr, &body.statements, &Bindings::new()));
         self.depth -= 1;
         self.locals = outer;
-        self.returned(expr, result)
+        let value = self.returned(expr, result)?;
+        Ok(self.reclaimed(mark, value))
+    }
+
+    /// `value`, the value a scope opened at `mark` gives, once what else the scope made is reclaimed (`reclaim.rs`).
+    fn reclaimed(&mut self, mark: ArenaMark, value: TypeConstant) -> TypeConstant {
+        let mut kept = [value];
+        self.reclaim(mark, &mut kept);
+        kept[0]
     }
 
     /// The locals a call of the function `function` starts with: each parameter bound to its argument.
@@ -622,9 +653,19 @@ impl ConstEval<'_, '_> {
 
     /// The value that holds the function value `function`: a composite of the kind `CompositeKind::Function` naming its entry
     /// in this evaluator's arena of functions.
+    /// A named `fn` is held by one entry however often it is read.
     pub(super) fn function_constant(&mut self, function: FnValue) -> TypeConstant {
-        self.functions.push(function);
-        self.make(CompositeKind::Function((self.functions.len() - 1) as u32), Vec::new())
+        if let FnValue::Named(name) = function
+            && let Some(value) = self.named_functions.get(&name)
+        {
+            return *value;
+        }
+        self.functions.push(function.clone());
+        let value = self.make(CompositeKind::Function((self.functions.len() - 1) as u32), Vec::new());
+        if let FnValue::Named(name) = function {
+            self.named_functions.insert(name, value);
+        }
+        value
     }
 
     /// The function value `value` holds, when it holds one.

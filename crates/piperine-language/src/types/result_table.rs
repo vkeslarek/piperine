@@ -95,6 +95,9 @@ pub struct Types<'d> {
     /// The item of an inherent `impl` each path through `Self` with open parameters names (`Self::k()` in `impl<T> G<T>`): the
     /// instance's own arguments choose the `impl` (`associated_items.rs`).
     pub(super) inherent_dispatches: BTreeMap<BodyExpressionId, InherentDispatch>,
+    /// The locals each closure reads from the body around it, which it captures by value where it is written (§1.5.14,
+    /// `closures.rs`).
+    pub(super) closure_captures: BTreeMap<BodyExpressionId, std::collections::BTreeSet<DeclarationId>>,
     /// The arguments each trait bound with written arguments gives its trait, read (`generics.rs`).
     pub(super) bound_values: Vec<BoundValues>,
     /// The header of each trait `impl` the check judged: its self type and its trait's arguments (`coherence.rs`).
@@ -276,6 +279,7 @@ impl<'d> Types<'d> {
             associated_reads: BTreeMap::new(),
             inherent_constants: BTreeMap::new(),
             inherent_dispatches: BTreeMap::new(),
+            closure_captures: BTreeMap::new(),
             bound_values: Vec::new(),
             impl_headers: BTreeMap::new(),
             instantiations: BTreeMap::new(),
@@ -577,6 +581,12 @@ impl<'d> Types<'d> {
     /// How the path `expr` through `Self` with open parameters chooses its inherent item in each instance; `None` for any other.
     pub fn inherent_dispatch(&self, expr: BodyExpressionId) -> Option<&InherentDispatch> {
         self.inherent_dispatches.get(&expr)
+    }
+
+    /// The locals, params and ports of the body around the closure `expr` that it reads, so captures by value (§1.5.14);
+    /// `None` for an expression that is no closure the check typed.
+    pub fn closure_captures(&self, expr: BodyExpressionId) -> Option<&std::collections::BTreeSet<DeclarationId>> {
+        self.closure_captures.get(&expr)
     }
 
     /// The header of the trait `impl` `declaration`: its self type and its trait's arguments; `None` for one the check did not judge.
