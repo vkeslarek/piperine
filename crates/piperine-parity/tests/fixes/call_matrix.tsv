@@ -669,3 +669,7 @@ integer_generic_unsigned	const_fn	written	i64	g_w(7i64)	E0180
 integer_generic	const_fn_signs	written	open	hu_w(1) + 2 == 3	1
 integer_generic	const_fn_signs	written	u8_second	gx_w(1, 2u8)	2
 integer_generic	const_fn_signs	written	u8_later	{ let r = hu_w(-1); let j: u8 = r; j == 255 }	1
+integer_generic	dot_float	written	integer	(H { a: 0.0 }).tf(7)	E0180
+integer_generic	path_float	written	integer	Tf::tf(H { a: 0.0 }, 7)	E0180
+integer_generic	dot_float	written	f32	(H { a: 0.0 }).tf(1.5f32)	1
+integer_generic	dot_float	written	open	(H { a: 0.0 }).tf(1.5)	2
