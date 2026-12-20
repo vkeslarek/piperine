@@ -414,7 +414,7 @@ For review: that no primitive numeric type implements `Default`, which differs f
 ### G.73 Aliases
 
 **Status: Closed.** Decided (2026-11-27, user: "`alias CMim = SemiconductorCapacitor { cj: 2m, ... };` … at instantiation it requires only the necessary params, with replace allowed … It makes sense for all models. This would be a language amendment worth doing."; the feature `spice-models`): an `alias` item names a module with some of its params bound; a placement through it binds what is left and may replace what the alias bound.
-In force: §8.6, §8.1.18, §8.4.4, §21 rules 11 and 12, A.1, B.1 (row 59), B.2.1 note 3, B.3.2, B.3.5 amendment 10, B.3.6.
+In force: §8.6, §8.1.18, §8.4.4, §21 rules 11 and 12, A.1, B.1 (row 59), B.2.3 note 3, B.3.2, B.3.5 amendment 10, B.3.6.
 The keyword is `alias`, not `template`: a template is already a value, complete and placed with connections only (§8.4); an alias may leave required params unbound, and a placement through it takes a block. G.53 stands for template values. The language keeps no type alias (B.3.6): an alias names a module. Four codes are new: `E0380` to `E0383`.
 
 ## Closed items
@@ -440,7 +440,7 @@ The keyword is `alias`, not `template`: a template is already a value, complete 
 | D10 | Identifier patterns | a plain identifier pattern that resolves to a constant, a unit variant or a unit struct is that path, not a binding. | §1 rule 14 |
 | D11 | Structural checks the elaborator reports | `E0320`, `E0140`, `E0370`, `E0201` and `E0263` are reported under the specification's codes, at name resolution. | §8.5.7, §3.2.9, §8.4, §4, B.3.3 |
 | D12 | Out-of-range literals | `E0909`: an SI-suffixed float literal whose nearest `f64` is infinite, an unsuffixed one whose nearest value of its own type is infinite (checked per format); an integer literal past its suffix type, or past 128 bits without a suffix. | A.2 rule 8, A.6, §1 rule 7 |
-| D13 | Where items may sit | at namespace scope, in a file or an inline `mod`; a hardware module and its blocks are in one file, any namespace of it. | §3.4.3, B.2 |
+| D13 | Where items may sit | at namespace scope, in a file or an inline `mod`; a hardware module and its blocks are in one file, any namespace of it. | §3.4.3, B.2.3 |
 | D14 | Codes of misplaced statements | `E0404` for `<-`, `+>`, `on` and `signal` in any block or body that is not theirs, a module body included; `E0121` for a `fn` body, where it wins. `bound_step` out of `analog` is refused by the class of its namespace (`E0450`). | §10 rule 8, §3 rule 6, A.6 |
 | D15 | Raw identifiers (G.15) | `r#name` is accepted for the seven added keywords and for no other word. | A.1 rule 6, G.15 |
 | D16 | Field-init shorthand (G.14) | `{ r }` is accepted in param blocks and templates as in a struct expression (§1.3.3), and the tree keeps the authored form. | B.3.2, G.14 |
