@@ -46,8 +46,14 @@ pub(in crate::types) enum EmitCause {
     Part(BodyExpressionId),
     /// The expression calls the declaration that writes a record.
     Called(DeclarationId),
-    /// The expression calls a declaration whose body, or the closure it holds, emits.
+    /// The expression calls a declaration whose body emits, or reads the value of one that emits.
     Through(DeclarationId),
+    /// A function value (a closure) emits when it is called, because this part of its body does.
+    Body(BodyExpressionId),
+    /// A function value read through this declaration (a binding, or a function's result) emits when it is called.
+    Holds(DeclarationId),
+    /// The call is given, or calls, this part, a function value that emits when it is called.
+    Calls(BodyExpressionId),
 }
 
 /// The stage of an expression and why it has it, and whether it emits.
@@ -59,23 +65,31 @@ struct Staged {
     cause: StageCause,
     /// Why it emits; `None` when nothing it calls does.
     emits: Option<EmitCause>,
+    /// Why the function value it is emits when called; `None` for a value that is no function value or does not.
+    when_called: Option<EmitCause>,
 }
 
 impl Staged {
     /// The stage of an expression that reads nothing later than `const`.
-    const CONST: Staged = Staged { stage: Stage::Const, cause: StageCause::Nothing, emits: None };
+    const CONST: Staged = Staged { stage: Stage::Const, cause: StageCause::Nothing, emits: None, when_called: None };
 
     /// The later of the two; on a tie the first, so the cause kept is the first part of the latest stage. The effect is
     /// the first one either has.
     fn latest(self, other: Staged) -> Staged {
         let emits = self.emits.or(other.emits);
+        let when_called = self.when_called.or(other.when_called);
         let kept = if other.stage > self.stage { other } else { self };
-        Staged { emits, ..kept }
+        Staged { emits, when_called, ..kept }
     }
 
-    /// The same stage, without the effect: a read of a name is no call.
+    /// The same stage, without the effect: a read of a name is no call (a function value read keeps what its call does).
     fn without_effect(self) -> Staged {
         Staged { emits: None, ..self }
+    }
+
+    /// The same stage, a function value that emits when called for `cause` when it did not already.
+    fn emitting_when_called(self, cause: EmitCause) -> Staged {
+        Staged { when_called: self.when_called.or(Some(cause)), ..self }
     }
 
     /// The same stage, emitting for `cause` when it did not emit already.
@@ -94,6 +108,8 @@ struct ValueStage {
     root: Option<BodyExpressionId>,
     /// The first root that emits.
     emitting_root: Option<BodyExpressionId>,
+    /// The first root that is a function value emitting when called.
+    called_emitting_root: Option<BodyExpressionId>,
 }
 
 /// One step of the chain from an expression to what sets its stage (P4.3: the message of a position names the chain).
@@ -140,23 +156,37 @@ impl StageTable {
         self.expressions.get(&expr).and_then(|staged| staged.emits)
     }
 
+    /// Why the function value `expr` is emits when it is called; `None` when it does not.
+    pub(in crate::types) fn emission_when_called(&self, expr: BodyExpressionId) -> Option<EmitCause> {
+        self.expressions.get(&expr).and_then(|staged| staged.when_called)
+    }
+
     /// The chain from `expr` to the call of `emit` it reaches, outermost first: each declaration read through, then the leaf.
+    /// A function value given to a call is followed into what its call runs.
     pub(in crate::types) fn emit_chain(&self, expr: BodyExpressionId) -> Vec<StageLink> {
         let mut links = Vec::new();
         let mut visited = BTreeSet::new();
-        let mut at = expr;
-        while visited.insert(at) {
-            match self.emission(at) {
+        let (mut at, mut called) = (expr, false);
+        while visited.insert((at, called)) {
+            let cause = if called { self.emission_when_called(at) } else { self.emission(at) };
+            match cause {
                 None => break,
                 Some(EmitCause::Part(part)) => at = part,
+                Some(EmitCause::Body(part)) => (at, called) = (part, false),
+                Some(EmitCause::Calls(part)) => (at, called) = (part, true),
                 Some(EmitCause::Called(declaration)) => {
                     links.push(StageLink::Leaf { expression: at, declaration });
                     break;
                 }
                 Some(EmitCause::Through(declaration)) => {
                     links.push(StageLink::Through(declaration));
-                    let Some(emitting_root) = self.values.get(&declaration).and_then(|value| value.emitting_root) else { break };
-                    at = emitting_root;
+                    let Some(root) = self.values.get(&declaration).and_then(|value| value.emitting_root) else { break };
+                    (at, called) = (root, false);
+                }
+                Some(EmitCause::Holds(declaration)) => {
+                    links.push(StageLink::Through(declaration));
+                    let Some(root) = self.values.get(&declaration).and_then(|value| value.called_emitting_root) else { break };
+                    at = root;
                 }
             }
         }
@@ -239,15 +269,31 @@ impl<'a, 'd> StageInference<'a, 'd> {
         let design = self.design;
         let mut staged = self.own(expr);
         let limited = self.limited_inputs(expr);
-        for part in BodyWalk::new(design).expression_children(&design.expression_node(expr).kind) {
+        let kind = &design.expression_node(expr).kind;
+        for part in BodyWalk::new(design).expression_children(kind) {
             let part_staged = self.staged(part);
             let stage = part_staged.stage;
             if !limited.contains(&part) {
-                staged = staged.latest(Staged { stage, cause: StageCause::Part(part), emits: None });
+                staged = staged.latest(Staged { stage, cause: StageCause::Part(part), emits: None, when_called: None });
             }
-            if part_staged.emits.is_some() {
-                staged = staged.emitting(EmitCause::Part(part));
-            }
+            staged = Self::effect_of_part(staged, kind, part, part_staged);
+        }
+        staged
+    }
+
+    /// `staged` with the effect of its part `part` (of stage `part_staged`) folded in. The body of a closure emits only where
+    /// the closure is called, so a closure is a function value that emits when called; a call given a function value, or
+    /// calling one, that emits when called emits; any other expression emits when a part does, and is such a function
+    /// value when a part is.
+    fn effect_of_part(staged: Staged, kind: &BodyExpressionKind, part: BodyExpressionId, part_staged: Staged) -> Staged {
+        let closure = matches!(kind, BodyExpressionKind::Closure { .. });
+        let call = matches!(kind, BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. });
+        let mut staged = staged;
+        if part_staged.emits.is_some() {
+            staged = if closure { staged.emitting_when_called(EmitCause::Body(part)) } else { staged.emitting(EmitCause::Part(part)) };
+        }
+        if part_staged.when_called.is_some() && !closure {
+            staged = if call { staged.emitting(EmitCause::Calls(part)) } else { staged.emitting_when_called(EmitCause::Part(part)) };
         }
         staged
     }
@@ -308,37 +354,34 @@ impl<'a, 'd> StageInference<'a, 'd> {
             return self.through(declaration, vec![value]);
         }
         match &self.design.declaration_data(declaration).kind {
-            DeclarationKind::Param(_) => Staged { stage: Stage::Param, cause: StageCause::Declared(declaration), emits: None },
+            DeclarationKind::Param(_) => Staged { stage: Stage::Param, cause: StageCause::Declared(declaration), emits: None, when_called: None },
             DeclarationKind::Const(constant) => constant.value.map_or(Staged::CONST, |value| self.through(declaration, vec![value])),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.carrier(declaration),
-            // a function named as a value is a function value, as a closure is: it carries what its call would read
-            DeclarationKind::Fn(_) => self.contract_stage(declaration),
+            // a function named as a value is a function value, as a closure is: it carries what its call would read, and its
+            // call's effect as the effect it has when called
+            DeclarationKind::Fn(_) => {
+                let call = self.contract(declaration);
+                Staged { emits: None, when_called: call.emits, ..call }
+            }
             _ => Staged::CONST,
         }
     }
 
     /// The stage a call of `declaration` carries, its arguments aside, and the effect it has: it emits when it writes a
-    /// record, or when the body it runs, or the closure its binding holds, does.
+    /// record, or when the body it runs does. A call of a binding that holds a function value is a call of its callee, a
+    /// part, which carries what that value does when called.
     fn contract(&mut self, declaration: DeclarationId) -> Staged {
         let staged = self.contract_stage(declaration);
         if self.design.language_items().item(declaration).is_some_and(LanguageItem::writes_record) {
             return staged.emitting(EmitCause::Called(declaration));
         }
-        match self.bindings.value_of(declaration) {
-            Some(value) if matches!(self.design.expression_node(value).kind, BodyExpressionKind::Closure { .. }) => {
-                match self.through(declaration, vec![value]).emits {
-                    Some(cause) => staged.emitting(cause),
-                    None => staged,
-                }
-            }
-            _ => staged,
-        }
+        staged
     }
 
     /// The stage a call of `declaration` carries, its arguments aside.
     fn contract_stage(&mut self, declaration: DeclarationId) -> Staged {
         if let Some(stage) = StageContract::of(self.design, declaration).result() {
-            return Staged { stage, cause: StageCause::Declared(declaration), emits: None };
+            return Staged { stage, cause: StageCause::Declared(declaration), emits: None, when_called: None };
         }
         let design = self.design;
         match &design.declaration_data(declaration).kind {
@@ -362,12 +405,15 @@ impl<'a, 'd> StageInference<'a, 'd> {
                     return Staged::CONST;
                 }
                 let outer = std::mem::take(&mut self.recursive_reads);
-                let mut value = ValueStage { stage: Stage::Const, root: None, emitting_root: None };
+                let mut value = ValueStage { stage: Stage::Const, root: None, emitting_root: None, called_emitting_root: None };
                 for root in roots {
                     let staged = self.staged(root);
                     let stage = staged.stage;
                     if value.emitting_root.is_none() && staged.emits.is_some() {
                         value.emitting_root = Some(root);
+                    }
+                    if value.called_emitting_root.is_none() && staged.when_called.is_some() {
+                        value.called_emitting_root = Some(root);
                     }
                     if stage >= value.stage && stage > Stage::Const {
                         value = ValueStage { root: Some(root), stage, ..value };
@@ -384,9 +430,10 @@ impl<'a, 'd> StageInference<'a, 'd> {
             }
         };
         let emits = value.emitting_root.map(|_| EmitCause::Through(declaration));
+        let when_called = value.called_emitting_root.map(|_| EmitCause::Holds(declaration));
         match value.stage {
-            Stage::Const => Staged { emits, ..Staged::CONST },
-            stage => Staged { stage, cause: StageCause::Through(declaration), emits },
+            Stage::Const => Staged { emits, when_called, ..Staged::CONST },
+            stage => Staged { stage, cause: StageCause::Through(declaration), emits, when_called },
         }
     }
 
@@ -395,7 +442,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     fn carrier(&self, declaration: DeclarationId) -> Staged {
         let Some(CheckedType::Carrier { nature, .. }) = self.types.carrier(declaration).map(CheckedType::innermost) else { return Staged::CONST };
         match self.nature_stage(*nature) {
-            Some(stage) => Staged { stage, cause: StageCause::Declared(declaration), emits: None },
+            Some(stage) => Staged { stage, cause: StageCause::Declared(declaration), emits: None, when_called: None },
             None => Staged::CONST,
         }
     }
