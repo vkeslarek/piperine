@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**596 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**598 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -150,7 +150,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597 | 20 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
-| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591 | 18 |
+| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599 | 19 |
 | 6g | `analog` and the body | T290–T296, T580, T593 | 9 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559 | 11 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
@@ -161,7 +161,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 8b | `where` is the one check form (F2) | T344–T352 | 9 |
 | 8c | Fixed point is a library (F3) | T353–T358 | 6 |
 | 9a | Phase 9 opens; warnings | T359–T369 | 11 |
-| 9b | The grammar is the boundary; `P` codes; messages | T370–T378 | 9 |
+| 9b | The grammar is the boundary; `P` codes; messages | T370–T378, T600 | 10 |
 | 9c | Streams are global; what a record carries | T379–T386 | 8 |
 | 9d | The refusal table's end state and the code guard | T387–T393, T598 | 8 |
 | 10a | Phase 10 opens; the instant and time | T394–T403 | 10 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**596 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 35, 6: 98, 7: 40, 8: 31, 9: 36, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**598 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 35, 6: 99, 7: 40, 8: 31, 9: 37, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1389,12 +1389,13 @@ T476 -> T477
 T282 -> T478
 T476 -> T478
 T585 -> T586
+T279 -> T599
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: evaluator | T279, T281, T288 | — |
-| front end: elaboration | T280, T287, T476 | T279 |
+| front end: elaboration | T280, T287, T476, T599 | T279 |
 | front end: checker | T282, T283, T289, T478 | T279, T476 |
 | piperine-api | T477 | T476 |
 | piperine-ir | T284 | — |
@@ -1759,13 +1760,14 @@ T373 -> T375
 T373 -> T376
 T364 -> T377
 T373 -> T378
+T373 -> T600
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: syntax | T370, T371, T372, T377 | — |
 | front end: refusal table | T373 | — |
-| front end: checker | T374, T375, T378 | T373 |
+| front end: checker | T374, T375, T378, T600 | T373 |
 | front end: elaboration | T376 | T373 |
 
 **Merge point 9b**: after T378, every lane of 9b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
@@ -8370,9 +8372,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T592: An associated function of a generic impl is called through its type
+#### T592: `Self::k()` in a generic impl is the impl's own instance
 
-**What**: `G::k()` where the only impl that writes `k` is `impl<T> G<T>`, and `Self::k()` inside it, are `E0181` "cannot infer `T`" (`v4h-elab3`, merge point 4h; pre-existing). §3.7.9 and §1.4.4 take the impl's parameters from the arguments and the expected type, and a parameter nothing fixes is `E0181` only when the function reads it; `Self::k()` inside the impl is the impl's own instance. Probe against the elaboration lane's round 4 of 4h first (`self in a generic impl reads the item of its instance`): what it fixes is not redone.
+**What**: `Self::k()` inside `impl<T> G<T> { fn k() -> f64 { .. } fn m(self) -> f64 { Self::k() } }` is `E0181` "cannot infer the type parameter `T` of `G::k`", alone and with a trait impl `impl Nm for G<f32> { fn k() .. }` beside it (`v4h-elab3`, and `v4h-elab6` L3; pre-existing; probed again at the merge of the elaboration lane of 4h, 3cf8edfbc). Inside an impl, `Self` is the impl's self type with its own parameters, so `Self::k` is the item of the instance the method runs for (§3.7.9), and the trait impl rank 1 covers is no candidate (§3.7.8). `G::k()` with neither an argument nor an expected type that gives `T` stays `E0181` (§1.4.4); `G::<f32>::k()` already runs.
 **Where**: `crates/piperine-language/src/types/value/associated_items.rs`
 **Depends on**: T549, T213
 **Requirement**: NAME-06
@@ -8382,11 +8384,11 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::an_associated_function_of_a_generic_impl_runs_through_its_type` passes: `G::<f32>::k()`, `G::k()` with the type expected, and `Self::k()` in a method of `impl<T> G<T>`, by value in a param value, an analog body and a reaction (`parity-values`)
+- [ ] `fixes::self_in_a_generic_impl_calls_the_item_of_its_instance` passes: `(G { v: 1.0 }).m()` with `Self::k()` in `impl<T> G<T>` (8), and with `impl Nm for G<f32>` beside it (7), by value in a param value, an analog body and a reaction, both item orders; `G::k()` with nothing giving `T` is one `E0181` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
-**Commit**: `fix(types): an associated fn of a generic impl runs through its type`
+**Commit**: `fix(types): self in a generic impl calls the item of its instance`
 
 ---
 
@@ -10133,6 +10135,26 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
 **Commit**: `fix(transpile): a suffixed float literal receiver runs in a reaction`
+
+---
+
+#### T599: A generic function is held as a function value
+
+**What**: A generic `fn idf<T>(x: T) -> T` held as a value, `let g = idf;` or `let g: fn(f64) -> f64 = idf;`, is `P0001` "generic function is not supported yet" in a param value, an analog body and a reaction (`v4h-elab6` L1; pre-existing, at the merge of the elaboration lane of 4h as at 8d3d1c186). The use instantiates the function at the arguments its first call or the expected `fn` type gives (§1.2.10, §1.4.4, §3.8.7), and the instance is the value; with nothing giving `T` it is `E0181`.
+**Where**: `crates/piperine-language/src/types/value/function_values.rs`
+**Depends on**: T279
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_generic_function_is_held_as_a_function_value` passes: `let g: fn(f64) -> f64 = idf; g(2.0)` (2) and `let g = idf; g(2.0) + g(3.0)` (5), by value in a param value, an analog body and a reaction; `let g = idf;` never called is one `E0181` (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): a generic function is held as a function value`
 
 ---
 
@@ -12394,6 +12416,26 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Tests**: unit and integration: `types_values/diagnostics.rs`, `types_carriers/natures.rs`, `pom/resolve.rs`, `api/tests/session/project.rs`
 **Gate**: Build; Run lang-types-values; Run lang-types-carriers; Run lang-pom; Run api-session
 **Commit**: `fix(lang): the messages of cd-82, 91, 93, 103, 108`
+
+---
+
+#### T600: A capturing closure where a function pointer is required is a type error
+
+**What**: `const C: fn(f64) -> f64 = { let k = 3.0; |x: f64| x + k };` is `P0001` "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one) is not supported yet" (`v4h-elab6` L2; pre-existing). §1.2.10 and §1.2.11 make it no form to implement: only a closure that captures nothing has a function-pointer type, so the closure does not have the type its position requires and the refusal is `E0180` naming both types, with no `P0001` row.
+**Where**: `crates/piperine-language/src/types/value/closures.rs`
+**Depends on**: T373
+**Requirement**: DIAG-02
+**Touches**: front end
+**Owner**: front end: checker lane of 9b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `expected_types::a_capturing_closure_where_a_function_pointer_is_required_is_e0180` passes: the `const` above, a `let c: fn(f64) -> f64` and a `fn(f64) -> f64` argument given a capturing closure are each one `E0180`, and a closure that captures nothing still coerces (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
+**Gate**: Build; Run lang-types-values
+**Commit**: `fix(types): a capturing closure is no function pointer`
 
 ---
 
@@ -15560,7 +15602,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | ELAB-03 | 3 | C114–C116 | T277 | 6e |
 | ELAB-04 | 3 | C117–C119 | T266 | 6d |
 | ELAB-05 | 3 | C120–C122 | T226, T227 | 5c |
-| ELAB-06 | 5 | C123–C127 | T515, T279, T280, T281 | 3b, 6f |
+| ELAB-06 | 5 | C123–C127 | T515, T279, T280, T281, T599 | 3b, 6f |
 | ELAB-07 | 4 | C128–C131 | T282 | 6f |
 | ELAB-08 | 3 | C132–C134 | T283, T284, T285, T286 | 6f |
 | ELAB-09 | 3 | C135–C137 | T287 | 6f |
@@ -15601,7 +15643,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | STRM-01 | 6 | C266–C271 | T379, T380, T381, T382, T383 | 9c |
 | STRM-02 | 1 | C272–C272 | T384, T385 | 9c |
 | DIAG-01 | 4 | C273–C276 | T370, T371, T372, T509 | 4e, 9b |
-| DIAG-02 | 5 | C277–C281 | T373, T374, T375, T376 | 9b |
+| DIAG-02 | 5 | C277–C281 | T373, T374, T375, T376, T600 | 9b |
 | DIAG-03 | 4 | C282–C285 | T364, T365, T366, T367 | 9a |
 | DIAG-04 | 5 | C286–C290 | T377, T378 | 9b |
 | VIS-01 | 1 | C291–C291 | T165 | 4e |
