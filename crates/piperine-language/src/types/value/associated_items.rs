@@ -339,8 +339,10 @@ impl ExpressionTyping<'_, '_> {
     /// `Self::k` at `expr` in an `impl` written for `receiver`, whose arguments are parameters, when every inherent `impl` that
     /// writes `k` is written for arguments of its own (`impl G<f32>`, `impl G<f64>`): no one of them is chosen here, so each
     /// instance's `Self` chooses the one whose self type it fits, recorded for the instance (§3.7.8), and a `Self` none fits
-    /// reads `k` through a trait `impl` for the type, rank 2. Each candidate is reached. `None` when no inherent `impl` writes
-    /// `k`, or one is written over parameters and serves every instance.
+    /// reads `k` through a trait `impl` for the type, rank 2. The use of `k` is typed by the first item; one whose
+    /// signature another candidate does not share is refused here, as each instance would refuse it (`agreeing_candidates`).
+    /// Each candidate is reached. `None` when no inherent `impl` writes `k`, or one is written over parameters and serves
+    /// every instance.
     fn inherent_item_by_instance(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>) -> Option<AssociatedLookup> {
         let (CheckedType::Struct(own) | CheckedType::Enum(own)) = receiver else { return None };
         let owner = own.declaration;
@@ -352,6 +354,9 @@ impl ExpressionTyping<'_, '_> {
         let fallbacks = self.trait_fallbacks(owner, receiver, name);
         let mut items: Vec<(DeclarationId, CheckedType)> = candidates.iter().map(|candidate| (candidate.item, candidate.self_type.clone())).collect();
         items.extend(fallbacks.iter().filter_map(|(read, self_type)| Some((read.implementation.and_then(|entry| self.own_item(entry, name)).unwrap_or(read.item), self_type.clone()))));
+        if !self.agreeing_candidates(expr, receiver, name, &items) {
+            return Some(AssociatedLookup::Refused);
+        }
         for (item, _) in &items {
             self.reach(*item);
         }
@@ -390,6 +395,40 @@ impl ExpressionTyping<'_, '_> {
                 Some((AssociatedRead { item, receiver: receiver.clone(), arguments: TraitArguments::default(), implementation: Some(entry) }, self_type))
             })
             .collect()
+    }
+
+    /// Whether every item of `items` (each with the type its `impl` is written for) has the signature of the first, by which
+    /// the use `Self::k` at `expr` was typed: as many parameters (else `E0141`), and the same parameter and
+    /// result types, `Self` read as `receiver` (else `E0180`). A type written over an `impl`'s own parameters is compared by
+    /// the instance that chooses it, never here.
+    fn agreeing_candidates(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>, items: &[(DeclarationId, CheckedType)]) -> bool {
+        let Some(((first, first_self), rest)) = items.split_first() else { return true };
+        let Some(typed) = self.candidate_signature(*first, first_self, receiver) else { return true };
+        for (item, self_type) in rest {
+            let Some(other) = self.candidate_signature(*item, self_type, receiver) else { continue };
+            let (code, message) = if other.0.len() != typed.0.len() {
+                ("E0141", format!("the `{}` of the `impl` for {} takes {} parameters, and `Self::{}` is typed by the one of the `impl` for {}, which takes {} (§3.2.4)", name.text, self_type.name(self.state.design), other.0.len(), name.text, first_self.name(self.state.design), typed.0.len()))
+            } else if typed.0.iter().chain([&typed.1]).zip(other.0.iter().chain([&other.1])).any(|(wanted, found)| !wanted.has_param() && !found.has_param() && wanted != found) {
+                ("E0180", format!("the `{}` of the `impl` for {} has another signature than the one of the `impl` for {} that `Self::{}` is typed by (§3.7.8)", name.text, self_type.name(self.state.design), first_self.name(self.state.design), name.text))
+            } else {
+                continue;
+            };
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            self.coded(file, code, span, message, "an instance of `Self` reaches an item of another signature");
+            return false;
+        }
+        true
+    }
+
+    /// The parameter types and the result of the function `item`, or the type of the constant `item`, written in an `impl` for
+    /// `self_type`, that type read as `receiver`; `None` for one whose signature the check refused.
+    fn candidate_signature(&mut self, item: DeclarationId, self_type: &CheckedType, receiver: &CheckedType) -> Option<(Vec<CheckedType>, CheckedType)> {
+        let (params, result) = match &self.state.design.declaration_data(item).kind {
+            DeclarationKind::Const(data) => (Vec::new(), self.lower_type_quietly(data.value_type)?),
+            _ => self.declared_signature(item)?,
+        };
+        let as_receiver = |ty: CheckedType| if &ty == self_type { receiver.clone() } else { ty };
+        Some((params.into_iter().map(as_receiver).collect(), as_receiver(result)))
     }
 
     /// `G::k` at `expr`, the owner `G` written with no arguments though its type has parameters: `E0181` when two inherent

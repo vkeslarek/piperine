@@ -629,6 +629,27 @@ fn self_in_a_generic_implementation_falls_to_a_trait_for_an_instance_no_inherent
     }
 }
 
+/// `Self::k(..)` inside `impl<T> G<T>` is typed by the first inherent `impl` that writes `k`, so every other one must share its
+/// signature: `impl G<f64> { fn k() }` beside `impl G<f32> { fn k(x: f64) }` is `E0141` for `Self::k(32.0)`, and a `k` that returns
+/// `u8` beside one that returns `f64` is `E0180` (§3.2.4, §3.7.8), in a param value, an analog body and a reaction, both orders of
+/// the `impl`s and of the items; never the silent 64 of the argument dropped, nor an internal error.
+#[test]
+fn self_in_a_generic_implementation_refuses_items_of_another_signature() {
+    let taking = "impl G<f32> { fn k(x: f64) -> f64 { x } }\n";
+    let bare = "impl G<f64> { fn k() -> f64 { 64.0 } }\n";
+    for (first, second) in [(taking, bare), (bare, taking)] {
+        let call = if first == taking { "Self::k(32.0)" } else { "Self::k()" };
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}impl<T> G<T> {{ fn m() -> f64 {{ {call} }} }}\n");
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::<f64>::m()", "E0141");
+    }
+    let real = "impl G<f32> { fn k() -> f64 { 32.5 } }\n";
+    let integer = "impl G<f64> { fn k() -> u8 { 64u8 } }\n";
+    for (first, second) in [(real, integer), (integer, real)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}impl<T> G<T> {{ fn m() -> f64 {{ Self::k() as f64 }} }}\n");
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "G::<f32>::m() + G::<f64>::m() * 100.0", "E0180");
+    }
+}
+
 /// `G::k()` and `G::K` with no arguments written on `G`, when `impl G<f32>` and `impl G<f64>` both write them: nothing chooses one
 /// (§3.7.8), so the read is `E0181` in a param value, an analog body and a reaction, in both orders of the `impl`s and of the
 /// items, never the first `impl` written; with one `impl` that writes `k`, `G::k()` reads it (32).
