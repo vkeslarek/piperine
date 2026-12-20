@@ -95,7 +95,7 @@ impl PositionRow {
     pub fn places_cell(&self) -> String {
         match self.places {
             InstancePlacement::No => "no".to_string(),
-            InstancePlacement::Refused(code, "") => format!("no (`{code}`)"),
+            InstancePlacement::Refused(code, note) if note.is_empty() => format!("no (`{code}`)"),
             InstancePlacement::Refused(code, note) => format!("no (`{code}`, {note})"),
             InstancePlacement::Allowed => "yes".to_string(),
             InstancePlacement::NotApplicable => "n/a".to_string(),
