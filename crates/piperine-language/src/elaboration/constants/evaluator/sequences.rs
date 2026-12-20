@@ -45,7 +45,7 @@ impl ConstEval<'_, '_> {
 
     /// `function` called on `values`.
     pub(super) fn call_with(&mut self, expr: BodyExpressionId, function: &FnValue, values: Vec<TypeConstant>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let arguments = values.into_iter().map(|value| ControlArgument { value: Some(value), function: None }).collect();
+        let arguments = values.into_iter().map(|value| ControlArgument { value: value }).collect();
         self.apply_value(expr, function.clone(), arguments, bindings)
     }
 

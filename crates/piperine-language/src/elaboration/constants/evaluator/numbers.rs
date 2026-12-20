@@ -447,7 +447,7 @@ impl ConstEval<'_, '_> {
         }
         // the right operand of `&&` and `||` is the closure `|| rhs` (H.10): its `return` and `?` leave it alone
         let right = if matches!(op, BinaryOperator::And | BinaryOperator::Or) {
-            let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), functions: self.fn_values.clone() };
+            let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone() };
             self.apply_value(expr, closure, Vec::new(), bindings)?
         } else {
             self.fold(rhs, bindings)?
@@ -468,9 +468,10 @@ impl ConstEval<'_, '_> {
     /// `lhs || rhs` or `lhs && rhs` of the `impl` function `function`: its body over the left operand and the closure `|| rhs`, which
     /// reads what the operator's locals hold where it is written, so the right operand runs only where the `impl` calls it (H.10).
     fn logical_impl(&mut self, expr: BodyExpressionId, function: DeclarationId, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let receiver = ControlArgument { value: Some(self.fold(lhs, bindings)?), function: None };
-        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), functions: self.fn_values.clone() };
-        self.apply_function(expr, function, vec![receiver, ControlArgument { value: None, function: Some(closure) }])
+        let receiver = ControlArgument { value: self.fold(lhs, bindings)? };
+        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone() };
+        let closure = self.function_constant(closure);
+        self.apply_function(expr, function, vec![receiver, ControlArgument { value: closure }])
     }
 
     /// An operator over two operands, `(expression, value)` each.

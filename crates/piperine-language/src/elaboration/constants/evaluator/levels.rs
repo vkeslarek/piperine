@@ -26,7 +26,7 @@ impl ConstEval<'_, '_> {
         if f.body.is_some() {
             return None;
         }
-        let value = arguments.first().and_then(|argument| argument.value)?;
+        let value = arguments.first().map(|argument| argument.value)?;
         if self.design.is_library_name(&name, LanguageItem::ReprEncode) {
             let subject = self.encoded_subject(expr)?;
             return Some(self.encoded(expr, &subject, value));
@@ -211,7 +211,7 @@ impl ConstEval<'_, '_> {
     fn put_hand_written(&mut self, site: LevelSite, entry: DeclarationId, ty: &CheckedType, value: TypeConstant, out: &mut Vec<bool>) -> Result<(), ConstFault> {
         let encode = self.impls.library_item(entry, LanguageItem::ReprEncode).ok_or(ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar))?;
         let outer = self.set_substitution(self.instance_of(entry, ty));
-        let levels = self.apply_function(site.0, encode, vec![ControlArgument { value: Some(value), function: None }]);
+        let levels = self.apply_function(site.0, encode, vec![ControlArgument { value: value }]);
         self.set_substitution(outer);
         let (_, parts) = self.parts_of(site.0, levels?, "the levels of an `encode`")?;
         for part in parts {
@@ -294,7 +294,7 @@ impl ConstEval<'_, '_> {
         let decode = self.impls.library_item(entry, LanguageItem::ReprDecode).ok_or(ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar))?;
         let array = self.make(CompositeKind::Array, levels.iter().copied().map(TypeConstant::Bool).collect());
         let outer = self.set_substitution(self.instance_of(entry, ty));
-        let decoded = self.apply_function(site.0, decode, vec![ControlArgument { value: Some(array), function: None }]);
+        let decoded = self.apply_function(site.0, decode, vec![ControlArgument { value: array }]);
         self.set_substitution(outer);
         let (_, parts) = self.parts_of(site.0, decoded?, "the `Option` a `decode` gives")?;
         Ok(parts.into_iter().next())

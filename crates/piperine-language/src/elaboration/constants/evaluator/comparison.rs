@@ -93,7 +93,7 @@ impl ConstEval<'_, '_> {
 
     /// The `bool` the written `eq` `written` gives for `a` and `b`.
     fn written_equal(&mut self, expr: BodyExpressionId, written: AssociatedItem, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
-        let arguments = [a, b].map(|value| ControlArgument { value: Some(value), function: None }).into();
+        let arguments = [a, b].map(|value| ControlArgument { value: value }).into();
         let outer = self.set_substitution(written.substitution);
         let result = self.apply_function(expr, written.item, arguments);
         self.set_substitution(outer);

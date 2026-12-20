@@ -27,21 +27,20 @@ use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpress
 const TRIPS: u64 = 1 << 24;
 
 /// A function as a value: a name of a `fn`, or a closure with the locals it captured by value at
-/// the place it was written (§3 rule 3).
+/// the place it was written (§3 rule 3). The evaluator holds it in its arena of functions, named by a composite of the kind
+/// `CompositeKind::Function`, so a function value is folded, bound, assigned, stored in a part and called as any value is.
 #[derive(Clone)]
 pub(super) enum FnValue {
     /// A `fn` item.
     Named(DeclarationId),
-    /// A closure: the patterns of its parameters, its body, and what it captured.
-    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant>, functions: BTreeMap<DeclarationId, FnValue> },
+    /// A closure: the patterns of its parameters, its body, and what it captured, the functions its locals held among them.
+    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant> },
 }
 
-/// One argument of a call: its value, or the function it stands for.
+/// One argument of a call: its value, a function value as any other.
 pub(super) struct ControlArgument {
-    /// The value; `None` for a function argument, which has none.
-    pub(super) value: Option<TypeConstant>,
-    /// The function the argument is, when it is one.
-    pub(super) function: Option<FnValue>,
+    /// The value.
+    pub(super) value: TypeConstant,
 }
 
 /// What a loop's body did: the loop goes on, or it ends with a value.
@@ -76,7 +75,7 @@ impl ConstEval<'_, '_> {
     /// `operand?` of the `impl` function `function` of `Try`: the payload of the `Continue` its `branch` gives, or the function returns
     /// the payload of the `Break` (H.10). The variants of `ControlFlow` are `Continue` then `Break`.
     fn exec_try(&mut self, expr: BodyExpressionId, function: DeclarationId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let receiver = ControlArgument { value: Some(self.fold(operand, bindings)?), function: None };
+        let receiver = ControlArgument { value: self.fold(operand, bindings)? };
         let flow = self.apply_function(expr, function, vec![receiver])?;
         let (kind, parts) = self.parts_of(expr, flow, "the result of `Try::branch`")?;
         let payload = parts.first().copied().ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))?;
@@ -142,7 +141,6 @@ impl ConstEval<'_, '_> {
     /// then.
     pub(in crate::elaboration) fn local_after(&mut self, at: BodyExpressionId, stmts: &[BodyStatementId], local: DeclarationId, bindings: &Bindings) -> Option<TypeConstant> {
         let outer = std::mem::take(&mut self.locals);
-        let outer_functions = self.fn_values.clone();
         for stmt in stmts {
             if self.exec_block(at, &[*stmt], bindings).is_err() {
                 self.leaving = None;
@@ -153,7 +151,6 @@ impl ConstEval<'_, '_> {
         }
         let value = self.locals.get(&local).copied().filter(|value| self.composite_of(*value).is_none());
         self.locals = outer;
-        self.fn_values = outer_functions;
         value
     }
 
@@ -194,12 +191,6 @@ impl ConstEval<'_, '_> {
 
     /// `let pat = init;`, with `else { .. }` when the pattern may not match (§1.7.5, `let .. else`).
     fn exec_let(&mut self, expr: BodyExpressionId, pat: PatternId, init: BodyExpressionId, otherwise: Option<&BlockNode>, bindings: &Bindings) -> Result<(), ConstFault> {
-        if let BodyPatternKind::Identifier { binding, sub: None, .. } = self.design.pattern_node(pat).kind
-            && let Some(function) = self.function_value(init, bindings)?
-        {
-            self.fn_values.insert(binding, function);
-            return Ok(());
-        }
         let value = self.fold(init, bindings)?;
         if self.matches(pat, value, init, bindings)? {
             return Ok(());
@@ -420,11 +411,11 @@ impl ConstEval<'_, '_> {
     pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId) -> Option<FnValue> {
         let expr = self.peel(expr);
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.locals.clone(), functions: self.fn_values.clone() }),
+            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.locals.clone() }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match self.design.declaration_data(decl).kind {
                     DeclarationKind::Fn(_) => Some(FnValue::Named(decl)),
-                    DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => self.fn_values.get(&decl).cloned(),
+                    DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => self.locals.get(&decl).and_then(|value| self.held_function(*value)),
                     _ => None,
                 },
                 _ => None,
@@ -439,10 +430,9 @@ impl ConstEval<'_, '_> {
     pub(super) fn apply_value(&mut self, expr: BodyExpressionId, function: FnValue, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         match function {
             FnValue::Named(decl) => self.apply_function(expr, decl, arguments),
-            FnValue::Closure { params, body, captured, functions } => {
+            FnValue::Closure { params, body, captured } => {
                 self.enter(expr)?;
                 let outer = std::mem::replace(&mut self.locals, captured);
-                let outer_functions = std::mem::replace(&mut self.fn_values, functions);
                 let bound = self.bind_parameters(expr, &params, arguments, bindings);
                 let result = match bound {
                     Ok(()) => crate::stack::Stack::deep(|| self.exec(body, bindings)),
@@ -450,26 +440,16 @@ impl ConstEval<'_, '_> {
                 };
                 self.depth -= 1;
                 self.locals = outer;
-                self.fn_values = outer_functions;
                 self.returned(expr, result)
             }
         }
     }
 
-    /// The parameters of a closure bound to its arguments, a function argument as a function value.
+    /// The parameters of a closure bound to its arguments, a function value as any other value.
     pub(super) fn bind_parameters(&mut self, expr: BodyExpressionId, params: &[PatternId], arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<(), ConstFault> {
         for (pat, argument) in params.iter().zip(arguments) {
-            match (argument.function, self.design.pattern_node(*pat).kind.clone()) {
-                (Some(function), BodyPatternKind::Identifier { binding, sub: None, .. }) => {
-                    self.fn_values.insert(binding, function);
-                }
-                (Some(_), _) => return Err(ConstFault::refused(expr, ConstantForm::FunctionBoundByPatternThatIsNot)),
-                (None, _) => {
-                    let Some(value) = argument.value else { return Err(ConstFault::refused(expr, ConstantForm::ArgumentWithNeitherValueNorFunction)) };
-                    if !self.matches(*pat, value, expr, bindings)? {
-                        return Err(ConstFault::refused(expr, ConstantForm::ClosureParameterPatternThatDoesNotMatch));
-                    }
-                }
+            if !self.matches(*pat, argument.value, expr, bindings)? {
+                return Err(ConstFault::refused(expr, ConstantForm::ClosureParameterPatternThatDoesNotMatch));
             }
         }
         Ok(())
@@ -596,55 +576,18 @@ impl ConstEval<'_, '_> {
             arguments.push(match slot {
                 // a parameter left out is `Omittable::omitted()` of its type, which the checker named (§3.2.2)
                 None => match self.types.omitted(expr, index).map(|omission| omission.item) {
-                    Some(omitted) => ControlArgument { value: Some(self.apply_function(expr, omitted, Vec::new())?), function: None },
+                    Some(omitted) => ControlArgument { value: self.apply_function(expr, omitted, Vec::new())? },
                     None => return Err(ConstFault::refused(expr, ValueForm::CallWhoseArgumentsTypeCheckerDidNot)),
                 },
-                Some(arg) => match self.function_value(arg, bindings)? {
-                    Some(function) => ControlArgument { value: None, function: Some(function) },
-                    // a composite that holds a function value (`Y { g: |a| a * 2.0 }`) has no constant: the parameter has no value,
-                    // and a read of it is refused where the body reads it. Its parts still run, once each, so a panic, a refusal or
-                    // an assignment of one of them is the argument's own
-                    None if self.holds_function_value_of(arg) => {
-                        self.run_function_holding_argument(arg, bindings)?;
-                        ControlArgument { value: None, function: None }
-                    }
-                    None => {
-                        let value = self.fold(arg, bindings)?;
-                        let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
-                        ControlArgument { value: Some(value), function: None }
-                    }
-                },
+                // a function value is a value: an argument that holds one (`Y { g: |a| a * 2.0 }`) runs once, as any other
+                Some(arg) => {
+                    let value = self.fold(arg, bindings)?;
+                    let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
+                    ControlArgument { value }
+                }
             });
         }
         Ok(arguments)
-    }
-
-    /// Runs the argument `arg`, which holds a function value, for the faults of its parts: each function value it holds stands in
-    /// for itself, so only a fault of another part, or of the function's own run up to its value, is left.
-    fn run_function_holding_argument(&mut self, arg: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
-        let outer = std::mem::replace(&mut self.function_parts_standing_in, true);
-        let weighed = self.fold(arg, bindings);
-        self.function_parts_standing_in = outer;
-        weighed.map(|_| ())
-    }
-
-    /// Whether the argument `arg` holds a function value by its type: decided before its one run, so no part runs twice. The
-    /// type, its walk and its drop nest as deep as the type does (an instantiation chain, D7): they have a stack of their own.
-    fn holds_function_value_of(&self, arg: BodyExpressionId) -> bool {
-        crate::stack::Stack::wide(|| self.typed(arg).is_some_and(|ty| self.holds_function_value(&ty)))
-    }
-
-    /// Whether a value of `ty` holds a function value: a function type, or a struct, an enum, a tuple or an array with one in a
-    /// part.
-    fn holds_function_value(&self, ty: &CheckedType) -> bool {
-        match ty {
-            CheckedType::Fn(..) => true,
-            CheckedType::Tuple(items) => items.iter().any(|item| self.holds_function_value(item)),
-            CheckedType::Array(element, _) => self.holds_function_value(element),
-            CheckedType::Struct(nominal) => self.types.instance_fields(nominal.declaration, nominal).iter().any(|field| self.holds_function_value(&field.value_type)),
-            CheckedType::Enum(nominal) => self.variants_of(nominal.declaration).into_iter().any(|variant| self.types.instance_fields(variant, nominal).iter().any(|field| self.holds_function_value(&field.value_type))),
-            _ => false,
-        }
     }
 
     /// The body of the function `function` evaluated for `arguments`; a function reads no param of
@@ -662,30 +605,42 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::refused(expr, ValueForm::LoweredFunctionWithoutBody));
         };
         self.enter(expr)?;
-        let (frame, functions) = self.function_frame(function, arguments);
+        let frame = self.function_frame(function, arguments);
         let outer = std::mem::replace(&mut self.locals, frame);
-        let outer_functions = std::mem::replace(&mut self.fn_values, functions);
         let result = crate::stack::Stack::deep(|| self.exec_block(expr, &body.statements, &Bindings::new()));
         self.depth -= 1;
         self.locals = outer;
-        self.fn_values = outer_functions;
         self.returned(expr, result)
     }
 
-    /// The locals a call of the function `function` starts with: each parameter bound to its argument, a value or a function.
-    pub(super) fn function_frame(&self, function: DeclarationId, arguments: Vec<ControlArgument>) -> (BTreeMap<DeclarationId, TypeConstant>, BTreeMap<DeclarationId, FnValue>) {
+    /// The locals a call of the function `function` starts with: each parameter bound to its argument.
+    pub(super) fn function_frame(&self, function: DeclarationId, arguments: Vec<ControlArgument>) -> BTreeMap<DeclarationId, TypeConstant> {
         let data = self.design.declaration_data(function);
         let params = data.children.iter().copied().filter(|c| matches!(self.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)));
-        let (mut frame, mut functions) = (BTreeMap::new(), BTreeMap::new());
-        for (param, argument) in params.zip(arguments) {
-            if let Some(value) = argument.value {
-                frame.insert(param, value);
-            }
-            if let Some(function) = argument.function {
-                functions.insert(param, function);
-            }
+        params.zip(arguments).map(|(param, argument)| (param, argument.value)).collect()
+    }
+
+    /// The value that holds the function value `function`: a composite of the kind `CompositeKind::Function` naming its entry
+    /// in this evaluator's arena of functions.
+    pub(super) fn function_constant(&mut self, function: FnValue) -> TypeConstant {
+        self.functions.push(function);
+        self.make(CompositeKind::Function((self.functions.len() - 1) as u32), Vec::new())
+    }
+
+    /// The function value `value` holds, when it holds one.
+    pub(super) fn held_function(&self, value: TypeConstant) -> Option<FnValue> {
+        match self.composite_of(value)?.kind {
+            CompositeKind::Function(index) => self.functions.get(index as usize).cloned(),
+            _ => None,
         }
-        (frame, functions)
+    }
+
+    /// Whether `value` holds a function value, itself or in a part: such a value is the evaluator's own, no constant.
+    pub(super) fn holds_function(&self, value: TypeConstant) -> bool {
+        match self.composite_of(value) {
+            Some(composite) => matches!(composite.kind, CompositeKind::Function(_)) || composite.parts.iter().any(|part| self.holds_function(*part)),
+            None => false,
+        }
     }
 
     /// What the parameters of the item of `instantiation` are replaced by: each argument under the substitution of the

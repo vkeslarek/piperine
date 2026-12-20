@@ -56,6 +56,8 @@ impl<'d, 't> Elaboration<'d, 't> {
             CompositeKind::Option => format!("option({written})"),
             CompositeKind::Variant(position) => format!("v{position}({written})"),
             CompositeKind::Range { .. } => format!("range({written})"),
+            // a function value is told apart by its entry: two entries are two keys, never one key for two functions
+            CompositeKind::Function(index) => format!("fn{index}"),
         }
     }
 }

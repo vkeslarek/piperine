@@ -36,6 +36,9 @@ pub enum CompositeKind {
     Variant(u32),
     /// An `Option`: no part for `None`, one for `Some`.
     Option,
+    /// A function value: its entry in the evaluator's arena of functions, no part. It is the evaluator's own and never a
+    /// constant: [`ConstEval::tree`] refuses a value that holds one.
+    Function(u32),
     /// A range: the bounds it has (low, then high), whether `hi` is included.
     Range {
         /// Whether the range has a low bound.
@@ -101,7 +104,7 @@ impl ConstEval<'_, '_> {
 
     /// The levels word the function `encode` gives for `value`, `at` the expression a fault names.
     pub(super) fn levels_word(&mut self, init: BodyExpressionId, encode: DeclarationId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
-        let levels = self.apply_function(init, encode, vec![ControlArgument { value: Some(value), function: None }])?;
+        let levels = self.apply_function(init, encode, vec![ControlArgument { value: value }])?;
         let (_, parts) = self.parts_of(init, levels, "the levels of an `encode`")?;
         let mut word: i128 = 0;
         for (level, part) in parts.iter().enumerate() {
@@ -138,15 +141,21 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// The tree of the value of `expr` over `bindings`.
+    /// The tree of the value of `expr` over `bindings`; a value that holds a function value has none.
     pub fn tree(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
         let value = self.fold(expr, bindings)?;
+        if self.holds_function(value) {
+            return Err(ConstFault::refused(expr, ConstantForm::FormInConstExpression));
+        }
         Ok(self.export(value))
     }
 
-    /// The tree of the value of the `const` item `decl`.
+    /// The tree of the value of the `const` item `decl`; a value that holds a function value has none.
     pub fn constant_tree(&mut self, decl: DeclarationId) -> Result<ConstTree, ConstFault> {
         let value = self.fold_constant(decl)?;
+        if self.holds_function(value) {
+            return Err(ConstFault::NoValue { declaration: decl });
+        }
         Ok(self.export(value))
     }
 

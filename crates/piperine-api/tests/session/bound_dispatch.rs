@@ -881,6 +881,37 @@ fn a_function_holding_argument_runs_each_of_its_parts_once() {
     BoundDispatchDesign::assert_in_every_position(items, "looped()", 4.0);
 }
 
+/// A function value assigned inside an argument that holds a closure is the one a later call runs (§1.5.12): `g = h2` in a field
+/// of the argument, `q = h2` in a block of it, and `q = h2` in a function the argument calls, so each call gives `h2(1) = 2` and
+/// `r + 100 c` is 203, in a param value, an analog body and a digital body, in both orders of the items, never `h1`'s 103.
+#[test]
+fn a_function_value_assigned_in_an_argument_is_the_one_called() {
+    let items = "struct Y<T> { g: T, k: u8 }\nfn put<T>(y: Y<T>, x: f64) -> f64 { x }\nfn h1(a: f64) -> f64 { a }\nfn h2(a: f64) -> f64 { a * 2.0 }\n\
+                 fn sel() -> f64 { let q = h1; q = h2; q(1.0) }\n\
+                 fn stored() -> f64 { let g = h1; let r = put(Y { k: { g = h2; 1u8 }, g: |a: f64| a }, 3.0); r + g(1.0) * 100.0 }\n\
+                 fn local() -> f64 { let c = 0.0; let r = put(Y { k: { let q = h1; q = h2; c = q(1.0); 1u8 }, g: |a: f64| a }, 3.0); r + c * 100.0 }\n\
+                 fn called() -> f64 { let c = 0.0; let r = put(Y { g: |a: f64| a, k: { c = sel(); 1u8 } }, 3.0); r + c * 100.0 }";
+    BoundDispatchDesign::assert_in_every_position(items, "stored() + local() * 1000.0", 203_203.0);
+    BoundDispatchDesign::assert_in_every_position(items, "called()", 203.0);
+}
+
+/// A function value read from a part, chosen by an `if`, or passed on, runs in a param value as it does in a body (§3 rule 3):
+/// a closure read from a struct field and called (`(s.f)(2.0)`, 10, so 1003), a `fn` chosen by `if` (`h2`, 203), a `fn` read from
+/// a tuple (`(t.0)(t.1)`, 8, so 803), an argument that holds a closure passed on to another function (3), and a generic
+/// parameter that holds a closure put in a tuple (103), in a param value, an analog body and a digital body, both item orders.
+#[test]
+fn a_function_value_read_from_a_part_or_passed_on_runs_in_every_position() {
+    let items = "struct Y<T> { g: T, k: u8 }\nstruct S<F> { f: F }\nfn put<T>(y: Y<T>, x: f64) -> f64 { x }\nfn put2<T>(y: Y<T>, x: f64) -> f64 { put(y, x) }\n\
+                 fn h1(a: f64) -> f64 { a }\nfn h2(a: f64) -> f64 { a * 2.0 }\nfn pass<U>(u: U, x: f64) -> f64 { x }\n\
+                 fn twice<T>(t: T) -> f64 { let c = 0.0; let r = pass((t, { c = c + 1.0; 1u8 }), 3.0); r + c * 100.0 }\n\
+                 fn field() -> f64 { let c = 0.0; let r = put(Y { g: |a: f64| a, k: { let s = S { f: |a: f64| a * 5.0 }; c = (s.f)(2.0); 1u8 } }, 3.0); r + c * 100.0 }\n\
+                 fn chosen() -> f64 { let c = 0.0; let r = put(Y { k: { let q = if c < 1.0 { h2 } else { h1 }; c = q(1.0); 1u8 }, g: |a: f64| a }, 3.0); r + c * 100.0 }\n\
+                 fn paired() -> f64 { let c = 0.0; let r = put(Y { k: { let t = (h2, 4.0); c = (t.0)(t.1); 1u8 }, g: |a: f64| a }, 3.0); r + c * 100.0 }";
+    BoundDispatchDesign::assert_in_every_position(items, "field() + chosen() * 10000.0", 2_031_003.0);
+    BoundDispatchDesign::assert_in_every_position(items, "paired() + put2(Y { g: |a: f64| a, k: 1u8 }, 3.0) * 1000.0", 3803.0);
+    BoundDispatchDesign::assert_in_every_position(items, "twice(|a: f64| a)", 103.0);
+}
+
 /// `Top` declares the resolved `n`, which only its child `Flag` drives (with `true`); `Top` reads it. The `impl Resolve` is chosen
 /// by the drive's type (§5.2.15): `Resolve<bool, u8>`, which gives 1, never `Resolve<i8, u8>` (2) whichever is written first, so the
 /// reaction of `Top` emits 1 in both orders of the `impl`s and of the items.

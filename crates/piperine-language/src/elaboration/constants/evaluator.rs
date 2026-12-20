@@ -45,8 +45,8 @@ pub struct ConstEval<'d, 't> {
     depth: usize,
     /// The module-body `let`s being evaluated, innermost last: a read of one of them is a cycle.
     open_lets: Vec<DeclarationId>,
-    /// The function each local that holds one stands for (`control.rs`).
-    fn_values: BTreeMap<DeclarationId, FnValue>,
+    /// The function values the evaluation holds, each named by a composite of the kind `CompositeKind::Function` (`control.rs`).
+    functions: Vec<FnValue>,
     /// The value a `break` or `return` on its way to its target carries; `None` for none.
     leaving: Option<TypeConstant>,
     /// The `const` items being folded, innermost last: a read of one of them is a cycle (§3.9.2).
@@ -68,9 +68,6 @@ pub struct ConstEval<'d, 't> {
     templates: crate::elaboration::structure::templates::Templates,
     /// The `impl`s of the design, for the calls through a bound (`dispatch.rs`).
     impls: crate::types::ImplTable<'d>,
-    /// Whether a part that is a function value folds to a stand-in, the function itself still run up to its value: set while
-    /// an argument that holds one is weighed for the faults of its other parts (`control.rs`), whose value no read takes.
-    function_parts_standing_in: bool,
 }
 
 use std::sync::Arc;
@@ -203,7 +200,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), fn_values: BTreeMap::new(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), function_parts_standing_in: false }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -260,12 +257,10 @@ impl<'d, 't> ConstEval<'d, 't> {
         };
         let expr = *expr;
         let outer = std::mem::take(&mut self.locals);
-        let outer_functions = std::mem::take(&mut self.fn_values);
         self.open_constants.push(decl);
         let value = self.fold(expr, &Bindings::new());
         self.open_constants.pop();
         self.locals = outer;
-        self.fn_values = outer_functions;
         let value = value.map_err(|fault| match fault {
             ConstFault::Dynamic { expression: expr, what } => ConstFault::NotConstant { expression: expr, constant: decl, what },
             other => other,
@@ -313,18 +308,16 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
     /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        // a function value stands in for itself: the function it names runs up to its value, and a form that names none
-        // (`[f, g][i]`) runs as written, its own function parts standing in, so its index is read and checked
-        if self.function_parts_standing_in && matches!(self.types.value_type(expr), Some(CheckedType::Fn(..))) {
-            if self.function_value(expr, bindings)?.is_none() {
-                self.fold_written(expr, bindings)?;
-            }
-            return Ok(self.make(composite::CompositeKind::Tuple, Vec::new()));
+        // a function value is a value: the function `expr` is, held in this evaluator's arena (`control.rs`)
+        if matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)))
+            && let Some(function) = self.function_value(expr, bindings)?
+        {
+            return Ok(self.function_constant(function));
         }
         match self.types.lifted(expr).filter(|_| !self.types.implicit_some(expr)).map(|lift| lift.item) {
             Some(lift) => {
                 let value = self.fold_written(expr, bindings)?;
-                self.apply_function(expr, lift, vec![control::ControlArgument { value: Some(value), function: None }])
+                self.apply_function(expr, lift, vec![control::ControlArgument { value: value }])
             }
             None => self.fold_written(expr, bindings),
         }
