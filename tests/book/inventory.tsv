@@ -549,7 +549,7 @@ claim	packages~39a5cf1d	39a5cf1dbc00bd57	holds	piperine/book::packages::e0162_on
 claim	packages~39a5ce1d	39a5ce1dbc00bba4	holds	piperine/book::packages::a_local_namespace_and_a_dependency_of_one_name_make_the_use_ambiguous	-	E0163
 claim	packages~39a2cc1d	39a2cc1dbbfe8267	holds	piperine/book::packages::e0171_a_manifest_has_only_package_and_dependencies	-	E0171
 claim	packages~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::packages::e0175_the_crate_root_is_always_src_lib_msl	-	E0175
-claim	packages~64f2121d	64f2121dd48643ab	holds	piperine/book::packages::e0610_is_raised_for_include_str_in_a_module	-	E0610
+claim	packages~64f2111d	64f2111dd48641f8	holds	piperine/book::packages::e0611_is_raised_for_an_include_str_path_that_reads_the_solve	-	E0611
 claim	packages~628751c4	628751c46bfd735c	prose	-	-	A path names an item through the namespaces that hold it, with :: between the segments. use gives an item a short name in the namespace that writes it, pub makes an item visible outside its namespace, and pub use passes a name on under the namespace that re-exports it. crate is the root of your crate, self is the current namespace and super the one above it.
 claim	packages~7694a927	7694a927b1476808	holds	piperine/book::packages::nature_str_and_the_core_primitives_are_items_of_std_in_the_prelude	-	Everything else that looks built in, Nature, str and the core primitives like ddt and cross, is an ordinary item of std that reaches you through the prelude.
 claim	core-std~7ba6d22f	7ba6d22fc830c69e	holds	piperine/book::core_std::e0457_a_core_name_cannot_be_redefined	-	It needs no import and cannot be redefined: an item or a binding with that name is error E0457.

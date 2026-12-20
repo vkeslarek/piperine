@@ -142,3 +142,28 @@ mod const_rows {
         CheckedSource::assert_standard_top_clean("module Top() { a: UInt<8> = 1; b: Float<32> = 0.0; }", "Top");
     }
 }
+
+/// The `include_str` row of T1 (row 6): its path admits `const`, and the call stands wherever an expression does.
+mod include_str_row {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos01_ac4_argument_include_str_later_than_const_report() {
+        // POS-01 AC 4, row 6: a path later than `const` is `E0611`, written in the position, reached through a function or a
+        // `let`, and the message names the chain; `E0610` (outside a `const` item) is retired, so the call checks in a module
+        // body, an `analog` block and a function
+        let items = "fn pick() -> str { if now() > 0.0 { \"a\" } else { \"b\" } }\n";
+        let top = "module Top() { let x = read(); }";
+        PositionSource::assert_refused(&format!("{items}fn read() -> f64 {{ let t = include_str(pick()); 1.0 }}\n{top}"), "E0611", "pick()", &["pick", "now"]);
+        PositionSource::assert_refused(&format!("fn read() -> f64 {{ let t = include_str(if now() > 0.0 {{ \"a\" }} else {{ \"b\" }}); 1.0 }}\n{top}"), "E0611", "if now() > 0.0 { \"a\" } else { \"b\" }", &["now"]);
+        PositionSource::assert_refused(&format!("{items}fn read() -> f64 {{ let p = pick(); let t = include_str(p); 1.0 }}\n{top}"), "E0611", "p", &["pick", "now"]);
+        // in the initializer of a `const` the path is a position inside a position: the initializer (row 1) and the path (row 6)
+        // each report the excess they hold
+        let src = format!("{items}const T: str = include_str(pick());\nmodule Top() {{ }}\nanalog for Top {{ let t = T; }}");
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&found), ["E0188", "E0611"], "{:?}", CheckedSource::messages(&found));
+        // where the path is a literal the call checks in a `const` and in a function called from a module body
+        CheckedSource::assert_standard_top_clean(&format!("const T: str = include_str(\"a.txt\");\nfn read() -> f64 {{ let t = include_str(\"a.txt\"); 1.0 }}\n{top}"), "Top");
+    }
+}

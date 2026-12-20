@@ -6800,7 +6800,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
   <tr><td>E0163</td><td><code>mod util;</code> and a dependency <code>util</code>, then <code>use util::…</code></td><td>Ambiguous first segment. <code>crate::util</code>, or rename the dependency.</td></tr>
   <tr><td>E0171</td><td><code>[dev-dependencies]</code> in <code>Piperine.toml</code></td><td>Not a table of the format. Only <code>[package]</code> and <code>[dependencies]</code> exist.</td></tr>
   <tr><td>E0175</td><td>a package with <code>src/main.msl</code> only</td><td>The crate root is always <code>src/lib.msl</code>.</td></tr>
-  <tr><td>E0610</td><td><code>let t = include_str("iv.tbl");</code> in a module</td><td><code>include_str</code> is for <code>const</code> items: <code>const IV: … = parse_table(include_str("iv.tbl"));</code></td></tr>
+  <tr><td>E0611</td><td><code>include_str(pick())</code> where <code>pick</code> reads the solve</td><td>The path is read while the design elaborates, so it is a <code>const</code>: write the path as a literal, <code>include_str("iv.tbl")</code>.</td></tr>
   </tbody></table></div>
 </div>
 

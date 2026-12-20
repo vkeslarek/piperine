@@ -163,7 +163,7 @@ pub const extern "intrinsic" fn include_str(path: str) -> str;   // §22.6.4
 
 **Static semantics.**
 
-1. `include_str` is a `const` expression, allowed in `const` items only (§14).
+1. `include_str` is legal wherever an expression is, because its result has stage `const` when its path does (Appendix B.2.1, row 6). A path later than `const`, written there or reached through a function, is `E0611`. `E0610` is retired.
 2. The path is relative to the source file that contains the `include_str`.
 3. The file is read once, at elaboration. Its content is part of the elaborated design. A
    later change to the file has no effect until the host re-elaborates.
@@ -182,8 +182,7 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0610` | `include_str` used outside a `const` item. | elaboration |
-| `E0611` | The argument of `include_str` is not a string literal. | elaboration |
+| `E0611` | The argument of `include_str` is not a `str` known at elaboration (Appendix B.2.1, row 6). | elaboration |
 | `E0612` | The file cannot be read. The report names the resolved path. | elaboration |
 | `E0613` | The file is not valid UTF-8. | elaboration |
 | `E0614` | A parsed array does not fit the `const`'s type (rule 5). The report names the file and the row. | elaboration |

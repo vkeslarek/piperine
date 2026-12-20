@@ -1970,7 +1970,7 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 - **§3.9.3** A const expression **MUST NOT** read a carrier, a probe or the environment
   ([§8.1.21](part_iii_structure.md#81-ports-and-params)), place an instance, call a function
   that is not `const fn`, or call `emit`. `include_str` is a const expression and is
-  allowed only as the initializer of a `const`
+  allowed wherever an expression is
   ([§20](part_vi_io.md#20-input-data)).
 - **§3.9.4** A `const fn` is a function that may be called in a const expression. Its body
   holds only what rule 2 allows. It may also be called outside a const context, with the same

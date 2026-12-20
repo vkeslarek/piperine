@@ -338,22 +338,14 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `include_str("path")` is the text of a file, a `str`, and a const expression allowed in a `const` item only
-    /// (§20 rule 1); a param default, a `where` or any other position is `E0610`. Its one argument is a string
-    /// literal (`E0611`).
+    /// `include_str(path)` is the text of a file, a `str`, and a const expression wherever an expression stands (§20 rule 1): its
+    /// one argument is a position of row 6 of T1, so a path later than `const` is `E0611` (the judge says it). Its one
+    /// argument is a `str`.
     pub(super) fn include_str(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        if self.state.design.included_path(expr).is_none() {
-            let at = args.first().map_or(span, |arg| arg.span);
-            self.coded(file, "E0611", at, "the argument of `include_str` is not a string literal".to_string(), "write `include_str(\"path/to/file\")`");
-            return None;
+        if let [argument] = args {
+            self.state.positions.note(argument.value, 6, "the path of `include_str`");
         }
-        let in_const_item = self.state.values.context == TypeCheckContext::Const && self.state.values.owner.is_some_and(|owner| matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Const(_)));
-        if !in_const_item {
-            self.coded(file, "E0610", span, "`include_str` outside a `const` item".to_string(), "`include_str` is allowed in the initializer of a `const` item only");
-            return None;
-        }
+        self.apply(expr, &[CheckedType::Str], args)?;
         Some(CheckedType::Str)
     }
 

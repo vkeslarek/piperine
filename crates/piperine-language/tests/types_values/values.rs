@@ -479,21 +479,27 @@ fn a_param_hiding_a_function_is_e0180_with_a_note_at_the_function() {
 
 #[test]
 fn include_str_outside_a_const_is_e0610() {
-    // §20 rule 1 (PI-08 AC 2): `include_str` is allowed in the initializer of a `const` item
-    // only; in an `analog` expression, or in a module's `let`, it is `E0610`, and the `P0001`
-    // "`include_str`" is gone.
+    // re-pinned (name kept, older ledgers cite it): `E0610` is retired. §20 rule 1 says `include_str` is legal wherever an
+    // expression is, its result being `const` when its path is, so each of these positions checks with no diagnostic, and
+    // the `P0001` "`include_str`" stays gone.
     let call = "include_str(\"data.txt\")";
     let analog = CheckedSource::source("", &format!("let a = {call};"));
     let module_let = format!("module Top() {{\n    let a = {call};\n}}");
-    let param_default = format!("module Top() {{ a: f64 = {call}; }}");
     let fn_body = CheckedSource::source(&format!("fn read() -> f64 {{ let a = {call}; 1.0 }}"), "let x = read();");
-    for (position, src) in [("an `analog` let", analog), ("a module `let`", module_let), ("a param default", param_default), ("a `fn` body", fn_body)] {
-        // `include_str` is a `std` function: the source is checked over the standard library
-        let d = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&d), ["E0610"], "{position}: {src}");
-        assert_eq!(CheckedSource::snippet(&src, &d[0]), call, "{position}");
-        assert!(!d[0].diagnostic.message.contains("`include_str` is not supported"), "{position}: {}", d[0].diagnostic.message);
+    // `include_str` is a `std` function: the source is checked over the standard library. A `fn` body and an `analog` block
+    // check, and a `let` that binds the text in a module body is the refusal of a string bound by a `let` (`P0001`), no
+    // longer `E0610`
+    for (position, src) in [("an `analog` let", &analog), ("a `fn` body", &fn_body)] {
+        assert!(CheckedSource::standard_outcome(src).is_empty(), "{position}: {src}");
     }
+    let d = CheckedSource::standard_expected_diagnostics(&module_let);
+    assert_eq!(CheckedSource::codes(&d), ["P0001"], "{module_let}");
+    assert!(d[0].diagnostic.message.contains("a string literal bound by a `let`"), "{}", d[0].diagnostic.message);
+    // the default of a param is a position too: its text is a `str`, so the only fault is the type of the param
+    let param_default = format!("module Top() {{ a: f64 = {call}; }}");
+    let d = CheckedSource::standard_expected_diagnostics(&param_default);
+    assert_eq!(CheckedSource::codes(&d), ["E0180"], "{param_default}");
+    assert_eq!(CheckedSource::snippet(&param_default, &d[0]), call);
 }
 
 #[test]

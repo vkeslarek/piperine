@@ -8144,7 +8144,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C204 (POS-01 AC 4): `positions::pos01_ac4_argument_include_str_later_than_const_report` passes (`lang-types-analog`)
+- [x] C204 (POS-01 AC 4): `positions::include_str_row::pos01_ac4_argument_include_str_later_than_const_report` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -14808,7 +14808,7 @@ Proof: run lang-types-analog | test positions::const_rows::pos01_ac2_integer_flo
 Proof: run lang-types-values | test streams::pos01_ac3_stream_name_emit_later_than_const_report ... ok
 
 **C204** - IF the argument of `include_str` is later than `const` THEN the system SHALL report `E0611`, and WHEN it is `const` THEN `include_str` SHALL be legal wherever an expression is (`E0610` retired). (POS-01, AC 4)
-Proof: run lang-types-analog | test positions::pos01_ac4_argument_include_str_later_than_const_report ... ok
+Proof: run lang-types-analog | test positions::include_str_row::pos01_ac4_argument_include_str_later_than_const_report ... ok
 
 **C205** - IF the default of a param is later than `const` THEN the system SHALL report `E0321`, or `E0323` when the excess is an `analysis`-stage read at any depth. (POS-01, AC 5)
 Proof: run lang-types-analog | test positions::pos01_ac5_default_param_later_than_const_report_e0321 ... ok

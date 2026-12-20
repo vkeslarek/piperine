@@ -84,7 +84,6 @@ spec-closure	C198	run lang-types-modules names no test structural_params::stage0
 spec-closure	C199	run lang-types-analog names no test positions::stage06_ac1_ddx_ac_stim_bound_step_written_body
 spec-closure	C200	run lang-types-analog names no test positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement
 spec-closure	C203	run lang-types-values names no test streams::pos01_ac3_stream_name_emit_later_than_const_report
-spec-closure	C204	run lang-types-analog names no test positions::pos01_ac4_argument_include_str_later_than_const_report
 spec-closure	C205	run lang-types-analog names no test positions::pos01_ac5_default_param_later_than_const_report_e0321
 spec-closure	C206	run lang-types-analog names no test positions::pos01_ac6_module_placed_const_row_param_position_report
 spec-closure	C207	run lang-types-analog names no test positions::pos02_ac1_bound_param_value_placement_s_block_alias
@@ -304,3 +303,5 @@ test-suite-speed	C7	run harness names no test harness::a_generation_over_the_lim
 test-suite-speed	C8	run harness names no test harness::an_earlier_generation_nothing_holds_is_removed
 test-suite-speed	C8	run harness names no test harness::an_entry_of_the_base_that_is_no_generation_is_removed
 test-suite-speed	C9	run harness names no test harness::a_generation_a_process_holds_stays_when_another_opens_a_new_one
+# spec-closure T215 (POS-01 AC 4): `E0610` is retired (`include_str` stands wherever an expression is), so params-and-io C110 ("`include_str!` in a module raises `E0610`") has no test to name; the Book test is renamed to what it proves now, e0611_is_raised_for_an_include_str_path_that_reads_the_solve.
+params-and-io	C110	run bookpackages names no test e0610_is_raised_for_include_str_in_a_module
