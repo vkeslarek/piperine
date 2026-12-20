@@ -8183,10 +8183,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C207 (POS-02 AC 1): `positions::pos02_ac1_bound_param_value_placement_s_block_alias` passes (`lang-types-analog`)
-- [ ] C208 (POS-02 AC 2): `positions::pos02_ac2_where_param_reads_later_param_carrier_probe` passes (`lang-types-analog`)
-- [ ] C209 (POS-02 AC 3): `modules::pos02_ac3_module_where_reads_const_generics_params_check` passes (`lang-types-modules`)
-- [ ] C210 (POS-02 AC 4): `positions::pos02_ac4_initial_value_signal_port_bundle_field_node` passes (`lang-types-analog`)
+- [x] C207 (POS-02 AC 1): `positions::param_rows::pos02_ac1_bound_param_value_placement_s_block_alias` passes (`lang-types-analog`)
+- [x] C208 (POS-02 AC 2): `positions::param_rows::pos02_ac2_where_param_reads_later_param_carrier_probe` passes (`lang-types-analog`)
+- [x] C209 (POS-02 AC 3): `modules::pos02_ac3_module_where_reads_const_generics_params_check` passes (`lang-types-modules`)
+- [x] C210 (POS-02 AC 4): `positions::param_rows::pos02_ac4_initial_value_signal_port_bundle_field_node` passes (`lang-types-analog`)
 
 **Tests**: unit: `types_analog/positions.rs`, `types_modules/modules.rs`
 **Gate**: Build; Run lang-types-analog; Run lang-types-modules
@@ -14817,16 +14817,16 @@ Proof: run lang-types-analog | test positions::param_default_row::pos01_ac5_defa
 Proof: run lang-types-analog | test positions::param_default_row::pos01_ac6_module_placed_const_row_param_position_report ... ok
 
 **C207** - IF a bound param value (a placement's block, an alias's block, a template) is later than `param` THEN the system SHALL report `E0321`, or `E0323` for an `analysis`-stage read. (POS-02, AC 1)
-Proof: run lang-types-analog | test positions::pos02_ac1_bound_param_value_placement_s_block_alias ... ok
+Proof: run lang-types-analog | test positions::param_rows::pos02_ac1_bound_param_value_placement_s_block_alias ... ok
 
 **C208** - IF the `where` of a param reads a later param, a carrier or a probe, or is not `bool` THEN the system SHALL report `E0318`. (POS-02, AC 2)
-Proof: run lang-types-analog | test positions::pos02_ac2_where_param_reads_later_param_carrier_probe ... ok
+Proof: run lang-types-analog | test positions::param_rows::pos02_ac2_where_param_reads_later_param_carrier_probe ... ok
 
 **C209** - WHEN a module `where` reads const generics and params THEN the system SHALL check it at instantiation with `E0304`, for a generic and a non-generic module alike. (POS-02, AC 3)
 Proof: run lang-types-modules | test modules::pos02_ac3_module_where_reads_const_generics_params_check ... ok
 
 **C210** - IF the initial value of a signal, a port, a bundle field or a node is later than `param` THEN the system SHALL report `E0210`, or `E0323` for an `analysis`-stage read. (POS-02, AC 4)
-Proof: run lang-types-analog | test positions::pos02_ac4_initial_value_signal_port_bundle_field_node ... ok
+Proof: run lang-types-analog | test positions::param_rows::pos02_ac4_initial_value_signal_port_bundle_field_node ... ok
 
 **C211** - IF the `where` of a signal reads anything but the committed value, params and constants THEN the system SHALL report `E0318`. (POS-02, AC 5)
 Proof: run lang-types-carriers | test signal_where::pos02_ac5_where_signal_reads_anything_but_committed_value ... ok

@@ -504,15 +504,17 @@ fn a_param_value_let_may_read_another_let() {
 #[test]
 fn a_param_value_let_that_reads_a_probe_is_e0321() {
     // AS-12 AC 3 (§8.1.19): a `let` used as a param value that reads a probe, a carrier or the environment
-    // has no value at elaboration: `E0321` at the use, naming the `let`.
-    for (let_, reads) in [("let p = v(a);", "a probe"), ("let p = temperature().unwrap_or(1.0);", "a call that is not a function"), ("let p = k;", "a carrier"), ("let p = Lag(1.0);", "the result of an instance")] {
+    // has no value at elaboration: the code of row 8 of T1 at the use. Re-pinned: the judge says it at the value with the chain that
+    // sets its stage, and not with the words of the old check (`the `let` `p``, `a probe`): a probe, a carrier and an instance are
+    // `E0321`, and the `analysis`-stage read `temperature()` is `E0323`.
+    for (let_, code, reads) in [("let p = v(a);", "E0321", "`potential`"), ("let p = temperature().unwrap_or(1.0);", "E0323", "`temperature`"), ("let p = k;", "E0321", "`k`"), ("let p = Lag(1.0);", "E0321", "`Lag`")] {
         let lag = "module Lag(x: f64) -> f64 { signal y: State; potential(y) }\nanalog for Lag { flow(y) +> ddt(potential(y)) + potential(y) - x; }\n";
         let src = format!("{lag}module Leaf() {{ c: f64 = 1.0; }}\nmodule Mid(a: Electrical) {{ signal k: Bit<f64> = 0.0; {let_} let leaf = Leaf {{ c: p }}(); }}\nmodule Top() {{ signal a: Electrical; let m = Mid(a); }}");
         let err = SourceElaboration::run(&src, "Top").expect_err("the value has no constant");
-        assert_eq!(SourceElaboration::codes(&err), ["E0321"], "{let_}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(SourceElaboration::codes(&err), [code], "{let_}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         let message = &err[0].diagnostic.message;
-        assert!(message.contains("the `let` `p`"), "{let_}: it names the let: {message}");
-        assert!(message.contains(reads), "{let_}: it says what the let reads ({reads}): {message}");
+        assert!(message.contains("a bound param value admits at most `param`") && message.contains("row 8"), "{let_}: the position: {message}");
+        assert!(message.contains(reads), "{let_}: it says what the value reads ({reads}): {message}");
     }
 }
 

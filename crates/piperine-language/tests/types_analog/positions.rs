@@ -201,3 +201,52 @@ mod param_default_row {
         CheckedSource::assert_standard_top_clean("module Top() { k: f64 = 1.0; }", "Top");
     }
 }
+
+/// The `param` rows of T1 (rows 8 to 10): a bound param value, the `where` of a param and the initial value.
+mod param_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos02_ac1_bound_param_value_placement_s_block_alias() {
+        // POS-02 AC 1, row 8: a bound param value admits `param`: a read of the solve is `E0321` and an `analysis`-stage one
+        // `E0323`, written in the block of a placement or of an alias or reached through a function, and an instance placed in
+        // it is `E0352`
+        let items = "module Leaf(a: Electrical) { gain: f64 = 1.0; }\nfn clock() -> f64 { now() }\nfn env() -> f64 { temperature().unwrap_or(1.0) }\nalias Fast = Leaf { gain: 2.0 };\n";
+        let place = |value: &str| format!("{items}module Top() {{ signal n: Electrical; let l = Leaf {{ gain: {value} }}(n); }}");
+        PositionSource::assert_refused(&place("now()"), "E0321", "now()", &[]);
+        PositionSource::assert_refused(&place("clock()"), "E0321", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&place("2.0 * clock()"), "E0321", "2.0 * clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&place("env()"), "E0323", "env()", &["env", "temperature"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal n: Electrical; let l = Fast {{ gain: clock() }}(n); }}"), "E0321", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal n: Electrical; let l = Leaf {{ gain: ddt(1.0) }}(n); }}"), "E0352", "ddt(1.0)", &["ddt"]);
+        CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ k: f64 = 2.0; signal n: Electrical; let l = Leaf {{ gain: k * 3.0 }}(n); let m = Fast(n); }}"), "Top");
+    }
+
+    #[test]
+    fn pos02_ac2_where_param_reads_later_param_carrier_probe() {
+        // POS-02 AC 2, row 9: the `where` of a param reads this param and earlier ones: a later param, a carrier, a probe or
+        // the solve is `E0318`, and a condition that is no `bool` too; a read through a function names the chain
+        let items = "fn clock() -> f64 { now() }\n";
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ k: f64 = 1.0 where clock() > 0.0; }}"), "E0318", "clock() > 0.0", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ k: f64 = 1.0 where v(a) > 0.0; }}"), "E0318", "v(a) > 0.0", &["v"]);
+        PositionSource::assert_refused(&format!("{items}module Top(in c: Bit<f64>) {{ k: f64 = 1.0 where c > 0.0; }}"), "E0318", "c > 0.0", &["c"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = 1.0 where later > 0.0; later: f64 = 2.0; }}"), "E0318", "later", &["later"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = 1.0 where k + 1.0; }}"), "E0318", "k + 1.0", &[]);
+        CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ a: f64 = 1.0; k: f64 = 2.0 where k > a; }}"), "Top");
+    }
+
+    #[test]
+    fn pos02_ac4_initial_value_signal_port_bundle_field_node() {
+        // POS-02 AC 4, row 10: the initial value of a signal, a port or a node admits `param`: a read of the solve, a carrier
+        // or a probe is `E0210` and an `analysis`-stage read is `E0323`, written there or reached through a function
+        let items = "fn clock() -> f64 { now() }\nfn env() -> f64 { temperature().unwrap_or(1.0) }\n";
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal s: Bit<f64> = clock(); }}"), "E0210", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal s: Bit<f64> = env(); }}"), "E0323", "env()", &["env", "temperature"]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ signal s: Bit<f64> = v(a); }}"), "E0210", "v(a)", &["v"]);
+        PositionSource::assert_refused(&format!("{items}module Top(in c: Bit<f64>) {{ signal s: Bit<f64> = c; }}"), "E0210", "c", &["c"]);
+        PositionSource::assert_refused(&format!("{items}module Top(out q: Bit<f64> = clock()) {{ }}"), "E0210", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal n: Electrical = clock(); }}"), "E0210", "clock()", &["clock", "now"]);
+        CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ k: f64 = 2.0; signal s: Bit<f64> = k * 2.0; }}"), "Top");
+    }
+}

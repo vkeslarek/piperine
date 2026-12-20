@@ -13,8 +13,11 @@ fn sm04_ac2_bound_param_value_reads_anything_later_than() {
     let cases = [
         ("v(a)", "E0321"),
         ("c", "E0321"),
-        ("temperature()", "E0323"),
-        ("now()", "E0323"),
+        // re-pinned: the value of a param is an `f64`, so the read of `temperature()` is `unwrap_or`ed (an `Option<f64>` there is
+        // the type error `E0180` at the same span, which sorts before the stage); `now()` reads the solve, `E0321`, and only an
+        // `analysis`-stage read is `E0323`
+        ("temperature().unwrap_or(1.0)", "E0323"),
+        ("now()", "E0321"),
     ];
     for (value, code) in cases {
         let src = format!("{SCALER}module Top(a: E, in c: Bit<f64>) {{ let s = Scaler(a, gnd) {{ gain: {value} }}; }}");

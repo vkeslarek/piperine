@@ -179,7 +179,8 @@ fn a_bound_value_that_is_not_constant_is_refused() {
     let err = SourceElaboration::run(src, "Top").expect_err("the value needs a run");
     assert_eq!(SourceElaboration::codes(&err), ["E0323"]);
     let span = err[0].diagnostic.span();
-    assert_eq!(&src[span.start..span.end], "temperature()", "anything that needs a run is later than `param`");
+    // re-pinned: the judge reports at the whole bound value, the root of the position, and no longer at the call inside it
+    assert_eq!(&src[span.start..span.end], "temperature().unwrap_or(1.0)", "anything that needs a run is later than `param`");
 }
 
 #[test]

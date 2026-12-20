@@ -9,7 +9,6 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::{PlacementClass, StageContract};
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::carrier::coverage::ElementCoverage;
@@ -60,14 +59,12 @@ impl ModuleTyping<'_, '_> {
         match (&ty, port.direction) {
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
-                self.carriers().initial_reads(default);
                 let value = array.read_value();
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
             }
             // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3)
             (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).resolved => {
-                self.carriers().initial_reads(default);
                 self.analog().resolved_initial(decl, *nature, default);
             }
             (Some(value), _) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
@@ -77,7 +74,6 @@ impl ModuleTyping<'_, '_> {
             }
             // An `in` port of a top level starts at its written value too (§3.3.4, §23.1 rule 9).
             (Some(CheckedType::Carrier { value, .. }), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) => {
-                self.carriers().initial_reads(default);
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
@@ -161,7 +157,6 @@ impl ModuleTyping<'_, '_> {
             self.state.result.carriers.insert(decl, held);
         }
         let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
-        self.carriers().initial_reads(init);
         if let CheckedType::Carrier { nature, .. } = &ty
             && NatureRules::of(self.state.design, *nature).resolved
         {
@@ -750,7 +745,6 @@ impl ModuleTyping<'_, '_> {
     /// The fields of [`ModuleTyping::param_block`], each against the declared type of its param.
     fn param_fields(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>, placement: bool) {
         for field in fields {
-            self.no_placement_in(field.value);
             let param = match field.resolution {
                 PomResolution::Declaration(d) => match &self.state.design.declaration_data(d).kind {
                     DeclarationKind::Param(p) => Some(p.value_type),
@@ -760,9 +754,9 @@ impl ModuleTyping<'_, '_> {
             };
             // a param of a generic module's type `T` takes the type the placement gave `T`
             let declared = param.and_then(|t| self.expressions().lower_type(t)).map(|ty| substitution.map_or(ty.clone(), |given| self.generics().substitute(given, &ty)));
-            // a value of a placement is fixed at stage `param`; a template is judged as one (§8.4.6, `E0362`)
+            // a value of a placement is a position of row 8; a template is judged as one (§8.4.6, `E0362`)
             if placement && !matches!(declared, Some(CheckedType::Module(_))) {
-                self.require_param_stage(field.value);
+                self.state.positions.note(field.value, 8, "a bound param value");
             }
             match declared {
                 Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Module(_))) => self.expressions().check(field.value, &ty),
@@ -771,49 +765,6 @@ impl ModuleTyping<'_, '_> {
                 _ => {
                     self.expressions().infer(field.value);
                 }
-            }
-        }
-    }
-}
-
-impl ModuleTyping<'_, '_> {
-    /// A bound param value is fixed at stage `param` (§8.1.19): it reads the parent's params, constants and const generics.
-    /// What it reads that is later is `E0321` (a port, a signal or a probe), and an environment function is `E0323`.
-    fn require_param_stage(&mut self, value: BodyExpressionId) {
-        if let Some(read) = self.runtime_read(value) {
-            let (file, span) = (self.file_of_expression(value), self.state.design.expression_node(value).span);
-            let message = format!("a bound param value is fixed at stage `param` and this one reads {read}, which is later (§8.1.19)");
-            self.coded(file, "E0321", span, message, "later than `param`");
-            return;
-        }
-        let mut all = Vec::new();
-        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut all);
-        for expr in all {
-            let node = self.state.design.expression_node(expr).clone();
-            let BodyExpressionKind::Call { callee, .. } = &node.kind else { continue };
-            let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind else { continue };
-            let Some(PomResolution::Declaration(function)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { continue };
-            if !self.state.design.is_core_primitive(function) || !matches!(StageContract::of(self.state.design, function).placement(), PlacementClass::Constant | PlacementClass::Solve) {
-                continue;
-            }
-            let name = self.state.design.declaration_data(function).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
-            let file = self.file_of_expression(expr);
-            self.coded(file, "E0323", node.span, format!("`{name}` is an environment function and a bound param value is fixed at stage `param` (§8.1.19)"), "environment function in a bound param value");
-        }
-    }
-}
-
-impl ModuleTyping<'_, '_> {
-    /// A bound param value places no instance (§8.3.4, `E0352`): a result is not fixed during a
-    /// solve.
-    fn no_placement_in(&mut self, value: BodyExpressionId) {
-        let mut all = Vec::new();
-        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut all);
-        for expr in all {
-            let node = self.state.design.expression_node(expr).clone();
-            if matches!(node.kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. }) {
-                let file = self.file_of_expression(expr);
-                self.coded(file, "E0352", node.span, "a bound param value places no instance: a result is not fixed during a solve (§8.3.4)".to_string(), "placement in a bound param value");
             }
         }
     }
