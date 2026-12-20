@@ -691,3 +691,6 @@ integer_generic	caller_width	written	out_of_range	cs_big(2i8)	E0909
 owner_path	self_rank_two	written	f32	(Gr { v: 1.0f32 }).m()	1
 owner_path	self_rank_two	written	f64	(Gr { v: 1.0f64 }).m()	2
 owner_path	self_rank_two	written	u8	(Gr { v: 1u8 }).m()	E0161
+caller_width_after	caller_width	written	uint_16	cw_after(2u16) > 0.0	E0180
+caller_width_first	caller_width	written	uint_16	cw_first(2u16) > 0.0	E0180
+caller_width_opaque	caller_width	written	uint_16	cw_opaque(2u16) > 0.0	E0180

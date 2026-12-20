@@ -1,0 +1,3 @@
+// A literal fixed as an `i8` first makes `M = 8`, and the caller's `UInt<N>` is no `u8` (§3 rule 9).
+fn gx_w<const M: usize>(a: Int<M>, b: UInt<M>) -> f64 { (M as f64) * 1000.0 + (a as f64) + (b as f64) * 10.0 }
+fn cw_first<const N: usize>(b: UInt<N>) -> f64 { let k = 1; let z: i8 = k; gx_w(k, b) + (z as f64) }

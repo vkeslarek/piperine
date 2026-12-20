@@ -481,10 +481,11 @@ impl LiteralVariables {
     }
 
     /// Fixes the width of the integer literal variable `variable`, and of every variable whose width is tied to it, to
-    /// `width`: another width already fixed is a mismatch, a type that does not hold a literal's values `OutOfRange`.
+    /// `width`: another width already fixed, or a caller's const term the width is joined to (`N` is no number in the body of
+    /// its item, §3 rule 9), is a mismatch; a type that does not hold a literal's values `OutOfRange`.
     fn fix_width(&mut self, variable: u32, width: u32) -> Result<(), LiteralConflict> {
         let Some(slot) = self.integer_slot(variable) else { return Err(LiteralConflict::Mismatch) };
-        if slot.width.is_some_and(|own| own != width) {
+        if slot.width.is_some_and(|own| own != width) || slot.caller.is_some() {
             return Err(LiteralConflict::Mismatch);
         }
         self.store_integer(variable, IntegerSlot { width: Some(width), ..slot });
@@ -500,6 +501,12 @@ impl LiteralVariables {
     /// Restores the generic parameters `parameters` of the declaration around the one whose check ended.
     pub(in crate::types) fn leave_declaration(&mut self, parameters: Vec<DeclarationId>) {
         self.caller_parameters = parameters;
+    }
+
+    /// Whether `parameter` is a generic parameter of the declaration being checked, its `impl`'s among them: a name in that body,
+    /// opaque there (§3 rule 9).
+    pub(in crate::types) fn is_caller_parameter(&self, parameter: DeclarationId) -> bool {
+        self.caller_parameters.contains(&parameter)
     }
 
     /// `term` when it is a const parameter of the declaration being checked (`N` of its own `UInt<N>`): a width a literal may

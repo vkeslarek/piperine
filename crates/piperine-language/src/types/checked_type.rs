@@ -307,6 +307,23 @@ impl CheckedType {
         }
     }
 
+    /// Whether a value of this type, standing where `expected` is wanted, makes an integer width that is a const parameter
+    /// `opaque` says is opaque here the fixed width of the other (`UInt<N>` of the item being checked where `u8` is wanted):
+    /// such a parameter is a name in the body of its item, never a number (§3 rule 9). A parameter of an item being weighed
+    /// or instantiated is no such name. Elements, components and type arguments are compared the same way.
+    pub fn fixes_an_opaque_width(&self, expected: &CheckedType, opaque: &dyn Fn(DeclarationId) -> bool) -> bool {
+        match (self, expected) {
+            (CheckedType::GenericInteger { width: ConstTerm::Param(parameter), .. }, CheckedType::Integer(_) | CheckedType::UnsignedInteger(_)) | (CheckedType::Integer(_) | CheckedType::UnsignedInteger(_), CheckedType::GenericInteger { width: ConstTerm::Param(parameter), .. }) => opaque(*parameter),
+            (CheckedType::Array(found, _), CheckedType::Array(wanted, _)) | (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) => found.fixes_an_opaque_width(wanted, opaque),
+            (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.iter().zip(wanted).any(|(found, wanted)| found.fixes_an_opaque_width(wanted, opaque)),
+            (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) => found.arguments.iter().zip(&wanted.arguments).any(|pair| match pair {
+                (GenericValue::Type(found), GenericValue::Type(wanted)) => found.fixes_an_opaque_width(wanted, opaque),
+                _ => false,
+            }),
+            _ => false,
+        }
+    }
+
     /// Whether a value of this type is a receiver of a method whose `self` has the type `own`: [`CheckedType::fits`], except that a
     /// range or an iterator is the receiver of the methods of its type whatever its iterability or its reversibility, the
     /// two flags the contracts of those methods read (H.6 rule 3, H.7 rule 3).

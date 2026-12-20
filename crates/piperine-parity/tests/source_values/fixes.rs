@@ -1007,10 +1007,68 @@ fn a_literal_beside_a_callers_generic_width_shares_it() {
     // `cw(2u8) + cw(2u16) * 1e5` 1 602 108 021; the literal second (`gy(b, 1)`), and the same sign (`g2(1, b)`, `g2(b, 1)`) alike.
     // In a param value, an analog body and a reaction, both item orders. A literal no instance's width holds (`g2(300, b)`
     // with `N = 8`) is one `E0909` where that instance is made
-    FixesReadings::assert_rows(&["caller_width_literals.msl", "caller_width_literals_after.msl"], &[8021.0, 1_602_108_021.0, 1_602_108_021.0, 1_602_108_021.0, 1_601_208_012.0]);
+    FixesReadings::assert_rows(&["caller_width_literals.msl", "caller_width_literals_after.msl"], &[8021.0, 1_602_108_021.0, 1_602_108_021.0, 1_602_108_021.0, 1_601_208_012.0, 16_023.0]);
     let refused = FixesModels::project("caller_width_literals_refused.msl").elaborate("BenchP").err().expect("`300` is no `i8`");
     let found: Vec<(String, String)> = refused.diagnostics.iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.clone())).collect();
     assert_eq!(found, [("E0909".to_string(), "`300` is out of range: an integer literal beyond the range of `i8` in this instance".to_string())]);
+}
+
+/// The forms of `tests/fixes/caller_width_conflicts.tsv`: a body that gives `Int<N>` or `UInt<N>` of its own `N` where an `i8`
+/// or a `u8` is wanted, through a literal joined to `N` or directly, each written into a design of its own.
+struct CallerWidthConflicts;
+
+impl CallerWidthConflicts {
+    /// The items every form shares: `gx` over `Int<M>` and `UInt<M>`, and `h` over `i8`.
+    const SHARED: &'static str = "fn gx<const M: usize>(a: Int<M>, b: UInt<M>) -> f64 { (M as f64) * 1000.0 + (a as f64) + (b as f64) * 10.0 }\nfn h(x: i8) -> f64 { x as f64 }\n";
+
+    /// The benches that call `cw(2u16)`: a param value (`BenchP`), an analog body (`BenchB`) and a reaction (`BenchD`).
+    const BENCHES: &'static str = "module P(p: Electrical) { level: f64 = 0.0; }\nanalog for P { v(p, gnd) +> level; }\nmodule B(p: Electrical) {}\nanalog for B { v(p, gnd) +> cw(2u16); }\nmodule D(out lv: Bit<f64> = 0.0) {}\ndigital for D { on at(1n) { lv <- cw(2u16); } }\nmodule BenchP() { signal a: Electrical; let s = P { level: cw(2u16) }(a); }\nmodule BenchB() { signal a: Electrical; let s = B(a); }\nmodule BenchD() { signal lv: Bit<f64>; let d = D(lv); }\n";
+
+    /// Each form of the table: its name, the caller `cw` it writes, and the type wanted and found where it is refused.
+    fn forms() -> Vec<[String; 4]> {
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes/caller_width_conflicts.tsv")).expect("the table is readable");
+        text.lines().skip(1).map(|line| {
+            let fields: Vec<String> = line.split('\t').map(str::to_string).collect();
+            fields.try_into().unwrap_or_else(|fields: Vec<String>| panic!("a row of four columns: {fields:?}"))
+        }).collect()
+    }
+
+    /// The design of the caller `caller` with the items before the benches (`items_first`) or after them, written under
+    /// `CARGO_TARGET_TMPDIR` as `name`.
+    fn project(name: &str, caller: &str, items_first: bool) -> ParityProject {
+        let items = format!("{}{caller}\n", Self::SHARED);
+        let source = if items_first { format!("{items}{}", Self::BENCHES) } else { format!("{}{items}", Self::BENCHES) };
+        let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("caller_width_conflicts");
+        std::fs::create_dir_all(&directory).expect("a directory for the sources");
+        let path = directory.join(format!("{name}_{}.msl", if items_first { "first" } else { "after" }));
+        std::fs::write(&path, source).expect("the source is written");
+        ParityProject::new(&path)
+    }
+}
+
+#[test]
+fn a_caller_width_is_never_a_fixed_width() {
+    // §1.4.9, §3 rule 9 (v5c2 B2): a literal joined to the caller's `N` is an `Int<N>`, and `N` is opaque in its body, so the
+    // same literal used as an `i8` is one `E0180` where it is so used, the use after the call or before it (`k + 1i8`, `let z:
+    // i8 = k`, `h(k)`), and `UInt<N>` given where `u8` is wanted is one `E0180` too (it ran: an `i8` held 128 in an instance
+    // with `N = 16`, or `P0004` in a body). Each form in a param value, an analog body and a reaction, both item orders
+    let mut misses: Vec<String> = Vec::new();
+    for [name, caller, wanted, found] in CallerWidthConflicts::forms() {
+        let expected = vec![("E0180".to_string(), format!("mismatched types: expected `{wanted}`, found `{found}`"))];
+        for items_first in [true, false] {
+            let project = CallerWidthConflicts::project(&name, &caller, items_first);
+            for top in ["BenchP", "BenchB", "BenchD"] {
+                let refused: Vec<(String, String)> = match project.elaborate(top) {
+                    Ok(_) => Vec::new(),
+                    Err(rejection) => rejection.diagnostics.iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.clone())).collect(),
+                };
+                if refused != expected {
+                    misses.push(format!("{name} ({top}, items first: {items_first}): {refused:?}"));
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{} forms miss the rule:\n{}", misses.len(), misses.join("\n"));
 }
 
 #[test]
