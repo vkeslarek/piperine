@@ -189,6 +189,7 @@ impl ExpressionTyping<'_, '_> {
             self.coded(file, "E0188", span, format!("the length of an array type is a constant, and {what} is not one the checker folds (§1.2.5)"), "not a constant");
             return None;
         };
+        self.state.positions.note(len, 1, "the length of an array type");
         Some(length)
     }
 

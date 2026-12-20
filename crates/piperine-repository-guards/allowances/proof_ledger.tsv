@@ -83,8 +83,6 @@ spec-closure	C197	run lang-types-modules names no test structural_params::stage0
 spec-closure	C198	run lang-types-modules names no test structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params
 spec-closure	C199	run lang-types-analog names no test positions::stage06_ac1_ddx_ac_stim_bound_step_written_body
 spec-closure	C200	run lang-types-analog names no test positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement
-spec-closure	C201	run lang-types-analog names no test positions::pos01_ac1_initializer_const_array_length_bound_range_index
-spec-closure	C202	run lang-types-analog names no test positions::pos01_ac2_integer_float_width_later_than_const_report
 spec-closure	C203	run lang-types-values names no test streams::pos01_ac3_stream_name_emit_later_than_const_report
 spec-closure	C204	run lang-types-analog names no test positions::pos01_ac4_argument_include_str_later_than_const_report
 spec-closure	C205	run lang-types-analog names no test positions::pos01_ac5_default_param_later_than_const_report_e0321

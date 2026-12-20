@@ -130,10 +130,12 @@ fn now_and_analysis_static_are_typed() {
     let types = CheckedSource::checked(&design, src);
     let got: Vec<Option<&CheckedType>> = ["a", "b", "c", "d", "e", "f"].iter().map(|n| types.local(CheckedSource::root_binding(&design, n))).collect();
     assert_eq!(got, [Some(&CheckedType::F64), Some(&CheckedType::Bool), Some(&CheckedType::F64), Some(&CheckedType::Bool), Some(&CheckedType::F64), Some(&CheckedType::Bool)]);
-    for (default, at) in [("d: f64 = now();", "now()"), ("d: bool = is_static();", "is_static()")] {
+    // re-pinned: `now()` and `is_static()` read the solve (§3 rule 10, stage `solve`), not the analysis, so the default of a
+    // param (row 7 of T1) gives `E0321`, and `E0323` is left to a read of stage `analysis`
+    for (default, at, code) in [("d: f64 = now();", "now()", "E0321"), ("d: bool = is_static();", "is_static()", "E0321")] {
         let src = format!("module Top() {{ {default} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&d), ["E0323"], "{default}");
+        assert_eq!(CheckedSource::codes(&d), [code], "{default}");
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at);
     }
     for kind in ["Ac", "Dc", "Transient", "Noise"] {

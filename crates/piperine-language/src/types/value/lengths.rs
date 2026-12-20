@@ -45,6 +45,7 @@ impl ExpressionTyping<'_, '_> {
     /// that is no const expression.
     fn range_bound(&mut self, file: crate::pom::FileId, bound: Option<BodyExpressionId>, absent: u128) -> Option<u128> {
         let Some(bound) = bound else { return Some(absent) };
+        self.state.positions.note(bound, 1, "the bound of a range index");
         match self.fold_integer(bound, NESTING) {
             Some(value) => Some(value),
             None => {

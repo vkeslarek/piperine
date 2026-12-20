@@ -513,6 +513,7 @@ impl GenericsSolver<'_, '_> {
     /// parameter is folded now. Anything else is `E0188`.
     pub(in crate::types) fn const_term(&mut self, expr: BodyExpressionId, file: FileId) -> Option<ConstTerm> {
         let node = self.state.design.expression_node(expr).clone();
+        self.state.positions.note(expr, 1, "a const generic argument");
         match &node.kind {
             BodyExpressionKind::Literal(lit) => match &lit.kind {
                 LiteralKind::Bool(value) => return Some(ConstTerm::Bool(*value)),

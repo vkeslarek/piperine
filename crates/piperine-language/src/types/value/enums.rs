@@ -6,7 +6,7 @@
 //! field, must fit the tag's levels, and is never repeated (`E0111`).
 
 use crate::msl::Span;
-use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, DeclaredFieldsForm, FileId};
+use crate::pom::{AttributeArgumentNode, AttributeInputNode, BodyExpressionId, DeclarationId, DeclarationKind, DeclaredFieldsForm, FileId};
 
 use super::aggregate::FieldType;
 use super::ExpressionTyping;
@@ -142,9 +142,7 @@ impl ExpressionTyping<'_, '_> {
                 Some(expr) => match self.fold_integer(expr, 16) {
                     Some(value) => value,
                     None => {
-                        // a discriminant is folded as an array length is (§1.3.7, D6): what the fold does not reach is `E0180`
-                        let (span, what) = (self.state.design.expression_node(expr).span, self.expression_name(expr));
-                        self.mismatch_text(data.file, span, "a constant integer discriminant", &what);
+                        self.discriminant_not_folded(data.file, expr);
                         ok = false;
                         continue;
                     }
@@ -155,6 +153,17 @@ impl ExpressionTyping<'_, '_> {
             taken.push((value, *variant));
         }
         ok.then_some(taken)
+    }
+
+    /// A discriminant the fold does not reach (§1.3.7, D6, Appendix B.2.1 row 1): `E0188` for an integer that is no const
+    /// expression the checker folds, `E0180` for what is no integer.
+    fn discriminant_not_folded(&mut self, file: FileId, discriminant: BodyExpressionId) {
+        let (span, what) = (self.state.design.expression_node(discriminant).span, self.expression_name(discriminant));
+        if self.infer(discriminant).is_some_and(|found| found.is_integer()) {
+            self.coded(file, "E0188", span, format!("a discriminant is a const expression, and {what} is not one the checker folds (§1.3.7)"), "not a constant");
+        } else {
+            self.mismatch_text(file, span, "a constant integer discriminant", &what);
+        }
     }
 
     /// The levels of the tag of the enum `decl` whose largest discriminant is `largest`: `N` of `#[repr(uN)]`, else the

@@ -305,7 +305,9 @@ fn sm09_ac2_initial_value_written_generation_reads_both_loop() {
 
     // §5.1.5: an initial value is of stage at most `param`: a probe is `E0210`, an `analysis`-stage read is `E0323`
     let probe = "module Top(a: Electrical) { signal x: Bit<f64> = v(a); }\n";
-    let environment = "module Top() { signal x: Bit<f64> = temperature(); }\n";
+    // re-pinned: `temperature()` is an `Option<f64>`, so the old snippet was also a type mismatch (`E0210`) at the same span,
+    // which sorts before the stage; the read is now `unwrap_or`ed to an `f64` and stays the `analysis`-stage `E0323` of row 10
+    let environment = "module Top() { signal x: Bit<f64> = temperature().unwrap_or(1.0); }\n";
     for (src, code) in [(probe, "E0210"), (environment, "E0323")] {
         let design = SourceElaboration::design(src);
         let found = SourceElaboration::codes(design.diagnostics());

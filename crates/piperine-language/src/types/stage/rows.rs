@@ -3,9 +3,12 @@
 //! `rows/`, one `mod` line and one entry of `RowRules::ALL` here, so the judge (`judge.rs`) never changes when a row lands.
 
 mod analysis_reads;
+mod const_rows;
 
 use super::judge::PositionSite;
 use super::Stage;
+
+pub(in crate::types) use const_rows::ConstArguments;
 
 /// What one row family of T1 adds to the judge of a position. A trait, not a table of data, because each family is a file of
 /// its own that the judge reads through it; the families land one by one, so it may have a single implementor for a while.
@@ -31,7 +34,7 @@ pub(super) struct RowRules;
 
 impl RowRules {
     /// Every rule, in the order the row tasks added them.
-    const ALL: &'static [&'static dyn RowRule] = &[&analysis_reads::AnalysisReads];
+    const ALL: &'static [&'static dyn RowRule] = &[&analysis_reads::AnalysisReads, &const_rows::ConstRows];
 
     /// The rules that speak for the row numbered `row`.
     pub(super) fn of(row: u8) -> impl Iterator<Item = &'static dyn RowRule> {

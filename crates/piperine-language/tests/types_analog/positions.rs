@@ -86,3 +86,59 @@ fn stage03_ac3_function_impl_module_called_judge_what_reads() {
     CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ vt: f64 = N1.vth(); let x = N1.late(); }}\nanalog for Top {{ let y = N1.late(); }}"), "Top");
 }
 
+
+/// The const rows of T1 (rows 1 and 2): each written in place and reached through a `fn`.
+mod const_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The sources of the const rows.
+    struct ConstSource;
+
+    impl ConstSource {
+        /// Asserts that `src` is refused with `E0188` at `at`, and with `P0001` besides: a width the checker's folder does not reach
+        /// is a const expression the checker cannot fold, which it also refuses by name as a width that is not a literal.
+        fn assert_unfolded_width(src: &str, at: &str) {
+            let found = CheckedSource::standard_expected_diagnostics(src);
+            let codes = CheckedSource::codes(&found);
+            assert_eq!(codes, ["P0001", "E0188"], "{src}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(src, &found[1]), at, "{src}");
+        }
+    }
+
+    #[test]
+    fn pos01_ac1_initializer_const_array_length_bound_range_index() {
+        // POS-01 AC 1, row 1: the initializer of a `const`, an array length, the bound of a range index, a const generic
+        // argument, a discriminant and an argument of a `#[stage(const)]` parameter admit `const`, so a read of the run is
+        // `E0188` whether it is written there or reached through a function, and the message names the chain
+        let items = "fn clock() -> f64 { now() }\nfn count() -> usize { 3 }\n";
+        PositionSource::assert_refused(&format!("{items}const K: f64 = now();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "now()", &[]);
+        PositionSource::assert_refused(&format!("{items}const K: f64 = clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}const K: f64 = 1.0 + 2.0 * clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "1.0 + 2.0 * clock()", &["clock", "now"]);
+        // the length of an array type, the bound of a range index and a const generic argument
+        PositionSource::assert_refused(&format!("{items}module Top() {{ a: [f64; count()] = [0.0; 3]; }}"), "E0188", "[f64; count()]", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ let a = [1, 2, 3]; let b = a[..count()]; }}"), "E0188", "count()", &[]);
+        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: UInt<{{ count() }}> = 1; }}"), "count()");
+        // a discriminant that is an integer and no const expression the checker folds is `E0188` (and `E0180` when no integer)
+        PositionSource::assert_refused(&format!("{items}enum E {{ A = count(), B }}\nmodule Top() {{ e: E = E::A; }}"), "E0188", "count()", &[]);
+        PositionSource::assert_refused("enum E { A = 1.5, B }\nmodule Top() { e: E = E::A; }", "E0180", "1.5", &[]);
+        // the argument of a parameter written `#[stage(const)]`: the name of `simparam`
+        PositionSource::assert_refused(&format!("{items}fn name() -> str {{ if now() > 0.0 {{ \"a\" }} else {{ \"b\" }} }}\nmodule Top() {{ let s = simparam(name()); }}"), "E0188", "name()", &["name", "now"]);
+        // the `where` of a `fn` admits `const`, a false one is `E0127` and no stage
+        PositionSource::assert_refused(&format!("{items}fn f(x: f64) -> f64 where clock() > 0.0 {{ x }}\nmodule Top() {{ k: f64 = f(1.0); }}"), "E0188", "clock() > 0.0", &["clock", "now"]);
+        // where the position admits the stage, the same forms check: a module param is structural there (row 1 †)
+        CheckedSource::assert_standard_top_clean("const N: usize = 4;\nmodule Top() { n: usize = 3; a: [f64; N] = [0.0; 4]; b: [f64; n] = [0.0; 3]; }", "Top");
+    }
+
+    #[test]
+    fn pos01_ac2_integer_float_width_later_than_const_report() {
+        // POS-01 AC 2, row 2: the width of `Int<W>`, `UInt<W>` and `Float<W>` admits `const`: a read of the run is `E0188`
+        // and one out of range is `E0103`, the code of the width and no stage
+        let items = "fn wide() -> usize { 8 }\n";
+        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Int<{{ wide() }}> = 1; }}"), "wide()");
+        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Float<{{ wide() }}> = 1.0; }}"), "wide()");
+        PositionSource::assert_refused("module Top() { a: UInt<0> = 0; }", "E0103", "UInt<0>", &[]);
+        PositionSource::assert_refused("module Top() { a: Float<48> = 0.0; }", "E0103", "Float<48>", &[]);
+        CheckedSource::assert_standard_top_clean("module Top() { a: UInt<8> = 1; b: Float<32> = 0.0; }", "Top");
+    }
+}

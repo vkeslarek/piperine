@@ -6,7 +6,7 @@ use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::{PlacementClass, StageContract};
+use crate::types::stage::{ConstArguments, PlacementClass, StageContract};
 use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
@@ -39,7 +39,7 @@ impl AnalogTyping<'_, '_> {
     pub(in crate::types) fn inflow_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) {
+        if self.state.values.context() == TypeCheckContext::Function {
             self.coded(file, "E0450", node.span, "`inflow()` is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
         }
         self.expressions().apply(expr, &[], args)?;
@@ -95,7 +95,7 @@ impl AnalogTyping<'_, '_> {
         // `gnd` is no handle: a probe of it alone has nothing to probe through, so it keeps the `E0450` of a probe in a function
         let only_reference = nodes.iter().all(|node| self.is_reference_node(*node));
         let through_handles = self.state.values.context() == TypeCheckContext::Function && !only_reference && (operands.is_empty() && !nodes.is_empty() || self.modules().probes_only_handles(&operands));
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) && !through_handles {
+        if self.state.values.context() == TypeCheckContext::Function && !through_handles {
             self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
         }
         let typed = self.probe_natures(&nodes, file);
@@ -187,10 +187,7 @@ impl AnalogTyping<'_, '_> {
     /// it: a diagnostic of the place (`E0323`, `E0350`, `E0352` or `E0450`) when it may not stand there.
     fn judge_core_place(&mut self, name: &str, class: PlacementClass, file: crate::pom::FileId, span: crate::msl::Span) {
         match (class, self.state.values.context()) {
-            (PlacementClass::Constant | PlacementClass::Solve, TypeCheckContext::Const) => {
-                let message = format!("`{name}` is an environment function and is not allowed in a const context");
-                self.coded(file, "E0323", span, message, "environment function in a const context");
-            }
+            // where a call stands in a const position is the position's own row (Appendix B.2.1): the judge reports it
             (PlacementClass::Constant | PlacementClass::Solve, _) | (PlacementClass::Structure, TypeCheckContext::Analog | TypeCheckContext::Module) | (PlacementClass::Analog, TypeCheckContext::Analog) => {}
             // §8.3: a core module placed in a reaction body is `E0350` as well.
             (PlacementClass::Structure, TypeCheckContext::Reaction) => {
@@ -211,9 +208,10 @@ impl AnalogTyping<'_, '_> {
                 let place = match context {
                     TypeCheckContext::Function => "a `fn` or a closure",
                     TypeCheckContext::Reaction => "a reaction body",
-                    TypeCheckContext::Const => "a param default, a `where` or a `const`",
                     TypeCheckContext::Module => "a module body",
                     TypeCheckContext::Analog => "an `analog` block",
+                    // a const position is judged by its row of T1 (Appendix B.2.1)
+                    TypeCheckContext::Const => return,
                 };
                 self.coded(file, "E0450", span, format!("`{name}` is not allowed in {place}"), "core primitive out of place");
             }
@@ -261,7 +259,8 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.begin_placement(placement);
         let bound = self.expressions().bind_and_check(expr, &parameters, &params, args, None);
         self.state.modules.end_placement();
-        bound?;
+        let (design, bound) = (self.state.design, bound?);
+        ConstArguments::note(&mut self.state.positions, design, module, &bound);
         if item == LanguageItem::At {
             self.carriers().scheduled_time(args);
         }
@@ -321,7 +320,8 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.begin_placement(OpenPlacement::DirectCore);
         let bound = self.bind_core_arguments(expr, &parameters, &params, args, &probes);
         self.state.modules.end_placement();
-        bound?;
+        let (design, bound) = (self.state.design, bound?);
+        ConstArguments::note(&mut self.state.positions, design, function, &bound);
         Some(result)
     }
 

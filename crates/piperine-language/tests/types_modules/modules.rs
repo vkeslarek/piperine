@@ -181,17 +181,23 @@ fn a_core_primitive_is_checked_where_it_is_written() {
         ("module Top() { let x = ac_stim(1.0); }", "ac_stim(1.0)", "E0450"),
         ("module Top() { a: f64 = ddt(1.0); }", "ddt(1.0)", "E0352"),
         ("fn l(n: f64, o: f64) -> f64 { n }\nmodule Top() { a: f64 = limit(1.0, l); }", "limit(1.0, l)", "E0352"),
-        ("module Top() { a: f64 = 1.0 where ac_stim(1.0) > 0.0; }", "ac_stim(1.0)", "E0450"),
-        ("module Top() where ddt(1.0) > 0.0 { }", "ddt(1.0)", "E0352"),
+        // re-pinned: the `where` of a param is row 9 of T1, whose code is `E0318`, reported at the whole condition
+        ("module Top() { a: f64 = 1.0 where ac_stim(1.0) > 0.0; }", "ac_stim(1.0) > 0.0", "E0318"),
     ] {
         let (src, d) = NatureSource::diagnostics(body);
         assert_eq!(CheckedSource::codes(&d), [code], "{body}");
         assert_eq!(CheckedSource::snippet(&src, &d[0]), text, "{body}");
     }
+    // re-pinned: `ddt` in the `where` of a module is a placement in a const context (`E0352`) and a read of the solve where
+    // row 9 of T1 admits `param` (`E0304`, at the whole condition): two faults, two codes
+    let (src, d) = NatureSource::diagnostics("module Top() where ddt(1.0) > 0.0 { }");
+    assert_eq!(CheckedSource::codes(&d), ["E0352", "E0304"]);
+    assert_eq!((CheckedSource::snippet(&src, &d[0]), CheckedSource::snippet(&src, &d[1])), ("ddt(1.0)", "ddt(1.0) > 0.0"));
 
-    // A probe is not allowed in a param default either.
+    // A probe is not allowed in a param default either: re-pinned, the default of a param is row 7 of T1 and a probe reads
+    // the solve, so it is `E0321`.
     let (src, d) = NatureSource::diagnostics("module Top(a: E) { x: f64 = v(a); }");
-    assert_eq!(CheckedSource::codes(&d), ["E0450"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0321"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "v(a)");
 
     // Where the table allows them they check: `ddt` and a probe in a module-body `let`.
@@ -202,14 +208,17 @@ fn a_core_primitive_is_checked_where_it_is_written() {
 
 #[test]
 fn an_environment_function_in_a_const_context_is_e0323() {
-    for (body, text) in [
-        ("module Top() { t: Option<f64> = temperature(); }", "temperature()"),
-        ("module Top() { a: f64 = 1.0 where temperature().unwrap_or(1.0) > 0.0; }", "temperature()"),
-        ("module Top() where gmin() > 0.0 { }", "gmin()"),
-        ("const T0: f64 = source_scale();\nmodule Top() { a: f64 = T0; }", "source_scale()"),
+    // re-pinned: each position answers with the code of its row of T1 (Appendix B.2.1), at the expression it holds: the default
+    // of a param gives `E0323` for an `analysis`-stage read (row 7), the `where` of a param `E0318` (row 9), the `where` of a
+    // module `E0304` (row 9) and the initializer of a `const` `E0188` (row 1)
+    for (body, text, code) in [
+        ("module Top() { t: Option<f64> = temperature(); }", "temperature()", "E0323"),
+        ("module Top() { a: f64 = 1.0 where temperature().unwrap_or(1.0) > 0.0; }", "temperature().unwrap_or(1.0) > 0.0", "E0318"),
+        ("module Top() where gmin() > 0.0 { }", "gmin() > 0.0", "E0304"),
+        ("const T0: f64 = source_scale();\nmodule Top() { a: f64 = T0; }", "source_scale()", "E0188"),
     ] {
         let (src, d) = NatureSource::diagnostics(body);
-        assert_eq!(CheckedSource::codes(&d), ["E0323"], "{body}");
+        assert_eq!(CheckedSource::codes(&d), [code], "{body}");
         assert_eq!(CheckedSource::snippet(&src, &d[0]), text, "{body}");
     }
 

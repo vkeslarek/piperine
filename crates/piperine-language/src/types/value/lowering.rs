@@ -196,7 +196,10 @@ impl ExpressionTyping<'_, '_> {
         // a width that names const parameters is an integer of the instantiation's width (`UInt<N>`, `Int<{ N + 1 }>`)
         let term = match &args {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) if args.len() == 1 => match &args[0] {
-                GenericArgumentNode::Const(expr) => self.generics().const_term(*expr, file),
+                GenericArgumentNode::Const(expr) => {
+                    self.state.positions.note(*expr, 2, "the width of a number type");
+                    self.generics().const_term(*expr, file)
+                }
                 GenericArgumentNode::Type(ty) => self.generics().const_parameter_named_by(*ty).map(ConstTerm::Param),
             },
             _ => None,

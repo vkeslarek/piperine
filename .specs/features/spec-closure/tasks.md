@@ -8124,8 +8124,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C201 (POS-01 AC 1): `positions::pos01_ac1_initializer_const_array_length_bound_range_index` passes (`lang-types-analog`)
-- [ ] C202 (POS-01 AC 2): `positions::pos01_ac2_integer_float_width_later_than_const_report` passes (`lang-types-analog`)
+- [x] C201 (POS-01 AC 1): `positions::const_rows::pos01_ac1_initializer_const_array_length_bound_range_index` passes (`lang-types-analog`)
+- [x] C202 (POS-01 AC 2): `positions::const_rows::pos01_ac2_integer_float_width_later_than_const_report` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs` (each row written in place and through a `fn`)
 **Gate**: Build; Run lang-types-analog
@@ -14799,10 +14799,10 @@ Proof: run lang-types-analog | test positions::stage06_ac1_ddx_ac_stim_bound_ste
 Proof: run lang-types-analog | test positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement ... ok
 
 **C201** - IF the initializer of a `const`, an array length, the bound of a range index, a const generic argument, a discriminant, the `where` of a `fn` or an argument of a `#[stage(const)]` parameter is later than `const` THEN the system SHALL report `E0188`, and a `fn` `where` that is false SHALL be `E0127`. (POS-01, AC 1)
-Proof: run lang-types-analog | test positions::pos01_ac1_initializer_const_array_length_bound_range_index ... ok
+Proof: run lang-types-analog | test positions::const_rows::pos01_ac1_initializer_const_array_length_bound_range_index ... ok
 
 **C202** - IF an integer or float width is later than `const` THEN the system SHALL report `E0103`. (POS-01, AC 2)
-Proof: run lang-types-analog | test positions::pos01_ac2_integer_float_width_later_than_const_report ... ok
+Proof: run lang-types-analog | test positions::const_rows::pos01_ac2_integer_float_width_later_than_const_report ... ok
 
 **C203** - IF the stream name of an `emit` is later than `const` THEN the system SHALL report `E0602`, and IF it is not identifiers joined by `.` THEN `E0607`. (POS-01, AC 3)
 Proof: run lang-types-values | test streams::pos01_ac3_stream_name_emit_later_than_const_report ... ok
